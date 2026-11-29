@@ -34,11 +34,11 @@ function collectEventIds(body: Record<string, unknown>): string[] {
       .filter((id): id is string => Boolean(id))
       .map((id) => `whatsapp:${id}`);
   }
-  if (source === 'paystack') {
+  if (source === 'paystack' || source === 'flutterwave') {
     const payload = body.payload as { data?: { id?: unknown } } | undefined;
     const dataId = payload?.data?.id != null ? String(payload.data.id) : 'unknown';
-    const event = typeof body.event === 'string' ? body.event : 'paystack';
-    return [`paystack:${event}:${dataId}`];
+    const event = typeof body.event === 'string' ? body.event : source;
+    return [`${source}:${event}:${dataId}`];
   }
   return [`${source}:${crypto.randomUUID()}`];
 }
@@ -65,7 +65,7 @@ Deno.serve(async (request) => {
   }
 
   const source = String(body.source ?? '');
-  if (source !== 'whatsapp' && source !== 'paystack') {
+  if (source !== 'whatsapp' && source !== 'paystack' && source !== 'flutterwave') {
     return json({ error: 'invalid_source' }, 400);
   }
 
