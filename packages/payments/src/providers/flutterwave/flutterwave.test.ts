@@ -69,10 +69,28 @@ describe('FlutterwaveDirectProvider', () => {
       txRef: 'tx_1',
       redirectUrl: 'https://www.askalert.com/app/',
       customer: { email: 'buyer@example.com' },
-      subaccounts: [{ subaccountId: 'RS_TEST' }],
+      subaccounts: [
+        {
+          subaccountId: 'RS_TEST',
+          transactionChargeType: 'flat_subaccount',
+          transactionChargeMinor: 90_000,
+        },
+      ],
     });
     expect(checkout.checkoutUrl).toContain('flutterwave.com');
     expect(checkout.sandbox).toBe(true);
+    expect(fetchImpl).toHaveBeenCalled();
+    const paymentCall = fetchImpl.mock.calls.find((call) =>
+      String(call[0]).includes('/payments'),
+    );
+    const paymentBody = JSON.parse(String(paymentCall?.[1]?.body ?? '{}')) as {
+      subaccounts?: Array<{ id: string; transaction_charge_type?: string; transaction_charge?: number }>;
+    };
+    expect(paymentBody.subaccounts?.[0]).toEqual({
+      id: 'RS_TEST',
+      transaction_charge_type: 'flat_subaccount',
+      transaction_charge: 900,
+    });
 
     const verified = await provider.verifyTransaction({
       providerTxnId: '42',

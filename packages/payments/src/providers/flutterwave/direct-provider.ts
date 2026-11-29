@@ -123,7 +123,20 @@ export class FlutterwaveDirectProvider implements DirectPaymentProvider {
     if (input.subaccounts?.length) {
       body.subaccounts = input.subaccounts.map((item) => {
         const row: Record<string, unknown> = { id: item.subaccountId };
-        if (item.transactionChargeMinor != null) {
+        if (item.transactionChargeType) {
+          row.transaction_charge_type = item.transactionChargeType;
+        }
+        if (item.transactionChargeType === 'percentage') {
+          if (
+            item.transactionChargePercentage == null ||
+            !Number.isFinite(item.transactionChargePercentage)
+          ) {
+            throw new Error(
+              'Percentage split overrides require transactionChargePercentage (e.g. 0.09).',
+            );
+          }
+          row.transaction_charge = item.transactionChargePercentage;
+        } else if (item.transactionChargeMinor != null) {
           row.transaction_charge = minorToFlutterwaveMajor(
             item.transactionChargeMinor,
             input.amount.currency,

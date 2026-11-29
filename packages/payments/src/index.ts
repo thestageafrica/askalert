@@ -172,6 +172,12 @@ export {
 } from './escrow/index';
 
 export type { DirectPaymentProvider } from './direct/provider';
+export {
+  buildDirectSplitCheckout,
+  buildDirectSplitCheckoutInputSchema,
+  type BuildDirectSplitCheckoutInput,
+  type DirectSplitCheckoutResult,
+} from './direct/build-direct-split-checkout';
 export type {
   BalanceRow,
   CheckoutCustomer,
@@ -189,11 +195,12 @@ export type {
   ResolveAccountInput,
   ResolveAccountResult,
   SplitSubaccount,
+  TransactionChargeType,
   TransferInput,
   TransferResult,
   VerifiedTransaction,
 } from './direct/types';
-export { paymentCurrencySchema } from './direct/types';
+export { paymentCurrencySchema, transactionChargeTypeSchema } from './direct/types';
 
 export {
   FlutterwaveApiError,

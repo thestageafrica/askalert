@@ -14,11 +14,27 @@ export type CheckoutCustomer = {
   phoneNumber?: string;
 };
 
+export const transactionChargeTypeSchema = z.enum([
+  'flat',
+  'flat_subaccount',
+  'percentage',
+]);
+export type TransactionChargeType = z.infer<typeof transactionChargeTypeSchema>;
+
 export type SplitSubaccount = {
   /** Flutterwave collection subaccount id (e.g. RS_…). */
   subaccountId: string;
-  /** Optional flat transaction fee override in minor units. */
+  /**
+   * Per-payment split override (Flutterwave `transaction_charge_type`).
+   * - `flat_subaccount`: subaccount receives this flat amount; merchant keeps the rest.
+   * - `flat`: merchant keeps this flat commission; subaccount gets the rest.
+   * - `percentage`: merchant commission as a decimal (use with major-unit charge).
+   */
+  transactionChargeType?: TransactionChargeType;
+  /** Flat override in minor units (ignored for percentage — use major decimal via provider). */
   transactionChargeMinor?: number;
+  /** Percentage override as a decimal (0.09 = 9%). Used when type is percentage. */
+  transactionChargePercentage?: number;
 };
 
 export type InitiateCheckoutInput = {

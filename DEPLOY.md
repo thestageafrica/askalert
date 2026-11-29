@@ -28,6 +28,20 @@ AskAlert never holds customer funds. Direct payments use Flutterwave (`Flutterwa
 
 Worker webhook: `POST /flutterwave` (verif-hash). Checkout shows **Protected payments are coming soon** while escrow wording is not live-approved. Run `pnpm copy-lint` in CI.
 
+### Flutterwave sandbox scripts
+
+From the repo root (loads `FLW_*` from `.env.local`):
+
+```bash
+# Plain hosted checkout
+node scripts/flutterwave-sandbox-checkout.mjs
+
+# DIRECT_SPLIT: vendor subaccount + AskAlert commission
+node scripts/flutterwave-sandbox-direct-split.mjs
+```
+
+Optional for split: `FLW_VENDOR_SUBACCOUNT=RS_…` (reuse), `FLW_SPLIT_COMMISSION_PCT=10`.
+
 ## Environment variables
 
 Set these on each Pages project (Production + Preview):
