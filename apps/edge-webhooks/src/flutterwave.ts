@@ -39,6 +39,7 @@ export async function handleFlutterwavePost(options: {
   flutterwaveSecretHash: string;
   sharedSecret: string;
   supabaseFunctionUrl: string;
+  supabaseAnonKey?: string;
   fetchImpl?: typeof fetch;
 }): Promise<Response> {
   const valid = verifyFlutterwaveSignature(
@@ -80,6 +81,7 @@ export async function handleFlutterwavePost(options: {
     url: options.supabaseFunctionUrl,
     sharedSecret: options.sharedSecret,
     source: 'flutterwave',
+    supabaseAnonKey: options.supabaseAnonKey,
     body: {
       source: 'flutterwave',
       provider_key: 'flutterwave',
@@ -89,8 +91,15 @@ export async function handleFlutterwavePost(options: {
     fetchImpl: options.fetchImpl,
   });
 
-  return new Response(JSON.stringify({ ok: true, upstreamOk: forward.ok }), {
-    status: 200,
-    headers: { 'content-type': 'application/json' },
-  });
+  return new Response(
+    JSON.stringify({
+      ok: true,
+      upstreamOk: forward.ok,
+      upstreamStatus: forward.status,
+    }),
+    {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    },
+  );
 }

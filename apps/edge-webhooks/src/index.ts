@@ -84,6 +84,7 @@ export async function handleRequest(
           env.SUPABASE_FUNCTION_URL,
           'SUPABASE_FUNCTION_URL',
         ),
+        supabaseAnonKey: env.SUPABASE_ANON_KEY,
         fetchImpl: deps.fetchImpl,
       });
     }

@@ -244,6 +244,7 @@ Set each secret with Wrangler (prompts for the value):
 pnpm --filter @askalert/edge-webhooks exec wrangler secret put WHATSAPP_VERIFY_TOKEN
 pnpm --filter @askalert/edge-webhooks exec wrangler secret put WHATSAPP_APP_SECRET
 pnpm --filter @askalert/edge-webhooks exec wrangler secret put PAYSTACK_SECRET
+pnpm --filter @askalert/edge-webhooks exec wrangler secret put FLW_SECRET_HASH
 pnpm --filter @askalert/edge-webhooks exec wrangler secret put WEBHOOK_SHARED_SECRET
 pnpm --filter @askalert/edge-webhooks exec wrangler secret put SUPABASE_FUNCTION_URL
 ```
@@ -253,8 +254,12 @@ pnpm --filter @askalert/edge-webhooks exec wrangler secret put SUPABASE_FUNCTION
 | `WHATSAPP_VERIFY_TOKEN` | Meta webhook verify challenge |
 | `WHATSAPP_APP_SECRET` | Validates `X-Hub-Signature-256` |
 | `PAYSTACK_SECRET` | Validates `x-paystack-signature` (HMAC SHA-512) |
+| `FLW_SECRET_HASH` | Flutterwave dashboard secret hash (`verif-hash` header) |
 | `WEBHOOK_SHARED_SECRET` | Sent as `x-askalert-webhook-secret` to Supabase |
 | `SUPABASE_FUNCTION_URL` | Edge Function URL that receives forwarded events |
+
+**Flutterwave webhook URL after deploy:** `https://askalert-edge-webhooks.<your-subdomain>.workers.dev/flutterwave`  
+Set that URL + the same secret hash in Flutterwave Dashboard → Settings → Webhooks (Test mode).
 
 Local .dev.vars (gitignored pattern via `.env*.local` / Wrangler): copy from `apps/edge-webhooks/.dev.vars.example`.
 

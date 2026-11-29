@@ -6,6 +6,8 @@ export type EdgeWebhookEnv = {
   FLW_SECRET_HASH: string;
   WEBHOOK_SHARED_SECRET: string;
   SUPABASE_FUNCTION_URL: string;
+  /** Optional — helps Supabase Functions gateway accept the forward. */
+  SUPABASE_ANON_KEY?: string;
   SERVICE_NAME?: string;
 };
 

@@ -14,17 +14,24 @@ export async function forwardToSupabase(options: {
   sharedSecret: string;
   source: 'whatsapp' | 'paystack' | 'flutterwave';
   body: unknown;
+  /** Optional Supabase anon/publishable key for the Functions gateway. */
+  supabaseAnonKey?: string;
   fetchImpl?: typeof fetch;
 }): Promise<ForwardResult> {
   const fetchImpl = options.fetchImpl ?? fetch;
   try {
+    const headers: Record<string, string> = {
+      'content-type': 'application/json',
+      'x-askalert-webhook-secret': options.sharedSecret,
+      'x-askalert-webhook-source': options.source,
+    };
+    if (options.supabaseAnonKey) {
+      headers.apikey = options.supabaseAnonKey;
+      headers.Authorization = `Bearer ${options.supabaseAnonKey}`;
+    }
     const response = await fetchImpl(options.url, {
       method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        'x-askalert-webhook-secret': options.sharedSecret,
-        'x-askalert-webhook-source': options.source,
-      },
+      headers,
       body: JSON.stringify(options.body),
     });
     logInfo('forwarded', {
