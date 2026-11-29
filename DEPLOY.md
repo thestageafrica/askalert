@@ -38,9 +38,23 @@ node scripts/flutterwave-sandbox-checkout.mjs
 
 # DIRECT_SPLIT: vendor subaccount + AskAlert commission
 node scripts/flutterwave-sandbox-direct-split.mjs
+
+# Refund a successful TEST txn (by id or tx_ref)
+node scripts/flutterwave-sandbox-refund.mjs --txn=10643330
+# or: node scripts/flutterwave-sandbox-refund.mjs --tx-ref=aa_sandbox_…
+
+# Payout / transfer to Flutterwave TEST bank account
+node scripts/flutterwave-sandbox-transfer.mjs
 ```
 
-Optional for split: `FLW_VENDOR_SUBACCOUNT=RS_…` (reuse), `FLW_SPLIT_COMMISSION_PCT=10`.
+Optional for split: `FLW_VENDOR_SUBACCOUNT=RS_…` (reuse), `FLW_SPLIT_COMMISSION_PCT=10`.  
+Optional for refund: `FLW_REFUND_TXN_ID`, `FLW_REFUND_TX_REF`, `FLW_REFUND_AMOUNT_MAJOR`.  
+Optional for transfer: `FLW_TRANSFER_BANK`, `FLW_TRANSFER_ACCOUNT`, `FLW_TRANSFER_AMOUNT_MAJOR`.
+
+**Sandbox account prerequisites (Flutterwave dashboard):**
+- Refunds need enough TEST wallet balance / a refundable successful charge.
+- Transfers often require **IP whitelisting** under Settings → API / Transfer settings before `/transfers` succeeds.
+- Keep using TEST keys only until Flutterwave activates live mode for AskAlert.
 
 ## Environment variables
 
