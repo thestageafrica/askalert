@@ -2,7 +2,7 @@ import {
   DEFAULT_ESCROW_ROUTER_CONFIG,
   adminLedgerHoldWarning,
   type EscrowRouterConfig,
-} from '@askalert/payments';
+} from '@askalert/payments/browser';
 
 export type PaymentsAdminState = {
   router: EscrowRouterConfig;

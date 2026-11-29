@@ -3,7 +3,7 @@
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
 import { Button, Input, Select } from '@askalert/ui';
-import { createMoney, formatNaira } from '@askalert/payments';
+import { createMoney, formatNaira } from '@askalert/payments/browser';
 import { useOpsStore } from '../lib/ops-store';
 import { canApproveVendors, canReviewVendors } from '../lib/roles';
 import { useAdminStore } from '../lib/admin-store';

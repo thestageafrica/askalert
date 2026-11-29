@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { formatNaira } from '@askalert/payments';
+import { formatNaira } from '@askalert/payments/browser';
 import {
   getActivePlan,
   getPlanBySlug,

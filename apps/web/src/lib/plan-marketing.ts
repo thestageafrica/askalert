@@ -1,5 +1,5 @@
 import { listPlans, type PlanDefinition } from '@askalert/core';
-import { formatNaira } from '@askalert/payments';
+import { formatNaira } from '@askalert/payments/browser';
 
 export function marketingBuyerPlans(): PlanDefinition[] {
   return listPlans().filter((plan) => plan.audience === 'buyer');

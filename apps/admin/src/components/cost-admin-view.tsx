@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { formatNaira, formatNairaInput, parseNairaInput } from '@askalert/payments';
+import { formatNaira, formatNairaInput, parseNairaInput } from '@askalert/payments/browser';
 import { Button, Input } from '@askalert/ui';
 import { AccessibleBarChart } from './accessible-bar-chart';
 import { useBillingAdmin } from '../lib/billing-admin-store';

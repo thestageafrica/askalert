@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { createMoney, formatNaira } from '@askalert/payments';
+import { createMoney, formatNaira } from '@askalert/payments/browser';
 import { Button, Input, cn } from '@askalert/ui';
 import { AppHeader } from './app-header';
 import { countThreadImages, prepareChatImage } from '../../lib/app/chat-media';

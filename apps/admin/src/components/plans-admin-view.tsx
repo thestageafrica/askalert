@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { formatNaira, formatNairaInput, parseNairaInput } from '@askalert/payments';
+import { formatNaira, formatNairaInput, parseNairaInput } from '@askalert/payments/browser';
 import { Button, Input, cn } from '@askalert/ui';
 import { useBillingAdmin } from '../lib/billing-admin-store';
 import {

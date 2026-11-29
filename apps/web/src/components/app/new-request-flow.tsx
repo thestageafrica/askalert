@@ -12,7 +12,7 @@ import {
   type ResolvedCatalogTree,
 } from '@askalert/catalog';
 import { buildGeoLookup, findNode, listGeoSeedNodes, type LocationRule } from '@askalert/geo';
-import { createMoney, formatNaira, formatNairaInput, parseNairaInput } from '@askalert/payments';
+import { createMoney, formatNaira, formatNairaInput, parseNairaInput } from '@askalert/payments/browser';
 import { Button, Input, LocationSelect, cn } from '@askalert/ui';
 import {
   BUYER_REQUEST_STEPS,

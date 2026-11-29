@@ -19,6 +19,8 @@ export {
   type EscrowRouterConfig,
 } from './registry';
 
+export { adminLedgerHoldWarning } from './warnings';
+
 export {
   COMING_SOON_COPY,
   SANDBOX_BANNER,

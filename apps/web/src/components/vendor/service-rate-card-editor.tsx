@@ -8,7 +8,7 @@ import {
   type PricingModel,
 } from '@askalert/catalog';
 import { Button, Input, cn } from '@askalert/ui';
-import { formatNairaInput, parseNairaInput } from '@askalert/payments';
+import { formatNairaInput, parseNairaInput } from '@askalert/payments/browser';
 import { formatKoboNGN } from '../../lib/vendor/format-money';
 import type { ServiceRateCard } from '../../lib/vendor/types';
 import {

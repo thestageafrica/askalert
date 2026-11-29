@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { computeEscrowSplit, createMoney, formatNaira } from '@askalert/payments';
+import { computeEscrowSplit, createMoney, formatNaira } from '@askalert/payments/browser';
 import { Card, Section, Slider, cn } from '@askalert/ui';
 import {
   DEMO_COMMISSION_PCT,

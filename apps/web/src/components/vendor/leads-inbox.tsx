@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Button, Input, cn } from '@askalert/ui';
-import { createMoney, formatNaira, formatNairaInput, parseNairaInput } from '@askalert/payments';
+import { createMoney, formatNaira, formatNairaInput, parseNairaInput } from '@askalert/payments/browser';
 import { usePlanStore } from '../../lib/app/plan-store';
 import { useVendorStore } from '../../lib/vendor/vendor-store';
 import type { VendorLead } from '../../lib/vendor/types';

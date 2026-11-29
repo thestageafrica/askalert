@@ -2,7 +2,7 @@
 
 import { areaDisplayName } from '@askalert/db';
 import { Button } from '@askalert/ui';
-import { createMoney, formatNaira } from '@askalert/payments';
+import { createMoney, formatNaira } from '@askalert/payments/browser';
 import { useVendorStore } from '../../../lib/vendor/vendor-store';
 import { useCategories } from '../../../lib/use-categories';
 

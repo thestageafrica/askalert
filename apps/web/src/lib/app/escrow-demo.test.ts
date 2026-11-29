@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeEscrowSplit } from '@askalert/payments';
+import { computeEscrowSplit } from '@askalert/payments/browser';
 import {
   DEMO_COMMISSION_PCT,
   DEMO_ESCROW_BOUNDS,

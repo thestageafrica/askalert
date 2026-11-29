@@ -1,7 +1,7 @@
 'use client';
 
 import { Button, Input } from '@askalert/ui';
-import { formatNairaInput, parseNairaInput } from '@askalert/payments';
+import { formatNairaInput, parseNairaInput } from '@askalert/payments/browser';
 import { useCategories } from '../../../lib/use-categories';
 import { useVendorStore } from '../../../lib/vendor/vendor-store';
 import type { RateCard } from '../../../lib/vendor/types';

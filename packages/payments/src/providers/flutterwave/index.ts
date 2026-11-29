@@ -8,11 +8,11 @@ export {
 export { FlutterwaveDirectProvider } from './direct-provider';
 export {
   FlutterwaveEscrowProvider,
-  adminLedgerHoldWarning,
   type FlutterwaveEscrowGates,
   type FlutterwaveEscrowProviderOptions,
   type FlutterwaveEscrowStrategy,
 } from './escrow-provider';
+export { adminLedgerHoldWarning } from '../../escrow/warnings';
 export {
   flutterwaveMajorToMinor,
   maskAccountNumber,

@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { createMoney, formatNaira } from '@askalert/payments';
+import { createMoney, formatNaira } from '@askalert/payments/browser';
 import { Badge, Button, Skeleton, cn } from '@askalert/ui';
 import { AppHeader } from './app-header';
 import { CheckoutSheet } from './checkout-sheet';

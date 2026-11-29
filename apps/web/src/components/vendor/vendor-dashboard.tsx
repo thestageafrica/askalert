@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { Button, cn } from '@askalert/ui';
-import { createMoney, formatNaira } from '@askalert/payments';
+import { createMoney, formatNaira } from '@askalert/payments/browser';
 import { usePlanStore } from '../../lib/app/plan-store';
 import { useVendorStore } from '../../lib/vendor/vendor-store';
 

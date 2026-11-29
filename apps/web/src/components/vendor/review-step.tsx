@@ -3,7 +3,7 @@
 import { useMemo, type ReactNode } from 'react';
 import { findCatalogSeedBySlug } from '@askalert/catalog';
 import { areaDisplayName } from '@askalert/db';
-import { createMoney, formatNaira } from '@askalert/payments';
+import { createMoney, formatNaira } from '@askalert/payments/browser';
 import { cn } from '@askalert/ui';
 import { maskAccountNumber, maskIdentityNumber } from '../../lib/vendor/documents';
 import { computeOnboardingCompleteness } from '../../lib/vendor/schemas';

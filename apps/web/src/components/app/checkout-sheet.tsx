@@ -7,7 +7,7 @@ import {
   formatNaira,
   loadEscrowRuntimeConfig,
   presentCheckoutEscrow,
-} from '@askalert/payments';
+} from '@askalert/payments/browser';
 import { Button, Sheet, Slider, cn } from '@askalert/ui';
 import { showInstallPromptAfterBooking } from '../pwa/install-prompt';
 import {
