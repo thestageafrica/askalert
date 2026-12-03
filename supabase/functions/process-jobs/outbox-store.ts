@@ -1,0 +1,246 @@
+// deno-lint-ignore-file no-explicit-any
+type AnyClient = {
+  from: (table: string) => any;
+  rpc: (fn: string, args?: Record<string, unknown>) => Promise<{ data: unknown; error: { message: string } | null }>;
+};
+
+export function createSupabaseOutboxStore(
+  client: AnyClient,
+  log: (fields: Record<string, unknown>) => void,
+) {
+  return {
+    async claimBatch(limit: number, leaseSeconds: number, workerId: string) {
+      const { data, error } = await client.rpc('claim_whatsapp_outbox', {
+        p_limit: limit,
+        p_lease_seconds: leaseSeconds,
+        p_worker_id: workerId,
+      });
+      if (error) throw new Error(error.message);
+      const rows = (data ?? []) as Array<Record<string, unknown>>;
+      return rows.map((row) => ({
+        id: String(row.id),
+        identityId: String(row.identity_id),
+        threadId: row.thread_id ? String(row.thread_id) : null,
+        messageId: row.message_id ? String(row.message_id) : null,
+        idempotencyKey: String(row.idempotency_key),
+        payload: (row.payload as Record<string, unknown>) ?? {},
+        status: String(row.status),
+        phoneE164: String(row.phone_e164),
+        optedOutAt: row.opted_out_at ? String(row.opted_out_at) : null,
+        blocked: Boolean(row.blocked),
+        unreachable: Boolean(row.unreachable),
+        lastInboundAt: row.last_inbound_at ? String(row.last_inbound_at) : null,
+      }));
+    },
+
+    async markStatus(
+      id: string,
+      status: 'sent' | 'failed' | 'skipped' | 'shadow' | 'queued',
+      patch?: {
+        errorCode?: string;
+        providerWamid?: string;
+        releaseLease?: boolean;
+      },
+    ) {
+      const update: Record<string, unknown> = { status };
+      if (patch?.errorCode) update.error_code = patch.errorCode;
+      if (patch?.providerWamid) update.provider_wamid = patch.providerWamid;
+      if (patch?.releaseLease) {
+        update.lease_owner = null;
+        update.lease_expires_at = null;
+      }
+      const { data: row, error } = await client
+        .from('whatsapp_outbox')
+        .update(update)
+        .eq('id', id)
+        .select('message_id')
+        .maybeSingle();
+      if (error) throw new Error(error.message);
+
+      const messageId = row?.message_id ? String(row.message_id) : null;
+      if (messageId) {
+        const msgUpdate: Record<string, unknown> = {
+          status,
+          retryable: status === 'queued',
+        };
+        if (patch?.errorCode) {
+          msgUpdate.error_code = patch.errorCode;
+          msgUpdate.fail_reason =
+            patch.errorCode === '131047'
+              ? 'The 24-hour window has closed. Send an approved template instead.'
+              : patch.errorCode === 'ambiguous_timeout'
+                ? 'Send timed out. Do not retry automatically.'
+                : patch.errorCode === '131026'
+                  ? 'Message could not be delivered to this number.'
+                  : `Send failed (${patch.errorCode}).`;
+        }
+        if (patch?.providerWamid) {
+          msgUpdate.channel_message_id = patch.providerWamid;
+        }
+        if (status === 'sent' || status === 'shadow' || status === 'skipped') {
+          msgUpdate.fail_reason = null;
+          msgUpdate.retryable = false;
+        }
+        if (status === 'failed' && patch?.errorCode === 'ambiguous_timeout') {
+          msgUpdate.retryable = false;
+        }
+        await client.from('messages').update(msgUpdate).eq('id', messageId);
+      }
+    },
+
+    async markIdentityUnreachable(identityId: string) {
+      await client
+        .from('whatsapp_identities')
+        .update({ unreachable: true })
+        .eq('id', identityId);
+    },
+
+    async insertOutboundMessage(input: {
+      threadId: string;
+      wamid: string;
+      body: string;
+      messageId?: string | null;
+    }) {
+      if (input.messageId) {
+        await client
+          .from('messages')
+          .update({
+            status: 'sent',
+            channel_message_id: input.wamid,
+            fail_reason: null,
+            retryable: false,
+          })
+          .eq('id', input.messageId);
+        return;
+      }
+      await client.from('messages').insert({
+        thread_id: input.threadId,
+        sender_role: 'bot',
+        channel: 'whatsapp',
+        direction: 'out',
+        channel_message_id: input.wamid,
+        kind: 'text',
+        body: input.body,
+        status: 'sent',
+      });
+    },
+
+    async recordUsage(input: {
+      identityId: string;
+      kind: 'wa_service';
+      costMinor: number;
+      isTemplate: boolean;
+    }) {
+      log({
+        event: 'wa_usage',
+        identityId: input.identityId.slice(0, 8),
+        kind: input.kind,
+        isTemplate: input.isTemplate,
+        costMinor: input.costMinor,
+      });
+    },
+
+    async lookupTemplate(input: {
+      reason: string;
+      payload: Record<string, unknown>;
+    }) {
+      const event =
+        typeof input.payload.notificationEvent === 'string'
+          ? input.payload.notificationEvent
+          : null;
+      const preferredName =
+        typeof input.payload.templateName === 'string'
+          ? input.payload.templateName
+          : event === 'lead_alert'
+            ? 'askalert_vendor_lead'
+            : 'askalert_request_received';
+
+      const { data, error } = await client
+        .from('whatsapp_templates')
+        .select('*')
+        .eq('name', preferredName)
+        .eq('language_code', 'en')
+        .maybeSingle();
+      if (error || !data) {
+        log({ event: 'template_lookup_miss', name: preferredName, reason: input.reason });
+        return null;
+      }
+      if (String(data.status) !== 'approved') {
+        log({
+          event: 'template_not_approved',
+          name: preferredName,
+          status: data.status,
+        });
+        return null;
+      }
+
+      const variableNames = (data.variable_names as string[]) ?? [];
+      const values =
+        (input.payload.templateValues as Record<string, unknown> | undefined) ??
+        (data.example_values as Record<string, unknown>) ??
+        {};
+
+      const { buildTemplateComponents } = await import('./template-build.ts');
+      const built = buildTemplateComponents(
+        {
+          name: String(data.name),
+          languageCode: String(data.language_code),
+          variableNames,
+          status: 'approved',
+        },
+        values,
+      );
+      if (!built.ok) {
+        log({ event: 'template_build_failed', error: built.error });
+        return null;
+      }
+      return {
+        name: built.name,
+        languageCode: built.languageCode,
+        components: built.components,
+      };
+    },
+
+    async recordTemplateResult(input: {
+      templateName: string;
+      ok: boolean;
+      errorCode?: string;
+    }) {
+      const { data } = await client
+        .from('whatsapp_templates')
+        .select('id, consecutive_template_errors, send_count, failure_count')
+        .eq('name', input.templateName)
+        .eq('language_code', 'en')
+        .maybeSingle();
+      if (!data) return;
+
+      if (input.ok) {
+        await client
+          .from('whatsapp_templates')
+          .update({
+            send_count: Number(data.send_count ?? 0) + 1,
+            consecutive_template_errors: 0,
+          })
+          .eq('id', data.id);
+        return;
+      }
+
+      const consecutive = Number(data.consecutive_template_errors ?? 0) + 1;
+      const disable =
+        consecutive >= 3 &&
+        ['template_error', '132000', '132001', '132012'].some(
+          (code) => input.errorCode === code || input.errorCode?.includes(code),
+        );
+      await client
+        .from('whatsapp_templates')
+        .update({
+          failure_count: Number(data.failure_count ?? 0) + 1,
+          consecutive_template_errors: consecutive,
+          ...(disable ? { status: 'disabled' } : {}),
+        })
+        .eq('id', data.id);
+    },
+
+    log,
+  };
+}

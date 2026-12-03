@@ -9,6 +9,8 @@ export class ResendEmailProvider implements EmailProvider {
     private readonly apiKey: string,
     private readonly from: string,
     private readonly timeoutMs = 4000,
+    /** Only the pre-deploy check changes this, so it can run without sending real mail. */
+    private readonly endpoint = RESEND_ENDPOINT,
   ) {}
 
   async send(input: EmailSendInput): Promise<EmailSendResult> {
@@ -20,7 +22,7 @@ export class ResendEmailProvider implements EmailProvider {
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
 
     try {
-      const response = await fetch(RESEND_ENDPOINT, {
+      const response = await fetch(this.endpoint, {
         method: 'POST',
         signal: controller.signal,
         headers: {

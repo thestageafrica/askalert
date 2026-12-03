@@ -83,8 +83,16 @@ Deno.serve(async (request) => {
   let inserted = 0;
   let duplicates = 0;
 
+  const kept = Array.isArray(body.kept) ? body.kept : null;
+  const payload = body.payload ?? body;
+
   for (const id of eventIds) {
-    const { error } = await client.from('webhook_events').insert({ id, source });
+    const { error } = await client.from('webhook_events').insert({
+      id,
+      source,
+      payload,
+      kept,
+    });
     if (error) {
       if (error.code === '23505') {
         duplicates += 1;
@@ -115,6 +123,21 @@ Deno.serve(async (request) => {
   if (enqueueError) {
     return json({ error: 'enqueue_failed', code: enqueueError.code }, 500);
   }
+
+  // Cron is once per minute; kick process-jobs immediately so inbound lands fast.
+  // Fire-and-forget — do not block the webhook ACK on the full batch.
+  const processUrl = `${supabaseUrl.replace(/\/$/, '')}/functions/v1/process-jobs`;
+  void fetch(processUrl, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      authorization: `Bearer ${serviceKey}`,
+      apikey: serviceKey,
+    },
+    body: JSON.stringify({ source: 'ingest_kick', jobId: msgId }),
+  }).catch(() => {
+    /* cron remains the safety net */
+  });
 
   return json({
     ok: true,

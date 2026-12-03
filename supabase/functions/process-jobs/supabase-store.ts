@@ -1,0 +1,560 @@
+/**
+ * Supabase-backed WhatsAppStore for process-jobs.
+ * Uses a loose client shape — runtime is @supabase/supabase-js.
+ */
+
+// deno-lint-ignore-file no-explicit-any
+type AnyClient = {
+  from: (table: string) => any;
+  rpc: (fn: string, args?: Record<string, unknown>) => Promise<{ data: unknown; error: { message: string; code?: string } | null }>;
+};
+
+export type IdentityRecord = {
+  id: string;
+  phoneE164: string;
+  userId: string | null;
+  optedInAt: string | null;
+  optedOutAt: string | null;
+  lastInboundAt: string | null;
+  blocked: boolean;
+  unreachable: boolean;
+  pilotCaptureOverride: boolean;
+  linkOutSentAt: string | null;
+  waProfileName: string | null;
+};
+
+const OPTIN_VERSION = 'wa_optin_v1';
+
+function requestUuid(value: unknown): string | null {
+  const text = value == null ? '' : String(value);
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(text)
+    ? text
+    : null;
+}
+
+function asIdentity(row: Record<string, unknown>): IdentityRecord {
+  return {
+    id: String(row.id),
+    phoneE164: String(row.phone_e164),
+    userId: row.user_id ? String(row.user_id) : null,
+    optedInAt: row.opted_in_at ? String(row.opted_in_at) : null,
+    optedOutAt: row.opted_out_at ? String(row.opted_out_at) : null,
+    lastInboundAt: row.last_inbound_at ? String(row.last_inbound_at) : null,
+    blocked: Boolean(row.blocked),
+    unreachable: Boolean(row.unreachable),
+    pilotCaptureOverride: Boolean(row.pilot_capture_override),
+    linkOutSentAt: row.link_out_sent_at ? String(row.link_out_sent_at) : null,
+    waProfileName: row.wa_profile_name ? String(row.wa_profile_name) : null,
+  };
+}
+
+export function createSupabaseWhatsAppStore(
+  client: AnyClient,
+  log: (fields: Record<string, unknown>) => void,
+) {
+  return {
+    async lockIdentity(identityId: string) {
+      await client.rpc('lock_whatsapp_identity', { p_identity_id: identityId });
+    },
+
+    async unlockIdentity(identityId: string) {
+      await client.rpc('unlock_whatsapp_identity', { p_identity_id: identityId });
+    },
+
+    async upsertIdentity(input: {
+      phoneE164: string;
+      phoneHash: string;
+      waProfileName?: string;
+      inboundAt: string;
+    }) {
+      const existing = await client
+        .from('whatsapp_identities')
+        .select('*')
+        .eq('phone_e164', input.phoneE164)
+        .maybeSingle();
+
+      if (existing.data) {
+        const updated = await client
+          .from('whatsapp_identities')
+          .update({
+            wa_profile_name: input.waProfileName ?? existing.data.wa_profile_name,
+            last_inbound_at: input.inboundAt,
+            phone_hash: input.phoneHash,
+          })
+          .eq('id', existing.data.id)
+          .select('*')
+          .single();
+        if (updated.error) throw new Error(updated.error.message);
+        return { identity: asIdentity(updated.data), created: false };
+      }
+
+      const inserted = await client
+        .from('whatsapp_identities')
+        .insert({
+          phone_e164: input.phoneE164,
+          phone_hash: input.phoneHash,
+          wa_profile_name: input.waProfileName ?? null,
+          last_inbound_at: input.inboundAt,
+          opted_in_at: input.inboundAt,
+          consent_version: OPTIN_VERSION,
+        })
+        .select('*')
+        .single();
+      if (inserted.error) throw new Error(inserted.error.message);
+      return { identity: asIdentity(inserted.data), created: true };
+    },
+
+    async ensureBuyer(identityId: string, displayName: string) {
+      const existing = await client
+        .from('whatsapp_buyers')
+        .select('id')
+        .eq('whatsapp_identity_id', identityId)
+        .maybeSingle();
+      if (existing.data?.id) return String(existing.data.id);
+
+      const inserted = await client
+        .from('whatsapp_buyers')
+        .insert({
+          whatsapp_identity_id: identityId,
+          display_name: displayName || '',
+        })
+        .select('id')
+        .single();
+      if (inserted.error) throw new Error(inserted.error.message);
+      return String(inserted.data.id);
+    },
+
+    async recordConsent(identityId: string) {
+      await client.from('whatsapp_identity_consents').upsert(
+        {
+          identity_id: identityId,
+          type: 'whatsapp_optin',
+          version: OPTIN_VERSION,
+          granted: true,
+          granted_at: new Date().toISOString(),
+          source: 'inbound_message',
+        },
+        { onConflict: 'identity_id,type,version' },
+      );
+
+      await client
+        .from('whatsapp_identities')
+        .update({
+          opted_in_at: new Date().toISOString(),
+          consent_version: OPTIN_VERSION,
+        })
+        .eq('id', identityId)
+        .is('opted_in_at', null);
+    },
+
+    async setOptOut(identityId: string, at: string) {
+      await client.from('whatsapp_identities').update({ opted_out_at: at }).eq('id', identityId);
+    },
+
+    async setOptIn(identityId: string, at: string) {
+      await client
+        .from('whatsapp_identities')
+        .update({ opted_in_at: at, opted_out_at: null })
+        .eq('id', identityId);
+    },
+
+    async findOrCreateThread(identityId: string) {
+      const existing = await client
+        .from('threads')
+        .select('id, human_controlled, request_id')
+        .eq('whatsapp_identity_id', identityId)
+        .eq('channel', 'whatsapp')
+        .eq('status', 'open')
+        .maybeSingle();
+      if (existing.data?.id) {
+        return {
+          id: String(existing.data.id),
+          humanControlled: Boolean(existing.data.human_controlled),
+          requestId: requestUuid(existing.data.request_id),
+        };
+      }
+
+      const inserted = await client
+        .from('threads')
+        .insert({
+          request_id: `wa-pending:${identityId}`,
+          channel: 'whatsapp',
+          whatsapp_identity_id: identityId,
+          status: 'open',
+          human_controlled: false,
+        })
+        .select('id, human_controlled')
+        .single();
+      if (inserted.error) {
+        const again = await client
+          .from('threads')
+          .select('id, human_controlled, request_id')
+          .eq('whatsapp_identity_id', identityId)
+          .eq('channel', 'whatsapp')
+          .eq('status', 'open')
+          .maybeSingle();
+        if (again.data?.id) {
+          return {
+            id: String(again.data.id),
+            humanControlled: Boolean(again.data.human_controlled),
+            requestId: requestUuid(again.data.request_id),
+          };
+        }
+        throw new Error(inserted.error.message);
+      }
+      return {
+        id: String(inserted.data.id),
+        humanControlled: Boolean(inserted.data.human_controlled),
+        requestId: null,
+      };
+    },
+
+    async setHumanControlled(
+      threadId: string,
+      controlled: boolean,
+      adminUserId?: string | null,
+    ) {
+      await client
+        .from('threads')
+        .update({
+          human_controlled: controlled,
+          human_controlled_at: controlled ? new Date().toISOString() : null,
+          human_controlled_by: controlled ? adminUserId ?? null : null,
+          desk_status: controlled ? 'needs_human' : 'bot_active',
+          needs_reply: controlled,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', threadId);
+
+      await client.from('whatsapp_admin_actions').insert({
+        thread_id: threadId,
+        admin_user_id: adminUserId ?? null,
+        action: controlled ? 'human_takeover' : 'bot_resume',
+        meta: {},
+      });
+    },
+
+    async markThreadInbound(input: {
+      threadId: string;
+      inboundAt: string;
+      humanControlled: boolean;
+    }) {
+      await client
+        .from('threads')
+        .update({
+          last_inbound_at: input.inboundAt,
+          needs_reply: input.humanControlled ? true : false,
+          desk_status: input.humanControlled ? 'needs_human' : 'bot_active',
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', input.threadId);
+    },
+
+    async notifyHumanHandoff(input: { threadId: string; identityId: string }) {
+      await client.from('whatsapp_admin_actions').insert({
+        thread_id: input.threadId,
+        action: 'human_requested',
+        meta: { identity_id: input.identityId },
+      });
+      log({ event: 'human_handoff', threadId: input.threadId });
+    },
+
+    async createRequestFromCapture(input: {
+      draft: {
+        categorySlug: string | null;
+        typeSlug: string | null;
+        items: Array<{ serviceSlug: string; quantity: number | null }>;
+        startDate: string | null;
+        stateSlug: string | null;
+        locationSlug: string | null;
+        budgetMaxMinor: number | null;
+        involvement: 'match' | 'relay' | 'assist' | 'autopilot' | null;
+      };
+      whatsappBuyerId: string;
+      whatsappIdentityId: string;
+      buyerUserId: string | null;
+      threadId: string;
+    }) {
+      const { buildCreateRequestRow } = await import('./create-request.ts');
+      const row = buildCreateRequestRow({
+        draft: input.draft,
+        whatsappBuyerId: input.whatsappBuyerId,
+        whatsappIdentityId: input.whatsappIdentityId,
+        buyerUserId: input.buyerUserId,
+      });
+      if (!row) return null;
+
+      const inserted = await client
+        .from('requests')
+        .insert({
+          buyer_user_id: row.buyerUserId,
+          whatsapp_buyer_id: row.whatsappBuyerId,
+          whatsapp_identity_id: row.whatsappIdentityId,
+          request_source: row.requestSource,
+          request_ref: row.requestRef,
+          category_slug: row.categorySlug,
+          area_slug: row.areaSlug,
+          budget_max_minor: row.budgetMaxMinor,
+          currency: row.currency,
+          status: row.status,
+          need_payload: row.needPayload,
+        })
+        .select('id, request_ref')
+        .single();
+
+      if (inserted.error) {
+        log({ event: 'create_request_failed', code: inserted.error.code });
+        return null;
+      }
+
+      await client
+        .from('threads')
+        .update({ request_id: String(inserted.data.id) })
+        .eq('id', input.threadId);
+
+      return {
+        id: String(inserted.data.id),
+        requestRef: String(inserted.data.request_ref ?? row.requestRef),
+        summary: row.needPayload.summary,
+      };
+    },
+
+    async persistCatalogGaps(input: {
+      gaps: Array<{ term: string }>;
+      identityId: string;
+    }) {
+      for (const gap of input.gaps) {
+        await client.rpc('upsert_catalog_gap', {
+          p_term: gap.term,
+          p_suggestions: [],
+          p_source: 'whatsapp',
+          p_identity_id: input.identityId,
+        });
+      }
+    },
+
+    async insertInboundMessage(input: {
+      threadId: string;
+      wamid: string;
+      kind: string;
+      body: string | null;
+      mediaRef: Record<string, unknown> | null;
+      metaTimestamp: string;
+      filtered: boolean;
+    }) {
+      const inserted = await client
+        .from('messages')
+        .insert({
+          thread_id: input.threadId,
+          sender_role: 'buyer',
+          channel: 'whatsapp',
+          direction: 'in',
+          channel_message_id: input.wamid,
+          kind: input.kind,
+          body: input.body,
+          media: input.mediaRef,
+          meta_timestamp: input.metaTimestamp,
+          filtered: input.filtered,
+          status: 'received',
+        })
+        .select('id')
+        .single();
+
+      if (inserted.error) {
+        if (inserted.error.code === '23505') {
+          const existing = await client
+            .from('messages')
+            .select('id')
+            .eq('channel_message_id', input.wamid)
+            .maybeSingle();
+          return { id: String(existing.data?.id ?? ''), inserted: false };
+        }
+        throw new Error(inserted.error.message);
+      }
+      return { id: String(inserted.data.id), inserted: true };
+    },
+
+    async updateMessageBody(messageId: string, body: string) {
+      const { error } = await client.from('messages').update({ body }).eq('id', messageId);
+      if (error) {
+        log({ event: 'message_body_update_failed' });
+      }
+    },
+
+    async loadConversationState(threadId: string) {
+      const { data } = await client
+        .from('conversation_state')
+        .select('state, schema_version')
+        .eq('thread_id', threadId)
+        .maybeSingle();
+      if (!data) return { session: null, schemaVersion: 1 };
+      return {
+        session: data.state ?? null,
+        schemaVersion: Number(data.schema_version ?? 1),
+      };
+    },
+
+    async saveConversationState(input: {
+      threadId: string;
+      session: unknown;
+      draft: unknown;
+      schemaVersion: number;
+      expiresAt: string;
+    }) {
+      await client.from('conversation_state').upsert(
+        {
+          thread_id: input.threadId,
+          state: input.session,
+          draft: input.draft,
+          schema_version: input.schemaVersion,
+          expires_at: input.expiresAt,
+        },
+        { onConflict: 'thread_id' },
+      );
+    },
+
+    async enqueueOutbox(input: {
+      identityId: string;
+      threadId: string;
+      idempotencyKey: string;
+      payload: Record<string, unknown>;
+      status: 'queued' | 'shadow' | 'skipped';
+    }) {
+      const body =
+        typeof input.payload.body === 'string'
+          ? input.payload.body
+          : typeof (input.payload as { text?: { body?: string } }).text?.body === 'string'
+            ? (input.payload as { text: { body: string } }).text.body
+            : '';
+
+      let messageId: string | null = null;
+      if (body) {
+        const msgStatus =
+          input.status === 'shadow'
+            ? 'shadow'
+            : input.status === 'skipped'
+              ? 'skipped'
+              : 'queued';
+        const insertedMsg = await client
+          .from('messages')
+          .insert({
+            thread_id: input.threadId,
+            sender_role: 'bot',
+            channel: 'whatsapp',
+            direction: 'out',
+            kind: typeof input.payload.kind === 'string' ? input.payload.kind : 'text',
+            body: String(body).slice(0, 4096),
+            status: msgStatus,
+            channel_message_id: `pending:${input.idempotencyKey}`,
+          })
+          .select('id')
+          .single();
+        if (!insertedMsg.error && insertedMsg.data?.id) {
+          messageId = String(insertedMsg.data.id);
+        }
+      }
+
+      const { error } = await client.from('whatsapp_outbox').insert({
+        identity_id: input.identityId,
+        thread_id: input.threadId,
+        message_id: messageId,
+        idempotency_key: input.idempotencyKey,
+        payload: input.payload,
+        status: input.status,
+      });
+      if (error) {
+        if (error.code === '23505') return { inserted: false };
+        throw new Error(error.message);
+      }
+      return { inserted: true };
+    },
+
+    async recordStatusEvent(event: {
+      wamid: string;
+      status: string;
+      timestamp: number;
+      errorCode?: string;
+      errorTitle?: string;
+    }) {
+      const { error } = await client.from('message_status_events').insert({
+        wamid: event.wamid,
+        status: event.status,
+        event_timestamp: new Date(event.timestamp * 1000).toISOString(),
+        error_code: event.errorCode ?? null,
+        error_title: event.errorTitle ?? null,
+      });
+      if (error) {
+        if (error.code === '23505') return { inserted: false };
+        throw new Error(error.message);
+      }
+      return { inserted: true };
+    },
+
+    async bumpInboundRate(identityId: string, limit: number) {
+      const bucket = new Date();
+      bucket.setUTCSeconds(0, 0);
+      const bucketIso = bucket.toISOString();
+
+      const existing = await client
+        .from('whatsapp_inbound_rate')
+        .select('*')
+        .eq('identity_id', identityId)
+        .eq('bucket_minute', bucketIso)
+        .maybeSingle();
+
+      if (!existing.data) {
+        await client.from('whatsapp_inbound_rate').insert({
+          identity_id: identityId,
+          bucket_minute: bucketIso,
+          message_count: 1,
+          notice_sent: false,
+        });
+        return { allowed: true, noticeNeeded: false };
+      }
+
+      const nextCount = Number(existing.data.message_count) + 1;
+      if (nextCount > limit) {
+        const noticeNeeded = !existing.data.notice_sent;
+        await client
+          .from('whatsapp_inbound_rate')
+          .update({ message_count: nextCount, notice_sent: true })
+          .eq('identity_id', identityId)
+          .eq('bucket_minute', bucketIso);
+        return { allowed: false, noticeNeeded };
+      }
+
+      await client
+        .from('whatsapp_inbound_rate')
+        .update({ message_count: nextCount })
+        .eq('identity_id', identityId)
+        .eq('bucket_minute', bucketIso);
+      return { allowed: true, noticeNeeded: false };
+    },
+
+    async markLinkOutSent(identityId: string, at: string) {
+      await client
+        .from('whatsapp_identities')
+        .update({ link_out_sent_at: at })
+        .eq('id', identityId);
+    },
+
+    async loadPlanState(_userId: string | null) {
+      return null;
+    },
+
+    async markWebhookProcessed(eventIds: string[], errorCode?: string) {
+      for (const id of eventIds) {
+        await client
+          .from('webhook_events')
+          .update({
+            processed_at: new Date().toISOString(),
+            last_error_code: errorCode ?? null,
+            attempts: 1,
+          })
+          .eq('id', id);
+      }
+    },
+
+    log,
+  };
+}

@@ -5,6 +5,9 @@
  */
 export { buildConfirmationUrl, mapActionToTemplate } from './confirmation-url.ts';
 export { renderAuthEmails } from './render.ts';
+export { renderAuthEmailHtml, renderAuthEmailText } from './layout.ts';
+export { renderVendorStatusEmail, safeVendorDeepLink } from './vendor-status.ts';
+export type { VendorStatusKind } from './vendor-status.ts';
 export { BrevoEmailProvider } from './providers/brevo.ts';
 export { FallbackEmailProvider } from './providers/fallback.ts';
 export { ResendEmailProvider } from './providers/resend.ts';

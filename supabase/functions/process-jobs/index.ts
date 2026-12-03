@@ -1,17 +1,235 @@
 /**
- * Processes pending pgmq jobs in small idempotent batches.
- * Skeleton only — no domain business logic in Prompt 15.
+ * Processes pending pgmq jobs + WhatsApp outbox (Prompt 51 + 52).
  */
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
+import { createClaudeFreeTextClient } from './claude-client.ts';
+import { createSupabaseWhatsAppStore } from './supabase-store.ts';
+import { createSupabaseOutboxStore } from './outbox-store.ts';
+import {
+  assertLogSafe,
+  parseAllowlist,
+  parseReplyMode,
+  processWhatsAppWebhookJob,
+} from './whatsapp-bundle.js';
+import {
+  getPhoneNumberHealth,
+  parseMetaTemplateSync,
+  processWhatsAppOutboxBatch,
+} from './whatsapp-outbound-bundle.js';
+import { createWhatsAppMediaRuntime, purgeExpiredMessageMedia } from './media-runtime.ts';
+import { runScanVendorDocumentJob } from './vendor-scan-runtime.ts';
+import {
+  renderAuthEmailHtml,
+  renderAuthEmailText,
+} from '../_shared/auth-email/layout.ts';
 
 const BATCH_SIZE = 10;
 const MAX_ATTEMPTS = 5;
+const ADMIN_DESK_URL = (
+  Deno.env.get('ADMIN_DESK_URL') ??
+  Deno.env.get('NEXT_PUBLIC_ADMIN_URL') ??
+  'https://admin.askalert.com'
+).replace(/\/$/, '');
 
 function json(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), {
     status,
     headers: { 'content-type': 'application/json' },
   });
+}
+
+function safeLog(fields: Record<string, unknown>): void {
+  console.log(JSON.stringify(assertLogSafe(fields)));
+}
+
+function loadWhatsAppConfig() {
+  return {
+    phoneNumberId: Deno.env.get('WHATSAPP_PHONE_NUMBER_ID') ?? '',
+    phoneHashSecret:
+      Deno.env.get('PHONE_HASH_SECRET') ?? Deno.env.get('WHATSAPP_APP_SECRET') ?? 'dev-phone-hash',
+    liveEnabled: (Deno.env.get('WHATSAPP_LIVE_ENABLED') ?? 'false').toLowerCase() === 'true',
+    replyMode: parseReplyMode(Deno.env.get('WHATSAPP_REPLY_MODE')),
+    allowlist: parseAllowlist(Deno.env.get('WHATSAPP_ALLOWLIST')),
+    inboundRatePerMinute: Number(Deno.env.get('WHATSAPP_INBOUND_RATE_PER_MINUTE') ?? '20'),
+    siteUrl:
+      Deno.env.get('EMAIL_SITE_URL') ?? Deno.env.get('NEXT_PUBLIC_SITE_URL') ?? 'https://askalert.com',
+    mediaDownload: (Deno.env.get('WHATSAPP_MEDIA_DOWNLOAD') ?? 'false').toLowerCase() === 'true',
+    pilotCaptureOverride: (Deno.env.get('WHATSAPP_PILOT_CAPTURE') ?? 'true').toLowerCase() === 'true',
+  };
+}
+
+function loadSendGateAndGraph() {
+  const config = loadWhatsAppConfig();
+  return {
+    liveEnabled: config.liveEnabled,
+    replyMode: config.replyMode,
+    allowlist: config.allowlist,
+    graph: {
+      accessToken: Deno.env.get('WHATSAPP_ACCESS_TOKEN') ?? '',
+      graphVersion: Deno.env.get('WHATSAPP_GRAPH_VERSION') ?? 'v21.0',
+      phoneNumberId: config.phoneNumberId,
+    },
+  };
+}
+
+type JobClient = ReturnType<typeof createClient>;
+
+type EscalationEmailRow = {
+  id: string;
+  toEmail: string;
+  subject: string;
+  body: string;
+  threadId?: string;
+  phoneLast4?: string;
+  profileName?: string;
+  requestId?: string;
+  deskStatus?: string;
+  lastInboundPreview?: string | null;
+};
+
+function isEscalationEmail(value: unknown): value is EscalationEmailRow {
+  if (typeof value !== 'object' || value == null) return false;
+  const row = value as Record<string, unknown>;
+  return (
+    typeof row.id === 'string' &&
+    typeof row.toEmail === 'string' &&
+    typeof row.subject === 'string' &&
+    typeof row.body === 'string'
+  );
+}
+
+function buildEscalationMail(row: EscalationEmailRow): { html: string; text: string; subject: string } {
+  const phone = (row.phoneLast4 ?? '').padStart(4, '·').slice(-4);
+  const name = row.profileName?.trim() || 'Buyer';
+  const threadId = row.threadId ?? '';
+  const deepLink = threadId
+    ? `${ADMIN_DESK_URL}/whatsapp/?thread=${encodeURIComponent(threadId)}`
+    : `${ADMIN_DESK_URL}/whatsapp/`;
+  const requestLine = row.requestId ? `Request ${row.requestId}.` : '';
+  const preview = row.lastInboundPreview?.trim();
+  const intro = [
+    `${name} (··${phone}) is still waiting on WhatsApp.`,
+    row.body,
+    requestLine,
+    threadId ? `Thread ${threadId}.` : '',
+    preview ? `Latest inbound: ${preview}` : '',
+  ]
+    .filter((line) => line && line.trim().length > 0)
+    .join(' ');
+
+  const siteUrl = 'https://www.askalert.com';
+  const logoUrl =
+    Deno.env.get('EMAIL_LOGO_URL') ??
+    Deno.env.get('NEXT_PUBLIC_EMAIL_LOGO_URL') ??
+    `${siteUrl}/brand/askalert-logo-email.png`;
+
+  const layout = {
+    logoUrl,
+    siteUrl,
+    preheader: `Buyer ··${phone} is waiting on the AskAlert desk`,
+    headline: 'A buyer is still waiting',
+    intro,
+    ctaLabel: 'Open this chat',
+    ctaUrl: deepLink,
+    footerNote:
+      'This alert was sent because a human WhatsApp request passed the desk waiting limit. Reply from the Live WhatsApp desk.',
+  };
+
+  const subjectPhone = phone && phone !== '····' ? ` ··${phone}` : '';
+  return {
+    subject: row.subject.includes('··') ? row.subject : `${row.subject}${subjectPhone}`,
+    html: renderAuthEmailHtml(layout),
+    text: renderAuthEmailText(layout),
+  };
+}
+
+async function drainEscalationEmails(client: JobClient): Promise<{ sent: number; skipped: number }> {
+  const pending = await client.rpc('desk_pending_escalation_emails');
+  if (pending.error || !Array.isArray(pending.data)) return { sent: 0, skipped: 0 };
+  const key = Deno.env.get('RESEND_API_KEY') ?? '';
+  const from = Deno.env.get('RESEND_FROM') ?? Deno.env.get('EMAIL_FROM') ?? '';
+  let sent = 0;
+  let skipped = 0;
+  for (const row of pending.data) {
+    if (!isEscalationEmail(row)) continue;
+    let status: 'sent' | 'skipped' = 'skipped';
+    if (key && from && row.toEmail.includes('@')) {
+      const mail = buildEscalationMail(row);
+      const response = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${key}`,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({
+          from,
+          to: [row.toEmail],
+          subject: mail.subject,
+          html: mail.html,
+          text: mail.text,
+        }),
+      });
+      if (response.ok) status = 'sent';
+    }
+    await client.rpc('desk_mark_escalation_sent', { p_id: row.id, p_status: status });
+    if (status === 'sent') sent += 1;
+    else skipped += 1;
+  }
+  return { sent, skipped };
+}
+
+function readQualityRating(health: unknown): { ok: boolean; rating: string } {
+  if (typeof health !== 'object' || health == null) return { ok: false, rating: '' };
+  const row = health as Record<string, unknown>;
+  return {
+    ok: row.ok === true,
+    rating: typeof row.qualityRating === 'string' ? row.qualityRating.toUpperCase() : '',
+  };
+}
+
+async function runDeskMaintenance(client: JobClient): Promise<Record<string, unknown>> {
+  const summary: Record<string, unknown> = {};
+  try {
+    const sla = await client.rpc('desk_check_sla');
+    summary.sla = sla.error ? { ok: false } : { ok: true };
+  } catch {
+    summary.sla = { ok: false };
+  }
+  try {
+    summary.emails = await drainEscalationEmails(client);
+  } catch {
+    summary.emails = { ok: false };
+  }
+  try {
+    summary.mediaRetention = await purgeExpiredMessageMedia(client as never);
+  } catch {
+    summary.mediaRetention = { ok: false };
+  }
+  try {
+    const gate = loadSendGateAndGraph();
+    if (gate.graph.accessToken && gate.graph.phoneNumberId) {
+      const health: unknown = await getPhoneNumberHealth(gate.graph);
+      const quality = readQualityRating(health);
+      if (quality.ok && (quality.rating === 'YELLOW' || quality.rating === 'RED' || quality.rating === 'FLAGGED')) {
+        const day = new Date().toISOString().slice(0, 10);
+        await client.rpc('notify_admins', {
+          p_type: 'token_or_quality_alert',
+          p_title: 'WhatsApp quality needs attention',
+          p_body: `Quality rating is ${quality.rating}. Check the WhatsApp account in Meta.`,
+          p_severity: quality.rating === 'YELLOW' ? 'warn' : 'critical',
+          p_entity_type: 'whatsapp_phone',
+          p_entity_id: null,
+          p_deep_link: '/whatsapp',
+          p_dedupe_key: `quality:${quality.rating}:${day}`,
+          p_audience: 'all',
+        });
+        summary.quality = quality.rating;
+      }
+    }
+  } catch {
+    summary.quality = 'unavailable';
+  }
+  return summary;
 }
 
 Deno.serve(async (request) => {
@@ -31,6 +249,148 @@ Deno.serve(async (request) => {
     return json({ error: 'unauthorized' }, 401);
   }
 
+  const url = new URL(request.url);
+  if (url.searchParams.get('health') === '1') {
+    const gate = loadSendGateAndGraph();
+    const graph = gate.graph;
+    const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
+    const client =
+      supabaseUrl && serviceKey
+        ? createClient(supabaseUrl, serviceKey, {
+            auth: { persistSession: false, autoRefreshToken: false },
+          })
+        : null;
+
+    let ops: Record<string, unknown> = {};
+    if (client) {
+      const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+      const [webhook, outboxFailed, outboxSent, dead] = await Promise.all([
+        client
+          .from('webhook_events')
+          .select('received_at')
+          .eq('source', 'whatsapp')
+          .order('received_at', { ascending: false })
+          .limit(1)
+          .maybeSingle(),
+        client
+          .from('whatsapp_outbox')
+          .select('id', { count: 'exact', head: true })
+          .eq('status', 'failed')
+          .gte('created_at', since),
+        client
+          .from('whatsapp_outbox')
+          .select('id', { count: 'exact', head: true })
+          .eq('status', 'sent')
+          .gte('created_at', since),
+        client.from('job_dead_letters').select('id', { count: 'exact', head: true }),
+      ]);
+      ops = {
+        lastWebhookAt: webhook.data?.received_at ?? null,
+        outboxFailed24h: outboxFailed.count ?? 0,
+        outboxSent24h: outboxSent.count ?? 0,
+        deadLetterCount: dead.count ?? 0,
+      };
+    }
+
+    if (!graph.accessToken || !graph.phoneNumberId) {
+      return json({
+        ok: false,
+        error: 'whatsapp_credentials_missing',
+        rollout: {
+          liveEnabled: gate.liveEnabled,
+          replyMode: gate.replyMode,
+          allowlistCount: gate.allowlist.length,
+        },
+        ops,
+      }, 200);
+    }
+    const health = await getPhoneNumberHealth(graph);
+    let templates: unknown = null;
+    if (client) {
+      const { data } = await client
+        .from('whatsapp_templates')
+        .select('name, status, last_synced_at, send_count, failure_count')
+        .order('name');
+      templates = data ?? [];
+    }
+    return json({
+      ok: health.ok,
+      health,
+      rollout: {
+        liveEnabled: gate.liveEnabled,
+        replyMode: gate.replyMode,
+        allowlistCount: gate.allowlist.length,
+      },
+      ops,
+      templates,
+    });
+  }
+
+  if (url.searchParams.get('sync_templates') === '1' && request.method === 'POST') {
+    const wabaId = Deno.env.get('WHATSAPP_WABA_ID') ?? '';
+    const token = Deno.env.get('WHATSAPP_ACCESS_TOKEN') ?? '';
+    const graphVersion = Deno.env.get('WHATSAPP_GRAPH_VERSION') ?? 'v21.0';
+    if (!wabaId || !token) {
+      return json({ ok: false, error: 'waba_or_token_missing' }, 200);
+    }
+    const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
+    if (!supabaseUrl || !serviceKey) {
+      return json({ error: 'server_misconfigured' }, 500);
+    }
+    const client = createClient(supabaseUrl, serviceKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const metaRes = await fetch(
+      `https://graph.facebook.com/${graphVersion}/${wabaId}/message_templates?limit=100`,
+      { headers: { Authorization: `Bearer ${token}` } },
+    );
+    const metaJson = (await metaRes.json().catch(() => null)) as {
+      data?: Array<{
+        name?: string;
+        language?: string;
+        status?: string;
+        id?: string;
+        rejected_reason?: string;
+      }>;
+      error?: { message?: string };
+    } | null;
+    if (!metaRes.ok) {
+      return json({
+        ok: false,
+        error: metaJson?.error?.message ?? 'meta_sync_failed',
+      }, 200);
+    }
+    const patches = parseMetaTemplateSync(metaJson?.data ?? []);
+    let updated = 0;
+    for (const patch of patches) {
+      const { error } = await client
+        .from('whatsapp_templates')
+        .update({
+          status: patch.status,
+          meta_template_id: patch.metaTemplateId,
+          rejection_reason: patch.rejectionReason,
+          last_synced_at: patch.lastSyncedAt,
+        })
+        .eq('name', patch.name)
+        .eq('language_code', patch.languageCode === 'en_US' ? 'en' : patch.languageCode);
+      // Also try en when Meta returns en_US
+      if (error) {
+        await client
+          .from('whatsapp_templates')
+          .update({
+            status: patch.status,
+            meta_template_id: patch.metaTemplateId,
+            rejection_reason: patch.rejectionReason,
+            last_synced_at: patch.lastSyncedAt,
+          })
+          .eq('name', patch.name)
+          .eq('language_code', 'en');
+      }
+      updated += 1;
+    }
+    return json({ ok: true, updated, patches: patches.length });
+  }
+
   const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
   if (!supabaseUrl || !serviceKey) {
     return json({ error: 'server_misconfigured' }, 500);
@@ -40,21 +400,188 @@ Deno.serve(async (request) => {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  // Prefer pgmq.read via RPC if exposed; fallback: no-op success when empty.
-  const { data: rows, error } = await client.rpc('process_askalert_job_batch', {
+  const { data: rows, error } = await client.rpc('claim_askalert_jobs', {
     p_batch_size: BATCH_SIZE,
-    p_max_attempts: MAX_ATTEMPTS,
+    p_vt_seconds: 60,
   });
 
+  let processed = 0;
+  let deadLettered = 0;
+  let whatsapp = 0;
+  let claimed = 0;
+
   if (error) {
-    // Function may not exist until migration applied — return clear skeleton status.
-    return json({
-      ok: false,
-      error: 'batch_rpc_unavailable',
-      code: error.code,
-      hint: 'Apply migrations including process_askalert_job_batch',
-    }, 200);
+    const fallback = await client.rpc('process_askalert_job_batch', {
+      p_batch_size: BATCH_SIZE,
+      p_max_attempts: MAX_ATTEMPTS,
+    });
+    if (fallback.error) {
+      const desk = await runDeskMaintenance(client);
+      return json(
+        {
+          ok: false,
+          error: 'batch_rpc_unavailable',
+          code: error.code,
+          hint: 'Apply migrations including claim_askalert_jobs',
+          desk,
+        },
+        200,
+      );
+    }
+  } else {
+    const jobs = (rows ?? []) as Array<{
+      msg_id: number;
+      message: Record<string, unknown>;
+    }>;
+    claimed = jobs.length;
+    const config = loadWhatsAppConfig();
+    const store = createSupabaseWhatsAppStore(client, safeLog);
+    const claude = createClaudeFreeTextClient(Deno.env.get('ANTHROPIC_API_KEY'));
+    const gateForMedia = loadSendGateAndGraph();
+    const mediaRuntime =
+      gateForMedia.graph.accessToken && gateForMedia.graph.phoneNumberId
+        ? createWhatsAppMediaRuntime(client as never, gateForMedia.graph, (userId) =>
+            store.loadPlanState(userId),
+          )
+        : null;
+
+    for (const job of jobs) {
+      const message = job.message ?? {};
+      const jobType = String(message.type ?? '');
+      const attempts = Number(message.attempts ?? 0) + 1;
+      const payloadWithAttempts = { ...message, attempts };
+
+      try {
+        if (jobType === 'webhook_event' && message.source === 'whatsapp') {
+          const eventIds = Array.isArray(message.eventIds)
+            ? (message.eventIds as string[])
+            : [];
+          const result = await processWhatsAppWebhookJob({
+            config,
+            payload: message.payload,
+            eventIds,
+            store,
+            claude,
+            media: config.mediaDownload ? mediaRuntime : null,
+          });
+
+          if (result.deadLetter) {
+            await client.rpc('dead_letter_askalert_job', {
+              p_msg_id: job.msg_id,
+              p_payload: payloadWithAttempts,
+              p_error_code: result.errorCode ?? 'whatsapp_process_failed',
+              p_attempts: attempts,
+            });
+            deadLettered += 1;
+          } else if (!result.ok && attempts >= MAX_ATTEMPTS) {
+            await client.rpc('dead_letter_askalert_job', {
+              p_msg_id: job.msg_id,
+              p_payload: payloadWithAttempts,
+              p_error_code: result.errorCode ?? 'whatsapp_process_failed',
+              p_attempts: attempts,
+            });
+            deadLettered += 1;
+          } else if (!result.ok) {
+            await client.rpc('enqueue_job', { p_payload: payloadWithAttempts });
+            await client.rpc('ack_askalert_job', { p_msg_id: job.msg_id });
+            safeLog({ event: 'whatsapp_retry', attempts, code: result.errorCode });
+          } else {
+            await client.rpc('ack_askalert_job', { p_msg_id: job.msg_id });
+            processed += 1;
+            whatsapp += 1;
+          }
+        } else if (jobType === 'webhook_event') {
+          await client.rpc('ack_askalert_job', { p_msg_id: job.msg_id });
+          processed += 1;
+        } else if (
+          jobType === 'mission_tick' ||
+          jobType === 'mission_nudge' ||
+          jobType === 'mission_expire'
+        ) {
+          const { data: missionResult, error: missionError } = await client.rpc(
+            'process_mission_job',
+            { p_payload: message },
+          );
+          if (
+            missionError ||
+            (missionResult && (missionResult as { ok?: boolean }).ok === false)
+          ) {
+            throw new Error(missionError?.message ?? 'mission_job_failed');
+          }
+          await client.rpc('ack_askalert_job', { p_msg_id: job.msg_id });
+          processed += 1;
+        } else if (jobType === 'scan_vendor_document') {
+          const outcome = await runScanVendorDocumentJob(
+            client,
+            String(message.document_id ?? ''),
+            { number: attempts, max: MAX_ATTEMPTS },
+          );
+          // A down scanner is retried. The last attempt records "not scanned" with a reason.
+          if (outcome.state === 'retry') {
+            throw new Error(outcome.reason ?? 'scanner_error');
+          }
+          safeLog({ event: 'vendor_document_scan', state: outcome.state, reason: outcome.reason });
+          await client.rpc('ack_askalert_job', { p_msg_id: job.msg_id });
+          processed += 1;
+        } else {
+          throw new Error('unknown_job_type');
+        }
+      } catch (err) {
+        const code = err instanceof Error ? err.message : 'job_error';
+        safeLog({ event: 'job_error', code: code.slice(0, 80), attempts });
+        if (attempts >= MAX_ATTEMPTS) {
+          await client.rpc('dead_letter_askalert_job', {
+            p_msg_id: job.msg_id,
+            p_payload: payloadWithAttempts,
+            p_error_code: code.slice(0, 120),
+            p_attempts: attempts,
+          });
+          deadLettered += 1;
+        } else {
+          await client.rpc('enqueue_job', { p_payload: payloadWithAttempts });
+          await client.rpc('ack_askalert_job', { p_msg_id: job.msg_id });
+        }
+      }
+    }
   }
 
-  return json({ ok: true, result: rows ?? null });
+  // Prompt 52: drain WhatsApp outbox (send / shadow / skip)
+  let outbox: unknown = null;
+  try {
+    const gate = loadSendGateAndGraph();
+    const outboxStore = createSupabaseOutboxStore(client, safeLog);
+    const outboundMedia =
+      gate.graph.accessToken && gate.graph.phoneNumberId
+        ? createWhatsAppMediaRuntime(client as never, gate.graph, async () => null)
+        : null;
+    const sendingStore = outboundMedia
+      ? { ...outboxStore, preparePayload: (row: { payload: Record<string, unknown> }) => outboundMedia.preparePayload(row) }
+      : outboxStore;
+    if (gate.graph.accessToken && gate.graph.phoneNumberId) {
+      outbox = await processWhatsAppOutboxBatch(sendingStore, {
+        liveEnabled: gate.liveEnabled,
+        replyMode: gate.replyMode,
+        allowlist: gate.allowlist,
+        graph: gate.graph,
+      });
+    } else {
+      outbox = { skipped: true, reason: 'whatsapp_credentials_missing' };
+    }
+  } catch (err) {
+    const code = err instanceof Error ? err.message : 'outbox_error';
+    safeLog({ event: 'outbox_error', code: code.slice(0, 80) });
+    outbox = { ok: false, error: code.slice(0, 120) };
+  }
+
+  const desk = await runDeskMaintenance(client);
+
+  return json({
+    ok: true,
+    processed,
+    deadLettered,
+    whatsapp,
+    claimed,
+    outbox,
+    desk,
+  });
 });
