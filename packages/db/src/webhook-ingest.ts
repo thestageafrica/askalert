@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const webhookSourceSchema = z.enum(['whatsapp', 'paystack']);
+export const webhookSourceSchema = z.enum(['whatsapp', 'paystack', 'flutterwave']);
 export type WebhookSource = z.infer<typeof webhookSourceSchema>;
 
 export const ingestEnvelopeSchema = z
@@ -50,7 +50,7 @@ export function collectEventIds(envelope: IngestEnvelope): string[] {
   if (envelope.source === 'whatsapp' && envelope.kept && envelope.kept.length > 0) {
     return envelope.kept.map((item) => `whatsapp:${item.id}`);
   }
-  if (envelope.source === 'paystack') {
+  if (envelope.source === 'paystack' || envelope.source === 'flutterwave') {
     const payload = envelope.payload;
     const dataId =
       typeof payload === 'object' &&
@@ -59,8 +59,8 @@ export function collectEventIds(envelope: IngestEnvelope): string[] {
       typeof (payload as { data?: { id?: unknown } }).data?.id !== 'undefined'
         ? String((payload as { data: { id: unknown } }).data.id)
         : null;
-    const event = envelope.event ?? 'paystack';
-    return [`paystack:${event}:${dataId ?? 'unknown'}`];
+    const event = envelope.event ?? envelope.source;
+    return [`${envelope.source}:${event}:${dataId ?? 'unknown'}`];
   }
   return [`${envelope.source}:${Date.now()}`];
 }
@@ -71,8 +71,8 @@ export function buildJobPayload(envelope: IngestEnvelope, eventIds: string[]): R
     source: envelope.source,
     eventIds,
     event: envelope.event ?? null,
-    // Handler skeleton only — Prompt 15 has no business logic yet.
     payload: envelope.payload,
+    kept: envelope.kept ?? null,
     enqueuedAt: new Date().toISOString(),
   };
 }

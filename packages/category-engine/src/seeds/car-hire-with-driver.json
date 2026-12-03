@@ -2,7 +2,7 @@
   "slug": "car-hire-with-driver",
   "name": "Car hire with driver",
   "icon": "car",
-  "status": "draft",
+  "status": "paused",
   "pricing_mode": "rate_card",
   "negotiation": "assisted",
   "autopilot_max_rounds": 1,

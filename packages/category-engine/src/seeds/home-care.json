@@ -20,9 +20,11 @@
   "inspection_required": true,
   "fulfilment": "provider",
   "vendor_requirements": [
-    "ID verification",
-    "At least one Lagos reference",
-    "Own tools or disclosed kit fee"
+    "Verified ID",
+    "Passport photo",
+    "Address verification",
+    "Guarantor or referee",
+    "Trade evidence"
   ],
   "media_allowed": ["photo", "voice_note"],
   "max_vendors_per_mission": 4,
@@ -34,7 +36,18 @@
       "type": "select",
       "required": true,
       "applies_to": "both",
-      "options": ["cleaning", "laundry", "cooking", "deep_clean", "other"]
+      "options": [
+        "deep-cleaning",
+        "laundry",
+        "ac-servicing",
+        "fumigation",
+        "ac-repair",
+        "refrigerator-freezer-repair",
+        "plumbing",
+        "electrical",
+        "solar-inverter",
+        "generator-repair-servicing"
+      ]
     },
     {
       "key": "property_type",

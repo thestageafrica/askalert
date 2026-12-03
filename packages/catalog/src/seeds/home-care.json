@@ -2,129 +2,80 @@
   "category_slug": "home-care",
   "category_name": "Home care",
   "type_label": "Property type",
+  "status": "active",
+  "vendor_requirements": [
+    { "key": "verified_id", "label": "Verified ID" },
+    { "key": "passport_photo", "label": "Passport photo" },
+    { "key": "address_verification", "label": "Address verification" },
+    { "key": "guarantor", "label": "Guarantor or referee" },
+    { "key": "trade_evidence", "label": "Trade evidence" }
+  ],
   "types": [
-    {
-      "slug": "apartment",
-      "name": "Apartment",
-      "aliases": [],
-      "status": "active",
-      "sort": 0,
-      "attributes": []
-    },
-    {
-      "slug": "house",
-      "name": "House",
-      "aliases": [],
-      "status": "active",
-      "sort": 1,
-      "attributes": []
-    },
-    {
-      "slug": "office",
-      "name": "Office",
-      "aliases": [],
-      "status": "active",
-      "sort": 2,
-      "attributes": []
-    }
+    { "slug": "apartment", "name": "Apartment", "aliases": [{ "alias": "flat", "language": "en" }], "status": "active", "sort": 0, "attributes": [] },
+    { "slug": "house", "name": "House", "aliases": [{ "alias": "duplex", "language": "en" }], "status": "active", "sort": 1, "attributes": [] },
+    { "slug": "office", "name": "Office", "aliases": [], "status": "active", "sort": 2, "attributes": [] },
+    { "slug": "estate", "name": "Estate", "aliases": [{ "alias": "estate", "language": "en" }], "status": "active", "sort": 3, "attributes": [] },
+    { "slug": "commercial", "name": "Commercial", "aliases": [{ "alias": "shop", "language": "en" }], "status": "active", "sort": 4, "attributes": [] }
   ],
   "services": [
     {
       "slug": "deep-cleaning",
       "name": "Deep cleaning",
+      "description": "Fixed-price cleaning for a home or office.",
       "pricing_model": "banded",
       "dimension": "units",
+      "dimension_label": "Bedrooms",
       "default_bands": [
-        {
-          "dimMin": 1,
-          "dimMax": 3,
-          "basis": "total",
-          "priceMinor": 4500000,
-          "currency": "NGN"
-        },
-        {
-          "dimMin": 4,
-          "dimMax": 6,
-          "basis": "total",
-          "priceMinor": 7500000,
-          "currency": "NGN"
-        }
+        { "dimMin": 1, "dimMax": 3, "basis": "total", "priceMinor": 4500000, "currency": "NGN" },
+        { "dimMin": 4, "dimMax": 6, "basis": "total", "priceMinor": 7500000, "currency": "NGN" }
       ],
-      "packages": [],
-      "status": "active",
-      "sort": 1,
-      "allow_custom_bands": true,
+      "inspection_mode": "none",
       "requires_inspection": false,
-      "default_lead_time_hours": 24,
-      "regulated": false,
-      "required_documents": [],
-      "aliases": [],
-      "type_slugs": [
-        "apartment",
-        "house",
-        "office"
+      "aliases": [
+        { "alias": "cleaner", "language": "en" },
+        { "alias": "cleaning", "language": "en" },
+        { "alias": "clean house", "language": "pcm" },
+        { "alias": "imototo", "language": "yo" }
       ],
-      "attributes": []
+      "type_slugs": ["apartment", "house", "office", "estate", "commercial"]
     },
     {
       "slug": "laundry",
       "name": "Laundry",
+      "description": "Wash and fold, priced per item.",
       "pricing_model": "per_unit",
       "dimension": "items",
       "default_bands": [
-        {
-          "dimMin": 1,
-          "dimMax": 100,
-          "basis": "per_unit",
-          "priceMinor": 150000,
-          "currency": "NGN"
-        }
+        { "dimMin": 1, "dimMax": 100, "basis": "per_unit", "priceMinor": 150000, "currency": "NGN" }
       ],
-      "packages": [],
-      "status": "active",
-      "sort": 2,
-      "allow_custom_bands": true,
-      "requires_inspection": false,
-      "default_lead_time_hours": 12,
-      "regulated": false,
-      "required_documents": [],
-      "aliases": [],
-      "type_slugs": [
-        "apartment",
-        "house",
-        "office"
+      "inspection_mode": "none",
+      "aliases": [
+        { "alias": "laundry", "language": "en" },
+        { "alias": "wash clothes", "language": "pcm" },
+        { "alias": "fo aso", "language": "yo" }
       ],
-      "attributes": []
+      "type_slugs": ["apartment", "house", "office", "estate"]
     },
     {
       "slug": "ac-servicing",
       "name": "AC servicing",
+      "description": "Routine service for a working air conditioner. Repairs are a separate service.",
       "pricing_model": "per_unit",
       "dimension": "units",
+      "unit_label": "units",
       "default_bands": [
-        {
-          "dimMin": 1,
-          "dimMax": 10,
-          "basis": "per_unit",
-          "priceMinor": 1200000,
-          "currency": "NGN"
-        }
+        { "dimMin": 1, "dimMax": 10, "basis": "per_unit", "priceMinor": 1200000, "currency": "NGN" }
       ],
-      "packages": [],
-      "status": "active",
-      "sort": 3,
-      "allow_custom_bands": true,
-      "requires_inspection": false,
-      "default_lead_time_hours": 24,
-      "regulated": false,
-      "required_documents": [],
-      "aliases": [],
-      "type_slugs": [
-        "apartment",
-        "house",
-        "office"
+      "inspection_mode": "none",
+      "common_jobs": [
+        { "slug": "one-unit-service", "name": "Service 1 unit", "price_minor": 1200000, "currency": "NGN" }
       ],
-      "attributes": []
+      "aliases": [
+        { "alias": "ac service", "language": "en" },
+        { "alias": "service ac", "language": "pcm" },
+        { "alias": "ac servicing", "language": "yo" }
+      ],
+      "type_slugs": ["apartment", "house", "office", "estate", "commercial"]
     },
     {
       "slug": "fumigation",
@@ -132,31 +83,149 @@
       "pricing_model": "flat",
       "dimension": "none",
       "default_bands": [
-        {
-          "dimMin": 1,
-          "dimMax": 1,
-          "basis": "total",
-          "priceMinor": 3500000,
-          "currency": "NGN"
-        }
+        { "dimMin": 1, "dimMax": 1, "basis": "total", "priceMinor": 3500000, "currency": "NGN" }
       ],
-      "packages": [],
-      "status": "active",
-      "sort": 4,
       "allow_custom_bands": false,
-      "requires_inspection": false,
-      "default_lead_time_hours": 24,
-      "regulated": false,
-      "required_documents": [],
-      "aliases": [],
-      "type_slugs": [
-        "apartment",
-        "house",
-        "office"
+      "inspection_mode": "none",
+      "aliases": [
+        { "alias": "fumigation", "language": "en" },
+        { "alias": "pest control", "language": "en" }
       ],
-      "attributes": []
+      "type_slugs": ["apartment", "house", "office", "estate", "commercial"]
+    },
+    {
+      "slug": "ac-repair",
+      "name": "AC repair",
+      "description": "Fix an air conditioner that is not cooling. This is not a routine service.",
+      "pricing_model": "quote_only",
+      "dimension": "units",
+      "inspection_mode": "required",
+      "inspection_type": "home_visit",
+      "inspection_fee_bounds": [
+        { "location_tier": "default", "min_minor": 300000, "max_minor": 1500000, "default_minor": 500000 }
+      ],
+      "itemized_quote_required": true,
+      "warranty_days": 7,
+      "aliases": [
+        { "alias": "ac repair", "language": "en" },
+        { "alias": "ac no cool", "language": "pcm" },
+        { "alias": "ac ti baje", "language": "yo" }
+      ],
+      "type_slugs": ["apartment", "house", "office", "estate", "commercial"],
+      "attributes": [
+        { "key": "problem", "label": "What is wrong", "type": "text", "required": true, "applies_to": "need", "sort": 0 }
+      ]
+    },
+    {
+      "slug": "refrigerator-freezer-repair",
+      "name": "Refrigerator and freezer repair",
+      "pricing_model": "quote_only",
+      "dimension": "units",
+      "inspection_mode": "required",
+      "inspection_type": "home_visit",
+      "inspection_fee_bounds": [
+        { "location_tier": "default", "min_minor": 300000, "max_minor": 1500000, "default_minor": 500000 }
+      ],
+      "itemized_quote_required": true,
+      "warranty_days": 7,
+      "aliases": [
+        { "alias": "fridge", "language": "en" },
+        { "alias": "freezer", "language": "en" },
+        { "alias": "firiji", "language": "pcm" },
+        { "alias": "firiji", "language": "yo" }
+      ],
+      "type_slugs": ["apartment", "house", "office", "estate", "commercial"]
+    },
+    {
+      "slug": "plumbing",
+      "name": "Plumbing",
+      "description": "Leaks, blockages, and pipe work at the buyer's place.",
+      "pricing_model": "quote_only",
+      "dimension": "none",
+      "inspection_mode": "required",
+      "inspection_type": "home_visit",
+      "inspection_fee_bounds": [
+        { "location_tier": "default", "min_minor": 300000, "max_minor": 1500000, "default_minor": 500000 },
+        { "location_tier": "lekki", "min_minor": 500000, "max_minor": 2000000, "default_minor": 800000 }
+      ],
+      "itemized_quote_required": true,
+      "warranty_days": 7,
+      "aliases": [
+        { "alias": "plumber", "language": "en" },
+        { "alias": "plumbing", "language": "en" },
+        { "alias": "plomba", "language": "pcm" },
+        { "alias": "plumba", "language": "pcm" },
+        { "alias": "olutun omi", "language": "yo" }
+      ],
+      "type_slugs": ["apartment", "house", "office", "estate", "commercial"],
+      "attributes": [
+        { "key": "problem", "label": "What is wrong", "type": "text", "required": true, "applies_to": "need", "sort": 0 }
+      ]
+    },
+    {
+      "slug": "electrical",
+      "name": "Electrical",
+      "pricing_model": "quote_only",
+      "dimension": "none",
+      "inspection_mode": "required",
+      "inspection_type": "home_visit",
+      "inspection_fee_bounds": [
+        { "location_tier": "default", "min_minor": 300000, "max_minor": 2000000, "default_minor": 700000 }
+      ],
+      "itemized_quote_required": true,
+      "warranty_days": 7,
+      "regulated": true,
+      "required_documents": ["Electrical trade evidence"],
+      "aliases": [
+        { "alias": "electrician", "language": "en" },
+        { "alias": "elect", "language": "pcm" },
+        { "alias": "olutun ina", "language": "yo" }
+      ],
+      "type_slugs": ["apartment", "house", "office", "estate", "commercial"]
+    },
+    {
+      "slug": "solar-inverter",
+      "name": "Solar and inverter",
+      "pricing_model": "quote_only",
+      "dimension": "units",
+      "inspection_mode": "required",
+      "inspection_type": "home_visit",
+      "inspection_fee_bounds": [
+        { "location_tier": "default", "min_minor": 500000, "max_minor": 2500000, "default_minor": 1000000 }
+      ],
+      "itemized_quote_required": true,
+      "warranty_days": 7,
+      "aliases": [
+        { "alias": "solar", "language": "en" },
+        { "alias": "inverter", "language": "en" },
+        { "alias": "inverta", "language": "pcm" }
+      ],
+      "type_slugs": ["apartment", "house", "office", "estate", "commercial"]
+    },
+    {
+      "slug": "generator-repair-servicing",
+      "name": "Generator repair and servicing",
+      "pricing_model": "quote_only",
+      "dimension": "units",
+      "inspection_mode": "required",
+      "inspection_type": "home_visit",
+      "inspection_fee_bounds": [
+        { "location_tier": "default", "min_minor": 400000, "max_minor": 2000000, "default_minor": 800000 }
+      ],
+      "itemized_quote_required": true,
+      "warranty_days": 7,
+      "regulated": true,
+      "required_documents": ["Generator trade evidence"],
+      "aliases": [
+        { "alias": "generator", "language": "en" },
+        { "alias": "gen", "language": "pcm" },
+        { "alias": "jenereto", "language": "yo" }
+      ],
+      "type_slugs": ["apartment", "house", "office", "estate", "commercial"]
     }
   ],
-  "attributes": [],
-  "aliases": []
+  "aliases": [
+    { "alias": "home care", "language": "en" },
+    { "alias": "house work", "language": "pcm" }
+  ]
 }

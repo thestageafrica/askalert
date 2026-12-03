@@ -2,7 +2,7 @@
   "slug": "beauty-at-home",
   "name": "Beauty at home",
   "icon": "sparkle",
-  "status": "draft",
+  "status": "pilot",
   "pricing_mode": "quote",
   "negotiation": "assisted",
   "autopilot_max_rounds": 1,

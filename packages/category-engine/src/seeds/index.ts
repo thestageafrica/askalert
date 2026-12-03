@@ -4,10 +4,14 @@ import autoServices from './auto-services.json' with { type: 'json' };
 import beautyAtHome from './beauty-at-home.json' with { type: 'json' };
 import businessServices from './business-services.json' with { type: 'json' };
 import carHireWithDriver from './car-hire-with-driver.json' with { type: 'json' };
+import carpentry from './carpentry.json' with { type: 'json' };
 import events from './events.json' with { type: 'json' };
 import homeCare from './home-care.json' with { type: 'json' };
+import professionalServices from './professional-services.json' with { type: 'json' };
 import realEstate from './real-estate.json' with { type: 'json' };
+import security from './security.json' with { type: 'json' };
 import shortlets from './shortlets.json' with { type: 'json' };
+import tailoring from './tailoring.json' with { type: 'json' };
 import tutors from './tutors.json' with { type: 'json' };
 
 const seedInputs: ReadonlyArray<{ slug: string; data: unknown }> = [
@@ -20,6 +24,10 @@ const seedInputs: ReadonlyArray<{ slug: string; data: unknown }> = [
   { slug: 'business-services', data: businessServices },
   { slug: 'tutors', data: tutors },
   { slug: 'real-estate', data: realEstate },
+  { slug: 'tailoring', data: tailoring },
+  { slug: 'carpentry', data: carpentry },
+  { slug: 'security', data: security },
+  { slug: 'professional-services', data: professionalServices },
 ];
 
 function loadSeed(slug: string, input: unknown): CategoryConfig {

@@ -88,6 +88,14 @@ export {
 } from './vendor-leads';
 export { applyDeliveryUsage } from './apply-delivery-usage';
 export {
+  VENDOR_STATUS_TIME_ZONE,
+  claimedVendorStatusEmailSchema,
+  planVendorStatusEmail,
+  preferencesFromRow,
+  type ClaimedVendorStatusEmail,
+  type VendorStatusEmailPlan,
+} from './vendor-status-delivery';
+export {
   MISSION_TRANSITIONS,
   buildMissionDeadlines,
   canTransitionMission,

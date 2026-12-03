@@ -1,0 +1,150 @@
+{
+  "category_slug": "carpentry",
+  "category_name": "Carpentry and Interior Finishing",
+  "type_label": "Site type",
+  "status": "active",
+  "vendor_requirements": [
+    { "key": "verified_id", "label": "Verified ID" },
+    { "key": "passport_photo", "label": "Passport photo" },
+    { "key": "address_verification", "label": "Address verification" },
+    { "key": "guarantor", "label": "Guarantor or referee" },
+    { "key": "trade_evidence", "label": "Trade evidence" }
+  ],
+  "aliases": [
+    { "alias": "carpenter", "language": "en" },
+    { "alias": "furniture", "language": "en" },
+    { "alias": "capinta", "language": "pcm" },
+    { "alias": "gbena", "language": "yo" }
+  ],
+  "types": [
+    { "slug": "residential", "name": "Residential", "aliases": [{ "alias": "home", "language": "en" }], "status": "active", "sort": 0, "attributes": [] },
+    { "slug": "commercial", "name": "Commercial", "aliases": [{ "alias": "office fit out", "language": "en" }], "status": "active", "sort": 1, "attributes": [] }
+  ],
+  "services": [
+    {
+      "slug": "custom-furniture",
+      "name": "Custom furniture",
+      "description": "Beds, wardrobes, and tables. A site visit and measurement come first.",
+      "pricing_model": "quote_only",
+      "dimension": "units",
+      "inspection_mode": "required",
+      "inspection_type": "site_measure",
+      "inspection_fee_bounds": [
+        { "location_tier": "default", "min_minor": 500000, "max_minor": 3000000, "default_minor": 1000000 }
+      ],
+      "itemized_quote_required": true,
+      "warranty_days": 7,
+      "milestone_template": [
+        { "slug": "materials", "name": "Materials", "sort": 0 },
+        { "slug": "progress", "name": "Progress", "sort": 1 },
+        { "slug": "completion", "name": "Completion", "sort": 2 }
+      ],
+      "aliases": [{ "alias": "wardrobe", "language": "en" }, { "alias": "bed frame", "language": "en" }, { "alias": "furniture man", "language": "pcm" }],
+      "type_slugs": ["residential", "commercial"]
+    },
+    {
+      "slug": "kitchen-cabinets",
+      "name": "Kitchen cabinets",
+      "pricing_model": "quote_only",
+      "dimension": "units",
+      "inspection_mode": "required",
+      "inspection_type": "site_measure",
+      "itemized_quote_required": true,
+      "warranty_days": 7,
+      "milestone_template": [
+        { "slug": "materials", "name": "Materials", "sort": 0 },
+        { "slug": "progress", "name": "Progress", "sort": 1 },
+        { "slug": "completion", "name": "Completion", "sort": 2 }
+      ],
+      "aliases": [{ "alias": "kitchen cabinet", "language": "en" }],
+      "type_slugs": ["residential", "commercial"]
+    },
+    {
+      "slug": "pop-and-ceilings",
+      "name": "POP and ceilings",
+      "pricing_model": "quote_only",
+      "dimension": "sqm",
+      "dimension_label": "Square metres",
+      "inspection_mode": "required",
+      "inspection_type": "site_measure",
+      "itemized_quote_required": true,
+      "milestone_template": [
+        { "slug": "materials", "name": "Materials", "sort": 0 },
+        { "slug": "progress", "name": "Progress", "sort": 1 },
+        { "slug": "completion", "name": "Completion", "sort": 2 }
+      ],
+      "aliases": [{ "alias": "pop", "language": "en" }, { "alias": "ceiling", "language": "en" }],
+      "type_slugs": ["residential", "commercial"]
+    },
+    {
+      "slug": "painting",
+      "name": "Painting",
+      "pricing_model": "per_unit",
+      "dimension": "sqm",
+      "dimension_label": "Square metres",
+      "default_bands": [
+        { "dimMin": 1, "dimMax": 500, "basis": "per_unit", "priceMinor": 150000, "currency": "NGN" }
+      ],
+      "inspection_mode": "required",
+      "inspection_type": "site_measure",
+      "milestone_template": [
+        { "slug": "materials", "name": "Materials", "sort": 0 },
+        { "slug": "progress", "name": "Progress", "sort": 1 },
+        { "slug": "completion", "name": "Completion", "sort": 2 }
+      ],
+      "aliases": [{ "alias": "painter", "language": "en" }, { "alias": "paint house", "language": "pcm" }],
+      "type_slugs": ["residential", "commercial"]
+    },
+    {
+      "slug": "doors-and-frames",
+      "name": "Doors and frames",
+      "pricing_model": "per_unit",
+      "dimension": "units",
+      "default_bands": [
+        { "dimMin": 1, "dimMax": 20, "basis": "per_unit", "priceMinor": 4500000, "currency": "NGN" }
+      ],
+      "inspection_mode": "required",
+      "inspection_type": "site_measure",
+      "milestone_template": [
+        { "slug": "materials", "name": "Materials", "sort": 0 },
+        { "slug": "progress", "name": "Progress", "sort": 1 },
+        { "slug": "completion", "name": "Completion", "sort": 2 }
+      ],
+      "aliases": [{ "alias": "door", "language": "en" }],
+      "type_slugs": ["residential", "commercial"]
+    },
+    {
+      "slug": "wall-panelling",
+      "name": "Wall panelling",
+      "pricing_model": "quote_only",
+      "dimension": "sqm",
+      "inspection_mode": "required",
+      "inspection_type": "site_measure",
+      "milestone_template": [
+        { "slug": "materials", "name": "Materials", "sort": 0 },
+        { "slug": "progress", "name": "Progress", "sort": 1 },
+        { "slug": "completion", "name": "Completion", "sort": 2 }
+      ],
+      "aliases": [{ "alias": "panelling", "language": "en" }, { "alias": "wall panel", "language": "en" }],
+      "type_slugs": ["residential", "commercial"]
+    },
+    {
+      "slug": "flooring",
+      "name": "Flooring",
+      "pricing_model": "per_unit",
+      "dimension": "sqm",
+      "default_bands": [
+        { "dimMin": 1, "dimMax": 400, "basis": "per_unit", "priceMinor": 800000, "currency": "NGN" }
+      ],
+      "inspection_mode": "required",
+      "inspection_type": "site_measure",
+      "milestone_template": [
+        { "slug": "materials", "name": "Materials", "sort": 0 },
+        { "slug": "progress", "name": "Progress", "sort": 1 },
+        { "slug": "completion", "name": "Completion", "sort": 2 }
+      ],
+      "aliases": [{ "alias": "floor", "language": "en" }, { "alias": "tiles", "language": "en" }],
+      "type_slugs": ["residential", "commercial"]
+    }
+  ]
+}

@@ -1,0 +1,116 @@
+{
+  "category_slug": "tailoring",
+  "category_name": "Tailoring and Bespoke Fashion",
+  "type_label": "Outfit type",
+  "status": "active",
+  "vendor_requirements": [
+    { "key": "verified_id", "label": "Verified ID" },
+    { "key": "passport_photo", "label": "Passport photo" },
+    { "key": "address_verification", "label": "Address verification" },
+    { "key": "guarantor", "label": "Guarantor or referee" },
+    { "key": "trade_evidence", "label": "Trade evidence" }
+  ],
+  "aliases": [
+    { "alias": "tailor", "language": "en" },
+    { "alias": "fashion designer", "language": "en" },
+    { "alias": "aso ebi", "language": "yo" },
+    { "alias": "native", "language": "pcm" }
+  ],
+  "attributes": [
+    {
+      "key": "fabric_supplied",
+      "label": "Who supplies the fabric",
+      "type": "select",
+      "required": true,
+      "applies_to": "need",
+      "options": ["customer", "vendor"],
+      "sort": 0
+    },
+    { "key": "event_date", "label": "Event date", "type": "date", "required": false, "applies_to": "need", "sort": 1 },
+    { "key": "required_delivery_date", "label": "Required delivery date", "type": "date", "required": true, "applies_to": "need", "sort": 2 },
+    { "key": "measurements", "label": "Measurements", "type": "text", "required": true, "applies_to": "need", "sort": 3 },
+    { "key": "reference_photos", "label": "Reference photos", "type": "text", "required": false, "applies_to": "need", "sort": 4 }
+  ],
+  "types": [
+    { "slug": "aso-ebi-group", "name": "Aso-ebi (group)", "aliases": [{ "alias": "aso ebi", "language": "yo" }, { "alias": "owambe cloth", "language": "pcm" }], "status": "active", "sort": 0, "attributes": [] },
+    { "slug": "native-wear-men", "name": "Native wear (men)", "aliases": [{ "alias": "agbada", "language": "yo" }, { "alias": "senator", "language": "en" }], "status": "active", "sort": 1, "attributes": [] },
+    { "slug": "native-wear-women", "name": "Native wear (women)", "aliases": [{ "alias": "iro and buba", "language": "yo" }], "status": "active", "sort": 2, "attributes": [] },
+    { "slug": "bridal-wedding", "name": "Bridal and wedding attire", "aliases": [{ "alias": "bridal", "language": "en" }], "status": "active", "sort": 3, "attributes": [] },
+    { "slug": "corporate-uniform", "name": "Corporate and uniform", "aliases": [{ "alias": "uniform", "language": "en" }], "status": "active", "sort": 4, "attributes": [] },
+    { "slug": "alterations", "name": "Alterations", "aliases": [{ "alias": "adjustment", "language": "en" }], "status": "active", "sort": 5, "attributes": [] }
+  ],
+  "services": [
+    {
+      "slug": "custom-tailoring",
+      "name": "Custom tailoring",
+      "pricing_model": "banded",
+      "dimension": "pieces",
+      "dimension_label": "Pieces",
+      "default_bands": [
+        { "dimMin": 1, "dimMax": 2, "basis": "per_unit", "priceMinor": 4500000, "currency": "NGN" },
+        { "dimMin": 3, "dimMax": 10, "basis": "per_unit", "priceMinor": 4000000, "currency": "NGN" }
+      ],
+      "inspection_mode": "none",
+      "milestone_template": [
+        { "slug": "materials-deposit", "name": "Materials deposit", "sort": 0 },
+        { "slug": "fitting", "name": "Fitting", "sort": 1 },
+        { "slug": "delivery", "name": "Delivery", "sort": 2 }
+      ],
+      "aliases": [{ "alias": "sew", "language": "en" }, { "alias": "tailor", "language": "pcm" }, { "alias": "gben aso", "language": "yo" }],
+      "type_slugs": ["aso-ebi-group", "native-wear-men", "native-wear-women", "bridal-wedding", "corporate-uniform"]
+    },
+    {
+      "slug": "alterations-and-repairs",
+      "name": "Alterations and repairs",
+      "pricing_model": "per_unit",
+      "dimension": "pieces",
+      "default_bands": [
+        { "dimMin": 1, "dimMax": 20, "basis": "per_unit", "priceMinor": 500000, "currency": "NGN" }
+      ],
+      "inspection_mode": "none",
+      "milestone_template": [
+        { "slug": "materials-deposit", "name": "Materials deposit", "sort": 0 },
+        { "slug": "fitting", "name": "Fitting", "sort": 1 },
+        { "slug": "delivery", "name": "Delivery", "sort": 2 }
+      ],
+      "aliases": [{ "alias": "alteration", "language": "en" }, { "alias": "adjust cloth", "language": "pcm" }],
+      "type_slugs": ["alterations", "native-wear-men", "native-wear-women", "corporate-uniform"]
+    },
+    {
+      "slug": "embroidery-and-beading",
+      "name": "Embroidery and beading",
+      "pricing_model": "per_unit",
+      "dimension": "pieces",
+      "default_bands": [
+        { "dimMin": 1, "dimMax": 20, "basis": "per_unit", "priceMinor": 1500000, "currency": "NGN" }
+      ],
+      "inspection_mode": "none",
+      "milestone_template": [
+        { "slug": "materials-deposit", "name": "Materials deposit", "sort": 0 },
+        { "slug": "fitting", "name": "Fitting", "sort": 1 },
+        { "slug": "delivery", "name": "Delivery", "sort": 2 }
+      ],
+      "aliases": [{ "alias": "beading", "language": "en" }, { "alias": "stone work", "language": "pcm" }],
+      "type_slugs": ["aso-ebi-group", "native-wear-women", "bridal-wedding"]
+    },
+    {
+      "slug": "bulk-aso-ebi",
+      "name": "Bulk aso-ebi sewing",
+      "pricing_model": "banded",
+      "dimension": "pieces",
+      "default_bands": [
+        { "dimMin": 10, "dimMax": 30, "basis": "per_unit", "priceMinor": 2500000, "currency": "NGN" },
+        { "dimMin": 31, "dimMax": 100, "basis": "per_unit", "priceMinor": 2200000, "currency": "NGN" }
+      ],
+      "min_value": 10,
+      "inspection_mode": "none",
+      "milestone_template": [
+        { "slug": "materials-deposit", "name": "Materials deposit", "sort": 0 },
+        { "slug": "fitting", "name": "Fitting", "sort": 1 },
+        { "slug": "delivery", "name": "Delivery", "sort": 2 }
+      ],
+      "aliases": [{ "alias": "aso ebi bulk", "language": "en" }, { "alias": "group sewing", "language": "pcm" }],
+      "type_slugs": ["aso-ebi-group"]
+    }
+  ]
+}

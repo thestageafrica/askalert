@@ -4,6 +4,8 @@
   --orange-500: #ff7500;
   --orange-400: #ff9a3d;
   --orange-700: #b34700;
+  /* Small orange text. Dark enough on white and light surfaces (about 5.5:1), bright on navy. */
+  --orange-text: var(--orange-700);
 
   --navy-900: #0f1545;
   --navy-950: #0a0f33;
@@ -30,6 +32,7 @@
 }
 
 .dark {
+  --orange-text: var(--orange-400);
   --background: var(--navy-950);
   --foreground: var(--surface);
   --card: var(--navy-900);
@@ -46,6 +49,7 @@
   --color-orange-500: var(--orange-500);
   --color-orange-400: var(--orange-400);
   --color-orange-700: var(--orange-700);
+  --color-orange-text: var(--orange-text);
   --color-navy-900: var(--navy-900);
   --color-navy-950: var(--navy-950);
   --color-navy-700: var(--navy-700);
@@ -89,4 +93,47 @@
     outline: 2px solid var(--ring);
     outline-offset: 2px;
   }
+}
+
+/* Portable fine scrollbar — use class `aa-scroll` or <ScrollArea /> everywhere. */
+:root {
+  --aa-scroll-size: 6px;
+  --aa-scroll-thumb: color-mix(in srgb, var(--navy-700) 28%, transparent);
+  --aa-scroll-thumb-hover: color-mix(in srgb, var(--navy-700) 48%, transparent);
+  --aa-scroll-track: transparent;
+}
+
+.dark {
+  --aa-scroll-thumb: color-mix(in srgb, var(--surface) 28%, transparent);
+  --aa-scroll-thumb-hover: color-mix(in srgb, var(--surface) 48%, transparent);
+}
+
+.aa-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--aa-scroll-thumb) var(--aa-scroll-track);
+}
+
+.aa-scroll::-webkit-scrollbar {
+  width: var(--aa-scroll-size);
+  height: var(--aa-scroll-size);
+}
+
+.aa-scroll::-webkit-scrollbar-track {
+  background: var(--aa-scroll-track);
+}
+
+.aa-scroll::-webkit-scrollbar-thumb {
+  background: var(--aa-scroll-thumb);
+  border-radius: 9999px;
+  border: 1px solid transparent;
+  background-clip: padding-box;
+}
+
+.aa-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--aa-scroll-thumb-hover);
+  background-clip: padding-box;
+}
+
+.aa-scroll::-webkit-scrollbar-corner {
+  background: transparent;
 }

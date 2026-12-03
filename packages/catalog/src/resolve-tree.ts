@@ -1,8 +1,9 @@
-import type {
-  CatalogAttribute,
-  CatalogVersionSnapshot,
-  CategoryType,
-  ServiceDefinition,
+import {
+  CATALOG_STRUCTURE_VERSION,
+  type CatalogAttribute,
+  type CatalogVersionSnapshot,
+  type CategoryType,
+  type ServiceDefinition,
 } from './schemas';
 
 export type ResolvedCatalogService = ServiceDefinition & {
@@ -93,7 +94,7 @@ export function resolveCatalogTree(
 
 export function buildSnapshotFromSeed(
   seed: import('./schemas').CatalogCategorySeed,
-  version = 1,
+  version = CATALOG_STRUCTURE_VERSION,
 ): CatalogVersionSnapshot {
   const service_type_links = seed.services.flatMap((service) =>
     service.type_slugs.map((type_slug) => ({
@@ -151,6 +152,9 @@ export function buildSnapshotFromSeed(
     category_slug: seed.category_slug,
     category_name: seed.category_name,
     type_label: seed.type_label,
+    status: seed.status,
+    redirect_slug: seed.redirect_slug,
+    vendor_requirements: seed.vendor_requirements,
     types: seed.types,
     services: seed.services,
     attributes,

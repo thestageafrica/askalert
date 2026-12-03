@@ -2,6 +2,12 @@
   "category_slug": "car-hire",
   "category_name": "Car hire",
   "type_label": "Vehicle type",
+  "status": "archived",
+  "redirect_slug": "auto-services",
+  "aliases": [
+    { "alias": "car hire", "language": "en" },
+    { "alias": "car hire with driver", "language": "en" }
+  ],
   "types": [
     {
       "slug": "sedan",

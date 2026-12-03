@@ -7,6 +7,7 @@ export {
   catalogAliasSchema,
   catalogAttributeSchema,
   catalogCategorySeedSchema,
+  CATALOG_STRUCTURE_VERSION,
   catalogStatusSchema,
   catalogVersionSnapshotSchema,
   categoryTypeSchema,
@@ -78,5 +79,20 @@ export {
   findCatalogSeedBySlug,
   listCatalogCategorySlugs,
   listCatalogSeeds,
+  listLiveCatalogSeeds,
   type CatalogSeedSlug,
 } from './seeds/index';
+
+export {
+  CATALOG_SERVICE_REMAP,
+  applyCatalogRestructure,
+  redirectArchivedCatalogMatch,
+  reverseCatalogRestructure,
+  vendorRemapNotice,
+  type CatalogRemapReportRow,
+  type CatalogRestructureResult,
+  type PinnedCatalogRequest,
+  type VendorAddonSnapshot,
+  type VendorRateSnapshot,
+  type VendorServiceSnapshot,
+} from './restructure';

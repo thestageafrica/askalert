@@ -21,6 +21,7 @@ const PRIORITY_BY_EVENT: Record<NotificationEventType, NotificationPriority> = {
   lead_alert: 'high',
   reminder: 'normal',
   tip: 'low',
+  vendor_status: 'high',
 };
 
 /** Minutes to wait before escalating to the next paid channel. */
@@ -35,8 +36,30 @@ export function getNotificationPriority(type: NotificationEventType): Notificati
   return PRIORITY_BY_EVENT[type];
 }
 
-export function isWithinQuietHours(quietHours: QuietHours, now = new Date()): boolean {
-  const hour = now.getHours();
+/**
+ * Hour and minute on the clock. Uses the machine clock unless a time zone is given.
+ * Servers run in UTC, so the Edge Functions pass the user's zone (Africa/Lagos).
+ */
+function clockParts(now: Date, timeZone?: string): { hour: number; minute: number } {
+  if (!timeZone) {
+    return { hour: now.getHours(), minute: now.getMinutes() };
+  }
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone,
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(now);
+  const read = (type: string) => Number(parts.find((part) => part.type === type)?.value ?? '0');
+  return { hour: read('hour'), minute: read('minute') };
+}
+
+export function isWithinQuietHours(
+  quietHours: QuietHours,
+  now = new Date(),
+  timeZone?: string,
+): boolean {
+  const { hour } = clockParts(now, timeZone);
   const { startHour, endHour } = quietHours;
   if (startHour === endHour) {
     return false;
@@ -51,6 +74,8 @@ export type RouteNotificationContext = {
   preferences?: NotificationPreferences;
   planState: UserPlanState;
   now?: Date;
+  /** Time zone for quiet hours, such as Africa/Lagos. Defaults to the machine clock. */
+  timeZone?: string;
   /** When true, event is still unread and may escalate. Default true. */
   stillUnread?: boolean;
   smsAllowedOverride?: boolean;
@@ -87,7 +112,7 @@ export function routeNotification(
   const prefs = context.preferences ?? DEFAULT_NOTIFICATION_PREFERENCES;
   const priority = getNotificationPriority(event.type);
   const preferred = preferredChannels(prefs, event.type);
-  const quiet = isWithinQuietHours(prefs.quietHours, now);
+  const quiet = isWithinQuietHours(prefs.quietHours, now, context.timeZone);
   const stillUnread = context.stillUnread ?? event.unread ?? true;
   const ageMinutes = event.ageMinutes ?? 0;
   const smsAllowed = context.smsAllowedOverride ?? prefs.smsAllowed ?? false;
@@ -154,11 +179,11 @@ export function routeNotification(
         channel,
         outcome: 'escalate_later',
         reason: `Quiet hours (${prefs.quietHours.startHour}:00–${prefs.quietHours.endHour}:00). Hold ${channel} until morning.`,
-        afterMinutes: minutesUntilQuietEnds(prefs.quietHours, now),
+        afterMinutes: minutesUntilQuietEnds(prefs.quietHours, now, context.timeZone),
       });
       escalateLater.push({
         channel,
-        afterMinutes: minutesUntilQuietEnds(prefs.quietHours, now),
+        afterMinutes: minutesUntilQuietEnds(prefs.quietHours, now, context.timeZone),
         reason: `After quiet hours, send ${channel}.`,
       });
       continue;
@@ -238,17 +263,13 @@ export function routeNotification(
   };
 }
 
-function minutesUntilQuietEnds(quietHours: QuietHours, now: Date): number {
-  if (!isWithinQuietHours(quietHours, now)) {
+function minutesUntilQuietEnds(quietHours: QuietHours, now: Date, timeZone?: string): number {
+  if (!isWithinQuietHours(quietHours, now, timeZone)) {
     return 0;
   }
-  const end = new Date(now);
-  end.setMinutes(0, 0, 0);
-  end.setHours(quietHours.endHour);
-  if (end.getTime() <= now.getTime()) {
-    end.setDate(end.getDate() + 1);
-  }
-  return Math.max(1, Math.ceil((end.getTime() - now.getTime()) / 60_000));
+  const { hour, minute } = clockParts(now, timeZone);
+  const hoursLeft = (quietHours.endHour - hour + 24) % 24;
+  return Math.max(1, hoursLeft * 60 - minute);
 }
 
 function buildSummary(

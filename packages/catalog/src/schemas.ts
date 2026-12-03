@@ -15,8 +15,25 @@ export const dimensionSchema = z.enum([
   'units',
   'guards',
   'items',
+  'pieces',
+  'sqm',
   'none',
 ]);
+
+export const inspectionModeSchema = z.enum(['none', 'optional', 'required']);
+
+export const inspectionTypeSchema = z.enum([
+  'home_visit',
+  'workshop_diagnostic',
+  'site_measure',
+  'property_viewing',
+  'handover_check',
+]);
+
+export const creditPolicySchema = z.enum(['full_fee', 'none']);
+
+/** Published structure after Prompt 62. In-flight requests keep the version they were created with. */
+export const CATALOG_STRUCTURE_VERSION = 2;
 
 export const rateBasisSchema = z.enum(['per_unit', 'total']);
 
@@ -121,7 +138,58 @@ export const servicePackageSchema = z
   })
   .strict();
 
-export const serviceDefinitionSchema = z
+export const inspectionFeeBoundSchema = z
+  .object({
+    location_tier: z.string().min(1),
+    min_minor: z.number().int().nonnegative(),
+    max_minor: z.number().int().positive(),
+    default_minor: z.number().int().positive(),
+  })
+  .strict()
+  .superRefine((bound, ctx) => {
+    if (bound.min_minor > bound.default_minor || bound.default_minor > bound.max_minor) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Inspection fee default must sit between the minimum and the maximum.',
+        path: ['default_minor'],
+      });
+    }
+  });
+
+export const milestoneStepSchema = z
+  .object({
+    slug: z
+      .string()
+      .min(1)
+      .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'slug must be kebab-case'),
+    name: z.string().min(1),
+    sort: z.number().int().nonnegative().default(0),
+  })
+  .strict();
+
+export const commonJobSchema = z
+  .object({
+    slug: z
+      .string()
+      .min(1)
+      .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'slug must be kebab-case'),
+    name: z.string().min(1),
+    price_minor: z.number().int().positive(),
+    currency: z.literal('NGN'),
+  })
+  .strict();
+
+export const vendorRequirementSchema = z
+  .object({
+    key: z
+      .string()
+      .min(1)
+      .regex(/^[a-z][a-z0-9_]*$/, 'Requirement key must be snake_case'),
+    label: z.string().min(1),
+  })
+  .strict();
+
+const serviceDefinitionObject = z
   .object({
     slug: z
       .string()
@@ -142,6 +210,20 @@ export const serviceDefinitionSchema = z
     packages: z.array(servicePackageSchema).default([]),
     allow_custom_bands: z.boolean().default(true),
     requires_inspection: z.boolean().default(false),
+    inspection_mode: inspectionModeSchema.default('none'),
+    inspection_type: inspectionTypeSchema.optional(),
+    inspection_fee_bounds: z.array(inspectionFeeBoundSchema).default([]),
+    platform_share_pct_of_inspection: z.number().int().min(0).max(100).default(20),
+    platform_share_min_minor: z.number().int().nonnegative().default(0),
+    credit_policy: creditPolicySchema.default('full_fee'),
+    credit_valid_days: z.number().int().positive().default(14),
+    quote_validity_hours: z.number().int().positive().default(48),
+    itemized_quote_required: z.boolean().default(false),
+    warranty_days: z.number().int().nonnegative().default(0),
+    milestone_template: z.array(milestoneStepSchema).default([]),
+    common_jobs: z.array(commonJobSchema).default([]),
+    handover_check: z.boolean().default(false),
+    security_deposit: z.boolean().default(false),
     default_lead_time_hours: z.number().int().nonnegative().default(24),
     regulated: z.boolean().default(false),
     required_documents: z.array(z.string().min(1)).default([]),
@@ -183,7 +265,27 @@ export const serviceDefinitionSchema = z
         path: ['required_documents'],
       });
     }
+    if (service.inspection_mode === 'required' && !service.requires_inspection) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'inspection_mode required also sets requires_inspection.',
+        path: ['requires_inspection'],
+      });
+    }
   });
+
+export const serviceDefinitionSchema = z.preprocess((input) => {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    return input;
+  }
+  const row = { ...(input as Record<string, unknown>) };
+  if (row.inspection_mode === 'required') {
+    row.requires_inspection = true;
+  } else if (row.inspection_mode === undefined && row.requires_inspection === true) {
+    row.inspection_mode = 'required';
+  }
+  return row;
+}, serviceDefinitionObject);
 
 export const catalogCategorySeedSchema = z
   .object({
@@ -193,6 +295,12 @@ export const catalogCategorySeedSchema = z
       .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'slug must be kebab-case'),
     category_name: z.string().min(1),
     type_label: z.string().min(1).default('Type'),
+    status: catalogStatusSchema.default('active'),
+    redirect_slug: z
+      .string()
+      .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+      .optional(),
+    vendor_requirements: z.array(vendorRequirementSchema).default([]),
     types: z.array(categoryTypeSchema).min(1),
     services: z.array(serviceDefinitionSchema).min(1),
     attributes: z.array(catalogAttributeSchema).default([]),
@@ -200,6 +308,13 @@ export const catalogCategorySeedSchema = z
   })
   .strict()
   .superRefine((seed, ctx) => {
+    if (seed.status === 'archived' && !seed.redirect_slug) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Archived categories need redirect_slug.',
+        path: ['redirect_slug'],
+      });
+    }
     const typeSlugs = new Set(seed.types.map((t) => t.slug));
     for (const service of seed.services) {
       for (const typeSlug of service.type_slugs) {
@@ -220,6 +335,12 @@ export const catalogVersionSnapshotSchema = z
     category_slug: z.string().min(1),
     category_name: z.string().min(1),
     type_label: z.string().min(1),
+    status: catalogStatusSchema.default('active'),
+    redirect_slug: z
+      .string()
+      .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+      .optional(),
+    vendor_requirements: z.array(vendorRequirementSchema).default([]),
     types: z.array(categoryTypeSchema),
     services: z.array(serviceDefinitionSchema),
     attributes: z.array(
@@ -252,8 +373,11 @@ export type RateBasis = z.infer<typeof rateBasisSchema>;
 export type RateBand = z.infer<typeof rateBandSchema>;
 export type CatalogAttribute = z.infer<typeof catalogAttributeSchema>;
 export type CategoryType = z.infer<typeof categoryTypeSchema>;
-export type ServiceDefinition = z.infer<typeof serviceDefinitionSchema>;
+export type ServiceDefinition = z.infer<typeof serviceDefinitionObject>;
 export type CatalogCategorySeed = z.infer<typeof catalogCategorySeedSchema>;
+export type VendorRequirement = z.infer<typeof vendorRequirementSchema>;
+export type InspectionMode = z.infer<typeof inspectionModeSchema>;
+export type MilestoneStep = z.infer<typeof milestoneStepSchema>;
 export type CatalogVersionSnapshot = z.infer<typeof catalogVersionSnapshotSchema>;
 export type CatalogAlias = z.infer<typeof catalogAliasSchema>;
 export type AliasLanguage = z.infer<typeof aliasLanguageSchema>;

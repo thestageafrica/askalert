@@ -1,0 +1,345 @@
+import { z } from 'zod';
+import type { InboundEvent, InboundKind, ParseResult, StatusEvent } from './types';
+
+const metaTextSchema = z.object({ body: z.string().optional() }).passthrough();
+
+const metaInteractiveSchema = z
+  .object({
+    type: z.string().optional(),
+    button_reply: z.object({ id: z.string(), title: z.string().optional() }).optional(),
+    list_reply: z.object({ id: z.string(), title: z.string().optional() }).optional(),
+    nfm_reply: z
+      .object({
+        response_json: z.string().optional(),
+        body: z.string().optional(),
+        name: z.string().optional(),
+      })
+      .optional(),
+  })
+  .passthrough();
+
+const metaMediaSchema = z
+  .object({
+    id: z.string().optional(),
+    mime_type: z.string().optional(),
+    sha256: z.string().optional(),
+    caption: z.string().optional(),
+  })
+  .passthrough();
+
+const metaLocationSchema = z
+  .object({
+    latitude: z.number(),
+    longitude: z.number(),
+    name: z.string().optional(),
+    address: z.string().optional(),
+  })
+  .passthrough();
+
+const metaReactionSchema = z
+  .object({
+    message_id: z.string().optional(),
+    emoji: z.string().optional(),
+  })
+  .passthrough();
+
+const metaMessageSchema = z
+  .object({
+    from: z.string(),
+    id: z.string(),
+    timestamp: z.string(),
+    type: z.string().optional(),
+    text: metaTextSchema.optional(),
+    interactive: metaInteractiveSchema.optional(),
+    image: metaMediaSchema.optional(),
+    audio: metaMediaSchema.optional(),
+    document: metaMediaSchema.optional(),
+    video: metaMediaSchema.optional(),
+    location: metaLocationSchema.optional(),
+    reaction: metaReactionSchema.optional(),
+  })
+  .passthrough();
+
+const metaStatusErrorSchema = z
+  .object({
+    code: z.union([z.number(), z.string()]).optional(),
+    title: z.string().optional(),
+  })
+  .passthrough();
+
+const metaStatusSchema = z
+  .object({
+    id: z.string(),
+    status: z.string(),
+    timestamp: z.string(),
+    errors: z.array(metaStatusErrorSchema).optional(),
+  })
+  .passthrough();
+
+const metaValueSchema = z
+  .object({
+    messaging_product: z.string().optional(),
+    metadata: z
+      .object({
+        display_phone_number: z.string().optional(),
+        phone_number_id: z.string().optional(),
+      })
+      .passthrough()
+      .optional(),
+    contacts: z
+      .array(
+        z
+          .object({
+            wa_id: z.string().optional(),
+            profile: z.object({ name: z.string().optional() }).passthrough().optional(),
+          })
+          .passthrough(),
+      )
+      .optional(),
+    messages: z.array(metaMessageSchema).optional(),
+    statuses: z.array(metaStatusSchema).optional(),
+  })
+  .passthrough();
+
+const metaChangeSchema = z
+  .object({
+    field: z.string().optional(),
+    value: metaValueSchema.optional(),
+  })
+  .passthrough();
+
+const metaEntrySchema = z
+  .object({
+    id: z.string().optional(),
+    changes: z.array(metaChangeSchema).optional(),
+  })
+  .passthrough();
+
+export const metaWhatsAppWebhookSchema: z.ZodType<{
+  object?: string;
+  entry?: Array<{
+    id?: string;
+    changes?: Array<{
+      field?: string;
+      value?: z.infer<typeof metaValueSchema>;
+    }>;
+  }>;
+}> = z
+  .object({
+    object: z.string().optional(),
+    entry: z.array(metaEntrySchema).optional(),
+  })
+  .passthrough();
+
+function parseTimestamp(raw: string): number {
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n <= 0) {
+    return Math.floor(Date.now() / 1000);
+  }
+  return n;
+}
+
+function mapMessage(
+  message: z.infer<typeof metaMessageSchema>,
+  phoneNumberId: string,
+  profileName: string | undefined,
+): InboundEvent {
+  const type = (message.type ?? 'unsupported').toLowerCase();
+  const base = {
+    wamid: message.id,
+    waId: message.from,
+    timestamp: parseTimestamp(message.timestamp),
+    phoneNumberId,
+    profileName,
+  };
+
+  if (type === 'text') {
+    return { ...base, kind: 'text', text: message.text?.body ?? '' };
+  }
+
+  if (type === 'interactive') {
+    const interactive = message.interactive;
+    if (interactive?.button_reply?.id) {
+      return {
+        ...base,
+        kind: 'interactive_button',
+        replyId: interactive.button_reply.id,
+        text: interactive.button_reply.title,
+      };
+    }
+    if (interactive?.list_reply?.id) {
+      return {
+        ...base,
+        kind: 'interactive_list',
+        replyId: interactive.list_reply.id,
+        text: interactive.list_reply.title,
+      };
+    }
+    if (interactive?.nfm_reply) {
+      return {
+        ...base,
+        kind: 'flow_reply',
+        text: interactive.nfm_reply.body ?? interactive.nfm_reply.response_json,
+      };
+    }
+    return { ...base, kind: 'unsupported' };
+  }
+
+  if (type === 'image') {
+    return {
+      ...base,
+      kind: 'image',
+      text: message.image?.caption,
+      mediaRef: {
+        id: message.image?.id,
+        mimeType: message.image?.mime_type,
+        sha256: message.image?.sha256,
+        caption: message.image?.caption,
+      },
+    };
+  }
+
+  if (type === 'audio') {
+    return {
+      ...base,
+      kind: 'audio',
+      mediaRef: {
+        id: message.audio?.id,
+        mimeType: message.audio?.mime_type,
+        sha256: message.audio?.sha256,
+      },
+    };
+  }
+
+  if (type === 'video') {
+    return {
+      ...base,
+      kind: 'video',
+      text: message.video?.caption,
+      mediaRef: {
+        id: message.video?.id,
+        mimeType: message.video?.mime_type,
+        sha256: message.video?.sha256,
+        caption: message.video?.caption,
+      },
+    };
+  }
+
+  if (type === 'document') {
+    return {
+      ...base,
+      kind: 'document',
+      text: message.document?.caption,
+      mediaRef: {
+        id: message.document?.id,
+        mimeType: message.document?.mime_type,
+        sha256: message.document?.sha256,
+        caption: message.document?.caption,
+      },
+    };
+  }
+
+  if (type === 'location' && message.location) {
+    return {
+      ...base,
+      kind: 'location',
+      location: {
+        latitude: message.location.latitude,
+        longitude: message.location.longitude,
+        name: message.location.name,
+        address: message.location.address,
+      },
+      text: message.location.name ?? message.location.address,
+    };
+  }
+
+  if (type === 'reaction') {
+    return {
+      ...base,
+      kind: 'reaction',
+      reactionEmoji: message.reaction?.emoji,
+      text: message.reaction?.emoji,
+    };
+  }
+
+  return { ...base, kind: 'unsupported' satisfies InboundKind };
+}
+
+/**
+ * Parse a Meta WhatsApp Cloud API webhook payload into normalised events.
+ * Malformed payloads return ok:false — never throw.
+ */
+export function parseWhatsAppWebhook(
+  payload: unknown,
+  expectedPhoneNumberId: string,
+): ParseResult {
+  const parsed = metaWhatsAppWebhookSchema.safeParse(payload);
+  if (!parsed.success) {
+    return { ok: false, errorCode: 'malformed_payload' };
+  }
+
+  const inbound: InboundEvent[] = [];
+  const statuses: StatusEvent[] = [];
+  let sawOtherPhone = false;
+  let sawOurPhone = false;
+
+  for (const entry of parsed.data.entry ?? []) {
+    for (const change of entry.changes ?? []) {
+      const value = change.value;
+      if (!value) {
+        continue;
+      }
+      const phoneNumberId = value.metadata?.phone_number_id ?? '';
+      if (expectedPhoneNumberId && phoneNumberId && phoneNumberId !== expectedPhoneNumberId) {
+        sawOtherPhone = true;
+        continue;
+      }
+      if (phoneNumberId) {
+        sawOurPhone = true;
+      }
+
+      const contactsByWa = new Map<string, string | undefined>();
+      for (const contact of value.contacts ?? []) {
+        if (contact.wa_id) {
+          contactsByWa.set(contact.wa_id, contact.profile?.name);
+        }
+      }
+
+      for (const message of value.messages ?? []) {
+        inbound.push(
+          mapMessage(message, phoneNumberId || expectedPhoneNumberId, contactsByWa.get(message.from)),
+        );
+      }
+
+      for (const status of value.statuses ?? []) {
+        const err = status.errors?.[0];
+        statuses.push({
+          wamid: status.id,
+          status: status.status.toLowerCase(),
+          timestamp: parseTimestamp(status.timestamp),
+          errorCode: err?.code != null ? String(err.code) : undefined,
+          errorTitle: err?.title,
+          phoneNumberId: phoneNumberId || expectedPhoneNumberId,
+        });
+      }
+    }
+  }
+
+  if (inbound.length === 0 && statuses.length === 0) {
+    if (sawOtherPhone && !sawOurPhone) {
+      return { ok: true, ignoredPhoneNumberId: true, inbound: [], statuses: [] };
+    }
+    // Empty but well-formed (e.g. filtered noise) — treat as success no-op.
+    return { ok: true, ignoredPhoneNumberId: false, inbound: [], statuses: [] };
+  }
+
+  inbound.sort((a, b) => a.timestamp - b.timestamp || a.wamid.localeCompare(b.wamid));
+  statuses.sort((a, b) => a.timestamp - b.timestamp || a.wamid.localeCompare(b.wamid));
+
+  return {
+    ok: true,
+    ignoredPhoneNumberId: false,
+    inbound,
+    statuses,
+  };
+}

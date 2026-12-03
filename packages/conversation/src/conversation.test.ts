@@ -18,6 +18,7 @@ const FREE_TEXT_FIXTURES: Array<{
   expectType?: string;
   expectLocation?: string;
   expectGuests?: number;
+  expectService?: string;
   expectCancel?: boolean;
 }> = [
   {
@@ -95,6 +96,13 @@ const FREE_TEXT_FIXTURES: Array<{
     id: 'security-hint',
     text: 'Need security for event in Victoria Island',
     expectCategory: 'security',
+  },
+  {
+    id: 'plumber-lekki-phase-1',
+    text: 'plumber in Lekki Phase 1',
+    expectCategory: 'home-care',
+    expectService: 'plumbing',
+    expectLocation: 'lekki-phase-1',
   },
   {
     id: 'pcm-abeg-clean',
@@ -207,6 +215,11 @@ describe('free-text fixtures', () => {
       }
       if (fixture.expectLocation) {
         expect(result.draftPatch.locationSlug).toBe(fixture.expectLocation);
+      }
+      if (fixture.expectService) {
+        expect(result.draftPatch.items?.some((item) => item.serviceSlug === fixture.expectService)).toBe(
+          true,
+        );
       }
       if (fixture.expectGuests != null) {
         expect(result.draftPatch.items?.some((item) => item.quantity === fixture.expectGuests)).toBe(

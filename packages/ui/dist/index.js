@@ -17,4 +17,5 @@ export { Logo } from './logo';
 export { Container } from './container';
 export { Section } from './section';
 export { Skeleton } from './skeleton';
+export { ScrollArea } from './scroll-area';
 //# sourceMappingURL=index.js.map

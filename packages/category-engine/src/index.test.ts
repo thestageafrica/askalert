@@ -24,6 +24,10 @@ const expectedSlugs = [
   'business-services',
   'tutors',
   'real-estate',
+  'tailoring',
+  'carpentry',
+  'security',
+  'professional-services',
 ] as const;
 
 function baseConfig(overrides: Partial<CategoryConfig> = {}): CategoryConfig {
@@ -176,9 +180,9 @@ describe('buildIntakeSteps', () => {
 });
 
 describe('seed configs', () => {
-  it('ships exactly nine seed JSON files', () => {
+  it('ships the category seed files', () => {
     const files = readdirSync(seedsDir).filter((name) => name.endsWith('.json'));
-    expect(files).toHaveLength(9);
+    expect(files).toHaveLength(13);
   });
 
   it('loads and validates every seed', () => {
@@ -206,7 +210,7 @@ describe('seed configs', () => {
   });
 
   it('keeps admin list helpers working', () => {
-    expect(listCategories().length).toBe(9);
+    expect(listCategories().length).toBe(13);
     expect(findCategoryBySlug('events')?.name).toBe('Events');
   });
 });

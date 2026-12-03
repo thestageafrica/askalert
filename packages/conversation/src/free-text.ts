@@ -3,7 +3,9 @@ import {
   flattenSnapshotAliases,
   buildSnapshotFromSeed,
   listCatalogSeeds,
+  listLiveCatalogSeeds,
   matchAlias,
+  redirectArchivedCatalogMatch,
   type CatalogCategorySeed,
 } from '@askalert/catalog';
 import { listGeoSeedNodes, matchGeoAlias } from '@askalert/geo';
@@ -215,14 +217,26 @@ export function parseFreeTextRequest(
   const date = parseLooseDate(text, options?.now);
   const budget = parseBudgetNaira(text);
 
+  const redirected = redirectArchivedCatalogMatch(
+    {
+      categorySlug,
+      typeSlug,
+      serviceSlugs: [...serviceSlugs],
+    },
+    seeds,
+  );
+  categorySlug = redirected.categorySlug;
+  typeSlug = redirected.typeSlug;
+  const redirectedServices = redirected.serviceSlugs;
+
   if (categorySlug) {
     draftPatch.categorySlug = categorySlug;
   }
   if (typeSlug) {
     draftPatch.typeSlug = typeSlug;
   }
-  if (serviceSlugs.size > 0) {
-    draftPatch.items = [...serviceSlugs].map((serviceSlug) => ({
+  if (redirectedServices.length > 0) {
+    draftPatch.items = redirectedServices.map((serviceSlug) => ({
       serviceSlug,
       quantity: guests,
     }));
@@ -280,9 +294,9 @@ export function constrainedOptionsForPrompt(categorySlug?: string | null): {
   services: string[];
   locations: string[];
 } {
-  const seeds = listCatalogSeeds();
+  const seeds = listLiveCatalogSeeds();
   const seed = categorySlug ? findCatalogSeedBySlug(categorySlug) : null;
-  const active = seed ? [seed] : seeds;
+  const active = seed && seed.status !== 'archived' ? [seed] : seeds;
   return {
     categories: seeds.map((item) => item.category_slug),
     types: active.flatMap((item) => item.types.map((type) => type.slug)),

@@ -50,6 +50,10 @@ export type CaptureSession = {
   gaps: CatalogGapTerm[];
   history: Array<{ role: 'user' | 'assistant' | 'system'; text: string; at: string }>;
   updatedAt: string;
+  /** Bumped whenever a new interactive prompt is sent (stale-tap detection). */
+  replyVersion: number;
+  /** When true, waiting for Resume/Restart after 24h idle. */
+  awaitingResumeChoice?: boolean;
 };
 
 export type CaptureInbound =
@@ -119,5 +123,23 @@ export function createCaptureSession(id = `cap_${Date.now()}`): CaptureSession {
     gaps: [],
     history: [],
     updatedAt: new Date().toISOString(),
+    replyVersion: 1,
+  };
+}
+
+/** Prefix interactive reply ids with reply version (Meta id max 256 chars). */
+export function encodeReplyId(version: number, action: string): string {
+  return `r${version}:${action}`;
+}
+
+export function stripReplyVersion(raw: string): { version: number | null; action: string } {
+  const match = raw.match(/^r(\d+):(.+)$/);
+  if (!match) {
+    return { version: null, action: raw };
+  }
+  const version = Number(match[1]);
+  return {
+    version: Number.isFinite(version) ? version : null,
+    action: match[2]!,
   };
 }

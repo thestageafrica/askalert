@@ -14,6 +14,21 @@ export {
 } from './money';
 
 export {
+  INSPECTION_CREDIT_COPY,
+  computeInspectionSplit,
+  createInspectionBooking,
+  creditStillValid,
+  nextWarrantyRemedy,
+  settleBuyerNoShow,
+  settleVendorNoShow,
+  transitionInspection,
+  type InspectionBooking,
+  type InspectionEvent,
+  type InspectionSplit,
+  type TransitionResult,
+} from './inspection';
+
+export {
   computeEscrowSplit,
   computeEscrowSplitInputSchema,
   escrowBoundsSchema,

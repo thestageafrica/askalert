@@ -1,0 +1,72 @@
+{
+  "slug": "professional-services",
+  "name": "Professional services",
+  "icon": "briefcase",
+  "status": "pilot",
+  "pricing_mode": "rate_card",
+  "negotiation": "assisted",
+  "autopilot_max_rounds": 1,
+  "commission_pct": 10,
+  "escrow": {
+    "mode": "none",
+    "default_hold_pct": 0,
+    "min_hold_pct": 0,
+    "max_hold_pct": 0,
+    "vendor_min_release_pct": 0,
+    "auto_release_hours": 72,
+    "fee_bearer": "vendor",
+    "refund_commission_on_vendor_fault": true
+  },
+  "inspection_required": false,
+  "fulfilment": "none",
+  "vendor_requirements": [
+    "Verified ID",
+    "Practice or business registration",
+    "Sample work or service menu"
+  ],
+  "media_allowed": ["photo"],
+  "max_vendors_per_mission": 5,
+  "response_deadline_minutes": 240,
+  "location_rule": "specific",
+  "location_role": "at_buyer",
+  "attributes": [
+    {
+      "key": "service_line",
+      "label": "Service line",
+      "type": "select",
+      "required": true,
+      "applies_to": "need",
+      "options": ["legal", "accounting", "consulting", "marketing"]
+    },
+    {
+      "key": "brief",
+      "label": "What do you need?",
+      "type": "text",
+      "required": true,
+      "applies_to": "need",
+      "validation": { "min_length": 10, "max_length": 400 }
+    },
+    {
+      "key": "needed_by",
+      "label": "Needed by",
+      "type": "date",
+      "required": true,
+      "applies_to": "need"
+    }
+  ],
+  "agent": {
+    "tone": "Clear and respectful.",
+    "extra_rules": [
+      "Ask for the deadline before comparing fees.",
+      "Keep the brief free of account numbers."
+    ],
+    "negotiation_hints": ["Start from the published hourly rate."]
+  },
+  "ranking_weights": {
+    "price": 0.25,
+    "rating": 0.3,
+    "response_speed": 0.2,
+    "proximity": 0.1,
+    "fit": 0.15
+  }
+}

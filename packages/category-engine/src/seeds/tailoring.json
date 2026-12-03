@@ -1,0 +1,89 @@
+{
+  "slug": "tailoring",
+  "name": "Tailoring and Bespoke Fashion",
+  "icon": "scissors",
+  "status": "pilot",
+  "pricing_mode": "rate_card",
+  "negotiation": "assisted",
+  "autopilot_max_rounds": 1,
+  "commission_pct": 10,
+  "escrow": {
+    "mode": "none",
+    "default_hold_pct": 0,
+    "min_hold_pct": 0,
+    "max_hold_pct": 0,
+    "vendor_min_release_pct": 0,
+    "auto_release_hours": 48,
+    "fee_bearer": "vendor",
+    "refund_commission_on_vendor_fault": true
+  },
+  "inspection_required": false,
+  "fulfilment": "provider",
+  "vendor_requirements": [
+    "Verified ID",
+    "Passport photo",
+    "Address verification",
+    "Guarantor or referee",
+    "Trade evidence"
+  ],
+  "media_allowed": ["photo", "voice_note"],
+  "max_vendors_per_mission": 4,
+  "response_deadline_minutes": 180,
+  "location_rule": "specific",
+  "location_role": "at_buyer",
+  "attributes": [
+    {
+      "key": "outfit_type",
+      "label": "Outfit type",
+      "type": "select",
+      "required": true,
+      "applies_to": "need",
+      "options": [
+        "aso-ebi-group",
+        "native-wear-men",
+        "native-wear-women",
+        "bridal-wedding",
+        "corporate-uniform",
+        "alterations"
+      ]
+    },
+    {
+      "key": "pieces",
+      "label": "Pieces",
+      "type": "number",
+      "required": true,
+      "applies_to": "need",
+      "validation": { "min": 1, "max": 200 }
+    },
+    {
+      "key": "fabric_supplied",
+      "label": "Who supplies the fabric",
+      "type": "select",
+      "required": true,
+      "applies_to": "need",
+      "options": ["customer", "vendor"]
+    },
+    {
+      "key": "required_delivery_date",
+      "label": "Required delivery date",
+      "type": "date",
+      "required": true,
+      "applies_to": "need"
+    }
+  ],
+  "agent": {
+    "tone": "Warm and practical.",
+    "extra_rules": [
+      "Confirm fabric, measurements, and the delivery date before a price.",
+      "Bulk aso-ebi uses piece bands."
+    ],
+    "negotiation_hints": ["Ask for a reference photo when the style is unclear."]
+  },
+  "ranking_weights": {
+    "price": 0.25,
+    "rating": 0.3,
+    "response_speed": 0.15,
+    "proximity": 0.15,
+    "fit": 0.15
+  }
+}

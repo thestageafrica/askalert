@@ -2,7 +2,7 @@
   "slug": "auto-services",
   "name": "Auto services",
   "icon": "wrench",
-  "status": "draft",
+  "status": "pilot",
   "pricing_mode": "quote",
   "negotiation": "assisted",
   "autopilot_max_rounds": 2,

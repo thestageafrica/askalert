@@ -2,6 +2,8 @@ export {
   CAPTURE_STEPS,
   createCaptureSession,
   emptyDraft,
+  encodeReplyId,
+  stripReplyVersion,
   involvementModeSchema,
   type AdvanceCaptureResult,
   type CaptureDraft,
@@ -16,7 +18,25 @@ export {
   type WhatsAppListRow,
 } from './types';
 
-export { advanceCapture, startCapture, summarizeDraft } from './machine';
+export {
+  advanceCapture,
+  startCapture,
+  summarizeDraft,
+  promptResumeOrRestart,
+  isSessionStale,
+} from './machine';
+
+export {
+  buildCreateRequestRow,
+  buildRequestRef,
+  confirmationMessage,
+  draftToNeedPayload,
+  type CreateRequestInput,
+  type CreateRequestRow,
+  type NeedPayload,
+} from './create-request';
+
+export { isLikelyOffTopic, OFF_TOPIC_REPLY } from './off-topic';
 
 export {
   WHATSAPP_CAPTURE_LIMITS,
@@ -39,8 +59,17 @@ export {
 } from './free-text';
 
 export {
+  normaliseTranscript,
+  type NormalisedTranscript,
+  type TranscriptCatalogContext,
+  type TranscriptModel,
+} from './normalise-transcript';
+
+export {
   buildVendorAskPrompt,
+  buildVendorDeclineReasons,
   buildVendorLeadCard,
+  buildVendorRateCardConfirm,
   type VendorLeadCardInput,
 } from './lead-card';
 

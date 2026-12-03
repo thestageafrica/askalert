@@ -35,4 +35,6 @@ export { Section } from './section';
 export type { SectionProps } from './section';
 export { Skeleton } from './skeleton';
 export type { SkeletonProps } from './skeleton';
+export { ScrollArea } from './scroll-area';
+export type { ScrollAreaProps } from './scroll-area';
 //# sourceMappingURL=index.d.ts.map

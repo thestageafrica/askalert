@@ -1,6 +1,6 @@
 import {
   findCatalogSeedBySlug,
-  listCatalogSeeds,
+  listLiveCatalogSeeds,
   type CatalogCategorySeed,
 } from '@askalert/catalog';
 import { listGeoSeedNodes, listLocationsForState, listStates } from '@askalert/geo';
@@ -12,6 +12,8 @@ import {
 } from './whatsapp-builders';
 import {
   createCaptureSession,
+  encodeReplyId,
+  stripReplyVersion,
   type AdvanceCaptureResult,
   type CaptureDraft,
   type CaptureInbound,
@@ -20,6 +22,44 @@ import {
   type CaptureStep,
   type InvolvementMode,
 } from './types';
+import { isLikelyOffTopic, OFF_TOPIC_REPLY } from './off-topic';
+
+function withVersionedIds(message: CaptureOutbound, version: number): CaptureOutbound {
+  if (message.kind === 'buttons') {
+    return {
+      ...message,
+      buttons: message.buttons.map((button) => ({
+        ...button,
+        id: encodeReplyId(version, button.id),
+      })),
+    };
+  }
+  if (message.kind === 'list') {
+    return {
+      ...message,
+      rows: message.rows.map((row) => ({
+        ...row,
+        id: encodeReplyId(version, row.id),
+      })),
+    };
+  }
+  return message;
+}
+
+function bumpAndPrompt(
+  session: CaptureSession,
+  page = 0,
+): { session: CaptureSession; message: CaptureOutbound } {
+  // First prompt keeps version 1; later interactive prompts bump so old taps expire.
+  const version =
+    session.history.length === 0 ? session.replyVersion || 1 : (session.replyVersion || 1) + 1;
+  const base = promptForStep({ ...session, replyVersion: version }, page);
+  const message = withVersionedIds(base, version);
+  return {
+    session: { ...session, replyVersion: version, updatedAt: new Date().toISOString() },
+    message,
+  };
+}
 
 function stamp(
   session: CaptureSession,
@@ -45,7 +85,7 @@ function withDraft(session: CaptureSession, patch: Partial<CaptureDraft>): Captu
 }
 
 function promptForStep(session: CaptureSession, page = 0): CaptureOutbound {
-  const seeds = listCatalogSeeds();
+  const seeds = listLiveCatalogSeeds();
   const nodes = listGeoSeedNodes();
 
   switch (session.step) {
@@ -187,9 +227,13 @@ function applyTap(session: CaptureSession, id: string): CaptureSession {
     return session;
   }
   if (id.startsWith('category:')) {
+    const rawSlug = id.slice('category:'.length);
+    const chosen = findCatalogSeedBySlug(rawSlug);
+    const categorySlug =
+      chosen?.status === 'archived' && chosen.redirect_slug ? chosen.redirect_slug : rawSlug;
     return {
       ...withDraft(session, {
-        categorySlug: id.slice('category:'.length),
+        categorySlug,
         typeSlug: null,
         items: [],
       }),
@@ -367,18 +411,84 @@ function applyText(session: CaptureSession, text: string): CaptureSession {
   return session;
 }
 
+function resolveTapId(session: CaptureSession, rawId: string): {
+  action: string;
+  stale: boolean;
+} {
+  const { version, action } = stripReplyVersion(rawId);
+  if (version == null) {
+    return { action, stale: false };
+  }
+  const current = session.replyVersion || 1;
+  return { action, stale: version !== current };
+}
+
 export function advanceCapture(
   session: CaptureSession,
   inbound: CaptureInbound,
   options?: { listPage?: number },
 ): AdvanceCaptureResult {
-  let next = session;
+  let next: CaptureSession = {
+    ...session,
+    replyVersion: session.replyVersion || 1,
+  };
   const outbound: CaptureOutbound[] = [];
 
-  if (inbound.kind === 'cancel' || (inbound.kind === 'tap' && inbound.id === 'confirm:cancel')) {
-    next = { ...stamp(next, 'user', 'Cancel'), step: 'cancelled' };
-    const message = promptForStep(next);
-    next = stamp(next, 'assistant', message.kind === 'text' ? message.body : message.body);
+  // Resume / restart after idle prompt
+  if (next.awaitingResumeChoice && inbound.kind === 'tap') {
+    const { action, stale } = resolveTapId(next, inbound.id);
+    if (stale) {
+      const expired = buildTextMessage(
+        'That option has expired. Do you want to resume your request or start over?',
+      );
+      const choices = withVersionedIds(
+        buildReplyButtons(expired.body, [
+          { id: 'session:resume', title: 'Resume' },
+          { id: 'session:restart', title: 'Restart' },
+        ]),
+        next.replyVersion,
+      );
+      next = stamp(next, 'assistant', choices.body);
+      return {
+        session: next,
+        outbound: [choices],
+        extracted: null,
+        completed: false,
+        cancelled: false,
+      };
+    }
+    if (action === 'session:restart') {
+      const started = startCapture();
+      return started;
+    }
+    if (action === 'session:resume') {
+      next = { ...next, awaitingResumeChoice: false };
+      const prompted = bumpAndPrompt(next, options?.listPage ?? 0);
+      next = stamp(prompted.session, 'user', 'Resume');
+      next = stamp(next, 'assistant', prompted.message.body);
+      return {
+        session: next,
+        outbound: [prompted.message],
+        extracted: null,
+        completed: false,
+        cancelled: false,
+      };
+    }
+  }
+
+  const tapAction =
+    inbound.kind === 'tap' ? resolveTapId(next, inbound.id) : null;
+
+  if (
+    inbound.kind === 'cancel' ||
+    (inbound.kind === 'tap' &&
+      tapAction &&
+      !tapAction.stale &&
+      (tapAction.action === 'confirm:cancel' || inbound.id === 'confirm:cancel'))
+  ) {
+    next = { ...stamp(next, 'user', 'Cancel'), step: 'cancelled', awaitingResumeChoice: false };
+    const message = buildTextMessage('Cancelled. Send a new message anytime to start again.');
+    next = stamp(next, 'assistant', message.body);
     return {
       session: next,
       outbound: [message],
@@ -388,9 +498,15 @@ export function advanceCapture(
     };
   }
 
-  if (inbound.kind === 'submit' || (inbound.kind === 'tap' && inbound.id === 'confirm:submit')) {
+  if (
+    inbound.kind === 'submit' ||
+    (inbound.kind === 'tap' &&
+      tapAction &&
+      !tapAction.stale &&
+      (tapAction.action === 'confirm:submit' || inbound.id === 'confirm:submit'))
+  ) {
     next = stamp(next, 'user', 'Submit');
-    next = { ...next, step: 'done' };
+    next = { ...next, step: 'done', awaitingResumeChoice: false };
     const message = promptForStep(next);
     next = stamp(next, 'assistant', message.body);
     return {
@@ -402,24 +518,42 @@ export function advanceCapture(
     };
   }
 
+  if (inbound.kind === 'tap' && tapAction?.stale) {
+    next = stamp(next, 'user', inbound.title ?? inbound.id);
+    const expired = buildTextMessage(
+      'That option has expired. Here is the current question again.',
+    );
+    const prompted = bumpAndPrompt(next, options?.listPage ?? 0);
+    next = stamp(prompted.session, 'assistant', expired.body);
+    next = stamp(next, 'assistant', prompted.message.body);
+    return {
+      session: next,
+      outbound: [expired, prompted.message],
+      extracted: null,
+      completed: false,
+      cancelled: false,
+    };
+  }
+
   if (inbound.kind === 'edit') {
     next = stamp(next, 'user', 'Edit');
     next = { ...next, step: inbound.step ?? 'category' };
-  } else if (inbound.kind === 'tap') {
-    next = stamp(next, 'user', inbound.title ?? inbound.id);
-    if (inbound.id.startsWith('more:')) {
-      const page = Number(inbound.id.slice('more:'.length)) || 0;
-      const message = promptForStep(next, page);
-      next = stamp(next, 'assistant', message.body);
+  } else if (inbound.kind === 'tap' && tapAction) {
+    const action = tapAction.action;
+    next = stamp(next, 'user', inbound.title ?? action);
+    if (action.startsWith('more:')) {
+      const page = Number(action.slice('more:'.length)) || 0;
+      const prompted = bumpAndPrompt(next, page);
+      next = stamp(prompted.session, 'assistant', prompted.message.body);
       return {
         session: next,
-        outbound: [message],
+        outbound: [prompted.message],
         extracted: null,
         completed: false,
         cancelled: false,
       };
     }
-    if (inbound.id === 'budget:ask') {
+    if (action === 'budget:ask') {
       const message = buildTextMessage('What is your maximum budget in naira?');
       next = stamp(next, 'assistant', message.body);
       return {
@@ -430,8 +564,22 @@ export function advanceCapture(
         cancelled: false,
       };
     }
-    next = applyTap(next, inbound.id);
+    next = applyTap(next, action);
   } else if (inbound.kind === 'text') {
+    if (isLikelyOffTopic(inbound.text) && (next.step === 'category' || next.step === 'type')) {
+      next = stamp(next, 'user', inbound.text);
+      const decline = buildTextMessage(OFF_TOPIC_REPLY);
+      const prompted = bumpAndPrompt(next);
+      next = stamp(prompted.session, 'assistant', decline.body);
+      next = stamp(next, 'assistant', prompted.message.body);
+      return {
+        session: next,
+        outbound: [decline, prompted.message],
+        extracted: null,
+        completed: false,
+        cancelled: false,
+      };
+    }
     next = stamp(next, 'user', inbound.text);
     const before = next.step;
     next = applyText(next, inbound.text);
@@ -443,11 +591,15 @@ export function advanceCapture(
     }
   }
 
-  if (next.step === 'services' && inbound.kind === 'tap' && inbound.id.startsWith('service:')) {
-    // Stay on services to allow Add another / Done.
-    outbound.push(promptForStep(next));
+  const tapId = tapAction?.action ?? '';
+  if (next.step === 'services' && inbound.kind === 'tap' && tapId.startsWith('service:')) {
+    const prompted = bumpAndPrompt(next);
+    outbound.push(prompted.message);
+    next = prompted.session;
   } else if (next.step !== 'done' && next.step !== 'cancelled') {
-    outbound.push(promptForStep(next, options?.listPage ?? 0));
+    const prompted = bumpAndPrompt(next, options?.listPage ?? 0);
+    outbound.push(prompted.message);
+    next = prompted.session;
   } else {
     outbound.push(promptForStep(next));
   }
@@ -468,13 +620,48 @@ export function advanceCapture(
 export function startCapture(seeds?: readonly CatalogCategorySeed[]): AdvanceCaptureResult {
   void seeds;
   const session = createCaptureSession();
-  const message = promptForStep(session);
-  const stamped = stamp(session, 'assistant', message.body);
+  const prompted = bumpAndPrompt(session);
+  const stamped = stamp(prompted.session, 'assistant', prompted.message.body);
   return {
     session: stamped,
+    outbound: [prompted.message],
+    extracted: null,
+    completed: false,
+    cancelled: false,
+  };
+}
+
+/** Offer resume/restart after 24h idle. */
+export function promptResumeOrRestart(session: CaptureSession): AdvanceCaptureResult {
+  const version = (session.replyVersion || 1) + 1;
+  const message = withVersionedIds(
+    buildReplyButtons(
+      'Your draft is still saved. Do you want to resume where you left off, or start over?',
+      [
+        { id: 'session:resume', title: 'Resume' },
+        { id: 'session:restart', title: 'Restart' },
+      ],
+    ),
+    version,
+  );
+  const next = stamp(
+    { ...session, replyVersion: version, awaitingResumeChoice: true },
+    'assistant',
+    message.body,
+  );
+  return {
+    session: next,
     outbound: [message],
     extracted: null,
     completed: false,
     cancelled: false,
   };
+}
+
+export function isSessionStale(session: CaptureSession, now = new Date(), hours = 24): boolean {
+  const updated = Date.parse(session.updatedAt);
+  if (!Number.isFinite(updated)) {
+    return false;
+  }
+  return now.getTime() - updated > hours * 60 * 60 * 1000;
 }

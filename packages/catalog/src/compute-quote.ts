@@ -264,6 +264,8 @@ export function dimensionLabel(dimension: Dimension): string {
     units: 'Units',
     guards: 'Guards',
     items: 'Items',
+    pieces: 'Pieces',
+    sqm: 'Square metres',
     none: 'Quantity',
   };
   return labels[dimension];

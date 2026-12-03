@@ -2,7 +2,7 @@
   "slug": "tutors",
   "name": "Tutors",
   "icon": "book",
-  "status": "draft",
+  "status": "pilot",
   "pricing_mode": "rate_card",
   "negotiation": "assisted",
   "autopilot_max_rounds": 1,

@@ -96,7 +96,7 @@ Where we rely on legitimate interests, we balance them against your rights and i
       body: `We **do not sell** personal data. We share it only as described below.
 
 - **Other users.** Buyers and vendors see what is needed to arrange a job: a display name or alias, request details, quotes, ratings, and messages in the shared chat. [Phone numbers, exact addresses, and other contact details are shared with the other party only after a booking is confirmed, or earlier if you choose.]
-- **Service providers (processors)** that help us run the Services, under written agreements: hosting and database providers (for example Supabase and Cloudflare), AI providers (for example Anthropic), messaging providers (Meta/WhatsApp, email and SMS providers), push-notification infrastructure, error monitoring (for example Sentry), mapping and business-data providers (for example Google), and identity or business verification providers [LIST FINAL PROVIDERS].
+- **Service providers (processors)** that help us run the Services, under written agreements: hosting and database providers (for example Supabase and Cloudflare), AI providers (for example Anthropic), speech-to-text (Cloudflare Workers AI, which turns a WhatsApp voice note into text so we can understand the request; the audio is not sent twice for the same note), messaging providers (Meta/WhatsApp, email and SMS providers), push-notification infrastructure, error monitoring (for example Sentry), mapping and business-data providers (for example Google), and identity or business verification providers [LIST FINAL PROVIDERS]. [LAWYER TO CONFIRM SPEECH-TO-TEXT TERMS].
 - **Payment partners:** see section 8.
 - **Professional advisers, auditors, and insurers,** under confidentiality.
 - **Authorities and legal requests,** where required by law, court order, or to protect rights, safety, and prevent fraud.
@@ -120,7 +120,7 @@ Where we rely on legitimate interests, we balance them against your rights and i
 | --- | --- |
 | Account and profile data | While your account is active, then [X months] after closure |
 | Chat messages and media | Full content for [90 days]; after that, summaries and records needed for claims or legal reasons for [X months] |
-| Voice notes and uploaded photos | [30 days] unless linked to an open claim |
+| WhatsApp photos, voice notes, documents, and transcripts | 30 days, then deleted, unless the file is held for an open claim |
 | Vendor verification documents | While the vendor is active and [X months] after closure |
 | Transaction, payment, and invoice records | [6 years], or as required by tax and accounting law |
 | Claims and evidence | [X years] after closure |

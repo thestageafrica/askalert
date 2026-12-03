@@ -1,90 +1,118 @@
 {
   "category_slug": "auto-services",
-  "category_name": "Auto services",
+  "category_name": "Auto Services",
   "type_label": "Vehicle type",
+  "status": "active",
+  "aliases": [
+    { "alias": "auto services", "language": "en" },
+    { "alias": "car hire", "language": "en" },
+    { "alias": "mechanic", "language": "pcm" }
+  ],
   "types": [
-    {
-      "slug": "car",
-      "name": "Car",
-      "aliases": [],
-      "status": "active",
-      "sort": 0,
-      "attributes": []
-    },
-    {
-      "slug": "suv",
-      "name": "SUV",
-      "aliases": [],
-      "status": "active",
-      "sort": 1,
-      "attributes": []
-    },
-    {
-      "slug": "truck",
-      "name": "Truck",
-      "aliases": [],
-      "status": "active",
-      "sort": 2,
-      "attributes": []
-    }
+    { "slug": "sedan", "name": "Sedan", "aliases": [{ "alias": "car", "language": "en" }], "status": "active", "sort": 0, "attributes": [] },
+    { "slug": "suv", "name": "SUV", "aliases": [], "status": "active", "sort": 1, "attributes": [] },
+    { "slug": "luxury", "name": "Luxury", "aliases": [], "status": "active", "sort": 2, "attributes": [] },
+    { "slug": "van-bus", "name": "Van and bus", "aliases": [{ "alias": "bus", "language": "en" }], "status": "active", "sort": 3, "attributes": [] },
+    { "slug": "truck", "name": "Truck", "aliases": [], "status": "active", "sort": 4, "attributes": [] },
+    { "slug": "motorcycle", "name": "Motorcycle", "aliases": [{ "alias": "okada", "language": "pcm" }, { "alias": "bike", "language": "en" }], "status": "active", "sort": 5, "attributes": [] }
   ],
   "services": [
     {
-      "slug": "mechanic",
-      "name": "Mobile mechanic",
-      "pricing_model": "quote_only",
-      "dimension": "none",
-      "default_bands": [],
-      "packages": [],
-      "status": "active",
-      "sort": 1,
-      "allow_custom_bands": false,
-      "requires_inspection": false,
-      "default_lead_time_hours": 12,
-      "regulated": false,
-      "required_documents": [],
-      "aliases": [
-        {
-          "alias": "mech",
-          "language": "pcm"
-        }
-      ],
-      "type_slugs": [
-        "car",
-        "suv",
-        "truck"
-      ],
-      "attributes": []
-    },
-    {
-      "slug": "car-wash",
-      "name": "Car wash",
+      "slug": "diagnostics-and-inspection",
+      "name": "Diagnostics and inspection",
       "pricing_model": "flat",
       "dimension": "none",
       "default_bands": [
-        {
-          "dimMin": 1,
-          "dimMax": 1,
-          "basis": "total",
-          "priceMinor": 800000,
-          "currency": "NGN"
-        }
+        { "dimMin": 1, "dimMax": 1, "basis": "total", "priceMinor": 1500000, "currency": "NGN" }
       ],
-      "packages": [],
-      "status": "active",
-      "sort": 2,
+      "inspection_mode": "optional",
+      "inspection_type": "workshop_diagnostic",
+      "inspection_fee_bounds": [
+        { "location_tier": "default", "min_minor": 500000, "max_minor": 3000000, "default_minor": 1500000 }
+      ],
+      "aliases": [{ "alias": "diagnosis", "language": "en" }, { "alias": "check engine", "language": "pcm" }],
+      "type_slugs": ["sedan", "suv", "luxury", "van-bus", "truck", "motorcycle"]
+    },
+    {
+      "slug": "engine-and-mechanical-repair",
+      "name": "Engine and mechanical repair",
+      "pricing_model": "quote_only",
+      "dimension": "none",
+      "inspection_mode": "required",
+      "inspection_type": "workshop_diagnostic",
+      "inspection_fee_bounds": [
+        { "location_tier": "default", "min_minor": 500000, "max_minor": 5000000, "default_minor": 1500000 }
+      ],
+      "itemized_quote_required": true,
+      "warranty_days": 7,
+      "aliases": [
+        { "alias": "mechanic", "language": "en" },
+        { "alias": "mech", "language": "pcm" },
+        { "alias": "mobile mechanic", "language": "en" },
+        { "alias": "meka", "language": "yo" }
+      ],
+      "type_slugs": ["sedan", "suv", "luxury", "van-bus", "truck", "motorcycle"]
+    },
+    {
+      "slug": "auto-electrical",
+      "name": "Auto electrical",
+      "pricing_model": "quote_only",
+      "dimension": "none",
+      "inspection_mode": "required",
+      "inspection_type": "workshop_diagnostic",
+      "itemized_quote_required": true,
+      "warranty_days": 7,
+      "aliases": [{ "alias": "auto electrician", "language": "en" }, { "alias": "wiring", "language": "en" }],
+      "type_slugs": ["sedan", "suv", "luxury", "van-bus", "truck", "motorcycle"]
+    },
+    {
+      "slug": "car-ac",
+      "name": "Car AC",
+      "pricing_model": "quote_only",
+      "dimension": "none",
+      "inspection_mode": "optional",
+      "inspection_type": "workshop_diagnostic",
+      "warranty_days": 7,
+      "aliases": [{ "alias": "car ac", "language": "en" }, { "alias": "ac for motor", "language": "pcm" }],
+      "type_slugs": ["sedan", "suv", "luxury", "van-bus", "truck"]
+    },
+    {
+      "slug": "brakes-and-suspension",
+      "name": "Brakes and suspension",
+      "pricing_model": "quote_only",
+      "dimension": "none",
+      "inspection_mode": "required",
+      "inspection_type": "workshop_diagnostic",
+      "itemized_quote_required": true,
+      "warranty_days": 7,
+      "aliases": [{ "alias": "brakes", "language": "en" }, { "alias": "shock", "language": "pcm" }],
+      "type_slugs": ["sedan", "suv", "luxury", "van-bus", "truck", "motorcycle"]
+    },
+    {
+      "slug": "tyres-and-wheels",
+      "name": "Tyres and wheels",
+      "pricing_model": "per_unit",
+      "dimension": "units",
+      "unit_label": "tyres",
+      "default_bands": [
+        { "dimMin": 1, "dimMax": 8, "basis": "per_unit", "priceMinor": 800000, "currency": "NGN" }
+      ],
+      "inspection_mode": "none",
+      "aliases": [{ "alias": "tyre", "language": "en" }, { "alias": "wheel", "language": "en" }],
+      "type_slugs": ["sedan", "suv", "luxury", "van-bus", "truck", "motorcycle"]
+    },
+    {
+      "slug": "car-wash-and-detailing",
+      "name": "Car wash and detailing",
+      "pricing_model": "flat",
+      "dimension": "none",
+      "default_bands": [
+        { "dimMin": 1, "dimMax": 1, "basis": "total", "priceMinor": 800000, "currency": "NGN" }
+      ],
       "allow_custom_bands": false,
-      "requires_inspection": false,
-      "default_lead_time_hours": 6,
-      "regulated": false,
-      "required_documents": [],
-      "aliases": [],
-      "type_slugs": [
-        "car",
-        "suv",
-        "truck"
-      ],
-      "attributes": []
+      "inspection_mode": "none",
+      "aliases": [{ "alias": "car wash", "language": "en" }, { "alias": "wash motor", "language": "pcm" }],
+      "type_slugs": ["sedan", "suv", "luxury", "van-bus", "truck", "motorcycle"]
     },
     {
       "slug": "towing",
@@ -92,31 +120,78 @@
       "pricing_model": "per_unit",
       "dimension": "hours",
       "default_bands": [
-        {
-          "dimMin": 1,
-          "dimMax": 12,
-          "basis": "per_unit",
-          "priceMinor": 5000000,
-          "currency": "NGN"
-        }
+        { "dimMin": 1, "dimMax": 12, "basis": "per_unit", "priceMinor": 5000000, "currency": "NGN" }
       ],
-      "packages": [],
-      "status": "active",
-      "sort": 3,
-      "allow_custom_bands": true,
-      "requires_inspection": false,
       "default_lead_time_hours": 1,
-      "regulated": false,
-      "required_documents": [],
-      "aliases": [],
-      "type_slugs": [
-        "car",
-        "suv",
-        "truck"
+      "inspection_mode": "none",
+      "aliases": [{ "alias": "tow", "language": "en" }, { "alias": "towing", "language": "pcm" }],
+      "type_slugs": ["sedan", "suv", "luxury", "van-bus", "truck", "motorcycle"]
+    },
+    {
+      "slug": "car-rental-with-driver",
+      "name": "Car rental with driver",
+      "description": "Hourly or daily hire with a driver. Handover check and a security deposit. Not a paid pre-sale inspection.",
+      "pricing_model": "per_unit",
+      "dimension": "hours",
+      "min_value": 2,
+      "default_bands": [
+        { "dimMin": 2, "dimMax": 12, "basis": "per_unit", "priceMinor": 8000000, "currency": "NGN", "label": "Hourly" }
       ],
-      "attributes": []
+      "inspection_mode": "none",
+      "handover_check": true,
+      "security_deposit": true,
+      "default_lead_time_hours": 12,
+      "aliases": [
+        { "alias": "hourly with driver", "language": "en" },
+        { "alias": "daily with driver", "language": "en" },
+        { "alias": "wedding car", "language": "en" },
+        { "alias": "hire driver", "language": "pcm" }
+      ],
+      "type_slugs": ["sedan", "suv", "luxury", "van-bus", "truck"],
+      "attributes": [
+        {
+          "key": "rental_basis",
+          "label": "Hourly or daily",
+          "type": "select",
+          "required": true,
+          "applies_to": "need",
+          "options": ["hourly", "daily"],
+          "sort": 0
+        }
+      ]
+    },
+    {
+      "slug": "airport-transfer",
+      "name": "Airport transfer",
+      "pricing_model": "flat",
+      "dimension": "none",
+      "default_bands": [
+        { "dimMin": 1, "dimMax": 1, "basis": "total", "priceMinor": 2800000, "currency": "NGN" }
+      ],
+      "allow_custom_bands": false,
+      "inspection_mode": "none",
+      "handover_check": true,
+      "security_deposit": true,
+      "default_lead_time_hours": 6,
+      "aliases": [{ "alias": "airport", "language": "en" }, { "alias": "pickup", "language": "en" }],
+      "type_slugs": ["sedan", "suv", "luxury", "van-bus"]
+    },
+    {
+      "slug": "self-drive-car-rental",
+      "name": "Self-drive car rental",
+      "description": "You drive. Handover check and a security deposit. Not a paid pre-sale inspection.",
+      "pricing_model": "per_unit",
+      "dimension": "units",
+      "unit_label": "days",
+      "min_value": 1,
+      "default_bands": [
+        { "dimMin": 1, "dimMax": 30, "basis": "per_unit", "priceMinor": 3500000, "currency": "NGN" }
+      ],
+      "inspection_mode": "none",
+      "handover_check": true,
+      "security_deposit": true,
+      "aliases": [{ "alias": "self drive", "language": "en" }, { "alias": "drive yourself", "language": "en" }],
+      "type_slugs": ["sedan", "suv", "luxury", "van-bus"]
     }
-  ],
-  "attributes": [],
-  "aliases": []
+  ]
 }

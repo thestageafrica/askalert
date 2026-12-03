@@ -1,0 +1,330 @@
+import { estimateCost, type UserPlanState } from '@askalert/core';
+import { buildFromOutboxPayload } from './builders';
+import { mapWhatsAppError } from './errors';
+import { postWhatsAppGraph, type GraphClientOptions } from './http';
+import {
+  decideSendGate,
+  type SendGateConfig,
+  type SendGateIdentity,
+} from './send-gate';
+
+export type OutboxRowClaim = {
+  id: string;
+  identityId: string;
+  threadId: string | null;
+  messageId: string | null;
+  idempotencyKey: string;
+  payload: Record<string, unknown>;
+  status: string;
+  phoneE164: string;
+  optedOutAt: string | null;
+  blocked: boolean;
+  unreachable: boolean;
+  lastInboundAt: string | null;
+};
+
+export type OutboxStore = {
+  claimBatch: (limit: number, leaseSeconds: number, workerId: string) => Promise<OutboxRowClaim[]>;
+  markStatus: (
+    id: string,
+    status: 'sent' | 'failed' | 'skipped' | 'shadow' | 'queued',
+    patch?: {
+      errorCode?: string;
+      providerWamid?: string;
+      releaseLease?: boolean;
+    },
+  ) => Promise<void>;
+  markIdentityUnreachable: (identityId: string) => Promise<void>;
+  insertOutboundMessage?: (input: {
+    threadId: string;
+    wamid: string;
+    body: string;
+    messageId?: string | null;
+  }) => Promise<void>;
+  recordUsage?: (input: {
+    identityId: string;
+    kind: 'wa_service';
+    costMinor: number;
+    isTemplate: boolean;
+  }) => Promise<void>;
+  loadPlanState?: (identityId: string) => Promise<UserPlanState | null>;
+  lookupTemplate?: (input: {
+    reason: string;
+    payload: Record<string, unknown>;
+  }) => Promise<{
+    name: string;
+    languageCode: string;
+    components?: Array<Record<string, unknown>>;
+  } | null>;
+  recordTemplateResult?: (input: {
+    templateName: string;
+    ok: boolean;
+    errorCode?: string;
+  }) => Promise<void>;
+  log: (fields: Record<string, unknown>) => void;
+  /** Resolve private storage into a Graph media id before send. */
+  preparePayload?: (
+    row: OutboxRowClaim,
+  ) => Promise<
+    | { ok: true; payload: Record<string, unknown> }
+    | { ok: false; errorCode: string }
+  >;
+};
+
+export type OutboxWorkerConfig = SendGateConfig & {
+  graph: GraphClientOptions;
+  leaseSeconds?: number;
+  batchSize?: number;
+  workerId?: string;
+  markReadEnabled?: boolean;
+};
+
+export type OutboxWorkerResult = {
+  claimed: number;
+  sent: number;
+  shadow: number;
+  skipped: number;
+  failed: number;
+};
+
+function bodyFromPayload(payload: Record<string, unknown>): string {
+  if (typeof payload.caption === 'string' && (payload.kind === 'image' || payload.kind === 'document')) {
+    return payload.caption;
+  }
+  if (typeof payload.body === 'string') return payload.body;
+  return '';
+}
+
+/**
+ * Drain whatsapp_outbox with lease + at-most-once send semantics.
+ */
+export async function processWhatsAppOutboxBatch(
+  store: OutboxStore,
+  config: OutboxWorkerConfig,
+): Promise<OutboxWorkerResult> {
+  const workerId = config.workerId ?? `wa-outbox-${crypto.randomUUID().slice(0, 8)}`;
+  const batchSize = config.batchSize ?? 10;
+  const leaseSeconds = config.leaseSeconds ?? 60;
+  const rows = await store.claimBatch(batchSize, leaseSeconds, workerId);
+
+  const result: OutboxWorkerResult = {
+    claimed: rows.length,
+    sent: 0,
+    shadow: 0,
+    skipped: 0,
+    failed: 0,
+  };
+
+  for (const row of rows) {
+    const identity: SendGateIdentity = {
+      phoneE164: row.phoneE164,
+      optedOutAt: row.optedOutAt,
+      blocked: row.blocked,
+      unreachable: row.unreachable,
+      lastInboundAt: row.lastInboundAt,
+    };
+
+    const planState = store.loadPlanState ? await store.loadPlanState(row.identityId) : null;
+    const rawBody = bodyFromPayload(row.payload);
+    const gate = decideSendGate({
+      config,
+      identity,
+      body: rawBody,
+      planState,
+      skipEntitlement: true,
+    });
+
+    if (gate.action === 'skip') {
+      await store.markStatus(row.id, 'skipped', {
+        errorCode: gate.reason,
+        releaseLease: true,
+      });
+      result.skipped += 1;
+      store.log({ event: 'outbox_skipped', reason: gate.reason, id: row.id });
+      continue;
+    }
+
+    const payloadKind = String(row.payload.kind ?? 'text');
+    if (
+      gate.action === 'require_template' &&
+      (payloadKind === 'image' || payloadKind === 'document')
+    ) {
+      await store.markStatus(row.id, 'failed', {
+        errorCode: '131047',
+        releaseLease: true,
+      });
+      result.failed += 1;
+      store.log({ event: 'outbox_media_window_closed', id: row.id });
+      continue;
+    }
+
+    if (gate.action === 'require_template') {
+      const template = store.lookupTemplate
+        ? await store.lookupTemplate({ reason: gate.reason, payload: row.payload })
+        : null;
+      if (!template) {
+        await store.markStatus(row.id, 'skipped', {
+          errorCode: 'skipped_no_template',
+          releaseLease: true,
+        });
+        result.skipped += 1;
+        store.log({ event: 'outbox_skipped_no_template', id: row.id });
+        continue;
+      }
+      row.payload = {
+        kind: 'template',
+        name: template.name,
+        languageCode: template.languageCode,
+        ...(template.components ? { components: template.components } : {}),
+      };
+    }
+
+    if (gate.action === 'shadow') {
+      await store.markStatus(row.id, 'shadow', { releaseLease: true });
+      result.shadow += 1;
+      continue;
+    }
+
+    const sendBody = gate.action === 'send' || gate.action === 'require_template'
+      ? gate.action === 'send'
+        ? gate.body
+        : bodyFromPayload(row.payload)
+      : rawBody;
+
+    // Apply masked body into text payloads before build
+    if (gate.action === 'send' && row.payload.kind === 'text') {
+      row.payload = { ...row.payload, body: sendBody };
+    }
+    if (
+      gate.action === 'send' &&
+      (row.payload.kind === 'image' || row.payload.kind === 'document')
+    ) {
+      row.payload = { ...row.payload, caption: sendBody };
+    }
+
+    if (store.preparePayload && (row.payload.kind === 'image' || row.payload.kind === 'document')) {
+      const prepared = await store.preparePayload(row);
+      if (!prepared.ok) {
+        await store.markStatus(row.id, 'failed', {
+          errorCode: prepared.errorCode,
+          releaseLease: true,
+        });
+        result.failed += 1;
+        store.log({ event: 'outbox_media_prepare_failed', id: row.id, code: prepared.errorCode });
+        continue;
+      }
+      row.payload = prepared.payload;
+    }
+
+    const built = buildFromOutboxPayload(row.phoneE164, row.payload);
+    if (!built.ok) {
+      await store.markStatus(row.id, 'failed', {
+        errorCode: built.error,
+        releaseLease: true,
+      });
+      result.failed += 1;
+      continue;
+    }
+
+    const graphResult = await postWhatsAppGraph(config.graph, built.payload);
+    if (!graphResult.ok) {
+      if (graphResult.ambiguousTimeout) {
+        // At-most-once: do not retry; leave failed for status reconciliation.
+        await store.markStatus(row.id, 'failed', {
+          errorCode: 'ambiguous_timeout',
+          releaseLease: true,
+        });
+        result.failed += 1;
+        continue;
+      }
+      const mapped = graphResult.error;
+      if (mapped.markUnreachable) {
+        await store.markIdentityUnreachable(row.identityId);
+      }
+      if (
+        store.recordTemplateResult &&
+        row.payload.kind === 'template' &&
+        typeof row.payload.name === 'string'
+      ) {
+        await store.recordTemplateResult({
+          templateName: row.payload.name,
+          ok: false,
+          errorCode: mapped.type,
+        });
+      }
+      await store.markStatus(row.id, mapped.retry ? 'queued' : 'failed', {
+        errorCode: mapped.type,
+        releaseLease: true,
+      });
+      if (mapped.retry) {
+        // re-queued via status queued
+      } else {
+        result.failed += 1;
+      }
+      store.log({ event: 'outbox_send_failed', code: mapped.type, id: row.id });
+      continue;
+    }
+
+    if (
+      store.recordTemplateResult &&
+      row.payload.kind === 'template' &&
+      typeof row.payload.name === 'string'
+    ) {
+      await store.recordTemplateResult({
+        templateName: row.payload.name,
+        ok: true,
+      });
+    }
+
+    await store.markStatus(row.id, 'sent', {
+      providerWamid: graphResult.wamid,
+      releaseLease: true,
+    });
+
+    if (graphResult.wamid && row.threadId && store.insertOutboundMessage) {
+      await store.insertOutboundMessage({
+        threadId: row.threadId,
+        wamid: graphResult.wamid,
+        body: sendBody,
+        messageId: row.messageId,
+      });
+    }
+
+    if (store.recordUsage) {
+      const isTemplate = row.payload.kind === 'template';
+      const costMinor = estimateCost({
+        type: isTemplate ? 'wa_template' : 'wa_service',
+        units: 1,
+      });
+      await store.recordUsage({
+        identityId: row.identityId,
+        kind: 'wa_service',
+        costMinor,
+        isTemplate,
+      });
+    }
+
+    result.sent += 1;
+  }
+
+  return result;
+}
+
+export function reactToStatusEvent(input: {
+  status: string;
+  errorCode?: string;
+}): {
+  markUnreachable: boolean;
+  mappedType: string;
+  retry: boolean;
+} {
+  if (input.status !== 'failed') {
+    return { markUnreachable: false, mappedType: input.status, retry: false };
+  }
+  const mapped = mapWhatsAppError(input.errorCode);
+  return {
+    markUnreachable: mapped.markUnreachable,
+    mappedType: mapped.type,
+    retry: mapped.retry,
+  };
+}

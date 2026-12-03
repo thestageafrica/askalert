@@ -2,7 +2,7 @@ import { jsx as _jsx } from "react/jsx-runtime";
 import { cn } from './lib/cn';
 const labels = {
     verified: 'Verified',
-    protected: 'Protected by AskAlert',
+    protected: 'Paid on AskAlert',
     'direct-payment': 'Direct payment',
 };
 const styles = {

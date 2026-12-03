@@ -1,0 +1,83 @@
+{
+  "slug": "carpentry",
+  "name": "Carpentry and Interior Finishing",
+  "icon": "hammer",
+  "status": "pilot",
+  "pricing_mode": "quote",
+  "negotiation": "assisted",
+  "autopilot_max_rounds": 1,
+  "commission_pct": 10,
+  "escrow": {
+    "mode": "none",
+    "default_hold_pct": 0,
+    "min_hold_pct": 0,
+    "max_hold_pct": 0,
+    "vendor_min_release_pct": 0,
+    "auto_release_hours": 72,
+    "fee_bearer": "vendor",
+    "refund_commission_on_vendor_fault": true
+  },
+  "inspection_required": true,
+  "fulfilment": "provider",
+  "vendor_requirements": [
+    "Verified ID",
+    "Passport photo",
+    "Address verification",
+    "Guarantor or referee",
+    "Trade evidence"
+  ],
+  "media_allowed": ["photo", "voice_note"],
+  "max_vendors_per_mission": 4,
+  "response_deadline_minutes": 180,
+  "location_rule": "specific",
+  "location_role": "at_buyer",
+  "attributes": [
+    {
+      "key": "site_type",
+      "label": "Site type",
+      "type": "select",
+      "required": true,
+      "applies_to": "need",
+      "options": ["residential", "commercial"]
+    },
+    {
+      "key": "work",
+      "label": "Work",
+      "type": "select",
+      "required": true,
+      "applies_to": "need",
+      "options": [
+        "custom-furniture",
+        "kitchen-cabinets",
+        "pop-and-ceilings",
+        "painting",
+        "doors-and-frames",
+        "wall-panelling",
+        "flooring"
+      ]
+    },
+    {
+      "key": "area",
+      "label": "Area",
+      "type": "area",
+      "required": true,
+      "applies_to": "both",
+      "validation": { "min_length": 2, "max_length": 80 }
+    }
+  ],
+  "agent": {
+    "tone": "Plain and careful.",
+    "extra_rules": [
+      "A site visit and measurement come before a price.",
+      "Quotes list materials, progress, and completion."
+    ],
+    "negotiation_hints": ["Ask for room sizes when the buyer has them."]
+  },
+  "ranking_weights": {
+    "price": 0.25,
+    "rating": 0.3,
+    "response_speed": 0.15,
+    "proximity": 0.2,
+    "fit": 0.1
+  }
+}

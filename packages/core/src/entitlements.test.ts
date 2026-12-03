@@ -131,18 +131,18 @@ describe('checkEntitlement', () => {
     expect(decision.outcome).toBe('warn_at_80');
   });
 
-  it('allows a second service area on vendor free, blocks a third', () => {
+  it('allows up to three service areas on vendor free, blocks a fourth', () => {
     const state = createFreeSubscription({ userId: 'v1', audience: 'vendor', now });
     const allow = checkEntitlement(state, 'select_service_area', {
       now,
-      serviceAreaCount: 1,
+      serviceAreaCount: 2,
     });
     expect(allow.outcome).not.toBe('block');
     const blocked = checkEntitlement(state, 'select_service_area', {
       now,
-      serviceAreaCount: 2,
+      serviceAreaCount: 3,
     });
     expect(blocked.outcome).toBe('block');
-    expect(blocked.limit).toBe(2);
+    expect(blocked.limit).toBe(3);
   });
 });

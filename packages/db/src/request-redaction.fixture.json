@@ -1,0 +1,13 @@
+[
+  ["Call me on 0803 123 4567 please", "Call me on [number hidden] please"],
+  ["Call 0803-123-4567 after 5", "Call [number hidden] after 5"],
+  ["Ring +234 803 123 4567", "Ring [number hidden]"],
+  ["Ring (0803) 123 4567", "Ring ([number hidden]"],
+  ["Email ade@example.com now", "Email [email hidden] now"],
+  ["WhatsApp 08031234567 or ade.o@mail.co.ng", "WhatsApp [number hidden] or [email hidden]"],
+  ["Start on 2026-06-01 at 10:00", "Start on 2026-06-01 at 10:00"],
+  ["Budget 4500000 kobo", "Budget 4500000 kobo"],
+  ["Flat 12, 5th floor, Admiralty Way", "Flat 12, 5th floor, Admiralty Way"],
+  ["Two bathrooms and one kitchen", "Two bathrooms and one kitchen"],
+  ["", ""]
+]
