@@ -2,16 +2,18 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import type { ReactNode } from 'react';
-import { Button, Logo, cn } from '@askalert/ui';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Logo, cn } from '@askalert/ui';
 import { useAdminAuth } from '../lib/admin-auth';
 import { useAdminStore } from '../lib/admin-store';
 import { roleLabels } from '../lib/roles';
+import { AdminNotificationProvider, NotificationBell, useAdminNotifications } from './admin-notifications';
 
 type NavItem = {
   href: string;
   label: string;
   icon: ReactNode;
+  badge?: number;
 };
 
 const marketplace: NavItem[] = [
@@ -23,13 +25,19 @@ const marketplace: NavItem[] = [
   { href: '/public-pages', label: 'Public pages', icon: <PagesIcon /> },
 ];
 
+const whatsapp: NavItem[] = [
+  { href: '/whatsapp', label: 'Live WhatsApp', icon: <ChatIcon /> },
+  { href: '/templates', label: 'WA templates', icon: <ChatIcon /> },
+  { href: '/simulator', label: 'Capture sim', icon: <ChatIcon /> },
+];
+
 const operations: NavItem[] = [
+  { href: '/requests', label: 'Requests', icon: <BellIcon /> },
   { href: '/users', label: 'Users', icon: <PersonIcon /> },
   { href: '/audit', label: 'Audit log', icon: <AuditIcon /> },
-  { href: '/requests', label: 'Requests', icon: <BellIcon /> },
-  { href: '/simulator', label: 'Capture sim', icon: <ChatIcon /> },
   { href: '/disputes', label: 'Disputes', icon: <AlertIcon /> },
   { href: '/payments', label: 'Payments', icon: <CashIcon /> },
+  { href: '/inspections', label: 'Inspections', icon: <AlertIcon /> },
   { href: '/provider-settings', label: 'Providers', icon: <GearIcon /> },
   { href: '/payouts', label: 'Payouts', icon: <CashIcon /> },
   { href: '/plans', label: 'Plans', icon: <PlansIcon /> },
@@ -45,83 +53,260 @@ function isActive(pathname: string, href: string) {
 }
 
 export function AdminShell({ children }: { children: ReactNode }) {
+  return (
+    <AdminNotificationProvider>
+      <AdminShellFrame>{children}</AdminShellFrame>
+    </AdminNotificationProvider>
+  );
+}
+
+function AdminShellFrame({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const { attention, unread } = useAdminNotifications();
   const { role } = useAdminStore();
   const { user, signOut, supabaseConfigured } = useAdminAuth();
   const emailLabel = user?.email?.split('@')[0] ?? 'Admin';
   const initials = emailLabel.slice(0, 2).toUpperCase();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const profileRef = useRef<HTMLDivElement | null>(null);
+
+  const whatsappNav = whatsapp.map((item) =>
+    item.href === '/whatsapp' ? { ...item, badge: attention } : item,
+  );
+
+  useEffect(() => {
+    setMenuOpen(false);
+    setProfileOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!profileOpen) return;
+    const onPointer = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      if (!profileRef.current?.contains(target)) setProfileOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setProfileOpen(false);
+    };
+    const timer = window.setTimeout(() => {
+      window.addEventListener('pointerdown', onPointer);
+      window.addEventListener('keydown', onKey);
+    }, 0);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('pointerdown', onPointer);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [profileOpen]);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  }, [menuOpen]);
+
+  async function handleSignOut(everywhere: boolean) {
+    setProfileOpen(false);
+    await signOut(everywhere);
+    window.location.href = '/sign-in/';
+  }
 
   return (
-    <div className="min-h-screen bg-[radial-gradient(90%_60%_at_0%_0%,_color-mix(in_srgb,var(--orange-500)_10%,transparent),_transparent_50%),radial-gradient(70%_50%_at_100%_0%,_color-mix(in_srgb,var(--navy-700)_12%,transparent),_transparent_45%),var(--surface-subtle)] lg:grid lg:grid-cols-[16.5rem_1fr]">
-      <aside className="relative overflow-hidden border-b border-navy-700/60 bg-navy-950 text-surface lg:min-h-screen lg:border-b-0 lg:border-r lg:border-navy-700/60">
+    <div className="min-h-screen bg-[radial-gradient(90%_60%_at_0%_0%,_color-mix(in_srgb,var(--orange-500)_10%,transparent),_transparent_50%),radial-gradient(70%_50%_at_100%_0%,_color-mix(in_srgb,var(--navy-700)_12%,transparent),_transparent_45%),var(--surface-subtle)] lg:grid lg:h-dvh lg:grid-cols-[16.5rem_1fr] lg:overflow-hidden">
+      <aside className="relative hidden border-r border-navy-700/60 bg-navy-950 text-surface lg:flex lg:h-full lg:min-h-0 lg:flex-col lg:overflow-y-auto aa-scroll">
         <div
           className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_70%_40%_at_0%_0%,_var(--glow-orange-strong),_transparent_55%)]"
           aria-hidden
         />
-        <div className="relative flex items-center gap-3 px-4 py-5">
+        <div className="relative flex shrink-0 items-center gap-3 px-4 py-5">
           <Logo variant="reversed" className="h-7 w-auto" />
           <span className="rounded-full border border-surface/15 bg-surface/10 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-orange-400">
             Ops
           </span>
         </div>
-
-        <nav aria-label="Admin" className="relative space-y-4 px-2 pb-4 lg:px-3">
+        <nav aria-label="Admin" className="relative space-y-4 px-3 pb-4">
           <NavGroup title="Marketplace" items={marketplace} pathname={pathname} />
+          <NavGroup title="WhatsApp" items={whatsappNav} pathname={pathname} />
           <NavGroup title="Operations" items={operations} pathname={pathname} />
         </nav>
       </aside>
 
-      <div className="flex min-w-0 flex-col">
-        <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 border-b border-border/80 bg-card/90 px-4 py-3 backdrop-blur-xl sm:px-6">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-orange-600">
-              AskAlert Admin
-            </p>
-            <p className="text-sm text-muted-foreground">Lagos operations console</p>
-          </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-2 rounded-full border border-border bg-surface px-2.5 py-1.5 shadow-sm">
-              <span className="flex size-8 items-center justify-center rounded-full bg-navy-950 text-[11px] font-extrabold text-orange-400">
-                {initials}
-              </span>
-              <div className="pr-1">
-                <p className="max-w-[10rem] truncate text-xs font-bold text-foreground">
-                  {user?.email ?? 'Local admin'}
-                </p>
-                <p className="text-[10px] font-semibold uppercase tracking-wide text-orange-600">
-                  {roleLabels[role]}
-                </p>
+      {menuOpen ? (
+        <div className="fixed inset-0 z-40 lg:hidden">
+          <button
+            type="button"
+            aria-label="Close menu"
+            className="absolute inset-0 bg-navy-950/55"
+            onClick={() => setMenuOpen(false)}
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Admin menu"
+            className="absolute inset-y-0 left-0 flex w-[min(20rem,88vw)] flex-col bg-navy-950 text-surface shadow-2xl"
+          >
+            <div
+              className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_70%_40%_at_0%_0%,_var(--glow-orange-strong),_transparent_55%)]"
+              aria-hidden
+            />
+            <div className="relative flex items-center justify-between gap-3 border-b border-surface/10 px-4 py-4">
+              <div className="flex items-center gap-3">
+                <Logo variant="reversed" className="h-7 w-auto" />
+                <span className="rounded-full border border-surface/15 bg-surface/10 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-orange-400">
+                  Ops
+                </span>
               </div>
+              <button
+                type="button"
+                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full text-surface/80 hover:bg-surface/10"
+                aria-label="Close menu"
+                onClick={() => setMenuOpen(false)}
+              >
+                <CloseIcon />
+              </button>
             </div>
-            {supabaseConfigured ? (
-              <>
-                <Button
-                  variant="secondary"
-                  className="min-h-11"
-                  onClick={() => {
-                    void signOut(false).then(() => {
-                      window.location.href = '/sign-in/';
-                    });
-                  }}
-                >
-                  Sign out
-                </Button>
-                <Button
-                  variant="ghost"
-                  className="min-h-11"
-                  onClick={() => {
-                    void signOut(true).then(() => {
-                      window.location.href = '/sign-in/';
-                    });
-                  }}
-                >
-                  Sign out everywhere
-                </Button>
-              </>
-            ) : null}
+            <nav aria-label="Admin mobile" className="relative flex-1 space-y-5 overflow-y-auto px-3 py-4 aa-scroll">
+              <NavGroup title="Marketplace" items={marketplace} pathname={pathname} stacked />
+              <NavGroup title="WhatsApp" items={whatsappNav} pathname={pathname} stacked />
+              <NavGroup title="Operations" items={operations} pathname={pathname} stacked />
+            </nav>
+          </div>
+        </div>
+      ) : null}
+
+      <div className="flex min-w-0 flex-col lg:h-full lg:min-h-0 lg:overflow-hidden">
+        <header className="sticky top-0 z-20 flex shrink-0 items-center justify-between gap-3 border-b border-navy-700/50 bg-navy-950 px-3 py-2.5 text-surface lg:static lg:border-border/80 lg:bg-card/90 lg:px-6 lg:py-3 lg:text-foreground lg:backdrop-blur-xl">
+          <div className="flex min-w-0 items-center gap-2">
+            <button
+              type="button"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border border-surface/20 bg-surface/10 text-surface lg:hidden"
+              aria-label="Open menu"
+              aria-expanded={menuOpen}
+              onClick={() => setMenuOpen(true)}
+            >
+              <MenuIcon />
+            </button>
+            <div className="min-w-0">
+              <p className="truncate text-xs font-semibold uppercase tracking-[0.14em] text-orange-400 lg:text-orange-text">
+                <span className="sm:hidden">AskAlert</span>
+                <span className="hidden sm:inline">AskAlert Admin</span>
+              </p>
+              <p className="hidden text-sm text-muted-foreground sm:block">Lagos operations console</p>
+            </div>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2">
+            <NotificationBell tone="header" />
+            <div className="relative" ref={profileRef}>
+              <button
+                type="button"
+                className="inline-flex min-h-11 items-center gap-2 rounded-full border border-surface/20 bg-surface/10 px-1.5 py-1.5 pr-2.5 shadow-sm lg:border-border lg:bg-surface"
+                aria-label="Account menu"
+                aria-expanded={profileOpen}
+                onClick={() => setProfileOpen((value) => !value)}
+              >
+                <span className="flex size-8 items-center justify-center rounded-full bg-navy-900 text-[11px] font-extrabold text-orange-400 lg:bg-navy-950">
+                  {initials}
+                </span>
+                <span className="hidden min-w-0 text-left sm:block">
+                  <span className="block max-w-[9rem] truncate text-xs font-bold text-surface lg:text-foreground">
+                    {user?.email ?? 'Local admin'}
+                  </span>
+                  <span className="block text-[10px] font-semibold uppercase tracking-wide text-orange-400 lg:text-orange-text">
+                    {roleLabels[role]}
+                  </span>
+                </span>
+                <ChevronIcon open={profileOpen} className="text-surface/70 lg:text-muted-foreground" />
+              </button>
+
+              {profileOpen ? (
+                <div className="absolute right-0 z-50 mt-2 w-[min(18rem,calc(100vw-1.5rem))] overflow-hidden rounded-2xl border border-border bg-card shadow-lg">
+                  <div className="border-b border-border px-4 py-3">
+                    <p className="truncate text-sm font-extrabold text-foreground">
+                      {user?.email ?? 'Local admin'}
+                    </p>
+                    <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-wide text-orange-text">
+                      {roleLabels[role]}
+                    </p>
+                  </div>
+                  <div className="p-1.5">
+                    <Link
+                      href="/notifications"
+                      className="flex min-h-11 items-center justify-between gap-3 rounded-xl px-3 text-sm font-semibold text-foreground hover:bg-surface-subtle"
+                      onClick={() => setProfileOpen(false)}
+                    >
+                      <span className="inline-flex items-center gap-2.5">
+                        <BellIcon />
+                        Notifications
+                      </span>
+                      {unread > 0 ? (
+                        <span className="inline-flex min-h-5 min-w-5 items-center justify-center rounded-full bg-orange-500 px-1.5 text-[10px] font-extrabold text-navy-900">
+                          {unread > 99 ? '99+' : unread}
+                        </span>
+                      ) : null}
+                    </Link>
+                    <Link
+                      href="/settings"
+                      className="flex min-h-11 items-center gap-2.5 rounded-xl px-3 text-sm font-semibold text-foreground hover:bg-surface-subtle"
+                      onClick={() => setProfileOpen(false)}
+                    >
+                      <GearIcon />
+                      Settings
+                    </Link>
+                  </div>
+                  {supabaseConfigured ? (
+                    <div className="border-t border-border p-1.5">
+                      <button
+                        type="button"
+                        className="flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3 text-left text-sm font-semibold text-foreground hover:bg-surface-subtle"
+                        onClick={() => {
+                          void handleSignOut(false);
+                        }}
+                      >
+                        <SignOutIcon />
+                        Sign out
+                      </button>
+                      <button
+                        type="button"
+                        className="flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3 text-left text-sm font-semibold text-danger hover:bg-surface-subtle"
+                        onClick={() => {
+                          void handleSignOut(true);
+                        }}
+                      >
+                        <SignOutEverywhereIcon />
+                        Sign out everywhere
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
           </div>
         </header>
-        <main className="flex-1 p-4 sm:p-6 lg:p-8">{children}</main>
+
+        <main
+          className={cn(
+            'min-h-0 flex-1 p-4 sm:p-6 lg:p-8',
+            pathname.startsWith('/whatsapp')
+              ? 'flex flex-col overflow-hidden'
+              : 'overflow-y-auto aa-scroll',
+          )}
+        >
+          <div
+            className={cn(
+              'min-h-0 w-full',
+              pathname.startsWith('/whatsapp') &&
+                'flex min-h-0 flex-1 flex-col overflow-hidden',
+            )}
+          >
+            {children}
+          </div>
+        </main>
       </div>
     </div>
   );
@@ -131,17 +316,24 @@ function NavGroup({
   title,
   items,
   pathname,
+  stacked = false,
 }: {
   title: string;
   items: NavItem[];
   pathname: string;
+  stacked?: boolean;
 }) {
   return (
     <div>
-      <p className="mb-1.5 hidden px-3 text-[10px] font-bold uppercase tracking-[0.16em] text-surface/40 lg:block">
+      <p
+        className={cn(
+          'mb-1.5 px-3 text-[10px] font-bold uppercase tracking-[0.16em] text-surface/40',
+          stacked ? 'block' : 'hidden lg:block',
+        )}
+      >
         {title}
       </p>
-      <div className="flex gap-1 overflow-x-auto lg:flex-col lg:overflow-visible">
+      <div className={cn(stacked ? 'flex flex-col gap-1' : 'flex flex-col gap-1')}>
         {items.map((item) => {
           const active = isActive(pathname, item.href);
           return (
@@ -159,11 +351,70 @@ function NavGroup({
                 {item.icon}
               </span>
               {item.label}
+              {item.badge && item.badge > 0 ? (
+                <span
+                  className={cn(
+                    'ml-auto inline-flex min-h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[10px] font-extrabold',
+                    active ? 'bg-navy-950 text-orange-400' : 'bg-orange-500 text-navy-900',
+                  )}
+                >
+                  {item.badge > 99 ? '99+' : item.badge}
+                </span>
+              ) : null}
             </Link>
           );
         })}
       </div>
     </div>
+  );
+}
+
+function MenuIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden>
+      <path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function CloseIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden>
+      <path d="M6 6l12 12M18 6 6 18" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function ChevronIcon({ open, className }: { open: boolean; className?: string }) {
+  return (
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden
+      className={cn('text-muted-foreground transition', open && 'rotate-180', className)}
+    >
+      <path d="M6 9l6 6 6-6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function SignOutIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden>
+      <path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+      <path d="M15 8l4 4-4 4M10 12h9" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function SignOutEverywhereIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden>
+      <path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+      <path d="M15 8l4 4-4 4M10 12h9M19 5l1.5 1.5M19 19l1.5-1.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   );
 }
 

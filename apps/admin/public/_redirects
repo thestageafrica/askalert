@@ -3,3 +3,8 @@
 /categories/new/  /categories/new/index.html  200
 /categories/edit/  /categories/edit/index.html  200
 /categories/:slug/  /categories/edit/index.html?slug=:slug  302
+
+# WhatsApp ops pages (Prompt 53–54)
+/whatsapp/  /whatsapp/index.html  200
+/notifications/  /notifications/index.html  200
+/templates/  /templates/index.html  200

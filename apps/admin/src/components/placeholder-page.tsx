@@ -10,7 +10,7 @@ export function PlaceholderPage({
   return (
     <div className="space-y-5">
       <div>
-        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-orange-600">
+        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-orange-text">
           Coming later
         </p>
         <h1 className="mt-1 text-3xl font-extrabold tracking-tight">{title}</h1>

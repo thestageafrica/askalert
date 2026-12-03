@@ -34,7 +34,7 @@ export default function PublicPageHeaderEditorPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-orange-600">
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-orange-text">
             <Link href="/public-pages/" className="hover:underline">
               Public pages
             </Link>

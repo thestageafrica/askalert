@@ -96,7 +96,7 @@ export function CostAdminView({ mode = 'dashboard' }: { mode?: 'dashboard' | 'se
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-orange-600">
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-orange-text">
             Billing
           </p>
           <h1 className="mt-1 text-3xl font-extrabold tracking-tight">Cost</h1>
@@ -250,7 +250,7 @@ function CostSettingsForm({
   return (
     <div className="space-y-5">
       <div>
-        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-orange-600">
+        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-orange-text">
           Billing
         </p>
         <h1 className="mt-1 text-3xl font-extrabold tracking-tight">Unit cost settings</h1>

@@ -39,7 +39,7 @@ export type CatalogAdminState = {
   audit: CatalogAuditEntry[];
 };
 
-export const CATALOG_ADMIN_STORAGE_KEY = 'askalert.admin.catalog.draft.v1';
+export const CATALOG_ADMIN_STORAGE_KEY = 'askalert.admin.catalog.draft.v2';
 
 export function seedCatalogAdminState(): CatalogAdminState {
   return {
@@ -205,6 +205,9 @@ export function rollbackCatalogCategory(
     category_slug: version.snapshot.category_slug,
     category_name: version.snapshot.category_name,
     type_label: version.snapshot.type_label,
+    status: version.snapshot.status,
+    redirect_slug: version.snapshot.redirect_slug,
+    vendor_requirements: version.snapshot.vendor_requirements,
     types: version.snapshot.types,
     services: version.snapshot.services,
     attributes: version.snapshot.attributes

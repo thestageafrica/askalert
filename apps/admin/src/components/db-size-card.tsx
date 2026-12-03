@@ -62,7 +62,7 @@ export function DbSizeCard() {
     <Card className="overflow-hidden border border-border/70 p-0 shadow-[0_12px_28px_color-mix(in_srgb,var(--navy-950)_6%,transparent)]">
       <div className={cn('h-1.5 w-full', warning ? 'bg-warning' : 'bg-navy-950')} />
       <div className="p-4">
-        <p className="text-xs font-semibold uppercase tracking-wide text-orange-600">
+        <p className="text-xs font-semibold uppercase tracking-wide text-orange-text">
           Database size
         </p>
         <p className="mt-2 text-3xl font-extrabold tracking-tight">{sizeLabel}</p>

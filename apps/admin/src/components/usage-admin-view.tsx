@@ -78,7 +78,7 @@ export function UsageAdminView() {
   return (
     <div className="space-y-5">
       <div>
-        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-orange-600">Billing</p>
+        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-orange-text">Billing</p>
         <h1 className="mt-1 text-3xl font-extrabold tracking-tight">Usage</h1>
         <p className="mt-2 text-sm text-muted-foreground">
           Search a user, review allowances and cost, grant a one-off credit with a reason.

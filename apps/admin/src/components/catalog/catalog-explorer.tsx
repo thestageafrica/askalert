@@ -27,6 +27,8 @@ function categoryIconLabel(slug: string): string {
     'beauty-at-home': 'BE',
     'home-care': 'HC',
     'auto-services': 'AU',
+    tailoring: 'TA',
+    carpentry: 'CP',
     'professional-services': 'PR',
     tutors: 'TU',
   };
@@ -191,7 +193,7 @@ export function CatalogExplorer() {
           </div>
           <div className="inline-flex min-h-11 items-center gap-2 self-start rounded-full border border-surface/15 bg-surface/10 px-3.5 py-2 text-xs font-semibold text-surface/80 backdrop-blur-sm">
             <span className="size-2 rounded-full bg-orange-500" aria-hidden />
-            {seeds.length} categories · seed v1
+            {seeds.length} categories · catalog v2
           </div>
         </div>
       </header>
@@ -215,6 +217,7 @@ export function CatalogExplorer() {
                 {categoryIconLabel(seed.category_slug)}
               </span>
               {seed.category_name}
+              {seed.status === 'archived' ? ' (archived)' : ''}
             </button>
           ))}
         </div>
@@ -241,7 +244,7 @@ export function CatalogExplorer() {
         {/* Desktop category rail */}
         <aside className="hidden lg:block">
           <div className="sticky top-24 space-y-1.5 rounded-[1.5rem] border border-border bg-card p-3 shadow-sm">
-            <p className="px-2 pb-1 text-[11px] font-bold uppercase tracking-[0.14em] text-orange-600">
+            <p className="px-2 pb-1 text-[11px] font-bold uppercase tracking-[0.14em] text-orange-text">
               Categories
             </p>
             {seeds.map((seed) => (
@@ -630,7 +633,10 @@ function CategoryRailButton({
       >
         {categoryIconLabel(seed.category_slug)}
       </span>
-      <span className="truncate">{seed.category_name}</span>
+      <span className="truncate">
+        {seed.category_name}
+        {seed.status === 'archived' ? ' (archived)' : ''}
+      </span>
     </button>
   );
 }

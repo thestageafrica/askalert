@@ -302,7 +302,7 @@ function VersionHistory({
 function Header({ title, subtitle }: { title: string; subtitle: string }) {
   return (
     <div>
-      <p className="text-xs font-semibold uppercase tracking-[0.14em] text-orange-600">Billing</p>
+      <p className="text-xs font-semibold uppercase tracking-[0.14em] text-orange-text">Billing</p>
       <h1 className="mt-1 text-3xl font-extrabold tracking-tight text-foreground">{title}</h1>
       <p className="mt-2 max-w-2xl text-sm text-muted-foreground">{subtitle}</p>
     </div>

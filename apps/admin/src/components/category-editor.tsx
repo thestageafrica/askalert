@@ -607,7 +607,7 @@ export function CategoryEditor({ categoryId }: { categoryId: string }) {
           ) : (
             intakePreview.map((step, index) => (
               <div key={step.key} className="rounded-2xl border border-border bg-card-muted p-3">
-                <p className="text-xs font-semibold uppercase tracking-wide text-orange-600">
+                <p className="text-xs font-semibold uppercase tracking-wide text-orange-text">
                   Question {index + 1}
                 </p>
                 <p className="mt-1 font-bold">{step.label}</p>

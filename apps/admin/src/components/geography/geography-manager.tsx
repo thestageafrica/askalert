@@ -69,7 +69,7 @@ function GeographyManagerInner() {
   return (
     <div className="space-y-6">
       <header className="rounded-[1.5rem] border border-border/60 bg-[radial-gradient(90%_80%_at_100%_0%,_color-mix(in_srgb,var(--orange-500)_14%,transparent),_transparent_55%),var(--card)] p-5 sm:p-6">
-        <p className="text-xs font-bold uppercase tracking-[0.16em] text-orange-600">
+        <p className="text-xs font-bold uppercase tracking-[0.16em] text-orange-text">
           Prompt 45 · Geography manager
         </p>
         <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-foreground">
@@ -455,7 +455,7 @@ function GeographyManagerInner() {
 
         <aside className="space-y-4">
           <div className="rounded-2xl border border-border/60 bg-card p-4">
-            <p className="text-xs font-bold uppercase tracking-[0.14em] text-orange-600">
+            <p className="text-xs font-bold uppercase tracking-[0.14em] text-orange-text">
               Buyer preview
             </p>
             <div className="mt-3">
@@ -468,7 +468,7 @@ function GeographyManagerInner() {
             </div>
           </div>
           <div className="rounded-2xl border border-border/60 bg-card p-4">
-            <p className="text-xs font-bold uppercase tracking-[0.14em] text-orange-600">
+            <p className="text-xs font-bold uppercase tracking-[0.14em] text-orange-text">
               Vendor coverage preview
             </p>
             <div className="mt-3">

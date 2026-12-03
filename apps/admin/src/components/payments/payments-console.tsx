@@ -29,7 +29,7 @@ export function PaymentsConsole() {
   return (
     <div className="space-y-6">
       <header className="rounded-[1.75rem] border border-border/60 bg-card p-6 sm:p-8">
-        <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-orange-600">
+        <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-orange-text">
           Prompt 48 · Payments
         </p>
         <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-foreground">

@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@askalert/catalog": "workspace:*",
+    "@askalert/channels": "workspace:*",
     "@askalert/category-engine": "workspace:*",
     "@askalert/conversation": "workspace:*",
     "@askalert/core": "workspace:*",

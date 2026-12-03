@@ -15,6 +15,7 @@ import { useAdminStore } from '../../lib/admin-store';
 import { CatalogAdminProvider, useCatalogAdminStore } from '../../lib/catalog-admin-store';
 import { formatNairaFromKobo } from '../../lib/format-naira';
 import { canEditCatalog, canPublishCatalog } from '../../lib/roles';
+import { PresenceChecksPanel } from './presence-checks-panel';
 
 export function CatalogManager() {
   return (
@@ -129,7 +130,7 @@ function CatalogManagerInner() {
   return (
     <div className="space-y-6">
       <header className="rounded-[1.5rem] border border-border/60 bg-[radial-gradient(90%_80%_at_0%_0%,_color-mix(in_srgb,var(--orange-500)_12%,transparent),_transparent_55%),var(--card)] p-5 sm:p-6">
-        <p className="text-xs font-bold uppercase tracking-[0.16em] text-orange-600">
+        <p className="text-xs font-bold uppercase tracking-[0.16em] text-orange-text">
           Prompt 45 · Catalog manager
         </p>
         <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-foreground">
@@ -397,6 +398,12 @@ function CatalogManagerInner() {
             ) : null}
           </div>
 
+          <PresenceChecksPanel
+            categorySlug={category.category_slug}
+            service={selectedService}
+            canEdit={canEdit}
+          />
+
           <div className="rounded-2xl border border-border/60 bg-card p-4 sm:p-5">
             <h3 className="text-base font-extrabold">Publish</h3>
             <Input
@@ -506,7 +513,7 @@ function CatalogManagerInner() {
 
         <aside className="space-y-4">
           <div className="rounded-2xl border border-border/60 bg-card p-4">
-            <p className="text-xs font-bold uppercase tracking-[0.14em] text-orange-600">
+            <p className="text-xs font-bold uppercase tracking-[0.14em] text-orange-text">
               Live preview
             </p>
             <h3 className="mt-2 text-base font-extrabold">

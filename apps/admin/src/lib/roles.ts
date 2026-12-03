@@ -29,6 +29,11 @@ export function canManageSettings(role: AdminUiRole): boolean {
   return role === 'super_admin';
 }
 
+/** Desk hours and escalation. Read-only staff can view, not save. */
+export function canEditDeskSettings(role: AdminUiRole): boolean {
+  return role === 'super_admin' || role === 'operations' || role === 'support';
+}
+
 export function canEditPlans(role: AdminUiRole): boolean {
   return role === 'super_admin' || role === 'operations';
 }

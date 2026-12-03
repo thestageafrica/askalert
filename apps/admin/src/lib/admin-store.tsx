@@ -100,6 +100,12 @@ function seedManaged(): ManagedCategory[] {
   }));
 }
 
+function mergeManaged(remote: ManagedCategory[]): ManagedCategory[] {
+  const present = new Set(remote.map((category) => category.draft.slug));
+  const extras = seedManaged().filter((category) => !present.has(category.draft.slug));
+  return [...remote, ...extras];
+}
+
 function fromSupabaseRows(
   rows: Array<{
     id: string;
@@ -171,13 +177,15 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
           return;
         }
         setCategories(
-          fromSupabaseRows(
-            rows.map((row) => ({
-              id: row.id,
-              slug: row.slug,
-              draft: row.config,
-              status: row.status,
-            })),
+          mergeManaged(
+            fromSupabaseRows(
+              rows.map((row) => ({
+                id: row.id,
+                slug: row.slug,
+                draft: row.config,
+                status: row.status,
+              })),
+            ),
           ),
         );
       })

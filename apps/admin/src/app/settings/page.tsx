@@ -5,12 +5,16 @@ import { Button, Input, Select } from '@askalert/ui';
 import { uiRoleToDb } from '@askalert/db';
 import { useAdminStore } from '../../lib/admin-store';
 import { useOpsStore } from '../../lib/ops-store';
-import { canInviteAdmins, canManageSettings, roleLabels, type AdminRole } from '../../lib/roles';
+import { DeskSettingsPanel, SoundSettingsPanel } from '../../components/desk-settings-panel';
+import { VendorStatusEmailPanel } from '../../components/vendor-status-email-panel';
+import { VerificationSettingsPanel } from '../../components/verification-settings-panel';
+import { canEditDeskSettings, canInviteAdmins, canManageSettings, roleLabels, type AdminRole } from '../../lib/roles';
 
 export default function SettingsPage() {
   const { role } = useAdminStore();
   const { inviteStaff } = useOpsStore();
   const locked = !canManageSettings(role);
+  const deskLocked = !canEditDeskSettings(role);
   const canInvite = canInviteAdmins(role);
   const [email, setEmail] = useState('');
   const [inviteRole, setInviteRole] = useState<AdminRole>('operations');
@@ -22,7 +26,7 @@ export default function SettingsPage() {
       <div>
         <h1 className="text-3xl font-extrabold tracking-tight">Settings</h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          Staff invites and admin security checklist.
+          Staff invites, desk hours, sounds, and the security checklist.
         </p>
       </div>
 
@@ -73,6 +77,19 @@ export default function SettingsPage() {
           </Button>
         </section>
       ) : null}
+
+      <section className="space-y-2 rounded-[1.5rem] border border-border bg-card p-5 shadow-sm">
+        <h2 className="text-sm font-extrabold">WhatsApp media</h2>
+        <p className="text-sm text-muted-foreground">
+          Photos, voice notes, documents, and transcripts are kept for 30 days, then deleted,
+          unless a file is held for an open claim. Only admins can open them. Links expire after
+          about 5 minutes.
+        </p>
+      </section>
+      <DeskSettingsPanel locked={deskLocked} />
+      <SoundSettingsPanel />
+      <VerificationSettingsPanel locked={locked} />
+      <VendorStatusEmailPanel locked={locked} />
 
       <section className="rounded-[1.5rem] border border-border bg-card p-5 shadow-sm">
         <h2 className="text-sm font-extrabold text-foreground">Admin security checklist</h2>

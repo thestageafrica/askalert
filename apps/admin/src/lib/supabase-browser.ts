@@ -1,7 +1,7 @@
 import {
   isSupabaseEnabled,
   publicSupabaseEnv,
-  tryCreateBrowserClient,
+  tryCreateAuthBrowserClient,
   type AskAlertSupabase,
 } from '@askalert/db';
 
@@ -20,6 +20,16 @@ export function adminSupabaseEnabled(): boolean {
   return isSupabaseEnabled(adminSupabaseEnv());
 }
 
+/** Single auth-aware client so Live WhatsApp / RLS queries share the signed-in session. */
+let authClient: AskAlertSupabase | null | undefined;
+
+/**
+ * Browser client for admin data access. Persists and refreshes the session
+ * (same storage as AdminAuthProvider). Do not use the non-auth client here —
+ * tables like conversation_state deny anon SELECT.
+ */
 export function adminBrowserClient(): AskAlertSupabase | null {
-  return tryCreateBrowserClient(adminSupabaseEnv());
+  if (authClient !== undefined) return authClient;
+  authClient = tryCreateAuthBrowserClient(adminSupabaseEnv());
+  return authClient;
 }

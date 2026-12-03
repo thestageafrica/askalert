@@ -16,7 +16,7 @@ export default function CategoriesPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-orange-600">
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-orange-text">
             Marketplace
           </p>
           <h1 className="mt-1 text-3xl font-extrabold tracking-tight">Categories</h1>
@@ -74,7 +74,7 @@ export default function CategoriesPage() {
               </p>
               <Link
                 href={`/categories/edit/?slug=${encodeURIComponent(category.draft.slug)}`}
-                className="text-sm font-bold text-orange-600 hover:underline"
+                className="text-sm font-bold text-orange-text hover:underline"
               >
                 {canEdit ? 'Edit' : 'View'}
               </Link>
@@ -107,7 +107,7 @@ export default function CategoriesPage() {
                 <td className="px-4 py-3">
                   <Link
                     href={`/categories/edit/?slug=${encodeURIComponent(category.draft.slug)}`}
-                    className="font-semibold text-orange-600 hover:underline"
+                    className="font-semibold text-orange-text hover:underline"
                   >
                     {canEdit ? 'Edit' : 'View'}
                   </Link>

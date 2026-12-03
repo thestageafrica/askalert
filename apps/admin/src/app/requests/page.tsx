@@ -1,10 +1,5 @@
-import { PlaceholderPage } from '../../components/placeholder-page';
+import { RequestQueue } from '../../components/requests/request-queue';
 
 export default function RequestsPage() {
-  return (
-    <PlaceholderPage
-      title="Requests"
-      description="Live asks, quotes and booking outcomes across categories."
-    />
-  );
+  return <RequestQueue />;
 }

@@ -42,7 +42,7 @@ export default function PublicPagesHubPage() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-orange-600">Website</p>
+        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-orange-text">Website</p>
         <h1 className="mt-1 text-3xl font-extrabold tracking-tight">Public pages</h1>
         <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
           One place to edit the shared header and public legal/contact pages. Changes save to

@@ -99,6 +99,6 @@ describe('plan admin versioning', () => {
   it('previews vendor service location caps', () => {
     const seed = listPlans(true).find((plan) => plan.slug === 'vendor_free')!;
     const lines = previewPlanCapabilities(getLiveVersion(planFromCatalogue(seed)));
-    expect(lines.some((line) => /2 service locations/i.test(line))).toBe(true);
+    expect(lines.some((line) => /3 service locations/i.test(line))).toBe(true);
   });
 });

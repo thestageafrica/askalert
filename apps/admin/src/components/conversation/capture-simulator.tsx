@@ -14,6 +14,7 @@ import {
 import { findCatalogSeedBySlug } from '@askalert/catalog';
 import { findNode, buildGeoLookup, listGeoSeedNodes } from '@askalert/geo';
 import { Button, Input, cn } from '@askalert/ui';
+import { deskPoll, loadThreadMessages } from '../../lib/whatsapp-live';
 
 type ChatBubble = {
   id: string;
@@ -194,6 +195,56 @@ export function CaptureSimulator() {
     setIsTyping(false);
   };
 
+  const replayLive = async () => {
+    const poll = await deskPoll({
+      sinceMessageSeq: 0,
+      refreshThreadList: true,
+      threadId: null,
+    });
+    const live = poll.threads[0];
+    if (!poll.ok || !live) {
+      setBubbles([
+        {
+          id: 'replay_empty',
+          role: 'system',
+          text: poll.error
+            ? `Could not load live threads: ${poll.error}`
+            : 'No sanitised live conversation found yet.',
+        },
+      ]);
+      return;
+    }
+    const loaded = await loadThreadMessages({ threadId: live.id, limit: 40 });
+    if (loaded.error || loaded.messages.length === 0) {
+      setBubbles([
+        {
+          id: 'replay_empty',
+          role: 'system',
+          text: loaded.error ?? 'No messages in the latest thread yet.',
+        },
+      ]);
+      return;
+    }
+    const started = startCapture();
+    setSession({
+      ...started.session,
+      step: (live.captureStep as CaptureStep) || started.session.step,
+    });
+    setLastOutbound([]);
+    setBubbles(
+      loaded.messages.map((item, index) => ({
+        id: `replay_${index}`,
+        role:
+          item.senderRole === 'buyer'
+            ? ('user' as const)
+            : item.senderRole === 'system'
+              ? ('system' as const)
+              : ('assistant' as const),
+        text: item.body,
+      })),
+    );
+  };
+
   const runPreset = (preset: (typeof PRESETS)[number]) => {
     const started = startCapture();
     setSession(started.session);
@@ -275,12 +326,12 @@ export function CaptureSimulator() {
 
         <div className="relative flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
           <div className="max-w-2xl">
-            <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-orange-600">
+            <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-orange-text">
               Prompt 46 · Channel-agnostic capture
             </p>
             <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-foreground sm:text-5xl">
               AskAlert
-              <span className="block text-orange-600">capture studio</span>
+              <span className="block text-orange-text">capture studio</span>
             </h1>
             <p className="mt-3 max-w-xl text-sm leading-relaxed text-muted-foreground sm:text-base">
               One state machine for WhatsApp, web chat and the agent. Tap replies,
@@ -349,6 +400,13 @@ export function CaptureSimulator() {
           <Button variant="ghost" className="min-h-11 shrink-0" onClick={restart}>
             Reset thread
           </Button>
+          <Button
+            variant="ghost"
+            className="min-h-11 shrink-0"
+            onClick={() => void replayLive()}
+          >
+            Replay live
+          </Button>
         </div>
       </header>
 
@@ -413,7 +471,7 @@ export function CaptureSimulator() {
                 <div>
                   <p className="text-sm font-extrabold tracking-tight">AskAlert</p>
                   <p className="text-[11px] text-surface/65">
-                    Stub WhatsApp · not live Meta API
+                    Capture simulator · Replay live pulls sanitised history
                   </p>
                 </div>
               </div>
@@ -537,7 +595,7 @@ export function CaptureSimulator() {
           <div className="overflow-hidden rounded-[1.75rem] border border-border/60 bg-card p-5 shadow-[0_16px_40px_color-mix(in_srgb,var(--navy-950)_8%,transparent)]">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-orange-600">
+                <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-orange-text">
                   Extracted request
                 </p>
                 <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-foreground">
@@ -663,7 +721,7 @@ export function CaptureSimulator() {
                   {lastOutbound.length === 1 ? '' : 's'}
                 </span>
               </span>
-              <span className="text-xs font-bold text-orange-600">
+              <span className="text-xs font-bold text-orange-text">
                 {showPayload ? 'Hide' : 'Show'}
               </span>
             </button>

@@ -52,7 +52,7 @@ export function AreasManagerPanel() {
         onClick={() => setOpen((value) => !value)}
       >
         <div>
-          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-orange-600">
+          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-orange-text">
             Live sync
           </p>
           <h2 className="mt-1 text-lg font-extrabold">Manage areas on the server</h2>
