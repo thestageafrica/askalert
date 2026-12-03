@@ -10,11 +10,15 @@
     "test": "turbo run test",
     "copy-lint": "node scripts/copy-lint.mjs",
     "db:generate-seed": "node scripts/generate-seed.mjs",
+    "verify:setup": "npm install --prefix tools/verify",
+    "verify:db": "node tools/verify/run-db-checks.mjs",
     "db:push": "supabase db push --remote --yes",
     "db:seed": "supabase db query --remote --yes -f supabase/seed.sql",
     "emails:preview": "pnpm --filter @askalert/emails preview",
     "emails:send-test": "pnpm --filter @askalert/emails send-test",
-    "emails:sync-edge": "node scripts/sync-auth-email-shared.mjs"
+    "emails:sync-edge": "node scripts/sync-auth-email-shared.mjs",
+    "whatsapp:bundle-edge": "node scripts/bundle-whatsapp-process.mjs",
+    "whatsapp:bundle-outbound": "node scripts/bundle-whatsapp-outbound.mjs"
   },
   "devDependencies": {
     "prettier": "^3.5.3",

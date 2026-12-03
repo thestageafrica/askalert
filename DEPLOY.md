@@ -164,6 +164,78 @@ Smoke-test:
 
 Region for this project: **eu-west-1** (`krrvatcjgytdbsiyvqyh`). Prefer staying on free until the first real escrow hold, then upgrade to Pro.
 
+### Check before you push (required)
+
+Run this before every `pnpm db:push` and before every Edge Function deploy. It needs no Docker and touches no real project.
+
+```powershell
+pnpm verify:setup   # once. Installs the check tools inside tools/verify only
+pnpm verify:db
+```
+
+It starts a throwaway Postgres on this machine, replays every migration in order, then runs the scenarios in `tools/verify/scenarios`. One scenario file serves the real `vendor-identity-check` Edge Function under Deno, wired to the real database and to a fake Bytid. Every line must say `ok`. If anything says `FAIL`, do not deploy.
+
+Known gap: migration `20260331000001` needs the Lagos root area from `supabase/seed.sql`. The check adds that row first. A brand new project (`supabase db reset`) would fail at that migration.
+
+Still done by hand: a real sign-in through the wizard in a browser, and one run against the Bytid sandbox key.
+
+For a quick re-run of one scenario file while you work, set `VERIFY_ONLY` (for example `$env:VERIFY_ONLY='30-'`). Clear it again (`Remove-Item Env:VERIFY_ONLY`) before the check that counts. Only a run with no filter proves a deploy is safe.
+
+### Admin vendor review (Prompt 72)
+
+Migration `20260362000001_admin_vendor_review.sql` replaces how vendors are approved. Push it with the rest of the Phase 8 migrations, in order, and ship the admin build in the same release.
+
+- It **drops** the old `admin_review_vendor` and `admin_list_pending_vendors`. An old admin build that is still open will get errors on the vendor queue until it is reloaded. That is wanted: the old approve had no checks.
+- Approve now needs: nothing missing, no file still scanning or rejected, and every checklist item ticked. It gives the `id` tier (and `business` for a registered business). It never gives `trusted`.
+- Super admin and operations approve, reject, suspend and unsuspend. Support can ask for more information. Read-only sees the profile only, not files, the identity check or the guarantor.
+- `create_vendor_lead` now returns `vendor_not_approved` for any vendor who is not approved. Suspending a vendor stops new leads at once.
+- Rollback: `supabase/rollbacks/20260362_admin_vendor_review_down.sql`. It does not bring the old approve function back.
+
+### Vendor status feedback (Prompt 73)
+
+Migration `20260363000001_vendor_status_feedback.sql` makes every status change tell the vendor. Push it after the Prompt 72 migration, and ship the web build in the same release.
+
+- One trigger on `vendor_profiles` writes an in-app notification for each status change (submitted, needs info, approved, back after a pause, rejected, suspended). The link goes to the right step. Notifications hold no personal data and never carry the admin's message. The words stay on the profile, for the vendor to read in the app.
+- A signed-in user can now read their own notifications and mark them read. They cannot add, reword or delete them.
+- The same trigger queues one email in `vendor_status_emails`. The email uses the **same layout as the auth emails** and the same senders (Resend, then Brevo). It also follows the notification router: the vendor's saved channels, quiet hours (Lagos time) and a verified address.
+- WhatsApp is not used here. It needs an approved template first.
+- The email is **off** until a super admin turns it on in Admin, Settings. In-app notifications always work.
+- Rollback: `supabase/rollbacks/20260363_vendor_status_feedback_down.sql`.
+
+Deploy the function after the migration. Keep the gateway's JWT check on. The cron job sends the functions bearer key.
+
+```powershell
+pnpm emails:sync-edge
+node scripts/bundle-vendor-status.mjs
+npx supabase functions deploy send-vendor-status-email
+```
+
+It reads the secrets that `send-auth-email` already uses: `RESEND_API_KEY`, `EMAIL_FROM`, `CRON_SHARED_SECRET` (and `BREVO_API_KEY`, `EMAIL_LOGO_URL` if you set them). No new secret. The cron job `askalert-vendor-status-email-every-minute` calls it only when an email is waiting. It needs the same `app_runtime_config` keys as the other cron jobs: `functions_base_url`, `cron_shared_secret` and `functions_auth_bearer` (or `functions_anon_key`).
+
+Run `pnpm verify:db` before pushing and show the result. Scenarios `40-` and `41-` cover this prompt.
+
+### Admin request management (Prompt 74)
+
+Migration `20260364000001_admin_request_management.sql` powers the Requests queue, the request detail, the eight actions, the dashboard numbers and the visit funnel. Push it after the Prompt 73 migration, and ship the admin build in the same release.
+
+- New table `request_events` (what an admin did to a request). Nobody reads it directly. Only the admin functions write to it.
+- Every action writes one `audit_log` row and one `request_events` row. Roles are checked in the database: super admin and operations act, support can only message the buyer, read-only can only view.
+- **Outreach is not live.** Nudge, widen, narrow and add a vendor are only recorded until the setting `requests.leads_live` is turned on (it starts **off**). The screen says "Leads are not live yet." No message is sent to a vendor. Turn it on when Prompt 65 is live.
+- WhatsApp buyers are never messaged from here. The screen links to the WhatsApp desk. In-app buyers get an in-app notification.
+- Cancel is refused while paid work is open. Reasons stay inside the team and are never sent to buyers or vendors.
+- Phone numbers and emails inside a request are hidden on the admin screens. The buyer shows as the last four digits. The check-in code is never returned.
+- The dashboard numbers and the visit funnel come from the tables. The hard-coded 128, 46 and 31% are gone.
+- Rollback: `supabase/rollbacks/20260364_admin_request_management_down.sql`. It drops `request_events` and its history.
+
+No Edge Function changes. Run `pnpm verify:db` before pushing and show the result. Scenario `50-` covers this prompt.
+
+### Document replacement rule (Prompt 75 gate)
+
+Migration `20260364000002_document_replacement_blockers.sql` changes one rule. A rejected or expired vendor file no longer blocks approval once a newer usable file of the same kind, service and requirement exists. Before this, the old file blocked approval for good. Push it after `20260364000001`, in the same release as the admin build.
+
+- Rollback: `supabase/rollbacks/20260364_document_replacement_blockers_down.sql`. It restores the old blocker rule. No rows change.
+- Scenario `51-` covers it (Journey C, expired document).
+
 ### Apply schema + seed
 
 ```powershell
@@ -176,11 +248,139 @@ Enable Dashboard extensions if a migration notices them missing: **pgmq**, **pg_
 ### Edge Functions
 
 ```powershell
+# Bundle WhatsApp processors into process-jobs before deploy (Prompts 51–52)
+node scripts/bundle-whatsapp-process.mjs
+node scripts/bundle-whatsapp-outbound.mjs
+
 npx supabase functions deploy ingest-webhook
 npx supabase functions deploy process-jobs
 npx supabase functions deploy send-push
 npx supabase secrets set WEBHOOK_SHARED_SECRET=… CRON_SHARED_SECRET=…
 ```
+
+### Document scanner (Prompt 70)
+
+Vendor files (max 2 MB, JPEG, PNG, WebP or PDF) are scanned with ClamAV by a small app in `apps/scanner`. Nothing is scanned until you finish these steps. Until then every upload still works and is marked "Not scanned. A person will check it." with the reason shown to admins.
+
+1. Make a long random token (at least 24 characters).
+2. Deploy the scanner. It needs about 2 GB of memory. From `apps/scanner`:
+   ```powershell
+   fly launch --no-deploy --copy-config
+   fly secrets set SCANNER_TOKEN=<the token>
+   fly deploy
+   ```
+   Check `https://<your-app>.fly.dev/health`. It must answer `{"ok":true}`. The first start takes a minute while signatures download.
+3. Give the same token to the Edge Function, bundle and redeploy it:
+   ```powershell
+   npx supabase secrets set VENDOR_SCANNER_TOKEN=<the token>
+   node scripts/bundle-vendor-scan.mjs
+   npx supabase functions deploy process-jobs
+   ```
+4. Switch scanning on. In the Supabase SQL editor:
+   ```sql
+   insert into public.app_runtime_config (key, value)
+   values ('vendor_scanner_url', 'https://<your-app>.fly.dev')
+   on conflict (key) do update set value = excluded.value;
+   ```
+   New uploads are now scanned. To switch off, delete that row. Files already uploaded keep their state.
+5. Files marked "not scanned" before this step can be scanned again with `request_vendor_document_rescan(document_id)` (admin only).
+
+Test it with the harmless EICAR test string in a `.pdf` named file. It must come back "rejected".
+
+**Vendor face check (Bytid).** Off until the switch is on under Settings → Verification. Each check is billed by Bytid, so keep it off until you are ready.
+
+1. Put the Bytid key in the Edge Function secrets. Use the sandbox key (`uvk_test_`) first: `npx supabase secrets set BYTID_API_KEY=…`. Never commit it.
+2. Bundle and deploy the function: `node scripts/bundle-vendor-identity.mjs`, then `npx supabase functions deploy vendor-identity-check`.
+3. Go live only after Bytid approves live access. Replace the key with the live key (`uvk_live_`). Leave `BYTID_BASE_URL` at its default. Make sure `VENDOR_APP_ORIGIN` is the vendor site, because Bytid sends vendors back there.
+
+Notes:
+- If the scanner is down, `process-jobs` retries up to 5 times. After that the file is marked "not scanned" with the reason `scanner_unreachable`. A person can still review and approve.
+- The scanner never stores files. It logs only the size and the result.
+
+### WhatsApp Cloud API (Prompts 51–53)
+
+Roll out in order: `shadow` → `allowlist` → `live`. Keep `WHATSAPP_LIVE_ENABLED=false` until allowlist replies work on your phone. Ops runbook: [RUNBOOK_WHATSAPP.md](./RUNBOOK_WHATSAPP.md). Admin console: `/whatsapp`.
+
+| Secret / var | Where | Notes |
+| --- | --- | --- |
+| `WHATSAPP_VERIFY_TOKEN` | Worker (`wrangler secret put`) | Meta webhook challenge |
+| `WHATSAPP_APP_SECRET` | Worker | `X-Hub-Signature-256` |
+| `WHATSAPP_FORWARD_STATUSES` | Worker env/secret | `failed` (default) \| `delivered` \| `all`. Higher modes multiply webhook volume/cost. |
+| `WEBHOOK_SHARED_SECRET` | Worker + Supabase secrets | Forward auth |
+| `WHATSAPP_PHONE_NUMBER_ID` | Supabase secrets | Graph send + filter inbound |
+| `WHATSAPP_WABA_ID` | Supabase secrets | Ops / health |
+| `WHATSAPP_ACCESS_TOKEN` | Supabase secrets | Permanent **system user** token (never commit) |
+| `WHATSAPP_GRAPH_VERSION` | Supabase secrets | Default `v21.0` |
+| `WHATSAPP_LIVE_ENABLED` | Supabase secrets | Master send flag |
+| `WHATSAPP_REPLY_MODE` | Supabase secrets | `off` \| `shadow` \| `allowlist` \| `live` |
+| `WHATSAPP_ALLOWLIST` | Supabase secrets | Digits only, comma-separated |
+| `WHATSAPP_PILOT_CAPTURE` | Supabase secrets | Capture without paid WA plan |
+| `PHONE_HASH_SECRET` | Supabase secrets | HMAC for `phone_hash` |
+| `functions_auth_bearer` | `app_runtime_config` | Service role (or anon) so pg_cron can call Functions gateway |
+| `functions_base_url` | `app_runtime_config` | `https://<ref>.supabase.co/functions/v1` |
+| `cron_shared_secret` | `app_runtime_config` | Same as `CRON_SHARED_SECRET` |
+
+```powershell
+# Shadow (process + record, do not send)
+npx supabase secrets set WHATSAPP_PHONE_NUMBER_ID=… WHATSAPP_ACCESS_TOKEN=… WHATSAPP_LIVE_ENABLED=false WHATSAPP_REPLY_MODE=shadow WHATSAPP_GRAPH_VERSION=v21.0 PHONE_HASH_SECRET=… --yes
+
+# Allowlist send (your number only) — Prompt 52 live check
+npx supabase secrets set WHATSAPP_LIVE_ENABLED=true WHATSAPP_REPLY_MODE=allowlist WHATSAPP_ALLOWLIST=23470XXXXXXXX --yes
+```
+
+**Token rotation:** create a new system-user token in Meta Business settings → System users → Generate token; `supabase secrets set WHATSAPP_ACCESS_TOKEN=…`; revoke the old token in Meta. Never put tokens in git, Pages, or `DEPLOYINFO.md`.
+
+**Health:** `GET /functions/v1/process-jobs?health=1` with service-role Bearer → quality rating, messaging limit tier, rollout flags, outbox/dead-letter ops counts.
+
+**Outbox:** `process-jobs` claims `whatsapp_outbox` (`queued` → `sending` → `sent` / `failed` / `skipped` / `shadow`). At-most-once: no auto-retry after Graph timeout.
+
+**Prompt 53 capture:** on confirm, inserts `requests` with `request_source=whatsapp`, updates thread `request_id`, writes confirmation to outbox. Optional free-text Claude uses `ANTHROPIC_API_KEY`. Catalog gaps land in `catalog_gaps`.
+
+**Prompt 54 templates:** table `whatsapp_templates`; docs `WHATSAPP_TEMPLATES.md`; admin `/templates`. Sync: `POST /functions/v1/process-jobs?sync_templates=1` (service-role) after Meta approval. Requires `WHATSAPP_WABA_ID`. Quiet-hour deferral uses `whatsapp_outbox.not_before`.
+
+**Prompt 58 media:** private Storage bucket `message-media` (created by migration `20260351000001_whatsapp_media_p58.sql`). Files are stored by thread and message id. Admins read them with signed URLs that last about 5 minutes. Original file names are not stored.
+
+Keep `WHATSAPP_MEDIA_DOWNLOAD=false` until you want inbound photos and voice notes saved. Allowlist tests can turn it on without leaving allowlist mode:
+
+```powershell
+npx supabase secrets set WHATSAPP_MEDIA_DOWNLOAD=true WHATSAPP_MEDIA_RETENTION_DAYS=30 --yes
+node scripts/bundle-whatsapp-process.mjs
+node scripts/bundle-whatsapp-outbound.mjs
+npx supabase functions deploy process-jobs
+```
+
+| Secret | Default | Notes |
+| --- | --- | --- |
+| `WHATSAPP_MEDIA_DOWNLOAD` | `false` | Download inbound image, audio, document, and video |
+| `WHATSAPP_MEDIA_RETENTION_DAYS` | `30` | `process-jobs` deletes older files unless `claim_hold` is set |
+| `WHATSAPP_MEDIA_MAX_IMAGE_BYTES` | `5242880` | 5 MB |
+| `WHATSAPP_MEDIA_MAX_AUDIO_BYTES` | `16777216` | 16 MB |
+| `WHATSAPP_MEDIA_MAX_DOCUMENT_BYTES` | `16777216` | 16 MB |
+| `WHATSAPP_MEDIA_MAX_VIDEO_BYTES` | `16777216` | 16 MB |
+| `WHATSAPP_MEDIA_MAX_PHOTOS` | `4` | Photos linked to one request |
+| `WHATSAPP_MEDIA_PER_HOUR` | `30` | Per WhatsApp identity |
+| `WHATSAPP_STT_ENABLED` | `true` | Voice notes. No transcript unless a provider URL is set |
+| `WHATSAPP_STT_DAILY_CAP` | `20` | Per identity, per UTC day. Records a `usage_events` row of type `stt` (150 kobo each, from unit-cost settings) plus duration and provider in `meta` |
+| `WHATSAPP_STT_URL` | empty | POST raw audio to `apps/stt-proxy`. Success JSON `{ version, text, quality, confidence: null, language, duration_seconds, provider }` |
+| `WHATSAPP_STT_API_KEY` | empty | Bearer token. Must match the Worker secret `ASKALERT_STT_KEY`. Never commit it |
+| `STT_PROVIDER` | `workers-ai` | Set on the Worker, not on this function. `workers-ai` (default), `openai`, or `deepgram` |
+
+Apply migration `20260354000001_stt_transcripts.sql` before redeploying `process-jobs`. It stores one transcript per media id so the same voice note is not transcribed twice.
+
+Deploy the Worker from `apps/stt-proxy`:
+
+```powershell
+pnpm exec wrangler login
+pnpm exec wrangler secret put ASKALERT_STT_KEY
+pnpm exec wrangler deploy
+```
+
+Then set the function secrets to the printed `*.workers.dev` URL and the same key, and redeploy `process-jobs`. A non-2xx response is retried. `silence`, `too_long`, and `too_short` are recorded and not retried. Logs may include ids, duration, provider, status, and error_code only.
+
+Retention runs inside `process-jobs` desk maintenance. Hold a file for an open claim with `select public.hold_message_media_for_claim('<media id>', true);` (service role). There is no claims table yet, so nothing sets that hold automatically.
+
+Admin desk: attach a photo or PDF while the 24-hour window is open and the thread is human-controlled. Read-only admins can view media and cannot send it.
+
 
 ### Web push (Prompt 17)
 
@@ -209,9 +409,14 @@ Configure cron HTTP target (service role / SQL editor):
 ```sql
 insert into public.app_runtime_config (key, value) values
   ('functions_base_url', 'https://<project-ref>.supabase.co/functions/v1'),
-  ('cron_shared_secret', '<same as CRON_SHARED_SECRET>')
+  ('cron_shared_secret', '<same as CRON_SHARED_SECRET>'),
+  -- Required: Supabase Functions gateway rejects cron without Authorization.
+  -- Use the service role key (or anon key). Same value as Dashboard → Settings → API.
+  ('functions_auth_bearer', '<SUPABASE_SERVICE_ROLE_KEY>')
 on conflict (key) do update set value = excluded.value;
 ```
+
+Without `functions_auth_bearer`, `pg_cron` calls to `process-jobs` return `401 UNAUTHORIZED_NO_AUTH_HEADER` and WhatsApp jobs sit unprocessed.
 
 ### Feature flag
 

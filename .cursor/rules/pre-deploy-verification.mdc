@@ -1,0 +1,15 @@
+---
+description: Run the database and Edge Function check before any deploy, and after any migration or Edge Function change
+alwaysApply: true
+---
+
+# Pre-deploy verification
+
+Text-matching tests do not prove SQL or an Edge Function works. Run the real check.
+
+- Run `pnpm verify:db` after any change to `supabase/migrations/*`, `supabase/functions/*` or `packages/db/src/identity-*`.
+- Run it again, and show the result, before any `pnpm db:push`, `supabase functions deploy` or production deploy. This includes the Prompt 75 deploy for Phase 8.
+- Add a scenario in `tools/verify/scenarios` for every new migration or Edge Function. Test the rules, who may call what, and what is written down.
+- Bundle files such as `identity-bundle.js` must be regenerated before running it.
+- Report the pass count in the summary. If it cannot run, say why. Do not repeat a general "not run" note.
+- Never point this check at a real project. Never put a real key in `tools/verify`.

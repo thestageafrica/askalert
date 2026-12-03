@@ -44,6 +44,9 @@ export async function handleRequest(
 
     if (path === '/whatsapp' && request.method === 'POST') {
       const rawBody = await request.text();
+      const forwardRaw = (env.WHATSAPP_FORWARD_STATUSES ?? 'failed').toLowerCase();
+      const forwardStatuses =
+        forwardRaw === 'delivered' || forwardRaw === 'all' ? forwardRaw : 'failed';
       return handleWhatsAppPost({
         rawBody,
         signatureHeader: request.headers.get('x-hub-signature-256'),
@@ -54,6 +57,7 @@ export async function handleRequest(
           'SUPABASE_FUNCTION_URL',
         ),
         dedupe,
+        forwardStatuses,
         fetchImpl: deps.fetchImpl,
       });
     }

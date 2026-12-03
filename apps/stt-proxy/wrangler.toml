@@ -1,0 +1,26 @@
+# AskAlert speech-to-text proxy (Prompt 60).
+# Deploy from this directory:
+#   pnpm exec wrangler login
+#   pnpm exec wrangler secret put ASKALERT_STT_KEY
+#   pnpm exec wrangler deploy
+# The AI binding needs no extra key. Optional adapters:
+#   pnpm exec wrangler secret put OPENAI_API_KEY
+#   pnpm exec wrangler secret put DEEPGRAM_API_KEY
+# Then set STT_PROVIDER to openai or deepgram and redeploy.
+# Do not log audio, transcripts, or phone numbers.
+
+name = "askalert-stt"
+main = "src/index.ts"
+compatibility_date = "2024-12-01"
+
+[ai]
+binding = "AI"
+
+[vars]
+STT_PROVIDER = "workers-ai"
+STT_MAX_BYTES = "5242880"
+STT_MAX_SECONDS = "120"
+STT_MIN_BYTES = "800"
+STT_DAILY_SECONDS = "12000"
+STT_RATE_PER_MINUTE = "30"
+STT_LANGUAGE_HINTS = "en,yo,pcm"

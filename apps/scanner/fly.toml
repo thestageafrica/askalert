@@ -1,0 +1,30 @@
+# Fly.io settings for the AskAlert document scanner.
+# Deploy from this folder:  fly deploy
+# Set the secret first:     fly secrets set SCANNER_TOKEN=<long random value>
+app = "askalert-scanner"
+primary_region = "lhr"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  PORT = "8080"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/health"
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "120s"
+
+# ClamAV needs about 1 GB for signatures, so 2 GB leaves room for scans.
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "2gb"

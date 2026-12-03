@@ -2001,3 +2001,560 @@ Treat it as a **Phase 4 module**, after the core launch. It can reuse the catalo
 **On “Vault”:** I would avoid it. It suggests safekeeping of money or goods, which conflicts with the care needed around holding funds, and it can imply a bank-like service.
 
 Before choosing, check the name in the Nigerian Trademarks Registry, the domain and social handles, and whether anyone else uses it, and test it with 10 to 20 target buyers.
+
+## 45. Hybrid payment routing: Paystack for direct payments, Payluk for held payments
+
+### 45.1 Status and decision
+
+The founder has onboarded with **Payluk**, an escrow API provider that says its funds sit with a CBN-licensed microfinance bank (SafeHaven MFB). This section **replaces the fallback in section 39 as the main plan** and revives the buyer-chosen hold from section 33, now run by a licensed partner. Section 39 remains the fallback if the Payluk contract or API does not meet the needs below.
+
+### 45.2 Three payment modes
+
+| Mode | Processed by | Who holds funds | Vendor paid | Commission |
+| --- | --- | --- | --- | --- |
+| **DIRECT\_PAYSTACK** (“pay the vendor directly”) | Paystack split payments with vendor subaccounts | Nobody holds funds; normal settlement (typically next business day) | Straight away, through the split | Taken in the split |
+| **ESCROW\_FULL** (“hold everything until done”) | Payluk, one milestone | The licensed partner | When the buyer confirms the job, or by auto-release | Deducted at release, per the contract |
+| **ESCROW\_PARTIAL** (“pay now, confirm later”) | **Payluk only, two milestones** | The licensed partner holds the remainder | The first share when funding is confirmed; the rest on confirmation or auto-release | Deducted per the contract |
+
+A `payment_mode` field on each booking drives the router. Category settings limit which modes and shares are allowed (for example a minimum share released up front for event caterers).
+
+### 45.3 The partial hold should be one checkout
+
+For ESCROW\_PARTIAL, route the **whole payment through Payluk** with two milestones, so the buyer pays once. Splitting one order across Paystack and Payluk makes the buyer authorise two payments, which raises abandonment and doubles the reconciliation work. Avoid the sequential Paystack-then-Payluk option except as a fallback.
+
+### 45.4 Things to confirm with Payluk before building or claiming anything
+
+- Is the first milestone **released automatically on funding**, or does AskAlert have to trigger it?
+- Can AskAlert’s **commission** be deducted automatically, and when?
+- **Pay-in methods** (bank transfer, virtual account, cards, USSD) and any limits per transaction and per month.
+- **Auto-release timers,** a **claim pause,** and **partial refunds.**
+- **Multi-party payouts** and the vendor KYC and bank-name matching process.
+- Webhook **signatures** and idempotency, a sandbox, and uptime commitments.
+- **Licence documents:** the legal name of the institution that holds the funds, its licence, and the agreement between Payluk and the bank.
+- Fees, exclusivity, data-processing terms under the NDPA, and termination.
+
+**Correction to a common description:** AskAlert sends **release requests to Payluk’s API,** and Payluk sends **webhooks to AskAlert** to report events. It is not the other way round.
+
+### 45.5 What to tell Paystack (accurately)
+
+Suggested message, to be sent only when it is true and the documents are ready:
+
+> “AskAlert uses Paystack for direct payments that settle to vendors through split payments, with no holding or conditional release by AskAlert or Paystack. Optional buyer-protection payments with milestone holds are processed outside Paystack by our licensed escrow partner, Payluk, with funds held by \[licensed institution\]. We attach the partner’s licence and agreement documents and our updated website wording.”
+
+Paystack still decides on split-payment and subaccount approval and on the wording, so do not assume approval. Make sure the site names the licensed partner wherever it describes held funds.
+
+### 45.6 Data model and synchronisation
+
+```
+payments           id, booking_id, provider (paystack | payluk), mode, status, reference, amount_minor
+escrow_milestones  id, payment_id, share_pct, amount_minor, status, release_trigger, released_at
+payment_events     id, provider, provider_event_id (unique), payload, processed_at
+ledger_entries     id, payment_id, account, debit_minor, credit_minor, created_at
+```
+
+- The Cloudflare Worker gets two webhook endpoints (`/paystack` and `/payluk`) that verify signatures, drop noise, and forward idempotently.
+- A **reconciliation job** per provider compares AskAlert’s ledger with the provider’s records.
+- **Claims** pause the pending milestone through Payluk’s API; outcomes trigger a release or refund on the correct provider. Refund rules for Paystack split payments need confirmation from Paystack.
+- Feature flags switch each mode on or off, and sandbox banners show in test mode.
+
+### 45.7 Checkout copy (three choices)
+
+- **Pay the vendor directly:** “Your payment goes straight to the vendor, minus AskAlert’s fee. Nothing is held. Best for vendors you already trust.”
+- **Pay now, confirm later:** “Choose how much goes to the vendor now. The rest is held by \[Partner name\], a licensed partner, until you confirm the job (or until \[48\] hours after the job date, unless you raise a claim).”
+- **Hold everything until done:** “All of your payment is held by \[Partner name\] until you confirm the job. AskAlert does not hold your money.”
+
+Show the partner’s legal name and licence text from configuration, and never claim more than the signed contract supports.
+
+### 45.8 Risks
+
+- Two providers mean more reconciliation, different refund paths, and different fees.
+- A partner failure or API outage affects held payments; keep a manual process.
+- Users may be confused by three choices, so default to the recommended one and explain simply.
+- Marketing wording must match the contract and the licence, and must be reviewed by a lawyer.
+
+## 46. Ivy Club (group buying): final design inputs
+
+### 46.1 Name: “AskAlert Ivy Club”
+
+**Strengths:** short, sleek, easy to say, and aspirational. “Club” signals pooling, and “Ivy Club Member” makes a good badge. It positions group buying as insider access, not a budget workaround.
+
+**Cautions:**
+
+- **“Ivy” does not say what the product does,** so it needs a clear subtitle on every surface (“Group imports at insider prices”).
+- **Collisions:** “Ivy Club” is also the name of a famous Princeton eating club, and “Ivy” is a very common word in trademarks. Search the Nigerian Trademarks Registry (relevant classes), CAC names, domains, and social handles before committing.
+- **Aspirational can feel exclusive** to price-sensitive buyers, so test it against “Jara” and “Convoy” with 20 to 30 target shoppers.
+- **Honest scarcity:** “18 spots left in this shipment” is fine only when it is true. Never fake scarcity.
+
+The decision is the founder’s. If it passes the trademark check and the test, keep it. Shortened forms (“Ivy Club,” “Ivy Deals”) work in the UI.
+
+### 46.2 Operating model and payments
+
+- **Pledge first, pay after the batch fills** (section 44.4), so no money is held before the target is met.
+- **If AskAlert is the seller** (model A), buyers pay AskAlert as merchant, which can run through Paystack as a normal sale after the batch fills.
+- **If a partner importer fulfils** (model B, recommended), use Payluk milestones tied to operations: a first release when the partner places the order, and the remainder at hub arrival or delivery. This needs Payluk to support long hold periods, multi-party payouts, and limits large enough for batches. Confirm in the contract.
+
+### 46.3 The exchange-rate (FX) approach
+
+**Principle:** keep the exposure short, and move the risk to whoever can manage it.
+
+1. **No price commitment at pledge.** A pledge is free, so the price is only fixed after the target is reached.
+2. **Naira quote with a lock window.** Once the batch fills, get a naira-denominated quote from the partner importer or forwarder that is valid for 24 to 48 hours. The partner carries the exchange-rate risk inside that window.
+3. **Short pay window** (24 hours) and **same-day supplier payment** through the partner, so naira does not sit unconverted.
+4. **Dynamic FX buffer** of about 2 to 6%, set from recent naira volatility, built into the price and shown openly.
+5. **Reprice rule:** if the rate moves beyond a set threshold before payments are due, buyers are asked to confirm the new price or leave at no cost. Free pledges make this safe.
+6. **Short batches** (7 to 14 days) so prices do not drift while people wait.
+7. **Transparent price card:** product cost, shipping, duty and clearing estimate, handling, FX buffer, AskAlert fee, the reference rate and its source, and the “valid until” time.
+8. **FX reserve:** put part of the buffer into a reserve, track actual versus buffered movement for every batch, and tune the buffer over time.
+9. **Do not price in dollars domestically.** Show naira prices only, and ask a lawyer about foreign-currency rules.
+10. **Pay overseas suppliers through the partner** (sourcing agent or freight forwarder) or a licensed cross-border payment provider. Do not handle foreign exchange yourself unless properly licensed.
+
+**Price formula (illustrative):**
+
+`Naira price = (product cost + shipping + duty and clearing + handling, in foreign currency) × reference rate × (1 + FX buffer) + local costs + AskAlert fee`
+
+Illustration with made-up numbers: 11.5 (foreign currency units) × N1,400 × 1.04 = N16,744, plus N1,500 local costs and N1,500 fee = N19,744.
+
+### 46.4 Features to include (priority order)
+
+**Launch set**
+
+- Pledge and waitlist, with honest spot counts and a clear deadline.
+- Price card with the FX details above, and a “price valid until” timer.
+- Pay window with countdown and reminders.
+- **Shipment tracker:** ordered, at the factory or warehouse, consolidated, shipped, in customs, arrived at the Lagos hub, ready for pickup.
+- Hub pickup (with optional delivery for a fee).
+- Alerts: new batch, almost full, price lock ending, shipment updates.
+- Claims and refunds for delays, defects, and no-delivery.
+
+**Next**
+
+- **Request a product:** users ask for items, and when enough people ask for the same thing, a batch is created. This links the reverse marketplace to Ivy Club.
+- **Tiered pricing,** squads, and share cards.
+- **Member levels:** Ivy Club Member after a first completed import, with later perks such as early access.
+- Warehouse photos or video checks, and reviews per batch.
+- Batch history and delivery-time records on each product page.
+- **Landed-cost and duty estimate** per product, with a restricted-items list.
+- **Supplier and importer onboarding** with verification tiers, plus transit insurance as an option.
+
+**Admin**
+
+- Product and batch manager, a cost sheet per batch (product, freight, duty, clearing, last mile, FX buffer, margin), batch profit and loss, an FX tracker, and a supplier manager.
+
+**Controls**
+
+- Per-person limits, fake-pledge and bot detection, wording rules (no fake scarcity), and notices where AskAlert is or is not the seller.
+
+### 46.5 Roadmap
+
+Phase 4, after the core marketplace launches: manual WhatsApp pilot with 2 products and 30 to 50 pledges, then build pledge, price card, pay window, tracking, and the admin batch manager, in that order.
+
+## 47. Payments with Flutterwave (replaces Paystack and Payluk as the planned providers)
+
+### 47.1 Decision and status
+
+Flutterwave has approved AskAlert’s onboarding, and the founder has decided to use **Flutterwave as the payment provider.** This supersedes the provider choices in sections 39, 40, and 45. The rest of those sections still explain the design reasoning, and the provider-agnostic interfaces (`PaymentProvider` and the optional `EscrowProvider`) stay in place so providers can change later.
+
+### 47.2 What Flutterwave’s public documentation shows
+
+- **Split payments with subaccounts:** one payment can be divided between vendors’ bank accounts and AskAlert’s commission. Funds are settled to subaccounts on the settlement cycle.
+- **Marketplace responsibility:** as the marketplace owner, AskAlert is responsible for vetting its vendors, and disputes and chargebacks are logged against AskAlert’s account.
+- **Transfers (payouts)** to bank accounts, including **USD domiciliary accounts in Nigeria**, from the available balance.
+- **FX:** a real-time FX conversion endpoint, and transfers that debit one currency balance and pay in another.
+- I found **no escrow or conditional-release feature** in the public documentation I checked.
+
+### 47.3 What this means for the buyer-chosen hold
+
+Approval of onboarding does not mean every flow is approved. The hold-and-release design (sections 33 and 45) is **unconfirmed with Flutterwave.** Until Flutterwave confirms in writing that conditional or delayed release is permitted, treat it as **off**, behind a feature flag. If it is not permitted, a licensed escrow partner (section 40) stays the route for held payments, and the plan then uses Flutterwave for direct payments and a partner for escrow, as in section 45 but with Flutterwave in Paystack’s place. Do not describe any hold or protection on the website or in the app until this is settled.
+
+### 47.4 Questions to put to Flutterwave in writing
+
+1. Which products and flows did the onboarding approve? Please send the approval scope.
+2. Is a **buyer-selected delayed or partial release** of funds, based on service completion, permitted? Is there any settlement-delay or hold product for marketplaces?
+3. Are **long-lead pre-orders** (delivery in several weeks) acceptable for card and bank-transfer payments? Are there rolling reserves or settlement delays for such merchants?
+4. How do **disputes and chargebacks** work for split payments, and who bears them between AskAlert and its vendors?
+5. Subaccount requirements: vendor KYC, bank-name verification, limits, and settlement timing.
+6. **Refunds** on split payments: who funds them, and how long do they take?
+7. **USD collection:** can we collect USD from Nigerian businesses (cards, bank transfer) and settle into our USD domiciliary account? Which methods, limits, and fees?
+8. **FX conversion:** how are rates quoted, what is the spread, and is conversion available through the API for our account? Can we pay overseas suppliers directly?
+9. Fees, settlement cycle, and webhook security.
+
+### 47.5 Provider architecture
+
+- `PaymentProvider` is implemented by Flutterwave: hosted checkout, verification before marking a payment as paid, split payments with vendor subaccounts, refunds, transfers, balances, and FX conversion.
+- `EscrowProvider` stays optional (Prompt 38). The held modes are flagged off until section 47.3 is resolved.
+- Starter passes, credit packs, bookings, and group-shipment payments all use the same provider.
+
+### 47.6 Vendor vetting and chargebacks
+
+Because disputes and chargebacks fall on AskAlert’s account, tighten vendor controls: verification tiers, limits on booking value for new vendors, document checks, and monitoring of claims, refunds, and chargebacks per vendor. Build an evidence pack for each booking (terms accepted, messages, receipts, proof of service) to answer chargebacks quickly. Prefer bank transfer or USSD for large payments, where chargebacks are not an issue.
+
+## 48. AskAlert Ivy Business Club: revised design (pay at join, dollars, Flutterwave)
+
+This section **supersedes 44.4 and 46.2 to 46.3** (the pledge-and-waitlist flow and the FX plan built on it).
+
+### 48.1 Decisions
+
+- **Name:** **AskAlert Ivy Business Club** (shortened in the interface to “Ivy Business Club” or “Ivy Club”). “Business” positions it for people who buy to resell or to run a business, so expect larger quantities, carton-based pricing, and more invoice and receipt needs. Still run the trademark and CAC checks.
+- **No pledge and no waitlist.** Members **join a shipment and pay at join** (“Join shipment”).
+- **Payments through Flutterwave,** with an optional **USD** payment route, and a **USD domiciliary account** for supplier payments.
+
+### 48.2 Honest trade-offs of pay at join
+
+| Topic | Pledge first, pay later | **Pay at join (chosen)** |
+| --- | --- | --- |
+| Simplicity for members | One extra step | Simplest |
+| Refunds if the batch fails | None, since no money moved | **Required, and must be automatic** |
+| Exchange-rate risk | Price set after the batch fills | **Price is locked at join, so AskAlert carries the rate risk** until suppliers are paid |
+| Chargebacks | Low | **Higher** for card payments with long delivery times |
+| Legal clarity | Cleaner | Needs pre-order terms and careful handling of customer money |
+| Drop-outs | Possible after pledging | Low, since members have paid |
+
+### 48.3 Conditions that make pay at join workable
+
+1. **A clear pre-order sale by AskAlert.** AskAlert is the **seller of record.** Members buy a product to be delivered later, so this is a merchant sale, not holding money for another party. Terms must state the delivery estimate range, batch deadline, price lock, cancellation rights, and refund rules, and be accepted at join. Have a lawyer review them.
+2. **Funds policy.** Keep each batch’s money in a dedicated account or clearly tagged ledger, do not spend it on operations before the batch closes, and keep a refund reserve.
+3. **Automatic refunds** when a batch expires, is cancelled, a supplier fails, or a member cancels before the batch closes (rule to be set). Refund in the **currency originally paid.**
+4. **Deadline rule:** a deadline on every batch, with one optional extension, then cancellation and refund. Notify members early.
+5. **Slot reservation during checkout** (about 10 minutes, released if unpaid), so a batch cannot be oversold when several people join at once. This is not a waitlist.
+6. **“Notify me” alerts** for new batches and for “almost full.” They carry no payment and also show demand.
+7. **Chargeback protection:** tracking, accepted terms, and delivery evidence; prefer bank transfer or USSD for large orders; ask Flutterwave about reserves for long-lead pre-orders.
+8. **A small pilot first** (one product, 20 to 30 members) to test the supplier, forwarder, conversion, refunds, and delivery.
+
+### 48.4 Paying in dollars
+
+**What it solves:** a member who pays in USD removes the exchange-rate risk for AskAlert on that order, and the money lands in the USD domiciliary account, ready to pay suppliers.
+
+**What to check before launching it:**
+
+- **Legal:** whether pricing and collecting in foreign currency from Nigerian residents for domestic sales is allowed, and under what conditions. Get a lawyer’s and your bank’s written view. Do not assume it is allowed.
+- **Who can actually pay in USD:** many members do not hold dollars, and Nigerian bank cards can decline foreign-currency charges or hit limits. Offer **both** routes: pay in **USD** (for members with domiciliary accounts or international cards) and pay in **naira** at the locked rate.
+- **Collection method:** ask Flutterwave which USD methods it supports for collections and how they settle (section 47.4).
+- **Import compliance:** a domiciliary account does not replace import paperwork and approvals. Check with your bank and a customs broker about the documentation, duties, and product approvals needed for each product.
+
+**“Flutterwave handles FX” means** it provides the rails to convert and move money (conversion and transfers between currency balances). It does **not remove rate risk;** the risk sits in the time between taking naira and converting it, and in the buffer you set.
+
+### 48.5 FX design with payment at join
+
+1. **Price lock at join,** with the reference rate, its source, and the time stored on every order.
+2. **Convert on payment:** each naira payment is converted into the USD balance as soon as it arrives (through Flutterwave’s conversion endpoint, if available to your account), and the rate, USD amount, and spread are recorded. USD payments go straight into the USD balance. This protects against naira weakening during the batch.
+3. **FX buffer** of about 3 to 5%, set per batch from recent volatility, shown openly in the price card.
+4. **Short batch windows** (7 to 10 days) to limit exposure.
+5. **Refunds in the original currency.** If the naira strengthens, refunding a naira payment from converted dollars can cost more than the USD proceeds. The buffer and the reserve cover that, and the FX tracker shows it.
+6. **Reserve and tracking:** put part of the buffer in an FX reserve and compare buffered versus actual movement for every batch to tune the buffer.
+7. **Pay suppliers** from the USD balance, directly or through the forwarder or sourcing partner. Compare the fees before choosing.
+
+**Price card (per batch):** product cost, shipping, duty and clearing estimate, handling (all in USD), reference rate, FX buffer, local costs, AskAlert fee, **NGN price** and **USD price,** and “price locked when you join.”
+
+### 48.6 Batch flow
+
+`DRAFT → OPEN → FILLED (target reached, atomic close) → ORDERED → IN_TRANSIT → ARRIVED_HUB → READY → COMPLETED`, or `EXPIRED / CANCELLED → REFUNDING → REFUNDED`.
+
+Member experience: browse products, see price, **“X spots left in this shipment”** (real numbers only), a deadline countdown, **Join shipment,** pay in NGN or USD, receive a confirmation and receipt, then follow the shipment tracker (ordered, warehouse, consolidated, shipped, customs, arrived at the Lagos hub, ready for pickup, delivered). Notifications go through the notification router.
+
+### 48.7 The “Business” angle
+
+- Prices per unit and per carton, minimum quantities per member, and bulk tiers.
+- Business profile for members (business name, and optional CAC number), with higher limits after verification.
+- Invoices and receipts suitable for resale records.
+- A **“Request a product”** feature feeding the next batches, linking the reverse marketplace to Ivy Business Club.
+- Member levels (for example Ivy Club Member after a first completed shipment) with perks such as early access.
+
+### 48.8 Admin and controls
+
+Product and batch manager, cost sheet per batch (product, freight, duty, clearing, last mile, buffer, margin), batch profit and loss, FX tracker, reserve account view, supplier manager, refund queue, restricted-items list, per-member limits, fake-account detection, and wording rules (no fake scarcity).
+
+### 48.9 Pilot and roadmap
+
+Stay in **Phase 4,** after the core marketplace launches. Pilot one product with 20 to 30 members. Measure the fill rate, payment completion, conversion cost and spread, delivery time against the estimate, complaints, refund time, and margin after exchange-rate movement. Build the full module only when the pilot works.
+
+## 49. Ivy Business Club: interest phase, then a payment window
+
+This section **supersedes the pay-at-join flow in sections 48.2, 48.3, and 48.6.** The decisions on the name, Flutterwave, the optional USD route, and the price card still apply, with the FX changes below.
+
+### 49.1 The founder’s design
+
+An example with a target of 30: first an **interest phase** where people say they want the product, with no payment. When interest is comfortably above 30, a **payment window of up to 10 days** opens. The first 30 paid units lock the batch and **close further payment.** Everyone else moves to the **interest list of the next batch.** Because money is only collected once demand is proven, the exchange-rate exposure is much smaller.
+
+This is the same idea as the earlier pledge-then-pay flow, with two differences: slots are taken **first come, first served by payment,** and the overflow carries over to the next batch instead of a waitlist that is backfilled.
+
+### 49.2 Phases
+
+| Phase | What happens | Money |
+| --- | --- | --- |
+| **1. Interest** | Members register interest: quantity, optional “highest price I would pay,” and a verified phone number. They see an **estimated, non-binding** price range. | None |
+| **2. Gate** | The batch opens for payment only when (a) interest at the quoted price reaches a threshold and (b) the supplier quote is confirmed. | None |
+| **3. Payment window** | Up to 10 days (a shorter window is better). The price card shows the reference rate and expiry. The first N paid units lock the batch. | Members pay (NGN or USD) |
+| **4. Locked** | The target is paid, so the batch closes at once and the supplier is paid. Further members go to the next batch’s interest list with priority. | Converted and sent to the supplier |
+| **5. Under target** | The window ends below target (rule below). | Refunds, or top-up |
+| **6. Fulfilment** | Ordered, in transit, arrived at the Lagos hub, ready, completed. |  |
+
+### 49.3 Rules that make it work
+
+- **Interest threshold:** “above 30” is the minimum, but only a fraction of interested people will pay. Start by requiring **2 to 3 times the target,** then adjust with real interest-to-payment data.
+- **Price ceiling in the interest form:** it gives price discovery and filters out people who would leave when the final price appears. Only interest whose ceiling covers the quoted price counts toward the gate.
+- **Priority access:** interested members get the first 24 to 48 hours of the payment window before it opens to everyone.
+- **Units, not people:** the target of 30 counts paid **units,** with a per-person limit (for example 2) so one buyer cannot take a batch.
+- **Slot reservation:** during checkout (about 10 minutes), released if unpaid, so a batch cannot be oversold when several people pay at once.
+- **Under-target rule (choose a default):** (a) extend once for 3 to 5 days, (b) AskAlert tops up the missing units from its own purchase if the margin allows (this adds inventory risk), (c) reduce the batch if the supplier’s minimum order allows, or (d) cancel and refund automatically in the original currency.
+- **Cancellation:** members can cancel and be refunded **until the batch locks.** After locking, cancellation follows the terms.
+- **Carry-over:** members who miss the lock are told clearly and get priority in the next batch’s window.
+
+### 49.4 FX exposure under this flow
+
+| Exposure | How it arises | How to limit it |
+| --- | --- | --- |
+| **Quote to payment** | The naira price is set when the window opens, and the rate can move during up to 10 days | A **reprice rule for unpaid slots:** if the rate moves beyond a set threshold (for example 2%), the price updates for members who have not yet paid. Paid members keep their price. Show the reference rate and say so clearly. |
+| **Payment to conversion** | Naira received but not yet converted | **Convert on payment** into the USD balance (or at least in tranches). Dollar payers carry no naira risk. |
+| **Failed batch refunds** | Naira refunded after converting to dollars | Rare once the interest gate is met; covered by the buffer and the FX reserve |
+
+A **shorter window (5 to 7 days)** reduces all three. Keep the 3 to 5% buffer, the FX reserve, and the FX tracker from section 48.5. Dollar payers (if the USD route is legally and practically available) remove the naira risk on their orders.
+
+### 49.5 Edge cases to design for
+
+Failed or duplicate payments, a payment arriving after the batch locks (automatic refund), concurrent last-slot payments, members who pay twice, fake or bot interest (verified phone, limits), refunds in the original currency, supplier price changes before locking, and heavy traffic when the window opens (queue and rate limits). Notifications (interest confirmed, window opening in 24 hours, almost full, locked, shipped) go through the notification router, and WhatsApp messages follow the plan budgets.
+
+### 49.6 Who needs to know what
+
+AskAlert can be the **seller of record** without telling customers who its suppliers are. Two things must still be disclosed:
+
+- **To the payment provider:** the true business model, meaning pre-orders with delivery several weeks later and refund rules. Payment providers underwrite risk on what is sold and when it is delivered, not on who owns the stock. A model they were not told about can lead to reserves, settlement holds, or a frozen account, and chargebacks fall on AskAlert. This is why the email to Flutterwave describes the flow.
+- **To customers:** that it is a pre-order, with an honest delivery estimate range, the batch rules, and refund terms. Do not claim that goods are in stock or ready if they are not.
+
+### 49.7 Metrics
+
+Interest-to-payment conversion, time to lock, price at window opening against members’ price ceilings, share of members who miss the lock, refund rate and time, FX slippage compared with the buffer, delivery time compared with the estimate, and complaints.
+
+### 49.8 Pilot
+
+Run the whole loop manually once: one product, an interest list of 60 to 90 people, a target of 30 units, a payment window of 7 days, converted funds, and a real shipment. Measure every item above before building the full module.
+
+## 50. Escrow architecture: Flutterwave first, easy to swap
+
+### 50.1 Decision
+
+Flutterwave handles both **direct payments** and **escrow-style payments.** The escrow side is built so that another provider (for example Payluk) can replace or join it by adding one adapter and changing a setting. This refines sections 45 and 47.
+
+### 50.2 Layers
+
+```
+Booking and claims (core code, provider-neutral)
+          |
+    PaymentRouter  --- checks provider capabilities, category rules, plan rules
+      |                         |
+DirectPaymentProvider      EscrowProvider registry
+  FlutterwaveDirect          flutterwave (native | ledger_hold, both gated)
+                             payluk (adapter, later)
+                             mock (sandbox)
+```
+
+Core code speaks only the **normalised model:** escrow statuses (created, awaiting funds, funded, partially released, released, paused, refund pending, refunded, expired, failed), milestone statuses, and normalised events (funded, milestone released, release failed, refund completed, paused, provider error). Provider-specific names stay inside adapter folders.
+
+### 50.3 What makes swapping easy
+
+- **Capability check:** each adapter reports what it supports (native hold, partial release, auto-release, claim pause, partial refund, multi-party payout, commission deduction, pay-in methods, limits). The router offers a mode only if the provider can do it.
+- **Provider registry:** a default provider with per-category overrides, editable in admin.
+- **Provider pinning:** each escrow keeps the provider that created it, through `provider_key` and an `external_refs` record. No provider-specific columns exist in core tables.
+- **Kill switch and drain mode:** stop new escrows on a provider, or let it finish existing ones only.
+- **Shared contract tests:** every adapter must pass the same suite (funding, partial release, full release, refund, pause and resume, duplicate and out-of-order webhooks, provider errors with retry).
+- **Config, not code:** each provider’s fee model, webhook path, and limits live in configuration.
+- **Reliability:** idempotency keys, an outbox for provider calls, retries, and a dead-letter queue.
+- **Adapter guide:** `ESCROW_ADAPTER_GUIDE.md` explains how to add a provider in six steps.
+
+### 50.4 Flutterwave’s escrow strategies (both off by default)
+
+| Strategy | How it works | Condition to enable |
+| --- | --- | --- |
+| **native** | Uses a Flutterwave hold or delayed-release feature | Only if Flutterwave confirms such a feature exists and provides the documentation |
+| **ledger\_hold** | AskAlert collects the full payment through Flutterwave, records the obligation in its ledger, and pays vendors later through Flutterwave transfers when milestones are met | **Both** flags: written confirmation from Flutterwave on file, **and** a lawyer’s opinion on file |
+
+**Important:** being technically able to collect and pay out later is not the same as being allowed to. Holding customer funds for third parties can be regulated, and a payment provider’s terms may restrict it. Paystack declined this pattern. Do not enable `ledger_hold` or use escrow wording until Flutterwave confirms in writing and a Nigerian fintech lawyer signs off on the structure and the wording. If neither is possible, a licensed escrow partner (section 40) is the route, and the same layer accepts it.
+
+### 50.5 Switching to Payluk (or another provider)
+
+1. Write the adapter using that provider’s documentation (Prompt 50).
+2. Pass the contract tests against a fake server and the provider’s sandbox.
+3. Add the webhook endpoint and registry entry, disabled by default.
+4. Update the Terms and the site wording with the institution’s legal name and licence details.
+5. Switch the default provider, or one category, in admin. New escrows use the new provider, and existing ones stay pinned to the old one.
+6. Watch reconciliation, then drain the old provider if desired.
+
+### 50.6 Copy rules
+
+User-facing text may use “escrow,” “hold,” or “protected” only when the selected provider and strategy are enabled in live mode **and** approved wording is present in configuration. The production build fails otherwise (copy-lint check).
+
+### 50.7 Risks
+
+Two providers in parallel mean more reconciliation and different refund behaviour. A provider outage affects pending releases, so keep a manual process. Marketing and terms must match the contract and licence, and be reviewed by a lawyer.
+
+## 51. Research review and the inspection-based service model
+
+### 51.1 What the two research notes say
+
+- **Category research:** launch with high-urgency home and power repairs (AC and refrigeration, plumbers and electricians, solar, inverter and generator technicians), then custom builds (tailoring, carpentry and interior finishing, auto mechanics), then events and media. Defer digital freelancers. Curate 15 to 20 “hero vendors” per category in one area before opening signups, and avoid general product e-commerce.
+- **Inspection and bypass research:** never send a technician for a free inspection. Charge an inspection fee up front and credit it toward the job. Give the buyer reasons to stay (a workmanship warranty, itemised parts, protection against fake parts). Give the technician reasons to stay (completed-job badges, lead priority, guaranteed payment, a fair fee for the visit). Let the technician quote on site inside the app, and let the buyer approve and pay with one tap.
+
+### 51.2 My review
+
+**What to adopt (all of it fits the existing design):**
+
+1. **Productise inspection as a paid first step,** paid before the visit, credited toward the job.
+2. **Pay the technician fairly for the visit.** A technician who is paid for the trip has far less reason to cut a side deal on the spot.
+3. **Quote on site, itemised** (parts, labour, other), approved and paid in the app.
+4. **A workmanship warranty** for jobs paid on AskAlert, handled through claims.
+5. **Completed-job badges and lead priority** as incentives, rather than threats.
+6. **Hero vendors per category** (this matches the readiness gate in section 24.2).
+7. **Fixed-price menus for common jobs** (for example AC servicing), so only unknown faults need an inspection.
+
+**What to adjust:**
+
+- **The research assumes escrow and staged payouts.** Held funds are not confirmed with Flutterwave, so the design must work without them. Milestone templates are executed as escrow milestones when an escrow provider is enabled, otherwise as separate staged direct payments, otherwise as a single payment.
+- **“Warranty by holding the technician’s payout”** only works with escrow. Without it, use claims, a goodwill budget, and reputation consequences. A small retention percentage can be added if escrow is enabled.
+- **“Technician keeps 100%”** needs unit economics. Use a platform share of the inspection fee plus commission on jobs, perhaps with a lower commission on labour, and test the numbers.
+- **Penalising zero conversion** must be careful: an inspection that ends with no job can be fair (the price was high, or the fault was minor). Use flags and feedback, not automatic penalties.
+- **Fee amounts:** the research uses examples such as ₦3,000 to ₦5,000. Affluent Lekki homes may accept more. Treat all amounts as hypotheses to test.
+- **Source quality:** the notes lean on blogs and marketing articles. Confirm the findings with 10 to 15 vendor and buyer interviews in Lekki.
+- **In-home safety:** visits to homes need stronger vendor checks (section 52.4).
+
+### 51.3 Inspection modes by service type
+
+| Mode | Meaning | Examples |
+| --- | --- | --- |
+| **none** | Normal quote or fixed price, no inspection | Cleaning, laundry, AC servicing, tailoring alterations, car wash |
+| **optional** | The buyer may choose a paid inspection or a remote estimate | Some AC and fridge faults, minor carpentry |
+| **required** | No job price until a paid inspection is done | Plumbing, electrical, solar and inverter, generator repair, fridge repair, car diagnostics, carpentry and interior site visits |
+
+Inspection types: **home visit, workshop diagnostic, site measurement, property viewing, handover check.** Car rental does not use a paid pre-sale inspection; it uses a **handover condition check** and a security deposit. Real estate uses a **paid viewing** (agent verification required, no advance fees before a viewing). Shortlets use a viewing only when useful (for example longer stays), and otherwise the normal booking flow.
+
+### 51.4 The flow
+
+1. The buyer describes the problem (a short description, a few photos, and one short voice note, no long videos), picks time slots, and sees matching vendors with **inspection fee, earliest slot, rating, and distance.**
+2. The buyer pays the **inspection fee** and the booking is confirmed.
+3. The vendor attends and **checks in** on arrival (a 4-digit code the buyer reads out, or a tap to confirm).
+4. The vendor enters an **itemised quote** on site (parts, labour, other, duration, warranty, validity).
+5. The buyer **approves and pays** in the app, with the inspection fee credited.
+6. The job is done, the buyer confirms, the **warranty window** starts, and the review is requested.
+
+**Stages:** inspection requested, accepted, scheduled, fee paid, arrived, quote submitted, quote approved, job paid, in progress, completed, warranty, closed. Exits: declined, expired, vendor no-show, buyer no-show, cancelled.
+
+### 51.5 Payment maths (direct split, no held funds)
+
+Let **F** be the inspection fee, **f\_p** the platform’s retained share (a percentage of F, with a minimum), **V = F − f\_p** the vendor’s share, **P** the approved job price, and **c** the commission rate.
+
+- **At inspection:** the buyer pays F. The vendor receives V and the platform keeps f\_p.
+- **If no job follows:** the platform keeps f\_p and the vendor keeps V.
+- **If the buyer approves a job within the credit window:** the buyer pays **P − F** (the inspection fee is fully credited). From this payment the platform takes **max(0, c × P − f\_p)**, because f\_p already counts toward its commission, and the vendor receives the rest.
+
+**Worked example** (fees from the payment provider are extra and shown separately): F = ₦5,000, f\_p = ₦1,000 (20%), V = ₦4,000, P = ₦45,000, c = 10% (₦4,500).
+
+| Step | Buyer pays | Vendor receives | Platform keeps |
+| --- | --- | --- | --- |
+| Inspection | ₦5,000 | ₦4,000 | ₦1,000 |
+| Job (credit applied) | ₦40,000 | ₦36,500 | ₦3,500 |
+| **Total** | **₦45,000** | **₦40,500 (90% of P)** | **₦4,500 (10% of P)** |
+
+The buyer pays exactly the quoted price, the vendor nets the normal 90%, and the platform earns its normal 10%. **Small-job case:** if P = ₦8,000, the buyer pays ₦3,000 after the credit, the commission of ₦800 is below f\_p = ₦1,000, so the platform keeps ₦1,000 in total and the vendor nets ₦7,000.
+
+**Vendor no-show:** the buyer is refunded from AskAlert’s goodwill budget and the vendor’s reputation and access are reduced. **Buyer no-show or no access:** the vendor keeps V as compensation for the trip, with check-in evidence.
+
+### 51.6 Presence, safety, and warranty
+
+- Buyers see the vendor’s photo, name, verification badges, and ratings **before** the visit. Both sides can report a problem. Location is shared only with consent.
+- **Warranty:** 7 days by default for repairs (set per service). “Fault returned” opens a claim. Remedies in order: the vendor returns at no charge, another verified vendor at AskAlert’s cost within the goodwill budget, then a goodwill credit. If an escrow provider is enabled, a small retention can be held until the warranty ends. Warranty and credits apply only to jobs paid on AskAlert.
+
+### 51.7 Why staying on AskAlert wins
+
+|  | Going offline | Staying on AskAlert |
+| --- | --- | --- |
+| Inspection fee | Lost; the buyer pays again | Fully credited toward the job |
+| If the fault returns | No recourse | Warranty and claims |
+| Parts | No itemisation | Parts and labour itemised in the quote |
+| Payment | Chasing the balance | Paid in the app |
+| Vendor’s future leads | Zero conversion is visible | Badges, ranking, priority alerts |
+
+No design stops two people from talking in person. The aim is to make staying clearly better.
+
+### 51.8 Starting fee hypotheses (to test, Lekki)
+
+| Service | Inspection or visit fee |
+| --- | --- |
+| Plumbing, electrical | ₦5,000 to ₦10,000 |
+| Fridge, freezer, AC repair | ₦5,000 to ₦10,000 |
+| Generator repair | ₦8,000 to ₦15,000 |
+| Solar and inverter (site survey) | ₦10,000 to ₦25,000 |
+| Car diagnostics | ₦8,000 to ₦15,000 |
+| Carpentry and interior site visit with measurement | ₦10,000 to ₦30,000 |
+| Property viewing | ₦5,000 to ₦20,000 |
+| Car rental | No fee; handover check and security deposit |
+
+Vendors may set their fee within admin bounds. Bounds can differ by area tier.
+
+### 51.9 Metrics
+
+Inspection-to-job conversion (by vendor, service, and price level), time from inspection to approval, no-show rates, warranty claim rate, repeat bookings, bypass indicators (many inspections, few jobs, similar vendors and buyers repeating), and net revenue per inspection and per job.
+
+## 52. Category restructure
+
+### 52.1 Decisions
+
+| Category | Change |
+| --- | --- |
+| **Home care** (existing) | Keep cleaning, laundry, and AC servicing. Add: AC repair, refrigerator and freezer repair, plumbing, electrical, solar and inverter technicians, generator repair and servicing. |
+| **Tailoring and Bespoke Fashion** (new) | Aso-ebi and native wear. Types: aso-ebi (group), native wear for men, native wear for women, bridal and wedding attire, corporate and uniform, alterations. Services: custom tailoring, alterations and repairs, embroidery and beading, bulk aso-ebi sewing. |
+| **Carpentry and Interior Finishing** (new) | Types: residential, commercial. Services: custom furniture, kitchen cabinets, POP and ceilings, painting, doors and frames, wall panelling, flooring. |
+| **Auto Services** (merged) | One category. Types are **vehicle types** (sedan, SUV, luxury, van and bus, truck, motorcycle). Services: diagnostics and inspection, engine and mechanical repair, auto electrical, car AC, brakes and suspension, tyres and wheels, car wash and detailing, towing, **car rental with driver, self-drive car rental,** airport transfer. The earlier Car hire category is archived and its services, vendor services, rates, and aliases are migrated. |
+
+### 52.2 Service by service
+
+| Service | Pricing style | Inspection |
+| --- | --- | --- |
+| Cleaning, laundry | Banded by size or items | none |
+| AC servicing | Fixed price menu | none |
+| AC repair, fridge repair, plumbing, electrical, generator | Inspection first, then itemised quote | **required** |
+| Solar and inverter | Site survey first, then a milestone job | **required** |
+| Tailoring | Per piece, quantity bands, materials and delivery date | none (fitting appointment instead) |
+| Carpentry and interior | Site visit and measurement first, then a milestone job | **required** |
+| Car diagnostics and repairs | Diagnostic first for faults; fixed menu for routine services | required for faults |
+| Car rental (driver or self-drive) | Hourly or daily rate, security deposit | handover check, no paid pre-sale inspection |
+
+### 52.3 Milestone templates
+
+- **Tailoring:** materials deposit, fitting, delivery.
+- **Carpentry and interior:** materials, progress, completion.
+- **Solar and inverter:** equipment, installation, commissioning.
+
+Templates are provider-neutral. Execution depends on capabilities: escrow milestones if enabled, otherwise staged direct payments, otherwise a single payment.
+
+### 52.4 Safety and verification for in-home categories
+
+In-home categories (home care repairs, solar, generator, carpentry) require a higher vendor tier: verified ID, passport photo, address verification, a guarantor or referee, and trade evidence (portfolio, past installations, or certificates where relevant). Regulated or safety-critical services (electrical, solar) are flagged in the catalog, with required documents and admin review before going live; confirm any applicable certification rules with a lawyer or the relevant professional body. Verified badges are shown to buyers before a visit.
+
+### 52.5 Migration notes
+
+Use reversible migrations and a new catalog version. Archive, never delete. In-flight requests keep their pinned catalog version. Old category aliases redirect. Every migrated vendor receives a notice, and the migration report lists vendors whose services were remapped.
+
+## 53. Completion program and speech-to-text decision
+
+### 53.1 Speech-to-text: why not use Claude
+
+Claude’s documented inputs are text, images, and documents; it is not a transcription service for audio files. A common practical pattern is to use a dedicated speech-to-text service first and then use Claude to analyse the resulting text. So **a separate speech-to-text step is needed,** and **Claude is used after it** to understand the transcript, fix mis-heard service and place names against the catalog, and extract request fields.
+
+**Decision:** use **Cloudflare Workers AI Whisper** by default, inside a small Worker. It needs no new vendor or card, runs inside the account already in use, and its documentation lists zero data retention. Pricing is about $0.0005 per audio minute, and the free allocation of 10,000 neurons per day covers roughly 200 minutes a day at about 47 neurons per minute for the turbo model. OpenAI Whisper and Deepgram stay available as optional adapters behind the same contract.
+
+### 53.2 Whisper limitations to design for
+
+- Whisper returns **no real confidence score.** Do not fake one. Use a quality flag, and always ask the buyer to confirm key details after a voice note.
+- Accuracy on Nigerian Pidgin, Yoruba, Igbo, and Hausa varies. Test with real voice notes, and use language auto-detection with a hint list.
+- Return errors as errors. An upstream failure must not look like “no transcript.”
+
+### 53.3 Definition of done for the buyer and vendor apps
+
+Before moving to other builds, both apps must pass these checks:
+
+- **No mock data or placeholder screens** remain in any route.
+- **Every journey works end to end with real data:** buyer (sign up, request, quotes, booking, payment, chat, completion, review, claim), vendor (onboarding, approval, leads, quotes, bookings, availability, earnings, reviews), including inspection jobs and milestone jobs.
+- **Every screen has loading, empty, error, and permission states,** and works at 360, 390, 768, and 1280 pixel widths, in light and dark mode, with keyboard access.
+- **Notifications:** an in-app notification centre for buyers and vendors, with deep links and preferences.
+- **Security and privacy:** row-level security tested for every table, no personal data in logs, consents and data export and deletion tested.
+- **Quality gates:** end-to-end tests, accessibility checks, performance budgets, monitoring, and a launch checklist.
+
+This is delivered by Prompts 61 to 67 in the prompt pack.

@@ -6,3 +6,6 @@ WEBHOOK_SHARED_SECRET=replace-me
 SUPABASE_FUNCTION_URL=https://YOUR_PROJECT_REF.supabase.co/functions/v1/ingest-webhook
 # Optional — helps Supabase Functions gateway accept forwards
 SUPABASE_ANON_KEY=
+# Status forward volume: failed (default) | delivered | all
+# WHATSAPP_FORWARD_STATUSES=failed
+

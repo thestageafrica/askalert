@@ -28,6 +28,11 @@ yarn-error.log*
 # Test / coverage
 coverage
 *.lcov
+# Playwright (browser checks)
+apps/web/test-results/
+apps/web/playwright-report/
+apps/web/blob-report/
+apps/web/e2e/*.png
 
 # OS / editor
 .DS_Store
@@ -61,3 +66,7 @@ DEPLOYINFO.md
 # Supabase CLI local state
 supabase/.branches
 supabase/.temp
+
+# Vendor identity provider docs hold live API credentials. Keep out of Git.
+.docs/idanchor/
+

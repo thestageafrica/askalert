@@ -3,7 +3,7 @@ import type { DedupeStore } from './dedupe';
 import { forwardToSupabase } from './forward';
 import { logInfo } from './log';
 
-const DROP_STATUS = new Set(['sent', 'delivered', 'read']);
+export type WhatsAppForwardStatuses = 'failed' | 'delivered' | 'all';
 
 type WhatsAppStatus = {
   id?: string;
@@ -78,14 +78,26 @@ export async function verifyWhatsAppSignature(
   return timingSafeEqualHex(provided, expected);
 }
 
+function shouldKeepStatus(
+  statusName: string,
+  mode: WhatsAppForwardStatuses,
+): boolean {
+  if (statusName === 'failed') return true;
+  if (mode === 'failed') return false;
+  if (mode === 'delivered') return statusName === 'delivered';
+  // all
+  return statusName === 'delivered' || statusName === 'sent' || statusName === 'read';
+}
+
 /**
- * Keep incoming messages and failed statuses.
- * Drop sent / delivered / read status events.
+ * Keep incoming messages + status events per WHATSAPP_FORWARD_STATUSES.
+ * Default `failed` only (lowest volume / cost).
  * Deduplicate by WhatsApp message / status id.
  */
 export function filterWhatsAppPayload(
   body: WhatsAppWebhookBody,
   dedupe: DedupeStore,
+  forwardStatuses: WhatsAppForwardStatuses = 'failed',
 ): FilterResult {
   const result: FilterResult = {
     keptMessages: 0,
@@ -125,15 +137,11 @@ export function filterWhatsAppPayload(
         if (!id) {
           continue;
         }
-        if (DROP_STATUS.has(statusName)) {
+        if (!shouldKeepStatus(statusName, forwardStatuses)) {
           result.droppedStatuses += 1;
           continue;
         }
-        if (statusName !== 'failed') {
-          result.droppedStatuses += 1;
-          continue;
-        }
-        if (!dedupe.claim(`wa:status:${id}`)) {
+        if (!dedupe.claim(`wa:status:${id}:${statusName}`)) {
           result.duplicates += 1;
           continue;
         }
@@ -158,6 +166,7 @@ export async function handleWhatsAppPost(options: {
   sharedSecret: string;
   supabaseFunctionUrl: string;
   dedupe: DedupeStore;
+  forwardStatuses?: WhatsAppForwardStatuses;
   fetchImpl?: typeof fetch;
 }): Promise<Response> {
   const valid = await verifyWhatsAppSignature(
@@ -178,7 +187,11 @@ export async function handleWhatsAppPost(options: {
     return new Response('Bad Request', { status: 400 });
   }
 
-  const filtered = filterWhatsAppPayload(parsed, options.dedupe);
+  const filtered = filterWhatsAppPayload(
+    parsed,
+    options.dedupe,
+    options.forwardStatuses ?? 'failed',
+  );
   logInfo('whatsapp_filtered', {
     keptMessages: filtered.keptMessages,
     keptFailedStatuses: filtered.keptFailedStatuses,
