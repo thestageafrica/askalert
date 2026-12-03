@@ -128,7 +128,7 @@ export function CheckoutSheet({
         </div>
 
         <div className="space-y-4 rounded-[1.35rem] border border-border/60 bg-card-muted/60 p-4 lg:sticky lg:top-2 lg:p-5">
-          <p className="text-xs font-bold uppercase tracking-wide text-orange-600">
+          <p className="text-xs font-bold uppercase tracking-wide text-orange-text">
             {escrowUi.acceptPayment ? 'Live summary' : 'Booking summary'}
           </p>
           {escrowUi.acceptPayment ? (

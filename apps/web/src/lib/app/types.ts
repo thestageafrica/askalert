@@ -11,6 +11,12 @@ export type Quote = {
   rating: number;
   reason: string;
   recommended?: boolean;
+  kind?: 'price' | 'inspection';
+  inspectionFeeMinor?: number;
+  earliestSlot?: string;
+  distanceKm?: number;
+  fromPriceMinor?: number;
+  creditValidDays?: number;
 };
 
 export type ChatMedia = {

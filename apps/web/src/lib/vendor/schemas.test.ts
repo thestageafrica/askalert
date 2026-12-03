@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
+import { DEFAULT_PRESENCE_RULES, EMPTY_PRESENCE_RULES } from '@askalert/db';
+import { makeDocument, makeDraft } from './test-fixtures';
 import { createServiceRateCardFromSeed, findCatalogService } from './vendor-catalog';
 import {
   areasStepSchema,
   areasStepSchemaWithLimit,
   categoriesStepSchema,
-  documentsStepSchema,
   computeOnboardingCompleteness,
+  effectiveIdentityNumber,
   listServiceRateCardIssues,
   payoutStepSchema,
   rateCardSchema,
@@ -29,6 +31,29 @@ describe('vendor onboarding validation', () => {
       ninOrBvn: '12345678901',
     });
     expect(result.success).toBe(false);
+  });
+
+  it('asks the owner of a registered business for a home address too', () => {
+    const base = {
+      entityType: 'business' as const,
+      displayName: 'Ada Cleaning',
+      legalName: 'Ada Okoro',
+      dateOfBirth: '1990-05-12',
+      businessName: 'Ada Cleaning Ltd',
+      businessAddress: '5 Admiralty Way, Lekki',
+      rcOrBnNumber: 'RC1234567',
+      ninOrBvn: '12345678901',
+    };
+    expect(whoYouAreSchema.safeParse({ ...base, address: '' }).success).toBe(false);
+    expect(whoYouAreSchema.safeParse({ ...base, address: '12 Lekki Gardens' }).success).toBe(true);
+  });
+
+  it('treats a saved last 4 as a filled-in identity number', () => {
+    expect(effectiveIdentityNumber({ ninOrBvn: '', idLast4: '' })).toBe('');
+    expect(effectiveIdentityNumber({ ninOrBvn: '', idLast4: '4821' })).toHaveLength(11);
+    expect(effectiveIdentityNumber({ ninOrBvn: '12345678901', idLast4: '8901' })).toBe(
+      '12345678901',
+    );
   });
 
   it('accepts individual with legal identity fields', () => {
@@ -146,37 +171,25 @@ describe('vendor onboarding validation', () => {
   });
 
   it('lists per-service rate card issues with names', () => {
-    const issues = listServiceRateCardIssues({
-      entityType: 'individual',
-      displayName: 'Ada',
-      legalName: 'Ada Okoro',
-      dateOfBirth: '1990-05-12',
-      address: 'Lekki',
-      businessName: '',
-      businessAddress: '',
-      ninOrBvn: '12345678901',
-      categorySlugs: ['events'],
-      typeSlugsByCategory: { events: ['wedding'] },
-      serviceSlugsByCategory: { events: ['catering', 'dj'] },
-      serviceRateCards: [],
-      rateCards: [],
-      areaSlugs: [],
-      weeklyHours: [],
-      blackoutDates: [],
-      documents: [],
-      payout: { bankName: '', accountName: '', accountNumber: '' },
-      status: 'draft',
-      verificationTiers: ['phone'],
-      currentStep: 'rate_cards',
-      submittedAt: null,
-      updatedAt: new Date().toISOString(),
-    });
+    const issues = listServiceRateCardIssues(
+      makeDraft({
+        displayName: 'Ada',
+        legalName: 'Ada Okoro',
+        dateOfBirth: '1990-05-12',
+        address: 'Lekki',
+        ninOrBvn: '12345678901',
+        categorySlugs: ['events'],
+        typeSlugsByCategory: { events: ['wedding'] },
+        serviceSlugsByCategory: { events: ['catering', 'dj'] },
+        currentStep: 'rate_cards',
+      }),
+    );
     expect(issues.length).toBe(2);
     expect(issues[0]?.serviceName.length).toBeGreaterThan(0);
     expect(issues[0]?.error).toMatch(/pricing not saved/i);
   });
 
-  it('requires 10-digit account number and at least one document', () => {
+  it('requires a 10-digit account number', () => {
     expect(
       payoutStepSchema.safeParse({
         bankName: 'GTBank',
@@ -191,84 +204,213 @@ describe('vendor onboarding validation', () => {
         accountNumber: '0123456789',
       }).success,
     ).toBe(true);
-    expect(documentsStepSchema.safeParse({ documents: [] }).success).toBe(false);
   });
 
   it('treats payout as optional in review completeness', () => {
-    const completeness = computeOnboardingCompleteness({
-      entityType: 'individual',
-      displayName: 'Ada',
-      legalName: 'Ada Okoro',
-      dateOfBirth: '1990-05-12',
-      address: 'Lekki',
-      businessName: '',
-      businessAddress: '',
-      ninOrBvn: '12345678901',
-      categorySlugs: [],
-      typeSlugsByCategory: {},
-      serviceSlugsByCategory: {},
-      serviceRateCards: [],
-      rateCards: [],
-      areaSlugs: [],
-      weeklyHours: [],
-      blackoutDates: [],
-      documents: [],
-      payout: { bankName: '', accountName: '', accountNumber: '' },
-      status: 'draft',
-      verificationTiers: ['phone'],
-      currentStep: 'review',
-      submittedAt: null,
-      updatedAt: new Date().toISOString(),
-    });
+    const completeness = computeOnboardingCompleteness(
+      makeDraft({
+        displayName: 'Ada',
+        legalName: 'Ada Okoro',
+        dateOfBirth: '1990-05-12',
+        address: 'Lekki',
+        ninOrBvn: '12345678901',
+        weeklyHours: [],
+        currentStep: 'review',
+      }),
+      DEFAULT_PRESENCE_RULES,
+    );
     expect(completeness.items.find((item) => item.id === 'payout')?.optional).toBe(true);
     expect(completeness.percent).toBeLessThan(100);
   });
 
-  it('requires photo ID, selfie with ID, and business proof for businesses', () => {
-    const idDoc = {
-      id: 'doc_1',
-      kind: 'id' as const,
-      fileName: 'nin.jpg',
-      mime: 'image/jpeg',
-      bytes: 1200,
-      path: 'u/nin.jpg',
-      ownerUserId: 'u',
-      scanned: true,
-      createdAt: new Date().toISOString(),
-    };
-    const selfieDoc = {
-      ...idDoc,
-      id: 'doc_selfie',
-      kind: 'id_selfie' as const,
-      fileName: 'selfie.jpg',
-    };
+  it('asks a plumber for the full set, not just an ID and a selfie', () => {
+    const draft = makeDraft({
+      categorySlugs: ['home-care'],
+      serviceSlugsByCategory: { 'home-care': ['plumbing'] },
+      address: '12 Admiralty Way, Lekki',
+      documents: [makeDocument('government_id'), makeDocument('selfie_with_id')],
+    });
+    const message = validateDocumentsStep(draft, DEFAULT_PRESENCE_RULES);
+    expect(message).toMatch(/passport photo/i);
+    expect(message).toMatch(/live face/i);
+    expect(message).toMatch(/guarantor/i);
+    expect(message).toMatch(/proof of your home address/i);
+    expect(message).toMatch(/past work/i);
+  });
+
+  it('is done for an online tutor with the four base documents', () => {
+    const draft = makeDraft({
+      categorySlugs: ['tutors'],
+      serviceSlugsByCategory: { tutors: ['online-lessons'] },
+      address: '12 Admiralty Way, Lekki',
+      documents: [
+        makeDocument('government_id'),
+        makeDocument('selfie_with_id'),
+        makeDocument('passport_photo'),
+        makeDocument('live_face', { capturePurpose: 'onboarding' }),
+      ],
+    });
+    expect(validateDocumentsStep(draft, DEFAULT_PRESENCE_RULES)).toBeNull();
+  });
+
+  it('asks a home-lessons tutor for a guarantor', () => {
+    const draft = makeDraft({
+      categorySlugs: ['tutors'],
+      serviceSlugsByCategory: { tutors: ['home-lessons'] },
+      address: '12 Admiralty Way, Lekki',
+      documents: [
+        makeDocument('government_id'),
+        makeDocument('selfie_with_id'),
+        makeDocument('passport_photo'),
+        makeDocument('live_face', { capturePurpose: 'onboarding' }),
+      ],
+    });
+    expect(validateDocumentsStep(draft, DEFAULT_PRESENCE_RULES)).toMatch(/guarantor/i);
+    expect(validateDocumentsStep(draft, EMPTY_PRESENCE_RULES)).toBeNull();
+  });
+
+  it('a saved guarantor number counts, a typed one counts, nothing does not', () => {
+    const base = makeDraft({
+      categorySlugs: ['tutors'],
+      serviceSlugsByCategory: { tutors: ['home-lessons'] },
+      address: '12 Admiralty Way, Lekki',
+      guarantorName: 'Ada Obi',
+      guarantorRelationship: 'Sister',
+      documents: [
+        makeDocument('government_id'),
+        makeDocument('selfie_with_id'),
+        makeDocument('passport_photo'),
+        makeDocument('live_face', { capturePurpose: 'onboarding' }),
+        makeDocument('guarantor_id'),
+        makeDocument('proof_of_address'),
+        makeDocument('work_sample'),
+      ],
+    });
+    expect(validateDocumentsStep(base, DEFAULT_PRESENCE_RULES)).toMatch(/phone number/i);
     expect(
-      validateDocumentsStep([], { entityType: 'individual', regulatedDocCount: 0 }),
-    ).toMatch(/government ID/i);
-    expect(
-      validateDocumentsStep([idDoc], { entityType: 'individual', regulatedDocCount: 0 }),
-    ).toMatch(/holding the same ID/i);
-    expect(
-      validateDocumentsStep([idDoc, selfieDoc], {
-        entityType: 'individual',
-        regulatedDocCount: 0,
-      }),
+      validateDocumentsStep({ ...base, guarantorPhone: '0803 123 4567' }, DEFAULT_PRESENCE_RULES),
     ).toBeNull();
     expect(
-      validateDocumentsStep([idDoc, selfieDoc], {
-        entityType: 'business',
-        regulatedDocCount: 0,
-      }),
-    ).toMatch(/business proof/i);
+      validateDocumentsStep({ ...base, guarantorPhoneLast4: '4567' }, DEFAULT_PRESENCE_RULES),
+    ).toBeNull();
+  });
+
+  it('asks a registered business for the RC or BN number and two documents', () => {
+    const draft = makeDraft({
+      entityType: 'business',
+      address: '12 Admiralty Way, Lekki',
+      documents: [
+        makeDocument('government_id'),
+        makeDocument('selfie_with_id'),
+        makeDocument('passport_photo'),
+        makeDocument('live_face', { capturePurpose: 'onboarding' }),
+      ],
+    });
+    const message = validateDocumentsStep(draft, DEFAULT_PRESENCE_RULES);
+    expect(message).toMatch(/RC or BN number/i);
+    expect(message).toMatch(/business registration/i);
+    expect(message).toMatch(/proof of your business address/i);
     expect(
       validateDocumentsStep(
-        [
-          idDoc,
-          selfieDoc,
-          { ...idDoc, id: 'doc_2', kind: 'business_proof', fileName: 'cac.pdf' },
-        ],
-        { entityType: 'business', regulatedDocCount: 0 },
+        {
+          ...draft,
+          rcOrBnNumber: 'RC1234567',
+          documents: [
+            ...draft.documents,
+            makeDocument('business_registration'),
+            makeDocument('business_address_proof'),
+          ],
+        },
+        DEFAULT_PRESENCE_RULES,
       ),
     ).toBeNull();
+  });
+
+  it('asks for one licence file per required document of a regulated service', () => {
+    const draft = makeDraft({
+      categorySlugs: ['security'],
+      serviceSlugsByCategory: { security: ['armed-escort'] },
+      address: '12 Admiralty Way, Lekki',
+      guarantorName: 'Ada Obi',
+      guarantorRelationship: 'Sister',
+      guarantorPhoneLast4: '4567',
+      documents: [
+        makeDocument('government_id'),
+        makeDocument('selfie_with_id'),
+        makeDocument('passport_photo'),
+        makeDocument('live_face', { capturePurpose: 'onboarding' }),
+        makeDocument('guarantor_id'),
+        makeDocument('proof_of_address'),
+        makeDocument('work_sample'),
+        makeDocument('licence', {
+          serviceRef: 'security/armed-escort',
+          requirementKey: 'valid-firearms-licence',
+        }),
+      ],
+    });
+    const message = validateDocumentsStep(draft, DEFAULT_PRESENCE_RULES);
+    expect(message).toMatch(/Police approval letter for Armed escort/i);
+    expect(message).not.toMatch(/Valid firearms licence/i);
+  });
+
+  it('a home-visit service with presence checks switched off drops the extra items', () => {
+    const draft = makeDraft({
+      categorySlugs: ['home-care'],
+      serviceSlugsByCategory: { 'home-care': ['plumbing'] },
+      address: '12 Admiralty Way, Lekki',
+      documents: [
+        makeDocument('government_id'),
+        makeDocument('selfie_with_id'),
+        makeDocument('passport_photo'),
+        makeDocument('live_face', { capturePurpose: 'onboarding' }),
+      ],
+    });
+    expect(validateDocumentsStep(draft, EMPTY_PRESENCE_RULES)).toMatch(/guarantor/i);
+    expect(
+      validateDocumentsStep(draft, { categories: {}, services: { 'home-care/plumbing': false } }),
+    ).toBeNull();
+  });
+
+  it('does not count rejected or expired files', () => {
+    const complete = [
+      makeDocument('selfie_with_id'),
+      makeDocument('passport_photo'),
+      makeDocument('live_face', { capturePurpose: 'onboarding' }),
+    ];
+    const draftWith = (id: ReturnType<typeof makeDocument>) =>
+      makeDraft({ address: '12 Admiralty Way, Lekki', documents: [id, ...complete] });
+    expect(
+      validateDocumentsStep(
+        draftWith(makeDocument('government_id', { status: 'rejected' })),
+        DEFAULT_PRESENCE_RULES,
+      ),
+    ).toMatch(/rejected/i);
+    expect(
+      validateDocumentsStep(
+        draftWith(makeDocument('government_id', { status: 'expired' })),
+        DEFAULT_PRESENCE_RULES,
+      ),
+    ).toMatch(/expired/i);
+    expect(
+      validateDocumentsStep(
+        draftWith(makeDocument('government_id', { status: 'clean', scanned: true })),
+        DEFAULT_PRESENCE_RULES,
+      ),
+    ).toBeNull();
+  });
+
+  it('a business needs an RC or BN number in the identity step', () => {
+    const base = {
+      entityType: 'business' as const,
+      displayName: 'Ada Cleaning',
+      legalName: 'Ada Okoro',
+      dateOfBirth: '1990-05-12',
+      address: '12 Lekki Gardens',
+      businessName: 'Ada Cleaning Ltd',
+      businessAddress: '5 Admiralty Way, Lekki',
+      ninOrBvn: '12345678901',
+    };
+    expect(whoYouAreSchema.safeParse({ ...base, rcOrBnNumber: '' }).success).toBe(false);
+    expect(whoYouAreSchema.safeParse({ ...base, rcOrBnNumber: 'RC1234567' }).success).toBe(true);
   });
 });

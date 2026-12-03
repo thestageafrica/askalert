@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { PresenceRules } from '@askalert/db';
 import {
   computeQuote,
   dimensionLabel,
@@ -15,6 +16,7 @@ import {
   type VendorProfileDraft,
 } from './types';
 import { findCatalogService } from './vendor-catalog';
+import { describeMissingForDraft, missingForDraft } from './verification';
 
 function humanizeRateCardError(
   message: string | undefined,
@@ -78,6 +80,7 @@ export const whoYouAreSchema = z
     address: z.string().trim().max(240).optional().or(z.literal('')),
     businessName: z.string().trim().max(120).optional().or(z.literal('')),
     businessAddress: z.string().trim().max(240).optional().or(z.literal('')),
+    rcOrBnNumber: z.string().trim().max(40).optional().or(z.literal('')),
     ninOrBvn: z
       .string()
       .trim()
@@ -92,10 +95,13 @@ export const whoYouAreSchema = z
         path: ['dateOfBirth'],
       });
     }
-    if (value.entityType === 'individual' && !value.address?.trim()) {
+    if (!value.address?.trim()) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: 'Enter your residential address.',
+        message:
+          value.entityType === 'business'
+            ? 'Enter the owner’s home address.'
+            : 'Enter your home address.',
         path: ['address'],
       });
     }
@@ -113,7 +119,27 @@ export const whoYouAreSchema = z
         path: ['businessAddress'],
       });
     }
+    if (value.entityType === 'business' && !/^[A-Za-z0-9 /-]{4,40}$/.test(value.rcOrBnNumber ?? '')) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Enter your RC or BN number, for example RC1234567.',
+        path: ['rcOrBnNumber'],
+      });
+    }
   });
+
+/**
+ * The full NIN or BVN is kept in memory only. After a save the server holds it,
+ * and a resumed draft only has the last 4 digits. That still counts as filled in.
+ */
+export function effectiveIdentityNumber(
+  draft: Pick<VendorProfileDraft, 'ninOrBvn' | 'idLast4'>,
+): string {
+  if (draft.ninOrBvn.trim()) {
+    return draft.ninOrBvn;
+  }
+  return /^\d{4}$/.test(draft.idLast4) ? `0000000${draft.idLast4}` : '';
+}
 
 export const categoriesStepSchema = z.object({
   categorySlugs: z.array(z.string().min(1)).min(1, 'Pick at least one category.'),
@@ -435,69 +461,22 @@ export const availabilityStepSchema = z.object({
   blackoutDates: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)),
 });
 
-export const documentKindSchema = z.enum([
-  'id',
-  'id_selfie',
-  'business_proof',
-  'licence',
-  'portfolio',
-]);
-
-export const vendorDocumentSchema = z.object({
-  id: z.string().min(1),
-  kind: documentKindSchema,
-  fileName: z.string().min(1),
-  mime: z.string().min(1),
-  bytes: z.number().int().positive().max(5 * 1024 * 1024),
-  path: z.string().min(1),
-  ownerUserId: z.string().min(1),
-  scanned: z.boolean(),
-  createdAt: z.string().min(1),
-});
-
-export const documentsStepSchema = z.object({
-  documents: z
-    .array(vendorDocumentSchema)
-    .min(1, 'Upload a clear photo of your ID.'),
-});
-
+/**
+ * The documents step is done when the server rules are met. This uses the same rules
+ * the server runs at submit, so a profile that passes here is not turned away there.
+ */
 export function validateDocumentsStep(
-  documents: VendorProfileDraft['documents'],
-  options: {
-    entityType: VendorProfileDraft['entityType'];
-    regulatedDocCount: number;
-  },
+  draft: VendorProfileDraft,
+  rules: PresenceRules,
+  now: Date = new Date(),
 ): string | null {
-  const hasId = documents.some((doc) => doc.kind === 'id');
-  if (!hasId) {
-    return 'Upload a clear photo of your government ID.';
+  if (draft.documents.some((doc) => doc.status === 'rejected')) {
+    return 'One file was rejected. Remove it and upload a clearer copy.';
   }
-
-  const hasIdSelfie = documents.some((doc) => doc.kind === 'id_selfie');
-  if (!hasIdSelfie) {
-    return 'Upload a photo of yourself holding the same ID.';
+  if (draft.documents.some((doc) => doc.status === 'expired')) {
+    return 'One file has expired. Remove it and upload a current copy.';
   }
-
-  if (options.entityType === 'business') {
-    const hasBusinessProof = documents.some((doc) => doc.kind === 'business_proof');
-    if (!hasBusinessProof) {
-      return 'Upload business proof (CAC or registered business name).';
-    }
-  }
-
-  const licenceCount = documents.filter((doc) => doc.kind === 'licence').length;
-  if (licenceCount < options.regulatedDocCount) {
-    const needed = options.regulatedDocCount - licenceCount;
-    return needed === 1
-      ? 'Upload the required licence for your regulated service.'
-      : `Upload ${needed} more licence documents for your regulated services.`;
-  }
-
-  const base = documentsStepSchema.safeParse({ documents });
-  if (!base.success) {
-    return base.error.issues[0]?.message ?? 'Upload documents.';
-  }
-  return null;
+  return describeMissingForDraft(missingForDraft(draft, rules, now));
 }
 
 export const payoutStepSchema = z.object({
@@ -520,7 +499,7 @@ export type OnboardingCompletenessItem = {
 /** Profile readiness for the review ring. Payout is optional for now. */
 export function computeOnboardingCompleteness(
   draft: VendorProfileDraft,
-  regulatedDocCount = 0,
+  rules: PresenceRules,
 ): { percent: number; items: OnboardingCompletenessItem[] } {
   const identityOk =
     whoYouAreSchema.safeParse({
@@ -531,7 +510,8 @@ export function computeOnboardingCompleteness(
       address: draft.address,
       businessName: draft.businessName,
       businessAddress: draft.businessAddress,
-      ninOrBvn: draft.ninOrBvn,
+      rcOrBnNumber: draft.rcOrBnNumber,
+      ninOrBvn: effectiveIdentityNumber(draft),
     }).success;
 
   const categoriesOk = draft.categorySlugs.length > 0;
@@ -547,11 +527,7 @@ export function computeOnboardingCompleteness(
   const rateCardsOk = categoriesOk && validateServiceRateCardsStep(draft) === null;
   const areasOk = draft.areaSlugs.length > 0;
   const availabilityOk = draft.weeklyHours.some((day) => day.open);
-  const documentsOk =
-    validateDocumentsStep(draft.documents, {
-      entityType: draft.entityType,
-      regulatedDocCount,
-    }) === null;
+  const documentsOk = validateDocumentsStep(draft, rules) === null;
   const payoutOk = payoutStepSchema.safeParse(draft.payout).success;
 
   const items: OnboardingCompletenessItem[] = [

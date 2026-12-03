@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { type ReactNode } from 'react';
+import { leadsUnlocked } from '@askalert/db';
 import { Logo, cn } from '@askalert/ui';
 import { useMode } from '../../lib/auth/mode-provider';
 import { useVendorStore } from '../../lib/vendor/vendor-store';
@@ -39,7 +40,7 @@ export function VendorAppShell({ children }: { children: ReactNode }) {
           <Link href="/vendor/" className="shrink-0">
             <Logo className="h-7 w-auto" />
           </Link>
-          <p className="hidden text-xs font-bold uppercase tracking-wide text-orange-600 sm:block">
+          <p className="hidden text-xs font-bold uppercase tracking-wide text-orange-text sm:block">
             Vendor
           </p>
           <div className="ml-auto flex items-center gap-2">
@@ -76,7 +77,7 @@ export function VendorAppShell({ children }: { children: ReactNode }) {
                 >
                   <span className="inline-flex min-h-10 items-center gap-1.5">
                     {item.label}
-                    {item.label === 'Leads' && openLeads > 0 ? (
+                    {item.label === 'Leads' && openLeads > 0 && leadsUnlocked(draft.status) ? (
                       <span className="rounded-full bg-orange-500 px-1.5 text-[10px] text-navy-900">
                         {openLeads}
                       </span>

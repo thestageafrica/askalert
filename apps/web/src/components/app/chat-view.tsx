@@ -118,7 +118,7 @@ export function ChatView({ chatId }: { chatId: string }) {
           <p className="text-sm font-extrabold text-foreground">Messages</p>
           <p className="text-xs text-muted-foreground">Private until you book</p>
         </div>
-        <div className="max-h-[calc(100vh-12rem)] space-y-2 overflow-y-auto p-3">
+        <div className="aa-scroll max-h-[calc(100vh-12rem)] space-y-2 overflow-y-auto p-3">
           {chats.map((item) => {
             const active = item.id === chat.id;
             const initials = item.vendorAlias
@@ -188,7 +188,7 @@ export function ChatView({ chatId }: { chatId: string }) {
         </Button>
       </div>
 
-      <div className="flex-1 space-y-3 bg-[radial-gradient(90%_40%_at_50%_0%,_color-mix(in_srgb,var(--orange-500)_8%,transparent),_transparent_55%)] px-4 py-4 lg:overflow-y-auto">
+      <div className="aa-scroll flex-1 space-y-3 bg-[radial-gradient(90%_40%_at_50%_0%,_color-mix(in_srgb,var(--orange-500)_8%,transparent),_transparent_55%)] px-4 py-4 lg:overflow-y-auto">
         <p className="rounded-2xl border border-dashed border-border/80 bg-card/90 px-3 py-2 text-center text-xs font-medium text-muted-foreground shadow-sm backdrop-blur">
           Contact details are shared after booking
         </p>
@@ -383,9 +383,9 @@ export function ChatView({ chatId }: { chatId: string }) {
       </div>
       </div>
 
-      <aside className="hidden space-y-4 overflow-y-auto rounded-[1.5rem] border border-border/60 bg-card p-4 lg:block">
+      <aside className="aa-scroll hidden space-y-4 overflow-y-auto rounded-[1.5rem] border border-border/60 bg-card p-4 lg:block">
         <div>
-          <p className="text-xs font-bold uppercase tracking-wide text-orange-600">Request</p>
+          <p className="text-xs font-bold uppercase tracking-wide text-orange-text">Request</p>
           <p className="mt-1 text-sm font-extrabold text-foreground">
             {request?.title ?? chat.missionTag}
           </p>
@@ -399,7 +399,7 @@ export function ChatView({ chatId }: { chatId: string }) {
           ) : null}
         </div>
         <div className="border-t border-border/70 pt-4">
-          <p className="text-xs font-bold uppercase tracking-wide text-orange-600">Vendor</p>
+          <p className="text-xs font-bold uppercase tracking-wide text-orange-text">Vendor</p>
           <p className="mt-1 text-sm font-extrabold text-foreground">{chat.vendorAlias}</p>
           <p className="mt-1 text-xs text-muted-foreground">
             Contact details stay private until you book.
@@ -407,7 +407,7 @@ export function ChatView({ chatId }: { chatId: string }) {
         </div>
         {request && request.quotes.length > 0 ? (
           <div className="border-t border-border/70 pt-4">
-            <p className="text-xs font-bold uppercase tracking-wide text-orange-600">Compare</p>
+            <p className="text-xs font-bold uppercase tracking-wide text-orange-text">Compare</p>
             <ul className="mt-2 space-y-2">
               {request.quotes.slice(0, 3).map((quote) => (
                 <li

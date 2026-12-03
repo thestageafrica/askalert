@@ -2,7 +2,8 @@ import type { VendorStatus, VerificationTier } from './types';
 
 const TRANSITIONS: Record<VendorStatus, VendorStatus[]> = {
   draft: ['pending_review'],
-  pending_review: ['approved', 'rejected'],
+  pending_review: ['approved', 'rejected', 'needs_info'],
+  needs_info: ['pending_review', 'rejected'],
   approved: ['suspended'],
   rejected: ['draft', 'pending_review'],
   suspended: ['approved', 'rejected'],
@@ -25,10 +26,10 @@ export function transitionVendorStatus(
 export function submitForReview(
   status: VendorStatus,
 ): { ok: true; status: VendorStatus } | { ok: false; error: string } {
-  if (status !== 'draft' && status !== 'rejected') {
-    return { ok: false, error: 'Only draft or rejected profiles can be submitted.' };
+  if (status !== 'draft' && status !== 'rejected' && status !== 'needs_info') {
+    return { ok: false, error: 'Only draft, rejected, or needs-info profiles can be submitted.' };
   }
-  return transitionVendorStatus(status === 'rejected' ? 'rejected' : 'draft', 'pending_review');
+  return transitionVendorStatus(status, 'pending_review');
 }
 
 /** Phone is always first; higher tiers stack. */

@@ -2,11 +2,13 @@
 
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
+import { leadsUnlocked } from '@askalert/db';
 import { Button, Input, cn } from '@askalert/ui';
 import { createMoney, formatNaira, formatNairaInput, parseNairaInput } from '@askalert/payments/browser';
 import { usePlanStore } from '../../lib/app/plan-store';
 import { useVendorStore } from '../../lib/vendor/vendor-store';
 import type { VendorLead } from '../../lib/vendor/types';
+import { VendorStatusPanel } from './vendor-status-panel';
 
 export function LeadsInbox() {
   const searchParams = useSearchParams();
@@ -25,6 +27,23 @@ export function LeadsInbox() {
 
   if (!ready) {
     return <div className="h-48 animate-pulse rounded-2xl bg-card-muted" aria-busy="true" />;
+  }
+
+  if (!leadsUnlocked(draft.status)) {
+    return (
+      <div className="space-y-4">
+        <div>
+          <h1 className="text-3xl font-extrabold tracking-tight">Leads</h1>
+          <p className="mt-2 text-sm text-muted-foreground">Leads open when you are approved.</p>
+        </div>
+        <VendorStatusPanel />
+        {draft.status === 'draft' ? (
+          <Button href="/vendor/onboarding/" className="min-h-11">
+            Continue onboarding
+          </Button>
+        ) : null}
+      </div>
+    );
   }
 
   const openLead = (lead: VendorLead) => {
@@ -92,7 +111,7 @@ export function LeadsInbox() {
 
         {selected ? (
           <section className="rounded-[1.5rem] border border-border/60 bg-card p-5 shadow-sm">
-            <p className="text-xs font-bold uppercase tracking-wide text-orange-600">
+            <p className="text-xs font-bold uppercase tracking-wide text-orange-text">
               {selected.categoryName}
             </p>
             <h2 className="mt-2 text-xl font-extrabold text-foreground">{selected.title}</h2>

@@ -79,6 +79,7 @@ describe('buyer matching', () => {
     expect(result.typicalPrice.showEstimate).toBe(true);
     expect(result.typicalPrice.minMinor).toBeGreaterThan(0);
     expect(result.matches.some((row) => row.instantQuote)).toBe(true);
+    expect(result.matches.every((row) => row.offerKind === 'price')).toBe(true);
 
     const thin = matchBuyerRequest({
       draft,
@@ -123,5 +124,38 @@ describe('buyer matching', () => {
       nodes: listGeoSeedNodes(),
     });
     expect(result.vendorsCovering).toBe(0);
+  });
+
+  it('offers a plumbing visit fee instead of a job price', () => {
+    const seed = findCatalogSeedBySlug('home-care');
+    const tree = resolveCatalogTree(buildSnapshotFromSeed(seed!));
+    const plumbing = tree.types
+      .flatMap((type) => type.services)
+      .find((service) => service.slug === 'plumbing')!;
+
+    const draft = emptyBuyerRequestDraft({
+      categorySlug: 'home-care',
+      typeSlug: 'apartment',
+      items: [{ serviceSlug: 'plumbing', quantity: 1, attributes: {} }],
+      locationSlug: 'lekki-phase-1',
+    });
+
+    const vendors = buildDemoMatchVendors({
+      categorySlug: 'home-care',
+      typeSlug: 'apartment',
+      items: draft.items,
+      services: [plumbing],
+      locationSlug: 'lekki-phase-1',
+    });
+    const result = matchBuyerRequest({
+      draft,
+      vendors,
+      nodes: listGeoSeedNodes(),
+    });
+
+    expect(result.matches.length).toBeGreaterThan(0);
+    expect(result.matches.every((row) => row.offerKind === 'inspection')).toBe(true);
+    expect(result.matches[0]?.inspectionFeeMinor).toBeGreaterThan(0);
+    expect(result.typicalPrice.showEstimate).toBe(false);
   });
 });

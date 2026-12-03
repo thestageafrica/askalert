@@ -3,10 +3,10 @@
 import { useEffect, useState } from 'react';
 import {
   findSeedCategoryBySlug,
-  listSeedCategories,
   type CategoryConfig,
 } from '@askalert/category-engine';
 import { getPublicCategoryBySlug, listPublicCategories } from '@askalert/db';
+import { mergeBuyerCategories } from './buyer-categories';
 import { webBrowserClient, webSupabaseEnabled, webSupabaseEnv } from './supabase-browser';
 
 export function useCategories(): {
@@ -16,7 +16,7 @@ export function useCategories(): {
 } {
   const useRemote = webSupabaseEnabled();
   const [categories, setCategories] = useState<CategoryConfig[]>(() =>
-    useRemote ? [] : [...listSeedCategories()],
+    useRemote ? [] : mergeBuyerCategories([]),
   );
   const [loading, setLoading] = useState(useRemote);
   const [error, setError] = useState<string | null>(null);
@@ -31,7 +31,7 @@ export function useCategories(): {
 
     const client = webBrowserClient();
     if (!client) {
-      setCategories([...listSeedCategories()]);
+      setCategories(mergeBuyerCategories([]));
       setError('Supabase is on but URL/anon key are missing from this build.');
       setLoading(false);
       return;
@@ -40,14 +40,14 @@ export function useCategories(): {
     void listPublicCategories(client, webSupabaseEnv())
       .then((rows) => {
         if (!cancelled) {
-          setCategories(rows.length > 0 ? rows : [...listSeedCategories()]);
+          setCategories(mergeBuyerCategories(rows));
           setError(null);
         }
       })
       .catch((err: unknown) => {
         if (!cancelled) {
           setError(err instanceof Error ? err.message : 'Could not load categories');
-          setCategories([...listSeedCategories()]);
+          setCategories(mergeBuyerCategories([]));
         }
       })
       .finally(() => {

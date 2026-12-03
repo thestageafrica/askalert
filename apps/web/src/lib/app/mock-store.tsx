@@ -207,12 +207,13 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
       input.quotes && input.quotes.length > 0
         ? input.quotes.map((quote) => ({ ...quote, id: `${quote.id}_${id}` }))
         : seedRequest.quotes.map((quote) => ({ ...quote, id: `${quote.id}_${id}` }));
+    const hasQuotes = quotes.length > 0;
     const request: AppRequest = {
       id,
       categorySlug: input.categorySlug,
       categoryName: input.categoryName,
       title: input.title,
-      status: 'asking',
+      status: hasQuotes ? 'quotes_ready' : 'asking',
       involvement: input.involvement,
       answers: input.answers,
       payload: input.payload,
@@ -231,7 +232,9 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
         {
           id: `${chatId}_m1`,
           from: 'agent',
-          text: 'Got it. I’m asking verified vendors now.',
+          text: hasQuotes
+            ? 'Your offers are ready. Compare them and book when you want.'
+            : 'Got it. I’m asking verified vendors now.',
           at,
           deliveredAt: at,
           readAt: at,
@@ -261,25 +264,13 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
       return nextRequests;
     });
 
-    window.setTimeout(() => {
-      setRequests((current) => {
-        const next: AppRequest[] = current.map((item) =>
-          item.id === id ? { ...item, status: 'quotes_ready' as const } : item,
-        );
-        writePersisted({
-          requests: next,
-          chats: readPersisted()?.chats ?? [chat, seedChat],
-          account,
-          notifyInterest,
-        });
-        return next;
-      });
+    if (hasQuotes && typeof window !== 'undefined') {
       window.dispatchEvent(
         new CustomEvent('askalert:notification', {
           detail: { eventType: 'quotes_ready', url: `/app/request/open/?id=${id}` },
         }),
       );
-    }, 1200);
+    }
 
     return request;
   }, [account, notifyInterest]);

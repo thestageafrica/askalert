@@ -24,6 +24,12 @@ describe('vendor status transitions', () => {
     expect(transitionVendorStatus('pending_review', 'rejected').ok).toBe(true);
   });
 
+  it('lets a needs_info profile go back to review', () => {
+    expect(submitForReview('needs_info')).toEqual({ ok: true, status: 'pending_review' });
+    expect(transitionVendorStatus('pending_review', 'needs_info').ok).toBe(true);
+    expect(transitionVendorStatus('needs_info', 'approved').ok).toBe(false);
+  });
+
   it('stacks verification tiers', () => {
     expect(unlockVerificationTier(['phone'], 'business')).toEqual([
       'phone',

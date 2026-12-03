@@ -1,5 +1,12 @@
-import { DEFAULT_WEEKLY_HOURS, ONBOARDING_STEPS, type OnboardingStepId, type VendorProfileDraft } from './types';
-import { serviceRateCardHasPricing } from './schemas';
+import { normalizeDocumentKind } from '@askalert/db';
+import {
+  DEFAULT_WEEKLY_HOURS,
+  ONBOARDING_STEPS,
+  type OnboardingStepId,
+  type VendorDocument,
+  type VendorProfileDraft,
+} from './types';
+import { effectiveIdentityNumber, serviceRateCardHasPricing } from './schemas';
 
 const LEGACY_STEP_ORDER = [
   'who',
@@ -51,10 +58,12 @@ export function suggestResumeStep(draft: VendorProfileDraft): OnboardingStepId {
     !draft.displayName.trim() ||
     !draft.legalName.trim() ||
     !draft.dateOfBirth ||
-    !draft.ninOrBvn.trim() ||
-    (draft.entityType === 'individual' && !draft.address.trim()) ||
+    !effectiveIdentityNumber(draft) ||
+    !draft.address.trim() ||
     (draft.entityType === 'business' &&
-      (!draft.businessName.trim() || !draft.businessAddress.trim()))
+      (!draft.businessName.trim() ||
+        !draft.businessAddress.trim() ||
+        !draft.rcOrBnNumber.trim()))
   ) {
     return 'who';
   }
@@ -121,8 +130,38 @@ export function migrateLegacyStep(
   return step;
 }
 
+type LocalDocument = Omit<VendorDocument, 'kind' | 'status' | 'expiresAt'> & {
+  kind: string;
+  status?: VendorDocument['status'];
+  expiresAt?: string | null;
+};
+
+/** Old browser drafts use the old kind names and have no status. Their files never reached a server. */
+export function normalizeLocalDocuments(
+  documents: readonly LocalDocument[] | undefined,
+): VendorDocument[] {
+  const result: VendorDocument[] = [];
+  for (const doc of documents ?? []) {
+    const kind = normalizeDocumentKind(doc.kind);
+    if (!kind) {
+      continue;
+    }
+    result.push({
+      ...doc,
+      kind,
+      scanned: false,
+      status: doc.status ?? 'scan_not_configured',
+      expiresAt: doc.expiresAt ?? null,
+    });
+  }
+  return result;
+}
+
 export function normalizePersistedDraft(
-  partial: Partial<VendorProfileDraft> & { currentStep?: string },
+  partial: Omit<Partial<VendorProfileDraft>, 'documents'> & {
+    currentStep?: string;
+    documents?: readonly LocalDocument[];
+  },
 ): VendorProfileDraft {
   const now = new Date().toISOString();
   const currentStepRaw = partial.currentStep;
@@ -134,7 +173,14 @@ export function normalizePersistedDraft(
     address: partial.address ?? '',
     businessName: partial.businessName ?? '',
     businessAddress: partial.businessAddress ?? '',
+    rcOrBnNumber: partial.rcOrBnNumber ?? '',
+    guarantorName: partial.guarantorName ?? '',
+    guarantorRelationship: partial.guarantorRelationship ?? '',
+    guarantorPhone: '',
+    guarantorPhoneLast4: partial.guarantorPhoneLast4 ?? '',
     ninOrBvn: partial.ninOrBvn ?? '',
+    idKind: partial.idKind === 'bvn' ? 'bvn' : 'nin',
+    idLast4: partial.idLast4 ?? '',
     categorySlugs: partial.categorySlugs ?? [],
     typeSlugsByCategory: partial.typeSlugsByCategory ?? {},
     serviceSlugsByCategory: partial.serviceSlugsByCategory ?? {},
@@ -146,12 +192,17 @@ export function normalizePersistedDraft(
         ? partial.weeklyHours
         : DEFAULT_WEEKLY_HOURS,
     blackoutDates: partial.blackoutDates ?? [],
-    documents: partial.documents ?? [],
+    documents: normalizeLocalDocuments(partial.documents),
     payout: partial.payout ?? { bankName: '', accountName: '', accountNumber: '' },
     status: partial.status ?? 'draft',
     verificationTiers: partial.verificationTiers ?? ['phone'],
     currentStep: 'who',
     submittedAt: partial.submittedAt ?? null,
+    // The server owns this. A copy kept on the device is never trusted.
+    identityCheckStatus: 'self_declared',
+    // Also the server's. The device never supplies these.
+    reviewReason: null,
+    reviewItems: [],
     updatedAt: partial.updatedAt ?? now,
   };
 

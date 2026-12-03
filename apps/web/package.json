@@ -9,7 +9,8 @@
     "start:next": "next start --port 3000",
     "lint": "next lint",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@askalert/catalog": "workspace:*",
@@ -30,7 +31,9 @@
   },
   "devDependencies": {
     "@askalert/config": "workspace:*",
+    "@axe-core/playwright": "^4.14.1",
     "@eslint/eslintrc": "^3.3.1",
+    "@playwright/test": "^1.65.2",
     "@tailwindcss/postcss": "^4.1.5",
     "@types/node": "^22.15.3",
     "@types/react": "^19.1.2",

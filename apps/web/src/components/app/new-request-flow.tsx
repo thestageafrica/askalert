@@ -4,9 +4,10 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   buildRequestSchema,
   buildSnapshotFromSeed,
+  CATALOG_STRUCTURE_VERSION,
   dimensionLabel,
   findCatalogSeedBySlug,
-  listCatalogSeeds,
+  listLiveCatalogSeeds,
   resolveCatalogTree,
   type CatalogCategorySeed,
   type ResolvedCatalogTree,
@@ -33,6 +34,7 @@ import {
 import { involvementOptions } from '../../lib/app/involvement';
 import { useMockStore } from '../../lib/app/mock-store';
 import { usePlanStore } from '../../lib/app/plan-store';
+import { draftFromServicePrefill, readServicePrefill } from '../../lib/app/service-search';
 import { navigateStatic, requestHref } from '../../lib/app/static-nav';
 import type { AppRequestPayload, InvolvementMode, Quote } from '../../lib/app/types';
 import { useCategory } from '../../lib/use-categories';
@@ -44,11 +46,14 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
   const { check, consume } = usePlanStore();
   const { category: engineCategory, loading: engineLoading } = useCategory(categorySlug);
 
-  const catalogSeed = useMemo(
-    () => findCatalogSeedBySlug(categorySlug) ?? null,
-    [categorySlug],
-  );
-  const allSeeds = useMemo(() => listCatalogSeeds(), []);
+  const catalogSeed = useMemo(() => {
+    const found = findCatalogSeedBySlug(categorySlug) ?? null;
+    if (found?.status === 'archived' && found.redirect_slug) {
+      return findCatalogSeedBySlug(found.redirect_slug) ?? found;
+    }
+    return found;
+  }, [categorySlug]);
+  const allSeeds = useMemo(() => listLiveCatalogSeeds(), []);
   const geoNodes = useMemo(() => listGeoSeedNodes(), []);
 
   const tree = useMemo((): ResolvedCatalogTree | null => {
@@ -65,8 +70,8 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
 
   const [draft, setDraft] = useState<BuyerRequestDraft>(() =>
     emptyBuyerRequestDraft({
-      categorySlug,
-      catalogVersion: 1,
+      categorySlug: catalogSeed?.category_slug ?? categorySlug,
+      catalogVersion: CATALOG_STRUCTURE_VERSION,
       currentStep: catalogSeed ? 'type' : 'category',
     }),
   );
@@ -74,23 +79,34 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    // "Start request" on a service opens the flow with that service already picked.
+    const prefill = catalogSeed ? readServicePrefill(window.location.search, tree) : null;
+    if (catalogSeed && prefill) {
+      const fresh = draftFromServicePrefill(catalogSeed.category_slug, prefill);
+      writeBuyerDraft(fresh);
+      setDraft(fresh);
+      window.history.replaceState(null, '', window.location.pathname);
+      setReady(true);
+      return;
+    }
+
     const saved = readBuyerDraft(categorySlug);
     if (saved && saved.categorySlug === categorySlug) {
       setDraft({
         ...saved,
-        catalogVersion: saved.catalogVersion || 1,
+        catalogVersion: saved.catalogVersion ?? CATALOG_STRUCTURE_VERSION,
       });
     } else if (catalogSeed) {
       setDraft(
         emptyBuyerRequestDraft({
-          categorySlug,
-          catalogVersion: 1,
+          categorySlug: catalogSeed.category_slug,
+          catalogVersion: CATALOG_STRUCTURE_VERSION,
           currentStep: 'type',
         }),
       );
     }
     setReady(true);
-  }, [categorySlug, catalogSeed]);
+  }, [categorySlug, catalogSeed, tree]);
 
   useEffect(() => {
     if (!ready) {
@@ -253,16 +269,30 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
     };
 
     const quotes: Quote[] = (matchPreview?.matches ?? [])
-      .filter((row) => row.instantQuote && row.quote.amountMinor > 0)
+      .filter(
+        (row) =>
+          row.offerKind === 'inspection' || (row.instantQuote && row.quote.amountMinor > 0),
+      )
       .slice(0, 5)
       .map((row, index) => ({
         id: `q_${row.vendorId}_${index}`,
         vendorAlias: row.alias,
         verified: row.verified,
-        priceMinor: row.quote.amountMinor,
-        availability: draft.startDate,
+        priceMinor: row.offerKind === 'inspection' ? (row.inspectionFeeMinor ?? 0) : row.quote.amountMinor,
+        availability: row.earliestSlot ?? draft.startDate,
         rating: row.rating,
-        reason: row.instantQuote ? 'Instant quote from rate card' : 'Custom quote needed',
+        reason:
+          row.offerKind === 'inspection'
+            ? 'Inspection visit. The fee is credited if you hire this vendor within 14 days.'
+            : row.instantQuote
+              ? 'Instant quote from rate card'
+              : 'Custom quote needed',
+        kind: row.offerKind === 'inspection' ? 'inspection' : 'price',
+        inspectionFeeMinor: row.inspectionFeeMinor,
+        earliestSlot: row.earliestSlot,
+        distanceKm: row.distanceKm,
+        fromPriceMinor: row.fromPriceMinor,
+        creditValidDays: row.creditValidDays,
         recommended: index === 0,
       }));
 
@@ -312,17 +342,13 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
     );
   }
 
-  if (
-    engineCategory &&
-    engineCategory.status !== 'pilot' &&
-    engineCategory.status !== 'live'
-  ) {
+  if (catalogSeed.status === 'archived') {
     return (
       <div className="p-4">
-        <AppHeader title="Category unavailable" subtitle="This category is not live yet." />
+        <AppHeader title="Category moved" subtitle="This ask now lives under Auto services." />
         <div className="mt-6 rounded-2xl border border-dashed border-border bg-card p-5 text-center">
-          <Button href="/app" className="mt-2">
-            Back home
+          <Button href="/app/new/auto-services" className="mt-2">
+            Open Auto services
           </Button>
         </div>
       </div>
@@ -341,7 +367,7 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
       </div>
 
       <div className="hidden px-0 pb-4 pt-2 lg:block">
-        <p className="text-xs font-bold uppercase tracking-[0.16em] text-orange-600">
+        <p className="text-xs font-bold uppercase tracking-[0.16em] text-orange-text">
           Buyer ask
         </p>
         <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-foreground">
@@ -389,7 +415,7 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
                     typeSlug: '',
                     items: [],
                     attributes: {},
-                    catalogVersion: 1,
+                    catalogVersion: CATALOG_STRUCTURE_VERSION,
                   })
                 }
               />
@@ -403,8 +429,9 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
                 onSelect={(slug) =>
                   patchDraft({
                     typeSlug: slug,
-                    items: [],
-                    attributes: {},
+                    // Picking the same type again keeps the service chosen on the all-services page.
+                    items: slug === draft.typeSlug ? draft.items : [],
+                    attributes: slug === draft.typeSlug ? draft.attributes : {},
                   })
                 }
               />
@@ -698,14 +725,52 @@ function DetailsStep({
   const extraAttributes = attributeQuestions.filter(
     (attr) => attr.type !== 'date' && attr.type !== 'area',
   );
+  const selectedServices = draft.items
+    .map((item) => tree.types.flatMap((type) => type.services).find((row) => row.slug === item.serviceSlug))
+    .filter((service): service is NonNullable<typeof service> => Boolean(service));
+  const needsInspection = selectedServices.some((service) => service.inspection_mode === 'required');
 
   return (
     <div className="space-y-5">
       <StepIntro
-        title="How much for each service?"
-        body="Enter the quantity. Date and location come next."
+        title={needsInspection ? 'Tell us about the problem' : 'How much for each service?'}
+        body={
+          needsInspection
+            ? 'Describe the problem, pick a time, and add photos or one short voice note if you have them. No video.'
+            : 'Enter the quantity. Date and location come next.'
+        }
       />
+      {needsInspection ? (
+        <div className="space-y-3 rounded-2xl border border-border/60 bg-background/70 p-4">
+          <label className="block text-sm font-extrabold text-foreground" htmlFor="problem">
+            What is wrong
+          </label>
+          <textarea
+            id="problem"
+            className="min-h-24 w-full rounded-xl border border-border bg-card px-3 py-2 text-sm text-foreground"
+            maxLength={500}
+            value={String(draft.attributes.problem ?? '')}
+            onChange={(event) => onAttribute('problem', event.target.value)}
+          />
+          <label className="block text-sm font-extrabold text-foreground" htmlFor="slots">
+            Preferred time
+          </label>
+          <Input
+            id="slots"
+            value={String(draft.attributes.preferred_slots ?? '')}
+            onChange={(event) => onAttribute('preferred_slots', event.target.value)}
+            hint="For example: tomorrow morning, or Thursday after 2."
+          />
+          <p className="text-xs text-muted-foreground">
+            You can attach up to 4 photos and one short voice note after you send the ask. Video is not used.
+          </p>
+        </div>
+      ) : null}
       {dimensionQuestions.map((question) => {
+        const serviceForQuestion = selectedServices.find((service) => service.slug === question.scopeSlug);
+        if (serviceForQuestion?.dimension === 'none' || serviceForQuestion?.inspection_mode === 'required') {
+          return null;
+        }
         const item = draft.items.find((row) => row.serviceSlug === question.scopeSlug);
         const service = tree.types
           .flatMap((type) => type.services)
@@ -870,7 +935,7 @@ function InvolvementStep({
           >
             <p className="text-sm font-extrabold text-foreground">
               {option.title}{' '}
-              <span className="font-semibold text-orange-600">({option.label})</span>
+              <span className="font-semibold text-orange-text">({option.label})</span>
             </p>
             <p className="mt-1 text-sm text-muted-foreground">{option.blurb}</p>
           </button>
@@ -916,7 +981,7 @@ function ReviewAskStep({
   return (
     <div className="space-y-4">
       <div className="relative overflow-hidden rounded-[1.5rem] border border-orange-500/25 bg-[radial-gradient(120%_90%_at_100%_0%,_color-mix(in_srgb,var(--orange-500)_22%,transparent),_transparent_55%),linear-gradient(160deg,_color-mix(in_srgb,var(--navy-950)_6%,transparent),_transparent_50%),var(--card)] p-5">
-        <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-orange-600">
+        <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-orange-text">
           Ready to send
         </p>
         <h2 className="mt-1 text-2xl font-extrabold tracking-tight text-foreground">
@@ -925,6 +990,26 @@ function ReviewAskStep({
         <p className="mt-2 text-sm text-muted-foreground">
           Check each section. Tap Edit to jump back and fix anything.
         </p>
+        {draft.items.some((item) => {
+          const service = tree.types.flatMap((type) => type.services).find((row) => row.slug === item.serviceSlug);
+          return service?.inspection_mode === 'required';
+        }) ? (
+          <p className="mt-4 rounded-2xl border border-orange-500/30 bg-orange-500/10 px-4 py-3 text-sm text-navy-950">
+            Your inspection fee is credited toward the job if you hire this vendor on AskAlert within 14 days.
+          </p>
+        ) : null}
+        {(findCatalogSeedBySlug(tree.categorySlug)?.vendor_requirements.length ?? 0) > 0 ? (
+          <ul className="mt-4 flex flex-wrap gap-2">
+            {findCatalogSeedBySlug(tree.categorySlug)?.vendor_requirements.map((item) => (
+              <li
+                key={item.key}
+                className="rounded-full border border-orange-500/30 bg-orange-500/10 px-3 py-1 text-xs font-bold text-navy-950"
+              >
+                {item.label}
+              </li>
+            ))}
+          </ul>
+        ) : null}
 
         {matchPreview?.typicalPrice.showEstimate ? (
           <div className="mt-4 rounded-2xl border border-orange-500/30 bg-orange-500/10 px-4 py-3 text-navy-950">
@@ -1086,39 +1171,40 @@ function LiveSummary({
 
   return (
     <div className="rounded-[1.5rem] border border-border/60 bg-card p-5 shadow-sm">
-      <p className="text-xs font-bold uppercase tracking-wide text-orange-600">Live summary</p>
+      <p className="text-xs font-bold uppercase tracking-wide text-orange-text">Live summary</p>
       <h2 className="mt-2 text-lg font-extrabold text-foreground">{tree.categoryName}</h2>
-      <dl className="mt-4 space-y-2 text-sm">
-        {typeName ? (
-          <div className="flex justify-between gap-3">
-            <dt className="text-muted-foreground">Type</dt>
-            <dd className="text-right font-semibold">{typeName}</dd>
-          </div>
-        ) : null}
-        {draft.items.length > 0 ? (
-          <div className="flex justify-between gap-3">
-            <dt className="text-muted-foreground">Services</dt>
-            <dd className="text-right font-semibold">{draft.items.length}</dd>
-          </div>
-        ) : null}
-        {draft.startDate ? (
-          <div className="flex justify-between gap-3">
-            <dt className="text-muted-foreground">Date</dt>
-            <dd className="text-right font-semibold">{draft.startDate}</dd>
-          </div>
-        ) : null}
-        {draft.locationSlug ? (
-          <div className="flex justify-between gap-3">
-            <dt className="text-muted-foreground">Location</dt>
-            <dd className="capitalize text-right font-semibold">
-              {draft.locationSlug.replaceAll('-', ' ')}
-            </dd>
-          </div>
-        ) : null}
-        {!typeName && draft.items.length === 0 ? (
-          <p className="text-muted-foreground">Answers appear here as you go.</p>
-        ) : null}
-      </dl>
+      {!typeName && draft.items.length === 0 ? (
+        <p className="mt-4 text-sm text-muted-foreground">Answers appear here as you go.</p>
+      ) : (
+        <dl className="mt-4 space-y-2 text-sm">
+          {typeName ? (
+            <div className="flex justify-between gap-3">
+              <dt className="text-muted-foreground">Type</dt>
+              <dd className="text-right font-semibold">{typeName}</dd>
+            </div>
+          ) : null}
+          {draft.items.length > 0 ? (
+            <div className="flex justify-between gap-3">
+              <dt className="text-muted-foreground">Services</dt>
+              <dd className="text-right font-semibold">{draft.items.length}</dd>
+            </div>
+          ) : null}
+          {draft.startDate ? (
+            <div className="flex justify-between gap-3">
+              <dt className="text-muted-foreground">Date</dt>
+              <dd className="text-right font-semibold">{draft.startDate}</dd>
+            </div>
+          ) : null}
+          {draft.locationSlug ? (
+            <div className="flex justify-between gap-3">
+              <dt className="text-muted-foreground">Location</dt>
+              <dd className="capitalize text-right font-semibold">
+                {draft.locationSlug.replaceAll('-', ' ')}
+              </dd>
+            </div>
+          ) : null}
+        </dl>
+      )}
       {matchPreview?.typicalPrice.showEstimate ? (
         <div className="mt-4 rounded-xl border border-orange-500/25 bg-orange-500/10 px-3 py-3">
           <p className="text-[11px] font-bold uppercase tracking-wide text-orange-700">

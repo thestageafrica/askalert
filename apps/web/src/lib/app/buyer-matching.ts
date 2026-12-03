@@ -32,6 +32,12 @@ export type BuyerMatchVendor = {
       currency: 'NGN';
     }>;
     blackoutDates?: string[];
+    inspectionMode?: 'none' | 'optional' | 'required';
+    inspectionFeeMinor?: number;
+    earliestSlot?: string;
+    distanceKm?: number;
+    fromPriceMinor?: number;
+    creditValidDays?: number;
   }>;
 };
 
@@ -43,6 +49,12 @@ export type MatchedVendorQuote = {
   serviceSlug: string;
   quote: ComputeQuoteResult;
   instantQuote: boolean;
+  offerKind: 'price' | 'inspection';
+  inspectionFeeMinor?: number;
+  earliestSlot?: string;
+  distanceKm?: number;
+  fromPriceMinor?: number;
+  creditValidDays?: number;
 };
 
 export type TypicalPriceEstimate = {
@@ -130,13 +142,22 @@ export function matchBuyerRequest(options: {
         continue;
       }
 
-      const quote = computeQuote(
-        {
-          service: service.definition,
-          rates: service.rates,
-        },
-        { serviceSlug: item.serviceSlug, quantity: item.quantity },
-      );
+      const inspection = service.inspectionMode === 'required';
+      const quote = inspection
+        ? {
+            amountMinor: 0,
+            currency: 'NGN' as const,
+            breakdown: [],
+            instantQuote: false,
+            customQuoteNeeded: true,
+          }
+        : computeQuote(
+            {
+              service: service.definition,
+              rates: service.rates,
+            },
+            { serviceSlug: item.serviceSlug, quantity: item.quantity },
+          );
 
       coveringVendorIds.add(vendor.vendorId);
       itemMatches.push({
@@ -147,6 +168,12 @@ export function matchBuyerRequest(options: {
         serviceSlug: item.serviceSlug,
         quote,
         instantQuote: quote.instantQuote,
+        offerKind: inspection ? 'inspection' : 'price',
+        inspectionFeeMinor: service.inspectionFeeMinor,
+        earliestSlot: service.earliestSlot,
+        distanceKm: service.distanceKm,
+        fromPriceMinor: service.fromPriceMinor,
+        creditValidDays: service.creditValidDays,
       });
     }
 
@@ -290,6 +317,33 @@ export function buildDemoMatchVendors(options: {
                   currency: 'NGN' as const,
                 },
               ],
+      inspectionMode: service.inspection_mode,
+      inspectionFeeMinor: inspectionFeeMinor(service, options.locationSlug, index),
+      earliestSlot: index % 2 === 0 ? 'Tomorrow, 9:00' : 'Tomorrow, 14:00',
+      distanceKm: Math.round((1.2 + index * 0.8) * 10) / 10,
+      fromPriceMinor: service.default_bands[0]?.priceMinor,
+      creditValidDays: service.credit_valid_days,
     })),
   }));
+}
+
+function inspectionFeeMinor(
+  service: ServiceDefinition,
+  locationSlug: string,
+  vendorIndex: number,
+): number | undefined {
+  if (service.inspection_mode !== 'required' && service.inspection_mode !== 'optional') {
+    return undefined;
+  }
+  const bounds = service.inspection_fee_bounds;
+  const lekki = locationSlug.includes('lekki')
+    ? bounds.find((row) => row.location_tier === 'lekki')
+    : undefined;
+  const chosen = lekki ?? bounds.find((row) => row.location_tier === 'default') ?? bounds[0];
+  if (!chosen) {
+    return 500_000;
+  }
+  const span = chosen.max_minor - chosen.min_minor;
+  const step = span > 0 ? Math.round((span / 4) * vendorIndex) : 0;
+  return Math.min(chosen.max_minor, chosen.default_minor + step);
 }

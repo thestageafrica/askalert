@@ -82,7 +82,7 @@ export function AuthShell({
         <StorySlideshow contentAlign="middle" className="h-full min-h-0" />
       </div>
 
-      <div className="relative flex min-h-screen flex-col lg:h-dvh lg:min-h-0 lg:overflow-y-auto">
+      <div className="aa-scroll relative flex min-h-screen flex-col lg:h-dvh lg:min-h-0 lg:overflow-y-auto">
         {/* Mobile: compact story strip */}
         <div className="shrink-0 lg:hidden">
           <StorySlideshow compact className="h-[40vh] min-h-[15.5rem] max-h-[22rem]" />

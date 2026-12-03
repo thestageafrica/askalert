@@ -1,23 +1,36 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   catalogSeedsLive,
   createServiceRateCardFromSeed,
   findCatalogService,
-  regulatedRequiredDocuments,
+  categoryVendorRequirementLabels,
 } from '../../lib/vendor/vendor-catalog';
 import { getActivePlan, getPlanById, resolveCoveragePlanCaps } from '@askalert/core';
-import { rowsFromAreaSlugs } from '@askalert/db';
+import {
+  anyPresenceRequired,
+  canResubmit,
+  documentScanLabel,
+  expiryReminder,
+  identityCheckDone,
+  rowsFromAreaSlugs,
+  serviceRef,
+  stepFromSearch,
+  type PresenceRules,
+} from '@askalert/db';
 import { Button, Input, cn } from '@askalert/ui';
-import { useAuth } from '../../lib/auth/auth-provider';
 import { usePlanStore } from '../../lib/app/plan-store';
-import { prepareVendorDocument } from '../../lib/vendor/document-prep';
-import { maskAccountNumber } from '../../lib/vendor/documents';
+import { DOCUMENT_COPY, GUARANTOR_COPY } from '../../lib/vendor/document-copy';
+import { documentKindLabel, maskAccountNumber } from '../../lib/vendor/documents';
+import { returnedFromLiveness } from '../../lib/vendor/identity-check';
+import type { FaceChallenge } from '../../lib/vendor/live-face';
+import { missingForDraft, selectedServicesForRules } from '../../lib/vendor/verification';
 import {
   availabilityStepSchema,
   categoriesStepSchema,
   DEFAULT_MAX_VENDOR_SERVICES,
+  effectiveIdentityNumber,
   listServiceRateCardIssues,
   nextStep,
   payoutStepSchema,
@@ -35,27 +48,65 @@ import {
   type ServiceRateCard,
   type VendorDocument,
   type VendorProfileDraft,
+  type VendorStatus,
 } from '../../lib/vendor/types';
-import { useVendorStore } from '../../lib/vendor/vendor-store';
+import {
+  useVendorStore,
+  type AddDocumentOptions,
+  type SaveState,
+} from '../../lib/vendor/vendor-store';
+import { FaceCheckCard } from './face-check-card';
+import { LiveFaceCapture } from './live-face-capture';
 import { ReviewStep } from './review-step';
 import { ServiceAreasStep } from './service-areas-step';
 import { ServiceRateCardEditor } from './service-rate-card-editor';
 import { ServicesStep } from './services-step';
 import { TypesStep } from './types-step';
+import { VendorStatusPanel } from './vendor-status-panel';
 
 export function OnboardingWizard() {
-  const { user } = useAuth();
   const {
     draft,
     updateDraft,
     setStep,
     upsertServiceRateCard,
     submitOnboarding,
+    requestSave,
+    retrySave,
+    addDocument,
+    removeDocument,
+    saveState,
+    saveError,
     ready,
+    presenceRules,
+    setIdentityCheckStatus,
   } = useVendorStore();
   const { state: planState } = usePlanStore();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  // Bytid sends the vendor back here after the camera check. The face check card lives in the
+  // Documents step, so take them there. The card then reads the result.
+  const returnedStep = draft.currentStep;
+  useEffect(() => {
+    if (ready && returnedStep !== 'documents' && returnedFromLiveness(window.location.search)) {
+      setStep('documents');
+    }
+  }, [ready, returnedStep, setStep]);
+
+  // A link such as /vendor/onboarding/?step=documents (from "Fix this" or a notification) opens
+  // that step. It runs once, so the vendor can move on afterwards.
+  const stepLinkApplied = useRef(false);
+  useEffect(() => {
+    if (!ready || stepLinkApplied.current) {
+      return;
+    }
+    stepLinkApplied.current = true;
+    const requested = stepFromSearch(window.location.search);
+    if (requested) {
+      setStep(requested);
+    }
+  }, [ready, setStep]);
 
   const catalogCategories = useMemo(() => catalogSeedsLive(), []);
 
@@ -64,7 +115,10 @@ export function OnboardingWizard() {
     return resolveCoveragePlanCaps(plan?.limits);
   }, [planState]);
 
-  const regulatedDocs = useMemo(() => regulatedRequiredDocuments(draft), [draft]);
+  const visitBadges = useMemo(
+    () => categoryVendorRequirementLabels(draft.categorySlugs),
+    [draft.categorySlugs],
+  );
 
   if (!ready) {
     return <div className="h-40 animate-pulse rounded-2xl bg-card-muted" aria-busy="true" />;
@@ -85,7 +139,8 @@ export function OnboardingWizard() {
           address: draft.address,
           businessName: draft.businessName,
           businessAddress: draft.businessAddress,
-          ninOrBvn: draft.ninOrBvn,
+          rcOrBnNumber: draft.rcOrBnNumber,
+          ninOrBvn: effectiveIdentityNumber(draft),
         });
         return result.success ? null : result.error.issues[0]?.message ?? 'Check this step.';
       }
@@ -118,10 +173,7 @@ export function OnboardingWizard() {
         return result.success ? null : result.error.issues[0]?.message ?? 'Check availability.';
       }
       case 'documents':
-        return validateDocumentsStep(draft.documents, {
-          entityType: draft.entityType,
-          regulatedDocCount: regulatedDocs.length,
-        });
+        return validateDocumentsStep(draft, presenceRules);
       case 'payout': {
         // Optional until payment gateway is live — empty is fine; partial must be valid.
         const empty =
@@ -179,6 +231,7 @@ export function OnboardingWizard() {
     const next = nextStep(step);
     if (next) {
       setStep(next);
+      requestSave();
     }
   };
 
@@ -190,7 +243,7 @@ export function OnboardingWizard() {
     }
   };
 
-  const onSubmit = () => {
+  const onSubmit = async () => {
     for (const item of STEP_ORDER) {
       if (item === 'review') {
         continue;
@@ -202,7 +255,9 @@ export function OnboardingWizard() {
         return;
       }
     }
-    const result = submitOnboarding();
+    setBusy(true);
+    const result = await submitOnboarding();
+    setBusy(false);
     if (!result.ok) {
       setError(result.error);
     }
@@ -218,18 +273,29 @@ export function OnboardingWizard() {
   return (
     <div className="mx-auto max-w-2xl">
       <header className="relative overflow-hidden rounded-[1.75rem] border border-border/60 bg-[radial-gradient(90%_80%_at_0%_0%,_color-mix(in_srgb,var(--orange-500)_14%,transparent),_transparent_55%),var(--card)] p-5 shadow-sm sm:p-6">
-        <p className="text-xs font-bold uppercase tracking-[0.16em] text-orange-600">
+        <p className="text-xs font-bold uppercase tracking-[0.16em] text-orange-text">
           Vendor onboarding
         </p>
         <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-foreground">
           Set up your profile
         </h1>
         <p className="mt-2 max-w-md text-sm text-muted-foreground">
-          Saved as you go. One calm step at a time — leave and come back anytime.
+          We save as you go. Leave and come back anytime.
         </p>
 
         <StatsProgress value={progress} stepNumber={stepNumber} total={STEP_ORDER.length} label={labelFor(step)} />
       </header>
+
+      <div className="mt-5">
+        <VendorStatusPanel
+          resubmit="review_step"
+          onFix={(target) => {
+            setError(null);
+            setStep(target);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+        />
+      </div>
 
       <div
         key={step}
@@ -294,18 +360,22 @@ export function OnboardingWizard() {
         {step === 'documents' ? (
           <DocumentsStep
             draft={draft}
-            regulatedDocs={regulatedDocs}
+            presenceRules={presenceRules}
+            visitBadges={visitBadges}
             busy={busy}
             setBusy={setBusy}
             setError={setError}
-            userId={user?.id ?? 'local-vendor'}
             updateDraft={updateDraft}
+            addDocument={addDocument}
+            removeDocument={removeDocument}
+            onIdentityStatus={setIdentityCheckStatus}
           />
         ) : null}
         {step === 'payout' ? <PayoutStep draft={draft} updateDraft={updateDraft} /> : null}
         {step === 'review' ? (
           <ReviewStep
             draft={draft}
+            presenceRules={presenceRules}
             onEditStep={(next) => {
               setError(null);
               setStep(next);
@@ -315,6 +385,8 @@ export function OnboardingWizard() {
 
         {error ? <p className="mt-4 text-sm font-medium text-danger">{error}</p> : null}
 
+        <SaveStatus state={saveState} message={saveError} onRetry={retrySave} />
+
         <div className="mt-6 flex gap-3">
           <Button variant="ghost" className="min-h-11 flex-1" onClick={goBack} disabled={step === 'who'}>
             Back
@@ -322,10 +394,10 @@ export function OnboardingWizard() {
           {step === 'review' ? (
             <Button
               className="min-h-11 flex-1"
-              onClick={onSubmit}
-              disabled={draft.status === 'pending_review' || draft.status === 'approved'}
+              onClick={() => void onSubmit()}
+              disabled={!canResubmit(draft.status) || busy}
             >
-              {draft.status === 'pending_review' ? 'Submitted' : 'Submit for review'}
+              {submitLabel(draft.status)}
             </Button>
           ) : (
             <Button className="min-h-11 flex-1" onClick={goNext}>
@@ -336,6 +408,19 @@ export function OnboardingWizard() {
       </div>
     </div>
   );
+}
+
+function submitLabel(status: VendorStatus): string {
+  switch (status) {
+    case 'pending_review':
+      return 'Submitted';
+    case 'needs_info':
+      return 'Send back for review';
+    case 'rejected':
+      return 'Apply again';
+    default:
+      return 'Submit for review';
+  }
 }
 
 function StatsProgress({
@@ -373,6 +458,34 @@ function StatsProgress({
         </p>
       </div>
     </>
+  );
+}
+
+function SaveStatus({
+  state,
+  message,
+  onRetry,
+}: {
+  state: SaveState;
+  message: string | null;
+  onRetry: () => void;
+}) {
+  if (state === 'idle') {
+    return null;
+  }
+  return (
+    <div className="mt-4 flex min-h-11 items-center gap-3 text-sm" role="status" aria-live="polite">
+      {state === 'saving' ? <span className="text-muted-foreground">Saving…</span> : null}
+      {state === 'saved' ? <span className="text-muted-foreground">Saved</span> : null}
+      {state === 'error' ? (
+        <>
+          <span className="font-medium text-danger">{message ?? 'Could not save.'}</span>
+          <Button variant="ghost" className="min-h-11" onClick={onRetry}>
+            Retry
+          </Button>
+        </>
+      ) : null}
+    </div>
   );
 }
 
@@ -421,23 +534,45 @@ function WhoStep({
         onChange={(event) => updateDraft({ dateOfBirth: event.target.value })}
         hint="You must be 18 or older."
       />
+      <div className="grid grid-cols-2 gap-2" role="group" aria-label="ID type">
+        {(['nin', 'bvn'] as const).map((kind) => (
+          <button
+            key={kind}
+            type="button"
+            className={cn(
+              'min-h-11 rounded-2xl border text-sm font-bold uppercase',
+              draft.idKind === kind
+                ? 'border-orange-500 bg-orange-500/10'
+                : 'border-border bg-card-muted',
+            )}
+            aria-pressed={draft.idKind === kind}
+            onClick={() => updateDraft({ idKind: kind, ninOrBvn: '', idLast4: '' })}
+          >
+            {kind}
+          </button>
+        ))}
+      </div>
       <Input
-        label="NIN or BVN"
+        label={draft.idKind === 'nin' ? 'NIN' : 'BVN'}
         inputMode="numeric"
         value={draft.ninOrBvn}
+        placeholder={draft.idLast4 ? `Saved. Ends in ${draft.idLast4}` : undefined}
         onChange={(event) =>
           updateDraft({ ninOrBvn: event.target.value.replace(/\D/g, '').slice(0, 11) })
         }
-        hint="11 digits. Used for verification only — not shown to buyers."
+        hint={
+          draft.idLast4 && !draft.ninOrBvn
+            ? `Saved. Ends in ${draft.idLast4}. Type a new number to replace it.`
+            : '11 digits. Used for verification only. Buyers never see it.'
+        }
       />
-      {draft.entityType === 'individual' ? (
-        <Input
-          label="Residential address"
-          value={draft.address}
-          onChange={(event) => updateDraft({ address: event.target.value })}
-          hint="Street, area, and city where you live."
-        />
-      ) : (
+      <Input
+        label="Home address"
+        value={draft.address}
+        onChange={(event) => updateDraft({ address: event.target.value })}
+        hint="Street, area, and city where you live."
+      />
+      {draft.entityType === 'business' ? (
         <>
           <Input
             label="Business name"
@@ -450,8 +585,14 @@ function WhoStep({
             onChange={(event) => updateDraft({ businessAddress: event.target.value })}
             hint="Registered or operating address of the business."
           />
+          <Input
+            label="RC or BN number"
+            value={draft.rcOrBnNumber}
+            onChange={(event) => updateDraft({ rcOrBnNumber: event.target.value.slice(0, 40) })}
+            hint="Your CAC number (RC) or registered business name number (BN). For example RC1234567."
+          />
         </>
-      )}
+      ) : null}
     </div>
   );
 }
@@ -685,140 +826,301 @@ function AvailabilityStep({
   );
 }
 
+type DocumentSlot = {
+  /** Same code the server uses for what is missing, for example doc:passport_photo. */
+  code: string;
+  kind: VendorDocument['kind'];
+  title: string;
+  detail: string;
+  example: string;
+  why: string;
+  done: boolean;
+  accept: string;
+  /** A licence belongs to one service and one required document. */
+  serviceRef?: string;
+  requirementKey?: string;
+  /** Licences can run out. The vendor may add the date. */
+  asksExpiry?: boolean;
+};
+
+const IMAGE_TYPES = 'image/jpeg,image/png,image/webp';
+const IMAGE_AND_PDF_TYPES = 'image/jpeg,image/png,image/webp,application/pdf';
+
+function copySlot(
+  kind: VendorDocument['kind'],
+  missing: ReadonlySet<string>,
+  accept: string,
+  override?: Partial<Pick<DocumentSlot, 'title' | 'detail'>>,
+): DocumentSlot {
+  const copy = DOCUMENT_COPY[kind];
+  return {
+    code: `doc:${kind}`,
+    kind,
+    title: override?.title ?? copy.title,
+    detail: override?.detail ?? copy.detail,
+    example: copy.example,
+    why: copy.why,
+    done: !missing.has(`doc:${kind}`),
+    accept,
+  };
+}
+
 function DocumentsStep({
   draft,
-  regulatedDocs,
+  presenceRules,
+  visitBadges,
   busy,
   setBusy,
   setError,
-  userId,
   updateDraft,
+  addDocument,
+  removeDocument,
+  onIdentityStatus,
 }: {
   draft: VendorProfileDraft;
-  regulatedDocs: string[];
+  presenceRules: PresenceRules;
+  visitBadges: string[];
   busy: boolean;
   setBusy: (value: boolean) => void;
   setError: (value: string | null) => void;
-  userId: string;
   updateDraft: (patch: Partial<VendorProfileDraft>) => void;
+  addDocument: (
+    kind: VendorDocument['kind'],
+    file: File,
+    options?: AddDocumentOptions,
+  ) => Promise<{ ok: true } | { ok: false; error: string }>;
+  removeDocument: (documentId: string) => Promise<{ ok: true } | { ok: false; error: string }>;
+  onIdentityStatus: (status: string) => void;
 }) {
   const isBusiness = draft.entityType === 'business';
-  const hasId = draft.documents.some((doc) => doc.kind === 'id');
-  const hasIdSelfie = draft.documents.some((doc) => doc.kind === 'id_selfie');
-  const hasBusinessProof = draft.documents.some((doc) => doc.kind === 'business_proof');
-  const licenceCount = draft.documents.filter((doc) => doc.kind === 'licence').length;
+  const [expiryBySlot, setExpiryBySlot] = useState<Record<string, string>>({});
 
-  const slots: Array<{
-    kind: VendorDocument['kind'];
-    title: string;
-    detail: string;
-    required: boolean;
-    done: boolean;
-    capture?: 'user' | 'environment';
-    accept?: string;
-  }> = [
-    {
-      kind: 'id',
-      title: isBusiness ? 'Owner photo ID' : 'Your photo ID',
-      detail: isBusiness
-        ? 'Clear photo of the owner’s NIN slip, driver’s licence, international passport, or national ID.'
-        : 'Clear photo of your NIN slip, driver’s licence, international passport, or national ID.',
-      required: true,
-      done: hasId,
-    },
-    {
-      kind: 'id_selfie',
-      title: 'Selfie holding your ID',
-      detail:
-        'Take a live photo of your face while holding the same ID you just uploaded. Your face and the ID details must both be clear.',
-      required: true,
-      done: hasIdSelfie,
-      capture: 'user',
-      accept: 'image/jpeg,image/png,image/webp',
-    },
+  const services = useMemo(
+    () =>
+      selectedServicesForRules({
+        categorySlugs: draft.categorySlugs,
+        serviceSlugsByCategory: draft.serviceSlugsByCategory,
+      }),
+    [draft.categorySlugs, draft.serviceSlugsByCategory],
+  );
+  const needsPresence = anyPresenceRequired(services, presenceRules);
+  const missing = useMemo(
+    () => new Set(missingForDraft(draft, presenceRules)),
+    [draft, presenceRules],
+  );
+
+  const slots: DocumentSlot[] = [
+    copySlot('government_id', missing, IMAGE_AND_PDF_TYPES, {
+      title: isBusiness ? 'Owner’s photo ID' : DOCUMENT_COPY.government_id.title,
+    }),
+    copySlot('selfie_with_id', missing, IMAGE_TYPES),
+    copySlot('passport_photo', missing, IMAGE_TYPES),
   ];
 
   if (isBusiness) {
-    slots.push({
-      kind: 'business_proof',
-      title: 'Business proof',
-      detail: 'CAC certificate or registered business name document.',
-      required: true,
-      done: hasBusinessProof,
-    });
+    slots.push(
+      copySlot('business_registration', missing, IMAGE_AND_PDF_TYPES),
+      copySlot('business_address_proof', missing, IMAGE_AND_PDF_TYPES),
+    );
   }
 
-  regulatedDocs.forEach((label, index) => {
-    slots.push({
-      kind: 'licence',
-      title: label,
-      detail: 'Required because one of your services is regulated.',
-      required: true,
-      done: licenceCount > index,
-    });
-  });
+  for (const service of services) {
+    if (!service.facts?.regulated) {
+      continue;
+    }
+    const ref = serviceRef(service.categorySlug, service.serviceSlug);
+    const serviceName = findCatalogService(service.categorySlug, service.serviceSlug)?.name ?? service.serviceSlug;
+    for (const required of service.facts.requiredDocuments) {
+      const code = `licence:${ref}:${required.key}`;
+      slots.push({
+        code,
+        kind: 'licence',
+        title: required.label,
+        detail: `Required to offer ${serviceName}. Upload one file for this document only.`,
+        example: DOCUMENT_COPY.licence.example,
+        why: DOCUMENT_COPY.licence.why,
+        done: !missing.has(code),
+        accept: IMAGE_AND_PDF_TYPES,
+        serviceRef: ref,
+        requirementKey: required.key,
+        asksExpiry: true,
+      });
+    }
+  }
 
-  slots.push({
-    kind: 'portfolio',
-    title: 'Work sample (optional)',
-    detail: 'A photo of past work helps buyers trust you. You can skip this.',
-    required: false,
-    done: draft.documents.some((doc) => doc.kind === 'portfolio'),
-  });
+  if (needsPresence) {
+    slots.push(
+      copySlot('guarantor_id', missing, IMAGE_AND_PDF_TYPES),
+      copySlot('proof_of_address', missing, IMAGE_AND_PDF_TYPES),
+      copySlot('work_sample', missing, IMAGE_TYPES),
+    );
+  }
 
-  const upload = (kind: VendorDocument['kind'], file: File | undefined) => {
+  const upload = (slot: DocumentSlot, file: File | undefined) => {
     if (!file) {
       return;
     }
     setBusy(true);
     setError(null);
-    void prepareVendorDocument({
-      file,
-      kind,
-      ownerUserId: userId,
+    const expiry = expiryBySlot[slot.code];
+    void addDocument(slot.kind, file, {
+      expiresAt: expiry ? new Date(`${expiry}T23:59:59`).toISOString() : null,
+      serviceRef: slot.serviceRef ?? null,
+      requirementKey: slot.requirementKey ?? null,
     }).then((result) => {
       setBusy(false);
       if (!result.ok) {
         setError(result.error);
-        return;
       }
-      updateDraft({ documents: [...draft.documents, result.document] });
     });
   };
+
+  const uploadLiveFace = async (file: File, challenge: FaceChallenge) => {
+    setError(null);
+    return addDocument('live_face', file, { capturePurpose: 'onboarding', challenge });
+  };
+
+  const remove = (documentId: string) => {
+    setBusy(true);
+    setError(null);
+    void removeDocument(documentId).then((result) => {
+      setBusy(false);
+      if (!result.ok) {
+        setError(result.error);
+      }
+    });
+  };
+
+  const now = new Date();
+  const liveFaceDone = !missing.has('doc:live_face');
+  const liveCopy = DOCUMENT_COPY.live_face;
+  // With the identity check on, the face check replaces the camera photo. It must be finished
+  // before you can submit. The card shows while the profile can still be edited, or once it is done.
+  const identityCheckOn = presenceRules.identityCheckOn === true;
+  const editable =
+    draft.status === 'draft' || draft.status === 'needs_info' || draft.status === 'rejected';
+  const showFaceCheck = identityCheckOn && (editable || identityCheckDone(draft.identityCheckStatus));
 
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground">
         {isBusiness
-          ? 'As a business, upload the owner’s ID, a selfie holding that ID, and proof the business is registered. Files stay private.'
-          : 'As an individual vendor, upload a clear government ID and a selfie holding that same ID. Files stay private.'}
+          ? `As a registered business, we need the owner’s identity, the business papers${identityCheckOn ? ', and a short face check' : ', and a live check of the owner’s face'}. Files stay private.`
+          : `We need your identity and a passport photo${identityCheckOn ? ', and a short face check' : ', and a live check of your face'}. Files stay private.`}
       </p>
       <p className="text-xs text-muted-foreground">
-        JPEG, PNG, WebP or PDF. Max 5 MB each. The selfie must be a photo, not a PDF.
+        JPEG, PNG, WebP or PDF. Max 2 MB each. Photos are shrunk for you. A PDF over 2 MB is not accepted. Photo-only items cannot be a PDF.
       </p>
+      <p className="text-sm font-semibold text-foreground">
+        The owner’s name must match the name on the ID{isBusiness ? ' and on the business registration' : ''}. A person checks this when they review you.
+      </p>
+      {visitBadges.length > 0 ? (
+        <div>
+          <p className="text-xs font-bold uppercase tracking-wide text-muted-foreground">
+            Buyers see these before a visit
+          </p>
+          <ul className="mt-2 flex flex-wrap gap-2">
+            {visitBadges.map((label) => (
+              <li
+                key={label}
+                className="rounded-full border border-orange-500/30 bg-orange-500/10 px-3 py-1 text-xs font-bold text-navy-950"
+              >
+                {label}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      {identityCheckOn ? (
+        showFaceCheck ? (
+          <FaceCheckCard status={draft.identityCheckStatus} onStatusChange={onIdentityStatus} />
+        ) : null
+      ) : (
+      <section
+        className={cn(
+          'rounded-2xl border p-4',
+          liveFaceDone ? 'border-border/70 bg-card' : 'border-orange-500/40 bg-orange-500/5',
+        )}
+      >
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <p className="text-sm font-extrabold text-foreground">
+            {liveCopy.title}
+            <span className="ml-1 text-xs font-bold text-orange-700">Required</span>
+          </p>
+          {liveFaceDone ? (
+            <span className="rounded-full bg-orange-500/15 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-orange-700">
+              Done
+            </span>
+          ) : null}
+        </div>
+        <p className="mt-1 text-sm text-muted-foreground">{liveCopy.detail}</p>
+        <p className="mt-1 text-xs text-muted-foreground">Example: {liveCopy.example}</p>
+        <p className="mt-1 text-xs text-muted-foreground">Why: {liveCopy.why}</p>
+        <LiveFaceCapture onCaptured={uploadLiveFace} done={liveFaceDone} disabled={busy} />
+      </section>
+      )}
+
+      {needsPresence ? (
+        <section
+          className="space-y-3 rounded-2xl border border-orange-500/40 bg-orange-500/5 p-4"
+          aria-label={GUARANTOR_COPY.title}
+        >
+          <p className="text-sm font-extrabold text-foreground">
+            {GUARANTOR_COPY.title}
+            <span className="ml-1 text-xs font-bold text-orange-700">Required</span>
+          </p>
+          <p className="text-sm text-muted-foreground">{GUARANTOR_COPY.detail}</p>
+          <p className="text-xs text-muted-foreground">Why: {GUARANTOR_COPY.why}</p>
+          <Input
+            label="Guarantor’s full name"
+            value={draft.guarantorName}
+            onChange={(event) => updateDraft({ guarantorName: event.target.value })}
+            hint={`For example: ${GUARANTOR_COPY.nameExample}`}
+          />
+          <Input
+            label="How they know you"
+            value={draft.guarantorRelationship}
+            onChange={(event) => updateDraft({ guarantorRelationship: event.target.value })}
+            hint="For example: sister, uncle, former boss."
+          />
+          <Input
+            label="Guarantor’s phone number"
+            inputMode="tel"
+            value={draft.guarantorPhone}
+            placeholder={
+              draft.guarantorPhoneLast4 ? `Saved. Ends in ${draft.guarantorPhoneLast4}` : undefined
+            }
+            onChange={(event) =>
+              updateDraft({ guarantorPhone: event.target.value.replace(/[^\d+\s]/g, '').slice(0, 20) })
+            }
+            hint={
+              draft.guarantorPhoneLast4 && !draft.guarantorPhone
+                ? `Saved. Ends in ${draft.guarantorPhoneLast4}. Type a new number to replace it.`
+                : `Like 0803 123 4567. ${GUARANTOR_COPY.phoneHint}`
+            }
+          />
+        </section>
+      ) : null}
 
       <ul className="space-y-3">
-        {slots.map((slot, index) => (
+        {slots.map((slot) => (
           <li
-            key={`${slot.kind}-${slot.title}-${index}`}
+            key={slot.code}
             className={cn(
               'rounded-2xl border p-4',
-              slot.required && !slot.done
-                ? 'border-orange-500/40 bg-orange-500/5'
-                : 'border-border/70 bg-card',
+              !slot.done ? 'border-orange-500/40 bg-orange-500/5' : 'border-border/70 bg-card',
             )}
           >
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-extrabold text-foreground">
                   {slot.title}
-                  {slot.required ? (
-                    <span className="ml-1 text-xs font-bold text-orange-700">Required</span>
-                  ) : (
-                    <span className="ml-1 text-xs font-semibold text-muted-foreground">Optional</span>
-                  )}
+                  <span className="ml-1 text-xs font-bold text-orange-700">Required</span>
                 </p>
                 <p className="mt-1 text-sm text-muted-foreground">{slot.detail}</p>
+                <p className="mt-1 text-xs text-muted-foreground">Example: {slot.example}</p>
+                <p className="mt-1 text-xs text-muted-foreground">Why: {slot.why}</p>
               </div>
               {slot.done ? (
                 <span className="rounded-full bg-orange-500/15 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-orange-700">
@@ -826,26 +1128,30 @@ function DocumentsStep({
                 </span>
               ) : null}
             </div>
+            {slot.asksExpiry ? (
+              <div className="mt-3">
+                <Input
+                  label="Expiry date (optional)"
+                  type="date"
+                  value={expiryBySlot[slot.code] ?? ''}
+                  onChange={(event) =>
+                    setExpiryBySlot((current) => ({ ...current, [slot.code]: event.target.value }))
+                  }
+                  hint="We remind you before it runs out."
+                />
+              </div>
+            ) : null}
             <label className="mt-3 flex min-h-11 cursor-pointer items-center rounded-xl border border-dashed border-border/80 bg-background px-3 text-sm font-semibold text-foreground">
-              <span>
-                {busy
-                  ? 'Uploading…'
-                  : slot.done
-                    ? 'Add another file'
-                    : slot.capture
-                      ? 'Take or choose photo'
-                      : 'Choose file'}
-              </span>
+              <span>{busy ? 'Working…' : slot.done ? 'Replace or add a file' : 'Choose file'}</span>
               <input
                 type="file"
-                accept={slot.accept ?? 'image/jpeg,image/png,image/webp,application/pdf'}
-                capture={slot.capture}
+                accept={slot.accept}
                 className="sr-only"
                 disabled={busy}
                 onChange={(event) => {
                   const file = event.target.files?.[0];
                   event.target.value = '';
-                  upload(slot.kind, file);
+                  upload(slot, file);
                 }}
               />
             </label>
@@ -858,48 +1164,50 @@ function DocumentsStep({
           <li className="text-xs font-bold uppercase tracking-[0.14em] text-muted-foreground">
             Uploaded files
           </li>
-          {draft.documents.map((doc) => (
-            <li
-              key={doc.id}
-              className="flex min-h-11 items-center justify-between gap-3 rounded-2xl border border-border/60 px-3 py-2 text-sm"
-            >
-              <div className="min-w-0">
-                <p className="truncate font-semibold">{doc.fileName}</p>
-                <p className="text-xs text-muted-foreground">{documentKindLabel(doc.kind)}</p>
-              </div>
-              <button
-                type="button"
-                className="shrink-0 text-xs font-bold text-danger"
-                onClick={() =>
-                  updateDraft({
-                    documents: draft.documents.filter((item) => item.id !== doc.id),
-                  })
-                }
+          {draft.documents.map((doc) => {
+            const reminder = expiryReminder(doc.expiresAt, now);
+            return (
+              <li
+                key={doc.id}
+                className="flex min-h-11 items-center justify-between gap-3 rounded-2xl border border-border/60 px-3 py-2 text-sm"
               >
-                Remove
-              </button>
-            </li>
-          ))}
+                <div className="min-w-0">
+                  <p className="truncate font-semibold">{documentKindLabel(doc.kind)}</p>
+                  <p className="text-xs text-muted-foreground">{documentScanLabel(doc.status)}</p>
+                  {reminder.state === 'soon' ? (
+                    <p className="text-xs font-semibold text-orange-700">
+                      Runs out in {reminder.daysLeft} {reminder.daysLeft === 1 ? 'day' : 'days'}.
+                      Upload a new one before then.
+                    </p>
+                  ) : null}
+                  {reminder.state === 'expired' ? (
+                    <p className="text-xs font-semibold text-danger">
+                      Expired. Remove it and upload a current copy.
+                    </p>
+                  ) : null}
+                  {doc.status === 'rejected' ? (
+                    <p className="text-xs font-semibold text-danger">
+                      Rejected. Remove it and upload a clearer copy.
+                    </p>
+                  ) : null}
+                </div>
+                <button
+                  type="button"
+                  className="inline-flex min-h-11 shrink-0 items-center text-xs font-bold text-danger"
+                  disabled={busy}
+                  onClick={() => remove(doc.id)}
+                >
+                  Remove
+                </button>
+              </li>
+            );
+          })}
         </ul>
       ) : null}
     </div>
   );
 }
 
-function documentKindLabel(kind: VendorDocument['kind']): string {
-  switch (kind) {
-    case 'id':
-      return 'Photo ID';
-    case 'id_selfie':
-      return 'Selfie with ID';
-    case 'business_proof':
-      return 'Business proof';
-    case 'licence':
-      return 'Licence';
-    case 'portfolio':
-      return 'Work sample';
-  }
-}
 
 function PayoutStep({
   draft,
@@ -938,8 +1246,8 @@ function PayoutStep({
         }
         hint={
           draft.payout.accountNumber
-            ? `Stored masked as ${maskAccountNumber(draft.payout.accountNumber)}. Paystack verification comes later.`
-            : 'Optional for now. 10 digits — verified later when payments go live.'
+            ? `We keep only the last 4 digits (${maskAccountNumber(draft.payout.accountNumber)}). Bank details will be checked when payments go live.`
+            : 'Optional for now. 10 digits. Bank details will be checked when payments go live.'
         }
       />
       <p className="rounded-2xl border border-border/60 bg-background/80 px-3 py-3 text-sm text-muted-foreground">

@@ -1,15 +1,18 @@
 'use client';
 
 import Link from 'next/link';
+import { leadsUnlocked } from '@askalert/db';
 import { Button, cn } from '@askalert/ui';
 import { createMoney, formatNaira } from '@askalert/payments/browser';
 import { usePlanStore } from '../../lib/app/plan-store';
 import { useVendorStore } from '../../lib/vendor/vendor-store';
+import { VendorStatusPanel } from './vendor-status-panel';
 
 export function VendorDashboard() {
   const { draft, leads, bookings, openLeads, isOnboardingComplete, ready } = useVendorStore();
   const { planName, check } = usePlanStore();
   const leadAllowance = check('send_whatsapp');
+  const unlocked = leadsUnlocked(draft.status);
 
   if (!ready) {
     return <div className="h-48 animate-pulse rounded-2xl bg-card-muted" aria-busy="true" />;
@@ -18,7 +21,7 @@ export function VendorDashboard() {
   if (!isOnboardingComplete && draft.status === 'draft') {
     return (
       <div className="rounded-[1.5rem] border border-border/60 bg-card p-6 shadow-sm">
-        <p className="text-xs font-bold uppercase tracking-wide text-orange-600">Get started</p>
+        <p className="text-xs font-bold uppercase tracking-wide text-orange-text">Get started</p>
         <h1 className="mt-2 text-3xl font-extrabold tracking-tight">Finish vendor onboarding</h1>
         <p className="mt-2 text-sm text-muted-foreground">
           Tell us who you are, what you offer, and where you work. Takes a few minutes — we save every
@@ -34,19 +37,19 @@ export function VendorDashboard() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-xs font-bold uppercase tracking-wide text-orange-600">Vendor home</p>
+        <p className="text-xs font-bold uppercase tracking-wide text-orange-text">Vendor home</p>
         <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-foreground">
           {draft.displayName || 'Your workspace'}
         </h1>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Status: {draft.status.replace('_', ' ')} · Plan: {planName}
-        </p>
+        <p className="mt-2 text-sm text-muted-foreground">Plan: {planName}</p>
       </div>
+
+      <VendorStatusPanel />
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <SummaryCard
           label="Open leads"
-          value={String(openLeads)}
+          value={unlocked ? String(openLeads) : 'Locked'}
           href="/vendor/leads/"
         />
         <SummaryCard
@@ -69,10 +72,11 @@ export function VendorDashboard() {
         />
       </div>
 
+      {unlocked ? (
       <section className="rounded-[1.5rem] border border-border/60 bg-card p-5 shadow-sm">
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-sm font-extrabold text-foreground">Latest leads</h2>
-          <Link href="/vendor/leads/" className="text-sm font-bold text-orange-600">
+          <Link href="/vendor/leads/" className="text-sm font-bold text-orange-text">
             Inbox
           </Link>
         </div>
@@ -106,6 +110,14 @@ export function VendorDashboard() {
           ))}
         </ul>
       </section>
+      ) : (
+        <section className="rounded-[1.5rem] border border-border/60 bg-card p-5 shadow-sm">
+          <h2 className="text-sm font-extrabold text-foreground">Leads</h2>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Leads open when you are approved. Until then, keep your profile up to date.
+          </p>
+        </section>
+      )}
 
       <div className="flex flex-wrap gap-3">
         <Button href="/vendor/services/" className="min-h-11">

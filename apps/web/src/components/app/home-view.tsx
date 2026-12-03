@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Button, Chip, Input, cn } from '@askalert/ui';
 import { AppHeader } from './app-header';
@@ -8,6 +8,11 @@ import { CategoryGlyph } from './category-glyph';
 import { EmptyState } from './empty-state';
 import { StatusPill } from './status-pill';
 import { useMockStore } from '../../lib/app/mock-store';
+import {
+  buildServiceIndex,
+  categorySlugsWithMatch,
+  matchingServiceNames,
+} from '../../lib/app/service-search';
 import { requestHref } from '../../lib/app/static-nav';
 import { useCategories } from '../../lib/use-categories';
 
@@ -28,11 +33,22 @@ export function HomeView() {
     }
   }, [searchParams]);
 
+  const serviceEntries = useMemo(() => buildServiceIndex(allCategories), [allCategories]);
+  const serviceMatches = useMemo(
+    () => categorySlugsWithMatch(serviceEntries, query),
+    [serviceEntries, query],
+  );
+
+  // A category shows when its name matches or when any live service inside it matches.
   const categories = allCategories.filter((category) =>
     query.trim()
-      ? category.name.toLowerCase().includes(query.trim().toLowerCase())
+      ? category.name.toLowerCase().includes(query.trim().toLowerCase()) ||
+        serviceMatches.has(category.slug)
       : true,
   );
+  const allServicesHref = query.trim()
+    ? `/app/services/?q=${encodeURIComponent(query.trim())}`
+    : '/app/services/';
 
   const liveChips = allCategories
     .filter((category) => isLiveCategory(category.status))
@@ -88,7 +104,7 @@ export function HomeView() {
             <div className="mt-7 max-w-xl">
               <Input
                 name="category-search-desktop"
-                aria-label="Search categories"
+                aria-label="Search categories and services"
                 placeholder="What do you need?"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
@@ -113,8 +129,8 @@ export function HomeView() {
         <div className="relative -mt-1 lg:hidden">
           <Input
             name="category-search"
-            aria-label="Search categories"
-            placeholder="Search shortlets, events, home care…"
+            aria-label="Search categories and services"
+            placeholder="Try AC repair, plumber, braids"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             className="rounded-2xl border-border/70 bg-card py-3.5 shadow-[0_10px_28px_color-mix(in_srgb,var(--navy-950)_6%,transparent)]"
@@ -129,7 +145,7 @@ export function HomeView() {
               </h2>
               <a
                 href={requestHref(latestRequest.id)}
-                className="text-sm font-semibold text-orange-600"
+                className="text-sm font-semibold text-orange-text"
               >
                 Open
               </a>
@@ -140,7 +156,7 @@ export function HomeView() {
             >
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-orange-600">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-orange-text">
                     {latestRequest.categoryName}
                   </p>
                   <p className="mt-1 text-base font-extrabold text-foreground lg:text-xl">
@@ -172,6 +188,12 @@ export function HomeView() {
               </h2>
               <p className="mt-0.5 text-xs text-muted-foreground">Live now and coming soon</p>
             </div>
+            <a
+              href={allServicesHref}
+              className="inline-flex min-h-11 shrink-0 items-center text-sm font-semibold text-orange-text"
+            >
+              See All Services
+            </a>
           </div>
 
           {loading ? (
@@ -202,6 +224,9 @@ export function HomeView() {
               {categories.map((category) => {
                 const live = isLiveCategory(category.status);
                 const watching = notifyInterest.includes(category.slug);
+                const matchedServices = query.trim()
+                  ? matchingServiceNames(serviceEntries, query, category.slug, 2)
+                  : [];
                 return (
                   <div
                     key={category.slug}
@@ -223,7 +248,11 @@ export function HomeView() {
                       {category.name}
                     </p>
                     <p className="relative mt-1 text-xs text-muted-foreground">
-                      {live ? 'Live in Lagos Nigeria' : 'Coming soon'}
+                      {matchedServices.length > 0
+                        ? `Has ${matchedServices.join(', ')}`
+                        : live
+                          ? 'Live in Lagos Nigeria'
+                          : 'Coming soon'}
                     </p>
                     <div className="relative mt-auto pt-4">
                       {live ? (
@@ -258,7 +287,7 @@ export function HomeView() {
               key={item.title}
               className="rounded-[1.5rem] border border-border/60 bg-card p-6 shadow-[0_12px_32px_color-mix(in_srgb,var(--navy-950)_6%,transparent)] transition duration-200 hover:-translate-y-0.5"
             >
-              <p className="text-xs font-bold uppercase tracking-[0.14em] text-orange-600">
+              <p className="text-xs font-bold uppercase tracking-[0.14em] text-orange-text">
                 {item.title}
               </p>
               <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{item.body}</p>
@@ -278,7 +307,7 @@ export function HomeView() {
                 key={step}
                 className="rounded-2xl border border-border/50 bg-surface-subtle p-5 transition duration-200 hover:border-orange-500/30"
               >
-                <p className="text-xs font-bold uppercase tracking-wide text-orange-600">
+                <p className="text-xs font-bold uppercase tracking-wide text-orange-text">
                   Step {index + 1}
                 </p>
                 <p className="mt-2 text-sm font-semibold leading-relaxed text-foreground">{step}</p>

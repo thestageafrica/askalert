@@ -21,7 +21,7 @@ export default function VendorRateCardsPage() {
       {draft.categorySlugs.length === 0 ? (
         <p className="text-sm text-muted-foreground">
           Pick categories in{' '}
-          <a href="/vendor/onboarding/" className="font-bold text-orange-600">
+          <a href="/vendor/onboarding/" className="font-bold text-orange-text">
             onboarding
           </a>{' '}
           first.

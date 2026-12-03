@@ -97,7 +97,7 @@ export function LegalPageView({ slug }: { slug: LegalSlug }) {
 
           <div className="grid gap-10 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-14">
             <aside className="lg:sticky lg:top-24 lg:self-start">
-              <p className="mb-3 text-[11px] font-bold uppercase tracking-[0.16em] text-orange-600">
+              <p className="mb-3 text-[11px] font-bold uppercase tracking-[0.16em] text-orange-text">
                 On this page
               </p>
               <nav aria-label="Page sections" className="max-h-[70vh] space-y-1 overflow-y-auto pr-1">

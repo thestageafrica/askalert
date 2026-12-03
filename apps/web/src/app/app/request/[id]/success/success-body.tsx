@@ -44,7 +44,7 @@ export function SuccessBody({
           <Button href="/app" variant="secondary">
             Back home
           </Button>
-          <Link href="/app/requests" className="text-center text-sm font-semibold text-orange-600">
+          <Link href="/app/requests" className="text-center text-sm font-semibold text-orange-text">
             See all requests
           </Link>
         </div>

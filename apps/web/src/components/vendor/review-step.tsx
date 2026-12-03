@@ -2,19 +2,22 @@
 
 import { useMemo, type ReactNode } from 'react';
 import { findCatalogSeedBySlug } from '@askalert/catalog';
-import { areaDisplayName } from '@askalert/db';
+import { areaDisplayName, documentScanLabel, type PresenceRules } from '@askalert/db';
 import { createMoney, formatNaira } from '@askalert/payments/browser';
 import { cn } from '@askalert/ui';
-import { maskAccountNumber, maskIdentityNumber } from '../../lib/vendor/documents';
+import {
+  documentKindLabel,
+  maskAccountNumber,
+  maskIdentityNumber,
+} from '../../lib/vendor/documents';
 import { computeOnboardingCompleteness } from '../../lib/vendor/schemas';
 import {
   type OnboardingStepId,
   type ServiceRateCard,
-  type VendorDocument,
   type VendorProfileDraft,
   type WeekDay,
 } from '../../lib/vendor/types';
-import { findCatalogService, regulatedRequiredDocuments } from '../../lib/vendor/vendor-catalog';
+import { findCatalogService } from '../../lib/vendor/vendor-catalog';
 
 const DAY_LABELS: Record<WeekDay, string> = {
   mon: 'Mon',
@@ -28,15 +31,16 @@ const DAY_LABELS: Record<WeekDay, string> = {
 
 export function ReviewStep({
   draft,
+  presenceRules,
   onEditStep,
 }: {
   draft: VendorProfileDraft;
+  presenceRules: PresenceRules;
   onEditStep: (step: OnboardingStepId) => void;
 }) {
-  const regulatedDocs = useMemo(() => regulatedRequiredDocuments(draft), [draft]);
   const completeness = useMemo(
-    () => computeOnboardingCompleteness(draft, regulatedDocs.length),
-    [draft, regulatedDocs.length],
+    () => computeOnboardingCompleteness(draft, presenceRules),
+    [draft, presenceRules],
   );
 
   const openDays = draft.weeklyHours.filter((day) => day.open);
@@ -51,7 +55,7 @@ export function ReviewStep({
         <div className="flex flex-col items-center gap-5 sm:flex-row sm:items-center sm:gap-6">
           <CircularProgress percent={completeness.percent} />
           <div className="min-w-0 flex-1 text-center sm:text-left">
-            <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-orange-600">
+            <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-orange-text">
               Almost there
             </p>
             <h3 className="mt-1 text-2xl font-extrabold tracking-tight text-foreground">
@@ -89,26 +93,29 @@ export function ReviewStep({
         </ul>
       </div>
 
-      {draft.status === 'pending_review' ? (
-        <p className="rounded-2xl border border-orange-500/30 bg-orange-500/10 px-4 py-3 text-sm font-medium text-navy-950">
-          Submitted for review. We will alert you when you are approved.
-        </p>
-      ) : null}
-
       <ReviewSection title="Who you are" onEdit={() => onEditStep('who')}>
         <ReviewRow label="Vendor type" value={draft.entityType === 'business' ? 'Business' : 'Individual'} />
         <ReviewRow label="Display name" value={draft.displayName || '—'} />
         <ReviewRow label="Legal name" value={draft.legalName || '—'} />
         <ReviewRow label="Date of birth" value={formatDateOfBirth(draft.dateOfBirth)} />
-        <ReviewRow label="NIN / BVN" value={maskIdentityNumber(draft.ninOrBvn)} />
+        <ReviewRow
+          label={draft.idKind === 'bvn' ? 'BVN' : 'NIN'}
+          value={
+            draft.ninOrBvn
+              ? maskIdentityNumber(draft.ninOrBvn)
+              : draft.idLast4
+                ? `•••••••${draft.idLast4}`
+                : '—'
+          }
+        />
+        <ReviewRow label="Home address" value={draft.address || '—'} />
         {draft.entityType === 'business' ? (
           <>
             <ReviewRow label="Business name" value={draft.businessName || '—'} />
             <ReviewRow label="Business address" value={draft.businessAddress || '—'} />
+            <ReviewRow label="RC or BN number" value={draft.rcOrBnNumber || '—'} />
           </>
-        ) : (
-          <ReviewRow label="Residential address" value={draft.address || '—'} />
-        )}
+        ) : null}
       </ReviewSection>
 
       <ReviewSection title="Categories & types" onEdit={() => onEditStep('types')}>
@@ -247,8 +254,10 @@ export function ReviewStep({
                 className="flex items-center justify-between gap-3 rounded-xl bg-background/80 px-3 py-2 text-sm"
               >
                 <div className="min-w-0">
-                  <p className="truncate font-semibold text-foreground">{doc.fileName}</p>
-                  <p className="text-xs text-muted-foreground">{documentKindLabel(doc.kind)}</p>
+                  <p className="truncate font-semibold text-foreground">
+                    {documentKindLabel(doc.kind)}
+                  </p>
+                  <p className="text-xs text-muted-foreground">{documentScanLabel(doc.status)}</p>
                 </div>
               </li>
             ))}
@@ -421,19 +430,4 @@ function summarizeRateCard(
     return formatNaira(createMoney(card.priceMinor));
   }
   return 'Pricing saved';
-}
-
-function documentKindLabel(kind: VendorDocument['kind']): string {
-  switch (kind) {
-    case 'id':
-      return 'Photo ID';
-    case 'id_selfie':
-      return 'Selfie with ID';
-    case 'business_proof':
-      return 'Business proof';
-    case 'licence':
-      return 'Licence';
-    case 'portfolio':
-      return 'Work sample';
-  }
 }

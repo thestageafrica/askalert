@@ -31,7 +31,7 @@ export function RequestsListView() {
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-orange-600">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-orange-text">
                     {request.categoryName}
                   </p>
                   <p className="mt-1 font-extrabold text-foreground">{request.title}</p>

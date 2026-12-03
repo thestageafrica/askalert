@@ -1,60 +1,29 @@
-import type { VendorDocument } from './types';
+import type { VendorDocumentKind } from './types';
 
-const ALLOWED_MIME = new Set([
-  'image/jpeg',
-  'image/png',
-  'image/webp',
-  'application/pdf',
-]);
-
-export const VENDOR_DOC_MAX_BYTES = 5 * 1024 * 1024;
-
-export function isAllowedVendorDocumentMime(mime: string): boolean {
-  return ALLOWED_MIME.has(mime);
-}
-
-/** Virus-scan placeholder — always “queued” until a real scanner is wired. */
-export function queueScanPlaceholder(_bytes: ArrayBuffer | Uint8Array | null): {
-  status: 'queued';
-  clean: boolean;
-} {
-  return { status: 'queued', clean: true };
-}
-
-export function vendorOwnsDocument(doc: VendorDocument, userId: string): boolean {
-  return doc.ownerUserId === userId;
-}
-
-/**
- * Access rules:
- * - Vendor: only own documents (path prefix vendor/{userId}/).
- * - Admin: may request a signed URL for any document (Prompt 27 UI).
- */
-export function canAccessVendorDocument(options: {
-  doc: VendorDocument;
-  viewerUserId: string;
-  viewerIsAdmin: boolean;
-}): boolean {
-  if (options.viewerIsAdmin) {
-    return true;
+/** Plain name for a document kind, as the vendor and the admin see it. */
+export function documentKindLabel(kind: VendorDocumentKind): string {
+  switch (kind) {
+    case 'government_id':
+      return 'Photo ID';
+    case 'selfie_with_id':
+      return 'Selfie with ID';
+    case 'passport_photo':
+      return 'Passport photo';
+    case 'live_face':
+      return 'Live face photo';
+    case 'proof_of_address':
+      return 'Proof of address';
+    case 'business_registration':
+      return 'Business registration';
+    case 'business_address_proof':
+      return 'Business address proof';
+    case 'guarantor_id':
+      return 'Guarantor ID';
+    case 'work_sample':
+      return 'Work sample';
+    case 'licence':
+      return 'Licence';
   }
-  return vendorOwnsDocument(options.doc, options.viewerUserId);
-}
-
-/** Object key inside the private `vendor-documents` bucket: `{userId}/…`. */
-export function buildVendorDocumentPath(userId: string, documentId: string, fileName: string): string {
-  const safe = fileName.replace(/[^a-zA-Z0-9._-]/g, '_');
-  return `${userId}/${documentId}-${safe}`;
-}
-
-export function createAdminSignedUrlPlaceholder(path: string, expiresInSeconds = 300): {
-  url: string;
-  expiresInSeconds: number;
-} {
-  return {
-    url: `https://signed.local/${encodeURIComponent(path)}?exp=${expiresInSeconds}`,
-    expiresInSeconds,
-  };
 }
 
 /** Mask NIN/BVN for review screens — keep last 4 digits. */

@@ -1,19 +1,36 @@
 import {
   buildSnapshotFromSeed,
   findCatalogSeedBySlug,
-  listCatalogSeeds,
+  listLiveCatalogSeeds,
   resolveCatalogTree,
   type ResolvedCatalogService,
   type ResolvedCatalogTree,
   type ServiceDefinition,
 } from '@askalert/catalog';
+import { serviceRuleFactsFromSeed, type ServiceRuleFacts } from '@askalert/db';
 import type { VendorProfileDraft } from './types';
 import type { ServiceRateCard } from './types';
 
 export function catalogSeedsLive() {
-  return listCatalogSeeds().filter((seed) =>
+  return listLiveCatalogSeeds().filter((seed) =>
     seed.types.some((type) => type.status === 'active'),
   );
+}
+
+export function categoryVendorRequirementLabels(categorySlugs: readonly string[]): string[] {
+  const labels: string[] = [];
+  const seen = new Set<string>();
+  for (const slug of categorySlugs) {
+    const seed = findCatalogSeedBySlug(slug);
+    for (const requirement of seed?.vendor_requirements ?? []) {
+      if (seen.has(requirement.key)) {
+        continue;
+      }
+      seen.add(requirement.key);
+      labels.push(requirement.label);
+    }
+  }
+  return labels;
 }
 
 export function resolveTreeForCategory(categorySlug: string): ResolvedCatalogTree | null {
@@ -75,18 +92,15 @@ export function flattenSelectedServices(
   return rows;
 }
 
-export function regulatedRequiredDocuments(
-  draft: Pick<VendorProfileDraft, 'categorySlugs' | 'serviceSlugsByCategory'>,
-): string[] {
-  const required = new Set<string>();
-  for (const row of flattenSelectedServices(draft)) {
-    if (row.service.regulated) {
-      for (const doc of row.service.required_documents) {
-        required.add(doc);
-      }
-    }
-  }
-  return [...required];
+/** What the server knows about a service: inspection type, regulated flag, required documents. */
+export function catalogServiceFacts(
+  categorySlug: string,
+  serviceSlug: string,
+): ServiceRuleFacts | null {
+  const service = findCatalogSeedBySlug(categorySlug)?.services.find(
+    (item) => item.slug === serviceSlug,
+  );
+  return service ? serviceRuleFactsFromSeed(service) : null;
 }
 
 export function countSelectedServices(
@@ -150,7 +164,10 @@ export function previewQuantityForDimension(dimension: ServiceDefinition['dimens
       return 4;
     case 'items':
     case 'units':
+    case 'pieces':
       return 10;
+    case 'sqm':
+      return 40;
     default:
       return 1;
   }

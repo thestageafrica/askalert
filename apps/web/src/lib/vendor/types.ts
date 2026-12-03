@@ -1,6 +1,12 @@
+import type {
+  VendorDocumentKind as DbVendorDocumentKind,
+  VendorDocumentStatus,
+} from '@askalert/db';
+
 export const VENDOR_STATUSES = [
   'draft',
   'pending_review',
+  'needs_info',
   'approved',
   'rejected',
   'suspended',
@@ -96,12 +102,7 @@ export type DayHours = {
   end: string;
 };
 
-export type VendorDocumentKind =
-  | 'id'
-  | 'id_selfie'
-  | 'business_proof'
-  | 'licence'
-  | 'portfolio';
+export type VendorDocumentKind = DbVendorDocumentKind;
 
 export type VendorDocument = {
   id: string;
@@ -109,11 +110,21 @@ export type VendorDocument = {
   fileName: string;
   mime: string;
   bytes: number;
-  /** Local object URL or storage path. */
+  /** Path in the private bucket. Without Supabase it is a local preview address. */
   path: string;
   ownerUserId: string;
+  /** True only when a real scanner gave a result. */
   scanned: boolean;
+  status: VendorDocumentStatus;
+  /** Set for documents that run out, such as a licence. */
+  expiresAt: string | null;
   createdAt: string;
+  /** For a licence: "category/service" it was uploaded for. */
+  serviceRef?: string | null;
+  /** For a licence: which required document it covers. */
+  requirementKey?: string | null;
+  /** For a live face: taken during onboarding or before an inspection visit. */
+  capturePurpose?: 'onboarding' | 'inspection' | null;
 };
 
 export type PayoutDetails = {
@@ -129,13 +140,26 @@ export type VendorProfileDraft = {
   /** Full name exactly as it appears on the government ID. */
   legalName: string;
   dateOfBirth: string;
-  /** Residential address for individual vendors. */
+  /** Home address. Required for individual vendors and for the owner of a registered business. */
   address: string;
   businessName: string;
   /** Registered / operating address for business vendors. */
   businessAddress: string;
-  /** 11-digit NIN or BVN (digits only in validation). */
+  /** CAC RC number or registered business name (BN) number. Business vendors only. */
+  rcOrBnNumber: string;
+  /** Guarantor, needed when a picked service has presence checks on. */
+  guarantorName: string;
+  guarantorRelationship: string;
+  /** Typed number. Kept in memory only. The server stores it encrypted. */
+  guarantorPhone: string;
+  /** Last 4 digits of the saved guarantor number, read back from the server. */
+  guarantorPhoneLast4: string;
+  /** 11-digit NIN or BVN. Kept in memory only. The server stores it encrypted. */
   ninOrBvn: string;
+  /** Which number the vendor gave. */
+  idKind: 'nin' | 'bvn';
+  /** Last 4 digits of the saved number, read back from the server. */
+  idLast4: string;
   categorySlugs: string[];
   typeSlugsByCategory: Record<string, string[]>;
   serviceSlugsByCategory: Record<string, string[]>;
@@ -151,6 +175,12 @@ export type VendorProfileDraft = {
   verificationTiers: VerificationTier[];
   currentStep: OnboardingStepId;
   submittedAt: string | null;
+  /** Result of the face check. Set by the server. The app reads it and never writes it. */
+  identityCheckStatus: string;
+  /** What the admin wrote for the vendor. Set by the server. The app reads it and never writes it. */
+  reviewReason: string | null;
+  /** Codes of the items the admin asked the vendor to fix. Set by the server. */
+  reviewItems: string[];
   updatedAt: string;
 };
 

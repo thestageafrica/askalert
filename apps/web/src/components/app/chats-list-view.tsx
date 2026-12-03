@@ -54,7 +54,7 @@ export function ChatsListView() {
                     <p className="truncate font-extrabold text-foreground">{chat.vendorAlias}</p>
                     <p className="shrink-0 text-xs text-muted-foreground">{last?.at}</p>
                   </div>
-                  <p className="mt-0.5 text-xs font-semibold text-orange-600">{chat.missionTag}</p>
+                  <p className="mt-0.5 text-xs font-semibold text-orange-text">{chat.missionTag}</p>
                   <p className="mt-1.5 line-clamp-2 text-sm text-muted-foreground">
                     {chat.typing ? `${chat.vendorAlias} is typing…` : last?.text}
                   </p>

@@ -6,6 +6,7 @@ import { createMoney, formatNaira } from '@askalert/payments/browser';
 import { Badge, Button, Skeleton, cn } from '@askalert/ui';
 import { AppHeader } from './app-header';
 import { CheckoutSheet } from './checkout-sheet';
+import { InspectionJourney } from './inspection-journey';
 import { useMockStore } from '../../lib/app/mock-store';
 import { usePlanStore } from '../../lib/app/plan-store';
 import type { Quote, RequestStatus } from '../../lib/app/types';
@@ -58,7 +59,7 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
     );
   }
 
-  if (request.status === 'asking' || request.status === 'searching') {
+  if ((request.status === 'asking' || request.status === 'searching') && request.quotes.length === 0) {
     return (
       <div>
         <AppHeader title={request.title} subtitle="AskAlert is on it." />
@@ -214,6 +215,15 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
                 ) : null}
               </div>
               <p className="mt-3 text-sm text-muted-foreground">{quote.reason}</p>
+              {quote.kind === 'inspection' ? (
+                <p className="mt-2 text-xs text-muted-foreground">
+                  {quote.distanceKm != null ? `${quote.distanceKm} km · ` : ''}
+                  {quote.earliestSlot ? `${quote.earliestSlot} · ` : ''}
+                  {quote.fromPriceMinor
+                    ? `Jobs from ${formatNaira(createMoney(quote.fromPriceMinor))}`
+                    : 'Price after the visit'}
+                </p>
+              ) : null}
               <Button
                 className="mt-4 w-full"
                 disabled={request.status === 'booked'}
@@ -222,7 +232,11 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
                   setCheckoutOpen(true);
                 }}
               >
-                {request.status === 'booked' ? 'Already booked' : 'Book'}
+                {request.status === 'booked'
+                  ? 'Already booked'
+                  : quote.kind === 'inspection'
+                    ? 'Book inspection'
+                    : 'Book'}
               </Button>
             </article>
           ))}
@@ -232,7 +246,7 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
         <aside className="hidden space-y-4 lg:sticky lg:top-24 lg:block">
           <Timeline status={request.status} />
           <div className="rounded-[1.5rem] border border-border/60 bg-card p-5 shadow-sm">
-            <p className="text-xs font-bold uppercase tracking-wide text-orange-600">Checkout summary</p>
+            <p className="text-xs font-bold uppercase tracking-wide text-orange-text">Checkout summary</p>
             <p className="mt-2 text-sm text-muted-foreground">
               Pick a quote, then confirm your booking.
             </p>
@@ -250,12 +264,22 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
         </aside>
       </div>
 
-      <CheckoutSheet
-        open={checkoutOpen}
-        onOpenChange={setCheckoutOpen}
-        request={request}
-        quote={selected}
-      />
+      {checkoutOpen && selected?.kind === 'inspection' ? (
+        <div className="px-4 pb-8">
+          <InspectionJourney
+            requestId={request.id}
+            quote={selected}
+            onClose={() => setCheckoutOpen(false)}
+          />
+        </div>
+      ) : (
+        <CheckoutSheet
+          open={checkoutOpen}
+          onOpenChange={setCheckoutOpen}
+          request={request}
+          quote={selected}
+        />
+      )}
     </div>
   );
 }

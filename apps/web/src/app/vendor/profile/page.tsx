@@ -3,17 +3,19 @@
 import { areaDisplayName } from '@askalert/db';
 import { Button } from '@askalert/ui';
 import { createMoney, formatNaira } from '@askalert/payments/browser';
+import { categoryVendorRequirementLabels } from '../../../lib/vendor/vendor-catalog';
 import { useVendorStore } from '../../../lib/vendor/vendor-store';
 import { useCategories } from '../../../lib/use-categories';
 
 export default function VendorProfilePreviewPage() {
   const { draft } = useVendorStore();
   const { categories } = useCategories();
+  const visitBadges = categoryVendorRequirementLabels(draft.categorySlugs);
   const areaNames = draft.areaSlugs.map((slug) => areaDisplayName(slug)).join(', ');
 
   return (
     <div className="mx-auto max-w-2xl">
-      <p className="text-xs font-bold uppercase tracking-wide text-orange-600">Public preview</p>
+      <p className="text-xs font-bold uppercase tracking-wide text-orange-text">Public preview</p>
       <h1 className="mt-2 text-3xl font-extrabold tracking-tight">
         {draft.displayName || 'Your vendor name'}
       </h1>
@@ -45,6 +47,23 @@ export default function VendorProfilePreviewPage() {
                 .join(', ') || '—'}
             </p>
           </div>
+          {visitBadges.length > 0 ? (
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wide text-muted-foreground">
+                Before a visit
+              </p>
+              <ul className="mt-2 flex flex-wrap gap-2">
+                {visitBadges.map((label) => (
+                  <li
+                    key={label}
+                    className="rounded-full bg-surface-subtle px-3 py-1 text-xs font-bold text-foreground"
+                  >
+                    {label}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
           <div>
             <p className="text-xs font-bold uppercase tracking-wide text-muted-foreground">
               Service areas

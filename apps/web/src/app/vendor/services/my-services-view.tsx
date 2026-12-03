@@ -30,7 +30,7 @@ export function MyServicesView() {
         <h1 className="text-3xl font-extrabold tracking-tight">My services</h1>
         <p className="mt-2 text-sm text-muted-foreground">
           Finish{' '}
-          <Link href="/vendor/onboarding/" className="font-bold text-orange-600">
+          <Link href="/vendor/onboarding/" className="font-bold text-orange-text">
             onboarding
           </Link>{' '}
           to list services and prices.

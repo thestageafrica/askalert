@@ -34,13 +34,18 @@ function loadEnvFile(filePath, override) {
   }
 }
 
-/** Root .env.local first, then app .env.local (app wins). */
+/**
+ * Root .env.local first, then app .env.local (app wins).
+ * ASKALERT_E2E=1 (browser tests) keeps the variables already set in the test runner, so the
+ * sandbox can run with Supabase switched off on a machine whose app file turns it on.
+ */
 function loadMonorepoEnv(appDir) {
   const rootDir = path.join(appDir, '../..');
+  const e2e = process.env.ASKALERT_E2E === '1';
   loadEnvFile(path.join(rootDir, '.env'), false);
   loadEnvFile(path.join(rootDir, '.env.local'), false);
-  loadEnvFile(path.join(appDir, '.env'), true);
-  loadEnvFile(path.join(appDir, '.env.local'), true);
+  loadEnvFile(path.join(appDir, '.env'), !e2e);
+  loadEnvFile(path.join(appDir, '.env.local'), !e2e);
 }
 
 module.exports = { loadMonorepoEnv };
