@@ -56,3 +56,8 @@ uri = "http://127.0.0.1:54321/functions/v1/send-auth-email"
 # "Hook requires authorization token".
 [functions.send-auth-email]
 verify_jwt = false
+
+# Verifies the caller's token inside the function via supabase.auth.getUser(token),
+# so ES256 user tokens are not rejected by the legacy gateway HS256 check.
+[functions.vendor-identity-check]
+verify_jwt = false

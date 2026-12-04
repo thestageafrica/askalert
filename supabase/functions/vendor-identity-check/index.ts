@@ -59,7 +59,7 @@ function allowedOrigin(req?: Request): string {
 function corsHeaders(req?: Request): Record<string, string> {
   return {
     'Access-Control-Allow-Origin': allowedOrigin(req),
-    'Access-Control-Allow-Headers': 'authorization, apikey, x-client-info, content-type',
+    'Access-Control-Allow-Headers': 'authorization, apikey, x-client-info, x-supabase-api-version, content-type',
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
     Vary: 'Origin',
   };
