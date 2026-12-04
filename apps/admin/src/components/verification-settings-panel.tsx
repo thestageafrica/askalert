@@ -103,6 +103,28 @@ export function VerificationSettingsPanel({ locked }: { locked: boolean }) {
         </span>
       </label>
 
+      <label className="flex min-h-11 items-start gap-3 rounded-xl border border-danger/30 bg-danger/5 p-3 text-sm text-foreground">
+        <input
+          type="checkbox"
+          className="mt-0.5 size-5"
+          checked={settings.identityKillSwitch}
+          disabled={disabled}
+          onChange={(event) =>
+            void save(
+              { key: 'verification.identity_kill_switch', enabled: event.target.checked },
+              { ...settings, identityKillSwitch: event.target.checked },
+            )
+          }
+        />
+        <span>
+          <span className="block font-semibold">Emergency kill switch: route all face checks to manual review</span>
+          <span className="block text-muted-foreground">
+            Use this if BytID is down or misbehaving. While on, no calls are sent to BytID and
+            every vendor is routed straight to manual admin review without being blocked.
+          </span>
+        </span>
+      </label>
+
       <fieldset className="space-y-2">
         <legend className="text-sm font-bold text-foreground">Live face check</legend>
         {FACE_CHECK_MODES.map((mode) => {

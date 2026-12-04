@@ -1,8 +1,11 @@
 import { identityCheckDone } from '@askalert/db';
 import { describe, expect, it } from 'vitest';
 import {
+  extractIdentityErrorCode,
+  IDENTITY_ERROR_CODES,
   identityErrorMessage,
   identityMessageFor,
+  identityMessageForError,
   identityMessageForStatus,
   identityReplySchema,
   identityStatusAfter,
@@ -192,5 +195,39 @@ describe('identityErrorMessage', () => {
 
   it('never shows provider details', () => {
     expect(identityErrorMessage('start').text).not.toMatch(/bytid|http|token|status/i);
+  });
+});
+
+describe('structured error taxonomy (Prompt 76)', () => {
+  it('maps every error code to a plain-English message', () => {
+    for (const code of IDENTITY_ERROR_CODES) {
+      const msg = identityMessageForError(code, 'start');
+      expect(msg.text.length).toBeGreaterThan(15);
+      expect(msg.text).not.toMatch(/token|stack|sql|500/i);
+    }
+    expect(identityMessageForError('camera_blocked', 'start').text).toMatch(/lock icon|camera/i);
+    expect(identityMessageForError('rate_limited', 'start').next).toBeNull();
+    expect(identityMessageForError('cost_cap_reached', 'start').showSupport).toBe(true);
+    expect(identityMessageForError('not_signed_in', 'start').text).toMatch(/sign in/i);
+    expect(identityMessageForError('session_expired', 'check').next).toBe('start');
+  });
+
+  it('extracts structured error codes from Supabase FunctionsHttpError Response context', async () => {
+    const res = new Response(JSON.stringify({ error: 'rate_limited' }), {
+      status: 429,
+      headers: { 'Content-Type': 'application/json' },
+    });
+    expect(await extractIdentityErrorCode({ context: res })).toBe('rate_limited');
+
+    const badEnv = new Response(JSON.stringify({ error: 'env_mismatch' }), { status: 503 });
+    expect(await extractIdentityErrorCode({ context: badEnv })).toBe('env_mismatch');
+
+    const unauth = new Response('Unauthorized', { status: 401 });
+    expect(await extractIdentityErrorCode({ context: unauth })).toBe('not_signed_in');
+
+    expect(await extractIdentityErrorCode(null, { error: 'provider_rejected' })).toBe(
+      'provider_rejected',
+    );
+    expect(await extractIdentityErrorCode(new Error('network blip'))).toBe('unknown');
   });
 });

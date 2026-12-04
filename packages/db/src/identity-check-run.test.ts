@@ -134,7 +134,10 @@ describe('startVendorLivenessCheck', () => {
       url: 'https://verify.example/x',
     });
     expect(createLiveness).toHaveBeenCalledWith({ reference: 'ref-1', redirectUrl: REDIRECT });
-    expect(recordLivenessSession).toHaveBeenCalledWith(VENDOR, INPUTS.livenessSessionId);
+    expect(recordLivenessSession).toHaveBeenCalledWith(VENDOR, INPUTS.livenessSessionId, {
+      reference: 'ref-1',
+      consentVersion: undefined,
+    });
   });
 
   it('reports the provider as unavailable and remembers nothing', async () => {
@@ -200,7 +203,7 @@ describe('runVendorIdentityCheck', () => {
   it('records matched when the face matches a passed liveness session', async () => {
     const { deps, recordVerdict, faceMatch } = makeDeps();
     expect(await runVendorIdentityCheck(deps, VENDOR)).toEqual({ result: 'matched' });
-    expect(recordVerdict).toHaveBeenCalledWith(VENDOR, 'matched');
+    expect(recordVerdict).toHaveBeenCalledWith(VENDOR, 'matched', expect.objectContaining({ sessionId: INPUTS.livenessSessionId }));
     expect(faceMatch.mock.calls[0]?.[0]).toMatchObject({
       body: { liveness_session_id: INPUTS.livenessSessionId },
     });
@@ -212,7 +215,7 @@ describe('runVendorIdentityCheck', () => {
       mismatchesAfter: 1,
     });
     expect(await runVendorIdentityCheck(deps, VENDOR)).toEqual({ result: 'mismatch_retry' });
-    expect(recordVerdict).toHaveBeenCalledWith(VENDOR, 'mismatch');
+    expect(recordVerdict).toHaveBeenCalledWith(VENDOR, 'mismatch', expect.objectContaining({ sessionId: INPUTS.livenessSessionId }));
   });
 
   it('hands the vendor to an admin after the second mismatch', async () => {
@@ -222,20 +225,24 @@ describe('runVendorIdentityCheck', () => {
       mismatchesAfter: MAX_IDENTITY_MISMATCHES,
     });
     expect(await runVendorIdentityCheck(deps, VENDOR)).toEqual({ result: 'mismatch' });
-    expect(recordVerdict).toHaveBeenCalledWith(VENDOR, 'mismatch');
+    expect(recordVerdict).toHaveBeenCalledWith(VENDOR, 'mismatch', expect.objectContaining({ sessionId: INPUTS.livenessSessionId }));
   });
 
   it('lets a vendor who mismatched once pass on the retry', async () => {
     const { deps, recordVerdict } = makeDeps({ known: { status: 'mismatch', mismatches: 1, hasIdNumber: true } });
     expect(await runVendorIdentityCheck(deps, VENDOR)).toEqual({ result: 'matched' });
-    expect(recordVerdict).toHaveBeenCalledWith(VENDOR, 'matched');
+    expect(recordVerdict).toHaveBeenCalledWith(VENDOR, 'matched', expect.objectContaining({ sessionId: INPUTS.livenessSessionId }));
   });
 
   it('records manual when the provider returns an error, times out or cannot be reached', async () => {
     for (const reason of ['http_error', 'timeout', 'network_error'] as const) {
       const { deps, recordVerdict } = makeDeps({ call: { ok: false, reason } });
       expect(await runVendorIdentityCheck(deps, VENDOR)).toEqual({ result: 'manual' });
-      expect(recordVerdict).toHaveBeenLastCalledWith(VENDOR, 'manual');
+      expect(recordVerdict).toHaveBeenLastCalledWith(
+        VENDOR,
+        'manual',
+        expect.objectContaining({ sessionId: INPUTS.livenessSessionId, errorCode: reason }),
+      );
     }
   });
 
@@ -288,8 +295,9 @@ describe('identityHold', () => {
 });
 
 describe('identityActionSchema', () => {
-  it('accepts start and check', () => {
+  it('accepts start (with optional consentVersion) and check', () => {
     expect(identityActionSchema.safeParse({ action: 'start' }).success).toBe(true);
+    expect(identityActionSchema.safeParse({ action: 'start', consentVersion: '2026-12-v1' }).success).toBe(true);
     expect(identityActionSchema.safeParse({ action: 'check' }).success).toBe(true);
   });
 
@@ -297,5 +305,31 @@ describe('identityActionSchema', () => {
     expect(identityActionSchema.safeParse({ action: 'delete' }).success).toBe(false);
     expect(identityActionSchema.safeParse({}).success).toBe(false);
     expect(identityActionSchema.safeParse(null).success).toBe(false);
+  });
+});
+
+describe('Prompt 76 hardening (kill switch, rate limit, cost cap, provider_rejected)', () => {
+  it('routes straight to manual when kill switch is on without calling BytID', async () => {
+    const { deps, createLiveness, recordVerdict } = makeDeps();
+    deps.killSwitchEnabled = vi.fn().mockResolvedValue(true);
+    expect(await startVendorLivenessCheck(deps, VENDOR, REDIRECT)).toEqual({ result: 'manual' });
+    expect(createLiveness).not.toHaveBeenCalled();
+    expect(recordVerdict).toHaveBeenCalledWith(VENDOR, 'manual', { errorCode: 'kill_switch' });
+  });
+
+  it('enforces hourly, daily, and lifetime caps before calling BytID', async () => {
+    const { deps, createLiveness } = makeDeps();
+    deps.quota = vi.fn().mockResolvedValue({ hourCount: 5, dayCount: 5, lifetimeCount: 5 });
+    expect(await startVendorLivenessCheck(deps, VENDOR, REDIRECT)).toEqual({ result: 'rate_limited' });
+    expect(createLiveness).not.toHaveBeenCalled();
+
+    deps.quota = vi.fn().mockResolvedValue({ hourCount: 1, dayCount: 1, lifetimeCount: 20 });
+    expect(await startVendorLivenessCheck(deps, VENDOR, REDIRECT)).toEqual({ result: 'cost_cap_reached' });
+    expect(createLiveness).not.toHaveBeenCalled();
+  });
+
+  it('returns provider_rejected separately from provider_unavailable', async () => {
+    const { deps } = makeDeps({ start: { ok: false, reason: 'rejected' } });
+    expect(await startVendorLivenessCheck(deps, VENDOR, REDIRECT)).toEqual({ result: 'provider_rejected' });
   });
 });

@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { bytidFaceMatchVerdict, bytidLivenessSession, bytidLivenessStatus } from './identity-provider';
+import {
+  bytidFaceMatchScores,
+  bytidFaceMatchVerdict,
+  bytidLivenessSession,
+  bytidLivenessStatus,
+  validateBytidEnvironment,
+} from './identity-provider';
 
 function response(data: Record<string, unknown>) {
   return { success: true, data: { id: 'abc', reference: 'r1', ...data } };
@@ -95,5 +101,60 @@ describe('bytidLivenessSession', () => {
     expect(bytidLivenessSession({ success: true, data: { id: 'x' } })).toBeNull();
     expect(bytidLivenessSession({ success: true, data: { id: 'x', url: 'not a url' } })).toBeNull();
     expect(bytidLivenessSession(null)).toBeNull();
+  });
+});
+
+describe('validateBytidEnvironment', () => {
+  it('fails with config_missing when key is empty or env is unknown', () => {
+    expect(validateBytidEnvironment('sandbox', '')).toEqual({ ok: false, code: 'config_missing' });
+    expect(validateBytidEnvironment('staging', 'uvk_test_123')).toEqual({
+      ok: false,
+      code: 'config_missing',
+    });
+  });
+
+  it('rejects sandbox key in production and live key in sandbox', () => {
+    expect(validateBytidEnvironment('production', 'uvk_test_abc')).toEqual({
+      ok: false,
+      code: 'env_mismatch',
+    });
+    expect(validateBytidEnvironment('sandbox', 'uvk_live_abc')).toEqual({
+      ok: false,
+      code: 'env_mismatch',
+    });
+  });
+
+  it('accepts matching key and env, or infers from prefix when env omitted', () => {
+    expect(validateBytidEnvironment('sandbox', 'uvk_test_abc')).toEqual({
+      ok: true,
+      environment: 'sandbox',
+    });
+    expect(validateBytidEnvironment('production', 'uvk_live_abc')).toEqual({
+      ok: true,
+      environment: 'production',
+    });
+    expect(validateBytidEnvironment(undefined, 'uvk_test_abc')).toEqual({
+      ok: true,
+      environment: 'sandbox',
+    });
+    expect(validateBytidEnvironment(undefined, 'uvk_live_abc')).toEqual({
+      ok: true,
+      environment: 'production',
+    });
+  });
+});
+
+describe('bytidFaceMatchScores', () => {
+  it('extracts only numeric scores and drops photos and PII', () => {
+    expect(
+      bytidFaceMatchScores({
+        success: true,
+        data: {
+          status: 'verified',
+          face_match: { status: 'matched', confidence: 0.98, similarity: 95, photo: 'base64' },
+        },
+      }),
+    ).toEqual({ confidence: 0.98, similarity: 95 });
+    expect(bytidFaceMatchScores(null)).toEqual({});
   });
 });

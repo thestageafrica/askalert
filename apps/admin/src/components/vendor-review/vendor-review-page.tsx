@@ -107,7 +107,7 @@ export function VendorReviewPage({ vendorId }: { vendorId: string }) {
       </div>
 
       <ProfileSection detail={detail} />
-      <IdentitySection detail={detail} />
+      <IdentitySection detail={detail} role={role} onChanged={load} />
       {filesAllowed ? <FilesSection files={files} error={filesError} /> : null}
       <ChecklistSection detail={detail} role={role} userId={user?.id ?? null} onChanged={load} />
       <DecisionSection detail={detail} role={role} onChanged={load} />

@@ -289,9 +289,22 @@ Test it with the harmless EICAR test string in a `.pdf` named file. It must come
 
 **Vendor face check (Bytid).** Off until the switch is on under Settings → Verification. Each check is billed by Bytid, so keep it off until you are ready.
 
-1. Put the Bytid key in the Edge Function secrets. Use the sandbox key (`uvk_test_`) first: `npx supabase secrets set BYTID_API_KEY=…`. Never commit it.
+1. Put the Bytid key and environment in the Edge Function secrets. Use the sandbox key (`uvk_test_`) and `BYTID_ENV=sandbox` first:
+   `npx supabase secrets set BYTID_API_KEY=… BYTID_ENV=sandbox`
+   Never commit keys. The function rejects mismatched key/env pairs (`uvk_test_` in `production`, or `uvk_live_` in `sandbox`) with `503 env_mismatch`.
 2. Bundle and deploy the function: `node scripts/bundle-vendor-identity.mjs`, then `npx supabase functions deploy vendor-identity-check`.
-3. Go live only after Bytid approves live access. Replace the key with the live key (`uvk_live_`). Leave `BYTID_BASE_URL` at its default. Make sure `VENDOR_APP_ORIGIN` is the vendor site, because Bytid sends vendors back there.
+3. Sandbox safety: while `BYTID_ENV=sandbox`, every check is tagged `sandbox` in `identity_checks` and `vendor_profiles.identity_check_env`. Admin review shows a red **SANDBOX result — not a real verification** banner and blocks Approve until a live check passes or an admin marks it manually verified.
+4. Go live only after Bytid approves live access. Replace both secrets together:
+   `npx supabase secrets set BYTID_API_KEY=uvk_live_… BYTID_ENV=production`
+   Leave `BYTID_BASE_URL` at its default (`https://api.bytid.com/v1`). Make sure `VENDOR_APP_ORIGIN` is the vendor site (`https://www.askalert.com`), because Bytid sends vendors back there.
+5. Emergency kill switch: if BytID goes down or misbehaves, toggle **Emergency kill switch** under Admin → Settings → Verification (`verification.identity_kill_switch`). All vendors immediately route to manual review with zero calls to BytID.
+
+**Why `verify_jwt = false` on `vendor-identity-check`:** Supabase projects using ES256 asymmetric user JWTs reject valid access tokens at the Edge gateway when `verify_jwt = true`. To prevent auth failures while maintaining strict security, `vendor-identity-check/index.ts` enforces:
+- Bearer token verification via `client.auth.getUser(token)` on every request (`401 not_signed_in` on missing/invalid/expired tokens).
+- Strict CORS origin allowlist (`https://www.askalert.com`, `https://askalert.com`, `VENDOR_APP_ORIGIN`, and localhost dev origins).
+- 4 KB request body size cap (`413 body_too_large`) and Zod schema validation.
+- Per-user rate limits (5 starts/hour, 10/day) and lifetime cap (20/account) enforced from `public.identity_checks` (`429 rate_limited` / `cost_cap_reached`).
+- Zero PII, ID numbers, photos, tokens, or raw provider payloads in logs or browser responses.
 
 Notes:
 - If the scanner is down, `process-jobs` retries up to 5 times. After that the file is marked "not scanned" with the reason `scanner_unreachable`. A person can still review and approve.

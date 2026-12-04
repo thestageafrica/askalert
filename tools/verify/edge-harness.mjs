@@ -37,8 +37,11 @@ export function send(res, status, body, headers = {}) {
 const RPC_SHAPES = {
   vendor_identity_state: 'rows',
   vendor_identity_check_inputs: 'rows',
+  vendor_identity_quota: 'rows',
   record_vendor_identity_check: 'scalar',
   record_vendor_identity_liveness: 'void',
+  record_identity_check_start: 'scalar',
+  record_identity_check_outcome: 'scalar',
   claim_vendor_status_emails: 'rows',
   finish_vendor_status_email: 'void',
 };
@@ -130,11 +133,12 @@ export async function startSupabaseMock({ admin, as }) {
   };
 }
 
+let globalBytidSessionCounter = 0;
+
 /** A stand-in for Bytid. The test sets what it answers and reads what it was asked. */
 async function startBytidMock() {
   const state = { liveness: 'passed', usable: true, faceMatch: 'matched', createStatus: 200 };
   const requests = [];
-  let counter = 0;
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
     const body = await readBody(req);
@@ -149,10 +153,11 @@ async function startBytidMock() {
 
     if (req.method === 'POST' && url.pathname === '/liveness/sessions') {
       if (state.createStatus !== 200) return send(res, state.createStatus, { success: false });
-      counter += 1;
+      globalBytidSessionCounter += 1;
+      const n = globalBytidSessionCounter;
       return send(res, 200, {
         success: true,
-        data: { id: `sess-${counter}`, url: `https://liveness.bytid.test/s/${counter}` },
+        data: { id: `sess-${n}`, url: `https://liveness.bytid.test/s/${n}` },
       });
     }
     if (req.method === 'GET' && url.pathname.startsWith('/liveness/sessions/')) {
@@ -190,7 +195,7 @@ async function startBytidMock() {
 }
 
 /** Run the real Edge Function file under Deno, wired to the two stand-ins. */
-export async function startEdgeHarness({ admin, as }) {
+export async function startEdgeHarness({ admin, as, envOverrides = {} }) {
   const supabase = await startSupabaseMock({ admin, as });
   const bytid = await startBytidMock();
 
@@ -206,8 +211,10 @@ export async function startEdgeHarness({ admin, as }) {
       SUPABASE_URL: supabase.url,
       SUPABASE_SERVICE_ROLE_KEY: SERVICE_KEY,
       BYTID_API_KEY: BYTID_TEST_KEY,
+      BYTID_ENV: 'sandbox',
       BYTID_BASE_URL: bytid.url,
       VENDOR_APP_ORIGIN: APP_ORIGIN,
+      ...envOverrides,
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });

@@ -89,15 +89,17 @@ export async function savePresenceChecks(
 
 export type VerificationSettings = {
   identityCheckEnabled: boolean;
+  identityKillSwitch: boolean;
   faceCheckMode: FaceCheckMode;
 };
 
 export const DEFAULT_VERIFICATION_SETTINGS: VerificationSettings = {
   identityCheckEnabled: false,
+  identityKillSwitch: false,
   faceCheckMode: 'manual',
 };
 
-/** Read the two super-admin settings. Anything missing or odd falls back to the safe default. */
+/** Read the super-admin verification settings. Anything missing or odd falls back to the safe default. */
 export function parseVerificationSettings(rows: unknown): VerificationSettings {
   const parsed = z.array(settingRowSchema).safeParse(rows);
   if (!parsed.success) {
@@ -105,11 +107,13 @@ export function parseVerificationSettings(rows: unknown): VerificationSettings {
   }
   const byKey = new Map(parsed.data.map((row) => [row.key, row.value]));
   const identity = z.object({ enabled: z.boolean() }).safeParse(byKey.get('verification.identity_check_enabled'));
+  const killSwitch = z.object({ enabled: z.boolean() }).safeParse(byKey.get('verification.identity_kill_switch'));
   const face = z
     .object({ mode: z.enum(['manual', 'auto']) })
     .safeParse(byKey.get('verification.face_check_mode'));
   return {
     identityCheckEnabled: identity.success ? identity.data.enabled : false,
+    identityKillSwitch: killSwitch.success ? killSwitch.data.enabled : false,
     faceCheckMode: face.success ? face.data.mode : 'manual',
   };
 }
@@ -128,6 +132,7 @@ export async function saveVerificationSetting(
   client: VerificationRulesClient,
   setting:
     | { key: 'verification.identity_check_enabled'; enabled: boolean }
+    | { key: 'verification.identity_kill_switch'; enabled: boolean }
     | { key: 'verification.face_check_mode'; mode: FaceCheckMode },
 ): Promise<Result<null>> {
   const value = 'enabled' in setting ? { enabled: setting.enabled } : { mode: setting.mode };

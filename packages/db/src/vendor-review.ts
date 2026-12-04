@@ -375,6 +375,11 @@ export function describeReviewError(message: string): string {
     ['unknown_check', 'That check does not apply to this vendor.'],
     ['call_date_required', 'Add the date you called the guarantor. It cannot be in the future.'],
     ['licence_number_required', 'Add the licence number (3 to 60 characters).'],
+    [
+      'sandbox_identity_cannot_approve',
+      'This face check ran in BytID sandbox mode, which is not a real verification. Reset the face check for a real run or mark it manually verified after reviewing the ID and selfie.',
+    ],
+    ['invalid_action', 'That action is not supported.'],
     ['no_profile', 'We could not find that vendor.'],
     ['no_document', 'We could not find that file.'],
   ];
@@ -475,8 +480,24 @@ export const vendorDetailSchema = z.object({
   id_number_kind: z.string().nullable().optional(),
   id_last4: z.string().nullable().optional(),
   identity_check_status: z.string().optional(),
+  identity_check_env: z.enum(['sandbox', 'production']).nullable().optional(),
   identity_check_enabled: z.boolean().optional(),
+  identity_kill_switch: z.boolean().optional(),
   face_check_mode: z.string().optional(),
+  identity_checks: z
+    .array(
+      z.object({
+        id: z.string(),
+        provider: z.string(),
+        environment: z.enum(['sandbox', 'production']),
+        status: z.string(),
+        verdict: z.string().nullable().optional(),
+        error_code: z.string().nullable().optional(),
+        created_at: z.string(),
+        completed_at: z.string().nullable().optional(),
+      }),
+    )
+    .optional(),
   guarantor: z
     .object({
       name: z.string().nullable(),
@@ -663,6 +684,32 @@ export async function revealGuarantorPhone(
     };
   }
   const parsed = z.string().safeParse(data);
+  if (!parsed.success) {
+    return { ok: false, error: 'The reply came back in a shape we did not expect.' };
+  }
+  return { ok: true, value: parsed.data };
+}
+
+export type ResolveIdentityAction = 'reset_retry' | 'mark_manual_verified';
+
+/** Admin recovery for a failed, stuck, or sandbox face check. Always audited with a reason. */
+export async function resolveVendorIdentityCheck(
+  client: VendorReviewClient,
+  input: {
+    vendorProfileId: string;
+    action: ResolveIdentityAction;
+    reason: string;
+  },
+): Promise<ReviewResult<{ status: string }>> {
+  const { data, error } = await client.rpc('admin_resolve_identity_check', {
+    p_vendor_profile_id: input.vendorProfileId,
+    p_action: input.action,
+    p_reason: input.reason,
+  });
+  if (error) {
+    return { ok: false, error: describeReviewError(error.message) };
+  }
+  const parsed = z.object({ status: z.string() }).safeParse(data);
   if (!parsed.success) {
     return { ok: false, error: 'The reply came back in a shape we did not expect.' };
   }

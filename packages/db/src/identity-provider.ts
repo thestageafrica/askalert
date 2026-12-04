@@ -10,6 +10,54 @@ export type IdentityVerdict = Extract<IdentityCheckStatus, 'matched' | 'mismatch
 
 export type LivenessStatus = 'pending' | 'passed' | 'failed' | 'expired' | 'unknown';
 
+export type BytidEnvironment = 'sandbox' | 'production';
+
+/**
+ * Checks that the configured BytID environment matches the API key prefix so a sandbox key
+ * can never run in production mode and a live key cannot run in sandbox mode.
+ */
+export function validateBytidEnvironment(
+  rawEnv: string | undefined,
+  apiKey: string,
+): { ok: true; environment: BytidEnvironment } | { ok: false; code: 'config_missing' | 'env_mismatch' } {
+  const key = apiKey.trim();
+  if (!key) {
+    return { ok: false, code: 'config_missing' };
+  }
+  const env = (rawEnv ?? '').trim().toLowerCase();
+  const isTestKey = key.startsWith('uvk_test_') || key.startsWith('test-key');
+  const isLiveKey = key.startsWith('uvk_live_');
+
+  if (env === 'production') {
+    if (isTestKey) return { ok: false, code: 'env_mismatch' };
+    return { ok: true, environment: 'production' };
+  }
+  if (env === 'sandbox') {
+    if (isLiveKey) return { ok: false, code: 'env_mismatch' };
+    return { ok: true, environment: 'sandbox' };
+  }
+  if (env !== '') {
+    return { ok: false, code: 'config_missing' };
+  }
+  return { ok: true, environment: isTestKey ? 'sandbox' : 'production' };
+}
+
+/** Extracts safe numeric match/liveness scores only. Never keeps photos or personal data. */
+export function bytidFaceMatchScores(response: unknown): Record<string, number> {
+  const parsed = faceMatchEnvelope.safeParse(response);
+  if (!parsed.success) return {};
+  const fm = parsed.data.data.face_match as Record<string, unknown> | null | undefined;
+  if (!fm) return {};
+  const out: Record<string, number> = {};
+  for (const key of ['confidence', 'similarity', 'score', 'liveness_score']) {
+    const v = fm[key];
+    if (typeof v === 'number' && Number.isFinite(v)) {
+      out[key] = v;
+    }
+  }
+  return out;
+}
+
 const faceMatchEnvelope = z
   .object({
     success: z.boolean(),

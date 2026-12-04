@@ -4046,6 +4046,41 @@ var coerce = {
 var NEVER = INVALID;
 
 // packages/db/src/identity-provider.ts
+function validateBytidEnvironment(rawEnv, apiKey) {
+  const key = apiKey.trim();
+  if (!key) {
+    return { ok: false, code: "config_missing" };
+  }
+  const env = (rawEnv ?? "").trim().toLowerCase();
+  const isTestKey = key.startsWith("uvk_test_") || key.startsWith("test-key");
+  const isLiveKey = key.startsWith("uvk_live_");
+  if (env === "production") {
+    if (isTestKey) return { ok: false, code: "env_mismatch" };
+    return { ok: true, environment: "production" };
+  }
+  if (env === "sandbox") {
+    if (isLiveKey) return { ok: false, code: "env_mismatch" };
+    return { ok: true, environment: "sandbox" };
+  }
+  if (env !== "") {
+    return { ok: false, code: "config_missing" };
+  }
+  return { ok: true, environment: isTestKey ? "sandbox" : "production" };
+}
+function bytidFaceMatchScores(response) {
+  const parsed = faceMatchEnvelope.safeParse(response);
+  if (!parsed.success) return {};
+  const fm = parsed.data.data.face_match;
+  if (!fm) return {};
+  const out = {};
+  for (const key of ["confidence", "similarity", "score", "liveness_score"]) {
+    const v = fm[key];
+    if (typeof v === "number" && Number.isFinite(v)) {
+      out[key] = v;
+    }
+  }
+  return out;
+}
 var faceMatchEnvelope = external_exports.object({
   success: external_exports.boolean(),
   data: external_exports.object({
@@ -4103,8 +4138,17 @@ function bytidLivenessSession(response) {
 }
 
 // packages/db/src/identity-check-run.ts
+var IDENTITY_CONSENT_VERSION = "2026-12-v1";
+var IDENTITY_LIMITS = {
+  maxPerHour: 5,
+  maxPerDay: 10,
+  maxLifetime: 20
+};
 var identityActionSchema = external_exports.discriminatedUnion("action", [
-  external_exports.object({ action: external_exports.literal("start") }),
+  external_exports.object({
+    action: external_exports.literal("start"),
+    consentVersion: external_exports.string().trim().min(1).max(40).optional()
+  }),
   external_exports.object({ action: external_exports.literal("check") })
 ]);
 var MAX_IDENTITY_MISMATCHES = 2;
@@ -4130,9 +4174,13 @@ function buildFaceMatchRequest(inputs, reference) {
     }
   };
 }
-async function startVendorLivenessCheck(deps, vendorProfileId, redirectUrl) {
+async function startVendorLivenessCheck(deps, vendorProfileId, redirectUrl, consentVersion) {
   if (!await deps.checkEnabled()) {
     return { result: "skipped" };
+  }
+  if (deps.killSwitchEnabled && await deps.killSwitchEnabled()) {
+    await deps.recordVerdict(vendorProfileId, "manual", { errorCode: "kill_switch" });
+    return { result: "manual" };
   }
   const state = await deps.state(vendorProfileId);
   const hold = identityHold(state);
@@ -4142,19 +4190,30 @@ async function startVendorLivenessCheck(deps, vendorProfileId, redirectUrl) {
   if (!state.hasIdNumber) {
     return { result: "no_inputs" };
   }
-  const call = await deps.createLiveness({
-    reference: deps.newReference(vendorProfileId),
-    redirectUrl
-  });
-  if (!call.ok) {
-    return { result: "provider_unavailable" };
+  if (deps.quota) {
+    const q = await deps.quota(vendorProfileId);
+    if (q.lifetimeCount >= IDENTITY_LIMITS.maxLifetime) {
+      return { result: "cost_cap_reached" };
+    }
+    if (q.hourCount >= IDENTITY_LIMITS.maxPerHour || q.dayCount >= IDENTITY_LIMITS.maxPerDay) {
+      return { result: "rate_limited" };
+    }
   }
-  await deps.recordLivenessSession(vendorProfileId, call.sessionId);
+  const reference = deps.newReference(vendorProfileId);
+  const call = await deps.createLiveness({ reference, redirectUrl });
+  if (!call.ok) {
+    return { result: call.reason === "rejected" ? "provider_rejected" : "provider_unavailable" };
+  }
+  await deps.recordLivenessSession(vendorProfileId, call.sessionId, { reference, consentVersion });
   return { result: "started", url: call.url };
 }
 async function runVendorIdentityCheck(deps, vendorProfileId) {
   if (!await deps.checkEnabled()) {
     return { result: "skipped" };
+  }
+  if (deps.killSwitchEnabled && await deps.killSwitchEnabled()) {
+    await deps.recordVerdict(vendorProfileId, "manual", { errorCode: "kill_switch" });
+    return { result: "manual" };
   }
   const hold = identityHold(await deps.state(vendorProfileId));
   if (hold) {
@@ -4174,15 +4233,24 @@ async function runVendorIdentityCheck(deps, vendorProfileId) {
   const request = buildFaceMatchRequest(inputs, deps.newReference(vendorProfileId));
   const call = await deps.faceMatch(request);
   const verdict = call.ok ? bytidFaceMatchVerdict(call.body) : "manual";
-  const mismatches = await deps.recordVerdict(vendorProfileId, verdict);
+  const scoreData = call.ok ? bytidFaceMatchScores(call.body) : {};
+  const errorCode = call.ok ? void 0 : call.reason;
+  const mismatches = await deps.recordVerdict(vendorProfileId, verdict, {
+    sessionId: inputs.livenessSessionId,
+    scoreData,
+    errorCode
+  });
   if (verdict === "mismatch") {
     return { result: mismatches < MAX_IDENTITY_MISMATCHES ? "mismatch_retry" : "mismatch" };
   }
   return { result: verdict };
 }
 export {
+  IDENTITY_CONSENT_VERSION,
+  IDENTITY_LIMITS,
   MAX_IDENTITY_MISMATCHES,
   buildFaceMatchRequest,
+  bytidFaceMatchScores,
   bytidFaceMatchVerdict,
   bytidLivenessSession,
   bytidLivenessStatus,
@@ -4190,5 +4258,6 @@ export {
   identityActionSchema,
   identityHold,
   runVendorIdentityCheck,
-  startVendorLivenessCheck
+  startVendorLivenessCheck,
+  validateBytidEnvironment
 };

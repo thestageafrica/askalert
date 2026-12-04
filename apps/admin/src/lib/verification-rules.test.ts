@@ -88,20 +88,25 @@ describe('presence rules', () => {
 });
 
 describe('verification settings', () => {
-  it('defaults to off and manual', () => {
+  it('defaults to off, kill switch off, and manual', () => {
     expect(parseVerificationSettings([])).toEqual(DEFAULT_VERIFICATION_SETTINGS);
     expect(parseVerificationSettings('nonsense')).toEqual(DEFAULT_VERIFICATION_SETTINGS);
-    expect(DEFAULT_VERIFICATION_SETTINGS).toEqual({ identityCheckEnabled: false, faceCheckMode: 'manual' });
+    expect(DEFAULT_VERIFICATION_SETTINGS).toEqual({
+      identityCheckEnabled: false,
+      identityKillSwitch: false,
+      faceCheckMode: 'manual',
+    });
   });
 
   it('reads saved values and ignores bad ones', () => {
     expect(
       parseVerificationSettings([
         { key: 'verification.identity_check_enabled', value: { enabled: true } },
+        { key: 'verification.identity_kill_switch', value: { enabled: true } },
         { key: 'verification.face_check_mode', value: { mode: 'wild' } },
         { key: 'other', value: 1 },
       ]),
-    ).toEqual({ identityCheckEnabled: true, faceCheckMode: 'manual' });
+    ).toEqual({ identityCheckEnabled: true, identityKillSwitch: true, faceCheckMode: 'manual' });
   });
 
   it('loads from app_settings', async () => {
@@ -112,18 +117,26 @@ describe('verification settings', () => {
       },
     });
     const result = await loadVerificationSettings(client);
-    expect(result).toEqual({ ok: true, value: { identityCheckEnabled: true, faceCheckMode: 'manual' } });
+    expect(result).toEqual({
+      ok: true,
+      value: { identityCheckEnabled: true, identityKillSwitch: false, faceCheckMode: 'manual' },
+    });
   });
 
   it('saves each setting in the shape the database expects', async () => {
     const { client, rpc } = fakeClient({});
     await saveVerificationSetting(client, { key: 'verification.identity_check_enabled', enabled: true });
+    await saveVerificationSetting(client, { key: 'verification.identity_kill_switch', enabled: true });
     await saveVerificationSetting(client, { key: 'verification.face_check_mode', mode: 'manual' });
     expect(rpc).toHaveBeenNthCalledWith(1, 'set_verification_setting', {
       p_key: 'verification.identity_check_enabled',
       p_value: { enabled: true },
     });
     expect(rpc).toHaveBeenNthCalledWith(2, 'set_verification_setting', {
+      p_key: 'verification.identity_kill_switch',
+      p_value: { enabled: true },
+    });
+    expect(rpc).toHaveBeenNthCalledWith(3, 'set_verification_setting', {
       p_key: 'verification.face_check_mode',
       p_value: { mode: 'manual' },
     });
