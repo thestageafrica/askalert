@@ -346,9 +346,8 @@ Prompts 71 to 75 are built and deployed to production (`askalert`), with follow-
 
 ### Still open (not closed by any test)
 
-- **Journeys A and C in a live browser against Supabase.** Both are proven in the database and Edge Function harness (`51-journey-onboarding-gate.mjs`); live browser walkthrough on production is done manually by the founder.
-- **Prompts 64 and 65 checklists cannot be re-run yet.** Those prompts are not built. The buyer and vendor checklists above stay unticked where a screen is still local.
-- **Claims and payouts** are still placeholders. Requests are closed by Prompt 74, not claims.
+- **Prompt 64 foundation is now in place (local, pending deploy):** added `saved_vendors`, `payments`, `reviews`, `claims`, `support_tickets` and buyer RPCs (`buyer_create_request`, `buyer_cancel_request`, `buyer_accept_offer`, `buyer_confirm_job_done`, `buyer_list_requests`) in `20260366000001_buyer_journey_tables.sql` (proven by `53-buyer-journey.mjs`, 168/168 in `verify:db`). Wired live request creation/loading in `/app`, replaced `/app/saved`, `/app/invoices`, `/app/disputes`, and `/app/help` placeholders with Supabase-backed screens, and removed Paystack / "held amounts" / "mock payment" copy. Remaining in Prompt 64: live Flutterwave checkout wiring on `/app/request`, in-app chat persistence against `threads`/`messages`, photo/voice attachments on `/app/new`, and buyer Playwright journeys for direct-quote and milestone flows.
+- **Prompt 65 (vendor leads, quotes, bookings, earnings)** is not built yet.
+- **Claims and payouts admin screens** are still placeholders in `apps/admin`.
 - **Expired wording.** When an expired passport is the only gap, approve says "missing" (`incomplete:doc:passport_photo`). The admin list says "expired". A later pass could make approve say "expired" too.
 - **The scanner is not deployed.** Uploads show "Not scanned. A person will check it." until the Fly.io steps in DEPLOY.md are done.
-- **Vendor leads, quotes and earnings** still run from the local store until Prompt 65.

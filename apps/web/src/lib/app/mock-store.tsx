@@ -11,6 +11,13 @@ import {
   type ReactNode,
 } from 'react';
 import { maskContactDetails } from '@askalert/channels';
+import { useAuth } from '../auth/auth-provider';
+import { authClient } from '../auth/supabase-auth';
+import {
+  cancelRemoteBuyerRequest,
+  createRemoteBuyerRequest,
+  listRemoteBuyerRequests,
+} from './buyer-remote';
 import { seedChat, seedRequest } from './mock-data';
 import type {
   AccountSettings,
@@ -82,6 +89,7 @@ type MockStore = {
     quotes?: Quote[];
   }) => AppRequest;
   setRequestStatus: (id: string, status: RequestStatus) => void;
+  cancelRequest: (id: string, reason?: string) => Promise<void>;
   markBooked: (requestId: string, quote: Quote) => void;
   toggleAgentControl: (chatId: string) => void;
   sendChatMessage: (
@@ -127,6 +135,7 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
   const [requests, setRequests] = useState<AppRequest[]>([seedRequest]);
   const [chats, setChats] = useState<ChatThread[]>([seedChat]);
+  const { user, supabaseConfigured } = useAuth();
   const [account, setAccount] = useState<AccountSettings>(defaultAccount);
   const [notifyInterest, setNotifyInterest] = useState<string[]>([]);
   const vendorTimers = useRef<Record<string, number>>({});
@@ -141,6 +150,29 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
     }
     setReady(true);
   }, []);
+
+  useEffect(() => {
+    const client = authClient();
+    if (!supabaseConfigured || !client || !user) {
+      return;
+    }
+    let cancelled = false;
+    void listRemoteBuyerRequests(client).then((result) => {
+      if (cancelled || !result.ok) {
+        return;
+      }
+      setRequests((current) => {
+        const remoteIds = new Set(result.requests.map((item) => item.id));
+        const localOnly = current.filter(
+          (item) => item.id !== seedRequest.id && !remoteIds.has(item.id),
+        );
+        return [...result.requests, ...localOnly];
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [supabaseConfigured, user]);
 
   useEffect(() => {
     if (!ready) {
@@ -272,14 +304,44 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
       );
     }
 
+    const client = authClient();
+    if (supabaseConfigured && client && user) {
+      const areaSlug = input.payload?.location.locationSlug || 'lagos:lekki';
+      void createRemoteBuyerRequest(client, {
+        categorySlug: input.categorySlug,
+        categoryName: input.categoryName,
+        title: input.title,
+        areaSlug,
+        involvement: input.involvement,
+        answers: input.answers,
+        payload: input.payload,
+      }).then((res) => {
+        if (!res.ok) return;
+        setRequests((current) =>
+          current.map((item) => (item.id === id ? { ...item, id: res.requestId } : item)),
+        );
+      });
+    }
+
     return request;
-  }, [account, notifyInterest]);
+  }, [account, notifyInterest, supabaseConfigured, user]);
 
   const setRequestStatus = useCallback((id: string, status: RequestStatus) => {
     setRequests((current) =>
       current.map((request) => (request.id === id ? { ...request, status } : request)),
     );
   }, []);
+
+  const cancelRequest = useCallback(
+    async (id: string, reason = '') => {
+      const client = authClient();
+      if (supabaseConfigured && client && user && /^[0-9a-f-]{36}$/i.test(id)) {
+        await cancelRemoteBuyerRequest(client, id, reason);
+      }
+      setRequests((current) => current.filter((request) => request.id !== id));
+    },
+    [supabaseConfigured, user],
+  );
 
   const markBooked = useCallback((requestId: string, quote: Quote) => {
     const at = clock();
@@ -429,6 +491,7 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
       getChat,
       createRequest,
       setRequestStatus,
+      cancelRequest,
       markBooked,
       toggleAgentControl,
       sendChatMessage,
@@ -448,6 +511,7 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
       getChat,
       createRequest,
       setRequestStatus,
+      cancelRequest,
       markBooked,
       toggleAgentControl,
       sendChatMessage,

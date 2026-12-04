@@ -8,12 +8,12 @@ export default function VendorEarningsPage() {
     <div>
       <h1 className="text-3xl font-extrabold tracking-tight">Earnings</h1>
       <p className="mt-2 text-sm text-muted-foreground">
-        Staged payouts and releases will appear here with Paystack.
+        Payouts and completed booking earnings in Naira will appear here via Flutterwave.
       </p>
       <div className="mt-6">
         <EmptyState
           title="No earnings yet"
-          description="Complete a booking to see released and held amounts in Naira."
+          description="Complete a booking to see pending and paid amounts in Naira."
           action={<Button href="/vendor/bookings/">View bookings</Button>}
         />
       </div>

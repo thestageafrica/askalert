@@ -191,7 +191,7 @@ export function PlanView() {
         title={purchaseKind === 'starter_pass' ? 'Get Starter' : 'Top up credits'}
       >
         <p className="text-sm text-muted-foreground">
-          Mock payment only. Paystack will replace this later.
+          Sandbox checkout only. Live Flutterwave billing will be switched on at launch.
         </p>
         <p className="mt-3 text-base font-extrabold text-foreground">
           {purchaseKind === 'starter_pass'
@@ -207,7 +207,7 @@ export function PlanView() {
           disabled={paying}
           onClick={() => void confirmPurchase()}
         >
-          {paying ? 'Confirming…' : 'Confirm mock payment'}
+          {paying ? 'Confirming…' : 'Confirm sandbox payment'}
         </Button>
       </Sheet>
     </div>
