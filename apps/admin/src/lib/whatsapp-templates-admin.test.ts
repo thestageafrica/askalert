@@ -1,12 +1,33 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildProcessJobsRequest,
   formatKoboNgn,
   parseProcessHealthResponse,
   renderTemplatePreview,
   ROLLOUT_CHECKLIST,
 } from './whatsapp-templates-admin';
+import { publicSupabaseEnv } from '@askalert/db';
 
 describe('whatsapp-templates-admin', () => {
+  it('builds process-jobs headers from the same env shape the admin app uses', () => {
+    const env = publicSupabaseEnv({
+      useSupabase: 'true',
+      url: 'https://krrvatcjgytdbsiyvqyh.supabase.co/',
+      anonKey: 'anon-test-key',
+    });
+    const req = buildProcessJobsRequest(env, 'user-access-token');
+    expect(req).not.toBeNull();
+    expect(req?.url).toBe('https://krrvatcjgytdbsiyvqyh.supabase.co');
+    expect(req?.headers.Authorization).toBe('Bearer user-access-token');
+    expect(req?.headers.apikey).toBe('anon-test-key');
+  });
+
+  it('returns null when there is no signed-in session or no URL', () => {
+    const env = publicSupabaseEnv({ useSupabase: 'true', url: 'https://x.supabase.co', anonKey: 'k' });
+    expect(buildProcessJobsRequest(env, null)).toBeNull();
+    expect(buildProcessJobsRequest(publicSupabaseEnv({}), 'token')).toBeNull();
+  });
+
   it('parses process-jobs health payload into Graph health, rollout, and ops metrics', () => {
     const parsed = parseProcessHealthResponse({
       ok: true,

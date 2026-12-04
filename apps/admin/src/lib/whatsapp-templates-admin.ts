@@ -98,21 +98,35 @@ function asClient(): LooseClient | null {
   return adminBrowserClient() as unknown as LooseClient | null;
 }
 
-async function getAdminAuthHeaders(): Promise<{ url: string; headers: Record<string, string> } | null> {
-  const env = adminSupabaseEnv();
-  const client = asClient();
-  if (!env.url || !client) return null;
-  const { data } = await client.auth.getSession();
-  const token = data.session?.access_token;
-  if (!token) return null;
+/**
+ * Builds the function base URL and request headers for process-jobs calls.
+ * Returns null when the public Supabase URL or the signed-in access token is missing.
+ */
+export function buildProcessJobsRequest(
+  env: Record<string, string | undefined>,
+  accessToken: string | null | undefined,
+): { url: string; headers: Record<string, string> } | null {
+  const rawUrl = env.NEXT_PUBLIC_SUPABASE_URL;
+  if (!rawUrl || !accessToken) return null;
+  const anonKey = env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   return {
-    url: env.url.replace(/\/$/, ''),
+    url: rawUrl.replace(/\/$/, ''),
     headers: {
-      Authorization: `Bearer ${token}`,
-      ...(env.anonKey ? { apikey: env.anonKey } : {}),
+      Authorization: `Bearer ${accessToken}`,
+      ...(anonKey ? { apikey: anonKey } : {}),
       'Content-Type': 'application/json',
     },
   };
+}
+
+async function getAdminAuthHeaders(): Promise<{ url: string; headers: Record<string, string> } | null> {
+  const client = asClient();
+  if (!client) return null;
+  const { data } = await client.auth.getSession();
+  return buildProcessJobsRequest(
+    adminSupabaseEnv(),
+    data.session?.access_token ?? null,
+  );
 }
 
 export async function loadWhatsAppTemplates(): Promise<AdminTemplateRow[]> {
