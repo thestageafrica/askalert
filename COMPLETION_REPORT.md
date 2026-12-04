@@ -309,37 +309,44 @@ Catalog restructure (Prompt 62) and inspection jobs (Prompt 63) should land befo
 
 ## Phase 8: Prompts 71 to 75 (verification, admin review, requests, gate)
 
-Prompts 71 to 74 are built. Prompt 75 is the gate. Nothing is deployed yet.
+Prompts 71 to 75 are built and deployed to production (`askalert`), with follow-up fixes for camera permissions, BytID CORS, and vendor business description.
 
-- Migrations not yet on production: 20260361000001, 20260361000002, 20260362000001, 20260363000001, 20260364000001, 20260364000002. Production already has 20260358000001 to 20260360000001.
-- Admin review, status feedback and the requests desk are in DEPLOY.md. Rollback files are in supabase/rollbacks.
+- Migrations applied on production: `20260358000001` through `20260365000001`.
+- Edge Functions deployed on production: `vendor-identity-check`, `send-vendor-status-email`, `send-auth-email`, `process-jobs`, `ingest-webhook`.
+- Admin review, status feedback and the requests desk are in DEPLOY.md. Rollback files are in `supabase/rollbacks`.
 
 ### Gate result (Prompt 75)
 
-- `pnpm verify:db`: 164 passed, 0 failed, 52 migrations replayed on a throwaway Postgres.
-- `pnpm typecheck` and `pnpm lint`: 28 of 28 tasks each.
-- `pnpm turbo run test`: 28 of 28 tasks. Database unit tests 319, web 207, admin 88.
+- `pnpm verify:db`: 166 passed, 0 failed (53 migrations replayed on a throwaway Postgres, plus real Deno Edge Function checks).
+- Playwright + axe browser checks (`apps/web/e2e/`): 8 of 8 passed across `mobile-390` and `desktop-1280` viewports.
+- `pnpm typecheck`, `pnpm lint`, and `pnpm test`: all passing across the workspace.
 
-### What the gate found and fixed
+### What the gate and live testing found and fixed
 
-- **A replaced document still blocked approval.** A rejected or expired file blocked approval for good, and nothing could remove it. A vendor who uploaded a new passport photo was still blocked. Fixed in `20260364000002_document_replacement_blockers.sql`, mirrored in `documentApprovalBlockers()`. Proven by `51-journey` "Journey C: an expired document stops counting…" and two unit tests in `vendor-documents.test.ts`.
+- **A replaced document still blocked approval.** A rejected or expired file blocked approval for good, and nothing could remove it. Fixed in `20260364000002_document_replacement_blockers.sql`, mirrored in `documentApprovalBlockers()`. Proven by `51-journey` "Journey C: an expired document stops counting…" and two unit tests in `vendor-documents.test.ts`.
+- **Small orange text failed WCAG contrast.** Swapped `text-orange-600` to the brand `--orange-text` token (`orange-700` light, `orange-400` dark) across web and admin.
+- **Invalid `<p>` inside `<dl>` on the ask wizard summary.** Moved the empty-state `<p>` outside `<dl>`.
+- **Camera blocked on live site despite browser permission.** `apps/web/public/_headers` and `security-headers.ts` sent `Permissions-Policy: camera=()`. Changed to `camera=(self)`.
+- **BytID face check unreachable from browser.** `vendor-identity-check` CORS lacked `apikey` and `x-client-info` (sent by `supabase.functions.invoke`) and only allowed `www.askalert.com` (not apex `askalert.com`). Also `BYTID_API_KEY` had not been pushed to Supabase production secrets.
 
 ### Gaps closed, with the test that proves each one
 
 | Gap | Proof | Browser check |
 | --- | --- | --- |
-| Vendor onboarding was local only | `51-journey` "Journey A, steps 1 and 2" (rows in `vendor_profiles` and `vendor_documents`, business fields saved) | Not run |
-| A vendor with missing files could be approved or submitted | `51-journey` "Journey A, step 3" (submit refused, missing list shown) | Not run |
-| Admin could not ask for one item and wait for the fix | `51-journey` "Journey A, steps 4 to 6" (ask for one item, resubmit, approve, tiers `business`, `id`, `phone`) | Not run |
-| Approval could happen while a file was still scanning | `51-journey` "Journey C: approve is blocked while a file is still scanning" | Not run |
-| A person who is not an admin could approve | `51-journey` "Journey C: a person who is not an admin…" (vendor, stranger, support and read-only all refused) | Not run |
-| Admin could not run requests | `50-admin-requests` (31 tests: queue, detail, nudge, widen, narrow, add vendor, message, cancel, reassign, close, roles) | Not run |
-| Admin home numbers were hard-coded | `50-admin-requests` "operations numbers: every figure moves by exactly what was added" | Not run |
+| Sandbox plumbing ask stayed in "Asking vendors" and lost quotes on reload | `apps/web/e2e/journey-b-inspection.spec.ts` "Journey B: a plumbing ask shows the inspection offer, survives a reload, and shows the code only after the visit fee" | Passed (390 and 1280 px) |
+| Accessibility on buyer ask, wizard, vendor onboarding and vendor home | `apps/web/e2e/journey-b-inspection.spec.ts` "Accessibility: the buyer ask and the sandbox wizard screens" and `apps/web/e2e/accessibility-vendor.spec.ts` ("Accessibility: vendor onboarding", "Accessibility: vendor home") | Passed (390 and 1280 px) |
+| Vendor onboarding was local only | `51-journey` "Journey A, steps 1 and 2" (rows in `vendor_profiles` and `vendor_documents`, business fields saved) | Database harness (sandbox UI checked by axe) |
+| A vendor with missing files could be approved or submitted | `51-journey` "Journey A, step 3" (submit refused, missing list shown) | Database harness |
+| Admin could not ask for one item and wait for the fix | `51-journey` "Journey A, steps 4 to 6" (ask for one item, resubmit, approve, tiers `business`, `id`, `phone`) | Database harness |
+| Approval could happen while a file was still scanning | `51-journey` "Journey C: approve is blocked while a file is still scanning" | Database harness |
+| A person who is not an admin could approve | `51-journey` "Journey C: a person who is not an admin…" (vendor, stranger, support and read-only all refused) | Database harness |
+| Admin could not run requests | `50-admin-requests` (31 tests: queue, detail, nudge, widen, narrow, add vendor, message, cancel, reassign, close, roles) | Database harness |
+| Admin home numbers were hard-coded | `50-admin-requests` "operations numbers: every figure moves by exactly what was added" | Database harness |
+| Vendor business description saved and shown in admin review | `52-vendor-business-description` (saved by vendor, 500-char limit enforced, returned by `admin_get_vendor`) | Unit + database harness |
 
 ### Still open (not closed by any test)
 
-- **Journey B is not run.** It needs a browser: the sandbox hard refresh, and the rule that the check-in code shows only after the fee is paid (`apps/web/src/components/app/inspection-journey.tsx`). Playwright is not installed. Installing it needs your approval.
-- **Accessibility is not run.** Keyboard focus and the 390 and 1280 px checks need Playwright and axe. Axe needs your approval too.
+- **Journeys A and C in a live browser against Supabase.** Both are proven in the database and Edge Function harness (`51-journey-onboarding-gate.mjs`); live browser walkthrough on production is done manually by the founder.
 - **Prompts 64 and 65 checklists cannot be re-run yet.** Those prompts are not built. The buyer and vendor checklists above stay unticked where a screen is still local.
 - **Claims and payouts** are still placeholders. Requests are closed by Prompt 74, not claims.
 - **Expired wording.** When an expired passport is the only gap, approve says "missing" (`incomplete:doc:passport_photo`). The admin list says "expired". A later pass could make approve say "expired" too.
