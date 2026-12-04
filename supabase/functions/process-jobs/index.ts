@@ -12,6 +12,7 @@ import {
   processWhatsAppWebhookJob,
 } from './whatsapp-bundle.js';
 import {
+  buildCtaUrlMessage,
   buildTemplateMessage,
   buildTextMessage,
   getPhoneNumberHealth,
@@ -92,6 +93,28 @@ async function verifyAdminJwt(
     .limit(1)
     .maybeSingle();
   return { ok: Boolean(roleRow), userId: userData.user.id };
+}
+
+type TemplateButtonRecord =
+  | { type: 'url'; text: string; url: string }
+  | { type: 'quick_reply'; text: string };
+
+/** Reads the `buttons` jsonb column, ignoring anything that is not a well-formed button. */
+function parseTemplateButtons(raw: unknown): TemplateButtonRecord[] {
+  if (!Array.isArray(raw)) return [];
+  const buttons: TemplateButtonRecord[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const row = item as Record<string, unknown>;
+    const text = typeof row.text === 'string' ? row.text.trim() : '';
+    if (!text) continue;
+    if (row.type === 'url' && typeof row.url === 'string' && row.url.trim()) {
+      buttons.push({ type: 'url', text, url: row.url.trim() });
+    } else if (row.type === 'quick_reply') {
+      buttons.push({ type: 'quick_reply', text });
+    }
+  }
+  return buttons;
 }
 
 function safeLog(fields: Record<string, unknown>): void {
@@ -512,7 +535,7 @@ Deno.serve(async (request) => {
         variableNames: Array.isArray(tplRow.variable_names)
           ? tplRow.variable_names.map((v: unknown) => String(v))
           : [],
-        buttons: [],
+        buttons: parseTemplateButtons(tplRow.buttons),
         exampleValues:
           tplRow.example_values && typeof tplRow.example_values === 'object'
             ? (tplRow.example_values as Record<string, string>)
@@ -611,7 +634,9 @@ Deno.serve(async (request) => {
 
     const built =
       plan.mode === 'free_form'
-        ? buildTextMessage(digits, plan.renderedText)
+        ? plan.cta
+          ? buildCtaUrlMessage(digits, plan.renderedText, plan.cta.displayText, plan.cta.url)
+          : buildTextMessage(digits, plan.renderedText)
         : buildTemplateMessage(
             digits,
             String(tplRow.name),

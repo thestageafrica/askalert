@@ -12,6 +12,7 @@ var WHATSAPP_CLOUD_LIMITS = {
   headerTextMaxChars: 60,
   replyButtonsMax: 3,
   buttonTitleMaxChars: 20,
+  ctaDisplayTextMaxChars: 20,
   listSectionsMax: 10,
   listRowsMax: 10,
   listRowTitleMaxChars: 24,
@@ -85,6 +86,31 @@ function buildReplyButtonsMessage(to, body, buttons) {
               title: truncateWhatsAppText(button.title, WHATSAPP_CLOUD_LIMITS.buttonTitleMaxChars)
             }
           }))
+        }
+      }
+    }
+  };
+}
+function buildCtaUrlMessage(to, body, displayText, url) {
+  const bodyText = truncateWhatsAppText(body, WHATSAPP_CLOUD_LIMITS.interactiveBodyMaxChars);
+  if (!bodyText) return { ok: false, error: "cta_body_required" };
+  const label = truncateWhatsAppText(
+    displayText,
+    WHATSAPP_CLOUD_LIMITS.ctaDisplayTextMaxChars
+  );
+  if (!label) return { ok: false, error: "cta_display_text_required" };
+  if (!/^https:\/\/\S+$/.test(url.trim())) return { ok: false, error: "cta_url_invalid" };
+  return {
+    ok: true,
+    payload: {
+      ...base(to),
+      type: "interactive",
+      interactive: {
+        type: "cta_url",
+        body: { text: bodyText },
+        action: {
+          name: "cta_url",
+          parameters: { display_text: label, url: url.trim() }
         }
       }
     }
@@ -190,6 +216,14 @@ function buildFromOutboxPayload(to, payload) {
         id: String(b.id),
         title: String(b.title)
       }))
+    );
+  }
+  if (kind === "cta_url") {
+    return buildCtaUrlMessage(
+      to,
+      String(payload.body ?? ""),
+      String(payload.displayText ?? ""),
+      String(payload.url ?? "")
     );
   }
   if (kind === "list" && Array.isArray(payload.rows)) {
@@ -5236,7 +5270,7 @@ async function processWhatsAppOutboxBatch(store, config) {
       continue;
     }
     const sendBody = gate.action === "send" || gate.action === "require_template" ? gate.action === "send" ? gate.body : bodyFromPayload(row.payload) : rawBody;
-    if (gate.action === "send" && row.payload.kind === "text") {
+    if (gate.action === "send" && (row.payload.kind === "text" || row.payload.kind === "cta_url")) {
       row.payload = { ...row.payload, body: sendBody };
     }
     if (gate.action === "send" && (row.payload.kind === "image" || row.payload.kind === "document")) {
@@ -5721,6 +5755,7 @@ function planTemplateTestSend(input) {
       reason: route.reason
     };
   }
+  const urlButton = input.template.buttons.find((button) => button.type === "url");
   return {
     ok: true,
     mode: "free_form",
@@ -5728,6 +5763,7 @@ function planTemplateTestSend(input) {
     simulatedLastInboundAt,
     estimatedCostMinor,
     currency: "NGN",
+    ...urlButton && urlButton.type === "url" ? { cta: { displayText: urlButton.text, url: urlButton.url } } : {},
     reason: route.reason
   };
 }
@@ -6356,6 +6392,7 @@ async function maybeTranscribe(runtime, input, bytes, mimeType, now) {
   };
 }
 export {
+  buildCtaUrlMessage,
   buildTemplateComponents,
   buildTemplateMessage,
   buildTextMessage,

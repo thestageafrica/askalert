@@ -267,7 +267,33 @@ describe('Prompt 79: marketing opt-in, fallbacks, event map, and Graph health pa
       expect(inside.renderedText).toContain('WA-99YVPZ');
       expect(inside.currency).toBe('NGN');
       expect(Number.isInteger(inside.estimatedCostMinor)).toBe(true);
+      expect(inside.cta).toEqual({
+        displayText: 'View request',
+        url: 'https://www.askalert.com/app',
+      });
     }
+
+    const insideNoButton = planTemplateTestSend({
+      template: { ...approved, buttons: [], notificationEvent: 'request_received' },
+      variables: vars,
+      windowOverride: 'inside_24h',
+      now,
+    });
+    expect(insideNoButton.ok).toBe(true);
+    if (insideNoButton.ok) expect(insideNoButton.cta).toBeUndefined();
+
+    const insideQuickReplyOnly = planTemplateTestSend({
+      template: {
+        ...approved,
+        buttons: [{ type: 'quick_reply', text: 'Quote' }],
+        notificationEvent: 'request_received',
+      },
+      variables: vars,
+      windowOverride: 'inside_24h',
+      now,
+    });
+    expect(insideQuickReplyOnly.ok).toBe(true);
+    if (insideQuickReplyOnly.ok) expect(insideQuickReplyOnly.cta).toBeUndefined();
 
     const outside = planTemplateTestSend({
       template: { ...approved, notificationEvent: 'request_received' },

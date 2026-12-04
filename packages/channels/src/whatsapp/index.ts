@@ -8,6 +8,7 @@ export {
   buildDocumentMessage,
   buildMarkAsRead,
   buildFlowMessage,
+  buildCtaUrlMessage,
   buildFromOutboxPayload,
   type BuildResult,
   type ReplyButton,

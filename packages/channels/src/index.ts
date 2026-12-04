@@ -11,6 +11,7 @@ export {
   buildDocumentMessage,
   buildMarkAsRead,
   buildFlowMessage,
+  buildCtaUrlMessage,
   buildFromOutboxPayload,
   WHATSAPP_CLOUD_LIMITS,
   WHATSAPP_ERROR_MAP,

@@ -78,6 +78,42 @@ export function buildReplyButtonsMessage(
   };
 }
 
+/**
+ * Free-form message with one tappable link button (WhatsApp "call to action" message).
+ * Only valid inside the 24-hour window. The label is capped at 20 characters.
+ */
+export function buildCtaUrlMessage(
+  to: string,
+  body: string,
+  displayText: string,
+  url: string,
+): BuildResult {
+  const bodyText = truncateWhatsAppText(body, WHATSAPP_CLOUD_LIMITS.interactiveBodyMaxChars);
+  if (!bodyText) return { ok: false, error: 'cta_body_required' };
+  const label = truncateWhatsAppText(
+    displayText,
+    WHATSAPP_CLOUD_LIMITS.ctaDisplayTextMaxChars,
+  );
+  if (!label) return { ok: false, error: 'cta_display_text_required' };
+  if (!/^https:\/\/\S+$/.test(url.trim())) return { ok: false, error: 'cta_url_invalid' };
+
+  return {
+    ok: true,
+    payload: {
+      ...base(to),
+      type: 'interactive',
+      interactive: {
+        type: 'cta_url',
+        body: { text: bodyText },
+        action: {
+          name: 'cta_url',
+          parameters: { display_text: label, url: url.trim() },
+        },
+      },
+    },
+  };
+}
+
 export type ListRow = { id: string; title: string; description?: string };
 export type ListSection = { title?: string; rows: ListRow[] };
 
@@ -266,6 +302,14 @@ export function buildFromOutboxPayload(
         id: String(b.id),
         title: String(b.title),
       })),
+    );
+  }
+  if (kind === 'cta_url') {
+    return buildCtaUrlMessage(
+      to,
+      String(payload.body ?? ''),
+      String(payload.displayText ?? ''),
+      String(payload.url ?? ''),
     );
   }
   if (kind === 'list' && Array.isArray(payload.rows)) {

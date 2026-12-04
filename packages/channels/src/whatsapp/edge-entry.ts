@@ -8,6 +8,7 @@ export {
   postWhatsAppGraph,
   buildTextMessage,
   buildTemplateMessage,
+  buildCtaUrlMessage,
   mapWhatsAppError,
   buildTemplateComponents,
   routeWhatsAppNotification,

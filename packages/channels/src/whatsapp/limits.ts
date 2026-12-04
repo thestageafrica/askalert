@@ -6,6 +6,7 @@ export const WHATSAPP_CLOUD_LIMITS = {
   headerTextMaxChars: 60,
   replyButtonsMax: 3,
   buttonTitleMaxChars: 20,
+  ctaDisplayTextMaxChars: 20,
   listSectionsMax: 10,
   listRowsMax: 10,
   listRowTitleMaxChars: 24,

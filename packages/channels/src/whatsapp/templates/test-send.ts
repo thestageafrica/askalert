@@ -25,6 +25,8 @@ export type TemplateTestSendPlan =
       estimatedCostMinor: number;
       currency: 'NGN';
       components?: TemplateComponent[];
+      /** Free-form only: the template's first link button, sent as a tappable button. */
+      cta?: { displayText: string; url: string };
       reason: string;
     }
   | {
@@ -125,6 +127,7 @@ export function planTemplateTestSend(
     };
   }
 
+  const urlButton = input.template.buttons.find((button) => button.type === 'url');
   return {
     ok: true,
     mode: 'free_form',
@@ -132,6 +135,9 @@ export function planTemplateTestSend(
     simulatedLastInboundAt,
     estimatedCostMinor,
     currency: 'NGN',
+    ...(urlButton && urlButton.type === 'url'
+      ? { cta: { displayText: urlButton.text, url: urlButton.url } }
+      : {}),
     reason: route.reason,
   };
 }

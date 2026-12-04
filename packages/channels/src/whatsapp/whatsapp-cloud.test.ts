@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  buildCtaUrlMessage,
   buildListMessage,
   buildReplyButtonsMessage,
   buildTextMessage,
@@ -67,6 +68,53 @@ describe('payload builders', () => {
       buttons: [{ id: 'a', title: 'Yes' }],
     });
     expect(buttons.ok).toBe(true);
+  });
+
+  it('builds a tappable link message and caps the label at 20 characters', () => {
+    const result = buildCtaUrlMessage(
+      '+2348011111111',
+      'Your booking is confirmed.',
+      'View booking',
+      'https://www.askalert.com/app',
+    );
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.payload.type).toBe('interactive');
+    expect(result.payload.to).toBe('2348011111111');
+    expect(result.payload.interactive).toEqual({
+      type: 'cta_url',
+      body: { text: 'Your booking is confirmed.' },
+      action: {
+        name: 'cta_url',
+        parameters: { display_text: 'View booking', url: 'https://www.askalert.com/app' },
+      },
+    });
+
+    const long = buildCtaUrlMessage('2348011111111', 'Hi', 'x'.repeat(40), 'https://askalert.com');
+    expect(long.ok).toBe(true);
+    if (!long.ok) return;
+    const params = (long.payload.interactive as { action: { parameters: { display_text: string } } })
+      .action.parameters;
+    expect(params.display_text.length).toBeLessThanOrEqual(
+      WHATSAPP_CLOUD_LIMITS.ctaDisplayTextMaxChars,
+    );
+  });
+
+  it('rejects link messages with no body, no label, or a non-https link', () => {
+    expect(buildCtaUrlMessage('2348011111111', '', 'Open', 'https://askalert.com').ok).toBe(false);
+    expect(buildCtaUrlMessage('2348011111111', 'Hi', '', 'https://askalert.com').ok).toBe(false);
+    expect(buildCtaUrlMessage('2348011111111', 'Hi', 'Open', 'http://askalert.com').ok).toBe(false);
+    expect(buildCtaUrlMessage('2348011111111', 'Hi', 'Open', 'not a url').ok).toBe(false);
+  });
+
+  it('maps cta_url outbox payloads', () => {
+    const built = buildFromOutboxPayload('2348011111111', {
+      kind: 'cta_url',
+      body: 'Hello',
+      displayText: 'Open',
+      url: 'https://www.askalert.com/app',
+    });
+    expect(built.ok).toBe(true);
   });
 
   it('enforces button title length', () => {

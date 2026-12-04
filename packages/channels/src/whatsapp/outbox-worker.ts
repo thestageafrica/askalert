@@ -192,7 +192,7 @@ export async function processWhatsAppOutboxBatch(
       : rawBody;
 
     // Apply masked body into text payloads before build
-    if (gate.action === 'send' && row.payload.kind === 'text') {
+    if (gate.action === 'send' && (row.payload.kind === 'text' || row.payload.kind === 'cta_url')) {
       row.payload = { ...row.payload, body: sendBody };
     }
     if (
