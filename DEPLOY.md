@@ -306,6 +306,12 @@ Test it with the harmless EICAR test string in a `.pdf` named file. It must come
 - Per-user rate limits (5 starts/hour, 10/day) and lifetime cap (20/account) enforced from `public.identity_checks` (`429 rate_limited` / `cost_cap_reached`).
 - Zero PII, ID numbers, photos, tokens, or raw provider payloads in logs or browser responses.
 
+**WhatsApp number activation & carrier number recycling (Prompt 77).**
+- Set `NEXT_PUBLIC_ASKALERT_WHATSAPP_NUMBER` (digits only, e.g. `23480...`) in Cloudflare Pages for `apps/web` so the **Open WhatsApp to verify** button points to AskAlert's live WhatsApp Business number.
+- One active verified WhatsApp number belongs to exactly one AskAlert account (`public.verified_phones`, partial unique index on `phone_e164 where released_at is null`). Unverified numbers never block sign-up; first to verify wins.
+- **Carrier recycling & lost SIM recovery:** Nigerian mobile carriers recycle inactive numbers after ~90–180 days. If a new owner receives a recycled number (or a user loses their SIM), support confirms identity (via the existing identity check or account verification), an operations or super admin calls **Release WhatsApp number** on Admin → Users (`admin_release_verified_phone`, audited with a required reason), and the new/recovered owner re-verifies with a fresh `VERIFY AA-XXXXXX` code.
+- Sending `STOP` on WhatsApp sets `whatsapp_identities.opted_out_at` and pauses messages, but never unverifies `verified_phones`.
+
 Notes:
 - If the scanner is down, `process-jobs` retries up to 5 times. After that the file is marked "not scanned" with the reason `scanner_unreachable`. A person can still review and approve.
 - The scanner never stores files. It logs only the size and the result.

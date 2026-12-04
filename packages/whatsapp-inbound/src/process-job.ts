@@ -14,9 +14,12 @@ import {
 } from '@askalert/conversation';
 import {
   detectCommandKeyword,
+  detectPhoneVerifyCode,
   helpBody,
   humanAckBody,
   menuBody,
+  phoneVerifyReplyBody,
+  type PhoneVerifyOutcome,
 } from './keywords';
 import { decideEntitlementGate } from './entitlement-gate';
 import { assertLogSafe } from './log-safe';
@@ -104,6 +107,18 @@ export type WhatsAppStore = {
     threadId: string;
     identityId: string;
   }) => Promise<void>;
+  completePhoneVerification?: (input: {
+    senderPhoneE164: string;
+    code: string;
+    wamid: string;
+    identityId: string;
+    acceptSenderNumber?: boolean;
+  }) => Promise<{
+    outcome: PhoneVerifyOutcome;
+    senderAvailable?: boolean;
+    mergedRequests?: number;
+    vendorLinked?: boolean;
+  }>;
   insertInboundMessage: (input: {
     threadId: string;
     wamid: string;
@@ -485,6 +500,38 @@ async function processInboundEvent(
 
     if (identity.blocked) {
       store.log(assertLogSafe({ event: 'blocked_identity', identity: phoneLogToken(phoneE164) }));
+      return { outbox };
+    }
+
+    const verifyCode = detectPhoneVerifyCode(event.text);
+    if (verifyCode && store.completePhoneVerification) {
+      const result = await store.completePhoneVerification({
+        senderPhoneE164: phoneE164,
+        code: verifyCode,
+        wamid: event.wamid,
+        identityId: identity.id,
+      });
+      store.log(
+        assertLogSafe({
+          event: 'phone_verify_result',
+          wamid: event.wamid,
+          outcome: result.outcome,
+        }),
+      );
+      if (result.outcome !== 'already_processed') {
+        const inserted = await writeOutbox(
+          store,
+          config,
+          identity,
+          thread.id,
+          `verify:${event.wamid}`,
+          phoneVerifyReplyBody(result.outcome, {
+            senderAvailable: result.senderAvailable,
+            mergedRequests: result.mergedRequests,
+          }),
+        );
+        if (inserted) outbox += 1;
+      }
       return { outbox };
     }
 

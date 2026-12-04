@@ -3,9 +3,12 @@ export { normalizeWaIdToE164, hashPhoneE164, phoneLogToken } from './phone';
 export {
   detectOptKeyword,
   detectCommandKeyword,
+  detectPhoneVerifyCode,
+  phoneVerifyReplyBody,
   helpBody,
   menuBody,
   humanAckBody,
+  type PhoneVerifyOutcome,
 } from './keywords';
 export { parseFreeTextWithOptionalClaude, type ClaudeFreeTextClient } from './claude-freetext';
 export { inboundEventToCapture } from './map-capture';

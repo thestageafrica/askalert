@@ -4,9 +4,12 @@ import { useEffect, useState } from 'react';
 import { Button, Input, cn } from '@askalert/ui';
 import { AppHeader } from './app-header';
 import { useAuth } from '../../lib/auth/auth-provider';
+import { callPhoneRpc, maskPhoneE164 } from '../../lib/auth/phone';
+import { authClient } from '../../lib/auth/supabase-auth';
 import { useMode } from '../../lib/auth/mode-provider';
 import { useMockStore } from '../../lib/app/mock-store';
 import { useNotificationsStore } from '../../lib/app/notifications-store';
+import { WhatsAppVerifyCard } from '../auth/whatsapp-verify-card';
 import {
   getPushPermissionState,
   pushStateLabel,
@@ -26,17 +29,32 @@ type AccountTab = (typeof TABS)[number]['id'];
 export function AccountView() {
   const { account, updateAccount } = useMockStore();
   const { unreadCount } = useNotificationsStore();
-  const { profile, user, requestDeletion, signOut, supabaseConfigured } = useAuth();
+  const { profile, user, roles, refreshAccount, requestDeletion, signOut, supabaseConfigured } = useAuth();
   const { vendorCta, switchTo } = useMode();
   const [tab, setTab] = useState<AccountTab>('profile');
   const [pushState, setPushState] = useState<PushPermissionState>('default');
   const [pushBusy, setPushBusy] = useState(false);
   const [pushMessage, setPushMessage] = useState<string | null>(null);
   const [deleteMessage, setDeleteMessage] = useState<string | null>(null);
+  const [changingNumber, setChangingNumber] = useState(false);
+  const [vendorAlertsEnabled, setVendorAlertsEnabled] = useState(true);
+  const [vendorAlertsBusy, setVendorAlertsBusy] = useState(false);
+  const [vendorAlertsNotice, setVendorAlertsNotice] = useState<string | null>(null);
+  const isVendor = roles.some((r) => r.role === 'vendor');
 
   useEffect(() => {
     setPushState(getPushPermissionState());
   }, []);
+
+  useEffect(() => {
+    const client = authClient();
+    if (!client || !isVendor) return;
+    void callPhoneRpc<{ vendor_alerts_paused?: boolean }>(client, 'phone_verification_status').then(
+      ({ data }) => {
+        setVendorAlertsEnabled(!data?.vendor_alerts_paused);
+      },
+    );
+  }, [isVendor, profile?.phoneVerifiedAt]);
 
   const enablePush = async () => {
     setPushBusy(true);
@@ -108,28 +126,123 @@ export function AccountView() {
             <div className="border-b border-border/70 bg-gradient-to-r from-navy-950 to-navy-900 px-4 py-4 text-surface">
               <p className="text-xs font-semibold uppercase tracking-wide text-orange-400">Profile</p>
               <p className="mt-1 text-lg font-extrabold">
-                {profile?.displayName || user?.email || account.phone}
+                {profile?.displayName || user?.email || 'Your AskAlert account'}
               </p>
-              <p className="mt-0.5 text-xs text-surface/65">
-                {profile?.phoneE164
-                  ? profile.phoneVerifiedAt
-                    ? 'WhatsApp verified'
-                    : 'Verify your WhatsApp number · pending'
-                  : 'WhatsApp · Lagos Nigeria demo account'}
+              <p className="mt-0.5 flex items-center gap-2 text-xs text-surface/75">
+                {profile?.phoneE164 ? (
+                  <>
+                    <span>{maskPhoneE164(profile.phoneE164)}</span>
+                    <span className="rounded-full bg-surface/15 px-2 py-0.5 text-[11px] font-bold text-surface">
+                      {profile.phoneVerifiedAt ? 'Verified' : 'Not verified'}
+                    </span>
+                  </>
+                ) : (
+                  <span>Add your WhatsApp number</span>
+                )}
               </p>
             </div>
-            <div className="space-y-3 p-4">
-              <Input
-                label="WhatsApp number"
-                value={profile?.phoneE164 || account.phone}
-                onChange={(event) => updateAccount({ phone: event.target.value })}
-                disabled={Boolean(profile?.phoneE164)}
-                hint={
-                  profile?.phoneE164 && !profile.phoneVerifiedAt
-                    ? 'Verification unlocks when the WhatsApp adapter is live.'
-                    : undefined
-                }
-              />
+            <div className="space-y-4 p-4">
+              {supabaseConfigured ? (
+                <>
+                  {profile?.phoneVerifiedAt && !changingNumber ? (
+                    <div className="space-y-3 rounded-2xl border border-border/60 bg-background/60 p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <p className="text-xs font-semibold text-muted-foreground">WhatsApp number</p>
+                          <p className="mt-0.5 text-sm font-extrabold text-foreground">
+                            {maskPhoneE164(profile.phoneE164) ?? 'Verified number'}
+                          </p>
+                        </div>
+                        <span className="rounded-full bg-orange-500/15 px-3 py-1 text-xs font-bold text-orange-text">
+                          Verified
+                        </span>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        className="min-h-11"
+                        onClick={() => setChangingNumber(true)}
+                      >
+                        Change number
+                      </Button>
+                    </div>
+                  ) : (
+                    <WhatsAppVerifyCard
+                      initialPhone={changingNumber ? '' : profile?.phoneE164}
+                      isChangeFlow={changingNumber}
+                      onVerified={() => {
+                        setChangingNumber(false);
+                        void refreshAccount();
+                      }}
+                      onCancel={changingNumber ? () => setChangingNumber(false) : undefined}
+                    />
+                  )}
+
+                  {isVendor && profile?.phoneVerifiedAt ? (
+                    <div className="space-y-2 rounded-2xl border border-border/60 bg-background/60 p-3">
+                      <label className="flex min-h-11 cursor-pointer items-start gap-3 text-sm text-foreground">
+                        <input
+                          type="checkbox"
+                          className="mt-0.5 size-5 shrink-0"
+                          checked={vendorAlertsEnabled}
+                          disabled={vendorAlertsBusy}
+                          onChange={(event) => {
+                            const next = event.target.checked;
+                            const client = authClient();
+                            if (!client) return;
+                            setVendorAlertsBusy(true);
+                            setVendorAlertsNotice(null);
+                            void callPhoneRpc(client, 'set_vendor_whatsapp_alerts', {
+                              p_enabled: next,
+                            }).then(({ error: rpcErr }) => {
+                                setVendorAlertsBusy(false);
+                                if (rpcErr) {
+                                  setVendorAlertsNotice('Could not update WhatsApp alerts right now.');
+                                  return;
+                                }
+                                setVendorAlertsEnabled(next);
+                                setVendorAlertsNotice(
+                                  next
+                                    ? 'WhatsApp job alerts are on for your verified number.'
+                                    : 'WhatsApp job alerts are paused.',
+                                );
+                              });
+                          }}
+                        />
+                        <span>
+                          <span className="block font-semibold">Receive vendor lead alerts on WhatsApp</span>
+                          <span className="block text-xs text-muted-foreground">
+                            Uses your verified AskAlert WhatsApp number automatically. No second code needed.
+                          </span>
+                        </span>
+                      </label>
+                      {vendorAlertsNotice ? (
+                        <p role="status" className="text-xs font-medium text-foreground">
+                          {vendorAlertsNotice}
+                        </p>
+                      ) : null}
+                    </div>
+                  ) : null}
+
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    Lost your SIM or got a recycled number? Email{' '}
+                    <a
+                      href="mailto:support@askalert.com"
+                      className="font-semibold text-foreground underline underline-offset-2"
+                    >
+                      support@askalert.com
+                    </a>{' '}
+                    for number recovery after identity confirmation.
+                  </p>
+                </>
+              ) : (
+                <Input
+                  label="WhatsApp number"
+                  placeholder="Add your WhatsApp number"
+                  value={account.phone}
+                  onChange={(event) => updateAccount({ phone: event.target.value })}
+                />
+              )}
               {supabaseConfigured ? (
                 <div className="flex flex-wrap gap-2">
                   <Button

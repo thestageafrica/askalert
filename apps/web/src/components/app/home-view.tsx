@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Button, Chip, Input, cn } from '@askalert/ui';
@@ -8,6 +9,8 @@ import { CategoryGlyph } from './category-glyph';
 import { EmptyState } from './empty-state';
 import { StatusPill } from './status-pill';
 import { useMockStore } from '../../lib/app/mock-store';
+import { useAuth } from '../../lib/auth/auth-provider';
+import { maskPhoneE164 } from '../../lib/auth/phone';
 import {
   buildServiceIndex,
   categorySlugsWithMatch,
@@ -22,7 +25,8 @@ function isLiveCategory(status: string) {
 
 export function HomeView() {
   const searchParams = useSearchParams();
-  const { latestRequest, notifyInterest, addNotifyInterest, account } = useMockStore();
+  const { latestRequest, notifyInterest, addNotifyInterest } = useMockStore();
+  const { profile } = useAuth();
   const { categories: allCategories, loading } = useCategories();
   const [query, setQuery] = useState('');
 
@@ -316,9 +320,27 @@ export function HomeView() {
           </ol>
         </section>
 
-        <p className="pb-2 text-center text-xs text-muted-foreground lg:hidden">
-          Signed in as {account.phone}
-        </p>
+        <div className="flex flex-wrap items-center justify-center gap-2 pb-2 text-center text-xs text-muted-foreground lg:hidden">
+          {profile?.phoneE164 ? (
+            <>
+              <span>{maskPhoneE164(profile.phoneE164)}</span>
+              <span
+                className={cn(
+                  'rounded-full px-2 py-0.5 text-[11px] font-bold',
+                  profile.phoneVerifiedAt
+                    ? 'bg-orange-500/15 text-orange-text'
+                    : 'bg-muted text-muted-foreground',
+                )}
+              >
+                {profile.phoneVerifiedAt ? 'Verified' : 'Not verified'}
+              </span>
+            </>
+          ) : (
+            <Link href="/app/account/" className="font-semibold text-orange-text underline underline-offset-2">
+              Add your WhatsApp number
+            </Link>
+          )}
+        </div>
       </div>
     </div>
   );

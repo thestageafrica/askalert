@@ -107,7 +107,7 @@ type MockStore = {
 const MockStoreContext = createContext<MockStore | null>(null);
 
 const defaultAccount: AccountSettings = {
-  phone: '+234 801 234 5678',
+  phone: '',
   notifyQuotes: true,
   notifyChat: true,
   notifyMarketing: false,

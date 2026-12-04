@@ -61,6 +61,42 @@ export function createSupabaseWhatsAppStore(
       await client.rpc('unlock_whatsapp_identity', { p_identity_id: identityId });
     },
 
+    async completePhoneVerification(input: {
+      senderPhoneE164: string;
+      code: string;
+      wamid: string;
+      identityId: string;
+      acceptSenderNumber?: boolean;
+    }) {
+      const { data, error } = await client.rpc('complete_phone_verification_from_whatsapp', {
+        p_sender_phone: input.senderPhoneE164,
+        p_code: input.code,
+        p_wamid: input.wamid,
+        p_identity_id: input.identityId,
+        p_accept_sender_number: input.acceptSenderNumber ?? false,
+      });
+      if (error) {
+        log({ event: 'phone_verify_rpc_error', code: error.code ?? 'unknown' });
+        return { outcome: 'not_found' as const };
+      }
+      const row = (data ?? {}) as Record<string, unknown>;
+      return {
+        outcome: String(row.outcome ?? 'not_found') as
+          | 'verified'
+          | 'already_processed'
+          | 'not_found'
+          | 'expired'
+          | 'too_many_attempts'
+          | 'number_mismatch'
+          | 'already_verified_elsewhere'
+          | 'rate_limited'
+          | 'invalid_phone',
+        senderAvailable: row.sender_available === true,
+        mergedRequests: typeof row.merged_requests === 'number' ? row.merged_requests : 0,
+        vendorLinked: row.vendor_linked === true,
+      };
+    },
+
     async upsertIdentity(input: {
       phoneE164: string;
       phoneHash: string;
