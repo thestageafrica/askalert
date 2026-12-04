@@ -35,25 +35,40 @@ const EDITABLE_STATUSES = ['draft', 'needs_info', 'rejected'];
 const BYTID_TIMEOUT_MS = 20_000;
 const DEFAULT_BYTID_URL = 'https://api.bytid.com/v1';
 const DEFAULT_VENDOR_ORIGIN = 'https://www.askalert.com';
+const APEX_VENDOR_ORIGIN = 'https://askalert.com';
 const ONBOARDING_PATH = '/vendor/onboarding/?identity=done';
 
 function vendorOrigin(): string {
   return (Deno.env.get('VENDOR_APP_ORIGIN') ?? DEFAULT_VENDOR_ORIGIN).trim();
 }
 
-function corsHeaders(): Record<string, string> {
+function allowedOrigin(req?: Request): string {
+  const configured = vendorOrigin();
+  const reqOrigin = req?.headers.get('Origin')?.trim() ?? '';
+  if (
+    reqOrigin &&
+    (reqOrigin === configured ||
+      reqOrigin === DEFAULT_VENDOR_ORIGIN ||
+      reqOrigin === APEX_VENDOR_ORIGIN)
+  ) {
+    return reqOrigin;
+  }
+  return configured;
+}
+
+function corsHeaders(req?: Request): Record<string, string> {
   return {
-    'Access-Control-Allow-Origin': vendorOrigin(),
-    'Access-Control-Allow-Headers': 'authorization, content-type',
+    'Access-Control-Allow-Origin': allowedOrigin(req),
+    'Access-Control-Allow-Headers': 'authorization, apikey, x-client-info, content-type',
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
     Vary: 'Origin',
   };
 }
 
-function json(body: Record<string, unknown>, status = 200): Response {
+function json(body: Record<string, unknown>, status = 200, req?: Request): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { ...corsHeaders(), 'Content-Type': 'application/json' },
+    headers: { ...corsHeaders(req), 'Content-Type': 'application/json' },
   });
 }
 
@@ -68,16 +83,18 @@ function isTimeout(error: unknown): boolean {
 }
 
 Deno.serve(async (req) => {
+  const reply = (body: Record<string, unknown>, status = 200) => json(body, status, req);
+
   if (req.method === 'OPTIONS') {
-    return new Response(null, { status: 204, headers: corsHeaders() });
+    return new Response(null, { status: 204, headers: corsHeaders(req) });
   }
   if (req.method !== 'POST') {
-    return json({ error: 'method_not_allowed' }, 405);
+    return reply({ error: 'method_not_allowed' }, 405);
   }
 
   const token = bearer(req);
   if (!token) {
-    return json({ error: 'not_signed_in' }, 401);
+    return reply({ error: 'not_signed_in' }, 401);
   }
 
   const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
@@ -85,19 +102,19 @@ Deno.serve(async (req) => {
   const bytidKey = (Deno.env.get('BYTID_API_KEY') ?? '').trim();
   const bytidUrl = (Deno.env.get('BYTID_BASE_URL') ?? DEFAULT_BYTID_URL).trim();
   if (!supabaseUrl || !serviceKey || !bytidKey) {
-    return json({ error: 'not_configured' }, 503);
+    return reply({ error: 'not_configured' }, 503);
   }
 
   const parsedAction = identityActionSchema.safeParse(await req.json().catch(() => null));
   if (!parsedAction.success) {
-    return json({ error: 'bad_request' }, 400);
+    return reply({ error: 'bad_request' }, 400);
   }
 
   const client = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
 
   const { data: userData, error: userError } = await client.auth.getUser(token);
   if (userError || !userData.user) {
-    return json({ error: 'not_signed_in' }, 401);
+    return reply({ error: 'not_signed_in' }, 401);
   }
 
   const { data: profile, error: profileError } = await client
@@ -106,19 +123,19 @@ Deno.serve(async (req) => {
     .eq('user_id', userData.user.id)
     .maybeSingle();
   if (profileError) {
-    return json({ error: 'lookup_failed' }, 500);
+    return reply({ error: 'lookup_failed' }, 500);
   }
   if (!profile) {
-    return json({ error: 'no_profile' }, 404);
+    return reply({ error: 'no_profile' }, 404);
   }
   // The face check is part of sign-up and must be finished before submit. So it runs while the
   // profile is still being edited. Once it is with our team, there is nothing left to check.
   if (!EDITABLE_STATUSES.includes(String(profile.status))) {
-    return json({ error: 'not_ready' }, 409);
+    return reply({ error: 'not_ready' }, 409);
   }
 
   const vendorProfileId = String(profile.id);
-  const redirectUrl = `${vendorOrigin()}${ONBOARDING_PATH}`;
+  const redirectUrl = `${allowedOrigin(req)}${ONBOARDING_PATH}`;
 
   const deps = {
     async state(id: string) {
@@ -244,19 +261,19 @@ Deno.serve(async (req) => {
     if (parsedAction.data.action === 'start') {
       const started = await startVendorLivenessCheck(deps, vendorProfileId, redirectUrl);
       if (started.result === 'started') {
-        return json({ result: 'started', url: started.url });
+        return reply({ result: 'started', url: started.url });
       }
       if (started.result === 'provider_unavailable') {
-        return json({ error: 'provider_unavailable' }, 502);
+        return reply({ error: 'provider_unavailable' }, 502);
       }
       // skipped, already_matched, retries_used or no_inputs: nothing was started or charged.
-      return json({ result: started.result });
+      return reply({ result: started.result });
     }
 
     const outcome = await runVendorIdentityCheck(deps, vendorProfileId);
-    return json({ result: outcome.result });
+    return reply({ result: outcome.result });
   } catch {
     // The message is deliberately generic. Details stay out of logs.
-    return json({ error: 'check_failed' }, 500);
+    return reply({ error: 'check_failed' }, 500);
   }
 });

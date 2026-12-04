@@ -21,4 +21,11 @@ describe('security headers', () => {
     expect(csp).toContain("object-src 'none'");
     expect(csp).toContain("default-src 'self'");
   });
+
+  it('allows the site itself to use the camera for live face capture while blocking other hardware', () => {
+    const policy = securityHeaders.find((header) => header.key === 'Permissions-Policy')?.value;
+    expect(policy).toContain('camera=(self)');
+    expect(policy).toContain('microphone=()');
+    expect(policy).toContain('geolocation=()');
+  });
 });

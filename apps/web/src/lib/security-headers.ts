@@ -32,6 +32,6 @@ export const securityHeaders: Array<{ key: string; value: string }> = [
   { key: 'X-Frame-Options', value: 'DENY' },
   {
     key: 'Permissions-Policy',
-    value: 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
+    value: 'camera=(self), microphone=(), geolocation=(), payment=(), usb=()',
   },
 ];

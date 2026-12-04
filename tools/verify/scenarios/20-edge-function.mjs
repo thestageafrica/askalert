@@ -26,11 +26,14 @@ const livenessRow = async (admin, profileId) =>
 export const tests = [
   // --- Request handling -------------------------------------------------------
   {
-    name: 'OPTIONS answers with the vendor app origin only',
+    name: 'OPTIONS answers with the vendor app origin and Supabase SDK headers',
     async run({ edge }) {
       const res = await edge.call({ method: 'OPTIONS' });
       assert.equal(res.status, 204);
       assert.equal(res.headers.get('access-control-allow-origin'), APP_ORIGIN);
+      const allowedHeaders = (res.headers.get('access-control-allow-headers') ?? '').toLowerCase();
+      assert.ok(allowedHeaders.includes('apikey'), 'apikey must be allowed for supabase.functions.invoke');
+      assert.ok(allowedHeaders.includes('x-client-info'), 'x-client-info must be allowed for supabase.functions.invoke');
     },
   },
   {
