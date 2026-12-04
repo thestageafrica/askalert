@@ -21,6 +21,23 @@ import {
   phoneVerifyReplyBody,
   type PhoneVerifyOutcome,
 } from './keywords';
+import {
+  DEFAULT_FIRST_CONTACT_CONFIG,
+  FIRST_CONTACT_BUTTONS,
+  advanceVendorIntake,
+  buildReturningMenuOutbound,
+  buildWelcomeOutbound,
+  detectReferralCode,
+  detectStatusIntent,
+  formatOpenRequestsStatus,
+  interpolateTemplate,
+  isSimpleGreeting,
+  startVendorIntake,
+  type FirstContactConfig,
+  type IdentityState,
+  type OpenRequestSummary,
+  type VendorIntakeDraft,
+} from './first-contact';
 import { decideEntitlementGate } from './entitlement-gate';
 import { assertLogSafe } from './log-safe';
 import { inboundEventToCapture } from './map-capture';
@@ -45,6 +62,10 @@ export type IdentityRecord = {
   pilotCaptureOverride: boolean;
   linkOutSentAt: string | null;
   waProfileName: string | null;
+  identityState?: IdentityState;
+  freeRequestsUsed?: number;
+  referralCredits?: number;
+  referralCodeAttributed?: string | null;
 };
 
 export type ThreadRecord = {
@@ -119,6 +140,34 @@ export type WhatsAppStore = {
     mergedRequests?: number;
     vendorLinked?: boolean;
   }>;
+  loadFirstContactConfig?: () => Promise<FirstContactConfig>;
+  updateIdentityState?: (identityId: string, state: IdentityState) => Promise<void>;
+  recordReferralAttribution?: (
+    identityId: string,
+    code: string,
+    at: string,
+  ) => Promise<void>;
+  incrementFreeRequestsUsed?: (identityId: string) => Promise<void>;
+  createClaimToken?: (input: {
+    identityId: string;
+    purpose: 'buyer_claim' | 'vendor_onboarding';
+    vendorDraftId?: string | null;
+  }) => Promise<{ id: string; token: string; expiresAt: string } | null>;
+  loadVendorIntakeDraft?: (identityId: string) => Promise<VendorIntakeDraft | null>;
+  saveVendorIntakeDraft?: (
+    identityId: string,
+    phoneE164: string,
+    draft: VendorIntakeDraft,
+  ) => Promise<VendorIntakeDraft>;
+  listOpenRequestsForIdentity?: (input: {
+    identityId: string;
+    userId: string | null;
+  }) => Promise<OpenRequestSummary[]>;
+  recordUsageEvent?: (input: {
+    identityId: string;
+    threadId: string;
+    messageKind: string;
+  }) => Promise<void>;
   insertInboundMessage: (input: {
     threadId: string;
     wamid: string;
@@ -230,6 +279,13 @@ async function writeOutbox(
     },
     status,
   });
+  if (result.inserted && store.recordUsageEvent) {
+    await store.recordUsageEvent({
+      identityId: identity.id,
+      threadId,
+      messageKind: String(extra?.kind ?? 'text'),
+    });
+  }
   return result.inserted;
 }
 
@@ -243,14 +299,23 @@ async function enqueueOutboundList(
 ): Promise<number> {
   let written = 0;
   for (const [index, item] of outbound.entries()) {
-    const inserted = await store.enqueueOutbox({
+    const res = await store.enqueueOutbox({
       identityId: identity.id,
       threadId,
       idempotencyKey: `capture:${wamid}:${index}`,
       payload: outboundToPayload(item),
       status: initialOutboxStatus(config, identity.phoneE164),
     });
-    if (inserted) written += 1;
+    if (res.inserted) {
+      written += 1;
+      if (store.recordUsageEvent) {
+        await store.recordUsageEvent({
+          identityId: identity.id,
+          threadId,
+          messageKind: item.kind,
+        });
+      }
+    }
   }
   return written;
 }
@@ -548,20 +613,18 @@ async function processInboundEvent(
       return { outbox };
     }
 
-    if (keyword === 'menu') {
-      const inserted = await writeOutbox(
-        store,
-        config,
-        identity,
-        thread.id,
-        `menu:${event.wamid}`,
-        menuBody(),
-      );
-      if (inserted) outbox += 1;
-      return { outbox };
+    // Prompt 78: detect referral attribution (e.g. "PLUG ABC123") on first messages.
+    const detectedReferral = detectReferralCode(event.text);
+    if (
+      detectedReferral &&
+      !identity.referralCodeAttributed &&
+      store.recordReferralAttribution
+    ) {
+      await store.recordReferralAttribution(identity.id, detectedReferral, inboundAt);
+      identity.referralCodeAttributed = detectedReferral;
     }
 
-    if (keyword === 'human') {
+    if (keyword === 'human' || event.replyId === FIRST_CONTACT_BUTTONS.HUMAN) {
       if (store.setHumanControlled) {
         await store.setHumanControlled(thread.id, true);
       }
@@ -585,6 +648,182 @@ async function processInboundEvent(
       return { outbox };
     }
 
+    const fcConfig = config.firstContactEnabled
+      ? ((await store.loadFirstContactConfig?.()) ?? DEFAULT_FIRST_CONTACT_CONFIG)
+      : null;
+
+    if (keyword === 'menu') {
+      if (fcConfig) {
+        const menuOut = identity.userId
+          ? buildReturningMenuOutbound(fcConfig, config.siteUrl)
+          : buildWelcomeOutbound(fcConfig, config.siteUrl);
+        outbox += await enqueueOutboundList(
+          store,
+          config,
+          identity,
+          thread.id,
+          event.wamid,
+          [menuOut],
+        );
+        return { outbox };
+      }
+      const inserted = await writeOutbox(
+        store,
+        config,
+        identity,
+        thread.id,
+        `menu:${event.wamid}`,
+        menuBody(),
+      );
+      if (inserted) outbox += 1;
+      return { outbox };
+    }
+
+    // Prompt 78: rules-first "status" / "my requests" (no model call).
+    if (
+      fcConfig &&
+      (event.replyId === FIRST_CONTACT_BUTTONS.MY_REQUESTS ||
+        detectStatusIntent(event.text))
+    ) {
+      const openReqs = store.listOpenRequestsForIdentity
+        ? await store.listOpenRequestsForIdentity({
+            identityId: identity.id,
+            userId: identity.userId,
+          })
+        : [];
+      const inserted = await writeOutbox(
+        store,
+        config,
+        identity,
+        thread.id,
+        `status:${event.wamid}`,
+        formatOpenRequestsStatus(openReqs, config.siteUrl, fcConfig),
+      );
+      if (inserted) outbox += 1;
+      return { outbox };
+    }
+
+    // Prompt 78: Vendor intake path ("I am a vendor" button or ongoing vendor_intake state).
+    if (fcConfig && event.replyId === FIRST_CONTACT_BUTTONS.VENDOR) {
+      if (store.updateIdentityState) {
+        await store.updateIdentityState(identity.id, 'vendor_intake');
+      }
+      identity.identityState = 'vendor_intake';
+      const started = startVendorIntake(fcConfig);
+      if (store.saveVendorIntakeDraft) {
+        await store.saveVendorIntakeDraft(identity.id, identity.phoneE164, started.draft);
+      }
+      outbox += await enqueueOutboundList(
+        store,
+        config,
+        identity,
+        thread.id,
+        event.wamid,
+        [started.outbound],
+      );
+      return { outbox };
+    }
+
+    if (
+      fcConfig &&
+      identity.identityState === 'vendor_intake' &&
+      event.replyId !== FIRST_CONTACT_BUTTONS.MAKE_REQUEST
+    ) {
+      const existingDraft =
+        (await store.loadVendorIntakeDraft?.(identity.id)) ??
+        startVendorIntake(fcConfig).draft;
+      const stepRes = advanceVendorIntake(existingDraft, {
+        replyId: event.replyId,
+        text: event.text,
+      });
+      const savedDraft = store.saveVendorIntakeDraft
+        ? await store.saveVendorIntakeDraft(identity.id, identity.phoneE164, stepRes.draft)
+        : stepRes.draft;
+      if (stepRes.completed) {
+        const claim = store.createClaimToken
+          ? await store.createClaimToken({
+              identityId: identity.id,
+              purpose: 'vendor_onboarding',
+              vendorDraftId: savedDraft.id ?? null,
+            })
+          : null;
+        const cleanSite = config.siteUrl.replace(/\/$/, '');
+        const claimUrl = claim
+          ? `${cleanSite}/auth/claim/?token=${encodeURIComponent(claim.token)}`
+          : `${cleanSite}/vendor/onboarding/`;
+        const body = interpolateTemplate(fcConfig.texts.vendor_complete_body, {
+          site_url: cleanSite,
+          claim_url: claimUrl,
+        });
+        const inserted = await writeOutbox(
+          store,
+          config,
+          identity,
+          thread.id,
+          `vendor-done:${event.wamid}`,
+          body,
+        );
+        if (inserted) outbox += 1;
+        return { outbox };
+      }
+      if (stepRes.outbound) {
+        outbox += await enqueueOutboundList(
+          store,
+          config,
+          identity,
+          thread.id,
+          event.wamid,
+          [stepRes.outbound],
+        );
+      }
+      return { outbox };
+    }
+
+    // Prompt 78: First-contact welcome for new prospects & returning-user menu for linked users.
+    if (fcConfig) {
+      const state = identity.identityState ?? (identity.userId ? 'linked' : 'prospect');
+      const tappedMakeRequest = event.replyId === FIRST_CONTACT_BUTTONS.MAKE_REQUEST;
+
+      if (tappedMakeRequest) {
+        if (!identity.userId && store.updateIdentityState) {
+          await store.updateIdentityState(identity.id, 'buyer_capture');
+          identity.identityState = 'buyer_capture';
+        }
+      } else if (state === 'prospect' && !identity.userId) {
+        const parsedHint = event.text ? parseFreeTextRequest(event.text) : null;
+        const looksLikeDirectRequest =
+          Boolean(parsedHint?.draftPatch.categorySlug) && !isSimpleGreeting(event.text);
+        if (!looksLikeDirectRequest) {
+          outbox += await enqueueOutboundList(
+            store,
+            config,
+            identity,
+            thread.id,
+            event.wamid,
+            [buildWelcomeOutbound(fcConfig, config.siteUrl)],
+          );
+          return { outbox };
+        }
+        if (store.updateIdentityState) {
+          await store.updateIdentityState(identity.id, 'buyer_capture');
+          identity.identityState = 'buyer_capture';
+        }
+      } else if (identity.userId && isSimpleGreeting(event.text)) {
+        const existingConv = await store.loadConversationState(thread.id);
+        if (!existingConv.session || existingConv.session.step === 'done') {
+          outbox += await enqueueOutboundList(
+            store,
+            config,
+            identity,
+            thread.id,
+            event.wamid,
+            [buildReturningMenuOutbound(fcConfig, config.siteUrl)],
+          );
+          return { outbox };
+        }
+      }
+    }
+
     if (skipCaptureForMedia) {
       if (voiceConfirm) {
         const inserted = await writeOutbox(
@@ -606,6 +845,10 @@ async function processInboundEvent(
       planState,
       pilotOverride: identity.pilotCaptureOverride,
       linkOutSentAt: identity.linkOutSentAt,
+      freeRequestsUsed: identity.freeRequestsUsed,
+      newUserFreeRequests: fcConfig?.newUserFreeRequests,
+      referralCredits: identity.referralCredits,
+      linkOutBodyTemplate: fcConfig?.texts.link_out_body,
     });
 
     if (gate.action === 'silent') {
@@ -694,7 +937,10 @@ async function processInboundEvent(
       return { outbox };
     }
 
-    let captureInbound = inboundEventToCapture(captureEvent);
+    let captureInbound =
+      event.replyId === FIRST_CONTACT_BUTTONS.MAKE_REQUEST
+        ? null
+        : inboundEventToCapture(captureEvent);
 
     // Optional Claude enrichment for messy free text (falls back to heuristic).
     if (captureInbound?.kind === 'text' && claude) {
@@ -761,15 +1007,34 @@ async function processInboundEvent(
         if (media?.linkPhotos) {
           await media.linkPhotos(thread.id, created.id);
         }
+        if (gate.usesFreeAllowance && store.incrementFreeRequestsUsed) {
+          await store.incrementFreeRequestsUsed(identity.id);
+        }
+        let confirmBody = confirmationMessage({
+          requestRef: created.requestRef,
+          summary: created.summary,
+          siteUrl: config.siteUrl,
+        });
+        if (fcConfig && !identity.userId && store.createClaimToken) {
+          const claim = await store.createClaimToken({
+            identityId: identity.id,
+            purpose: 'buyer_claim',
+          });
+          if (claim) {
+            const cleanSite = config.siteUrl.replace(/\/$/, '');
+            const claimUrl = `${cleanSite}/auth/claim/?token=${encodeURIComponent(claim.token)}`;
+            const offer = interpolateTemplate(fcConfig.texts.claim_offer_body, {
+              site_url: cleanSite,
+              claim_url: claimUrl,
+            });
+            confirmBody = `${confirmBody}\n\n${offer}`;
+          }
+        }
         outbound = [
           {
             channel: 'whatsapp',
             kind: 'text',
-            body: confirmationMessage({
-              requestRef: created.requestRef,
-              summary: created.summary,
-              siteUrl: config.siteUrl,
-            }),
+            body: confirmBody,
           },
         ];
         session = {

@@ -8,6 +8,7 @@ import { useOpsStore } from '../../lib/ops-store';
 import { DeskSettingsPanel, SoundSettingsPanel } from '../../components/desk-settings-panel';
 import { VendorStatusEmailPanel } from '../../components/vendor-status-email-panel';
 import { VerificationSettingsPanel } from '../../components/verification-settings-panel';
+import { WhatsAppFirstContactPanel } from '../../components/whatsapp-first-contact-panel';
 import { canEditDeskSettings, canInviteAdmins, canManageSettings, roleLabels, type AdminRole } from '../../lib/roles';
 
 export default function SettingsPage() {
@@ -87,6 +88,7 @@ export default function SettingsPage() {
         </p>
       </section>
       <DeskSettingsPanel locked={deskLocked} />
+      <WhatsAppFirstContactPanel locked={deskLocked} />
       <SoundSettingsPanel />
       <VerificationSettingsPanel locked={locked} />
       <VendorStatusEmailPanel locked={locked} />

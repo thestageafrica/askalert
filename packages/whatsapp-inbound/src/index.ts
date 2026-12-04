@@ -39,4 +39,25 @@ export {
   type ReplyMode,
   type WhatsAppInboundConfig,
 } from './types';
+export {
+  DEFAULT_FIRST_CONTACT_CONFIG,
+  DEFAULT_FIRST_CONTACT_TEXTS,
+  FIRST_CONTACT_BUTTONS,
+  advanceVendorIntake,
+  buildReturningMenuOutbound,
+  buildWelcomeOutbound,
+  detectReferralCode,
+  detectStatusIntent,
+  formatOpenRequestsStatus,
+  interpolateTemplate,
+  isSimpleGreeting,
+  mergeFirstContactConfig,
+  startVendorIntake,
+  type FirstContactConfig,
+  type FirstContactTexts,
+  type IdentityState,
+  type OpenRequestSummary,
+  type VendorIntakeDraft,
+  type VendorIntakeStep,
+} from './first-contact';
 export * as fixtures from './fixtures';

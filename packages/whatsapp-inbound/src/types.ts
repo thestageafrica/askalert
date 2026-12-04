@@ -76,4 +76,5 @@ export type WhatsAppInboundConfig = {
   siteUrl: string;
   mediaDownload: boolean;
   pilotCaptureOverride: boolean;
+  firstContactEnabled?: boolean;
 };

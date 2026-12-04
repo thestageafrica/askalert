@@ -21,6 +21,10 @@ export type IdentityRecord = {
   pilotCaptureOverride: boolean;
   linkOutSentAt: string | null;
   waProfileName: string | null;
+  identityState?: 'prospect' | 'buyer_capture' | 'vendor_intake' | 'linked' | 'blocked';
+  freeRequestsUsed?: number;
+  referralCredits?: number;
+  referralCodeAttributed?: string | null;
 };
 
 const OPTIN_VERSION = 'wa_optin_v1';
@@ -45,6 +49,14 @@ function asIdentity(row: Record<string, unknown>): IdentityRecord {
     pilotCaptureOverride: Boolean(row.pilot_capture_override),
     linkOutSentAt: row.link_out_sent_at ? String(row.link_out_sent_at) : null,
     waProfileName: row.wa_profile_name ? String(row.wa_profile_name) : null,
+    identityState: (row.identity_state as IdentityRecord['identityState']) ?? 'prospect',
+    freeRequestsUsed:
+      typeof row.free_requests_used === 'number' ? row.free_requests_used : 0,
+    referralCredits:
+      typeof row.referral_credits === 'number' ? row.referral_credits : 0,
+    referralCodeAttributed: row.referral_code_attributed
+      ? String(row.referral_code_attributed)
+      : null,
   };
 }
 
@@ -95,6 +107,197 @@ export function createSupabaseWhatsAppStore(
         mergedRequests: typeof row.merged_requests === 'number' ? row.merged_requests : 0,
         vendorLinked: row.vendor_linked === true,
       };
+    },
+
+    async loadFirstContactConfig() {
+      const { data } = await client.rpc('get_whatsapp_first_contact_settings');
+      const row = (data ?? {}) as { allowance?: number; texts?: Record<string, string> };
+      return {
+        newUserFreeRequests: typeof row.allowance === 'number' ? row.allowance : 1,
+        includeEarnCredits: false,
+        texts: {
+          welcome_body:
+            row.texts?.welcome_body ??
+            "Welcome to AskAlert. I am AskAlert's AI assistant. Tell me what you need and I will find trusted vendors and gather quotes for you.",
+          welcome_footer:
+            row.texts?.welcome_footer ??
+            'Terms: {{site_url}}/terms • Privacy: {{site_url}}/privacy',
+          returning_menu_body:
+            row.texts?.returning_menu_body ??
+            'Welcome back to AskAlert. How can I help today?',
+          link_out_body:
+            row.texts?.link_out_body ??
+            'You have used your free WhatsApp request allowance. Sign in on AskAlert or start the Starter plan to continue on WhatsApp: {{site_url}}/app',
+          claim_offer_body:
+            row.texts?.claim_offer_body ??
+            'Create your AskAlert account to track quotes and keep your number verified: {{claim_url}}',
+          vendor_intro_body:
+            row.texts?.vendor_intro_body ??
+            'Great! Let us get your vendor draft started. Which service category fits your business best?',
+          vendor_complete_body:
+            row.texts?.vendor_complete_body ??
+            'Your vendor draft is saved. Finish your documents and face check on the web (approval is reviewed by our team): {{claim_url}}',
+          status_empty_body:
+            row.texts?.status_empty_body ??
+            'You have no open requests right now. Tap New request or tell me what you need.',
+          unrelated_fallback_body:
+            row.texts?.unrelated_fallback_body ??
+            'I help match you with trusted local vendors in Lagos. Tap a button below or tell me what service you need.',
+        },
+      };
+    },
+
+    async updateIdentityState(
+      identityId: string,
+      state: 'prospect' | 'buyer_capture' | 'vendor_intake' | 'linked' | 'blocked',
+    ) {
+      await client
+        .from('whatsapp_identities')
+        .update({ identity_state: state })
+        .eq('id', identityId);
+    },
+
+    async recordReferralAttribution(identityId: string, code: string, at: string) {
+      await client
+        .from('whatsapp_identities')
+        .update({
+          referral_code_attributed: code,
+          referral_attributed_at: at,
+        })
+        .eq('id', identityId)
+        .is('referral_code_attributed', null);
+    },
+
+    async incrementFreeRequestsUsed(identityId: string) {
+      const existing = await client
+        .from('whatsapp_identities')
+        .select('free_requests_used')
+        .eq('id', identityId)
+        .maybeSingle();
+      const next = (Number(existing.data?.free_requests_used ?? 0) || 0) + 1;
+      await client
+        .from('whatsapp_identities')
+        .update({ free_requests_used: next })
+        .eq('id', identityId);
+    },
+
+    async createClaimToken(input: {
+      identityId: string;
+      purpose: 'buyer_claim' | 'vendor_onboarding';
+      vendorDraftId?: string | null;
+    }) {
+      const { data, error } = await client.rpc('create_whatsapp_claim_token', {
+        p_identity_id: input.identityId,
+        p_purpose: input.purpose,
+        p_vendor_draft_id: input.vendorDraftId ?? null,
+      });
+      if (error || !data || typeof data !== 'object') {
+        log({ event: 'claim_token_error', code: error?.code ?? 'unknown' });
+        return null;
+      }
+      const row = data as { id?: string; token?: string; expires_at?: string };
+      if (!row.id || !row.token || !row.expires_at) return null;
+      return { id: row.id, token: row.token, expiresAt: row.expires_at };
+    },
+
+    async loadVendorIntakeDraft(identityId: string) {
+      const { data } = await client
+        .from('vendor_intake_drafts')
+        .select('*')
+        .eq('whatsapp_identity_id', identityId)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (!data) return null;
+      return {
+        id: String(data.id),
+        categorySlug: data.category_slug ? String(data.category_slug) : null,
+        stateSlug: data.state_slug ? String(data.state_slug) : null,
+        areaSlug: data.area_slug ? String(data.area_slug) : null,
+        businessName: data.business_name ? String(data.business_name) : null,
+        step: String(data.step ?? 'category') as
+          | 'category'
+          | 'state'
+          | 'area'
+          | 'business_name'
+          | 'completed',
+      };
+    },
+
+    async saveVendorIntakeDraft(
+      identityId: string,
+      phoneE164: string,
+      draft: {
+        id?: string;
+        categorySlug: string | null;
+        stateSlug: string | null;
+        areaSlug: string | null;
+        businessName: string | null;
+        step: 'category' | 'state' | 'area' | 'business_name' | 'completed';
+      },
+    ) {
+      if (draft.id) {
+        await client
+          .from('vendor_intake_drafts')
+          .update({
+            category_slug: draft.categorySlug,
+            state_slug: draft.stateSlug,
+            area_slug: draft.areaSlug,
+            business_name: draft.businessName,
+            step: draft.step,
+          })
+          .eq('id', draft.id);
+        return draft;
+      }
+      const inserted = await client
+        .from('vendor_intake_drafts')
+        .insert({
+          whatsapp_identity_id: identityId,
+          phone_e164: phoneE164,
+          category_slug: draft.categorySlug,
+          state_slug: draft.stateSlug,
+          area_slug: draft.areaSlug,
+          business_name: draft.businessName,
+          step: draft.step,
+        })
+        .select('id')
+        .single();
+      return { ...draft, id: inserted.data?.id ? String(inserted.data.id) : undefined };
+    },
+
+    async listOpenRequestsForIdentity(input: {
+      identityId: string;
+      userId: string | null;
+    }) {
+      const query = client
+        .from('requests')
+        .select('id, request_ref, category_slug, area_slug, status')
+        .not('status', 'in', '(completed,cancelled,expired,closed)')
+        .order('created_at', { ascending: false })
+        .limit(5);
+      const res = input.userId
+        ? await query.or(`buyer_user_id.eq.${input.userId},whatsapp_identity_id.eq.${input.identityId}`)
+        : await query.eq('whatsapp_identity_id', input.identityId);
+      const rows = (res.data ?? []) as Array<Record<string, unknown>>;
+      return rows.map((r) => ({
+        id: String(r.id),
+        requestRef: String(r.request_ref ?? String(r.id).slice(0, 8)),
+        categorySlug: String(r.category_slug ?? 'service'),
+        areaSlug: r.area_slug ? String(r.area_slug) : null,
+        status: String(r.status ?? 'open'),
+      }));
+    },
+
+    async recordUsageEvent(input: {
+      identityId: string;
+      threadId: string;
+      messageKind: string;
+    }) {
+      await client.from('whatsapp_usage_events').insert({
+        whatsapp_identity_id: input.identityId,
+        thread_id: input.threadId,
+        message_kind: input.messageKind,
+      });
     },
 
     async upsertIdentity(input: {

@@ -55,6 +55,7 @@ function loadWhatsAppConfig() {
       Deno.env.get('EMAIL_SITE_URL') ?? Deno.env.get('NEXT_PUBLIC_SITE_URL') ?? 'https://askalert.com',
     mediaDownload: (Deno.env.get('WHATSAPP_MEDIA_DOWNLOAD') ?? 'false').toLowerCase() === 'true',
     pilotCaptureOverride: (Deno.env.get('WHATSAPP_PILOT_CAPTURE') ?? 'true').toLowerCase() === 'true',
+    firstContactEnabled: true,
   };
 }
 

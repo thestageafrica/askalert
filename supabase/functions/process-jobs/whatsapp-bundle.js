@@ -9649,14 +9649,20 @@ function decideEntitlementGate(options) {
       return { action: "run_capture" };
     }
   }
+  const allowance = (options.newUserFreeRequests ?? 0) + (options.referralCredits ?? 0);
+  const used = options.freeRequestsUsed ?? 0;
+  if (allowance > 0 && used < allowance) {
+    return { action: "run_capture", usesFreeAllowance: true };
+  }
   const last = options.linkOutSentAt ? Date.parse(options.linkOutSentAt) : NaN;
   if (Number.isFinite(last) && now.getTime() - last < LINK_OUT_COOLDOWN_MS) {
     return { action: "silent" };
   }
   const site = options.config.siteUrl.replace(/\/$/, "");
+  const body = options.linkOutBodyTemplate ? options.linkOutBodyTemplate.replace(/\{\{site_url\}\}/g, site) : `Thanks for messaging AskAlert. Sign in to continue on WhatsApp: ${site}/app`;
   return {
     action: "link_out",
-    body: `Thanks for messaging AskAlert. Sign in to continue on WhatsApp: ${site}/app`
+    body
   };
 }
 
@@ -10621,6 +10627,251 @@ var outboundMessageSchema = external_exports.object({
   filtered: external_exports.boolean().default(false)
 });
 
+// packages/whatsapp-inbound/src/first-contact.ts
+var DEFAULT_FIRST_CONTACT_TEXTS = {
+  welcome_body: "Welcome to AskAlert. I am AskAlert's AI assistant. Tell me what you need and I will find trusted vendors and gather quotes for you.",
+  welcome_footer: "Terms: {{site_url}}/terms \u2022 Privacy: {{site_url}}/privacy",
+  returning_menu_body: "Welcome back to AskAlert. How can I help today?",
+  link_out_body: "You have used your free WhatsApp request allowance. Sign in on AskAlert or start the Starter plan to continue on WhatsApp: {{site_url}}/app",
+  claim_offer_body: "Create your AskAlert account to track quotes and keep your number verified: {{claim_url}}",
+  vendor_intro_body: "Great! Let us get your vendor draft started. Which service category fits your business best?",
+  vendor_complete_body: "Your vendor draft is saved. Finish your documents and face check on the web (approval is reviewed by our team): {{claim_url}}",
+  status_empty_body: "You have no open requests right now. Tap New request or tell me what you need.",
+  unrelated_fallback_body: "I help match you with trusted local vendors in Lagos. Tap a button below or tell me what service you need."
+};
+var DEFAULT_FIRST_CONTACT_CONFIG = {
+  newUserFreeRequests: 1,
+  includeEarnCredits: false,
+  texts: DEFAULT_FIRST_CONTACT_TEXTS
+};
+function interpolateTemplate(template, vars) {
+  return template.replace(/\{\{(\w+)\}\}/g, (_match, key) => vars[key] ?? "");
+}
+function detectReferralCode(text) {
+  if (!text) return null;
+  const match = /\b(?:PLUG|REF|CODE)\b[\s:=-]*([A-Z0-9]{4,16})\b/i.exec(text);
+  if (!match?.[1]) return null;
+  return match[1].toUpperCase();
+}
+function detectStatusIntent(text) {
+  if (!text) return false;
+  const normalized = text.trim().toLowerCase().replace(/\s+/g, " ");
+  return normalized === "status" || normalized === "my requests" || normalized === "my request" || normalized === "check status" || normalized === "track" || normalized === "track request" || normalized === "open requests";
+}
+function isSimpleGreeting(text) {
+  if (!text) return false;
+  const normalized = text.trim().toLowerCase().replace(/[!.,?]+$/g, "").replace(/\s+/g, " ");
+  return normalized === "hi" || normalized === "hello" || normalized === "hey" || normalized === "hola" || normalized === "good morning" || normalized === "good afternoon" || normalized === "good evening" || normalized === "how far" || normalized === "start";
+}
+var FIRST_CONTACT_BUTTONS = {
+  MAKE_REQUEST: "fc:make_request",
+  VENDOR: "fc:vendor",
+  HUMAN: "fc:human",
+  MY_REQUESTS: "fc:my_requests"
+};
+function buildWelcomeOutbound(config, siteUrl) {
+  const cleanSite = siteUrl.replace(/\/$/, "");
+  const body = interpolateTemplate(config.texts.welcome_body, { site_url: cleanSite });
+  const footer = interpolateTemplate(config.texts.welcome_footer, { site_url: cleanSite });
+  return {
+    channel: "whatsapp",
+    kind: "buttons",
+    body: `${body}
+
+${footer}`,
+    buttons: [
+      { id: FIRST_CONTACT_BUTTONS.MAKE_REQUEST, title: "Make a request" },
+      { id: FIRST_CONTACT_BUTTONS.VENDOR, title: "I am a vendor" },
+      { id: FIRST_CONTACT_BUTTONS.HUMAN, title: "Talk to a person" }
+    ]
+  };
+}
+function buildReturningMenuOutbound(config, siteUrl) {
+  const cleanSite = siteUrl.replace(/\/$/, "");
+  const baseBody = interpolateTemplate(config.texts.returning_menu_body, {
+    site_url: cleanSite
+  });
+  const body = config.includeEarnCredits ? `${baseBody}
+
+Earn credits by inviting friends: ${cleanSite}/app/referrals` : baseBody;
+  return {
+    channel: "whatsapp",
+    kind: "buttons",
+    body,
+    buttons: [
+      { id: FIRST_CONTACT_BUTTONS.MAKE_REQUEST, title: "New request" },
+      { id: FIRST_CONTACT_BUTTONS.MY_REQUESTS, title: "My requests" },
+      { id: FIRST_CONTACT_BUTTONS.HUMAN, title: "Talk to a person" }
+    ]
+  };
+}
+function plainRequestStatus(status) {
+  switch (status) {
+    case "draft":
+      return "Draft";
+    case "searching":
+    case "open":
+      return "Finding vendors";
+    case "quoted":
+    case "offers_ready":
+      return "Quotes ready";
+    case "booked":
+    case "scheduled":
+      return "Booked";
+    case "in_progress":
+      return "In progress";
+    default:
+      return status.replace(/_/g, " ");
+  }
+}
+function formatOpenRequestsStatus(requests, siteUrl, config) {
+  const cleanSite = siteUrl.replace(/\/$/, "");
+  if (requests.length === 0) {
+    return interpolateTemplate(config.texts.status_empty_body, { site_url: cleanSite });
+  }
+  const lines = requests.slice(0, 5).map(
+    (r) => `\u2022 ${r.requestRef} (${r.categorySlug.replace(/-/g, " ")}): ${plainRequestStatus(r.status)}`
+  );
+  return [
+    "Your open AskAlert requests:",
+    ...lines,
+    "",
+    `View and manage all requests: ${cleanSite}/app/requests`
+  ].join("\n");
+}
+var VENDOR_CATEGORIES = [
+  { id: "vi:cat:plumbing", slug: "plumbing", title: "Plumbing & Electrical" },
+  { id: "vi:cat:cleaning", slug: "cleaning", title: "Cleaning & Home" },
+  { id: "vi:cat:other", slug: "general-services", title: "Other services" }
+];
+var VENDOR_STATES = [
+  { id: "vi:state:lagos", slug: "lagos", title: "Lagos" },
+  { id: "vi:state:abuja", slug: "abuja", title: "Abuja (FCT)" },
+  { id: "vi:state:rivers", slug: "rivers", title: "Rivers (PH)" }
+];
+var LAGOS_AREAS = [
+  { id: "vi:area:lekki", slug: "lekki", title: "Lekki / Ajah" },
+  { id: "vi:area:vi-ikoyi", slug: "victoria-island", title: "VI / Ikoyi" },
+  { id: "vi:area:mainland", slug: "ikeja", title: "Ikeja / Mainland" }
+];
+var VENDOR_AREAS_BY_STATE = {
+  lagos: LAGOS_AREAS,
+  abuja: [
+    { id: "vi:area:wuse", slug: "wuse", title: "Wuse / Maitama" },
+    { id: "vi:area:gwarinpa", slug: "gwarinpa", title: "Gwarinpa / Lugbe" },
+    { id: "vi:area:garki", slug: "garki", title: "Garki / Asokoro" }
+  ],
+  rivers: [
+    { id: "vi:area:gra", slug: "new-gra", title: "New GRA" },
+    { id: "vi:area:trans-amadi", slug: "trans-amadi", title: "Trans Amadi" },
+    { id: "vi:area:rumuokoro", slug: "rumuokoro", title: "Rumuokoro / Other" }
+  ]
+};
+function startVendorIntake(config) {
+  return {
+    draft: {
+      categorySlug: null,
+      stateSlug: null,
+      areaSlug: null,
+      businessName: null,
+      step: "category"
+    },
+    outbound: {
+      channel: "whatsapp",
+      kind: "buttons",
+      body: config.texts.vendor_intro_body,
+      buttons: VENDOR_CATEGORIES.map((c) => ({ id: c.id, title: c.title }))
+    }
+  };
+}
+function advanceVendorIntake(current, input) {
+  const replyId = input.replyId?.trim() ?? "";
+  const text = input.text?.trim() ?? "";
+  if (current.step === "category") {
+    const matched = VENDOR_CATEGORIES.find(
+      (c) => c.id === replyId || c.slug === text.toLowerCase() || c.title.toLowerCase() === text.toLowerCase()
+    );
+    const categorySlug = matched?.slug ?? (text.length >= 2 ? text.toLowerCase().replace(/\s+/g, "-") : null);
+    if (!categorySlug) {
+      return {
+        draft: current,
+        completed: false,
+        outbound: {
+          channel: "whatsapp",
+          kind: "buttons",
+          body: "Please tap a category or type the service you offer.",
+          buttons: VENDOR_CATEGORIES.map((c) => ({ id: c.id, title: c.title }))
+        }
+      };
+    }
+    return {
+      draft: { ...current, categorySlug, step: "state" },
+      completed: false,
+      outbound: {
+        channel: "whatsapp",
+        kind: "buttons",
+        body: "Which state do you serve?",
+        buttons: VENDOR_STATES.map((s) => ({ id: s.id, title: s.title }))
+      }
+    };
+  }
+  if (current.step === "state") {
+    const matched = VENDOR_STATES.find(
+      (s) => s.id === replyId || s.slug === text.toLowerCase() || s.title.toLowerCase().includes(text.toLowerCase())
+    );
+    const stateSlug = matched?.slug ?? "lagos";
+    const areas = VENDOR_AREAS_BY_STATE[stateSlug] ?? LAGOS_AREAS;
+    return {
+      draft: { ...current, stateSlug, step: "area" },
+      completed: false,
+      outbound: {
+        channel: "whatsapp",
+        kind: "buttons",
+        body: "Which main area do you cover?",
+        buttons: areas.map((a) => ({ id: a.id, title: a.title }))
+      }
+    };
+  }
+  if (current.step === "area") {
+    const areas = VENDOR_AREAS_BY_STATE[current.stateSlug ?? "lagos"] ?? LAGOS_AREAS;
+    const matched = areas.find(
+      (a) => a.id === replyId || a.slug === text.toLowerCase() || a.title.toLowerCase() === text.toLowerCase()
+    );
+    const areaSlug = matched?.slug ?? (text.length >= 2 ? text.toLowerCase().replace(/\s+/g, "-") : "lekki");
+    return {
+      draft: { ...current, areaSlug, step: "business_name" },
+      completed: false,
+      outbound: {
+        channel: "whatsapp",
+        kind: "text",
+        body: "What is your business name (or your full name if you work solo)?"
+      }
+    };
+  }
+  if (current.step === "business_name") {
+    if (text.length < 2) {
+      return {
+        draft: current,
+        completed: false,
+        outbound: {
+          channel: "whatsapp",
+          kind: "text",
+          body: "Please reply with your business name (at least 2 characters)."
+        }
+      };
+    }
+    return {
+      draft: {
+        ...current,
+        businessName: text.slice(0, 120),
+        step: "completed"
+      },
+      completed: true
+    };
+  }
+  return { draft: current, completed: true };
+}
+
 // packages/whatsapp-inbound/src/process-job.ts
 function outboundToPayload(outbound) {
   return { ...outbound };
@@ -10648,19 +10899,35 @@ async function writeOutbox(store, config, identity, threadId, idempotencyKey, bo
     },
     status
   });
+  if (result.inserted && store.recordUsageEvent) {
+    await store.recordUsageEvent({
+      identityId: identity.id,
+      threadId,
+      messageKind: String(extra?.kind ?? "text")
+    });
+  }
   return result.inserted;
 }
 async function enqueueOutboundList(store, config, identity, threadId, wamid, outbound) {
   let written = 0;
   for (const [index, item] of outbound.entries()) {
-    const inserted = await store.enqueueOutbox({
+    const res = await store.enqueueOutbox({
       identityId: identity.id,
       threadId,
       idempotencyKey: `capture:${wamid}:${index}`,
       payload: outboundToPayload(item),
       status: initialOutboxStatus(config, identity.phoneE164)
     });
-    if (inserted) written += 1;
+    if (res.inserted) {
+      written += 1;
+      if (store.recordUsageEvent) {
+        await store.recordUsageEvent({
+          identityId: identity.id,
+          threadId,
+          messageKind: item.kind
+        });
+      }
+    }
   }
   return written;
 }
@@ -10905,19 +11172,12 @@ async function processInboundEvent(event, config, store, claude, media) {
       if (inserted) outbox += 1;
       return { outbox };
     }
-    if (keyword === "menu") {
-      const inserted = await writeOutbox(
-        store,
-        config,
-        identity,
-        thread.id,
-        `menu:${event.wamid}`,
-        menuBody()
-      );
-      if (inserted) outbox += 1;
-      return { outbox };
+    const detectedReferral = detectReferralCode(event.text);
+    if (detectedReferral && !identity.referralCodeAttributed && store.recordReferralAttribution) {
+      await store.recordReferralAttribution(identity.id, detectedReferral, inboundAt);
+      identity.referralCodeAttributed = detectedReferral;
     }
-    if (keyword === "human") {
+    if (keyword === "human" || event.replyId === FIRST_CONTACT_BUTTONS.HUMAN) {
       if (store.setHumanControlled) {
         await store.setHumanControlled(thread.id, true);
       }
@@ -10939,6 +11199,149 @@ async function processInboundEvent(event, config, store, claude, media) {
       store.log(assertLogSafe({ event: "human_controlled_skip", threadId: thread.id }));
       return { outbox };
     }
+    const fcConfig = config.firstContactEnabled ? await store.loadFirstContactConfig?.() ?? DEFAULT_FIRST_CONTACT_CONFIG : null;
+    if (keyword === "menu") {
+      if (fcConfig) {
+        const menuOut = identity.userId ? buildReturningMenuOutbound(fcConfig, config.siteUrl) : buildWelcomeOutbound(fcConfig, config.siteUrl);
+        outbox += await enqueueOutboundList(
+          store,
+          config,
+          identity,
+          thread.id,
+          event.wamid,
+          [menuOut]
+        );
+        return { outbox };
+      }
+      const inserted = await writeOutbox(
+        store,
+        config,
+        identity,
+        thread.id,
+        `menu:${event.wamid}`,
+        menuBody()
+      );
+      if (inserted) outbox += 1;
+      return { outbox };
+    }
+    if (fcConfig && (event.replyId === FIRST_CONTACT_BUTTONS.MY_REQUESTS || detectStatusIntent(event.text))) {
+      const openReqs = store.listOpenRequestsForIdentity ? await store.listOpenRequestsForIdentity({
+        identityId: identity.id,
+        userId: identity.userId
+      }) : [];
+      const inserted = await writeOutbox(
+        store,
+        config,
+        identity,
+        thread.id,
+        `status:${event.wamid}`,
+        formatOpenRequestsStatus(openReqs, config.siteUrl, fcConfig)
+      );
+      if (inserted) outbox += 1;
+      return { outbox };
+    }
+    if (fcConfig && event.replyId === FIRST_CONTACT_BUTTONS.VENDOR) {
+      if (store.updateIdentityState) {
+        await store.updateIdentityState(identity.id, "vendor_intake");
+      }
+      identity.identityState = "vendor_intake";
+      const started = startVendorIntake(fcConfig);
+      if (store.saveVendorIntakeDraft) {
+        await store.saveVendorIntakeDraft(identity.id, identity.phoneE164, started.draft);
+      }
+      outbox += await enqueueOutboundList(
+        store,
+        config,
+        identity,
+        thread.id,
+        event.wamid,
+        [started.outbound]
+      );
+      return { outbox };
+    }
+    if (fcConfig && identity.identityState === "vendor_intake" && event.replyId !== FIRST_CONTACT_BUTTONS.MAKE_REQUEST) {
+      const existingDraft = await store.loadVendorIntakeDraft?.(identity.id) ?? startVendorIntake(fcConfig).draft;
+      const stepRes = advanceVendorIntake(existingDraft, {
+        replyId: event.replyId,
+        text: event.text
+      });
+      const savedDraft = store.saveVendorIntakeDraft ? await store.saveVendorIntakeDraft(identity.id, identity.phoneE164, stepRes.draft) : stepRes.draft;
+      if (stepRes.completed) {
+        const claim = store.createClaimToken ? await store.createClaimToken({
+          identityId: identity.id,
+          purpose: "vendor_onboarding",
+          vendorDraftId: savedDraft.id ?? null
+        }) : null;
+        const cleanSite = config.siteUrl.replace(/\/$/, "");
+        const claimUrl = claim ? `${cleanSite}/auth/claim/?token=${encodeURIComponent(claim.token)}` : `${cleanSite}/vendor/onboarding/`;
+        const body = interpolateTemplate(fcConfig.texts.vendor_complete_body, {
+          site_url: cleanSite,
+          claim_url: claimUrl
+        });
+        const inserted = await writeOutbox(
+          store,
+          config,
+          identity,
+          thread.id,
+          `vendor-done:${event.wamid}`,
+          body
+        );
+        if (inserted) outbox += 1;
+        return { outbox };
+      }
+      if (stepRes.outbound) {
+        outbox += await enqueueOutboundList(
+          store,
+          config,
+          identity,
+          thread.id,
+          event.wamid,
+          [stepRes.outbound]
+        );
+      }
+      return { outbox };
+    }
+    if (fcConfig) {
+      const state = identity.identityState ?? (identity.userId ? "linked" : "prospect");
+      const tappedMakeRequest = event.replyId === FIRST_CONTACT_BUTTONS.MAKE_REQUEST;
+      if (tappedMakeRequest) {
+        if (!identity.userId && store.updateIdentityState) {
+          await store.updateIdentityState(identity.id, "buyer_capture");
+          identity.identityState = "buyer_capture";
+        }
+      } else if (state === "prospect" && !identity.userId) {
+        const parsedHint = event.text ? parseFreeTextRequest(event.text) : null;
+        const looksLikeDirectRequest = Boolean(parsedHint?.draftPatch.categorySlug) && !isSimpleGreeting(event.text);
+        if (!looksLikeDirectRequest) {
+          outbox += await enqueueOutboundList(
+            store,
+            config,
+            identity,
+            thread.id,
+            event.wamid,
+            [buildWelcomeOutbound(fcConfig, config.siteUrl)]
+          );
+          return { outbox };
+        }
+        if (store.updateIdentityState) {
+          await store.updateIdentityState(identity.id, "buyer_capture");
+          identity.identityState = "buyer_capture";
+        }
+      } else if (identity.userId && isSimpleGreeting(event.text)) {
+        const existingConv = await store.loadConversationState(thread.id);
+        if (!existingConv.session || existingConv.session.step === "done") {
+          outbox += await enqueueOutboundList(
+            store,
+            config,
+            identity,
+            thread.id,
+            event.wamid,
+            [buildReturningMenuOutbound(fcConfig, config.siteUrl)]
+          );
+          return { outbox };
+        }
+      }
+    }
     if (skipCaptureForMedia) {
       if (voiceConfirm) {
         const inserted = await writeOutbox(
@@ -10958,7 +11361,11 @@ async function processInboundEvent(event, config, store, claude, media) {
       config,
       planState,
       pilotOverride: identity.pilotCaptureOverride,
-      linkOutSentAt: identity.linkOutSentAt
+      linkOutSentAt: identity.linkOutSentAt,
+      freeRequestsUsed: identity.freeRequestsUsed,
+      newUserFreeRequests: fcConfig?.newUserFreeRequests,
+      referralCredits: identity.referralCredits,
+      linkOutBodyTemplate: fcConfig?.texts.link_out_body
     });
     if (gate.action === "silent") {
       return { outbox };
@@ -11040,7 +11447,7 @@ async function processInboundEvent(event, config, store, claude, media) {
       );
       return { outbox };
     }
-    let captureInbound = inboundEventToCapture(captureEvent);
+    let captureInbound = event.replyId === FIRST_CONTACT_BUTTONS.MAKE_REQUEST ? null : inboundEventToCapture(captureEvent);
     if (captureInbound?.kind === "text" && claude) {
       const enriched = await parseFreeTextWithOptionalClaude(captureInbound.text, claude);
       if (enriched.notes.includes("claude_enriched") && sessionBase) {
@@ -11101,15 +11508,36 @@ async function processInboundEvent(event, config, store, claude, media) {
         if (media?.linkPhotos) {
           await media.linkPhotos(thread.id, created2.id);
         }
+        if (gate.usesFreeAllowance && store.incrementFreeRequestsUsed) {
+          await store.incrementFreeRequestsUsed(identity.id);
+        }
+        let confirmBody = confirmationMessage({
+          requestRef: created2.requestRef,
+          summary: created2.summary,
+          siteUrl: config.siteUrl
+        });
+        if (fcConfig && !identity.userId && store.createClaimToken) {
+          const claim = await store.createClaimToken({
+            identityId: identity.id,
+            purpose: "buyer_claim"
+          });
+          if (claim) {
+            const cleanSite = config.siteUrl.replace(/\/$/, "");
+            const claimUrl = `${cleanSite}/auth/claim/?token=${encodeURIComponent(claim.token)}`;
+            const offer = interpolateTemplate(fcConfig.texts.claim_offer_body, {
+              site_url: cleanSite,
+              claim_url: claimUrl
+            });
+            confirmBody = `${confirmBody}
+
+${offer}`;
+          }
+        }
         outbound = [
           {
             channel: "whatsapp",
             kind: "text",
-            body: confirmationMessage({
-              requestRef: created2.requestRef,
-              summary: created2.summary,
-              siteUrl: config.siteUrl
-            })
+            body: confirmBody
           }
         ];
         session = {

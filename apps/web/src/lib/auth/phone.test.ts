@@ -26,9 +26,11 @@ describe('phone utilities (Prompt 77)', () => {
     expect(maskPhoneE164(null)).toBeNull();
   });
 
-  it('builds a prefilled wa.me verification URL', () => {
+  it('builds a prefilled wa.me verification URL and defaults to AskAlert live number', () => {
     const url = buildWhatsAppVerifyUrl('aa-7k3m9q', '2348090001111');
     expect(url).toBe('https://wa.me/2348090001111?text=VERIFY%20AA-7K3M9Q');
+    const defaultUrl = buildWhatsAppVerifyUrl('AA-123456');
+    expect(defaultUrl).toBe('https://wa.me/2348026047303?text=VERIFY%20AA-123456');
   });
 
   it('maps verification and uniqueness errors to neutral plain-English messages', () => {

@@ -46,9 +46,15 @@ export function maskPhoneE164(phoneE164: string | null | undefined): string | nu
 /** AskAlert official WhatsApp number (digits only) for wa.me verification links. */
 export function askAlertWhatsAppDigits(): string {
   const configured =
-    (typeof process !== 'undefined' && process.env.NEXT_PUBLIC_ASKALERT_WHATSAPP_NUMBER) || '';
+    (typeof process !== 'undefined' &&
+      (process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ||
+        process.env.NEXT_PUBLIC_ASKALERT_WHATSAPP_NUMBER)) ||
+    '';
   const digits = configured.replace(/[^0-9]/g, '');
-  return digits || '2348000000000';
+  if (digits && digits !== '2348000000000') {
+    return digits;
+  }
+  return '2348026047303';
 }
 
 /** Builds a wa.me deep link prefilled with "VERIFY AA-XXXXXX". */
@@ -110,7 +116,9 @@ export async function callPhoneRpc<T = unknown>(
     | 'request_phone_verification'
     | 'phone_verification_status'
     | 'cancel_phone_verification'
-    | 'set_vendor_whatsapp_alerts',
+    | 'set_vendor_whatsapp_alerts'
+    | 'inspect_whatsapp_claim_token'
+    | 'redeem_whatsapp_claim_token',
   args?: Record<string, unknown>,
 ): Promise<RpcResult<T>> {
   return (
