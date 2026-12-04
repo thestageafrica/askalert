@@ -139,6 +139,7 @@ export function OnboardingWizard() {
           address: draft.address,
           businessName: draft.businessName,
           businessAddress: draft.businessAddress,
+          businessDescription: draft.businessDescription,
           rcOrBnNumber: draft.rcOrBnNumber,
           ninOrBvn: effectiveIdentityNumber(draft),
         });
@@ -593,6 +594,33 @@ function WhoStep({
           />
         </>
       ) : null}
+      <div className="space-y-1.5">
+        <div className="flex items-baseline justify-between gap-2">
+          <label
+            htmlFor="vendor-business-description"
+            className="text-sm font-semibold text-foreground"
+          >
+            Business description
+          </label>
+          <span className="text-xs text-muted-foreground">
+            {draft.businessDescription.length}/500
+          </span>
+        </div>
+        <textarea
+          id="vendor-business-description"
+          rows={3}
+          maxLength={500}
+          value={draft.businessDescription}
+          onChange={(event) =>
+            updateDraft({ businessDescription: event.target.value.slice(0, 500) })
+          }
+          placeholder="Tell buyers what you do, your years of experience, and what makes your work reliable."
+          className="min-h-24 w-full rounded-2xl border border-border bg-card-muted px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:border-orange-500 focus:outline-none focus:ring-2 focus:ring-orange-500/25"
+        />
+        <p className="text-xs text-muted-foreground">
+          Brief info about your business. Shown to our review team and on your profile.
+        </p>
+      </div>
     </div>
   );
 }

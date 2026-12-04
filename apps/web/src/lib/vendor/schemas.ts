@@ -80,6 +80,12 @@ export const whoYouAreSchema = z
     address: z.string().trim().max(240).optional().or(z.literal('')),
     businessName: z.string().trim().max(120).optional().or(z.literal('')),
     businessAddress: z.string().trim().max(240).optional().or(z.literal('')),
+    businessDescription: z
+      .string()
+      .trim()
+      .max(500, 'Keep your business description under 500 characters.')
+      .optional()
+      .or(z.literal('')),
     rcOrBnNumber: z.string().trim().max(40).optional().or(z.literal('')),
     ninOrBvn: z
       .string()
@@ -510,6 +516,7 @@ export function computeOnboardingCompleteness(
       address: draft.address,
       businessName: draft.businessName,
       businessAddress: draft.businessAddress,
+      businessDescription: draft.businessDescription,
       rcOrBnNumber: draft.rcOrBnNumber,
       ninOrBvn: effectiveIdentityNumber(draft),
     }).success;

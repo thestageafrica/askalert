@@ -145,6 +145,8 @@ export type VendorProfileDraft = {
   businessName: string;
   /** Registered / operating address for business vendors. */
   businessAddress: string;
+  /** Brief description of the vendor's business and experience (optional, max 500 chars). */
+  businessDescription: string;
   /** CAC RC number or registered business name (BN) number. Business vendors only. */
   rcOrBnNumber: string;
   /** Guarantor, needed when a picked service has presence checks on. */

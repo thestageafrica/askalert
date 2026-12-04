@@ -173,6 +173,7 @@ export function normalizePersistedDraft(
     address: partial.address ?? '',
     businessName: partial.businessName ?? '',
     businessAddress: partial.businessAddress ?? '',
+    businessDescription: partial.businessDescription ?? '',
     rcOrBnNumber: partial.rcOrBnNumber ?? '',
     guarantorName: partial.guarantorName ?? '',
     guarantorRelationship: partial.guarantorRelationship ?? '',

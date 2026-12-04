@@ -412,5 +412,19 @@ describe('vendor onboarding validation', () => {
     };
     expect(whoYouAreSchema.safeParse({ ...base, rcOrBnNumber: '' }).success).toBe(false);
     expect(whoYouAreSchema.safeParse({ ...base, rcOrBnNumber: 'RC1234567' }).success).toBe(true);
+    expect(
+      whoYouAreSchema.safeParse({
+        ...base,
+        rcOrBnNumber: 'RC1234567',
+        businessDescription: 'Reliable home plumbing across Lekki.',
+      }).success,
+    ).toBe(true);
+    expect(
+      whoYouAreSchema.safeParse({
+        ...base,
+        rcOrBnNumber: 'RC1234567',
+        businessDescription: 'a'.repeat(501),
+      }).success,
+    ).toBe(false);
   });
 });

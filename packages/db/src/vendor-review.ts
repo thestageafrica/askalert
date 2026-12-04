@@ -445,6 +445,7 @@ export const vendorDetailSchema = z.object({
   home_address: z.string().nullable(),
   business_name: z.string().nullable(),
   business_address: z.string().nullable(),
+  business_description: z.string().nullable().optional().default(''),
   rc_or_bn_number: z.string().nullable(),
   status: z.string(),
   verification_tiers: z.array(z.string()),

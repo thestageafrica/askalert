@@ -116,6 +116,7 @@ export function ReviewStep({
             <ReviewRow label="RC or BN number" value={draft.rcOrBnNumber || '—'} />
           </>
         ) : null}
+        <ReviewRow label="Business description" value={draft.businessDescription || '—'} />
       </ReviewSection>
 
       <ReviewSection title="Categories & types" onEdit={() => onEditStep('types')}>

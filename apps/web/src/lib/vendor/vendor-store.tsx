@@ -122,6 +122,7 @@ function emptyDraft(): VendorProfileDraft {
     address: '',
     businessName: '',
     businessAddress: '',
+    businessDescription: '',
     rcOrBnNumber: '',
     guarantorName: '',
     guarantorRelationship: '',

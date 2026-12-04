@@ -10,6 +10,7 @@ export function makeDraft(overrides: Partial<VendorProfileDraft> = {}): VendorPr
     address: '',
     businessName: '',
     businessAddress: '',
+    businessDescription: '',
     rcOrBnNumber: '',
     guarantorName: '',
     guarantorRelationship: '',

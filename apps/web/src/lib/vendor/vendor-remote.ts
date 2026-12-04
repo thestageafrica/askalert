@@ -40,6 +40,7 @@ export const vendorRowSchema = z.object({
   home_address: z.string().nullable().default(''),
   business_name: z.string().nullable(),
   business_address: z.string().nullable().default(''),
+  business_description: z.string().nullable().optional().default(''),
   rc_or_bn_number: z.string().nullable().default(''),
   guarantor_name: z.string().nullable().default(''),
   guarantor_relationship: z.string().nullable().default(''),
@@ -90,6 +91,7 @@ export function draftToRow(draft: VendorProfileDraft, userId: string): Record<st
     home_address: draft.address,
     business_name: draft.businessName || null,
     business_address: draft.businessAddress,
+    business_description: draft.businessDescription.trim(),
     rc_or_bn_number: draft.rcOrBnNumber.trim(),
     category_slugs: draft.categorySlugs,
     area_slugs: draft.areaSlugs,
@@ -120,6 +122,7 @@ export function rowToDraft(
     address: row.home_address ?? '',
     businessName: row.business_name ?? '',
     businessAddress: row.business_address ?? '',
+    businessDescription: row.business_description ?? '',
     rcOrBnNumber: row.rc_or_bn_number ?? '',
     guarantorName: row.guarantor_name ?? '',
     guarantorRelationship: row.guarantor_relationship ?? '',
@@ -157,6 +160,7 @@ export function hasDraftContent(draft: VendorProfileDraft): boolean {
       draft.dateOfBirth ||
       draft.address.trim() ||
       draft.businessName.trim() ||
+      draft.businessDescription.trim() ||
       draft.rcOrBnNumber.trim() ||
       draft.guarantorName.trim() ||
       draft.ninOrBvn ||

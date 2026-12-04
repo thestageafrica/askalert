@@ -37,6 +37,16 @@ export default function VendorProfilePreviewPage() {
           </p>
         </div>
         <div className="space-y-4 p-5">
+          {draft.businessDescription.trim() ? (
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wide text-muted-foreground">
+                About
+              </p>
+              <p className="mt-1 whitespace-pre-line text-sm text-foreground">
+                {draft.businessDescription}
+              </p>
+            </div>
+          ) : null}
           <div>
             <p className="text-xs font-bold uppercase tracking-wide text-muted-foreground">
               Categories

@@ -52,6 +52,11 @@ export function ProfileSection({ detail }: { detail: VendorDetail }) {
         <Row label="Sent in" value={formatWhen(detail.submitted_at)} />
       </dl>
 
+      <h3 className="mt-5 text-sm font-extrabold">Business description</h3>
+      <p className="mt-2 whitespace-pre-line text-sm text-muted-foreground">
+        {detail.business_description?.trim() || 'Not given.'}
+      </p>
+
       <h3 className="mt-5 text-sm font-extrabold">Services and prices</h3>
       {Object.keys(detail.service_slugs_by_category).length === 0 ? (
         <p className="mt-2 text-sm text-muted-foreground">No services picked.</p>

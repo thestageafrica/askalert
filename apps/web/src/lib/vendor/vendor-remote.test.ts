@@ -55,6 +55,7 @@ describe('draftToRow, business and guarantor', () => {
     const row = draftToRow(
       draft({
         rcOrBnNumber: ' RC1234567 ',
+        businessDescription: '  Licensed Lekki plumbing team.  ',
         guarantorName: 'Ada Obi',
         guarantorRelationship: 'Sister',
         guarantorPhone: '08031234567',
@@ -62,6 +63,7 @@ describe('draftToRow, business and guarantor', () => {
       'user-1',
     );
     expect(row.rc_or_bn_number).toBe('RC1234567');
+    expect(row.business_description).toBe('Licensed Lekki plumbing team.');
     expect(JSON.stringify(row)).not.toContain('08031234567');
     expect(JSON.stringify(row)).not.toContain('+2348031234567');
   });
@@ -77,6 +79,7 @@ describe('rowToDraft', () => {
     home_address: '12 Admiralty Way, Lekki',
     business_name: 'Ada Plumbing Ltd',
     business_address: '3 Fola Osibo, Lekki',
+    business_description: 'Licensed Lekki plumbing team.',
     id_number_kind: 'bvn',
     nin_last4: null,
     bvn_last4: '4821',
@@ -103,6 +106,7 @@ describe('rowToDraft', () => {
     expect(result.idLast4).toBe('4821');
     expect(result.ninOrBvn).toBe('');
     expect(result.rcOrBnNumber).toBe('RC1234567');
+    expect(result.businessDescription).toBe('Licensed Lekki plumbing team.');
     expect(result.guarantorName).toBe('Ada Obi');
     expect(result.guarantorPhoneLast4).toBe('4567');
     expect(result.guarantorPhone).toBe('');
