@@ -12,8 +12,12 @@ import {
   processWhatsAppWebhookJob,
 } from './whatsapp-bundle.js';
 import {
+  buildTemplateMessage,
+  buildTextMessage,
   getPhoneNumberHealth,
   parseMetaTemplateSync,
+  planTemplateTestSend,
+  postWhatsAppGraph,
   processWhatsAppOutboxBatch,
 } from './whatsapp-outbound-bundle.js';
 import { createWhatsAppMediaRuntime, purgeExpiredMessageMedia } from './media-runtime.ts';
@@ -31,11 +35,63 @@ const ADMIN_DESK_URL = (
   'https://admin.askalert.com'
 ).replace(/\/$/, '');
 
-function json(data: unknown, status = 200): Response {
+const ALLOWED_ORIGINS = new Set([
+  ADMIN_DESK_URL,
+  'https://admin.askalert.com',
+  'https://www.askalert.com',
+  'https://askalert.com',
+  'http://localhost:3000',
+  'http://localhost:3001',
+  'http://127.0.0.1:3000',
+  'http://127.0.0.1:3001',
+  'http://localhost:3100',
+]);
+
+function corsHeaders(req?: Request): Record<string, string> {
+  const origin = req?.headers.get('origin')?.trim() ?? '';
+  const allow = origin && ALLOWED_ORIGINS.has(origin) ? origin : ADMIN_DESK_URL;
+  return {
+    'Access-Control-Allow-Origin': allow,
+    'Access-Control-Allow-Headers':
+      'authorization, apikey, x-client-info, x-supabase-api-version, content-type, x-askalert-cron-secret',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    Vary: 'Origin',
+  };
+}
+
+function json(data: unknown, status = 200, req?: Request): Response {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { 'content-type': 'application/json' },
+    headers: { ...corsHeaders(req), 'content-type': 'application/json' },
   });
+}
+
+async function verifyAdminJwt(
+  authHeader: string | null,
+  supabaseUrl: string,
+  serviceKey: string,
+): Promise<{ ok: boolean; userId: string | null }> {
+  if (!authHeader || !authHeader.startsWith('Bearer ') || !supabaseUrl || !serviceKey) {
+    return { ok: false, userId: null };
+  }
+  const token = authHeader.slice(7).trim();
+  if (!token) return { ok: false, userId: null };
+  const client = createClient(supabaseUrl, serviceKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { data: userData, error: userError } = await client.auth.getUser(token);
+  if (userError || !userData?.user?.id) {
+    return { ok: false, userId: null };
+  }
+  const { data: roleRow } = await client
+    .from('user_roles')
+    .select('role')
+    .eq('user_id', userData.user.id)
+    .eq('status', 'active')
+    .in('role', ['admin_super', 'admin_operations', 'admin_support', 'admin_readonly'])
+    .limit(1)
+    .maybeSingle();
+  return { ok: Boolean(roleRow), userId: userData.user.id };
 }
 
 function safeLog(fields: Record<string, unknown>): void {
@@ -234,24 +290,41 @@ async function runDeskMaintenance(client: JobClient): Promise<Record<string, unk
 }
 
 Deno.serve(async (request) => {
-  if (request.method !== 'POST' && request.method !== 'GET') {
-    return json({ error: 'method_not_allowed' }, 405);
+  if (request.method === 'OPTIONS') {
+    return new Response('ok', { status: 200, headers: corsHeaders(request) });
   }
+  if (request.method !== 'POST' && request.method !== 'GET') {
+    return json({ error: 'method_not_allowed' }, 405, request);
+  }
+
+  const url = new URL(request.url);
+  const isHealth = url.searchParams.get('health') === '1';
+  const isSyncTemplates = url.searchParams.get('sync_templates') === '1' && request.method === 'POST';
+  const isTestSend = url.searchParams.get('test_send') === '1' && request.method === 'POST';
 
   const cronSecret = Deno.env.get('CRON_SHARED_SECRET') ?? '';
   const provided = request.headers.get('x-askalert-cron-secret');
   const auth = request.headers.get('authorization');
   const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
-  const authorized =
+  const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
+  let authorized =
     (cronSecret && provided === cronSecret) ||
     (serviceKey && auth === `Bearer ${serviceKey}`);
 
-  if (!authorized) {
-    return json({ error: 'unauthorized' }, 401);
+  let adminUserId: string | null = null;
+  if (!authorized && (isHealth || isSyncTemplates || isTestSend)) {
+    const adminCheck = await verifyAdminJwt(auth, supabaseUrl, serviceKey);
+    if (adminCheck.ok) {
+      authorized = true;
+      adminUserId = adminCheck.userId;
+    }
   }
 
-  const url = new URL(request.url);
-  if (url.searchParams.get('health') === '1') {
+  if (!authorized) {
+    return json({ error: 'unauthorized' }, 401, request);
+  }
+
+  if (isHealth) {
     const gate = loadSendGateAndGraph();
     const graph = gate.graph;
     const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
@@ -303,7 +376,7 @@ Deno.serve(async (request) => {
           allowlistCount: gate.allowlist.length,
         },
         ops,
-      }, 200);
+      }, 200, request);
     }
     const health = await getPhoneNumberHealth(graph);
     let templates: unknown = null;
@@ -324,19 +397,18 @@ Deno.serve(async (request) => {
       },
       ops,
       templates,
-    });
+    }, 200, request);
   }
 
-  if (url.searchParams.get('sync_templates') === '1' && request.method === 'POST') {
+  if (isSyncTemplates) {
     const wabaId = Deno.env.get('WHATSAPP_WABA_ID') ?? '';
     const token = Deno.env.get('WHATSAPP_ACCESS_TOKEN') ?? '';
     const graphVersion = Deno.env.get('WHATSAPP_GRAPH_VERSION') ?? 'v21.0';
     if (!wabaId || !token) {
-      return json({ ok: false, error: 'waba_or_token_missing' }, 200);
+      return json({ ok: false, error: 'waba_or_token_missing' }, 200, request);
     }
-    const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
     if (!supabaseUrl || !serviceKey) {
-      return json({ error: 'server_misconfigured' }, 500);
+      return json({ error: 'server_misconfigured' }, 500, request);
     }
     const client = createClient(supabaseUrl, serviceKey, {
       auth: { persistSession: false, autoRefreshToken: false },
@@ -359,7 +431,7 @@ Deno.serve(async (request) => {
       return json({
         ok: false,
         error: metaJson?.error?.message ?? 'meta_sync_failed',
-      }, 200);
+      }, 200, request);
     }
     const patches = parseMetaTemplateSync(metaJson?.data ?? []);
     let updated = 0;
@@ -389,12 +461,255 @@ Deno.serve(async (request) => {
       }
       updated += 1;
     }
-    return json({ ok: true, updated, patches: patches.length });
+    return json({ ok: true, updated, patches: patches.length }, 200, request);
   }
 
-  const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
+  if (isTestSend) {
+    if (!supabaseUrl || !serviceKey) {
+      return json({ ok: false, error: 'server_misconfigured' }, 500, request);
+    }
+    const payload = (await request.json().catch(() => null)) as {
+      templateName?: string;
+      toPhoneE164?: string;
+      variables?: Record<string, string>;
+      windowOverride?: 'inside_24h' | 'outside_24h';
+      marketingOptIn?: boolean;
+    } | null;
+
+    const templateName = String(payload?.templateName ?? '').trim();
+    const rawPhone = String(payload?.toPhoneE164 ?? '').trim();
+    const digits = rawPhone.replace(/\D/g, '');
+    const windowOverride =
+      payload?.windowOverride === 'inside_24h' ? 'inside_24h' : 'outside_24h';
+    const variables =
+      payload?.variables && typeof payload.variables === 'object' ? payload.variables : {};
+
+    if (!templateName || digits.length < 10 || digits.length > 15) {
+      return json({ ok: false, error: 'invalid_test_send_input' }, 400, request);
+    }
+
+    const client = createClient(supabaseUrl, serviceKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+
+    const { data: tplRow, error: tplErr } = await client
+      .from('whatsapp_templates')
+      .select('*')
+      .eq('name', templateName)
+      .eq('language_code', 'en')
+      .maybeSingle();
+
+    if (tplErr || !tplRow) {
+      return json({ ok: false, error: 'template_not_found' }, 404, request);
+    }
+
+    const plan = planTemplateTestSend({
+      template: {
+        name: String(tplRow.name),
+        languageCode: String(tplRow.language_code ?? 'en'),
+        category: tplRow.category === 'MARKETING' ? 'MARKETING' : 'UTILITY',
+        body: String(tplRow.body ?? ''),
+        variableNames: Array.isArray(tplRow.variable_names)
+          ? tplRow.variable_names.map((v: unknown) => String(v))
+          : [],
+        buttons: [],
+        exampleValues:
+          tplRow.example_values && typeof tplRow.example_values === 'object'
+            ? (tplRow.example_values as Record<string, string>)
+            : {},
+        audience:
+          tplRow.audience === 'vendor' || tplRow.audience === 'both'
+            ? tplRow.audience
+            : 'buyer',
+        notificationEvent: tplRow.notification_event
+          ? String(tplRow.notification_event)
+          : null,
+        status: String(tplRow.status ?? 'draft') as
+          | 'draft'
+          | 'submitted'
+          | 'approved'
+          | 'rejected'
+          | 'paused'
+          | 'disabled',
+      },
+      variables,
+      windowOverride,
+      marketingOptIn: Boolean(payload?.marketingOptIn),
+    });
+
+    if (!plan.ok) {
+      return json(
+        {
+          ok: false,
+          error: plan.error,
+          renderedText: plan.renderedText,
+          simulatedLastInboundAt: plan.simulatedLastInboundAt,
+          estimatedCostMinor: plan.estimatedCostMinor,
+          currency: plan.currency,
+          deliveryStatus: 'blocked',
+        },
+        200,
+        request,
+      );
+    }
+
+    const gate = loadSendGateAndGraph();
+    const allowlisted =
+      gate.replyMode === 'live' || gate.allowlist.includes(digits);
+
+    if (!allowlisted) {
+      return json(
+        {
+          ok: false,
+          error: 'recipient_not_allowlisted',
+          mode: plan.mode,
+          renderedText: plan.renderedText,
+          simulatedLastInboundAt: plan.simulatedLastInboundAt,
+          estimatedCostMinor: plan.estimatedCostMinor,
+          currency: plan.currency,
+          deliveryStatus: 'blocked_allowlist',
+        },
+        200,
+        request,
+      );
+    }
+
+    if (!gate.liveEnabled || gate.replyMode === 'shadow' || gate.replyMode === 'off') {
+      return json(
+        {
+          ok: true,
+          mode: plan.mode,
+          renderedText: plan.renderedText,
+          simulatedLastInboundAt: plan.simulatedLastInboundAt,
+          estimatedCostMinor: plan.estimatedCostMinor,
+          currency: plan.currency,
+          deliveryStatus: 'shadow_dry_run',
+          providerWamid: null,
+          reason: plan.reason,
+        },
+        200,
+        request,
+      );
+    }
+
+    if (!gate.graph.accessToken || !gate.graph.phoneNumberId) {
+      return json(
+        {
+          ok: false,
+          error: 'whatsapp_credentials_missing',
+          mode: plan.mode,
+          renderedText: plan.renderedText,
+          simulatedLastInboundAt: plan.simulatedLastInboundAt,
+          estimatedCostMinor: plan.estimatedCostMinor,
+          currency: plan.currency,
+          deliveryStatus: 'failed',
+        },
+        200,
+        request,
+      );
+    }
+
+    const built =
+      plan.mode === 'free_form'
+        ? buildTextMessage(digits, plan.renderedText)
+        : buildTemplateMessage(
+            digits,
+            String(tplRow.name),
+            String(tplRow.language_code ?? 'en'),
+            plan.components,
+          );
+
+    if (!built.ok) {
+      return json(
+        {
+          ok: false,
+          error: built.error,
+          mode: plan.mode,
+          renderedText: plan.renderedText,
+          simulatedLastInboundAt: plan.simulatedLastInboundAt,
+          estimatedCostMinor: plan.estimatedCostMinor,
+          currency: plan.currency,
+          deliveryStatus: 'failed',
+        },
+        200,
+        request,
+      );
+    }
+
+    const sendRes = await postWhatsAppGraph(gate.graph, built.payload);
+
+    // Record usage cost in usage_events (non-fatal) and update template counters.
+    try {
+      await client.from('usage_events').insert({
+        user_id: adminUserId,
+        kind: plan.mode === 'template' ? 'wa_template' : 'wa_service',
+        units: 1,
+        est_cost_minor: plan.estimatedCostMinor,
+      });
+    } catch {
+      // Non-fatal if usage_events schema differs in an older environment.
+    }
+
+    if (sendRes.ok) {
+      await client
+        .from('whatsapp_templates')
+        .update({ send_count: Number(tplRow.send_count ?? 0) + 1 })
+        .eq('id', tplRow.id);
+      safeLog({
+        event: 'template_test_send_ok',
+        templateName,
+        mode: plan.mode,
+        windowOverride,
+        costMinor: plan.estimatedCostMinor,
+      });
+      return json(
+        {
+          ok: true,
+          mode: plan.mode,
+          renderedText: plan.renderedText,
+          simulatedLastInboundAt: plan.simulatedLastInboundAt,
+          estimatedCostMinor: plan.estimatedCostMinor,
+          currency: plan.currency,
+          deliveryStatus: 'accepted_by_meta',
+          providerWamid: sendRes.wamid ?? null,
+          reason: plan.reason,
+        },
+        200,
+        request,
+      );
+    }
+
+    await client
+      .from('whatsapp_templates')
+      .update({ failure_count: Number(tplRow.failure_count ?? 0) + 1 })
+      .eq('id', tplRow.id);
+
+    safeLog({
+      event: 'template_test_send_failed',
+      templateName,
+      mode: plan.mode,
+      windowOverride,
+      errorCode: sendRes.errorCode ?? 'graph_error',
+    });
+    return json(
+      {
+        ok: false,
+        error: sendRes.errorMessage ?? sendRes.errorCode ?? 'graph_send_failed',
+        mode: plan.mode,
+        renderedText: plan.renderedText,
+        simulatedLastInboundAt: plan.simulatedLastInboundAt,
+        estimatedCostMinor: plan.estimatedCostMinor,
+        currency: plan.currency,
+        deliveryStatus: 'failed',
+        providerWamid: null,
+      },
+      200,
+      request,
+    );
+  }
+
   if (!supabaseUrl || !serviceKey) {
-    return json({ error: 'server_misconfigured' }, 500);
+    return json({ error: 'server_misconfigured' }, 500, request);
   }
 
   const client = createClient(supabaseUrl, serviceKey, {

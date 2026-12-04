@@ -148,12 +148,25 @@ export function createSupabaseOutboxStore(
         typeof input.payload.notificationEvent === 'string'
           ? input.payload.notificationEvent
           : null;
+      // Fail closed: a template is only sent when the row names its event and carries real values.
+      // Sample values from the registry must never reach a buyer or vendor.
       const preferredName =
         typeof input.payload.templateName === 'string'
           ? input.payload.templateName
           : event === 'lead_alert'
             ? 'askalert_vendor_lead'
-            : 'askalert_request_received';
+            : null;
+      if (!preferredName || !event) {
+        log({ event: 'template_event_missing', reason: input.reason });
+        return null;
+      }
+      if (
+        typeof input.payload.templateValues !== 'object' ||
+        input.payload.templateValues === null
+      ) {
+        log({ event: 'template_values_missing', name: preferredName, reason: input.reason });
+        return null;
+      }
 
       const { data, error } = await client
         .from('whatsapp_templates')
@@ -175,10 +188,7 @@ export function createSupabaseOutboxStore(
       }
 
       const variableNames = (data.variable_names as string[]) ?? [];
-      const values =
-        (input.payload.templateValues as Record<string, unknown> | undefined) ??
-        (data.example_values as Record<string, unknown>) ??
-        {};
+      const values = input.payload.templateValues as Record<string, unknown>;
 
       const { buildTemplateComponents } = await import('./template-build.ts');
       const built = buildTemplateComponents(

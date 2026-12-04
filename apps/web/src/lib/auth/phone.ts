@@ -118,7 +118,8 @@ export async function callPhoneRpc<T = unknown>(
     | 'cancel_phone_verification'
     | 'set_vendor_whatsapp_alerts'
     | 'inspect_whatsapp_claim_token'
-    | 'redeem_whatsapp_claim_token',
+    | 'redeem_whatsapp_claim_token'
+    | 'set_whatsapp_marketing_optin',
   args?: Record<string, unknown>,
 ): Promise<RpcResult<T>> {
   return (

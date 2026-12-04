@@ -40,11 +40,39 @@ export function AccountView() {
   const [vendorAlertsEnabled, setVendorAlertsEnabled] = useState(true);
   const [vendorAlertsBusy, setVendorAlertsBusy] = useState(false);
   const [vendorAlertsNotice, setVendorAlertsNotice] = useState<string | null>(null);
+  const [waMarketingOptIn, setWaMarketingOptIn] = useState(false);
+  const [waMarketingBusy, setWaMarketingBusy] = useState(false);
+  const [waMarketingNotice, setWaMarketingNotice] = useState<string | null>(null);
   const isVendor = roles.some((r) => r.role === 'vendor');
 
   useEffect(() => {
     setPushState(getPushPermissionState());
   }, []);
+
+  useEffect(() => {
+    const client = authClient();
+    if (!client || !user?.id) return;
+    void (
+      client as unknown as {
+        from: (table: string) => {
+          select: (cols: string) => {
+            eq: (col: string, val: string) => {
+              maybeSingle: () => Promise<{ data: { opted_in?: boolean } | null }>;
+            };
+          };
+        };
+      }
+    )
+      .from('whatsapp_marketing_consents')
+      .select('opted_in')
+      .eq('user_id', user.id)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (typeof data?.opted_in === 'boolean') {
+          setWaMarketingOptIn(data.opted_in);
+        }
+      });
+  }, [user?.id]);
 
   useEffect(() => {
     const client = authClient();
@@ -324,6 +352,61 @@ export function AccountView() {
                   </label>
                 ))}
               </div>
+            </section>
+
+            <section className="rounded-[1.5rem] border border-border/60 bg-card p-4 shadow-[0_10px_24px_color-mix(in_srgb,var(--navy-950)_6%,transparent)]">
+              <div className="flex min-h-12 items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-sm font-bold text-foreground">
+                    WhatsApp marketing messages
+                  </h2>
+                  <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                    Opt in to occasional AskAlert offers and referral updates on WhatsApp (at most
+                    2 per week). Reply STOP on WhatsApp any time to opt out.
+                  </p>
+                </div>
+                <Toggle
+                  checked={waMarketingOptIn}
+                  label="WhatsApp marketing messages"
+                  onChange={(next) => {
+                    if (waMarketingBusy) return;
+                    const client = authClient();
+                    if (!client || !supabaseConfigured) {
+                      setWaMarketingOptIn(next);
+                      setWaMarketingNotice(
+                        next
+                          ? 'WhatsApp marketing messages enabled.'
+                          : 'WhatsApp marketing messages turned off.',
+                      );
+                      return;
+                    }
+                    setWaMarketingBusy(true);
+                    setWaMarketingNotice(null);
+                    void callPhoneRpc<{ opted_in?: boolean }>(
+                      client,
+                      'set_whatsapp_marketing_optin',
+                      { p_opted_in: next },
+                    ).then(({ error }) => {
+                      setWaMarketingBusy(false);
+                      if (error) {
+                        setWaMarketingNotice('Could not save your WhatsApp preference right now.');
+                        return;
+                      }
+                      setWaMarketingOptIn(next);
+                      setWaMarketingNotice(
+                        next
+                          ? 'Opted in to WhatsApp marketing messages. Reply STOP any time to opt out.'
+                          : 'Opted out of WhatsApp marketing messages.',
+                      );
+                    });
+                  }}
+                />
+              </div>
+              {waMarketingNotice ? (
+                <p role="status" className="mt-2 text-xs font-medium text-foreground">
+                  {waMarketingNotice}
+                </p>
+              ) : null}
             </section>
           </>
         ) : null}

@@ -61,3 +61,7 @@ verify_jwt = false
 # so ES256 user tokens are not rejected by the legacy gateway HS256 check.
 [functions.vendor-identity-check]
 verify_jwt = false
+
+# Verifies cron secret, service-role key, or admin JWT internally.
+[functions.process-jobs]
+verify_jwt = false

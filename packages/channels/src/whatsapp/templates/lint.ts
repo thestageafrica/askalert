@@ -22,13 +22,21 @@ export function lintTemplateContent(input: {
   const errors: string[] = [];
   const warnings: string[] = [];
 
-  if (input.category !== 'UTILITY') {
-    errors.push('category_must_be_utility');
+  if (input.category !== 'UTILITY' && input.category !== 'MARKETING') {
+    errors.push('category_must_be_utility_or_marketing');
   }
 
-  for (const pattern of PROMO_PATTERNS) {
-    if (pattern.test(input.body)) {
-      errors.push(`promotional_wording:${pattern.source}`);
+  if (input.category === 'UTILITY') {
+    for (const pattern of PROMO_PATTERNS) {
+      if (pattern.test(input.body)) {
+        errors.push(`promotional_wording:${pattern.source}`);
+      }
+    }
+  }
+
+  if (input.category === 'MARKETING') {
+    if (!/\breply\s+stop\b/i.test(input.body)) {
+      errors.push('marketing_requires_reply_stop');
     }
   }
 

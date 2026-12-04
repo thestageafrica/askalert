@@ -21,10 +21,20 @@ export {
   type BuiltTemplateSend,
 } from './build-components';
 export {
+  resolveTemplateWithFallback,
   routeWhatsAppNotification,
+  type TemplateFallbackDecision,
   type TemplateRouteDecision,
   type TemplateRouteInput,
 } from './route';
+export {
+  parseGraphPhoneHealth,
+  summarizeTemplateHealth,
+  type GraphPhoneHealth,
+  type MessagingLimitTier,
+  type QualityRating,
+  type TemplateHealthSummary,
+} from './health';
 export {
   applySyncPatches,
   parseMetaTemplateSync,
@@ -32,3 +42,10 @@ export {
   type MetaTemplateNode,
   type TemplateSyncPatch,
 } from './sync';
+export {
+  planTemplateTestSend,
+  renderTemplateText,
+  type TemplateTestSendPlan,
+  type TemplateTestSendPlanInput,
+  type WindowOverride,
+} from './test-send';

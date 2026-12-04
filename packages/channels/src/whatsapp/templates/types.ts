@@ -22,12 +22,12 @@ export const whatsappTemplateSchema = z.object({
   id: z.string().optional(),
   name: z.string().regex(/^[a-z0-9_]+$/),
   languageCode: z.string().min(2).max(10),
-  category: z.literal('UTILITY'),
+  category: z.enum(['UTILITY', 'MARKETING']),
   body: z.string().min(1).max(1024),
   variableNames: z.array(z.string().min(1)),
   buttons: z.array(templateButtonSchema).default([]),
   exampleValues: z.record(z.string()).default({}),
-  audience: z.enum(['buyer', 'vendor']),
+  audience: z.enum(['buyer', 'vendor', 'both']),
   notificationEvent: z.string().nullable().optional(),
   planRequirement: z.string().nullable().optional(),
   status: templateStatusSchema,
@@ -53,22 +53,56 @@ export const APPROVED_STATUS_TEXTS = [
 ] as const;
 
 export type NotificationTemplateEvent =
+  // Pack 1 (Prompt 54)
   | 'request_received'
   | 'quotes_ready'
   | 'lead_alert'
+  | 'lead_reminder'
   | 'booking_confirmed'
   | 'payment_issue'
   | 'reminder'
   | 'claim_update'
-  | 'signin_link';
+  | 'signin_link'
+  // Pack 2 (Prompt 79)
+  | 'account_verified'
+  | 'inspection_scheduled'
+  | 'inspection_quote_ready'
+  | 'request_expired'
+  | 'balance_due'
+  | 'review_request'
+  | 'vendor_approved'
+  | 'vendor_needs_info'
+  | 'quote_accepted'
+  | 'payment_received_vendor'
+  | 'payout_sent'
+  | 'vendor_lead_digest'
+  | 'vendor_document_expiring'
+  | 'plug_reward_earned';
 
 export const EVENT_TO_TEMPLATE: Record<NotificationTemplateEvent, string> = {
+  // Pack 1
   request_received: 'askalert_request_received',
   quotes_ready: 'askalert_quotes_ready',
   lead_alert: 'askalert_vendor_lead',
+  lead_reminder: 'askalert_vendor_lead_reminder',
   booking_confirmed: 'askalert_booking_confirmed',
   payment_issue: 'askalert_payment_update',
   reminder: 'askalert_job_reminder',
   claim_update: 'askalert_claim_update',
   signin_link: 'askalert_signin_link',
+  // Pack 2
+  account_verified: 'askalert_account_verified',
+  inspection_scheduled: 'askalert_inspection_scheduled',
+  inspection_quote_ready: 'askalert_inspection_quote_ready',
+  request_expired: 'askalert_request_expired',
+  balance_due: 'askalert_balance_due',
+  review_request: 'askalert_review_request',
+  vendor_approved: 'askalert_vendor_approved',
+  vendor_needs_info: 'askalert_vendor_needs_info',
+  quote_accepted: 'askalert_quote_accepted',
+  payment_received_vendor: 'askalert_payment_received_vendor',
+  payout_sent: 'askalert_payout_sent',
+  vendor_lead_digest: 'askalert_vendor_lead_digest',
+  vendor_document_expiring: 'askalert_vendor_document_expiring',
+  plug_reward_earned: 'askalert_plug_reward_earned',
 };

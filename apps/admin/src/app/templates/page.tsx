@@ -1,30 +1,67 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Button, cn } from '@askalert/ui';
+import Link from 'next/link';
+import { Button, Input, cn } from '@askalert/ui';
+import type { WindowOverride } from '@askalert/channels';
 import {
+  formatKoboNgn,
+  loadTemplateHealthSummary,
+  loadWhatsAppProcessHealth,
   loadWhatsAppTemplates,
+  renderTemplatePreview,
+  sendTemplateTest,
   setTemplateStatus,
+  syncWhatsAppTemplatesNow,
+  type AdminTemplateHealth,
   type AdminTemplateRow,
+  type ProcessHealthSnapshot,
+  type TemplateTestSendResult,
 } from '../../lib/whatsapp-templates-admin';
 
 const STATUS_CLASS: Record<string, string> = {
-  approved: 'bg-emerald-500/15 text-emerald-800',
-  submitted: 'bg-amber-500/15 text-amber-900',
+  approved: 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300',
+  submitted: 'bg-amber-500/15 text-amber-900 dark:text-amber-300',
   draft: 'bg-surface-subtle text-muted-foreground',
-  rejected: 'bg-red-500/15 text-red-700',
-  paused: 'bg-amber-500/15 text-amber-900',
-  disabled: 'bg-red-500/10 text-red-700',
+  rejected: 'bg-red-500/15 text-red-700 dark:text-red-300',
+  paused: 'bg-amber-500/15 text-amber-900 dark:text-amber-300',
+  disabled: 'bg-red-500/10 text-red-700 dark:text-red-300',
+};
+
+const QUALITY_CLASS: Record<string, string> = {
+  GREEN: 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300',
+  YELLOW: 'bg-amber-500/15 text-amber-900 dark:text-amber-300',
+  RED: 'bg-red-500/15 text-red-700 dark:text-red-300',
+  UNKNOWN: 'bg-surface-subtle text-muted-foreground',
 };
 
 export default function WhatsAppTemplatesPage() {
   const [rows, setRows] = useState<AdminTemplateRow[]>([]);
+  const [healthSummary, setHealthSummary] = useState<AdminTemplateHealth | null>(null);
+  const [processHealth, setProcessHealth] = useState<ProcessHealthSnapshot | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [syncing, setSyncing] = useState(false);
   const [filter, setFilter] = useState<'all' | 'needs_attention' | 'approved'>('all');
 
+  // Test-send state
+  const [testTemplateName, setTestTemplateName] = useState<string>('');
+  const [testPhone, setTestPhone] = useState<string>('');
+  const [testWindow, setTestWindow] = useState<WindowOverride>('outside_24h');
+  const [testMarketingOptIn, setTestMarketingOptIn] = useState(false);
+  const [testVars, setTestVars] = useState<Record<string, string>>({});
+  const [testBusy, setTestBusy] = useState(false);
+  const [testResult, setTestResult] = useState<TemplateTestSendResult | null>(null);
+
   const refresh = useCallback(async () => {
-    setRows(await loadWhatsAppTemplates());
+    const [templates, summary, health] = await Promise.all([
+      loadWhatsAppTemplates(),
+      loadTemplateHealthSummary(),
+      loadWhatsAppProcessHealth(),
+    ]);
+    setRows(templates);
+    setHealthSummary(summary);
+    setProcessHealth(health);
   }, []);
 
   useEffect(() => {
@@ -35,11 +72,25 @@ export default function WhatsAppTemplatesPage() {
     const approved = rows.filter((row) => row.status === 'approved').length;
     const submitted = rows.filter((row) => row.status === 'submitted').length;
     const draft = rows.filter((row) => row.status === 'draft').length;
-    const blocked = rows.filter((row) =>
-      ['rejected', 'disabled', 'paused'].includes(row.status),
+    const rejected = rows.filter((row) => row.status === 'rejected').length;
+    const disabled = rows.filter((row) =>
+      ['disabled', 'paused'].includes(row.status),
     ).length;
-    return { approved, submitted, draft, blocked, total: rows.length };
-  }, [rows]);
+    const totalSends = rows.reduce((sum, r) => sum + r.sendCount, 0);
+    const totalFailures = rows.reduce((sum, r) => sum + r.failureCount, 0);
+    return {
+      approved: healthSummary?.approved ?? approved,
+      rejected: healthSummary?.rejected ?? rejected,
+      submitted,
+      draft,
+      pendingOrDraft: healthSummary?.pending_or_draft ?? submitted + draft,
+      disabled: healthSummary?.disabled_or_paused ?? disabled,
+      total: healthSummary?.total ?? rows.length,
+      unused: healthSummary?.unused_templates ?? rows.filter((r) => r.sendCount === 0).map((r) => r.name),
+      totalSends,
+      totalFailures,
+    };
+  }, [rows, healthSummary]);
 
   const visible = useMemo(() => {
     if (filter === 'approved') return rows.filter((row) => row.status === 'approved');
@@ -50,6 +101,40 @@ export default function WhatsAppTemplatesPage() {
     }
     return rows;
   }, [rows, filter]);
+
+  const selectedTestTemplate = useMemo(
+    () => rows.find((r) => r.name === testTemplateName) ?? null,
+    [rows, testTemplateName],
+  );
+
+  const renderedPreview = useMemo(() => {
+    if (!selectedTestTemplate) return '';
+    return renderTemplatePreview(selectedTestTemplate.body, testVars);
+  }, [selectedTestTemplate, testVars]);
+
+  function openTestSend(row: AdminTemplateRow) {
+    setTestTemplateName(row.name);
+    const initial: Record<string, string> = {};
+    for (const v of row.variableNames) {
+      initial[v] = row.exampleValues[v] ?? '';
+    }
+    setTestVars(initial);
+    setTestMarketingOptIn(false);
+    setTestResult(null);
+  }
+
+  async function onSyncNow() {
+    setSyncing(true);
+    setMessage(null);
+    const result = await syncWhatsAppTemplatesNow();
+    setSyncing(false);
+    setMessage(
+      result.ok
+        ? `Synced ${result.updated ?? 0} templates from Meta.`
+        : `Sync failed: ${result.error ?? 'unknown_error'}`,
+    );
+    await refresh();
+  }
 
   async function onDisable(row: AdminTemplateRow) {
     setBusy(true);
@@ -67,38 +152,74 @@ export default function WhatsAppTemplatesPage() {
     await refresh();
   }
 
+  async function onRunTestSend() {
+    if (!selectedTestTemplate) return;
+    setTestBusy(true);
+    setTestResult(null);
+    const result = await sendTemplateTest({
+      templateName: selectedTestTemplate.name,
+      toPhoneE164: testPhone.trim(),
+      variables: testVars,
+      windowOverride: testWindow,
+      marketingOptIn: testMarketingOptIn,
+    });
+    setTestBusy(false);
+    setTestResult(result);
+    if (result.ok) {
+      await refresh();
+    }
+  }
+
+  const qualityRating = processHealth?.phoneHealth.qualityRating ?? 'UNKNOWN';
+  const messagingTier = processHealth?.phoneHealth.messagingLimitTier ?? 'UNKNOWN';
+
   return (
     <div className="mx-auto max-w-7xl space-y-6">
       <header className="relative overflow-hidden rounded-[1.75rem] border border-border/60 bg-[radial-gradient(90%_120%_at_0%_0%,_color-mix(in_srgb,var(--orange-500)_18%,transparent),_transparent_55%),radial-gradient(70%_90%_at_100%_0%,_color-mix(in_srgb,var(--navy-700)_14%,transparent),_transparent_50%),var(--card)] p-6 sm:p-8">
         <div className="relative flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
           <div className="max-w-2xl">
             <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-orange-text">
-              Channels · Prompt 54
+              Channels · Prompt 54 &amp; 79
             </p>
             <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-foreground sm:text-4xl">
               WA templates
             </h1>
             <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">
-              AskAlert registry for Utility templates. Create them in WhatsApp Manager, wait
-              for Meta approval, then sync. Steps live in{' '}
-              <span className="font-semibold text-foreground">WHATSAPP_TEMPLATES.md</span>.
+              AskAlert registry for Utility and Marketing templates. Create them in WhatsApp
+              Manager, sync approval status, and test-send inside or outside the 24-hour window.
             </p>
           </div>
-          <Button
-            type="button"
-            variant="secondary"
-            className="min-h-11"
-            onClick={() => void refresh()}
-          >
-            Refresh
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              className="min-h-11 bg-orange-500 font-bold text-navy-950 hover:bg-orange-400"
+              disabled={syncing}
+              onClick={() => void onSyncNow()}
+            >
+              {syncing ? 'Syncing…' : 'Sync now'}
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              className="min-h-11"
+              onClick={() => void refresh()}
+            >
+              Refresh
+            </Button>
+            <Link
+              href="/rollout"
+              className="inline-flex min-h-11 items-center rounded-2xl border border-border bg-card px-4 text-sm font-bold text-foreground transition hover:bg-surface-subtle"
+            >
+              Rollout status
+            </Link>
+          </div>
         </div>
 
         <div className="relative mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <Stat label="Total" value={String(counts.total)} />
           <Stat label="Approved" value={String(counts.approved)} />
-          <Stat label="In review" value={String(counts.submitted)} />
-          <Stat label="Draft / blocked" value={String(counts.draft + counts.blocked)} />
+          <Stat label="Rejected" value={String(counts.rejected)} />
+          <Stat label="Pending / disabled" value={String(counts.pendingOrDraft + counts.disabled)} />
         </div>
       </header>
 
@@ -106,6 +227,229 @@ export default function WhatsAppTemplatesPage() {
         <p className="rounded-2xl border border-orange-500/25 bg-orange-500/10 px-4 py-3 text-sm font-medium text-navy-950 dark:text-surface">
           {message}
         </p>
+      ) : null}
+
+      {/* Template health panel (Prompt 79) */}
+      <section
+        aria-label="Template health panel"
+        className="rounded-[1.5rem] border border-border/70 bg-card p-5 sm:p-6"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-extrabold text-foreground">Template health</h2>
+            <p className="text-xs text-muted-foreground">
+              Meta phone quality, messaging limit tier, sends/failures, and unused templates.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              className={cn(
+                'rounded-full px-3 py-1 text-xs font-extrabold uppercase tracking-wide',
+                QUALITY_CLASS[qualityRating] ?? QUALITY_CLASS.UNKNOWN,
+              )}
+            >
+              Quality: {qualityRating}
+            </span>
+            <span className="rounded-full bg-surface-subtle px-3 py-1 text-xs font-extrabold uppercase tracking-wide text-foreground">
+              Tier: {messagingTier}
+            </span>
+          </div>
+        </div>
+
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <Stat label="Sends (total)" value={String(counts.totalSends)} />
+          <Stat label="Failures (total)" value={String(counts.totalFailures)} />
+          <Stat label="Unused templates" value={String(counts.unused.length)} />
+          <Stat
+            label="Mode / allowlist"
+            value={
+              processHealth
+                ? `${processHealth.rollout.replyMode} (${processHealth.rollout.allowlistCount})`
+                : 'Unavailable'
+            }
+          />
+        </div>
+
+        {counts.unused.length > 0 ? (
+          <div className="mt-4">
+            <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+              Never used ({counts.unused.length})
+            </p>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {counts.unused.map((name) => (
+                <span
+                  key={name}
+                  className="rounded-xl border border-border/70 bg-surface-subtle px-2.5 py-1 text-xs font-medium text-muted-foreground"
+                >
+                  {name}
+                </span>
+              ))}
+            </div>
+          </div>
+        ) : null}
+      </section>
+
+      {/* Test-send panel (Prompt 79) */}
+      {selectedTestTemplate ? (
+        <section
+          aria-label="Template test-send"
+          className="rounded-[1.5rem] border border-orange-500/40 bg-card p-5 sm:p-6"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="text-[11px] font-bold uppercase tracking-wide text-orange-text">
+                Test-send staging tool
+              </p>
+              <h2 className="mt-1 text-lg font-extrabold text-foreground">
+                {selectedTestTemplate.name}
+              </h2>
+              <p className="text-xs text-muted-foreground">
+                {selectedTestTemplate.category} · {selectedTestTemplate.audience} · status:{' '}
+                {selectedTestTemplate.status}
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant="secondary"
+              className="min-h-11"
+              onClick={() => {
+                setTestTemplateName('');
+                setTestResult(null);
+              }}
+            >
+              Close
+            </Button>
+          </div>
+
+          <div className="mt-4 grid gap-4 lg:grid-cols-2">
+            <div className="space-y-3">
+              <Input
+                label="Allowlisted recipient phone (E.164)"
+                placeholder="+2348012345678"
+                value={testPhone}
+                onChange={(e) => setTestPhone(e.target.value)}
+              />
+
+              <div>
+                <p className="text-xs font-bold text-foreground">
+                  24-hour customer-care window override
+                </p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {(
+                    [
+                      ['inside_24h', 'Inside 24h window (free-form)'],
+                      ['outside_24h', 'Outside 24h window (template)'],
+                    ] as const
+                  ).map(([val, label]) => (
+                    <button
+                      key={val}
+                      type="button"
+                      onClick={() => setTestWindow(val)}
+                      className={cn(
+                        'min-h-11 rounded-2xl px-3.5 text-xs font-bold transition',
+                        testWindow === val
+                          ? 'bg-navy-950 text-orange-400'
+                          : 'border border-border bg-surface-subtle text-muted-foreground hover:text-foreground',
+                      )}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {selectedTestTemplate.category === 'MARKETING' ? (
+                <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-2xl border border-border/70 px-3 text-xs font-semibold text-foreground">
+                  <input
+                    type="checkbox"
+                    checked={testMarketingOptIn}
+                    onChange={(e) => setTestMarketingOptIn(e.target.checked)}
+                    className="size-4 accent-orange-500"
+                  />
+                  Simulate recipient marketing opt-in
+                </label>
+              ) : null}
+
+              {selectedTestTemplate.variableNames.length > 0 ? (
+                <div className="space-y-2">
+                  <p className="text-xs font-bold text-foreground">Template variables</p>
+                  {selectedTestTemplate.variableNames.map((varName) => (
+                    <Input
+                      key={varName}
+                      label={`{{${varName}}}`}
+                      value={testVars[varName] ?? ''}
+                      onChange={(e) =>
+                        setTestVars((prev) => ({ ...prev, [varName]: e.target.value }))
+                      }
+                    />
+                  ))}
+                </div>
+              ) : null}
+
+              <Button
+                type="button"
+                className="min-h-11 w-full bg-orange-500 font-bold text-navy-950 hover:bg-orange-400"
+                disabled={testBusy || testPhone.trim().length < 10}
+                onClick={() => void onRunTestSend()}
+              >
+                {testBusy ? 'Sending test…' : 'Send test message'}
+              </Button>
+            </div>
+
+            <div className="space-y-3">
+              <div className="rounded-2xl border border-border/70 bg-surface-subtle p-4">
+                <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+                  Rendered preview
+                </p>
+                <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-foreground">
+                  {renderedPreview}
+                </p>
+              </div>
+
+              {testResult ? (
+                <div
+                  className={cn(
+                    'rounded-2xl border p-4 text-xs',
+                    testResult.ok
+                      ? 'border-emerald-500/30 bg-emerald-500/10 text-foreground'
+                      : 'border-red-500/30 bg-red-500/10 text-foreground',
+                  )}
+                >
+                  <p className="font-extrabold uppercase tracking-wide">
+                    {testResult.ok ? 'Send result: OK' : 'Send result: Blocked / Failed'}
+                  </p>
+                  <dl className="mt-2 grid grid-cols-2 gap-2">
+                    <div>
+                      <dt className="text-muted-foreground">Delivery status</dt>
+                      <dd className="font-semibold">{testResult.deliveryStatus}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted-foreground">Mode</dt>
+                      <dd className="font-semibold">{testResult.mode ?? '—'}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted-foreground">Recorded cost</dt>
+                      <dd className="font-semibold">
+                        {formatKoboNgn(testResult.estimatedCostMinor)}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted-foreground">WAMID</dt>
+                      <dd className="truncate font-mono text-[11px]">
+                        {testResult.providerWamid ?? '—'}
+                      </dd>
+                    </div>
+                  </dl>
+                  {testResult.error ? (
+                    <p className="mt-2 font-semibold text-red-700 dark:text-red-300">
+                      Error: {testResult.error}
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+          </div>
+        </section>
       ) : null}
 
       <div className="flex flex-wrap gap-2">
@@ -160,7 +504,7 @@ export default function WhatsAppTemplatesPage() {
             </p>
 
             {row.rejectionReason ? (
-              <p className="mt-3 rounded-xl bg-red-500/10 px-3 py-2 text-xs font-medium text-red-700">
+              <p className="mt-3 rounded-xl bg-red-500/10 px-3 py-2 text-xs font-medium text-red-700 dark:text-red-300">
                 {row.rejectionReason}
               </p>
             ) : null}
@@ -176,7 +520,7 @@ export default function WhatsAppTemplatesPage() {
               </div>
               <div>
                 <dt className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
-                  Sends
+                  Sends / fail
                 </dt>
                 <dd className="mt-1 text-xs font-semibold text-foreground">
                   {row.sendCount}/{row.failureCount}
@@ -196,12 +540,19 @@ export default function WhatsAppTemplatesPage() {
               Synced {row.lastSyncedAt ? formatStamp(row.lastSyncedAt) : 'never'}
             </p>
 
-            <div className="mt-4">
+            <div className="mt-4 grid grid-cols-2 gap-2">
+              <Button
+                type="button"
+                className="min-h-11 bg-orange-500 font-bold text-navy-950 hover:bg-orange-400"
+                onClick={() => openTestSend(row)}
+              >
+                Test send
+              </Button>
               {row.status !== 'disabled' ? (
                 <Button
                   type="button"
                   variant="secondary"
-                  className="min-h-11 w-full"
+                  className="min-h-11"
                   disabled={busy}
                   onClick={() => void onDisable(row)}
                 >
@@ -211,7 +562,7 @@ export default function WhatsAppTemplatesPage() {
                 <Button
                   type="button"
                   variant="secondary"
-                  className="min-h-11 w-full"
+                  className="min-h-11"
                   disabled={busy}
                   onClick={() => void onEnableDraft(row)}
                 >

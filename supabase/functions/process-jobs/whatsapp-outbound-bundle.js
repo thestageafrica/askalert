@@ -4857,7 +4857,8 @@ var notificationEventTypeSchema = external_exports.enum([
   "booking_confirmed",
   "payment_issue",
   "reminder",
-  "tip"
+  "tip",
+  "vendor_status"
 ]);
 var notificationPrioritySchema = external_exports.enum(["critical", "high", "normal", "low"]);
 var notificationChannelSchema = external_exports.enum([
@@ -4879,6 +4880,27 @@ var ESCALATION_DELAY_MINUTES = {
   normal: 120,
   low: 24 * 60
 };
+
+// packages/core/dist/vendor-status-delivery.js
+var preferencesRowSchema = external_exports.object({
+  channels_by_event: external_exports.record(external_exports.string(), external_exports.array(notificationChannelSchema)).nullish(),
+  quiet_hours: external_exports.object({
+    startHour: external_exports.number().int().min(0).max(23),
+    endHour: external_exports.number().int().min(0).max(23)
+  }).nullish()
+}).nullish();
+var claimedVendorStatusEmailSchema = external_exports.object({
+  outbox_id: external_exports.string().uuid(),
+  user_id: external_exports.string().uuid(),
+  kind: external_exports.enum(["submitted", "needs_info", "approved", "reinstated", "rejected", "suspended"]),
+  title: external_exports.string().min(1).max(200),
+  body: external_exports.string().min(1).max(500),
+  url: external_exports.string().max(300),
+  email: external_exports.string().nullable(),
+  email_verified: external_exports.boolean(),
+  preferences: external_exports.unknown(),
+  email_enabled: external_exports.boolean()
+});
 
 // packages/core/dist/mission-state.js
 var missionStatusSchema = external_exports.enum([
@@ -5338,12 +5360,12 @@ var whatsappTemplateSchema = external_exports.object({
   id: external_exports.string().optional(),
   name: external_exports.string().regex(/^[a-z0-9_]+$/),
   languageCode: external_exports.string().min(2).max(10),
-  category: external_exports.literal("UTILITY"),
+  category: external_exports.enum(["UTILITY", "MARKETING"]),
   body: external_exports.string().min(1).max(1024),
   variableNames: external_exports.array(external_exports.string().min(1)),
   buttons: external_exports.array(templateButtonSchema).default([]),
   exampleValues: external_exports.record(external_exports.string()).default({}),
-  audience: external_exports.enum(["buyer", "vendor"]),
+  audience: external_exports.enum(["buyer", "vendor", "both"]),
   notificationEvent: external_exports.string().nullable().optional(),
   planRequirement: external_exports.string().nullable().optional(),
   status: templateStatusSchema,
@@ -5355,14 +5377,31 @@ var whatsappTemplateSchema = external_exports.object({
   consecutiveTemplateErrors: external_exports.number().int().nonnegative().optional()
 });
 var EVENT_TO_TEMPLATE = {
+  // Pack 1
   request_received: "askalert_request_received",
   quotes_ready: "askalert_quotes_ready",
   lead_alert: "askalert_vendor_lead",
+  lead_reminder: "askalert_vendor_lead_reminder",
   booking_confirmed: "askalert_booking_confirmed",
   payment_issue: "askalert_payment_update",
   reminder: "askalert_job_reminder",
   claim_update: "askalert_claim_update",
-  signin_link: "askalert_signin_link"
+  signin_link: "askalert_signin_link",
+  // Pack 2
+  account_verified: "askalert_account_verified",
+  inspection_scheduled: "askalert_inspection_scheduled",
+  inspection_quote_ready: "askalert_inspection_quote_ready",
+  request_expired: "askalert_request_expired",
+  balance_due: "askalert_balance_due",
+  review_request: "askalert_review_request",
+  vendor_approved: "askalert_vendor_approved",
+  vendor_needs_info: "askalert_vendor_needs_info",
+  quote_accepted: "askalert_quote_accepted",
+  payment_received_vendor: "askalert_payment_received_vendor",
+  payout_sent: "askalert_payout_sent",
+  vendor_lead_digest: "askalert_vendor_lead_digest",
+  vendor_document_expiring: "askalert_vendor_document_expiring",
+  plug_reward_earned: "askalert_plug_reward_earned"
 };
 
 // packages/channels/src/whatsapp/templates/lint.ts
@@ -5379,12 +5418,19 @@ var PROMO_PATTERNS = [
 function lintTemplateContent(input) {
   const errors = [];
   const warnings = [];
-  if (input.category !== "UTILITY") {
-    errors.push("category_must_be_utility");
+  if (input.category !== "UTILITY" && input.category !== "MARKETING") {
+    errors.push("category_must_be_utility_or_marketing");
   }
-  for (const pattern of PROMO_PATTERNS) {
-    if (pattern.test(input.body)) {
-      errors.push(`promotional_wording:${pattern.source}`);
+  if (input.category === "UTILITY") {
+    for (const pattern of PROMO_PATTERNS) {
+      if (pattern.test(input.body)) {
+        errors.push(`promotional_wording:${pattern.source}`);
+      }
+    }
+  }
+  if (input.category === "MARKETING") {
+    if (!/\breply\s+stop\b/i.test(input.body)) {
+      errors.push("marketing_requires_reply_stop");
     }
   }
   if (/\b(escrow|held funds|protected funds|hold payment)\b/i.test(input.body)) {
@@ -5494,8 +5540,17 @@ function routeWhatsAppNotification(input) {
   if (!templateName) {
     return { action: "skip", reason: "unknown_event" };
   }
+  if (input.category === "MARKETING") {
+    if (!input.marketingOptIn) {
+      return { action: "skip", reason: "marketing_opt_in_required" };
+    }
+    const cap = input.marketingWeeklyCap ?? 2;
+    if ((input.marketingSendsLast7d ?? 0) >= cap) {
+      return { action: "skip", reason: "marketing_cap_reached" };
+    }
+  }
   const inWindow = isWithinCustomerCareWindow(input.lastInboundAt, now);
-  const needsTemplate = Boolean(input.businessInitiated) || !inWindow;
+  const needsTemplate = Boolean(input.businessInitiated) || input.category === "MARKETING" || !inWindow;
   if (!needsTemplate) {
     return { action: "free_form", reason: "inside_customer_care_window" };
   }
@@ -5513,6 +5568,53 @@ function routeWhatsAppNotification(input) {
     action: "template",
     templateName,
     reason: input.businessInitiated ? "business_initiated" : "outside_customer_care_window"
+  };
+}
+function resolveTemplateWithFallback(input) {
+  const found = input.registry.find((t) => t.name === input.templateName);
+  const fallbackChannel = input.hasPushSubscription ? "push" : "email";
+  if (!found) {
+    return {
+      action: "fallback",
+      templateName: input.templateName,
+      reason: "template_missing",
+      fallbackChannel,
+      alertAdmin: true
+    };
+  }
+  if (found.status === "disabled" || found.status === "paused") {
+    return {
+      action: "fallback",
+      templateName: input.templateName,
+      reason: "template_disabled",
+      fallbackChannel,
+      alertAdmin: true
+    };
+  }
+  if (found.status !== "approved") {
+    return {
+      action: "fallback",
+      templateName: input.templateName,
+      reason: "template_not_approved",
+      fallbackChannel,
+      alertAdmin: true
+    };
+  }
+  return { action: "send_template", template: found };
+}
+
+// packages/channels/src/whatsapp/templates/health.ts
+function parseGraphPhoneHealth(payload) {
+  const obj = payload && typeof payload === "object" ? payload : {};
+  const rawQuality = String(obj.quality_rating ?? "").toUpperCase();
+  const qualityRating = rawQuality === "GREEN" || rawQuality === "YELLOW" || rawQuality === "RED" ? rawQuality : "UNKNOWN";
+  const rawTier = String(obj.messaging_limit_tier ?? "").toUpperCase();
+  const messagingLimitTier = rawTier === "TIER_250" || rawTier === "TIER_1K" || rawTier === "TIER_10K" || rawTier === "TIER_100K" || rawTier === "TIER_UNLIMITED" ? rawTier : "UNKNOWN";
+  return {
+    qualityRating,
+    messagingLimitTier,
+    verifiedName: typeof obj.verified_name === "string" ? obj.verified_name : null,
+    displayPhoneNumber: typeof obj.display_phone_number === "string" ? obj.display_phone_number : null
   };
 }
 
@@ -5548,6 +5650,86 @@ function parseMetaTemplateSync(nodes, now = /* @__PURE__ */ new Date()) {
     });
   }
   return patches;
+}
+
+// packages/channels/src/whatsapp/templates/test-send.ts
+function renderTemplateText(body, variables) {
+  return body.replace(/\{\{(\w+)\}\}/g, (_m, key) => {
+    const value = variables[key];
+    return typeof value === "string" && value.trim().length > 0 ? value.trim() : `{{${key}}}`;
+  });
+}
+function planTemplateTestSend(input) {
+  const now = input.now ?? /* @__PURE__ */ new Date();
+  const simulatedLastInboundAt = input.windowOverride === "inside_24h" ? new Date(now.getTime() - 6e4).toISOString() : new Date(now.getTime() - 26 * 60 * 60 * 1e3).toISOString();
+  const sanitized = sanitizeVariableMap(input.template.variableNames, input.variables);
+  const renderedText = renderTemplateText(input.template.body, input.variables);
+  if (!sanitized.ok) {
+    return {
+      ok: false,
+      error: sanitized.error,
+      renderedText,
+      simulatedLastInboundAt,
+      estimatedCostMinor: 0,
+      currency: "NGN"
+    };
+  }
+  const eventKey = input.template.notificationEvent ?? "request_received";
+  const route = routeWhatsAppNotification({
+    event: eventKey,
+    lastInboundAt: simulatedLastInboundAt,
+    critical: true,
+    category: input.template.category,
+    marketingOptIn: input.marketingOptIn ?? false,
+    now
+  });
+  if (route.action === "skip") {
+    return {
+      ok: false,
+      error: route.reason,
+      renderedText,
+      simulatedLastInboundAt,
+      estimatedCostMinor: 0,
+      currency: "NGN"
+    };
+  }
+  const mode = route.action === "free_form" ? "free_form" : "template";
+  const estimatedCostMinor = estimateCost({
+    type: mode === "template" ? "wa_template" : "wa_service",
+    units: 1
+  });
+  if (mode === "template") {
+    const built = buildTemplateComponents(input.template, input.variables);
+    if (!built.ok) {
+      return {
+        ok: false,
+        error: built.error,
+        renderedText,
+        simulatedLastInboundAt,
+        estimatedCostMinor,
+        currency: "NGN"
+      };
+    }
+    return {
+      ok: true,
+      mode: "template",
+      renderedText,
+      simulatedLastInboundAt,
+      estimatedCostMinor,
+      currency: "NGN",
+      components: built.components,
+      reason: route.reason
+    };
+  }
+  return {
+    ok: true,
+    mode: "free_form",
+    renderedText,
+    simulatedLastInboundAt,
+    estimatedCostMinor,
+    currency: "NGN",
+    reason: route.reason
+  };
 }
 
 // packages/channels/src/whatsapp/media/policy.ts
@@ -5682,7 +5864,7 @@ function politeMediaMessage(code) {
     case "timeout":
       return "We could not open that file. Please send it again.";
     case "low_confidence":
-      return "I am not sure I heard that clearly. Please confirm the details, or type them again.";
+      return "Low quality, please confirm the service, quantity, date and location. I am not sure I heard that clearly.";
     default:
       return "We could not open that file. Please send it again.";
   }
@@ -5923,9 +6105,17 @@ async function uploadWhatsAppMedia(options, input) {
 
 // packages/channels/src/whatsapp/media/transcription.ts
 var transcriptResponseSchema = external_exports.object({
+  version: external_exports.literal(1).optional(),
   text: external_exports.string().max(4e3).default(""),
-  confidence: external_exports.number().min(0).max(1).default(0)
+  quality: external_exports.enum(["ok", "low"]).optional(),
+  confidence: external_exports.number().min(0).max(1).nullable().optional(),
+  language: external_exports.string().max(32).nullable().optional(),
+  duration_seconds: external_exports.number().nonnegative().nullable().optional(),
+  provider: external_exports.string().max(32).optional()
 }).strict();
+var errorResponseSchema = external_exports.object({
+  error_code: external_exports.string().min(1).max(64)
+}).passthrough();
 
 // packages/channels/src/whatsapp/media/thumbnail.ts
 var TINY_JPEG = Uint8Array.from(
@@ -6042,6 +6232,7 @@ async function ingestInboundMedia(runtime, input) {
   let transcript = null;
   let confidence = null;
   let lowConfidence = false;
+  let transcriptError = null;
   if (accepted.kind === "audio") {
     const spoken = await maybeTranscribe(runtime, input, stripped, accepted.mimeType, now);
     if (spoken.politeBody && spoken.blocked) {
@@ -6049,7 +6240,9 @@ async function ingestInboundMedia(runtime, input) {
     } else if (spoken.text) {
       transcript = spoken.text;
       confidence = spoken.confidence;
-      lowConfidence = spoken.confidence < runtime.config.lowConfidenceBelow;
+      lowConfidence = spoken.quality === "low" || spoken.confidence != null && spoken.confidence < runtime.config.lowConfidenceBelow;
+    } else if (spoken.errorCode) {
+      transcriptError = spoken.errorCode;
     }
   }
   const id = crypto.randomUUID();
@@ -6068,7 +6261,7 @@ async function ingestInboundMedia(runtime, input) {
     thumbnailDegraded,
     graphMediaId: input.graphMediaId,
     status: "stored",
-    failureCode: null,
+    failureCode: transcriptError,
     transcript,
     transcriptConfidence: confidence,
     lowConfidence,
@@ -6092,43 +6285,95 @@ async function ingestInboundMedia(runtime, input) {
   };
 }
 async function maybeTranscribe(runtime, input, bytes, mimeType, now) {
+  const cached = await runtime.records.findTranscript?.(input.graphMediaId);
+  if (cached && (cached.transcript || cached.errorCode)) {
+    return {
+      text: cached.transcript ?? "",
+      confidence: null,
+      quality: cached.quality,
+      blocked: false,
+      errorCode: cached.errorCode
+    };
+  }
   const day = dayKey(now);
   const used = await runtime.records.countSttToday(input.identityId, day);
   if (used >= runtime.config.dailySttCap) {
-    return { text: "", confidence: 0, blocked: true };
+    return { text: "", confidence: null, quality: null, blocked: true };
   }
   if (input.userId && input.planState && !input.pilotOverride) {
     const decision = checkEntitlement(input.planState, "ai_suggestion", { now });
     if (decision.outcome === "block") {
-      return { text: "", confidence: 0, blocked: true };
+      return { text: "", confidence: null, quality: null, blocked: true };
     }
   }
   const result = await runtime.transcription.transcribe({ bytes, mimeType });
+  if (result.retryable) {
+    throw new Error("stt_retry");
+  }
   if (result.skipped || !result.text.trim()) {
-    return { text: "", confidence: 0, blocked: false };
+    const errorCode = result.errorCode ?? null;
+    if (errorCode && runtime.records.saveTranscript) {
+      await runtime.records.saveTranscript({
+        mediaKey: input.graphMediaId,
+        transcript: null,
+        quality: null,
+        language: result.language ?? null,
+        durationSeconds: result.durationSeconds ?? null,
+        provider: result.provider ?? null,
+        errorCode
+      });
+    }
+    return { text: "", confidence: null, quality: null, blocked: false, errorCode };
   }
   const units = 1;
+  const durationSeconds = result.durationSeconds ?? null;
+  const provider = result.provider ?? null;
+  if (runtime.records.saveTranscript) {
+    await runtime.records.saveTranscript({
+      mediaKey: input.graphMediaId,
+      transcript: result.text.trim(),
+      quality: result.quality ?? null,
+      language: result.language ?? null,
+      durationSeconds,
+      provider,
+      errorCode: null
+    });
+  }
   await runtime.records.recordStt({
     subjectKey: input.identityId,
     day,
     userId: input.userId,
     units,
-    costMinor: estimateCost({ type: "stt", units })
+    costMinor: estimateCost({ type: "stt", units }),
+    durationSeconds,
+    provider
   });
-  return { text: result.text.trim(), confidence: result.confidence, blocked: false };
+  return {
+    text: result.text.trim(),
+    confidence: result.confidence,
+    quality: result.quality ?? null,
+    blocked: false
+  };
 }
 export {
   buildTemplateComponents,
+  buildTemplateMessage,
+  buildTextMessage,
   decideSendGate,
   getPhoneNumberHealth,
   ingestInboundMedia,
   lintTemplateContent,
   mapWhatsAppError,
   parseAllowlist,
+  parseGraphPhoneHealth,
   parseMetaTemplateSync,
   parseReplyMode,
+  planTemplateTestSend,
+  postWhatsAppGraph,
   processWhatsAppOutboxBatch,
   reactToStatusEvent,
+  renderTemplateText,
+  resolveTemplateWithFallback,
   routeWhatsAppNotification,
   safeOutboundFilename,
   sanitizeTemplateVariable,

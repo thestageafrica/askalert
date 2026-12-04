@@ -28,6 +28,7 @@ const marketplace: NavItem[] = [
 const whatsapp: NavItem[] = [
   { href: '/whatsapp', label: 'Live WhatsApp', icon: <ChatIcon /> },
   { href: '/templates', label: 'WA templates', icon: <ChatIcon /> },
+  { href: '/rollout', label: 'WA rollout', icon: <ChatIcon /> },
   { href: '/simulator', label: 'Capture sim', icon: <ChatIcon /> },
 ];
 
