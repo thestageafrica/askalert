@@ -80,16 +80,19 @@ export async function startSupabaseMock({ admin, as }) {
 
       if (url.pathname === '/rest/v1/vendor_profiles') {
         const userId = (url.searchParams.get('user_id') ?? '').replace(/^eq\./, '');
-        const { rows } = await admin.query(
-          'select id, status::text as status from public.vendor_profiles where user_id = $1',
-          [userId],
+        const { rows } = await as({ role: 'service_role' }, (c) =>
+          c.query('select id, status::text as status from public.vendor_profiles where user_id = $1', [
+            userId,
+          ]),
         );
         return send(res, 200, rows);
       }
 
       if (url.pathname === '/rest/v1/app_settings') {
         const key = (url.searchParams.get('key') ?? '').replace(/^eq\./, '');
-        const { rows } = await admin.query('select value from public.app_settings where key = $1', [key]);
+        const { rows } = await as({ role: 'service_role' }, (c) =>
+          c.query('select value from public.app_settings where key = $1', [key]),
+        );
         return send(res, 200, rows);
       }
 
