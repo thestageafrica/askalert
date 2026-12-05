@@ -10,6 +10,7 @@ import {
   listConversationsForMe,
   type HubConversationListItem,
 } from '../../lib/app/conversation-remote';
+import { useAuth } from '../../lib/auth/auth-provider';
 import { webSupabaseEnabled } from '../../lib/supabase-browser';
 
 function formatWhen(value: string | null): string {
@@ -28,12 +29,16 @@ function formatWhen(value: string | null): string {
 
 export function ChatsListView() {
   const { chats } = useMockStore();
+  const { user, ready: authReady } = useAuth();
   const [hubChats, setHubChats] = useState<HubConversationListItem[] | null>(null);
   const supabaseOn = webSupabaseEnabled();
 
   useEffect(() => {
-    if (!supabaseOn) {
-      setHubChats(null);
+    if (!supabaseOn || !authReady) {
+      return;
+    }
+    if (!user) {
+      setHubChats([]);
       return;
     }
     let cancelled = false;
@@ -50,7 +55,7 @@ export function ChatsListView() {
     return () => {
       cancelled = true;
     };
-  }, [supabaseOn]);
+  }, [supabaseOn, authReady, user]);
 
   const usingHub = supabaseOn && hubChats !== null;
   const list = usingHub

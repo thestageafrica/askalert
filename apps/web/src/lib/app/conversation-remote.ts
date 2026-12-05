@@ -1,9 +1,14 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { AskAlertSupabase } from '@askalert/db';
-import { webBrowserClient, webSupabaseEnabled } from '../supabase-browser';
+import { authClient } from '../auth/supabase-auth';
+import { webSupabaseEnabled } from '../supabase-browser';
 
 function remote(client: AskAlertSupabase): SupabaseClient {
   return client as unknown as SupabaseClient;
+}
+
+function signedInClient(): AskAlertSupabase | null {
+  return authClient();
 }
 
 export type HubMessage = {
@@ -30,7 +35,7 @@ export async function ensureBuyerVendorConversation(
   if (!webSupabaseEnabled() || !isUuid(requestId) || !isUuid(vendorProfileId)) {
     return { error: 'unavailable' };
   }
-  const client = webBrowserClient();
+  const client = signedInClient();
   if (!client) {
     return { error: 'no_client' };
   }
@@ -52,7 +57,7 @@ export async function fetchConversationMessages(
   conversationId: string,
   afterSeq = 0,
 ): Promise<{ messages: HubMessage[] } | { error: string }> {
-  const client = webBrowserClient();
+  const client = signedInClient();
   if (!client) {
     return { error: 'no_client' };
   }
@@ -84,7 +89,7 @@ export async function sendConversationMessage(
   conversationId: string,
   body: string,
 ): Promise<{ ok: boolean; filtered?: boolean; error?: string }> {
-  const client = webBrowserClient();
+  const client = signedInClient();
   if (!client) {
     return { ok: false, error: 'no_client' };
   }
@@ -101,7 +106,7 @@ export async function sendConversationMessage(
 }
 
 export async function markConversationRead(conversationId: string, seq: number): Promise<void> {
-  const client = webBrowserClient();
+  const client = signedInClient();
   if (!client) {
     return;
   }
@@ -130,7 +135,7 @@ export async function listConversationsForMe(): Promise<
   if (!webSupabaseEnabled()) {
     return { error: 'unavailable' };
   }
-  const client = webBrowserClient();
+  const client = signedInClient();
   if (!client) {
     return { error: 'no_client' };
   }
@@ -138,7 +143,11 @@ export async function listConversationsForMe(): Promise<
   if (error) {
     return { error: error.message };
   }
-  const rows = Array.isArray(data) ? data : [];
+  const rows = Array.isArray(data)
+    ? data
+    : typeof data === 'string'
+      ? (JSON.parse(data) as unknown[])
+      : [];
   return {
     conversations: rows.map((row) => {
       const item = row as Record<string, unknown>;
