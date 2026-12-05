@@ -65,3 +65,10 @@ export {
 } from './escrow/router-config';
 
 export { adminLedgerHoldWarning } from './escrow/warnings';
+
+export {
+  buildDirectSplitCheckout,
+  buildDirectSplitCheckoutInputSchema,
+  type BuildDirectSplitCheckoutInput,
+  type DirectSplitCheckoutResult,
+} from './direct/build-direct-split-checkout';

@@ -1,10 +1,7 @@
-import { PlaceholderPage } from '../../components/placeholder-page';
+'use client';
+
+import { ClaimsDesk } from '../../components/payments/claims-desk';
 
 export default function DisputesPage() {
-  return (
-    <PlaceholderPage
-      title="Disputes"
-      description="Complaints, claims and payout decisions."
-    />
-  );
+  return <ClaimsDesk />;
 }

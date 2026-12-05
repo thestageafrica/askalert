@@ -288,6 +288,26 @@ export function createSupabaseWhatsAppStore(
       }));
     },
 
+    async acceptQuoteChoice(input: {
+      requestId: string;
+      choice: number;
+      buyerUserId: string;
+    }) {
+      const { data, error } = await client.rpc('service_buyer_accept_quote_choice', {
+        p_request_id: input.requestId,
+        p_choice: input.choice,
+        p_buyer_user_id: input.buyerUserId,
+      });
+      if (error) {
+        return { ok: false as const, error: error.message };
+      }
+      const bookingId =
+        data && typeof data === 'object' && 'booking_id' in data
+          ? ((data as { booking_id?: string | null }).booking_id ?? null)
+          : null;
+      return { ok: true as const, bookingId };
+    },
+
     async recordUsageEvent(input: {
       identityId: string;
       threadId: string;

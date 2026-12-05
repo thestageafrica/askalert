@@ -310,6 +310,25 @@ const TIMELINE_TEXT: Readonly<Record<string, string>> = {
   admin_action: 'Admin action',
   state_changed: 'Status changed',
   nudge: 'Nudge sent',
+  shortlist_ready: 'Shortlist ready',
+  shortlist_reminder: 'Shortlist reminder',
+  parked: 'Parked',
+  reopened: 'Reopened',
+  muted: 'Updates muted',
+  unmuted: 'Updates unmuted',
+  vendors_contacted: 'Vendors contacted',
+  first_quote: 'First quote in',
+  nothing_yet: 'Nothing yet',
+  negotiation_update: 'Negotiation update',
+  deal_agreed: 'Deal agreed',
+  inspection_scheduled: 'Inspection scheduled',
+  check_in_code: 'Check-in code',
+  quote_ready_approve: 'Quote ready to approve',
+  job_started: 'Job started',
+  job_completed: 'Job completed',
+  payment_due: 'Payment due',
+  review_request: 'Review requested',
+  claim_update: 'Claim update',
 };
 
 /** One line for a timeline row. Visit steps read from the visit state in the kind. */
@@ -532,6 +551,20 @@ export const requestDetailSchema = z.object({
       metrics: z.record(z.unknown()).default({}),
     })
     .optional(),
+  buyerDeliveries: z
+    .array(
+      z.object({
+        id: z.string(),
+        milestone: z.string(),
+        channel: z.string(),
+        status: z.string(),
+        title: z.string(),
+        body: z.string(),
+        reason: z.string().nullable().optional(),
+        created_at: z.string(),
+      }),
+    )
+    .optional(),
 });
 export type RequestDetail = z.infer<typeof requestDetailSchema>;
 
@@ -673,8 +706,20 @@ export async function getRequestDetail(
     !outreachCall.error && outreachCall.data && typeof outreachCall.data === 'object'
       ? outreachCall.data
       : undefined;
+  const deliveriesCall = await client.rpc('admin_list_buyer_deliveries', {
+    p_request_id: requestId,
+  });
+  const buyerDeliveries =
+    !deliveriesCall.error &&
+    deliveriesCall.data &&
+    typeof deliveriesCall.data === 'object' &&
+    Array.isArray((deliveriesCall.data as { deliveries?: unknown }).deliveries)
+      ? (deliveriesCall.data as { deliveries: unknown[] }).deliveries
+      : [];
   const parsed = requestDetailSchema.safeParse(
-    data && typeof data === 'object' ? { ...(data as object), lifecycle, outreach } : data,
+    data && typeof data === 'object'
+      ? { ...(data as object), lifecycle, outreach, buyerDeliveries }
+      : data,
   );
   if (!parsed.success) {
     return { ok: false, error: 'The request came back in a shape we did not expect.' };

@@ -117,6 +117,27 @@ export {
   type RequestLifecycle,
 } from './request-lifecycle';
 export {
+  BUYER_MILESTONES,
+  EVENT_KIND_TO_MILESTONE,
+  MILESTONE_NUDGE_INTERVAL_MS,
+  SHORTLIST_MAX_REMINDERS,
+  buildDecisionSupport,
+  buildNowSummary,
+  buildWhatsAppQuoteCard,
+  canSendMilestoneNudge,
+  milestoneCopy,
+  milestoneFromEventKind,
+  nextShortlistAction,
+  parseChooseButtonReply,
+  timelineLabelForMilestone,
+  type BuyerMilestone,
+  type DecisionSupportLine,
+  type MilestoneCopy,
+  type NowSummary,
+  type QuoteCardOption,
+  type WhatsAppQuoteCard,
+} from './buyer-milestones';
+export {
   MIN_MATCHED_VENDORS,
   matchVendors,
   minimumVendorsRequired,

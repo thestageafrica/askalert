@@ -7,7 +7,13 @@ import { Badge, Button, Skeleton, cn } from '@askalert/ui';
 import { AppHeader } from './app-header';
 import { CheckoutSheet } from './checkout-sheet';
 import { InspectionJourney } from './inspection-journey';
-import { getRemoteBuyerRequest } from '../../lib/app/buyer-remote';
+import {
+  getRemoteBuyerRequest,
+  getRemoteBuyerTimeline,
+  muteRemoteBuyerRequest,
+  reopenRemoteBuyerRequest,
+  type BuyerRequestTimeline,
+} from '../../lib/app/buyer-remote';
 import { useMockStore } from '../../lib/app/mock-store';
 import { authClient } from '../../lib/auth/supabase-auth';
 import { webSupabaseEnabled } from '../../lib/supabase-browser';
@@ -37,6 +43,8 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
   const { consume } = usePlanStore();
   const cached = getRequest(requestId);
   const [remoteRequest, setRemoteRequest] = useState<AppRequest | null>(null);
+  const [liveTimeline, setLiveTimeline] = useState<BuyerRequestTimeline | null>(null);
+  const [timelineBusy, setTimelineBusy] = useState(false);
   const request = remoteRequest ?? cached;
 
   useEffect(() => {
@@ -48,6 +56,11 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
     void getRemoteBuyerRequest(client, requestId).then((result) => {
       if (!cancelled && result.ok) {
         setRemoteRequest(result.request);
+      }
+    });
+    void getRemoteBuyerTimeline(client, requestId).then((result) => {
+      if (!cancelled && result.ok) {
+        setLiveTimeline(result.timeline);
       }
     });
     return () => {
@@ -121,6 +134,83 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
         <div className="lg:hidden">
           <Timeline status={request.status} />
         </div>
+
+        {liveTimeline ? (
+          <div className="space-y-3 rounded-[1.5rem] border border-border/70 bg-card p-4 shadow-sm">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wide text-orange-text">
+                What is happening now
+              </p>
+              <p className="mt-1 text-base font-extrabold text-foreground">
+                {liveTimeline.now.headline}
+              </p>
+              <p className="mt-1 text-sm text-muted-foreground">{liveTimeline.now.expectation}</p>
+              <p className="mt-2 text-sm font-semibold text-foreground">
+                Next: {liveTimeline.now.next_action}
+              </p>
+            </div>
+            {liveTimeline.parked ? (
+              <Button
+                type="button"
+                className="min-h-11 w-full"
+                loading={timelineBusy}
+                onClick={() => {
+                  const client = authClient();
+                  if (!client) return;
+                  setTimelineBusy(true);
+                  void reopenRemoteBuyerRequest(client, requestId).then((result) => {
+                    setTimelineBusy(false);
+                    if (result.ok) {
+                      void getRemoteBuyerTimeline(client, requestId).then((next) => {
+                        if (next.ok) setLiveTimeline(next.timeline);
+                      });
+                    }
+                  });
+                }}
+              >
+                Reopen this request
+              </Button>
+            ) : null}
+            <Button
+              type="button"
+              variant="ghost"
+              className="min-h-11"
+              loading={timelineBusy}
+              onClick={() => {
+                const client = authClient();
+                if (!client) return;
+                setTimelineBusy(true);
+                void muteRemoteBuyerRequest(client, requestId, !liveTimeline.muted).then(
+                  (result) => {
+                    setTimelineBusy(false);
+                    if (result.ok) {
+                      void getRemoteBuyerTimeline(client, requestId).then((next) => {
+                        if (next.ok) setLiveTimeline(next.timeline);
+                      });
+                    }
+                  },
+                );
+              }}
+            >
+              {liveTimeline.muted ? 'Unmute updates' : 'Mute this request'}
+            </Button>
+            <ol className="space-y-2 border-t border-border/60 pt-3">
+              {liveTimeline.events.slice(-8).map((entry) => (
+                <li key={entry.id} className="flex items-start justify-between gap-3 text-sm">
+                  <span className="font-medium text-foreground">{entry.label}</span>
+                  <span className="shrink-0 text-xs text-muted-foreground">
+                    {new Date(entry.created_at).toLocaleString('en-NG', {
+                      day: 'numeric',
+                      month: 'short',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </div>
+        ) : null}
 
         {planNotice ? (
           <p className="rounded-2xl border border-orange-500/30 bg-orange-500/10 px-3 py-2 text-sm font-medium text-navy-950">

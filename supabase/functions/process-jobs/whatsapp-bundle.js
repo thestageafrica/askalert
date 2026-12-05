@@ -9888,6 +9888,23 @@ var missionStatusSchema = external_exports.enum([
   "CANCELLED"
 ]);
 
+// packages/core/dist/buyer-milestones.js
+var MILESTONE_NUDGE_INTERVAL_MS = {
+  shortlist_reminder: 24 * 60 * 60 * 1e3,
+  nothing_yet: 2 * 60 * 60 * 1e3,
+  vendors_contacted: 60 * 60 * 1e3,
+  first_quote: 30 * 60 * 1e3,
+  quotes_ready: 60 * 60 * 1e3,
+  shortlist_ready: 60 * 60 * 1e3
+};
+function parseChooseButtonReply(replyId) {
+  const match = /^bf:choose:([0-9a-f-]{36}):([123])$/i.exec(replyId.trim());
+  if (!match) {
+    return null;
+  }
+  return { requestId: match[1], choice: Number(match[2]) };
+}
+
 // packages/core/dist/matching.js
 var rankingWeightsSchema = external_exports.object({
   price: external_exports.number().min(0).max(1),
@@ -11470,6 +11487,45 @@ async function processInboundEvent(event, config, store, claude, media) {
         helpBody()
       );
       if (inserted) outbox += 1;
+      return { outbox };
+    }
+    const choose = event.replyId ? parseChooseButtonReply(event.replyId) : null;
+    if (choose) {
+      if (!identity.userId || !store.acceptQuoteChoice) {
+        const inserted2 = await writeOutbox(
+          store,
+          config,
+          identity,
+          thread.id,
+          `choose-link:${event.wamid}`,
+          "Link your account in the app to accept a quote from WhatsApp, or open the compare page."
+        );
+        if (inserted2) outbox += 1;
+        return { outbox };
+      }
+      const result = await store.acceptQuoteChoice({
+        requestId: choose.requestId,
+        choice: choose.choice,
+        buyerUserId: identity.userId
+      });
+      const body = result.ok ? "Done \u2014 that quote is booked. Open the app to finish payment." : "That option is no longer available. Open the app to compare the others.";
+      const inserted = await writeOutbox(
+        store,
+        config,
+        identity,
+        thread.id,
+        `choose:${event.wamid}`,
+        body
+      );
+      if (inserted) outbox += 1;
+      store.log(
+        assertLogSafe({
+          event: "buyer_choose_quote",
+          requestId: choose.requestId,
+          choice: choose.choice,
+          ok: result.ok
+        })
+      );
       return { outbox };
     }
     const detectedReferral = detectReferralCode(event.text);

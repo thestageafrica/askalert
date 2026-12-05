@@ -1,4 +1,5 @@
 import { maskContactDetails } from '@askalert/channels';
+import { parseChooseButtonReply } from '@askalert/core';
 import {
   advanceCapture,
   buildCreateRequestRow,
@@ -163,6 +164,12 @@ export type WhatsAppStore = {
     identityId: string;
     userId: string | null;
   }) => Promise<OpenRequestSummary[]>;
+  /** Prompt 87: WhatsApp Choose N → same accept path as in-app. */
+  acceptQuoteChoice?: (input: {
+    requestId: string;
+    choice: number;
+    buyerUserId: string;
+  }) => Promise<{ ok: true; bookingId?: string | null } | { ok: false; error: string }>;
   recordUsageEvent?: (input: {
     identityId: string;
     threadId: string;
@@ -610,6 +617,49 @@ async function processInboundEvent(
         helpBody(),
       );
       if (inserted) outbox += 1;
+      return { outbox };
+    }
+
+    // Prompt 87: Choose 1 / Choose 2 / Choose 3 on a shortlist card.
+    const choose = event.replyId ? parseChooseButtonReply(event.replyId) : null;
+    if (choose) {
+      if (!identity.userId || !store.acceptQuoteChoice) {
+        const inserted = await writeOutbox(
+          store,
+          config,
+          identity,
+          thread.id,
+          `choose-link:${event.wamid}`,
+          'Link your account in the app to accept a quote from WhatsApp, or open the compare page.',
+        );
+        if (inserted) outbox += 1;
+        return { outbox };
+      }
+      const result = await store.acceptQuoteChoice({
+        requestId: choose.requestId,
+        choice: choose.choice,
+        buyerUserId: identity.userId,
+      });
+      const body = result.ok
+        ? 'Done — that quote is booked. Open the app to finish payment.'
+        : 'That option is no longer available. Open the app to compare the others.';
+      const inserted = await writeOutbox(
+        store,
+        config,
+        identity,
+        thread.id,
+        `choose:${event.wamid}`,
+        body,
+      );
+      if (inserted) outbox += 1;
+      store.log(
+        assertLogSafe({
+          event: 'buyer_choose_quote',
+          requestId: choose.requestId,
+          choice: choose.choice,
+          ok: result.ok,
+        }),
+      );
       return { outbox };
     }
 

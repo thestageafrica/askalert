@@ -1,64 +1,61 @@
 'use client';
 
-import { useMemo, useState } from 'react';
-import { computeEscrowSplit, createMoney, formatNaira } from '@askalert/payments/browser';
-import { Card, Section, Slider, cn } from '@askalert/ui';
+import { useMemo } from 'react';
+import { buildDirectSplitCheckout, createMoney, formatNaira } from '@askalert/payments/browser';
+import { Card, Section, cn } from '@askalert/ui';
 import {
   DEMO_COMMISSION_PCT,
-  DEMO_ESCROW_BOUNDS,
   DEMO_FEE_BEARER,
-  DEMO_HOLD_PCT,
   DEMO_PROCESSING_FEE_MINOR,
   DEMO_TOTAL_MINOR,
 } from '../../lib/app/mock-data';
 
 export function ProtectSlider() {
-  const [holdPercent, setHoldPercent] = useState(DEMO_HOLD_PCT);
-
   const split = useMemo(
     () =>
-      computeEscrowSplit({
+      buildDirectSplitCheckout({
         totalMinor: DEMO_TOTAL_MINOR,
+        currency: 'NGN',
         commissionPct: DEMO_COMMISSION_PCT,
         processingFeeMinor: DEMO_PROCESSING_FEE_MINOR,
         feeBearer: DEMO_FEE_BEARER,
-        holdPct: holdPercent,
-        bounds: DEMO_ESCROW_BOUNDS,
+        vendorSubaccountId: 'RS_demo_landing',
+        txRef: 'landing_demo',
+        redirectUrl: 'https://askalert.ng/app/payment/return/',
+        customer: { email: 'demo@askalert.ng' },
       }),
-    [holdPercent],
+    [],
   );
 
-  const vendorPct = 100 - split.effectiveHoldPct;
   const total = createMoney(DEMO_TOTAL_MINOR);
-  const vendorNow = createMoney(split.releasedNowMinor);
-  const later = createMoney(split.heldMinor);
+  const commission = createMoney(split.commissionMinor);
+  const vendorShare = createMoney(split.vendorShareMinor);
 
   return (
     <Section
       id="protect"
-      eyebrow="Staged payouts"
-      title="You decide payout timing"
-      description="Pay once. Choose how much goes to the vendor now, and how much is released after you confirm the job is complete. Payments are processed by our payment partner."
+      eyebrow="Direct split"
+      title="Pay once. Vendors get paid fairly."
+      description="Flutterwave splits each payment: AskAlert keeps the commission, the vendor receives their share. AskAlert is not a bank and does not keep customer funds."
       className="scroll-mt-24"
     >
       <div className="grid gap-6 lg:grid-cols-[0.95fr_1.05fr] lg:items-stretch">
         <div className="space-y-4">
           <Card className="bg-navy-950 text-surface dark:bg-navy-900">
             <p className="text-xs font-bold uppercase tracking-[0.16em] text-orange-400">
-              Why stage payouts?
+              Why DIRECT_SPLIT?
             </p>
             <h3 className="mt-3 text-2xl font-extrabold tracking-tight">
-              Completion-based release, your choice.
+              Clear money on every booking.
             </h3>
             <p className="mt-3 text-sm leading-relaxed text-surface/75">
-              Some jobs need trust first. Raise the later-release share when you want more safety.
-              Lower it when you already know the vendor. AskAlert is not a bank and does not keep
-              customer funds.
+              You pay the full job total. The payment partner routes the vendor share and AskAlert
+              commission automatically. Bookings only advance after server verification.
             </p>
             <ul className="mt-5 space-y-3 text-sm text-surface/80">
               {[
-                'Vendor can still get paid quickly for the first share',
-                'Later share releases when you confirm the job',
+                'One checkout — no surprise fees in the browser',
+                'Vendor earnings match the published split',
                 'Your contact stays private until you book',
               ].map((item) => (
                 <li key={item} className="flex gap-2">
@@ -73,13 +70,13 @@ export function ProtectSlider() {
             {[
               { label: 'You pay', value: formatNaira(total), tone: 'bg-card' },
               {
-                label: 'Vendor now',
-                value: formatNaira(vendorNow),
+                label: 'Vendor share',
+                value: formatNaira(vendorShare),
                 tone: 'bg-success/10 border-success/25',
               },
               {
-                label: 'After confirmation',
-                value: formatNaira(later),
+                label: 'AskAlert commission',
+                value: formatNaira(commission),
                 tone: 'bg-orange-500/10 border-orange-500/25',
               },
             ].map((item) => (
@@ -94,56 +91,28 @@ export function ProtectSlider() {
         </div>
 
         <Card className="flex flex-col p-6 sm:p-8">
-          <div className="mb-6 flex items-start justify-between gap-4">
-            <div>
-              <p className="text-sm font-bold text-foreground">Try payout timing</p>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Example job total {formatNaira(total)}
-              </p>
+          <p className="text-sm font-bold text-foreground">Example split</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Example job total {formatNaira(total)}
+          </p>
+          <dl className="mt-8 space-y-3 text-sm">
+            <div className="flex justify-between gap-3">
+              <dt className="text-muted-foreground">Total charged</dt>
+              <dd className="font-semibold">{formatNaira(total)}</dd>
             </div>
-            <span className="rounded-full bg-orange-500 px-3 py-1 text-sm font-extrabold text-navy-900">
-              {split.effectiveHoldPct}%
-            </span>
-          </div>
-
-          <Slider
-            label="Later release %"
-            min={0}
-            max={100}
-            step={5}
-            value={holdPercent}
-            valueLabel={`${split.effectiveHoldPct}% after confirmation`}
-            onChange={(event) => setHoldPercent(Number(event.target.value))}
-          />
-
-          <div className="mt-8">
-            <div className="mb-2 flex items-center justify-between text-xs font-semibold text-muted-foreground">
-              <span>Vendor now {vendorPct}%</span>
-              <span>After confirmation {split.effectiveHoldPct}%</span>
+            <div className="flex justify-between gap-3">
+              <dt className="text-muted-foreground">Vendor share</dt>
+              <dd className="font-semibold">{formatNaira(vendorShare)}</dd>
             </div>
-            <div className="flex h-4 overflow-hidden rounded-full bg-surface-subtle dark:bg-navy-700">
-              <div
-                className="bg-success transition-all duration-200"
-                style={{ width: `${vendorPct}%` }}
-              />
-              <div
-                className="bg-orange-500 transition-all duration-200"
-                style={{ width: `${split.effectiveHoldPct}%` }}
-              />
+            <div className="flex justify-between gap-3">
+              <dt className="text-muted-foreground">AskAlert commission</dt>
+              <dd className="font-semibold">{formatNaira(commission)}</dd>
             </div>
-          </div>
-
-          <div className="mt-8 rounded-2xl border border-border bg-surface-subtle p-4 dark:bg-navy-950/50">
-            <p className="text-base text-foreground">
-              You pay <strong>{formatNaira(total)}</strong>. Vendor receives{' '}
-              <strong>{formatNaira(vendorNow)}</strong> now. The remaining{' '}
-              <strong>{formatNaira(later)}</strong> is released after you confirm the job.
-            </p>
-            <p className="mt-3 text-sm text-muted-foreground">
-              Commission and processing fees come out first. Later release applies to the remaining{' '}
-              {formatNaira(createMoney(split.distributableMinor))}.
-            </p>
-          </div>
+          </dl>
+          <p className="mt-8 rounded-2xl border border-border bg-surface-subtle p-4 text-sm text-muted-foreground dark:bg-navy-950/50">
+            Staged or delayed payout modes stay off until written confirmation and a legal opinion
+            are on file.
+          </p>
         </Card>
       </div>
     </Section>

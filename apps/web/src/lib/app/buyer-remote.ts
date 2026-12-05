@@ -352,6 +352,75 @@ export async function getRemoteBuyerRequest(
   return { ok: true, request: remoteRequestToAppRequest(parsed.data) };
 }
 
+const buyerTimelineSchema = z.object({
+  request_id: z.string(),
+  lifecycle: z.string(),
+  parked: z.boolean(),
+  muted: z.boolean(),
+  events: z.array(
+    z.object({
+      id: z.string(),
+      kind: z.string(),
+      channel: z.string().nullable().optional(),
+      created_at: z.string(),
+      label: z.string(),
+    }),
+  ),
+  now: z.object({
+    headline: z.string(),
+    expectation: z.string(),
+    next_action: z.string(),
+    next_action_kind: z.string(),
+  }),
+});
+
+export type BuyerRequestTimeline = z.infer<typeof buyerTimelineSchema>;
+
+export async function getRemoteBuyerTimeline(
+  client: AskAlertSupabase,
+  requestId: string,
+): Promise<{ ok: true; timeline: BuyerRequestTimeline } | { ok: false; error: string }> {
+  const { data, error } = await remote(client).rpc('buyer_list_request_timeline', {
+    p_request_id: requestId,
+  });
+  if (error) {
+    return { ok: false, error: 'Could not load the timeline right now.' };
+  }
+  const parsed = buyerTimelineSchema.safeParse(data);
+  if (!parsed.success) {
+    return { ok: false, error: 'Timeline came back in an unexpected format.' };
+  }
+  return { ok: true, timeline: parsed.data };
+}
+
+export async function reopenRemoteBuyerRequest(
+  client: AskAlertSupabase,
+  requestId: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const { error } = await remote(client).rpc('buyer_reopen_request', {
+    p_request_id: requestId,
+  });
+  if (error) {
+    return { ok: false, error: 'Could not reopen this request.' };
+  }
+  return { ok: true };
+}
+
+export async function muteRemoteBuyerRequest(
+  client: AskAlertSupabase,
+  requestId: string,
+  muted: boolean,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const { error } = await remote(client).rpc('buyer_mute_request', {
+    p_request_id: requestId,
+    p_muted: muted,
+  });
+  if (error) {
+    return { ok: false, error: 'Could not update mute settings.' };
+  }
+  return { ok: true };
+}
+
 export async function editRemoteBuyerRequest(
   client: AskAlertSupabase,
   requestId: string,
@@ -403,6 +472,88 @@ export async function acceptRemoteBuyerQuote(
     bookingId: parsed.data.booking_id ?? null,
     totalMinor: parsed.data.total_minor,
   };
+}
+
+export async function checkoutRemoteBuyerQuote(
+  client: AskAlertSupabase,
+  quoteId: string,
+): Promise<
+  | {
+      ok: true;
+      bookingId: string | null;
+      paymentId: string | null;
+      checkoutUrl: string | null;
+      sandbox: boolean;
+      totalMinor: number;
+    }
+  | { ok: false; error: string }
+> {
+  const idempotencyKey =
+    typeof crypto !== 'undefined' && 'randomUUID' in crypto
+      ? `checkout:${quoteId}:${crypto.randomUUID()}`
+      : `checkout:${quoteId}:${Date.now()}`;
+  const { data, error } = await remote(client).rpc('buyer_checkout_quote', {
+    p_quote_id: quoteId,
+    p_idempotency_key: idempotencyKey,
+  });
+  if (error) {
+    if (error.message.includes('already_booked') || error.message.includes('quote_not_acceptable')) {
+      return { ok: false, error: 'This quote is no longer available.' };
+    }
+    return { ok: false, error: 'Could not start checkout right now.' };
+  }
+  const parsed = z
+    .object({
+      booking_id: z.string().uuid().nullable().optional(),
+      total_minor: z.number().int().optional(),
+      payment: z
+        .object({
+          payment_id: z.string().uuid(),
+          checkout_url: z.string().nullable().optional(),
+          sandbox: z.boolean().optional(),
+          amount_minor: z.number().int().optional(),
+        })
+        .nullable()
+        .optional(),
+    })
+    .safeParse(data);
+  if (!parsed.success) {
+    return { ok: false, error: 'Checkout started, but the reply could not be read.' };
+  }
+  return {
+    ok: true,
+    bookingId: parsed.data.booking_id ?? null,
+    paymentId: parsed.data.payment?.payment_id ?? null,
+    checkoutUrl: parsed.data.payment?.checkout_url ?? null,
+    sandbox: parsed.data.payment?.sandbox ?? true,
+    totalMinor: parsed.data.payment?.amount_minor ?? parsed.data.total_minor ?? 0,
+  };
+}
+
+export async function sandboxCompleteRemotePayment(
+  client: AskAlertSupabase,
+  paymentId: string,
+): Promise<{ ok: true; bookingId: string | null } | { ok: false; error: string }> {
+  const { data, error } = await remote(client).rpc('buyer_sandbox_complete_payment', {
+    p_payment_id: paymentId,
+  });
+  if (error) {
+    if (error.message.includes('sandbox_disabled')) {
+      return { ok: false, error: 'Sandbox checkout is off. Use Flutterwave hosted checkout.' };
+    }
+    return { ok: false, error: 'Could not confirm this payment.' };
+  }
+  const parsed = z
+    .object({
+      ok: z.boolean().optional(),
+      booking_id: z.string().uuid().nullable().optional(),
+      status: z.string().optional(),
+    })
+    .safeParse(data);
+  if (!parsed.success || parsed.data.ok === false) {
+    return { ok: false, error: 'Payment could not be verified.' };
+  }
+  return { ok: true, bookingId: parsed.data.booking_id ?? null };
 }
 
 export async function cancelRemoteBuyerRequest(

@@ -376,6 +376,33 @@ export function RequestDetailPage({ requestId }: { requestId: string }) {
         )}
       </Section>
 
+      <Section title="Buyer update deliveries">
+        {!detail.buyerDeliveries || detail.buyerDeliveries.length === 0 ? (
+          <Empty text="No buyer updates logged yet." />
+        ) : (
+          <ul className="space-y-2">
+            {detail.buyerDeliveries.map((row) => (
+              <Row
+                key={row.id}
+                left={
+                  <>
+                    <p className="font-semibold">
+                      {row.title || row.milestone.replaceAll('_', ' ')} · {row.channel}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {row.status}
+                      {row.reason ? ` · ${row.reason}` : ''}
+                      {row.body ? ` · ${row.body}` : ''}
+                    </p>
+                  </>
+                }
+                right={<p>{formatWhen(row.created_at)}</p>}
+              />
+            ))}
+          </ul>
+        )}
+      </Section>
+
       <Section title="Timeline">
         <ol className="space-y-2">
           {detail.timeline.map((entry, index) => (

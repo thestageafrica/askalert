@@ -305,6 +305,27 @@ async function runDeskMaintenance(client: JobClient): Promise<Record<string, unk
     summary.sla = { ok: false };
   }
   try {
+    const watchdogs = await client.rpc('watchdog_run_detectors');
+    summary.watchdogs = watchdogs.error
+      ? { ok: false }
+      : { ok: true, ...(watchdogs.data as object) };
+  } catch {
+    summary.watchdogs = { ok: false };
+  }
+  // Once a week (Lagos Monday): write the weekly loop summary.
+  try {
+    const lagosDay = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Africa/Lagos',
+      weekday: 'short',
+    }).format(new Date());
+    if (lagosDay === 'Mon') {
+      const weekly = await client.rpc('watchdog_weekly_summary');
+      summary.weekly = weekly.error ? { ok: false } : { ok: true };
+    }
+  } catch {
+    summary.weekly = { ok: false };
+  }
+  try {
     summary.emails = await drainEscalationEmails(client);
   } catch {
     summary.emails = { ok: false };
@@ -863,6 +884,45 @@ Deno.serve(async (request) => {
             whatsapp += 1;
           }
         } else if (jobType === 'webhook_event') {
+          const source = String(message.source ?? '');
+          if (source === 'flutterwave') {
+            const payload =
+              message.payload && typeof message.payload === 'object'
+                ? (message.payload as Record<string, unknown>)
+                : {};
+            const eventName = String(payload.event ?? payload.event_type ?? '');
+            const data =
+              payload.data && typeof payload.data === 'object'
+                ? (payload.data as Record<string, unknown>)
+                : {};
+            if (eventName === 'charge.completed') {
+              const txRef = String(data.tx_ref ?? '');
+              const providerRef = String(data.id ?? data.flw_ref ?? '');
+              const eventId = String(
+                message.event_id ?? payload.id ?? `${txRef}:${providerRef}`,
+              );
+              const amountMajor = Number(data.amount ?? 0);
+              const amountMinor = Number.isFinite(amountMajor)
+                ? Math.round(amountMajor * 100)
+                : 0;
+              const currency = String(data.currency ?? 'NGN');
+              if (txRef) {
+                const { error: payError } = await client.rpc(
+                  'service_apply_flutterwave_charge',
+                  {
+                    p_tx_ref: txRef,
+                    p_provider_ref: providerRef || null,
+                    p_provider_event_id: eventId,
+                    p_amount_minor: amountMinor,
+                    p_currency: currency,
+                  },
+                );
+                if (payError) {
+                  throw new Error(payError.message ?? 'flutterwave_charge_apply_failed');
+                }
+              }
+            }
+          }
           await client.rpc('ack_askalert_job', { p_msg_id: job.msg_id });
           processed += 1;
         } else if (
@@ -879,6 +939,16 @@ Deno.serve(async (request) => {
             (missionResult && (missionResult as { ok?: boolean }).ok === false)
           ) {
             throw new Error(missionError?.message ?? 'mission_job_failed');
+          }
+          await client.rpc('ack_askalert_job', { p_msg_id: job.msg_id });
+          processed += 1;
+        } else if (jobType === 'buyer_feedback_tick') {
+          const { error: feedbackError } = await client.rpc(
+            'request_run_shortlist_reminders',
+            {},
+          );
+          if (feedbackError) {
+            throw new Error(feedbackError.message ?? 'buyer_feedback_tick_failed');
           }
           await client.rpc('ack_askalert_job', { p_msg_id: job.msg_id });
           processed += 1;

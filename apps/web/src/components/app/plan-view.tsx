@@ -158,8 +158,8 @@ export function PlanView() {
               ? formatNaira({ amountKobo: starter.priceMinor, currency: 'NGN' })
               : '₦3,000.00'}{' '}
             per 30 days. Credit packs are{' '}
-            {formatNaira({ amountKobo: creditPackMinor, currency: 'NGN' })}. Payment is mocked
-            for now.
+            {formatNaira({ amountKobo: creditPackMinor, currency: 'NGN' })}. Plan checkout uses
+            Flutterwave sandbox when live payments are on.
           </p>
           <div className="mt-4 flex flex-col gap-2">
             <Button

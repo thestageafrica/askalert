@@ -140,7 +140,7 @@ export function RequestActions({ detail, onDone }: Props) {
 
       {canAct('message_buyer') ? (
         <div className="space-y-2">
-          <h3 className="text-sm font-bold">Message the buyer</h3>
+          <h3 className="text-sm font-bold">Update the buyer</h3>
           {detail.can_message_in_app ? (
             <>
               <label className="flex flex-col gap-1.5 text-sm">
@@ -157,7 +157,7 @@ export function RequestActions({ detail, onDone }: Props) {
                 loading={busy === 'message_buyer'}
                 onClick={() => void run({ action: 'message_buyer', requestId: detail.id, message })}
               >
-                Send in the app
+                Update the buyer
               </Button>
             </>
           ) : (
