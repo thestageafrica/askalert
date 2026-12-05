@@ -1,22 +1,29 @@
-import type { Metadata } from 'next';
+'use client';
+
+import { Suspense } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { PaymentReturnView } from '../../../../components/app/payment-return-view';
 
-export const metadata: Metadata = {
-  title: 'Payment return',
-};
-
-type Search = { payment?: string; booking?: string };
-
-export default async function PaymentReturnPage({
-  searchParams,
-}: {
-  searchParams: Promise<Search> | Search;
-}) {
-  const params = await Promise.resolve(searchParams);
+function PaymentReturnBody() {
+  const params = useSearchParams();
   return (
     <PaymentReturnView
-      paymentId={typeof params.payment === 'string' ? params.payment : null}
-      bookingId={typeof params.booking === 'string' ? params.booking : null}
+      paymentId={params.get('payment')}
+      bookingId={params.get('booking')}
     />
+  );
+}
+
+export default function PaymentReturnPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="p-4" aria-busy="true">
+          <div className="h-40 animate-pulse rounded-2xl bg-card-muted" />
+        </div>
+      }
+    >
+      <PaymentReturnBody />
+    </Suspense>
   );
 }
