@@ -11,6 +11,8 @@ import { usePlanStore } from '../../lib/app/plan-store';
 import { requestHref } from '../../lib/app/static-nav';
 import { useChatLive } from '../../lib/app/use-chat-live';
 import { useConversationHub } from '../../lib/app/use-conversation-hub';
+import { isUuid, listConversationsForMe } from '../../lib/app/conversation-remote';
+import { webSupabaseEnabled } from '../../lib/supabase-browser';
 import type { ChatMessage } from '../../lib/app/types';
 
 export function ChatView({ chatId }: { chatId: string }) {
@@ -25,14 +27,70 @@ export function ChatView({ chatId }: { chatId: string }) {
     addSavedReply,
   } = useMockStore();
   const { consume } = usePlanStore();
-  const chat = getChat(chatId);
+  const mockChat = getChat(chatId);
+  const hubConversationId = isUuid(chatId) ? chatId : null;
+  const [hubMeta, setHubMeta] = useState<{
+    title: string;
+    missionTag: string;
+    requestId: string | null;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!hubConversationId || !webSupabaseEnabled()) {
+      setHubMeta(null);
+      return;
+    }
+    let cancelled = false;
+    void listConversationsForMe().then((result) => {
+      if (cancelled || !('conversations' in result)) {
+        return;
+      }
+      const row = result.conversations.find((item) => item.id === hubConversationId);
+      if (!row) {
+        return;
+      }
+      setHubMeta({
+        title: row.title,
+        missionTag:
+          row.kind === 'buyer_concierge'
+            ? row.requestRef
+              ? `AskAlert · ${row.requestRef}`
+              : 'AskAlert assistant'
+            : row.categorySlug
+              ? row.categorySlug.replace(/-/g, ' ')
+              : 'Vendor chat',
+        requestId: row.requestId,
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [hubConversationId]);
+
+  const chat = mockChat
+    ? mockChat
+    : hubConversationId
+      ? {
+          id: hubConversationId,
+          requestId: hubMeta?.requestId ?? '',
+          vendorProfileId: undefined as string | undefined,
+          vendorAlias: hubMeta?.title ?? 'Conversation',
+          missionTag: hubMeta?.missionTag ?? 'AskAlert',
+          unreadCount: 0,
+          typing: false,
+          agentInControl: true,
+          messages: [] as ChatMessage[],
+        }
+      : undefined;
+
   const liveRevision = useChatLive(chat?.id);
   const hub = useConversationHub({
-    requestId: chat?.requestId,
-    vendorProfileId: chat?.vendorProfileId,
+    conversationId: hubConversationId,
+    requestId: mockChat?.requestId,
+    vendorProfileId: mockChat?.vendorProfileId,
     revision: liveRevision,
   });
-  const request = chat ? getRequest(chat.requestId) : undefined;
+  const request = chat?.requestId ? getRequest(chat.requestId) : undefined;
   const [draft, setDraft] = useState('');
   const [planNotice, setPlanNotice] = useState<string | null>(null);
   const [maskNotice, setMaskNotice] = useState(false);

@@ -104,6 +104,20 @@ export function LeadsInbox() {
         </p>
       </div>
 
+      {leads.length === 0 ? (
+        <div className="rounded-[1.5rem] border border-border/60 bg-card p-5">
+          <p className="text-base font-extrabold text-foreground">No leads yet</p>
+          <p className="mt-2 text-sm text-muted-foreground">
+            AskAlert sends leads here when a buyer asks for a service you cover in an area you serve.
+            Make sure your services and areas are set, and that you are approved.
+          </p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Button href="/vendor/services/" variant="secondary">
+              Check my services
+            </Button>
+          </div>
+        </div>
+      ) : (
       <div className="grid gap-4 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.15fr)]">
         <ul className="space-y-2">
           {leads.map((lead) => {
@@ -187,6 +201,7 @@ export function LeadsInbox() {
           </section>
         ) : null}
       </div>
+      )}
     </div>
   );
 }

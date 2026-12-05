@@ -110,3 +110,52 @@ export async function markConversationRead(conversationId: string, seq: number):
     p_seq: seq,
   });
 }
+
+export type HubConversationListItem = {
+  id: string;
+  requestId: string | null;
+  kind: string;
+  title: string;
+  categorySlug: string | null;
+  requestRef: string | null;
+  vendorProfileId: string | null;
+  lastBody: string | null;
+  lastAt: string | null;
+  unread: number;
+};
+
+export async function listConversationsForMe(): Promise<
+  { conversations: HubConversationListItem[] } | { error: string }
+> {
+  if (!webSupabaseEnabled()) {
+    return { error: 'unavailable' };
+  }
+  const client = webBrowserClient();
+  if (!client) {
+    return { error: 'no_client' };
+  }
+  const { data, error } = await remote(client).rpc('conversation_list_for_me');
+  if (error) {
+    return { error: error.message };
+  }
+  const rows = Array.isArray(data) ? data : [];
+  return {
+    conversations: rows.map((row) => {
+      const item = row as Record<string, unknown>;
+      const maxSeq = Number(item.max_seq ?? 0);
+      const lastRead = Number(item.last_read_seq ?? 0);
+      return {
+        id: String(item.id),
+        requestId: item.request_id ? String(item.request_id) : null,
+        kind: String(item.kind ?? 'buyer_concierge'),
+        title: String(item.title ?? 'Conversation'),
+        categorySlug: item.category_slug ? String(item.category_slug) : null,
+        requestRef: item.request_ref ? String(item.request_ref) : null,
+        vendorProfileId: item.vendor_profile_id ? String(item.vendor_profile_id) : null,
+        lastBody: item.last_body ? String(item.last_body) : null,
+        lastAt: item.last_at ? String(item.last_at) : null,
+        unread: Math.max(0, maxSeq - lastRead),
+      };
+    }),
+  };
+}

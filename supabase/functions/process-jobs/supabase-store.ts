@@ -526,8 +526,18 @@ export function createSupabaseWhatsAppStore(
       });
       if (!row) return null;
 
-      // One confirm tap per thread: the same key replays the same request.
-      const idempotencyKey = `wa-capture:${input.threadId}`;
+      // One confirm tap per draft: same draft on the same thread replays.
+      // Do not key only on threadId — buyers start a new ask on the same chat.
+      const draftFingerprint = [
+        input.draft.categorySlug ?? '',
+        input.draft.typeSlug ?? '',
+        input.draft.startDate ?? '',
+        input.draft.locationSlug ?? '',
+        input.draft.involvement ?? '',
+        JSON.stringify(input.draft.items ?? []),
+        String(input.draft.budgetMaxMinor ?? ''),
+      ].join('|');
+      const idempotencyKey = `wa-capture:${input.threadId}:${draftFingerprint}`;
       const created = await client.rpc('request_create', {
         p_channel: 'whatsapp',
         p_buyer_user_id: input.buyerUserId,
@@ -547,6 +557,20 @@ export function createSupabaseWhatsAppStore(
         .from('threads')
         .update({ request_id: result.request_id })
         .eq('id', input.threadId);
+
+      // Prompt 84: open buyer hub chat and bind this WhatsApp thread + prior messages.
+      try {
+        await client.rpc('conversation_ensure_buyer_concierge', {
+          p_request_id: result.request_id,
+        });
+        await client.rpc('conversation_attach_thread_message', {
+          p_thread_id: input.threadId,
+          p_message_id: null,
+          p_identity_id: input.whatsappIdentityId,
+        });
+      } catch {
+        log({ event: 'hub_attach_failed', threadId: input.threadId });
+      }
 
       return {
         id: result.request_id,
@@ -607,7 +631,20 @@ export function createSupabaseWhatsAppStore(
         }
         throw new Error(inserted.error.message);
       }
-      return { id: String(inserted.data.id), inserted: true };
+
+      const messageId = String(inserted.data.id);
+      // Best-effort hub attach when the thread already maps to a request / binding.
+      try {
+        await client.rpc('conversation_attach_thread_message', {
+          p_thread_id: input.threadId,
+          p_message_id: messageId,
+          p_identity_id: null,
+        });
+      } catch {
+        // No conversation yet (pre-request capture) is expected.
+      }
+
+      return { id: messageId, inserted: true };
     },
 
     async updateMessageBody(messageId: string, body: string) {

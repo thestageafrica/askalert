@@ -1,13 +1,87 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import { Button } from '@askalert/ui';
 import { AppHeader } from './app-header';
 import { EmptyState } from './empty-state';
 import { useMockStore } from '../../lib/app/mock-store';
 import { chatHref } from '../../lib/app/static-nav';
+import {
+  listConversationsForMe,
+  type HubConversationListItem,
+} from '../../lib/app/conversation-remote';
+import { webSupabaseEnabled } from '../../lib/supabase-browser';
+
+function formatWhen(value: string | null): string {
+  if (!value) {
+    return '';
+  }
+  try {
+    return new Intl.DateTimeFormat('en-NG', {
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(new Date(value));
+  } catch {
+    return '';
+  }
+}
 
 export function ChatsListView() {
   const { chats } = useMockStore();
+  const [hubChats, setHubChats] = useState<HubConversationListItem[] | null>(null);
+  const supabaseOn = webSupabaseEnabled();
+
+  useEffect(() => {
+    if (!supabaseOn) {
+      setHubChats(null);
+      return;
+    }
+    let cancelled = false;
+    void listConversationsForMe().then((result) => {
+      if (cancelled) {
+        return;
+      }
+      if ('conversations' in result) {
+        setHubChats(result.conversations);
+      } else {
+        setHubChats([]);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [supabaseOn]);
+
+  const usingHub = supabaseOn && hubChats !== null;
+  const list = usingHub
+    ? hubChats.map((row) => ({
+        id: row.id,
+        vendorAlias: row.title,
+        missionTag:
+          row.kind === 'buyer_concierge'
+            ? row.requestRef
+              ? `AskAlert · ${row.requestRef}`
+              : 'AskAlert assistant'
+            : row.categorySlug
+              ? row.categorySlug.replace(/-/g, ' ')
+              : 'Vendor chat',
+        lastText: row.lastBody ?? 'No messages yet',
+        lastAt: formatWhen(row.lastAt),
+        unreadCount: row.unread,
+        typing: false,
+      }))
+    : chats.map((chat) => {
+        const last = chat.messages[chat.messages.length - 1];
+        return {
+          id: chat.id,
+          vendorAlias: chat.vendorAlias,
+          missionTag: chat.missionTag,
+          lastText: chat.typing ? `${chat.vendorAlias} is typing…` : (last?.text ?? ''),
+          lastAt: last?.at ?? '',
+          unreadCount: chat.unreadCount,
+          typing: chat.typing,
+        };
+      });
 
   return (
     <div>
@@ -16,18 +90,25 @@ export function ChatsListView() {
       </div>
       <div className="hidden px-0 pb-4 pt-2 lg:block">
         <h1 className="text-3xl font-extrabold tracking-tight text-foreground">Messages</h1>
-        <p className="mt-2 text-sm text-muted-foreground">Private until you book.</p>
+        <p className="mt-2 text-sm text-muted-foreground">
+          {usingHub
+            ? 'WhatsApp and in-app chat share one timeline when your number is linked.'
+            : 'Private until you book.'}
+        </p>
       </div>
       <div className="space-y-3 px-4 pt-2 lg:mx-auto lg:max-w-2xl lg:px-0 lg:pt-0">
-        {chats.length === 0 ? (
+        {list.length === 0 ? (
           <EmptyState
             title="No chats yet"
-            description="Chats open when AskAlert starts asking vendors."
+            description={
+              usingHub
+                ? 'Chats appear here after you start an ask in the app or on WhatsApp with a linked number.'
+                : 'Chats open when AskAlert starts asking vendors.'
+            }
             action={<Button href="/app">Start an ask</Button>}
           />
         ) : (
-          chats.map((chat) => {
-            const last = chat.messages[chat.messages.length - 1];
+          list.map((chat) => {
             const initials = chat.vendorAlias
               .split(' ')
               .map((part) => part[0])
@@ -52,12 +133,10 @@ export function ChatsListView() {
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-3">
                     <p className="truncate font-extrabold text-foreground">{chat.vendorAlias}</p>
-                    <p className="shrink-0 text-xs text-muted-foreground">{last?.at}</p>
+                    <p className="shrink-0 text-xs text-muted-foreground">{chat.lastAt}</p>
                   </div>
                   <p className="mt-0.5 text-xs font-semibold text-orange-text">{chat.missionTag}</p>
-                  <p className="mt-1.5 line-clamp-2 text-sm text-muted-foreground">
-                    {chat.typing ? `${chat.vendorAlias} is typing…` : last?.text}
-                  </p>
+                  <p className="mt-1.5 line-clamp-2 text-sm text-muted-foreground">{chat.lastText}</p>
                 </div>
               </a>
             );

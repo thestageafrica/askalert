@@ -5,12 +5,14 @@ import { webSupabaseEnabled } from '../supabase-browser';
 import {
   ensureBuyerVendorConversation,
   fetchConversationMessages,
+  isUuid,
   markConversationRead,
   sendConversationMessage,
   type HubMessage,
 } from './conversation-remote';
 
 export function useConversationHub(input: {
+  conversationId?: string | null;
   requestId?: string;
   vendorProfileId?: string;
   revision: number;
@@ -36,15 +38,31 @@ export function useConversationHub(input: {
   }, []);
 
   useEffect(() => {
-    if (!webSupabaseEnabled() || !input.requestId || !input.vendorProfileId) {
+    if (!webSupabaseEnabled()) {
       setReady(false);
       setConversationId(null);
       return;
     }
 
+    const directId =
+      input.conversationId && isUuid(input.conversationId) ? input.conversationId : null;
+
     let cancelled = false;
     void (async () => {
-      const ensured = await ensureBuyerVendorConversation(input.requestId!, input.vendorProfileId!);
+      if (directId) {
+        setConversationId(directId);
+        setReady(true);
+        await refresh(directId);
+        return;
+      }
+
+      if (!input.requestId || !input.vendorProfileId) {
+        setReady(false);
+        setConversationId(null);
+        return;
+      }
+
+      const ensured = await ensureBuyerVendorConversation(input.requestId, input.vendorProfileId);
       if (cancelled || 'error' in ensured) {
         setReady(false);
         return;
@@ -57,7 +75,7 @@ export function useConversationHub(input: {
     return () => {
       cancelled = true;
     };
-  }, [input.requestId, input.vendorProfileId, refresh]);
+  }, [input.conversationId, input.requestId, input.vendorProfileId, refresh]);
 
   useEffect(() => {
     if (!conversationId || !ready) {
