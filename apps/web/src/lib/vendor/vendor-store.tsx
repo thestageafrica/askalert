@@ -22,10 +22,14 @@ import {
   type VendorLeadStatus,
   type VendorProfileDraft,
 } from './types';
-import { DEFAULT_PRESENCE_RULES, type PresenceRules } from '@askalert/db';
+import { DEFAULT_PRESENCE_RULES, leadsUnlocked, type PresenceRules } from '@askalert/db';
 import { useAuth } from '../auth/auth-provider';
 import { authClient } from '../auth/supabase-auth';
 import { SEED_VENDOR_BOOKINGS, SEED_VENDOR_LEADS } from './mock-leads';
+import {
+  listRemoteVendorBookings,
+  listRemoteVendorLeads,
+} from './vendor-quotes-remote';
 import { submitForReview } from './status';
 import { normalizePersistedDraft } from './migrate-draft';
 import { prepareVendorDocument } from './document-prep';
@@ -216,8 +220,8 @@ export function VendorStoreProvider({ children }: { children: ReactNode }) {
   const [remoteLoaded, setRemoteLoaded] = useState(false);
   const [localCleared, setLocalCleared] = useState(false);
   const [draft, setDraft] = useState<VendorProfileDraft>(emptyDraft);
-  const [leads, setLeads] = useState<VendorLead[]>(SEED_VENDOR_LEADS);
-  const [bookings, setBookings] = useState<VendorBooking[]>(SEED_VENDOR_BOOKINGS);
+  const [leads, setLeads] = useState<VendorLead[]>([]);
+  const [bookings, setBookings] = useState<VendorBooking[]>([]);
   const [saveState, setSaveState] = useState<SaveState>('idle');
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saveTick, setSaveTick] = useState(0);
@@ -238,8 +242,13 @@ export function VendorStoreProvider({ children }: { children: ReactNode }) {
     if (saved?.draft) {
       localDraftRef.current = saved.draft;
       setDraft(normalizePersistedDraft(saved.draft));
-      setLeads(saved.leads?.length ? saved.leads : SEED_VENDOR_LEADS);
-      setBookings(saved.bookings ?? SEED_VENDOR_BOOKINGS);
+      if (!saved.leads?.length && !saved.bookings?.length) {
+        setLeads(SEED_VENDOR_LEADS);
+        setBookings(SEED_VENDOR_BOOKINGS);
+      } else {
+        setLeads(saved.leads ?? SEED_VENDOR_LEADS);
+        setBookings(saved.bookings ?? SEED_VENDOR_BOOKINGS);
+      }
     }
     setLocalReady(true);
   }, []);
@@ -294,6 +303,32 @@ export function VendorStoreProvider({ children }: { children: ReactNode }) {
       cancelled = true;
     };
   }, [authReady, client, localReady, userId]);
+
+  useEffect(() => {
+    if (!remoteLoaded || !client || !userId) {
+      return;
+    }
+    if (!leadsUnlocked(draftRef.current.status)) {
+      return;
+    }
+    let cancelled = false;
+    void Promise.all([listRemoteVendorLeads(client), listRemoteVendorBookings(client)]).then(
+      ([leadResult, bookingResult]) => {
+        if (cancelled) {
+          return;
+        }
+        if (leadResult.ok) {
+          setLeads(leadResult.leads);
+        }
+        if (bookingResult.ok) {
+          setBookings(bookingResult.bookings);
+        }
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [remoteLoaded, client, userId, draft.status]);
 
   const ready = localReady && authReady && remoteLoaded;
 

@@ -229,6 +229,17 @@ export {
   type VendorTier,
 } from './vendor-feedback';
 export {
+  buyerAcceptQuoteResultSchema,
+  quoteChannelSchema,
+  quoteKindSchema,
+  vendorSendQuoteInputSchema,
+  vendorSendQuoteResultSchema,
+  type BuyerAcceptQuoteResult,
+  type QuoteChannel,
+  type QuoteKind,
+  type VendorSendQuoteInput,
+} from './vendor-quotes';
+export {
   BUYER_MESSAGE_MAX,
   DEFAULT_REQUEST_FILTERS,
   NOT_LIVE_TEXT,

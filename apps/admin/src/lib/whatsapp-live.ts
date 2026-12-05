@@ -250,6 +250,21 @@ export async function loadApprovedTemplates(): Promise<
   }));
 }
 
+export async function takeoverHubConversationForThread(threadId: string): Promise<void> {
+  const client = asClient();
+  if (!client) return;
+  const { data, error } = await client
+    .from('channel_bindings')
+    .select('conversation_id')
+    .eq('thread_id', threadId)
+    .limit(1)
+    .maybeSingle();
+  if (error || !data?.conversation_id) return;
+  await client.rpc('conversation_takeover', {
+    p_conversation_id: String(data.conversation_id),
+  });
+}
+
 export async function takeoverWhatsAppThread(input: {
   threadId: string;
   controlled: boolean;
@@ -264,10 +279,14 @@ export async function takeoverWhatsAppThread(input: {
   });
   if (error) return { ok: false, error: error.message };
   const payload = data as { ok?: boolean; message_id?: string } | null;
-  return {
+  const result = {
     ok: Boolean(payload?.ok ?? true),
     messageId: payload?.message_id ? String(payload.message_id) : undefined,
   };
+  if (result.ok && input.controlled) {
+    await takeoverHubConversationForThread(input.threadId);
+  }
+  return result;
 }
 
 export async function replyWhatsAppThread(input: {

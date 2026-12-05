@@ -201,6 +201,28 @@ export function RequestDetailPage({ requestId }: { requestId: string }) {
         <p className="text-xs text-muted-foreground">
           This log shows the vendors that were picked. Vendors that did not match are not recorded.
         </p>
+        {detail.outreach?.deliveryAttempts && detail.outreach.deliveryAttempts.length > 0 ? (
+          <div className="mt-3 space-y-2">
+            <p className="text-sm font-semibold">Delivery attempts</p>
+            <ul className="space-y-1">
+              {detail.outreach.deliveryAttempts.map((attempt, index) => {
+                const row = attempt as {
+                  channel?: string;
+                  status?: string;
+                  reason?: string;
+                  created_at?: string;
+                };
+                return (
+                  <li key={`${row.channel ?? 'ch'}-${index}`} className="text-xs text-muted-foreground">
+                    {(row.channel ?? 'channel').replaceAll('_', ' ')} · {row.status ?? 'unknown'}
+                    {row.reason ? ` · ${row.reason}` : ''}
+                    {row.created_at ? ` · ${formatWhen(row.created_at)}` : ''}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ) : null}
       </Section>
 
       <Section title="Leads sent to vendors">

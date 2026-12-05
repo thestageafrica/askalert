@@ -258,8 +258,8 @@ export const tests = [
       );
       assert.deepEqual(
         events.rows.map((e) => e.kind).sort(),
-        ['created', 'state_changed'],
-        'created and the move to MATCHING are recorded',
+        ['created', 'matched', 'state_changed'],
+        'created, matching, and the move to MATCHING are recorded',
       );
       assert.equal(events.rows.find((e) => e.kind === 'created').channel, 'app');
     },
@@ -289,7 +289,7 @@ export const tests = [
       const count = await admin.query('select count(*)::int as n from public.requests where buyer_key = $1', [`user:${buyer}`]);
       assert.equal(count.rows[0].n, 1, 'no second request for the same key');
       const events = await admin.query('select count(*)::int as n from public.request_events where request_id = $1', [first.request_id]);
-      assert.equal(events.rows[0].n, 2, 'no new events on replay');
+      assert.equal(events.rows[0].n, 3, 'no new events on replay (created, state_changed, matched)');
 
       const elsewhere = await createAs(as, { channel: 'app', buyerUserId: other, payload: base(slug), key });
       assert.notEqual(elsewhere.request_id, first.request_id, 'the key is scoped to one buyer');
@@ -455,8 +455,8 @@ export const tests = [
       );
       assert.deepEqual(app.items, wa.items, 'same items');
       assert.equal(app.row.mission, 'SEARCHING');
-      assert.deepEqual(app.events, ['created:app', 'state_changed:system']);
-      assert.deepEqual(wa.events, ['created:whatsapp', 'state_changed:system']);
+      assert.deepEqual(app.events, ['created:app', 'matched:system', 'state_changed:system']);
+      assert.deepEqual(wa.events, ['created:whatsapp', 'matched:system', 'state_changed:system']);
     },
   },
   {

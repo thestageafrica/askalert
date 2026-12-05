@@ -8,6 +8,9 @@ import { createMoney, formatNaira, formatNairaInput, parseNairaInput } from '@as
 import { usePlanStore } from '../../lib/app/plan-store';
 import { useVendorStore } from '../../lib/vendor/vendor-store';
 import type { VendorLead } from '../../lib/vendor/types';
+import { authClient } from '../../lib/auth/supabase-auth';
+import { webSupabaseEnabled } from '../../lib/supabase-browser';
+import { declineRemoteVendorLead, sendRemoteVendorQuote } from '../../lib/vendor/vendor-quotes-remote';
 import { VendorStatusPanel } from './vendor-status-panel';
 
 export function LeadsInbox() {
@@ -59,13 +62,29 @@ export function LeadsInbox() {
     }
   };
 
-  const onQuote = () => {
+  const onQuote = async () => {
     if (!selected) {
       return;
     }
     if (quoteMinor < 100_00) {
       setMessage('Enter a valid quote amount.');
       return;
+    }
+    const client = authClient();
+    if (webSupabaseEnabled() && client) {
+      const result = await sendRemoteVendorQuote(client, {
+        leadId: selected.id,
+        kind: 'custom',
+        amountMinor: quoteMinor,
+        breakdown: {},
+        message: note,
+        validHours: 48,
+        channel: 'app',
+      });
+      if (!result.ok) {
+        setMessage(result.error);
+        return;
+      }
     }
     setLeadStatus(selected.id, 'quoted');
     setMessage(`Quote of ${formatNaira(createMoney(quoteMinor))} sent${note ? ` · ${note}` : ''}.`);
@@ -78,7 +97,9 @@ export function LeadsInbox() {
       <div>
         <h1 className="text-3xl font-extrabold tracking-tight">Leads</h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          Mock inbox until the mission engine ships.
+          {webSupabaseEnabled()
+            ? 'Live leads from AskAlert matching.'
+            : 'Preview inbox (connect Supabase for live leads).'}
           {remaining != null ? ` ${remaining} lead alerts left this month.` : null}
         </p>
       </div>
@@ -142,7 +163,11 @@ export function LeadsInbox() {
               <Button onClick={onQuote}>Quote</Button>
               <Button
                 variant="secondary"
-                onClick={() => {
+                onClick={async () => {
+                  const client = authClient();
+                  if (webSupabaseEnabled() && client) {
+                    await declineRemoteVendorLead(client, selected.id, 'Not available');
+                  }
                   setLeadStatus(selected.id, 'declined');
                   setMessage('Lead declined.');
                 }}

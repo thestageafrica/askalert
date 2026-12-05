@@ -17,8 +17,11 @@ import {
   DEMO_HOLD_PCT,
   DEMO_PROCESSING_FEE_MINOR,
 } from '../../lib/app/mock-data';
+import { acceptRemoteBuyerQuote } from '../../lib/app/buyer-remote';
 import { useMockStore } from '../../lib/app/mock-store';
+import { authClient } from '../../lib/auth/supabase-auth';
 import { navigateStatic, requestDoneHref } from '../../lib/app/static-nav';
+import { webSupabaseEnabled } from '../../lib/supabase-browser';
 import type { AppRequest, Quote } from '../../lib/app/types';
 
 export function CheckoutSheet({
@@ -32,7 +35,7 @@ export function CheckoutSheet({
   request: AppRequest;
   quote: Quote | null;
 }) {
-  const { markBooked } = useMockStore();
+  const { markBooked, refreshRequests } = useMockStore();
   const [holdPct, setHoldPct] = useState(DEMO_HOLD_PCT);
   const [paying, setPaying] = useState(false);
   const escrowUi = useMemo(
@@ -63,9 +66,21 @@ export function CheckoutSheet({
 
   const onConfirm = async () => {
     setPaying(true);
-    await new Promise((resolve) => window.setTimeout(resolve, 700));
-    markBooked(request.id, quote);
+    const client = authClient();
+    if (webSupabaseEnabled() && client) {
+      const accepted = await acceptRemoteBuyerQuote(client, quote.id);
+      if (!accepted.ok) {
+        setPaying(false);
+        window.alert(accepted.error);
+        return;
+      }
+      await refreshRequests();
+    } else {
+      await new Promise((resolve) => window.setTimeout(resolve, 700));
+      markBooked(request.id, quote);
+    }
     onOpenChange(false);
+    setPaying(false);
     showInstallPromptAfterBooking();
     navigateStatic(requestDoneHref(request.id, quote.id));
   };

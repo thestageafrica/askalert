@@ -137,6 +137,23 @@ export {
   type VendorRateCardSlice,
 } from './matching';
 export {
+  DEFAULT_OUTREACH_SETTINGS,
+  applyFairnessRotation,
+  buildMatchReasons,
+  buyerWidenExplanation,
+  matchAndPlanOutreach,
+  planOutreachWaves,
+  sanitizeLeadPayload,
+  shouldRunSecondWave,
+  underDailyLeadCap,
+  type FairnessInput,
+  type MatchReason,
+  type MatchReasonCode,
+  type OutreachPlan,
+  type OutreachSettings,
+  type RankedMatchWithReasons,
+} from './request-matching';
+export {
   DEFAULT_NUDGE_DELAY_MINUTES,
   canContactMoreVendors,
   instantQuoteFromRateCard,

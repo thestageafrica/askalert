@@ -82,6 +82,8 @@ export type AppRequest = {
 export type ChatThread = {
   id: string;
   requestId: string;
+  /** When set with a live Supabase request id, chat uses conversation hub RPCs. */
+  vendorProfileId?: string;
   vendorAlias: string;
   missionTag: string;
   agentInControl: boolean;

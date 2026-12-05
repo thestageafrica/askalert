@@ -7,6 +7,24 @@ function remote(client: AskAlertSupabase): SupabaseClient {
   return client as unknown as SupabaseClient;
 }
 
+const remoteQuoteSchema = z.object({
+  id: z.string(),
+  offer_id: z.string().nullable().optional(),
+  vendor_profile_id: z.string(),
+  vendor_name: z.string(),
+  verification_tiers: z.array(z.string()).default([]),
+  kind: z.enum(['instant', 'rate_card', 'custom', 'inspection_offer']).default('custom'),
+  amount_minor: z.number().int().nonnegative(),
+  currency: z.string().default('NGN'),
+  breakdown: z.record(z.string(), z.unknown()).default({}),
+  message: z.string().default(''),
+  status: z.string(),
+  revision: z.number().int().optional(),
+  valid_until: z.string().nullable().optional(),
+  created_by_channel: z.string().optional(),
+  created_at: z.string(),
+});
+
 const remoteOfferSchema = z.object({
   id: z.string(),
   vendor_profile_id: z.string(),
@@ -50,6 +68,7 @@ export const remoteBuyerRequestSchema = z.object({
   created_at: z.string(),
   updated_at: z.string(),
   offers: z.array(remoteOfferSchema).default([]),
+  quotes: z.array(remoteQuoteSchema).default([]),
   booking: remoteBookingSchema,
 });
 
@@ -184,17 +203,31 @@ export function remoteRequestToAppRequest(row: RemoteBuyerRequest): AppRequest {
       ? payload.categoryName.trim()
       : row.category_slug.replace(/-/g, ' ');
 
-  const quotes: Quote[] = row.offers.map((offer, idx) => ({
+  const quoteRows = row.quotes.length > 0 ? row.quotes : row.offers.map((offer) => ({
     id: offer.id,
-    vendorAlias: offer.vendor_name,
+    vendor_profile_id: offer.vendor_profile_id,
+    vendor_name: offer.vendor_name,
+    verification_tiers: offer.verification_tiers,
+    kind: 'custom' as const,
+    amount_minor: offer.amount_minor,
+    currency: offer.currency,
+    breakdown: {},
+    message: offer.message,
+    status: offer.status,
+    created_at: offer.created_at,
+  }));
+
+  const quotes: Quote[] = quoteRows.map((quote, idx) => ({
+    id: quote.id,
+    vendorAlias: quote.vendor_name,
     verified:
-      offer.verification_tiers.includes('id') || offer.verification_tiers.includes('business'),
-    priceMinor: offer.amount_minor,
+      quote.verification_tiers.includes('id') || quote.verification_tiers.includes('business'),
+    priceMinor: quote.amount_minor,
     availability: 'Available for your date',
     rating: 4.8,
-    reason: offer.rank_reason || offer.message || 'Matched to your request.',
+    reason: quote.message || 'Matched to your request.',
     recommended: idx === 0,
-    kind: 'price',
+    kind: quote.kind === 'inspection_offer' ? 'inspection' : 'price',
   }));
 
   return {
@@ -338,6 +371,38 @@ export async function editRemoteBuyerRequest(
     return { ok: false, error: 'Could not update this request.' };
   }
   return { ok: true };
+}
+
+export async function acceptRemoteBuyerQuote(
+  client: AskAlertSupabase,
+  quoteId: string,
+): Promise<
+  | { ok: true; bookingId: string | null; totalMinor: number }
+  | { ok: false; error: string }
+> {
+  const { data, error } = await remote(client).rpc('buyer_accept_quote', {
+    p_quote_id: quoteId,
+  });
+  if (error) {
+    if (error.message.includes('already_booked') || error.message.includes('quote_not_acceptable')) {
+      return { ok: false, error: 'This quote is no longer available.' };
+    }
+    return { ok: false, error: 'Could not accept this quote right now.' };
+  }
+  const parsed = z
+    .object({
+      booking_id: z.string().uuid().nullable().optional(),
+      total_minor: z.number().int(),
+    })
+    .safeParse(data);
+  if (!parsed.success) {
+    return { ok: false, error: 'Quote accepted, but confirmation could not be read.' };
+  }
+  return {
+    ok: true,
+    bookingId: parsed.data.booking_id ?? null,
+    totalMinor: parsed.data.total_minor,
+  };
 }
 
 export async function cancelRemoteBuyerRequest(

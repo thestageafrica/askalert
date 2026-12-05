@@ -1,13 +1,17 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { createMoney, formatNaira } from '@askalert/payments/browser';
 import { Badge, Button, Skeleton, cn } from '@askalert/ui';
 import { AppHeader } from './app-header';
 import { CheckoutSheet } from './checkout-sheet';
 import { InspectionJourney } from './inspection-journey';
+import { getRemoteBuyerRequest } from '../../lib/app/buyer-remote';
 import { useMockStore } from '../../lib/app/mock-store';
+import { authClient } from '../../lib/auth/supabase-auth';
+import { webSupabaseEnabled } from '../../lib/supabase-browser';
+import type { AppRequest } from '../../lib/app/types';
 import { usePlanStore } from '../../lib/app/plan-store';
 import type { Quote, RequestStatus } from '../../lib/app/types';
 
@@ -29,9 +33,31 @@ function statusIndex(status: RequestStatus) {
 }
 
 export function RequestDetailView({ requestId }: { requestId: string }) {
-  const { getRequest } = useMockStore();
+  const { getRequest, refreshRequests } = useMockStore();
   const { consume } = usePlanStore();
-  const request = getRequest(requestId);
+  const cached = getRequest(requestId);
+  const [remoteRequest, setRemoteRequest] = useState<AppRequest | null>(null);
+  const request = remoteRequest ?? cached;
+
+  useEffect(() => {
+    const client = authClient();
+    if (!webSupabaseEnabled() || !client) {
+      return;
+    }
+    let cancelled = false;
+    void getRemoteBuyerRequest(client, requestId).then((result) => {
+      if (!cancelled && result.ok) {
+        setRemoteRequest(result.request);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [requestId]);
+
+  useEffect(() => {
+    void refreshRequests();
+  }, [refreshRequests, requestId]);
   const [compare, setCompare] = useState(false);
   const [selected, setSelected] = useState<Quote | null>(null);
   const [checkoutOpen, setCheckoutOpen] = useState(false);

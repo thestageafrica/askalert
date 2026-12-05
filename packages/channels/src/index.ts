@@ -99,6 +99,14 @@ export {
   type VendorLeadDeliveryInput,
 } from './whatsapp/index';
 export { relayMessage, type RelayInput, type RelayResult } from './relay';
+export {
+  HUB_CHANNEL_LADDER,
+  buildAmbiguityPrompt,
+  pickOutboundChannel,
+  type AmbiguityOption,
+  type HubChannel,
+  type PickOutboundChannelInput,
+} from './channel-ladder';
 export { buildPushPayload, assertGenericPushCopy } from './push-payload';
 export {
   channelsAllowedForEvent,

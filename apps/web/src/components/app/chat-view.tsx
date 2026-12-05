@@ -10,6 +10,8 @@ import { useMockStore } from '../../lib/app/mock-store';
 import { usePlanStore } from '../../lib/app/plan-store';
 import { requestHref } from '../../lib/app/static-nav';
 import { useChatLive } from '../../lib/app/use-chat-live';
+import { useConversationHub } from '../../lib/app/use-conversation-hub';
+import type { ChatMessage } from '../../lib/app/types';
 
 export function ChatView({ chatId }: { chatId: string }) {
   const {
@@ -24,7 +26,12 @@ export function ChatView({ chatId }: { chatId: string }) {
   } = useMockStore();
   const { consume } = usePlanStore();
   const chat = getChat(chatId);
-  useChatLive(chat?.id);
+  const liveRevision = useChatLive(chat?.id);
+  const hub = useConversationHub({
+    requestId: chat?.requestId,
+    vendorProfileId: chat?.vendorProfileId,
+    revision: liveRevision,
+  });
   const request = chat ? getRequest(chat.requestId) : undefined;
   const [draft, setDraft] = useState('');
   const [planNotice, setPlanNotice] = useState<string | null>(null);
@@ -65,6 +72,28 @@ export function ChatView({ chatId }: { chatId: string }) {
     );
   }
 
+  const displayMessages: ChatMessage[] = hub.ready
+    ? hub.hubMessages.map((message) => ({
+        id: message.id,
+        from:
+          message.sender_role === 'buyer'
+            ? 'buyer'
+            : message.sender_role === 'vendor'
+              ? 'vendor'
+              : message.sender_role === 'agent' || message.sender_role === 'bot'
+                ? 'agent'
+                : 'system',
+        text: message.body,
+        at: message.created_at
+          ? new Date(message.created_at).toLocaleTimeString('en-NG', {
+              hour: '2-digit',
+              minute: '2-digit',
+            })
+          : '',
+        filtered: message.filtered,
+      }))
+    : chat.messages;
+
   const send = (text: string) => {
     const trimmed = text.trim();
     if (!trimmed && pendingMedia.length === 0) {
@@ -80,6 +109,15 @@ export function ChatView({ chatId }: { chatId: string }) {
     } else {
       setPlanNotice(null);
     }
+    if (hub.ready && pendingMedia.length === 0) {
+      void hub.sendHubMessage(trimmed).then((result) => {
+        setMaskNotice(Boolean(result.filtered));
+        setDraft('');
+        setMediaError(null);
+      });
+      return;
+    }
+
     const result = sendChatMessage(chat.id, trimmed || 'Photo attached', {
       from: 'buyer',
       media: pendingMedia.length ? pendingMedia : undefined,
@@ -229,7 +267,7 @@ export function ChatView({ chatId }: { chatId: string }) {
           </div>
         ) : null}
 
-        {chat.messages.map((message) => {
+        {displayMessages.map((message) => {
           const mine = message.from === 'buyer';
           const system = message.from === 'system';
           return (

@@ -524,6 +524,14 @@ export const requestDetailSchema = z.object({
     z.object({ matched_count: z.number().int(), required_count: z.number().int(), created_at: z.string() }),
   ),
   timeline: z.array(z.object({ at: z.string(), kind: z.string(), detail: z.string() })),
+  outreach: z
+    .object({
+      matches: z.array(z.record(z.unknown())).default([]),
+      leads: z.array(z.record(z.unknown())).default([]),
+      deliveryAttempts: z.array(z.record(z.unknown())).default([]),
+      metrics: z.record(z.unknown()).default({}),
+    })
+    .optional(),
 });
 export type RequestDetail = z.infer<typeof requestDetailSchema>;
 
@@ -658,8 +666,15 @@ export async function getRequestDetail(
   const lifecycleCall = await client.rpc('admin_request_lifecycle', { p_request_id: requestId });
   const lifecycle =
     !lifecycleCall.error && typeof lifecycleCall.data === 'string' ? lifecycleCall.data : null;
+  const outreachCall = await client.rpc('admin_request_outreach_timeline', {
+    p_request_id: requestId,
+  });
+  const outreach =
+    !outreachCall.error && outreachCall.data && typeof outreachCall.data === 'object'
+      ? outreachCall.data
+      : undefined;
   const parsed = requestDetailSchema.safeParse(
-    data && typeof data === 'object' ? { ...(data as object), lifecycle } : data,
+    data && typeof data === 'object' ? { ...(data as object), lifecycle, outreach } : data,
   );
   if (!parsed.success) {
     return { ok: false, error: 'The request came back in a shape we did not expect.' };
