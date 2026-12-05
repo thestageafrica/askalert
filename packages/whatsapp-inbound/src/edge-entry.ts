@@ -7,7 +7,13 @@ export {
   detectCommandKeyword,
 } from './index';
 
-export { buildCreateRequestRow, confirmationMessage } from '@askalert/conversation';
+export {
+  buildCreateRequestRow,
+  confirmationMessage,
+  getActiveCatalogVersion,
+  getActiveGeoVersion,
+  syncPublishedCatalog,
+} from '@askalert/conversation';
 export {
   DEFAULT_MEDIA_CONFIG,
   createHttpTranscriptionProvider,

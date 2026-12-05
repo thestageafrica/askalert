@@ -191,6 +191,32 @@ export const REQUEST_STATUSES: ReadonlyArray<{ value: string; label: string }> =
   { value: 'unmet', label: 'Closed, unmet demand' },
 ];
 
+/** Prompt 81 lifecycle labels for the desk. */
+export const REQUEST_LIFECYCLE_LABELS: ReadonlyArray<{ value: string; label: string }> = [
+  { value: 'DRAFT', label: 'Draft' },
+  { value: 'SUBMITTED', label: 'Submitted' },
+  { value: 'MATCHING', label: 'Matching' },
+  { value: 'OUTREACH', label: 'Asking vendors' },
+  { value: 'COLLECTING', label: 'Collecting quotes' },
+  { value: 'SHORTLISTED', label: 'Shortlisted' },
+  { value: 'NEGOTIATING', label: 'Negotiating' },
+  { value: 'AWAITING_BUYER', label: 'Awaiting buyer' },
+  { value: 'BOOKED', label: 'Booked' },
+  { value: 'IN_PROGRESS', label: 'In progress' },
+  { value: 'COMPLETED', label: 'Completed' },
+  { value: 'CLOSED', label: 'Closed' },
+  { value: 'EXPIRED', label: 'Expired' },
+  { value: 'CANCELLED', label: 'Cancelled' },
+  { value: 'NEEDS_ADMIN', label: 'Needs admin' },
+];
+
+export function lifecycleLabel(lifecycle: string | null | undefined): string {
+  if (!lifecycle) {
+    return 'Unknown';
+  }
+  return REQUEST_LIFECYCLE_LABELS.find((item) => item.value === lifecycle)?.label ?? lifecycle;
+}
+
 export function requestStatusLabel(status: string): string {
   return REQUEST_STATUSES.find((item) => item.value === status)?.label ?? status;
 }
@@ -270,6 +296,20 @@ const TIMELINE_TEXT: Readonly<Record<string, string>> = {
   admin_cancel: 'Admin cancelled the request',
   admin_reassign_inspection: 'Admin moved the visit to another vendor',
   admin_close_unmet: 'Admin closed it as unmet demand',
+  created: 'Request created',
+  edited: 'Request edited',
+  matched: 'Vendors matched',
+  lead_sent: 'Lead sent',
+  widened: 'Search widened',
+  narrowed: 'Search narrowed',
+  accepted: 'Quote accepted',
+  booked: 'Booked',
+  cancelled: 'Cancelled',
+  expired: 'Expired',
+  closed: 'Closed',
+  admin_action: 'Admin action',
+  state_changed: 'Status changed',
+  nudge: 'Nudge sent',
 };
 
 /** One line for a timeline row. Visit steps read from the visit state in the kind. */
@@ -381,6 +421,8 @@ export const requestDetailSchema = z.object({
   area_slug: z.string(),
   status: z.string(),
   request_status: z.string(),
+  /** Prompt 81 shared lifecycle. Optional until every desk call fills it in. */
+  lifecycle: z.string().nullable().optional(),
   created_at: z.string(),
   last_activity_at: z.string().nullable(),
   quotes: z.number().int(),
@@ -613,7 +655,12 @@ export async function getRequestDetail(
   if (error) {
     return { ok: false, error: describeRequestError(error.message) };
   }
-  const parsed = requestDetailSchema.safeParse(data);
+  const lifecycleCall = await client.rpc('admin_request_lifecycle', { p_request_id: requestId });
+  const lifecycle =
+    !lifecycleCall.error && typeof lifecycleCall.data === 'string' ? lifecycleCall.data : null;
+  const parsed = requestDetailSchema.safeParse(
+    data && typeof data === 'object' ? { ...(data as object), lifecycle } : data,
+  );
   if (!parsed.success) {
     return { ok: false, error: 'The request came back in a shape we did not expect.' };
   }

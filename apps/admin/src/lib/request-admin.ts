@@ -33,10 +33,15 @@ export function requestStatusClass(status: string): string {
     case 'collecting':
     case 'ranking':
     case 'searching':
+    case 'matching':
+    case 'submitted':
+    case 'shortlisted':
+    case 'negotiating':
       return 'bg-orange-500/15 text-orange-800 dark:text-orange-300';
     case 'cancelled':
     case 'expired':
     case 'unmet':
+    case 'needs_admin':
       return 'bg-danger/15 text-danger';
     default:
       return 'bg-card-muted text-muted-foreground';

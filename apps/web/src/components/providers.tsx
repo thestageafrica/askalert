@@ -4,6 +4,7 @@ import { ThemeProvider, ToastProvider, type Theme } from '@askalert/ui';
 import type { ReactNode } from 'react';
 import { AuthProvider } from '../lib/auth/auth-provider';
 import { ModeProvider } from '../lib/auth/mode-provider';
+import { CatalogSyncProvider } from '../lib/catalog/catalog-sync';
 
 export function Providers({
   children,
@@ -16,7 +17,9 @@ export function Providers({
     <ThemeProvider defaultTheme={defaultTheme}>
       <ToastProvider>
         <AuthProvider>
-          <ModeProvider>{children}</ModeProvider>
+          <ModeProvider>
+            <CatalogSyncProvider>{children}</CatalogSyncProvider>
+          </ModeProvider>
         </AuthProvider>
       </ToastProvider>
     </ThemeProvider>

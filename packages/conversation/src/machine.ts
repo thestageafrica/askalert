@@ -3,7 +3,12 @@ import {
   listLiveCatalogSeeds,
   type CatalogCategorySeed,
 } from '@askalert/catalog';
-import { listGeoSeedNodes, listLocationsForState, listStates } from '@askalert/geo';
+import {
+  isLocationActiveForCategory,
+  listGeoSeedNodes,
+  listLocationsForState,
+  listStates,
+} from '@askalert/geo';
 import { parseFreeTextRequest } from './free-text';
 import {
   buildListMessage,
@@ -160,10 +165,14 @@ function promptForStep(session: CaptureSession, page = 0): CaptureOutbound {
         'Which location?',
         listLocationsForState(session.draft.stateSlug ?? 'lagos', nodes, {
           includeStatewide: false,
-        }).map((node) => ({
-          id: `place:${node.slug}`,
-          title: node.name,
-        })),
+        })
+          .filter((node) =>
+            isLocationActiveForCategory(session.draft.categorySlug ?? '', node.slug),
+          )
+          .map((node) => ({
+            id: `place:${node.slug}`,
+            title: node.name,
+          })),
         { page, buttonLabel: 'Locations' },
       );
     case 'budget':

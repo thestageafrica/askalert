@@ -9,6 +9,7 @@ import { DeskSettingsPanel, SoundSettingsPanel } from '../../components/desk-set
 import { VendorStatusEmailPanel } from '../../components/vendor-status-email-panel';
 import { VerificationSettingsPanel } from '../../components/verification-settings-panel';
 import { WhatsAppFirstContactPanel } from '../../components/whatsapp-first-contact-panel';
+import { RequestAbuseLimitsPanel } from '../../components/request-abuse-limits-panel';
 import { canEditDeskSettings, canInviteAdmins, canManageSettings, roleLabels, type AdminRole } from '../../lib/roles';
 
 export default function SettingsPage() {
@@ -89,6 +90,7 @@ export default function SettingsPage() {
       </section>
       <DeskSettingsPanel locked={deskLocked} />
       <WhatsAppFirstContactPanel locked={deskLocked} />
+      <RequestAbuseLimitsPanel locked={deskLocked} />
       <SoundSettingsPanel />
       <VerificationSettingsPanel locked={locked} />
       <VendorStatusEmailPanel locked={locked} />

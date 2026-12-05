@@ -19,6 +19,9 @@ async function createBuyer(admin) {
   return userId;
 }
 
+/** Prompt 81: a request needs at least one service. Before any catalog is published, any slug is accepted. */
+const ITEMS = { items: [{ serviceSlug: 'kitchen-leak', quantity: 1, attributes: {} }] };
+
 export const tests = [
   {
     name: 'buyer creates a request, sees it in buyer_list_requests, and another buyer cannot cancel it',
@@ -32,7 +35,7 @@ export const tests = [
           [
             'home-care',
             'lagos:lekki',
-            JSON.stringify({ title: 'Kitchen leak', categoryName: 'Home care' }),
+            JSON.stringify({ title: 'Kitchen leak', categoryName: 'Home care', structured: ITEMS }),
             500000,
             2500000,
           ],
@@ -84,7 +87,9 @@ export const tests = [
 
       const created = (
         await as({ role: 'authenticated', sub: buyer }, (c) =>
-          c.query(`select public.buyer_create_request('home-care', 'lagos:lekki', '{}'::jsonb, null, null) as res`),
+          c.query(`select public.buyer_create_request('home-care', 'lagos:lekki', $1::jsonb, null, null) as res`, [
+            JSON.stringify({ structured: ITEMS }),
+          ]),
         )
       ).rows[0].res;
 

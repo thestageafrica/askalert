@@ -32,16 +32,7 @@ export {
   type RoleStatus,
   type UserRoleRecord,
 } from './account';
-export {
-  getPublicCategoryBySlug,
-  listAreas,
-  listManagedCategories,
-  listPublicCategories,
-  publishCategoryVersion,
-  type CategoryWithConfig,
-  type PublishInput,
-  type PublishResult,
-} from './categories';
+export { getPublicCategoryBySlug, listPublicCategories } from './categories';
 export {
   AREA_CATALOGUE,
   areaDisplayName,
@@ -57,7 +48,7 @@ export {
   type AreaNode,
 } from './areas-catalogue';
 export { mergeAreaCatalogues, normalizeRemoteAreas } from './areas-normalize';
-export { ensureCategoryId, resolveCategoryId } from './resolve-category-id';
+export { resolveCategoryId } from './resolve-category-id';
 export {
   findCatalogSeedBySlug,
   listCatalogCategorySlugs,
@@ -245,6 +236,7 @@ export {
   REQUEST_REASON_MAX,
   REQUEST_REASON_MIN,
   REQUEST_SOURCES,
+  REQUEST_LIFECYCLE_LABELS,
   REQUEST_STATUSES,
   STUCK_DEFAULT_HOURS,
   candidateStatusLabel,
@@ -264,6 +256,7 @@ export {
   isRequestStuck,
   isWaitingOnVendors,
   leadStatusLabel,
+  lifecycleLabel,
   listRequests,
   maskedBuyer,
   redactContactText,

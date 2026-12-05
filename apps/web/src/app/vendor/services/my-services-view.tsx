@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { computeQuote, dimensionLabel } from '@askalert/catalog';
 import { Button, cn } from '@askalert/ui';
+import { useCatalogVersion } from '../../../lib/catalog/catalog-sync';
 import { formatKoboNGN } from '../../../lib/vendor/format-money';
 import { ServiceRateCardEditor } from '../../../components/vendor/service-rate-card-editor';
 import {
@@ -18,7 +19,10 @@ export function MyServicesView() {
   const { draft, ready, upsertServiceRateCard, setServiceRateCardStatus } = useVendorStore();
   const [editingKey, setEditingKey] = useState<string | null>(null);
 
-  const rows = useMemo(() => flattenSelectedServices(draft), [draft]);
+  // A renamed service in the published catalog shows here without a reload.
+  const catalogVersion = useCatalogVersion();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const rows = useMemo(() => flattenSelectedServices(draft), [draft, catalogVersion]);
 
   if (!ready) {
     return <div className="h-48 animate-pulse rounded-2xl bg-card-muted" aria-busy="true" />;

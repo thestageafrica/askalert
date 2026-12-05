@@ -39,6 +39,14 @@ export {
 export { isLikelyOffTopic, OFF_TOPIC_REPLY } from './off-topic';
 
 export {
+  getActiveCatalogVersion,
+  getActiveGeoVersion,
+  syncPublishedCatalog,
+  type CatalogRpcClient,
+  type CatalogSyncResult,
+} from './catalog-sync';
+
+export {
   WHATSAPP_CAPTURE_LIMITS,
   truncateLabel,
   type WhatsAppCaptureLimits,

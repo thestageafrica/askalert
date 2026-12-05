@@ -18,8 +18,8 @@ type NavItem = {
 
 const marketplace: NavItem[] = [
   { href: '/', label: 'Dashboard', icon: <DashIcon /> },
-  { href: '/categories', label: 'Categories', icon: <GridIcon /> },
   { href: '/catalog', label: 'Catalog', icon: <CatalogIcon /> },
+  { href: '/catalog-health', label: 'Catalog health', icon: <CatalogIcon /> },
   { href: '/areas', label: 'Geography', icon: <MapIcon /> },
   { href: '/vendors', label: 'Vendors', icon: <UsersIcon /> },
   { href: '/public-pages', label: 'Public pages', icon: <PagesIcon /> },
@@ -423,14 +423,6 @@ function DashIcon() {
   return (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden>
       <path d="M4 4h7v7H4V4Zm9 0h7v5h-7V4ZM4 13h7v7H4v-7Zm9 3h7v4h-7v-4Z" stroke="currentColor" strokeWidth="1.8" />
-    </svg>
-  );
-}
-
-function GridIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden>
-      <path d="M4 4h7v7H4V4Zm9 0h7v7h-7V4ZM4 13h7v7H4v-7Zm9 0h7v7h-7v-7Z" stroke="currentColor" strokeWidth="1.8" />
     </svg>
   );
 }

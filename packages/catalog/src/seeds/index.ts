@@ -1,3 +1,4 @@
+import { getActiveCatalog } from '../active-catalog';
 import type { CatalogCategorySeed } from '../schemas';
 import { validateCatalogSeed } from '../validate-catalog-seed';
 import autoServices from './auto-services.json' with { type: 'json' };
@@ -40,18 +41,32 @@ export const catalogSeeds: readonly CatalogCategorySeed[] = seedInputs.map(({ sl
 
 export type CatalogSeedSlug = (typeof seedInputs)[number]['slug'];
 
-export function listCatalogSeeds(): readonly CatalogCategorySeed[] {
+/** Built-in seed. Used for local development and as the last resort when nothing is published. */
+export function listBuiltInCatalogSeeds(): readonly CatalogCategorySeed[] {
   return catalogSeeds;
 }
 
-export function listLiveCatalogSeeds(): readonly CatalogCategorySeed[] {
-  return catalogSeeds.filter((seed) => seed.status !== 'archived');
+/** Every category in the catalog every surface currently sees, including paused and archived. */
+export function listCatalogSeeds(): readonly CatalogCategorySeed[] {
+  return getActiveCatalog()?.seeds ?? catalogSeeds;
 }
 
-export function listCatalogCategorySlugs(): readonly CatalogSeedSlug[] {
-  return seedInputs.map(({ slug }) => slug);
+/** Categories a buyer or vendor can see: pilot, live and paused. Draft and archived are hidden. */
+export function listVisibleCatalogSeeds(): readonly CatalogCategorySeed[] {
+  return listCatalogSeeds().filter(
+    (seed) => seed.status === 'pilot' || seed.status === 'live' || seed.status === 'paused',
+  );
+}
+
+/** Live categories only. WhatsApp lists and matching use this. */
+export function listLiveCatalogSeeds(): readonly CatalogCategorySeed[] {
+  return listCatalogSeeds().filter((seed) => seed.status === 'live');
+}
+
+export function listCatalogCategorySlugs(): readonly string[] {
+  return listCatalogSeeds().map((seed) => seed.category_slug);
 }
 
 export function findCatalogSeedBySlug(slug: string): CatalogCategorySeed | undefined {
-  return catalogSeeds.find((seed) => seed.category_slug === slug);
+  return listCatalogSeeds().find((seed) => seed.category_slug === slug);
 }

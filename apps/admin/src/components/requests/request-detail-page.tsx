@@ -8,6 +8,7 @@ import {
   getRequestDetail,
   inspectionStateLabel,
   leadStatusLabel,
+  lifecycleLabel,
   maskedBuyer,
   requestSourceLabel,
   requestStatusLabel,
@@ -115,7 +116,7 @@ export function RequestDetailPage({ requestId }: { requestId: string }) {
         </div>
         <div className="flex flex-col items-end gap-1.5">
           <span className={cn('rounded-full px-3 py-1 text-xs font-bold', requestStatusClass(detail.status))}>
-            {requestStatusLabel(detail.status)}
+            {detail.lifecycle ? lifecycleLabel(detail.lifecycle) : requestStatusLabel(detail.status)}
           </span>
           {waiting ? <span className="text-xs font-semibold text-muted-foreground">{waiting}</span> : null}
           <span className="text-xs text-muted-foreground">{inspectionStateLabel(detail.inspection_state)}</span>

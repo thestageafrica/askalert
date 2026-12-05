@@ -57,7 +57,23 @@ export {
   type GeoCsvRow,
 } from './csv';
 
-export { listGeoSeedNodes, loadNigeriaGeoSeed, nigeriaGeoSeedCsv } from './seeds/index';
+export {
+  listBuiltInGeoNodes,
+  listGeoSeedNodes,
+  loadNigeriaGeoSeed,
+  nigeriaGeoSeedCsv,
+} from './seeds/index';
+
+export {
+  getActiveGeo,
+  getActiveGeoVersion,
+  isLocationActiveForCategory,
+  parsePublishedGeo,
+  setActiveGeo,
+  subscribeActiveGeo,
+  type ActiveGeo,
+  type PublishedGeo,
+} from './active-geo';
 
 export {
   mergeGeoNodes,

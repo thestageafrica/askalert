@@ -9,151 +9,228 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import {
+  loadGeoAdminState,
+  publishGeo,
+  rollbackGeo,
+  saveGeoDraft,
+  type GeoAdminDraft,
+  type GeoAdminVersion,
+} from '@askalert/catalog';
 import type { GeoNode } from '@askalert/geo';
-import { useAdminStore } from './admin-store';
 import {
   archiveGeoNode,
+  builtInGeoDraft,
   exportGeoCsv,
+  geoDraftFromLegacyNodes,
   importGeoCsv,
-  loadGeoAdminState,
   mergeGeoAdminNodes,
-  persistGeoAdminState,
-  publishGeoAdmin,
-  seedGeoAdminState,
   setCategoryActivation,
   upsertGeoNode,
-  type GeoAdminState,
 } from './geo-admin';
+import { catalogRpcClient, NOT_CONNECTED_MESSAGE } from './catalog-rpc';
+import { clearLegacyGeoNodes, readLegacyGeoNodes } from './legacy-drafts';
+import type { LocalResult } from './catalog-admin';
 
-type GeoAdminStore = {
+type GeoOutcome = { ok: true } | { ok: false; error: string };
+
+export type GeoAdminStore = {
   ready: boolean;
-  state: GeoAdminState;
+  error: string | null;
+  draft: GeoAdminDraft;
+  unsaved: boolean;
+  publishedVersion: number;
+  versions: GeoAdminVersion[];
+  hasBrowserDraft: boolean;
   upsertNode: (node: GeoNode) => void;
-  archiveNode: (nodeId: string) => { ok: true } | { ok: false; error: string };
-  mergeNodes: (
-    sourceId: string,
-    targetId: string,
-  ) => { ok: true } | { ok: false; error: string };
-  publish: (changeNote: string) => { ok: true } | { ok: false; error: string };
-  importCsv: (csv: string) => { ok: true } | { ok: false; error: string };
+  archiveNode: (nodeId: string) => LocalResult;
+  mergeNodes: (sourceId: string, targetId: string) => LocalResult;
+  importCsv: (csv: string) => LocalResult;
   exportCsv: () => string;
   setActivation: (categorySlug: string, locationSlugs: string[]) => void;
-  resetToSeeds: () => void;
+  resetToBuiltIn: () => void;
+  saveChanges: () => Promise<GeoOutcome>;
+  publish: (changeNote: string) => Promise<GeoOutcome>;
+  rollback: (version: number) => Promise<GeoOutcome>;
+  importBrowserDraft: () => Promise<GeoOutcome>;
 };
 
 const GeoAdminContext = createContext<GeoAdminStore | null>(null);
 
 export function GeoAdminProvider({ children }: { children: ReactNode }) {
-  const { role } = useAdminStore();
   const [ready, setReady] = useState(false);
-  const [state, setState] = useState<GeoAdminState>(seedGeoAdminState);
+  const [error, setError] = useState<string | null>(null);
+  const [draft, setDraft] = useState<GeoAdminDraft>(builtInGeoDraft);
+  const [unsaved, setUnsaved] = useState(false);
+  const [publishedVersion, setPublishedVersion] = useState(0);
+  const [versions, setVersions] = useState<GeoAdminVersion[]>([]);
+  const [hasBrowserDraft, setHasBrowserDraft] = useState(false);
 
-  useEffect(() => {
-    setState(loadGeoAdminState());
+  const refresh = useCallback(async () => {
+    const client = catalogRpcClient();
+    if (!client) {
+      setError(NOT_CONNECTED_MESSAGE);
+      setReady(true);
+      return;
+    }
+    const result = await loadGeoAdminState(client);
+    if (result.ok) {
+      setPublishedVersion(result.state.publishedVersion);
+      setVersions(result.state.versions);
+      // No saved draft yet: show the built-in places as a draft that still needs saving.
+      setDraft(result.state.draft ?? builtInGeoDraft());
+      setUnsaved(result.state.draft === null);
+      setError(null);
+    } else {
+      setError(result.error);
+    }
     setReady(true);
   }, []);
 
   useEffect(() => {
-    if (!ready) {
-      return;
-    }
-    persistGeoAdminState(state);
-  }, [ready, state]);
+    setHasBrowserDraft(readLegacyGeoNodes() !== null);
+    void refresh();
+  }, [refresh]);
 
-  const actor = role;
+  const commit = useCallback((next: GeoAdminDraft) => {
+    setDraft(next);
+    setUnsaved(true);
+  }, []);
 
-  const upsertNode = useCallback(
-    (node: GeoNode) => {
-      setState((current) => upsertGeoNode(current, node, actor));
-    },
-    [actor],
-  );
+  const upsertNode = useCallback((node: GeoNode) => commit(upsertGeoNode(draft, node)), [commit, draft]);
 
   const archiveNode = useCallback(
-    (nodeId: string) => {
-      const result = archiveGeoNode(state, nodeId, actor);
-      if (!result.ok) {
-        return result;
-      }
-      setState(result.state);
-      return { ok: true as const };
+    (nodeId: string): LocalResult => {
+      const result = archiveGeoNode(draft, nodeId);
+      if (!result.ok) return result;
+      commit(result.draft);
+      return { ok: true };
     },
-    [actor, state],
+    [commit, draft],
   );
 
   const mergeNodes = useCallback(
-    (sourceId: string, targetId: string) => {
-      const result = mergeGeoAdminNodes(state, sourceId, targetId, actor);
-      if (!result.ok) {
-        return result;
-      }
-      setState(result.state);
-      return { ok: true as const };
+    (sourceId: string, targetId: string): LocalResult => {
+      const result = mergeGeoAdminNodes(draft, sourceId, targetId);
+      if (!result.ok) return result;
+      commit(result.draft);
+      return { ok: true };
     },
-    [actor, state],
-  );
-
-  const publish = useCallback(
-    (changeNote: string) => {
-      const result = publishGeoAdmin(state, changeNote, actor);
-      if (!result.ok) {
-        return result;
-      }
-      setState(result.state);
-      return { ok: true as const };
-    },
-    [actor, state],
+    [commit, draft],
   );
 
   const importCsv = useCallback(
-    (csv: string) => {
-      const result = importGeoCsv(state, csv, actor);
-      if (!result.ok) {
-        return result;
-      }
-      setState(result.state);
-      return { ok: true as const };
+    (csv: string): LocalResult => {
+      const result = importGeoCsv(draft, csv);
+      if (!result.ok) return result;
+      commit(result.draft);
+      return { ok: true };
     },
-    [actor, state],
+    [commit, draft],
   );
 
-  const exportCsv = useCallback(() => exportGeoCsv(state), [state]);
+  const exportCsv = useCallback(() => exportGeoCsv(draft), [draft]);
 
   const setActivation = useCallback(
-    (categorySlug: string, locationSlugs: string[]) => {
-      setState((current) => setCategoryActivation(current, categorySlug, locationSlugs, actor));
-    },
-    [actor],
+    (categorySlug: string, locationSlugs: string[]) =>
+      commit(setCategoryActivation(draft, categorySlug, locationSlugs)),
+    [commit, draft],
   );
 
-  const resetToSeeds = useCallback(() => {
-    setState(seedGeoAdminState());
-  }, []);
+  const resetToBuiltIn = useCallback(() => commit(builtInGeoDraft()), [commit]);
 
-  const value = useMemo(
+  const saveChanges = useCallback(async (): Promise<GeoOutcome> => {
+    const client = catalogRpcClient();
+    if (!client) return { ok: false, error: NOT_CONNECTED_MESSAGE };
+    const result = await saveGeoDraft(client, draft);
+    if (!result.ok) return { ok: false, error: result.error };
+    await refresh();
+    return { ok: true };
+  }, [draft, refresh]);
+
+  const publish = useCallback(
+    async (changeNote: string): Promise<GeoOutcome> => {
+      const client = catalogRpcClient();
+      if (!client) return { ok: false, error: NOT_CONNECTED_MESSAGE };
+      if (unsaved) {
+        const saved = await saveChanges();
+        if (!saved.ok) return saved;
+      }
+      const result = await publishGeo(client, changeNote);
+      if (!result.ok) return { ok: false, error: result.error };
+      await refresh();
+      return { ok: true };
+    },
+    [refresh, saveChanges, unsaved],
+  );
+
+  const rollback = useCallback(
+    async (version: number): Promise<GeoOutcome> => {
+      const client = catalogRpcClient();
+      if (!client) return { ok: false, error: NOT_CONNECTED_MESSAGE };
+      const result = await rollbackGeo(client, version);
+      if (!result.ok) return { ok: false, error: result.error };
+      await refresh();
+      return { ok: true };
+    },
+    [refresh],
+  );
+
+  const importBrowserDraft = useCallback(async (): Promise<GeoOutcome> => {
+    const client = catalogRpcClient();
+    if (!client) return { ok: false, error: NOT_CONNECTED_MESSAGE };
+    const legacy = readLegacyGeoNodes();
+    if (!legacy) return { ok: false, error: 'No geography draft from this browser was found.' };
+    const checked = geoDraftFromLegacyNodes(legacy);
+    if (!checked.ok) return { ok: false, error: checked.error };
+    const result = await saveGeoDraft(client, checked.draft);
+    if (!result.ok) return { ok: false, error: result.error };
+    clearLegacyGeoNodes();
+    setHasBrowserDraft(false);
+    await refresh();
+    return { ok: true };
+  }, [refresh]);
+
+  const value = useMemo<GeoAdminStore>(
     () => ({
       ready,
-      state,
+      error,
+      draft,
+      unsaved,
+      publishedVersion,
+      versions,
+      hasBrowserDraft,
       upsertNode,
       archiveNode,
       mergeNodes,
-      publish,
       importCsv,
       exportCsv,
       setActivation,
-      resetToSeeds,
+      resetToBuiltIn,
+      saveChanges,
+      publish,
+      rollback,
+      importBrowserDraft,
     }),
     [
       archiveNode,
+      draft,
+      error,
       exportCsv,
+      hasBrowserDraft,
+      importBrowserDraft,
       importCsv,
       mergeNodes,
       publish,
+      publishedVersion,
       ready,
-      resetToSeeds,
+      resetToBuiltIn,
+      rollback,
+      saveChanges,
       setActivation,
-      state,
+      unsaved,
       upsertNode,
+      versions,
     ],
   );
 

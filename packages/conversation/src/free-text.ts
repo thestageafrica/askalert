@@ -1,4 +1,5 @@
 import {
+  categoryAvailability,
   findCatalogSeedBySlug,
   flattenSnapshotAliases,
   buildSnapshotFromSeed,
@@ -8,7 +9,7 @@ import {
   redirectArchivedCatalogMatch,
   type CatalogCategorySeed,
 } from '@askalert/catalog';
-import { listGeoSeedNodes, matchGeoAlias } from '@askalert/geo';
+import { isLocationActiveForCategory, listGeoSeedNodes, matchGeoAlias } from '@askalert/geo';
 import type { CaptureDraft, CatalogGapTerm } from './types';
 
 export type FreeTextParseResult = {
@@ -96,7 +97,15 @@ export function parseFreeTextRequest(
   text: string,
   options?: { seeds?: readonly CatalogCategorySeed[]; now?: Date },
 ): FreeTextParseResult {
-  const seeds = options?.seeds ?? listCatalogSeeds();
+  // Only live categories are matched. An archived one that points elsewhere still is, so old
+  // wording like "car hire" lands on its replacement.
+  const seeds =
+    options?.seeds ??
+    listCatalogSeeds().filter(
+      (seed) =>
+        categoryAvailability(seed.status) === 'full' ||
+        (seed.status === 'archived' && Boolean(seed.redirect_slug)),
+    );
   const nodes = listGeoSeedNodes();
   const notes: string[] = [];
   const gaps: CatalogGapTerm[] = [];
@@ -227,7 +236,24 @@ export function parseFreeTextRequest(
   );
   categorySlug = redirected.categorySlug;
   typeSlug = redirected.typeSlug;
-  const redirectedServices = redirected.serviceSlugs;
+  let redirectedServices = redirected.serviceSlugs;
+
+  // The wording rules above can name a category that is not live. Drop it, so a draft or
+  // paused category never starts a request on WhatsApp.
+  if (categorySlug && !seeds.some((seed) => seed.category_slug === categorySlug)) {
+    categorySlug = null;
+    typeSlug = null;
+    redirectedServices = [];
+  }
+  // A place the category is not switched on for is asked again in the list.
+  if (
+    categorySlug &&
+    draftPatch.locationSlug &&
+    !isLocationActiveForCategory(categorySlug, draftPatch.locationSlug)
+  ) {
+    delete draftPatch.locationSlug;
+    delete draftPatch.stateSlug;
+  }
 
   if (categorySlug) {
     draftPatch.categorySlug = categorySlug;
@@ -296,7 +322,7 @@ export function constrainedOptionsForPrompt(categorySlug?: string | null): {
 } {
   const seeds = listLiveCatalogSeeds();
   const seed = categorySlug ? findCatalogSeedBySlug(categorySlug) : null;
-  const active = seed && seed.status !== 'archived' ? [seed] : seeds;
+  const active = seed && categoryAvailability(seed.status) === 'full' ? [seed] : seeds;
   return {
     categories: seeds.map((item) => item.category_slug),
     types: active.flatMap((item) => item.types.map((type) => type.slug)),

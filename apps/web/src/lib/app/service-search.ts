@@ -1,6 +1,7 @@
 import {
   buildSnapshotFromSeed,
   CATALOG_STRUCTURE_VERSION,
+  categoryAvailability,
   findCatalogSeedBySlug,
   resolveCatalogTree,
   type ResolvedCatalogTree,
@@ -72,7 +73,7 @@ export function buildServiceIndex(categories: readonly SearchableCategory[]): Se
       continue;
     }
     const seed = findCatalogSeedBySlug(category.slug);
-    if (!seed || seed.status === 'archived') {
+    if (!seed || categoryAvailability(seed.status) === 'hidden' || seed.status === 'archived') {
       continue;
     }
     const tree: ResolvedCatalogTree = resolveCatalogTree(buildSnapshotFromSeed(seed));

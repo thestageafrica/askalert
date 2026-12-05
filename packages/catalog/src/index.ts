@@ -8,6 +8,7 @@ export {
   catalogAttributeSchema,
   catalogCategorySeedSchema,
   CATALOG_STRUCTURE_VERSION,
+  catalogCategoryStatusSchema,
   catalogStatusSchema,
   catalogVersionSnapshotSchema,
   categoryTypeSchema,
@@ -21,6 +22,7 @@ export {
   type CatalogAlias,
   type CatalogAttribute,
   type CatalogCategorySeed,
+  type CatalogCategoryStatus,
   type CatalogVersionSnapshot,
   type CategoryType,
   type Dimension,
@@ -77,11 +79,64 @@ export {
 
 export {
   findCatalogSeedBySlug,
+  listBuiltInCatalogSeeds,
   listCatalogCategorySlugs,
   listCatalogSeeds,
   listLiveCatalogSeeds,
+  listVisibleCatalogSeeds,
   type CatalogSeedSlug,
 } from './seeds/index';
+
+export {
+  CATALOG_CACHE_KEY,
+  GEO_CACHE_KEY,
+  applyCachedCatalog,
+  getCatalogSyncStatus,
+  resetCatalogSyncForTests,
+  syncPublishedCatalog,
+  type CatalogRpcClient,
+  type CatalogSource,
+  type CatalogStorage,
+  type CatalogSurface,
+  type CatalogSyncResult,
+  type CatalogSyncStatus,
+} from './sync';
+
+export {
+  catalogAdminErrorMessage,
+  importCatalogDrafts,
+  loadCatalogAdminState,
+  loadCatalogHealth,
+  loadGeoAdminState,
+  publishCatalog,
+  publishGeo,
+  resolveCatalogGap,
+  rollbackCatalog,
+  rollbackGeo,
+  saveCatalogDraft,
+  saveGeoDraft,
+  type AdminResult,
+  type CatalogAdminGap,
+  type CatalogAdminState,
+  type CatalogAdminVersion,
+  type CatalogHealth,
+  type GeoAdminDraft,
+  type GeoAdminRemoteState,
+  type GeoAdminVersion,
+} from './admin-remote';
+
+export {
+  CATEGORY_AVAILABILITY_MESSAGE,
+  categoryAvailability,
+  getActiveCatalog,
+  getActiveCatalogVersion,
+  parsePublishedCatalog,
+  setActiveCatalog,
+  subscribeActiveCatalog,
+  type ActiveCatalog,
+  type CategoryAvailability,
+  type PublishedCatalog,
+} from './active-catalog';
 
 export {
   CATALOG_SERVICE_REMAP,

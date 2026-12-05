@@ -5,6 +5,8 @@ import {
   buildRequestSchema,
   buildSnapshotFromSeed,
   CATALOG_STRUCTURE_VERSION,
+  CATEGORY_AVAILABILITY_MESSAGE,
+  categoryAvailability,
   dimensionLabel,
   findCatalogSeedBySlug,
   listLiveCatalogSeeds,
@@ -36,7 +38,8 @@ import { useMockStore } from '../../lib/app/mock-store';
 import { usePlanStore } from '../../lib/app/plan-store';
 import { draftFromServicePrefill, readServicePrefill } from '../../lib/app/service-search';
 import { navigateStatic, requestHref } from '../../lib/app/static-nav';
-import type { AppRequestPayload, InvolvementMode, Quote } from '../../lib/app/types';
+import type { AppRequestPayload, InvolvementMode } from '../../lib/app/types';
+import { useCatalogVersion } from '../../lib/catalog/catalog-sync';
 import { useCategory } from '../../lib/use-categories';
 import { AppHeader } from './app-header';
 import { notifyFirstRequestCreated } from './push-prompt';
@@ -46,15 +49,21 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
   const { check, consume } = usePlanStore();
   const { category: engineCategory, loading: engineLoading } = useCategory(categorySlug);
 
+  // A new published catalog or geography re-reads everything below. The draft stays as it is.
+  const catalogVersion = useCatalogVersion();
+
   const catalogSeed = useMemo(() => {
     const found = findCatalogSeedBySlug(categorySlug) ?? null;
     if (found?.status === 'archived' && found.redirect_slug) {
       return findCatalogSeedBySlug(found.redirect_slug) ?? found;
     }
     return found;
-  }, [categorySlug]);
-  const allSeeds = useMemo(() => listLiveCatalogSeeds(), []);
-  const geoNodes = useMemo(() => listGeoSeedNodes(), []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [categorySlug, catalogVersion]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const allSeeds = useMemo(() => listLiveCatalogSeeds(), [catalogVersion]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const geoNodes = useMemo(() => listGeoSeedNodes(), [catalogVersion]);
 
   const tree = useMemo((): ResolvedCatalogTree | null => {
     if (!catalogSeed) {
@@ -185,7 +194,7 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
     }
   };
 
-  const onSubmit = () => {
+  const onSubmit = async () => {
     if (!tree || !catalogSeed) {
       return;
     }
@@ -268,53 +277,28 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
       budgetMaxMinor: draft.budgetMaxMinor,
     };
 
-    const quotes: Quote[] = (matchPreview?.matches ?? [])
-      .filter(
-        (row) =>
-          row.offerKind === 'inspection' || (row.instantQuote && row.quote.amountMinor > 0),
-      )
-      .slice(0, 5)
-      .map((row, index) => ({
-        id: `q_${row.vendorId}_${index}`,
-        vendorAlias: row.alias,
-        verified: row.verified,
-        priceMinor: row.offerKind === 'inspection' ? (row.inspectionFeeMinor ?? 0) : row.quote.amountMinor,
-        availability: row.earliestSlot ?? draft.startDate,
-        rating: row.rating,
-        reason:
-          row.offerKind === 'inspection'
-            ? 'Inspection visit. The fee is credited if you hire this vendor within 14 days.'
-            : row.instantQuote
-              ? 'Instant quote from rate card'
-              : 'Custom quote needed',
-        kind: row.offerKind === 'inspection' ? 'inspection' : 'price',
-        inspectionFeeMinor: row.inspectionFeeMinor,
-        earliestSlot: row.earliestSlot,
-        distanceKm: row.distanceKm,
-        fromPriceMinor: row.fromPriceMinor,
-        creditValidDays: row.creditValidDays,
-        recommended: index === 0,
-      }));
+    try {
+      const request = await createRequest({
+        categorySlug: tree.categorySlug,
+        categoryName: tree.categoryName,
+        title,
+        involvement: draft.involvement,
+        answers: {
+          type: draft.typeSlug,
+          services: draft.items.map((item) => item.serviceSlug),
+          location: draft.locationSlug,
+          date: draft.startDate,
+          budgetMaxMinor: draft.budgetMaxMinor,
+        },
+        payload,
+      });
 
-    const request = createRequest({
-      categorySlug: tree.categorySlug,
-      categoryName: tree.categoryName,
-      title,
-      involvement: draft.involvement,
-      answers: {
-        type: draft.typeSlug,
-        services: draft.items.map((item) => item.serviceSlug),
-        location: draft.locationSlug,
-        date: draft.startDate,
-        budgetMaxMinor: draft.budgetMaxMinor,
-      },
-      payload,
-      quotes,
-    });
-
-    clearBuyerDraft(categorySlug);
-    notifyFirstRequestCreated();
-    navigateStatic(requestHref(request.id));
+      clearBuyerDraft(categorySlug);
+      notifyFirstRequestCreated();
+      navigateStatic(requestHref(request.id));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not send your request. Please try again.');
+    }
   };
 
   if (engineLoading || !ready) {
@@ -326,7 +310,26 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
     );
   }
 
-  if (!catalogSeed || !tree) {
+  const availability = catalogSeed ? categoryAvailability(catalogSeed.status) : 'hidden';
+
+  if (availability === 'back_soon') {
+    return (
+      <div className="p-4">
+        <AppHeader
+          title={CATEGORY_AVAILABILITY_MESSAGE.back_soon ?? 'Back soon'}
+          subtitle="We have paused this category for now."
+        />
+        <div className="mt-6 rounded-2xl border border-dashed border-border bg-card p-5 text-center">
+          <p className="text-sm text-muted-foreground">Pick another category from Home.</p>
+          <Button href="/app" className="mt-4">
+            Back home
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  if (!catalogSeed || !tree || availability === 'hidden') {
     return (
       <div className="p-4">
         <AppHeader title="Category unavailable" subtitle="This category is not in the catalog yet." />
@@ -362,7 +365,10 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
       <div className="lg:hidden">
         <AppHeader
           title={`New ${tree.categoryName.toLowerCase()} ask`}
-          subtitle="Built from the live catalog — calm steps, clear answers."
+          subtitle={
+            CATEGORY_AVAILABILITY_MESSAGE[availability] ??
+            'Built from the live catalog — calm steps, clear answers.'
+          }
         />
       </div>
 

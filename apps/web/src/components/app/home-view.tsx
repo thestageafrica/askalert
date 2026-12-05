@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { CATEGORY_AVAILABILITY_MESSAGE } from '@askalert/catalog';
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Button, Chip, Input, cn } from '@askalert/ui';
@@ -17,6 +18,7 @@ import {
   matchingServiceNames,
 } from '../../lib/app/service-search';
 import { requestHref } from '../../lib/app/static-nav';
+import { buyerTileAvailability } from '../../lib/buyer-categories';
 import { useCategories } from '../../lib/use-categories';
 
 function isLiveCategory(status: string) {
@@ -254,9 +256,8 @@ export function HomeView() {
                     <p className="relative mt-1 text-xs text-muted-foreground">
                       {matchedServices.length > 0
                         ? `Has ${matchedServices.join(', ')}`
-                        : live
-                          ? 'Live in Lagos Nigeria'
-                          : 'Coming soon'}
+                        : (CATEGORY_AVAILABILITY_MESSAGE[buyerTileAvailability(category.status)] ??
+                          (live ? 'Live in Lagos Nigeria' : 'Coming soon'))}
                     </p>
                     <div className="relative mt-auto pt-4">
                       {live ? (

@@ -14,7 +14,7 @@ import {
 } from '@askalert/db';
 import { DbSizeCard } from '../components/db-size-card';
 import { StatusChip } from '../components/status-chip';
-import { useAdminStore } from '../lib/admin-store';
+import { useCatalogAdminStore } from '../lib/catalog-admin-store';
 import { labelForSlug, requestAdminClient, waitingText } from '../lib/request-admin';
 
 type Tone = 'orange' | 'navy' | 'success' | 'danger';
@@ -36,7 +36,7 @@ function summaryCards(summary: OpsSummary): ReadonlyArray<{ label: string; value
 }
 
 export default function DashboardPage() {
-  const { categories } = useAdminStore();
+  const catalog = useCatalogAdminStore();
   const [summary, setSummary] = useState<OpsSummary | null>(null);
   const [stuck, setStuck] = useState<AdminRequestRow[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
@@ -77,10 +77,8 @@ export default function DashboardPage() {
     };
   }, []);
 
-  const live = categories.filter(
-    (category) => category.draft.status === 'pilot' || category.draft.status === 'live',
-  );
-  const draft = categories.filter((category) => category.draft.status === 'draft').length;
+  const live = catalog.drafts.filter((category) => category.status === 'pilot' || category.status === 'live');
+  const draft = catalog.drafts.filter((category) => category.status === 'draft').length;
 
   return (
     <div className="space-y-7">
@@ -104,7 +102,7 @@ export default function DashboardPage() {
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button href="/categories">Manage categories</Button>
+            <Button href="/catalog/">Manage catalog</Button>
             <Button href="/requests" variant="secondary" className="border-surface/20 bg-surface/10 text-surface hover:bg-surface/15">
               View requests
             </Button>
@@ -161,32 +159,30 @@ export default function DashboardPage() {
           <div className="mb-4 flex items-center justify-between gap-3">
             <div>
               <h2 className="text-base font-extrabold">Live categories</h2>
-              <p className="text-sm text-muted-foreground">Pilot and live configs</p>
+              <p className="text-sm text-muted-foreground">Pilot and live in the published catalog</p>
             </div>
-            <Link href="/categories" className="text-sm font-semibold text-orange-text">
+            <Link href="/catalog/" className="text-sm font-semibold text-orange-text">
               All
             </Link>
           </div>
           <ul className="space-y-2">
             {live.slice(0, 5).map((category) => (
-              <li key={category.id}>
+              <li key={category.category_slug}>
                 <Link
-                  href={`/categories/edit/?slug=${encodeURIComponent(category.draft.slug)}`}
+                  href={`/catalog/?category=${encodeURIComponent(category.category_slug)}`}
                   className="flex items-center justify-between gap-3 rounded-2xl border border-border/60 bg-card-muted/60 px-3.5 py-3 transition hover:border-orange-500/30 hover:bg-orange-500/5"
                 >
                   <div>
-                    <p className="font-bold text-foreground">{category.draft.name}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {category.vendorsCount} vendors · {category.draft.slug}
-                    </p>
+                    <p className="font-bold text-foreground">{category.category_name}</p>
+                    <p className="text-xs text-muted-foreground">{category.category_slug}</p>
                   </div>
-                  <StatusChip status={category.draft.status} />
+                  <StatusChip status={category.status} />
                 </Link>
               </li>
             ))}
             {live.length === 0 ? (
               <li className="rounded-2xl border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
-                No live categories yet. Publish from the editor.
+                No live categories yet. Set a category to pilot or live in Catalog, then publish.
               </li>
             ) : null}
           </ul>

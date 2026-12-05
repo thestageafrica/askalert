@@ -263,6 +263,9 @@ importers:
 
   packages/catalog:
     dependencies:
+      '@askalert/geo':
+        specifier: workspace:*
+        version: link:../geo
       zod:
         specifier: ^3.24.4
         version: 3.25.76

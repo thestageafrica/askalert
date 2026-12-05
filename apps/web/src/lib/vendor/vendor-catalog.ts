@@ -1,7 +1,7 @@
 import {
   buildSnapshotFromSeed,
   findCatalogSeedBySlug,
-  listLiveCatalogSeeds,
+  listVisibleCatalogSeeds,
   resolveCatalogTree,
   type ResolvedCatalogService,
   type ResolvedCatalogTree,
@@ -11,9 +11,14 @@ import { serviceRuleFactsFromSeed, type ServiceRuleFacts } from '@askalert/db';
 import type { VendorProfileDraft } from './types';
 import type { ServiceRateCard } from './types';
 
+/**
+ * Categories a vendor can join: pilot and live. Pilot categories are open so vendors can
+ * reach the readiness gate. Draft, paused and archived ones are not offered.
+ */
 export function catalogSeedsLive() {
-  return listLiveCatalogSeeds().filter((seed) =>
-    seed.types.some((type) => type.status === 'active'),
+  return listVisibleCatalogSeeds().filter(
+    (seed) =>
+      seed.status !== 'paused' && seed.types.some((type) => type.status === 'active'),
   );
 }
 

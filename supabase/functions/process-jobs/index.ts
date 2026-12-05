@@ -10,6 +10,7 @@ import {
   parseAllowlist,
   parseReplyMode,
   processWhatsAppWebhookJob,
+  syncPublishedCatalog,
 } from './whatsapp-bundle.js';
 import {
   buildCtaUrlMessage,
@@ -115,6 +116,34 @@ function parseTemplateButtons(raw: unknown): TemplateButtonRecord[] {
     }
   }
   return buttons;
+}
+
+const CATALOG_CHECK_EVERY_MS = 30_000;
+let lastCatalogCheck = 0;
+
+/**
+ * Brings this function's copy of the catalog and areas up to the newest published version.
+ * It checks the version at most every 30 seconds, and only downloads when it moved. If Supabase
+ * cannot be reached, the copy from the last good sync stays in use.
+ */
+async function syncCatalogForWhatsApp(client: JobClient): Promise<void> {
+  const now = Date.now();
+  if (now - lastCatalogCheck < CATALOG_CHECK_EVERY_MS) return;
+  lastCatalogCheck = now;
+  try {
+    const result = await syncPublishedCatalog(client as never, { surface: 'whatsapp' });
+    if (result.changed || result.offline) {
+      safeLog({
+        event: 'catalog_sync',
+        catalog_version: result.catalogVersion,
+        geo_version: result.geoVersion,
+        changed: result.changed,
+        offline: result.offline,
+      });
+    }
+  } catch {
+    // Sync never blocks a buyer message.
+  }
 }
 
 function safeLog(fields: Record<string, unknown>): void {
@@ -775,6 +804,8 @@ Deno.serve(async (request) => {
       message: Record<string, unknown>;
     }>;
     claimed = jobs.length;
+    // Reads the newest published catalog and areas before any list is built.
+    if (jobs.length > 0) await syncCatalogForWhatsApp(client);
     const config = loadWhatsAppConfig();
     const store = createSupabaseWhatsAppStore(client, safeLog);
     const claude = createClaudeFreeTextClient(Deno.env.get('ANTHROPIC_API_KEY'));

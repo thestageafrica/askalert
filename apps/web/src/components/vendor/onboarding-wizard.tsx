@@ -21,6 +21,7 @@ import {
 } from '@askalert/db';
 import { Button, Input, cn } from '@askalert/ui';
 import { usePlanStore } from '../../lib/app/plan-store';
+import { useCatalogVersion } from '../../lib/catalog/catalog-sync';
 import { DOCUMENT_COPY, GUARANTOR_COPY } from '../../lib/vendor/document-copy';
 import { documentKindLabel, maskAccountNumber } from '../../lib/vendor/documents';
 import { returnedFromLiveness } from '../../lib/vendor/identity-check';
@@ -108,7 +109,10 @@ export function OnboardingWizard() {
     }
   }, [ready, setStep]);
 
-  const catalogCategories = useMemo(() => catalogSeedsLive(), []);
+  // A new published catalog re-renders the wizard and everything under it.
+  const catalogVersion = useCatalogVersion();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const catalogCategories = useMemo(() => catalogSeedsLive(), [catalogVersion]);
 
   const coverageCaps = useMemo(() => {
     const plan = getActivePlan(planState) ?? getPlanById(planState.planId);

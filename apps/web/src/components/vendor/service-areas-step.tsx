@@ -4,6 +4,7 @@ import { useMemo } from 'react';
 import { resolveCoveragePlanCaps } from '@askalert/core';
 import { listGeoSeedNodes } from '@askalert/geo';
 import { CoveragePicker } from '@askalert/ui';
+import { useCatalogVersion } from '../../lib/catalog/catalog-sync';
 
 export function ServiceAreasStep({
   maxServiceAreas,
@@ -18,7 +19,9 @@ export function ServiceAreasStep({
   maxStates?: number;
   onChange: (slugs: string[]) => void;
 }) {
-  const nodes = useMemo(() => listGeoSeedNodes(), []);
+  const catalogVersion = useCatalogVersion();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const nodes = useMemo(() => listGeoSeedNodes(), [catalogVersion]);
   const caps = resolveCoveragePlanCaps({
     maxServiceAreas,
     maxCoverageLocations: maxServiceAreas,

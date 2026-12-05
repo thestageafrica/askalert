@@ -39,6 +39,17 @@ export const rateBasisSchema = z.enum(['per_unit', 'total']);
 
 export const catalogStatusSchema = z.enum(['draft', 'active', 'paused', 'archived']);
 
+/**
+ * Category rollout status (Prompt 80): draft is hidden, pilot is "request it, we will confirm",
+ * live is the full flow, paused is "back soon", archived redirects. The older value
+ * `active` still parses and means `live`.
+ */
+export const catalogCategoryStatusSchema = z
+  .enum(['draft', 'pilot', 'live', 'active', 'paused', 'archived'])
+  .transform((status) => (status === 'active' ? ('live' as const) : status));
+
+export type CatalogCategoryStatus = 'draft' | 'pilot' | 'live' | 'paused' | 'archived';
+
 export const aliasLanguageSchema = z.enum(['en', 'pcm', 'yo', 'ig', 'ha']);
 
 export const aliasEntitySchema = z.enum(['category', 'type', 'service']);
@@ -295,7 +306,7 @@ export const catalogCategorySeedSchema = z
       .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'slug must be kebab-case'),
     category_name: z.string().min(1),
     type_label: z.string().min(1).default('Type'),
-    status: catalogStatusSchema.default('active'),
+    status: catalogCategoryStatusSchema.default('live'),
     redirect_slug: z
       .string()
       .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
@@ -335,7 +346,7 @@ export const catalogVersionSnapshotSchema = z
     category_slug: z.string().min(1),
     category_name: z.string().min(1),
     type_label: z.string().min(1),
-    status: catalogStatusSchema.default('active'),
+    status: catalogCategoryStatusSchema.default('live'),
     redirect_slug: z
       .string()
       .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)

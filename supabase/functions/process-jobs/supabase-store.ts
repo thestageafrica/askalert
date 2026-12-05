@@ -515,6 +515,9 @@ export function createSupabaseWhatsAppStore(
       threadId: string;
     }) {
       const { buildCreateRequestRow } = await import('./create-request.ts');
+
+      // The same service the app uses. It checks the payload against the published catalog, writes
+      // the request, its items, its mission and its events, and dedupes a repeat ask.
       const row = buildCreateRequestRow({
         draft: input.draft,
         whatsappBuyerId: input.whatsappBuyerId,
@@ -523,37 +526,31 @@ export function createSupabaseWhatsAppStore(
       });
       if (!row) return null;
 
-      const inserted = await client
-        .from('requests')
-        .insert({
-          buyer_user_id: row.buyerUserId,
-          whatsapp_buyer_id: row.whatsappBuyerId,
-          whatsapp_identity_id: row.whatsappIdentityId,
-          request_source: row.requestSource,
-          request_ref: row.requestRef,
-          category_slug: row.categorySlug,
-          area_slug: row.areaSlug,
-          budget_max_minor: row.budgetMaxMinor,
-          currency: row.currency,
-          status: row.status,
-          need_payload: row.needPayload,
-        })
-        .select('id, request_ref')
-        .single();
+      // One confirm tap per thread: the same key replays the same request.
+      const idempotencyKey = `wa-capture:${input.threadId}`;
+      const created = await client.rpc('request_create', {
+        p_channel: 'whatsapp',
+        p_buyer_user_id: input.buyerUserId,
+        p_whatsapp_buyer_id: input.whatsappBuyerId,
+        p_whatsapp_identity_id: input.whatsappIdentityId,
+        p_payload: row.needPayload,
+        p_idempotency_key: idempotencyKey,
+      });
 
-      if (inserted.error) {
-        log({ event: 'create_request_failed', code: inserted.error.code });
+      const result = created.data as { request_id?: unknown; request_ref?: unknown } | null;
+      if (created.error || typeof result?.request_id !== 'string') {
+        log({ event: 'create_request_failed', code: created.error?.message ?? 'no_result' });
         return null;
       }
 
       await client
         .from('threads')
-        .update({ request_id: String(inserted.data.id) })
+        .update({ request_id: result.request_id })
         .eq('id', input.threadId);
 
       return {
-        id: String(inserted.data.id),
-        requestRef: String(inserted.data.request_ref ?? row.requestRef),
+        id: result.request_id,
+        requestRef: typeof result.request_ref === 'string' ? result.request_ref : row.requestRef,
         summary: row.needPayload.summary,
       };
     },

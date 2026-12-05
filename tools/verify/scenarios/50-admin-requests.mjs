@@ -214,8 +214,21 @@ const notesFor = (admin, userId, type) =>
   admin
     .query('select * from public.notifications where user_id = $1 and event_type = $2 order by created_at', [userId, type])
     .then((r) => r.rows);
-const ageEvents = (admin, requestId) =>
-  admin.query("update public.request_events set created_at = created_at - interval '2 hours' where request_id = $1", [requestId]);
+/**
+ * Test-only: move an event back in time. request_events is append-only, so the trigger blocks this.
+ * Replication role 'replica' skips triggers for this one statement; production has no such path.
+ */
+const ageEvents = async (admin, requestId) => {
+  await admin.query('set session_replication_role = replica');
+  try {
+    await admin.query(
+      "update public.request_events set created_at = created_at - interval '2 hours' where request_id = $1",
+      [requestId],
+    );
+  } finally {
+    await admin.query('set session_replication_role = origin');
+  }
+};
 
 const ids = (rows) => rows.map((r) => r.id).sort();
 const sameRequests = (rows, ...seeds) =>

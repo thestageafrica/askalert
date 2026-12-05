@@ -4495,6 +4495,7 @@ var creditPolicySchema = external_exports.enum(["full_fee", "none"]);
 var CATALOG_STRUCTURE_VERSION = 2;
 var rateBasisSchema = external_exports.enum(["per_unit", "total"]);
 var catalogStatusSchema = external_exports.enum(["draft", "active", "paused", "archived"]);
+var catalogCategoryStatusSchema = external_exports.enum(["draft", "pilot", "live", "active", "paused", "archived"]).transform((status) => status === "active" ? "live" : status);
 var aliasLanguageSchema = external_exports.enum(["en", "pcm", "yo", "ig", "ha"]);
 var aliasEntitySchema = external_exports.enum(["category", "type", "service"]);
 var attributeScopeSchema = external_exports.enum(["category", "type", "service"]);
@@ -4683,7 +4684,7 @@ var catalogCategorySeedSchema = external_exports.object({
   category_slug: external_exports.string().min(1).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "slug must be kebab-case"),
   category_name: external_exports.string().min(1),
   type_label: external_exports.string().min(1).default("Type"),
-  status: catalogStatusSchema.default("active"),
+  status: catalogCategoryStatusSchema.default("live"),
   redirect_slug: external_exports.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional(),
   vendor_requirements: external_exports.array(vendorRequirementSchema).default([]),
   types: external_exports.array(categoryTypeSchema).min(1),
@@ -4716,7 +4717,7 @@ var catalogVersionSnapshotSchema = external_exports.object({
   category_slug: external_exports.string().min(1),
   category_name: external_exports.string().min(1),
   type_label: external_exports.string().min(1),
-  status: catalogStatusSchema.default("active"),
+  status: catalogCategoryStatusSchema.default("live"),
   redirect_slug: external_exports.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional(),
   vendor_requirements: external_exports.array(vendorRequirementSchema).default([]),
   types: external_exports.array(categoryTypeSchema),
@@ -4880,6 +4881,59 @@ function validateCatalogSeed(input) {
     return { ok: false, errors };
   }
   return { ok: true, errors: [], seed: parsed.data };
+}
+
+// packages/catalog/dist/active-catalog.js
+var active = null;
+var listeners = /* @__PURE__ */ new Set();
+function setActiveCatalog(next) {
+  if (active?.version === next?.version && active?.seeds === next?.seeds)
+    return;
+  active = next;
+  for (const listener of listeners)
+    listener();
+}
+function getActiveCatalog() {
+  return active;
+}
+function getActiveCatalogVersion() {
+  return active?.version ?? 0;
+}
+function categoryAvailability(status) {
+  switch (status) {
+    case "draft":
+      return "hidden";
+    case "pilot":
+      return "concierge";
+    case "live":
+      return "full";
+    case "paused":
+      return "back_soon";
+    case "archived":
+      return "redirect";
+  }
+}
+var publishedCatalogSchema = external_exports.object({
+  version: external_exports.number().int().positive(),
+  published_at: external_exports.string().nullable().optional(),
+  categories: external_exports.array(external_exports.unknown())
+});
+function parsePublishedCatalog(payload) {
+  const parsed = publishedCatalogSchema.safeParse(payload);
+  if (!parsed.success)
+    return null;
+  const seeds = [];
+  for (const raw of parsed.data.categories) {
+    const result = validateCatalogSeed(raw);
+    if (!result.ok || !result.seed)
+      return null;
+    seeds.push(result.seed);
+  }
+  return {
+    version: parsed.data.version,
+    publishedAt: parsed.data.published_at ?? null,
+    seeds
+  };
 }
 
 // packages/catalog/dist/seeds/auto-services.json
@@ -5457,8 +5511,7 @@ var car_hire_default = {
       attributes: []
     }
   ],
-  attributes: [],
-  aliases: []
+  attributes: []
 };
 
 // packages/catalog/dist/seeds/carpentry.json
@@ -7519,107 +7572,13 @@ function loadSeed(slug, input) {
 }
 var catalogSeeds = seedInputs.map(({ slug, data }) => loadSeed(slug, data));
 function listCatalogSeeds() {
-  return catalogSeeds;
+  return getActiveCatalog()?.seeds ?? catalogSeeds;
 }
 function listLiveCatalogSeeds() {
-  return catalogSeeds.filter((seed) => seed.status !== "archived");
+  return listCatalogSeeds().filter((seed) => seed.status === "live");
 }
 function findCatalogSeedBySlug(slug) {
-  return catalogSeeds.find((seed) => seed.category_slug === slug);
-}
-
-// packages/catalog/dist/restructure.js
-var CATALOG_SERVICE_REMAP = [
-  {
-    fromCategorySlug: "car-hire",
-    fromServiceSlug: "hourly-with-driver",
-    toCategorySlug: "auto-services",
-    toServiceSlug: "car-rental-with-driver"
-  },
-  {
-    fromCategorySlug: "car-hire",
-    fromServiceSlug: "daily-with-driver",
-    toCategorySlug: "auto-services",
-    toServiceSlug: "car-rental-with-driver"
-  },
-  {
-    fromCategorySlug: "car-hire",
-    fromServiceSlug: "airport-transfer",
-    toCategorySlug: "auto-services",
-    toServiceSlug: "airport-transfer"
-  },
-  {
-    fromCategorySlug: "car-hire",
-    fromServiceSlug: "wedding-car",
-    toCategorySlug: "auto-services",
-    toServiceSlug: "car-rental-with-driver"
-  },
-  {
-    fromCategorySlug: "car-hire-with-driver",
-    fromServiceSlug: "hourly-with-driver",
-    toCategorySlug: "auto-services",
-    toServiceSlug: "car-rental-with-driver"
-  },
-  {
-    fromCategorySlug: "car-hire-with-driver",
-    fromServiceSlug: "daily-with-driver",
-    toCategorySlug: "auto-services",
-    toServiceSlug: "car-rental-with-driver"
-  },
-  {
-    fromCategorySlug: "car-hire-with-driver",
-    fromServiceSlug: "airport-transfer",
-    toCategorySlug: "auto-services",
-    toServiceSlug: "airport-transfer"
-  },
-  {
-    fromCategorySlug: "car-hire-with-driver",
-    fromServiceSlug: "wedding-car",
-    toCategorySlug: "auto-services",
-    toServiceSlug: "car-rental-with-driver"
-  },
-  {
-    fromCategorySlug: "auto-services",
-    fromServiceSlug: "mechanic",
-    toCategorySlug: "auto-services",
-    toServiceSlug: "engine-and-mechanical-repair"
-  },
-  {
-    fromCategorySlug: "auto-services",
-    fromServiceSlug: "car-wash",
-    toCategorySlug: "auto-services",
-    toServiceSlug: "car-wash-and-detailing"
-  }
-];
-var TYPE_REMAP = {
-  car: "sedan"
-};
-function remapKey(categorySlug, serviceSlug) {
-  return `${categorySlug}:${serviceSlug}`;
-}
-var REMAP_BY_KEY = new Map(CATALOG_SERVICE_REMAP.map((row) => [remapKey(row.fromCategorySlug, row.fromServiceSlug), row]));
-function mapTypeSlug(slug) {
-  return TYPE_REMAP[slug] ?? slug;
-}
-function redirectArchivedCatalogMatch(input, seeds) {
-  const categorySlug = input.categorySlug;
-  if (!categorySlug) {
-    return {
-      categorySlug: null,
-      typeSlug: input.typeSlug,
-      serviceSlugs: [...input.serviceSlugs]
-    };
-  }
-  const seed = seeds.find((item) => item.category_slug === categorySlug);
-  const targetSlug = seed?.status === "archived" && seed.redirect_slug ? seed.redirect_slug : categorySlug;
-  const serviceSlugs = [
-    ...new Set(input.serviceSlugs.map((serviceSlug) => {
-      const rule = REMAP_BY_KEY.get(remapKey(categorySlug, serviceSlug));
-      return rule?.toServiceSlug ?? serviceSlug;
-    }))
-  ];
-  const typeSlug = input.typeSlug ? mapTypeSlug(input.typeSlug) : null;
-  return { categorySlug: targetSlug, typeSlug, serviceSlugs };
+  return listCatalogSeeds().find((seed) => seed.category_slug === slug);
 }
 
 // packages/geo/dist/schemas.js
@@ -7801,6 +7760,57 @@ function matchGeoAlias(text, nodes, options) {
     }
   }
   return hits.sort((a, b) => b.confidence - a.confidence || a.node.name.localeCompare(b.node.name)).slice(0, limit);
+}
+
+// packages/geo/dist/active-geo.js
+var active2 = null;
+var listeners2 = /* @__PURE__ */ new Set();
+function setActiveGeo(next) {
+  if (active2?.version === next?.version && active2?.nodes === next?.nodes)
+    return;
+  active2 = next;
+  for (const listener of listeners2)
+    listener();
+}
+function getActiveGeo() {
+  return active2;
+}
+function getActiveGeoVersion() {
+  return active2?.version ?? 0;
+}
+function isLocationActiveForCategory(categorySlug, locationSlug) {
+  const slugs = active2?.categoryActivation[categorySlug];
+  if (!slugs || slugs.length === 0)
+    return true;
+  return slugs.includes(locationSlug);
+}
+var redirectSchema = external_exports.object({
+  fromSlug: external_exports.string().min(1),
+  toSlug: external_exports.string().min(1),
+  fromId: external_exports.string().min(1),
+  toId: external_exports.string().min(1)
+}).strict();
+var publishedGeoSchema = external_exports.object({
+  version: external_exports.number().int().positive(),
+  published_at: external_exports.string().nullable().optional(),
+  nodes: external_exports.array(external_exports.unknown()),
+  redirects: external_exports.array(redirectSchema).default([]),
+  category_activation: external_exports.record(external_exports.array(external_exports.string())).default({})
+});
+function parsePublishedGeo(payload) {
+  const parsed = publishedGeoSchema.safeParse(payload);
+  if (!parsed.success)
+    return null;
+  const seed = geoSeedSchema.safeParse({ version: parsed.data.version, nodes: parsed.data.nodes });
+  if (!seed.success)
+    return null;
+  return {
+    version: parsed.data.version,
+    publishedAt: parsed.data.published_at ?? null,
+    nodes: ensureStatewideNodes(seed.data.nodes),
+    redirects: parsed.data.redirects,
+    categoryActivation: parsed.data.category_activation
+  };
 }
 
 // packages/geo/dist/seeds/nigeria.json
@@ -8117,8 +8127,289 @@ function loadNigeriaGeoSeed() {
     nodes: ensureStatewideNodes(parsed.nodes)
   };
 }
-function listGeoSeedNodes() {
+function listBuiltInGeoNodes() {
   return loadNigeriaGeoSeed().nodes;
+}
+function listGeoSeedNodes() {
+  return getActiveGeo()?.nodes ?? listBuiltInGeoNodes();
+}
+
+// packages/catalog/dist/sync.js
+var CATALOG_CACHE_KEY = "askalert.catalog.published.v1";
+var GEO_CACHE_KEY = "askalert.geo.published.v1";
+var catalogSource = "seed";
+var geoSource = "seed";
+function getCatalogSyncStatus() {
+  return {
+    catalogVersion: getActiveCatalogVersion(),
+    geoVersion: getActiveGeoVersion(),
+    catalogSource,
+    geoSource
+  };
+}
+function readCache(storage, key) {
+  if (!storage)
+    return null;
+  try {
+    const raw = storage.getItem(key);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+function writeCache(storage, key, payload) {
+  if (!storage)
+    return;
+  try {
+    storage.setItem(key, JSON.stringify(payload));
+  } catch {
+  }
+}
+function applyCachedCatalog(storage) {
+  let applied = false;
+  if (getActiveCatalogVersion() === 0) {
+    const parsed = parsePublishedCatalog(readCache(storage, CATALOG_CACHE_KEY));
+    if (parsed) {
+      setActiveCatalog({ version: parsed.version, seeds: parsed.seeds });
+      catalogSource = "cache";
+      applied = true;
+    }
+  }
+  if (getActiveGeoVersion() === 0) {
+    const parsed = parsePublishedGeo(readCache(storage, GEO_CACHE_KEY));
+    if (parsed) {
+      setActiveGeo(toActiveGeo(parsed));
+      geoSource = "cache";
+      applied = true;
+    }
+  }
+  return applied;
+}
+function toActiveGeo(parsed) {
+  return {
+    version: parsed.version,
+    nodes: parsed.nodes,
+    redirects: parsed.redirects,
+    categoryActivation: parsed.categoryActivation
+  };
+}
+async function syncCatalogDomain(client, storage) {
+  const versionResult = await client.rpc("catalog_published_version");
+  if (versionResult.error || typeof versionResult.data !== "number") {
+    return { changed: false, offline: true };
+  }
+  const latest = versionResult.data;
+  if (latest <= 0 || latest === getActiveCatalogVersion()) {
+    return { changed: false, offline: false };
+  }
+  const snapshot = await client.rpc("catalog_get_published");
+  if (snapshot.error)
+    return { changed: false, offline: true };
+  const parsed = parsePublishedCatalog(snapshot.data);
+  if (!parsed)
+    return { changed: false, offline: false };
+  setActiveCatalog({ version: parsed.version, seeds: parsed.seeds });
+  catalogSource = "remote";
+  writeCache(storage, CATALOG_CACHE_KEY, snapshot.data);
+  return { changed: true, offline: false };
+}
+async function syncGeoDomain(client, storage) {
+  const versionResult = await client.rpc("geo_published_version");
+  if (versionResult.error || typeof versionResult.data !== "number") {
+    return { changed: false, offline: true };
+  }
+  const latest = versionResult.data;
+  if (latest <= 0 || latest === getActiveGeoVersion()) {
+    return { changed: false, offline: false };
+  }
+  const snapshot = await client.rpc("geo_get_published");
+  if (snapshot.error)
+    return { changed: false, offline: true };
+  const parsed = parsePublishedGeo(snapshot.data);
+  if (!parsed)
+    return { changed: false, offline: false };
+  setActiveGeo(toActiveGeo(parsed));
+  geoSource = "remote";
+  writeCache(storage, GEO_CACHE_KEY, snapshot.data);
+  return { changed: true, offline: false };
+}
+async function syncPublishedCatalog(client, options = {}) {
+  const storage = options.storage ?? null;
+  applyCachedCatalog(storage);
+  let catalog = { changed: false, offline: true };
+  let geo = { changed: false, offline: true };
+  try {
+    [catalog, geo] = await Promise.all([
+      syncCatalogDomain(client, storage),
+      syncGeoDomain(client, storage)
+    ]);
+  } catch {
+  }
+  if (options.surface) {
+    try {
+      await client.rpc("report_catalog_surface", {
+        p_surface: options.surface,
+        p_catalog_version: getActiveCatalogVersion(),
+        p_geo_version: getActiveGeoVersion()
+      });
+    } catch {
+    }
+  }
+  return {
+    ...getCatalogSyncStatus(),
+    changed: catalog.changed || geo.changed,
+    offline: catalog.offline || geo.offline
+  };
+}
+
+// packages/catalog/dist/admin-remote.js
+var versionRowSchema = external_exports.object({
+  version: external_exports.number().int(),
+  published_at: external_exports.string().nullable(),
+  published_by: external_exports.string().nullable(),
+  change_note: external_exports.string().default("")
+});
+var catalogStateSchema = external_exports.object({
+  published_version: external_exports.number().int(),
+  drafts: external_exports.array(external_exports.unknown()),
+  versions: external_exports.array(versionRowSchema.extend({ category_count: external_exports.number().int().default(0) })),
+  gaps: external_exports.array(external_exports.object({
+    id: external_exports.string(),
+    term: external_exports.string(),
+    hit_count: external_exports.number().int(),
+    last_seen_at: external_exports.string(),
+    suggestions: external_exports.unknown().optional()
+  }))
+});
+var publishResultSchema = external_exports.object({ version: external_exports.number().int() }).passthrough();
+var geoDraftSchema = external_exports.object({
+  nodes: external_exports.array(geoNodeSchema),
+  redirects: external_exports.array(external_exports.object({
+    fromSlug: external_exports.string(),
+    toSlug: external_exports.string(),
+    fromId: external_exports.string(),
+    toId: external_exports.string()
+  })).default([]),
+  category_activation: external_exports.record(external_exports.array(external_exports.string())).default({})
+});
+var geoStateSchema = external_exports.object({
+  published_version: external_exports.number().int(),
+  draft: external_exports.unknown().nullable(),
+  versions: external_exports.array(versionRowSchema.extend({ node_count: external_exports.number().int().default(0) }))
+});
+var healthSchema = external_exports.object({
+  catalog_version: external_exports.number().int(),
+  geo_version: external_exports.number().int(),
+  readiness_gate: external_exports.number().int(),
+  gap_count: external_exports.number().int(),
+  surfaces: external_exports.array(external_exports.object({
+    surface: external_exports.string(),
+    catalog_version: external_exports.number().int(),
+    geo_version: external_exports.number().int(),
+    reported_at: external_exports.string(),
+    catalog_match: external_exports.boolean(),
+    geo_match: external_exports.boolean()
+  })),
+  live_categories: external_exports.array(external_exports.object({
+    slug: external_exports.string(),
+    name: external_exports.string(),
+    approved_vendors: external_exports.number().int(),
+    ready: external_exports.boolean()
+  }))
+});
+
+// packages/catalog/dist/restructure.js
+var CATALOG_SERVICE_REMAP = [
+  {
+    fromCategorySlug: "car-hire",
+    fromServiceSlug: "hourly-with-driver",
+    toCategorySlug: "auto-services",
+    toServiceSlug: "car-rental-with-driver"
+  },
+  {
+    fromCategorySlug: "car-hire",
+    fromServiceSlug: "daily-with-driver",
+    toCategorySlug: "auto-services",
+    toServiceSlug: "car-rental-with-driver"
+  },
+  {
+    fromCategorySlug: "car-hire",
+    fromServiceSlug: "airport-transfer",
+    toCategorySlug: "auto-services",
+    toServiceSlug: "airport-transfer"
+  },
+  {
+    fromCategorySlug: "car-hire",
+    fromServiceSlug: "wedding-car",
+    toCategorySlug: "auto-services",
+    toServiceSlug: "car-rental-with-driver"
+  },
+  {
+    fromCategorySlug: "car-hire-with-driver",
+    fromServiceSlug: "hourly-with-driver",
+    toCategorySlug: "auto-services",
+    toServiceSlug: "car-rental-with-driver"
+  },
+  {
+    fromCategorySlug: "car-hire-with-driver",
+    fromServiceSlug: "daily-with-driver",
+    toCategorySlug: "auto-services",
+    toServiceSlug: "car-rental-with-driver"
+  },
+  {
+    fromCategorySlug: "car-hire-with-driver",
+    fromServiceSlug: "airport-transfer",
+    toCategorySlug: "auto-services",
+    toServiceSlug: "airport-transfer"
+  },
+  {
+    fromCategorySlug: "car-hire-with-driver",
+    fromServiceSlug: "wedding-car",
+    toCategorySlug: "auto-services",
+    toServiceSlug: "car-rental-with-driver"
+  },
+  {
+    fromCategorySlug: "auto-services",
+    fromServiceSlug: "mechanic",
+    toCategorySlug: "auto-services",
+    toServiceSlug: "engine-and-mechanical-repair"
+  },
+  {
+    fromCategorySlug: "auto-services",
+    fromServiceSlug: "car-wash",
+    toCategorySlug: "auto-services",
+    toServiceSlug: "car-wash-and-detailing"
+  }
+];
+var TYPE_REMAP = {
+  car: "sedan"
+};
+function remapKey(categorySlug, serviceSlug) {
+  return `${categorySlug}:${serviceSlug}`;
+}
+var REMAP_BY_KEY = new Map(CATALOG_SERVICE_REMAP.map((row) => [remapKey(row.fromCategorySlug, row.fromServiceSlug), row]));
+function mapTypeSlug(slug) {
+  return TYPE_REMAP[slug] ?? slug;
+}
+function redirectArchivedCatalogMatch(input, seeds) {
+  const categorySlug = input.categorySlug;
+  if (!categorySlug) {
+    return {
+      categorySlug: null,
+      typeSlug: input.typeSlug,
+      serviceSlugs: [...input.serviceSlugs]
+    };
+  }
+  const seed = seeds.find((item) => item.category_slug === categorySlug);
+  const targetSlug = seed?.status === "archived" && seed.redirect_slug ? seed.redirect_slug : categorySlug;
+  const serviceSlugs = [
+    ...new Set(input.serviceSlugs.map((serviceSlug) => {
+      const rule = REMAP_BY_KEY.get(remapKey(categorySlug, serviceSlug));
+      return rule?.toServiceSlug ?? serviceSlug;
+    }))
+  ];
+  const typeSlug = input.typeSlug ? mapTypeSlug(input.typeSlug) : null;
+  return { categorySlug: targetSlug, typeSlug, serviceSlugs };
 }
 
 // packages/conversation/dist/free-text.js
@@ -8185,7 +8476,7 @@ function parseBudgetNaira(text) {
   return Math.round(naira * 100);
 }
 function parseFreeTextRequest(text, options) {
-  const seeds = options?.seeds ?? listCatalogSeeds();
+  const seeds = options?.seeds ?? listCatalogSeeds().filter((seed) => categoryAvailability(seed.status) === "full" || seed.status === "archived" && Boolean(seed.redirect_slug));
   const nodes = listGeoSeedNodes();
   const notes = [];
   const gaps = [];
@@ -8287,7 +8578,16 @@ function parseFreeTextRequest(text, options) {
   }, seeds);
   categorySlug = redirected.categorySlug;
   typeSlug = redirected.typeSlug;
-  const redirectedServices = redirected.serviceSlugs;
+  let redirectedServices = redirected.serviceSlugs;
+  if (categorySlug && !seeds.some((seed) => seed.category_slug === categorySlug)) {
+    categorySlug = null;
+    typeSlug = null;
+    redirectedServices = [];
+  }
+  if (categorySlug && draftPatch.locationSlug && !isLocationActiveForCategory(categorySlug, draftPatch.locationSlug)) {
+    delete draftPatch.locationSlug;
+    delete draftPatch.stateSlug;
+  }
   if (categorySlug) {
     draftPatch.categorySlug = categorySlug;
   }
@@ -8342,11 +8642,11 @@ function parseFreeTextRequest(text, options) {
 function constrainedOptionsForPrompt(categorySlug) {
   const seeds = listLiveCatalogSeeds();
   const seed = categorySlug ? findCatalogSeedBySlug(categorySlug) : null;
-  const active = seed && seed.status !== "archived" ? [seed] : seeds;
+  const active3 = seed && categoryAvailability(seed.status) === "full" ? [seed] : seeds;
   return {
     categories: seeds.map((item) => item.category_slug),
-    types: active.flatMap((item) => item.types.map((type) => type.slug)),
-    services: active.flatMap((item) => item.services.map((service) => service.slug)),
+    types: active3.flatMap((item) => item.types.map((type) => type.slug)),
+    services: active3.flatMap((item) => item.services.map((service) => service.slug)),
     locations: listGeoSeedNodes().filter((node) => node.level !== "country").map((node) => node.slug)
   };
 }
@@ -8531,7 +8831,7 @@ function promptForStep(session, page = 0) {
     case "location_place":
       return buildListMessage("Which location?", listLocationsForState(session.draft.stateSlug ?? "lagos", nodes, {
         includeStatewide: false
-      }).map((node) => ({
+      }).filter((node) => isLocationActiveForCategory(session.draft.categorySlug ?? "", node.slug)).map((node) => ({
         id: `place:${node.slug}`,
         title: node.name
       })), { page, buttonLabel: "Locations" });
@@ -11671,10 +11971,13 @@ export {
   createStubTranscriptionProvider,
   createStubVirusScan,
   detectCommandKeyword,
+  getActiveCatalogVersion,
+  getActiveGeoVersion,
   ingestInboundMedia,
   parseAllowlist,
   parseReplyMode,
   processWhatsAppWebhookJob,
   safeOutboundFilename,
+  syncPublishedCatalog,
   uploadWhatsAppMedia
 };

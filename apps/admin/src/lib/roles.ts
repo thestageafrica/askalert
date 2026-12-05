@@ -17,14 +17,6 @@ export const roleLabels: Record<AdminUiRole, string> = {
   read_only: 'Read-only',
 };
 
-export function canEditCategories(role: AdminUiRole): boolean {
-  return role === 'super_admin' || role === 'operations';
-}
-
-export function canPublishCategories(role: AdminUiRole): boolean {
-  return role === 'super_admin';
-}
-
 export function canManageSettings(role: AdminUiRole): boolean {
   return role === 'super_admin';
 }

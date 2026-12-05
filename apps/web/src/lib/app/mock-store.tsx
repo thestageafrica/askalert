@@ -18,7 +18,7 @@ import {
   createRemoteBuyerRequest,
   listRemoteBuyerRequests,
 } from './buyer-remote';
-import { seedChat, seedRequest } from './mock-data';
+import { seedChat } from './mock-data';
 import type {
   AccountSettings,
   AppRequest,
@@ -30,10 +30,10 @@ import type {
   RequestStatus,
 } from './types';
 
+/** Chats and account settings only. Requests live in Supabase (Prompt 81). */
 const STORAGE_KEY = 'askalert.mock.v1';
 
 type PersistedMock = {
-  requests: AppRequest[];
   chats: ChatThread[];
   account: AccountSettings;
   notifyInterest: string[];
@@ -86,8 +86,8 @@ type MockStore = {
     involvement: InvolvementMode;
     answers: Record<string, unknown>;
     payload?: AppRequest['payload'];
-    quotes?: Quote[];
-  }) => AppRequest;
+  }) => Promise<AppRequest>;
+  refreshRequests: () => Promise<void>;
   setRequestStatus: (id: string, status: RequestStatus) => void;
   cancelRequest: (id: string, reason?: string) => Promise<void>;
   markBooked: (requestId: string, quote: Quote) => void;
@@ -133,7 +133,7 @@ const VENDOR_REPLIES = [
 
 export function MockStoreProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
-  const [requests, setRequests] = useState<AppRequest[]>([seedRequest]);
+  const [requests, setRequests] = useState<AppRequest[]>([]);
   const [chats, setChats] = useState<ChatThread[]>([seedChat]);
   const { user, supabaseConfigured } = useAuth();
   const [account, setAccount] = useState<AccountSettings>(defaultAccount);
@@ -142,33 +142,57 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const saved = readPersisted();
-    if (saved?.requests?.length) {
-      setRequests(saved.requests);
+    if (saved) {
       setChats(saved.chats?.length ? saved.chats : [seedChat]);
       setAccount(saved.account ?? defaultAccount);
       setNotifyInterest(saved.notifyInterest ?? []);
     }
+    // Drop any sessionStorage requests left by the old mock path.
+    if (typeof window !== 'undefined') {
+      try {
+        const raw = window.sessionStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw) as { requests?: unknown };
+          if (Array.isArray(parsed.requests)) {
+            writePersisted({
+              chats: saved?.chats?.length ? saved.chats : [seedChat],
+              account: saved?.account ?? defaultAccount,
+              notifyInterest: saved?.notifyInterest ?? [],
+            });
+          }
+        }
+      } catch {
+        // Ignore.
+      }
+    }
     setReady(true);
   }, []);
 
-  useEffect(() => {
+  const refreshRequests = useCallback(async () => {
     const client = authClient();
     if (!supabaseConfigured || !client || !user) {
+      setRequests([]);
       return;
     }
+    const result = await listRemoteBuyerRequests(client);
+    if (result.ok) {
+      setRequests(result.requests);
+    }
+  }, [supabaseConfigured, user]);
+
+  useEffect(() => {
     let cancelled = false;
-    void listRemoteBuyerRequests(client).then((result) => {
-      if (cancelled || !result.ok) {
+    void (async () => {
+      const client = authClient();
+      if (!supabaseConfigured || !client || !user) {
+        if (!cancelled) setRequests([]);
         return;
       }
-      setRequests((current) => {
-        const remoteIds = new Set(result.requests.map((item) => item.id));
-        const localOnly = current.filter(
-          (item) => item.id !== seedRequest.id && !remoteIds.has(item.id),
-        );
-        return [...result.requests, ...localOnly];
-      });
-    });
+      const result = await listRemoteBuyerRequests(client);
+      if (!cancelled && result.ok) {
+        setRequests(result.requests);
+      }
+    })();
     return () => {
       cancelled = true;
     };
@@ -178,8 +202,8 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
     if (!ready) {
       return;
     }
-    writePersisted({ requests, chats, account, notifyInterest });
-  }, [ready, requests, chats, account, notifyInterest]);
+    writePersisted({ chats, account, notifyInterest });
+  }, [ready, chats, account, notifyInterest]);
 
   const getRequest = useCallback(
     (id: string) => requests.find((request) => request.id === id),
@@ -231,83 +255,15 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
     }, 900 + Math.floor(Math.random() * 900));
   }, []);
 
-  const createRequest: MockStore['createRequest'] = useCallback((input) => {
-    const id = `req_${Date.now()}`;
-    const chatId = `chat_${Date.now()}`;
-    const at = clock();
-    const quotes =
-      input.quotes && input.quotes.length > 0
-        ? input.quotes.map((quote) => ({ ...quote, id: `${quote.id}_${id}` }))
-        : seedRequest.quotes.map((quote) => ({ ...quote, id: `${quote.id}_${id}` }));
-    const hasQuotes = quotes.length > 0;
-    const request: AppRequest = {
-      id,
-      categorySlug: input.categorySlug,
-      categoryName: input.categoryName,
-      title: input.title,
-      status: hasQuotes ? 'quotes_ready' : 'asking',
-      involvement: input.involvement,
-      answers: input.answers,
-      payload: input.payload,
-      createdAt: new Date().toISOString(),
-      quotes,
-      chatId,
-    };
-    const chat: ChatThread = {
-      id: chatId,
-      requestId: id,
-      vendorAlias: 'Lagos Nest',
-      missionTag: `${input.categoryName} · new ask`,
-      agentInControl: input.involvement !== 'match',
-      unreadCount: 0,
-      messages: [
-        {
-          id: `${chatId}_m1`,
-          from: 'agent',
-          text: hasQuotes
-            ? 'Your offers are ready. Compare them and book when you want.'
-            : 'Got it. I’m asking verified vendors now.',
-          at,
-          deliveredAt: at,
-          readAt: at,
-        },
-        {
-          id: `${chatId}_m2`,
-          from: 'system',
-          text: 'Contact details are shared after booking.',
-          at,
-        },
-      ],
-    };
+  const createRequest: MockStore['createRequest'] = useCallback(
+    async (input) => {
+      const client = authClient();
+      if (!supabaseConfigured || !client || !user) {
+        throw new Error('Sign in to send your ask.');
+      }
 
-    setRequests((current) => {
-      const nextRequests = [request, ...current];
-      setChats((currentChats) => {
-        const nextChats = [chat, ...currentChats];
-        // Persist before any full-page navigateStatic so the new ask survives reload.
-        writePersisted({
-          requests: nextRequests,
-          chats: nextChats,
-          account,
-          notifyInterest,
-        });
-        return nextChats;
-      });
-      return nextRequests;
-    });
-
-    if (hasQuotes && typeof window !== 'undefined') {
-      window.dispatchEvent(
-        new CustomEvent('askalert:notification', {
-          detail: { eventType: 'quotes_ready', url: `/app/request/open/?id=${id}` },
-        }),
-      );
-    }
-
-    const client = authClient();
-    if (supabaseConfigured && client && user) {
       const areaSlug = input.payload?.location.locationSlug || 'lagos:lekki';
-      void createRemoteBuyerRequest(client, {
+      const res = await createRemoteBuyerRequest(client, {
         categorySlug: input.categorySlug,
         categoryName: input.categoryName,
         title: input.title,
@@ -315,16 +271,57 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
         involvement: input.involvement,
         answers: input.answers,
         payload: input.payload,
-      }).then((res) => {
-        if (!res.ok) return;
-        setRequests((current) =>
-          current.map((item) => (item.id === id ? { ...item, id: res.requestId } : item)),
-        );
       });
-    }
+      if (!res.ok) {
+        throw new Error(res.error);
+      }
 
-    return request;
-  }, [account, notifyInterest, supabaseConfigured, user]);
+      const at = clock();
+      const chatId = `chat_${res.requestId}`;
+      const request: AppRequest = {
+        id: res.requestId,
+        categorySlug: input.categorySlug,
+        categoryName: input.categoryName,
+        title: input.title,
+        status: 'searching',
+        involvement: input.involvement,
+        answers: input.answers,
+        payload: input.payload,
+        createdAt: new Date().toISOString(),
+        quotes: [],
+        chatId,
+      };
+      const chat: ChatThread = {
+        id: chatId,
+        requestId: res.requestId,
+        vendorAlias: 'AskAlert',
+        missionTag: `${input.categoryName} · new ask`,
+        agentInControl: input.involvement !== 'match',
+        unreadCount: 0,
+        messages: [
+          {
+            id: `${chatId}_m1`,
+            from: 'agent',
+            text: 'Got it. I’m asking verified vendors now.',
+            at,
+            deliveredAt: at,
+            readAt: at,
+          },
+          {
+            id: `${chatId}_m2`,
+            from: 'system',
+            text: 'Contact details are shared after booking.',
+            at,
+          },
+        ],
+      };
+
+      setRequests((current) => [request, ...current.filter((item) => item.id !== request.id)]);
+      setChats((current) => [chat, ...current.filter((item) => item.requestId !== request.id)]);
+      return request;
+    },
+    [supabaseConfigured, user],
+  );
 
   const setRequestStatus = useCallback((id: string, status: RequestStatus) => {
     setRequests((current) =>
@@ -490,6 +487,7 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
       getRequest,
       getChat,
       createRequest,
+      refreshRequests,
       setRequestStatus,
       cancelRequest,
       markBooked,
@@ -510,6 +508,7 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
       getRequest,
       getChat,
       createRequest,
+      refreshRequests,
       setRequestStatus,
       cancelRequest,
       markBooked,

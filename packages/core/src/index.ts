@@ -110,6 +110,13 @@ export {
   type TransitionMissionResult,
 } from './mission-state';
 export {
+  REQUEST_LIFECYCLE_STATES,
+  REQUEST_LIFECYCLE_TRANSITIONS,
+  canTransitionRequest,
+  lifecycleFromMissionStatus,
+  type RequestLifecycle,
+} from './request-lifecycle';
+export {
   MIN_MATCHED_VENDORS,
   matchVendors,
   minimumVendorsRequired,

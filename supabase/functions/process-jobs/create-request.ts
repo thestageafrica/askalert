@@ -36,6 +36,8 @@ export function buildCreateRequestRow(input: {
   whatsappBuyerId: string;
   whatsappIdentityId: string;
   buyerUserId?: string | null;
+  /** The published catalog version the buyer chose from. 0 means the built-in seed. */
+  catalogVersion?: number;
 }) {
   const draft = input.draft;
   if (
@@ -59,7 +61,7 @@ export function buildCreateRequestRow(input: {
   if (items.length === 0) return null;
 
   const needPayload = {
-    catalogVersion: 0,
+    catalogVersion: input.catalogVersion ?? 0,
     categorySlug: draft.categorySlug,
     typeSlug: draft.typeSlug,
     items,

@@ -44,6 +44,7 @@ export const remoteBuyerRequestSchema = z.object({
   budget_max_minor: z.number().int().nullable().optional(),
   currency: z.string().default('NGN'),
   status: z.string(),
+  lifecycle: z.string().nullable().optional(),
   mission_id: z.string().nullable().optional(),
   mission_status: z.string().nullable().optional(),
   created_at: z.string(),
@@ -127,14 +128,38 @@ export const createSupportTicketInputSchema = z.object({
     .max(2000),
 });
 
-function mapStatus(reqStatus: string, missionStatus: string | null | undefined, hasOffers: boolean): RequestStatus {
-  if (missionStatus === 'BOOKED' || reqStatus === 'closed') {
+function mapStatus(
+  reqStatus: string,
+  missionStatus: string | null | undefined,
+  lifecycle: string | null | undefined,
+  hasOffers: boolean,
+): RequestStatus {
+  if (
+    lifecycle === 'BOOKED' ||
+    lifecycle === 'IN_PROGRESS' ||
+    lifecycle === 'COMPLETED' ||
+    lifecycle === 'CLOSED' ||
+    missionStatus === 'BOOKED' ||
+    reqStatus === 'closed'
+  ) {
     return 'booked';
   }
-  if (hasOffers || missionStatus === 'AWAITING_USER' || missionStatus === 'RANKING') {
+  if (
+    hasOffers ||
+    lifecycle === 'SHORTLISTED' ||
+    lifecycle === 'NEGOTIATING' ||
+    lifecycle === 'AWAITING_BUYER' ||
+    missionStatus === 'AWAITING_USER' ||
+    missionStatus === 'RANKING'
+  ) {
     return 'quotes_ready';
   }
-  if (missionStatus === 'OUTREACH' || missionStatus === 'COLLECTING') {
+  if (
+    lifecycle === 'OUTREACH' ||
+    lifecycle === 'COLLECTING' ||
+    missionStatus === 'OUTREACH' ||
+    missionStatus === 'COLLECTING'
+  ) {
     return 'asking';
   }
   return 'searching';
@@ -177,7 +202,7 @@ export function remoteRequestToAppRequest(row: RemoteBuyerRequest): AppRequest {
     categorySlug: row.category_slug,
     categoryName,
     title,
-    status: mapStatus(row.status, row.mission_status, quotes.length > 0),
+    status: mapStatus(row.status, row.mission_status, row.lifecycle, quotes.length > 0),
     involvement: readInvolvement(payload),
     answers:
       typeof payload.answers === 'object' && payload.answers !== null
@@ -219,20 +244,50 @@ export async function createRemoteBuyerRequest(
     payload?: AppRequest['payload'];
   },
 ): Promise<{ ok: true; requestId: string; requestRef: string } | { ok: false; error: string }> {
+  const structured = input.payload
+    ? {
+        ...input.payload,
+        categorySlug: input.categorySlug,
+        locationSlug: input.payload.location?.locationSlug || input.areaSlug || 'lagos:lekki',
+        typeSlug: input.payload.typeSlug,
+        items: input.payload.items.map((item) => ({
+          serviceSlug: item.serviceSlug,
+          quantity: item.quantity,
+          attributes: item.attributes,
+        })),
+        startDate: input.payload.startDate,
+        endDate: input.payload.endDate,
+        startTime: input.payload.startTime,
+        venueText: input.payload.location?.venueText,
+        budgetMinMinor: input.payload.budgetMinMinor,
+        budgetMaxMinor: input.payload.budgetMaxMinor,
+        involvement: input.involvement,
+      }
+    : undefined;
+
   const { data, error } = await remote(client).rpc('buyer_create_request', {
     p_category_slug: input.categorySlug,
-    p_area_slug: input.areaSlug || 'lagos:lekki',
+    p_area_slug: input.areaSlug || input.payload?.location.locationSlug || 'lagos:lekki',
     p_need_payload: {
       title: input.title,
       categoryName: input.categoryName,
       involvement: input.involvement,
       answers: input.answers,
-      ...(input.payload ? { structured: input.payload } : {}),
+      ...(structured ? { structured } : {}),
     },
     p_budget_min_minor: input.payload?.budgetMinMinor ?? null,
     p_budget_max_minor: input.payload?.budgetMaxMinor ?? null,
   });
   if (error) {
+    if (error.message.includes('plan_limit_reached')) {
+      return { ok: false, error: 'You have used all requests for this month. Top up or get Starter.' };
+    }
+    if (error.message.includes('too_many_requests')) {
+      return { ok: false, error: 'Too many asks just now. Please wait a bit and try again.' };
+    }
+    if (error.message.includes('items_required')) {
+      return { ok: false, error: 'Add at least one service to your ask.' };
+    }
     return { ok: false, error: 'Could not send your request. Please try again.' };
   }
   const parsed = z
@@ -242,6 +297,47 @@ export async function createRemoteBuyerRequest(
     return { ok: false, error: 'Request saved, but confirmation could not be read.' };
   }
   return { ok: true, requestId: parsed.data.request_id, requestRef: parsed.data.request_ref };
+}
+
+export async function getRemoteBuyerRequest(
+  client: AskAlertSupabase,
+  requestId: string,
+): Promise<{ ok: true; request: AppRequest } | { ok: false; error: string }> {
+  const { data, error } = await remote(client).rpc('buyer_get_request', {
+    p_request_id: requestId,
+  });
+  if (error) {
+    if (error.message.includes('not_found')) {
+      return { ok: false, error: 'That request was not found.' };
+    }
+    return { ok: false, error: 'Could not load this request right now.' };
+  }
+  const parsed = remoteBuyerRequestSchema.safeParse(data);
+  if (!parsed.success) {
+    return { ok: false, error: 'This request came back in an unexpected format.' };
+  }
+  return { ok: true, request: remoteRequestToAppRequest(parsed.data) };
+}
+
+export async function editRemoteBuyerRequest(
+  client: AskAlertSupabase,
+  requestId: string,
+  patch: Record<string, unknown>,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const { error } = await remote(client).rpc('buyer_edit_request', {
+    p_request_id: requestId,
+    p_patch: patch,
+  });
+  if (error) {
+    if (error.message.includes('edit_after_quotes')) {
+      return { ok: false, error: 'This ask already has quotes, so it cannot be edited.' };
+    }
+    if (error.message.includes('edit_not_allowed')) {
+      return { ok: false, error: 'This ask can no longer be edited.' };
+    }
+    return { ok: false, error: 'Could not update this request.' };
+  }
+  return { ok: true };
 }
 
 export async function cancelRemoteBuyerRequest(
