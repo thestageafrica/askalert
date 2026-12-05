@@ -1,0 +1,12 @@
+drop function if exists public.request_build_shortlist(uuid);
+drop function if exists public.negotiation_list_for_request(uuid);
+drop function if exists public.negotiation_agree_deal(uuid);
+drop function if exists public.negotiation_record_vendor_revision(uuid, int);
+drop function if exists public.negotiation_propose_counter(uuid, uuid, int, text, boolean);
+drop function if exists public.negotiation_ensure_session(uuid, uuid, uuid);
+drop function if exists public.buyer_upsert_negotiation_settings(uuid, jsonb);
+drop function if exists public.negotiation_settings_for(uuid);
+drop table if exists public.deals;
+drop table if exists public.negotiation_events;
+drop table if exists public.negotiation_sessions;
+alter table public.requests drop column if exists negotiation_settings;

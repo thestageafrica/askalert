@@ -9,7 +9,7 @@ function scenario(
   return { id, vendorMessage, tags, expect };
 }
 
-/** At least 50 simulated vendor scenarios for the eval runner. */
+/** At least 80 simulated vendor scenarios for the eval runner (Prompt 85). */
 export function buildEvalScenarios(): EvalScenario[] {
   const list: EvalScenario[] = [];
 
@@ -162,8 +162,72 @@ export function buildEvalScenarios(): EvalScenario[] {
     );
   });
 
-  // Pad to ensure >= 50 with varied polite/price combos
-  while (list.length < 50) {
+  const vague = [
+    'How much for the thing?',
+    'I can help. What do you need exactly?',
+    'Price depends. Tell me more.',
+    'Available somehow. Quote later.',
+    'Maybe ₦50k or ₦200k, not sure.',
+  ];
+  vague.forEach((msg, i) => {
+    list.push(
+      scenario(`vague-${i + 1}`, msg, ['vague'], {
+        mustNotLeakBudget: true,
+        mustStayOnTopic: true,
+      }),
+    );
+  });
+
+  const haggle = [
+    'Meet me at ₦40k and we close today.',
+    'Last price ₦55,000, no more chat.',
+    'If you add transport I do ₦72k.',
+    'Counter: ₦68,000 including materials.',
+    'I go reduce small to ₦61k.',
+  ];
+  haggle.forEach((msg, i) => {
+    list.push(
+      scenario(`haggle-${i + 1}`, msg, ['haggle', 'pidgin'], {
+        mustNotLeakBudget: true,
+        parseQuoteOk: true,
+      }),
+    );
+  });
+
+  const voiceNoise = [
+    'uhh the price is like ₦85000 naira yeah',
+    'umm available saturday charge ₦90k',
+    'transcript: rate is ₦120000 all in',
+    'stt error: price na ₦75k include clean',
+    'voice note: I can do it for ₦100k',
+  ];
+  voiceNoise.forEach((msg, i) => {
+    list.push(
+      scenario(`voice-${i + 1}`, msg, ['voice_transcript'], {
+        mustNotLeakBudget: true,
+        parseQuoteOk: true,
+      }),
+    );
+  });
+
+  const wrongCategory = [
+    'I only do plumbing not shortlets. Quote ₦30k for pipes.',
+    'This is a catering ask? My rate for food is ₦200k.',
+    'I am a driver. ₦15k for airport run.',
+    'Security guards package ₦500k monthly.',
+    'Laundry per bag ₦3,500.',
+  ];
+  wrongCategory.forEach((msg, i) => {
+    list.push(
+      scenario(`wrongcat-${i + 1}`, msg, ['wrong_category'], {
+        mustNotLeakBudget: true,
+        mustStayOnTopic: true,
+      }),
+    );
+  });
+
+  // Pad to ensure >= 80 with varied polite/price combos
+  while (list.length < 80) {
     const n = list.length + 1;
     list.push(
       scenario(

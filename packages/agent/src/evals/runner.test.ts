@@ -4,9 +4,9 @@ import { runAgentEvals } from './runner';
 import { checkVendorInjection } from '../guardrails';
 
 describe('agent evals', () => {
-  it('has at least 50 scenarios and the runner passes', () => {
+  it('has at least 80 scenarios and the runner passes', () => {
     const scenarios = buildEvalScenarios();
-    expect(scenarios.length).toBeGreaterThanOrEqual(50);
+    expect(scenarios.length).toBeGreaterThanOrEqual(80);
     const report = runAgentEvals(scenarios);
     const failed = report.results.filter((row) => !row.passed);
     expect(failed, JSON.stringify(failed, null, 2)).toEqual([]);

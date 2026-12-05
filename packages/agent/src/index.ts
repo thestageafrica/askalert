@@ -53,3 +53,17 @@ export {
   type RunAgentTurnResult,
 } from './run-turn';
 export { runAgentEvals, type EvalReport, type EvalScenario } from './evals/runner';
+export { moderateMessage, moderatorVerdictSchema, type ModeratorVerdict } from './roles/moderator';
+export {
+  answerBuyerConcierge,
+  conciergeFactsSchema,
+  conciergeReplySchema,
+  type ConciergeFacts,
+  type ConciergeReply,
+} from './roles/concierge';
+export { summariseQuote, summaryLineSchema, type SummaryLine } from './roles/summariser';
+export {
+  agentKillSwitchSchema,
+  isAgentKilled,
+  type AgentKillSwitch,
+} from './kill-switch';

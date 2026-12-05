@@ -20,6 +20,7 @@
   },
   "dependencies": {
     "@askalert/core": "workspace:*",
+    "@askalert/negotiation": "workspace:*",
     "@anthropic-ai/sdk": "^0.52.0",
     "zod": "^3.24.4"
   },

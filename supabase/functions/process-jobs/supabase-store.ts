@@ -644,6 +644,34 @@ export function createSupabaseWhatsAppStore(
         // No conversation yet (pre-request capture) is expected.
       }
 
+      // Prompt 85: rules-first concierge for status questions on a bound hub chat.
+      const body = (input.body ?? '').trim();
+      if (
+        body &&
+        /(any\s+update|status|how\s+far|my\s+request|quotes?|plumber|progress)/i.test(body)
+      ) {
+        try {
+          const bound = await client
+            .from('channel_bindings')
+            .select('conversation_id')
+            .eq('channel', 'whatsapp')
+            .eq('external_id', input.threadId)
+            .maybeSingle();
+          const conversationId = bound.data?.conversation_id
+            ? String(bound.data.conversation_id)
+            : null;
+          if (conversationId) {
+            await client.rpc('agent_hub_concierge_turn', {
+              p_conversation_id: conversationId,
+              p_question: body,
+              p_send: true,
+            });
+          }
+        } catch {
+          // Kill switch / takeover / unbound — leave capture flow alone.
+        }
+      }
+
       return { id: messageId, inserted: true };
     },
 

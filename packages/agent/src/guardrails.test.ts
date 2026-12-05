@@ -102,7 +102,7 @@ describe('agent guardrails and modes', () => {
       },
     );
     expect(result.ok).toBe(false);
-    expect(result.error).toMatch(/private limit/i);
+    expect(result.error).toMatch(/walk-away limit|private limit/i);
   });
 
   it('flags outbound leaks of the ceiling', () => {

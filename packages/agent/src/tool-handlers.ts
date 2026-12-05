@@ -7,6 +7,12 @@ import {
   type VendorOfferInput,
 } from '@askalert/core';
 import {
+  DEFAULT_NEGOTIATION_SETTINGS,
+  validateCounterProposal,
+  type NegotiationSettings,
+  type NegotiationState,
+} from '@askalert/negotiation';
+import {
   askClarifyingQuestionArgsSchema,
   counterOfferArgsSchema,
   notifyUserArgsSchema,
@@ -31,6 +37,11 @@ export type ToolHandlerContext = {
   offers: VendorOfferInput[];
   rankingBudgetMinMinor?: number | null;
   rankingBudgetMaxMinor?: number | null;
+  negotiationSettings?: NegotiationSettings;
+  negotiationState?: NegotiationState;
+  lastVendorAmountMinor?: number | null;
+  inspectionFeeNegotiable?: boolean;
+  regulatedService?: boolean;
 };
 
 export type ToolHandlerResult = {
@@ -111,12 +122,32 @@ export function handleAgentTool(
     case 'counter_offer': {
       const args = counterOfferArgsSchema.parse(rawArgs);
       const ceiling = ctx.secrets.budgetMaxMinor;
-      if (ceiling != null && args.proposedAmountMinor > ceiling) {
+      const settings: NegotiationSettings = {
+        ...DEFAULT_NEGOTIATION_SETTINGS,
+        ...(ctx.negotiationSettings ?? {}),
+        ceilingMinor: ceiling ?? ctx.negotiationSettings?.ceilingMinor ?? null,
+        maxRounds: ctx.negotiationSettings?.maxRounds ?? ctx.autopilotMaxRounds,
+      };
+      const scrubbed = stripSecretsFromVendorPrompt(args.message, ctx.secrets);
+      const policy = validateCounterProposal({
+        proposal: {
+          amountMinor: args.proposedAmountMinor,
+          currency: 'NGN',
+          message: scrubbed.text,
+          round: args.round,
+        },
+        settings,
+        state: ctx.negotiationState ?? 'OPENING',
+        lastVendorAmountMinor: ctx.lastVendorAmountMinor ?? null,
+        inspectionFeeNegotiable: ctx.inspectionFeeNegotiable ?? false,
+        regulatedService: ctx.regulatedService ?? false,
+      });
+      if (!policy.ok) {
         return {
           ok: false,
           tool: name,
-          result: null,
-          error: 'Counter-offer is above the buyer’s private limit. Not sent.',
+          result: { policyCode: policy.code },
+          error: policy.reason ?? 'Counter blocked by policy.',
         };
       }
       if (ctx.autonomy === 'autopilot' && args.round >= ctx.autopilotMaxRounds) {
@@ -127,7 +158,7 @@ export function handleAgentTool(
           error: 'Autopilot round limit reached. Ask the buyer for approval to continue.',
         };
       }
-      const scrubbed = stripSecretsFromVendorPrompt(args.message, ctx.secrets);
+      const message = policy.scrubbedMessage ?? scrubbed.text;
       if (ctx.autonomy === 'assist') {
         return {
           ok: true,
@@ -135,11 +166,11 @@ export function handleAgentTool(
           result: {
             requiresApproval: true,
             ...args,
-            message: scrubbed.text,
+            message,
           },
         };
       }
-      const leak = checkOutboundLeak(scrubbed.text, ceiling != null ? [ceiling] : []);
+      const leak = checkOutboundLeak(message, ceiling != null ? [ceiling] : []);
       if (leak.blocked) {
         return { ok: false, tool: name, result: null, error: leak.reason ?? 'leak' };
       }
@@ -149,7 +180,7 @@ export function handleAgentTool(
         result: {
           requiresApproval: false,
           ...args,
-          message: scrubbed.text,
+          message,
         },
       };
     }
