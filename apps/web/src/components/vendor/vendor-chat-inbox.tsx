@@ -58,8 +58,10 @@ function displayPeer(label: string): string {
 function initialsFrom(label: string): string {
   const cleaned = displayPeer(label);
   const parts = cleaned.split(/\s+/).filter(Boolean);
-  if (parts.length >= 2) {
-    return `${parts[0][0] ?? ''}${parts[1][0] ?? ''}`.toUpperCase();
+  const first = parts[0] ?? '';
+  const second = parts[1] ?? '';
+  if (first && second) {
+    return `${first.charAt(0)}${second.charAt(0)}`.toUpperCase();
   }
   return cleaned.slice(0, 2).toUpperCase();
 }
