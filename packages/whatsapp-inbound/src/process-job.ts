@@ -1053,7 +1053,15 @@ async function processInboundEvent(
         buyerUserId: identity.userId,
         threadId: thread.id,
       });
-      if (created) {
+      if (!created) {
+        outbound = [
+          {
+            channel: 'whatsapp',
+            kind: 'text',
+            body: 'I could not save that request just now. Please try Submit again in a moment, or type Edit to change the details.',
+          },
+        ];
+      } else {
         if (media?.linkPhotos) {
           await media.linkPhotos(thread.id, created.id);
         }
