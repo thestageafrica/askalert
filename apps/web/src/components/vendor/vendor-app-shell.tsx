@@ -7,6 +7,7 @@ import { leadsUnlocked } from '@askalert/db';
 import { Logo, cn } from '@askalert/ui';
 import { useMode } from '../../lib/auth/mode-provider';
 import { useVendorStore } from '../../lib/vendor/vendor-store';
+import { VendorBottomNav } from './vendor-bottom-nav';
 
 const NAV = [
   { href: '/vendor/', label: 'Home', match: (p: string) => p === '/vendor' || p === '/vendor/' },
@@ -34,8 +35,8 @@ export function VendorAppShell({ children }: { children: ReactNode }) {
   const onboarding = pathname.startsWith('/vendor/onboarding');
 
   return (
-    <div className="min-h-screen bg-surface-subtle">
-      <header className="sticky top-0 z-30 border-b border-border/60 bg-card/90 backdrop-blur-md pt-[max(0.35rem,env(safe-area-inset-top))]">
+    <div className="relative min-h-screen overflow-x-hidden bg-surface-subtle lg:bg-[radial-gradient(90%_50%_at_50%_-10%,_color-mix(in_srgb,var(--orange-500)_10%,transparent),_transparent_55%),linear-gradient(180deg,var(--surface-subtle)_0%,color-mix(in_srgb,var(--navy-950)_3%,var(--surface-subtle))_100%)]">
+      <header className="sticky top-0 z-30 border-b border-border/60 bg-card/90 backdrop-blur-md pt-[max(0.35rem,env(safe-area-inset-top))] lg:shadow-[0_10px_40px_color-mix(in_srgb,var(--navy-950)_6%,transparent)]">
         <div className="mx-auto flex h-12 max-w-5xl items-center gap-3 px-4 lg:h-14 lg:px-8">
           <Link href="/vendor/" className="shrink-0">
             <Logo className="h-7 w-auto" />
@@ -59,7 +60,7 @@ export function VendorAppShell({ children }: { children: ReactNode }) {
         {!onboarding ? (
           <nav
             aria-label="Vendor"
-            className="mx-auto flex max-w-5xl gap-1 overflow-x-auto px-2 pb-2 lg:px-8"
+            className="mx-auto hidden max-w-5xl gap-1 overflow-x-auto px-2 pb-2 lg:flex lg:px-8"
           >
             {NAV.map((item) => {
               const active = item.match(pathname);
@@ -123,7 +124,10 @@ export function VendorAppShell({ children }: { children: ReactNode }) {
         ) : null}
       </header>
 
-      <div className="mx-auto w-full max-w-5xl px-4 py-6 lg:px-8 lg:py-8">{children}</div>
+      <div className="mx-auto w-full max-w-lg px-4 py-6 pb-28 lg:max-w-5xl lg:px-8 lg:py-8 lg:pb-8">
+        {children}
+      </div>
+      <VendorBottomNav />
     </div>
   );
 }

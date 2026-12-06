@@ -11,7 +11,12 @@ import { usePlanStore } from '../../lib/app/plan-store';
 import { requestHref } from '../../lib/app/static-nav';
 import { useChatLive } from '../../lib/app/use-chat-live';
 import { useConversationHub } from '../../lib/app/use-conversation-hub';
-import { isUuid, listConversationsForMe } from '../../lib/app/conversation-remote';
+import {
+  isUuid,
+  listConversationsForMe,
+  type HubConversationListItem,
+} from '../../lib/app/conversation-remote';
+import { ChatMessageBody } from './chat-message-body';
 import { webSupabaseEnabled } from '../../lib/supabase-browser';
 import type { ChatMessage } from '../../lib/app/types';
 
@@ -29,6 +34,8 @@ export function ChatView({ chatId }: { chatId: string }) {
   const { consume } = usePlanStore();
   const mockChat = getChat(chatId);
   const hubConversationId = isUuid(chatId) ? chatId : null;
+  const liveRevision = useChatLive(hubConversationId ?? chatId);
+  const [hubRows, setHubRows] = useState<HubConversationListItem[] | null>(null);
   const [hubMeta, setHubMeta] = useState<{
     title: string;
     missionTag: string;
@@ -37,6 +44,7 @@ export function ChatView({ chatId }: { chatId: string }) {
 
   useEffect(() => {
     if (!hubConversationId || !webSupabaseEnabled()) {
+      setHubRows(null);
       setHubMeta(null);
       return;
     }
@@ -45,6 +53,7 @@ export function ChatView({ chatId }: { chatId: string }) {
       if (cancelled || !('conversations' in result)) {
         return;
       }
+      setHubRows(result.conversations);
       const row = result.conversations.find((item) => item.id === hubConversationId);
       if (!row) {
         return;
@@ -65,7 +74,7 @@ export function ChatView({ chatId }: { chatId: string }) {
     return () => {
       cancelled = true;
     };
-  }, [hubConversationId]);
+  }, [hubConversationId, liveRevision]);
 
   const chat = mockChat
     ? mockChat
@@ -83,7 +92,6 @@ export function ChatView({ chatId }: { chatId: string }) {
         }
       : undefined;
 
-  const liveRevision = useChatLive(chat?.id);
   const hub = useConversationHub({
     conversationId: hubConversationId,
     requestId: mockChat?.requestId,
@@ -215,9 +223,29 @@ export function ChatView({ chatId }: { chatId: string }) {
           <p className="text-xs text-muted-foreground">Private until you book</p>
         </div>
         <div className="aa-scroll max-h-[calc(100vh-12rem)] space-y-2 overflow-y-auto p-3">
-          {chats.map((item) => {
-            const active = item.id === chat.id;
-            const initials = item.vendorAlias
+          {(hubRows
+            ? hubRows.map((item) => ({
+                id: item.id,
+                vendorAlias: item.title,
+                missionTag:
+                  item.kind === 'buyer_concierge'
+                    ? item.requestRef
+                      ? `AskAlert · ${item.requestRef}`
+                      : 'AskAlert assistant'
+                    : item.categorySlug
+                      ? item.categorySlug.replace(/-/g, ' ')
+                      : 'Vendor chat',
+                lastText: item.lastBody,
+              }))
+            : chats.map((item) => ({
+                id: item.id,
+                vendorAlias: item.vendorAlias,
+                missionTag: item.missionTag,
+                lastText: null as string | null,
+              }))
+          ).map((row) => {
+            const active = row.id === chat.id;
+            const initials = row.vendorAlias
               .split(' ')
               .map((part) => part[0])
               .join('')
@@ -225,21 +253,24 @@ export function ChatView({ chatId }: { chatId: string }) {
               .toUpperCase();
             return (
               <a
-                key={item.id}
-                href={`/app/chat/open/?id=${encodeURIComponent(item.id)}`}
+                key={row.id}
+                href={`/app/chat/open/?id=${encodeURIComponent(row.id)}`}
                 className={cn(
-                  'flex min-h-14 items-center gap-3 rounded-2xl border px-3 transition',
+                  'flex min-h-14 items-center gap-3 rounded-2xl border px-3 py-2 transition',
                   active
-                    ? 'border-orange-500/30 bg-orange-500/10'
+                    ? 'border-orange-500/35 bg-gradient-to-r from-orange-500/12 to-transparent shadow-sm'
                     : 'border-transparent hover:border-border/70 hover:bg-card-muted',
                 )}
               >
-                <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-navy-950 text-xs font-extrabold text-orange-400">
+                <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-navy-950 text-xs font-extrabold text-orange-400 shadow-sm">
                   {initials}
                 </div>
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-bold">{item.vendorAlias}</p>
-                  <p className="truncate text-xs text-muted-foreground">{item.missionTag}</p>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-bold">{row.vendorAlias}</p>
+                  <p className="truncate text-xs text-muted-foreground">{row.missionTag}</p>
+                  {row.lastText ? (
+                    <p className="mt-0.5 truncate text-[11px] text-muted-foreground/80">{row.lastText}</p>
+                  ) : null}
                 </div>
               </a>
             );
@@ -335,7 +366,7 @@ export function ChatView({ chatId }: { chatId: string }) {
             >
               <div
                 className={cn(
-                  'max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed',
+                  'max-w-[min(100%,22rem)] rounded-[1.25rem] px-4 py-3 text-sm leading-relaxed shadow-sm lg:max-w-[min(75%,28rem)]',
                   system
                     ? 'w-full bg-card-muted text-center text-muted-foreground'
                     : mine
@@ -363,7 +394,12 @@ export function ChatView({ chatId }: { chatId: string }) {
                     ))}
                   </div>
                 ) : null}
-                <p>{message.text}</p>
+                <ChatMessageBody
+                  text={message.text}
+                  variant={
+                    system ? 'system' : mine ? 'buyer' : message.from === 'agent' ? 'agent' : 'vendor'
+                  }
+                />
                 {message.filtered ? (
                   <p className="mt-1 text-[10px] font-semibold opacity-80">Contact details hidden</p>
                 ) : null}

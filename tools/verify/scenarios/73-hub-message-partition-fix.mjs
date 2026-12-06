@@ -60,6 +60,12 @@ export const tests = [
         [threadId, conv1],
       );
 
+      await admin.query(
+        `insert into public.messages (thread_id, conversation_id, sender_role, channel, direction, kind, body, status)
+         values ($1, $2, 'bot', 'whatsapp', 'out', 'text', 'Request ASK-P73A received. We are contacting vendors and will update you here.', 'sent')`,
+        [threadId, conv1],
+      );
+
       const req2 = await admin.query(
         `insert into public.requests (buyer_user_id, request_source, request_ref, category_slug, area_slug, need_payload, currency, status, buyer_key, lifecycle, created_at)
          values ($1, 'whatsapp', 'ASK-P73B', 'cleaning', 'lagos:lekki', '{}'::jsonb, 'NGN', 'active', $2, 'MATCHING', now() + interval '1 minute')
@@ -78,6 +84,13 @@ export const tests = [
       ]);
       const conv2 = ens2.rows[0].r.conversation_id;
       assert.notEqual(conv1, conv2);
+
+      const captureLine = await admin.query(
+        `insert into public.messages (thread_id, conversation_id, sender_role, channel, direction, kind, body, status)
+         values ($1, $2, 'buyer', 'whatsapp', 'in', 'text', 'Second ask while capture', 'received')
+         returning id`,
+        [threadId, conv1],
+      );
 
       await svc(as, 'select public.conversation_attach_thread_message($1, $2, $3) as r', [
         threadId,
@@ -105,6 +118,12 @@ export const tests = [
       );
       assert.equal(rowOld.rows[0].conversation_id, conv1);
 
+      const movedCapture = await admin.query(
+        `select conversation_id from public.messages where id = $1`,
+        [captureLine.rows[0].id],
+      );
+      assert.equal(movedCapture.rows[0].conversation_id, conv2);
+
       const rowOrphan = await admin.query(
         `select conversation_id from public.messages where id = $1`,
         [orphan.rows[0].id],
@@ -119,8 +138,8 @@ export const tests = [
         `select count(*)::int as n from public.messages where conversation_id = $1`,
         [conv2],
       );
-      assert.equal(countConv1.rows[0].n, 1);
-      assert.equal(countConv2.rows[0].n, 1);
+      assert.equal(countConv1.rows[0].n, 2);
+      assert.equal(countConv2.rows[0].n, 2);
     },
   },
 ];

@@ -4,6 +4,7 @@ import {
   advanceCapture,
   buildCreateRequestRow,
   confirmationMessage,
+  formatDraftSummaryLines,
   isSessionStale,
   promptResumeOrRestart,
   constrainedOptionsForPrompt,
@@ -1083,6 +1084,7 @@ async function processInboundEvent(
         let confirmBody = confirmationMessage({
           requestRef: request.requestRef,
           summary: request.summary,
+          summaryLines: formatDraftSummaryLines(draft),
           siteUrl: config.siteUrl,
         });
         if (fcConfig && !identity.userId && store.createClaimToken) {

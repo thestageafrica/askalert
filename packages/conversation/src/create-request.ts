@@ -11,6 +11,22 @@ function shortSummary(draft: CaptureDraft): string {
   ].join(' · ');
 }
 
+/** Multi-line summary for WhatsApp + in-app chat (bullets, not one run-on sentence). */
+export function formatDraftSummaryLines(draft: CaptureDraft): string {
+  const services = draft.items
+    .map((item) => `${item.serviceSlug}${item.quantity != null ? ` × ${item.quantity}` : ''}`)
+    .join(' · ');
+  return [
+    `• ${draft.categorySlug ?? 'Category'} · ${draft.typeSlug ?? 'Type'}`,
+    `• ${services || 'No services'}`,
+    `• ${draft.startDate ?? 'Date TBD'} · ${draft.locationSlug ?? 'Location TBD'}`,
+    draft.budgetMaxMinor != null
+      ? `• Budget up to ₦${Math.round(draft.budgetMaxMinor / 100).toLocaleString('en-NG')}`
+      : '• Budget not set',
+    `• Mode: ${draft.involvement ?? 'assist'}`,
+  ].join('\n');
+}
+
 export type NeedPayload = {
   catalogVersion: number;
   categorySlug: string;
@@ -132,13 +148,17 @@ export function confirmationMessage(input: {
   summary: string;
   siteUrl: string;
   viewPath?: string;
+  summaryLines?: string;
 }): string {
   const base = input.siteUrl.replace(/\/$/, '');
   const path = input.viewPath ?? `/app/requests`;
   const link = `${base}${path.startsWith('/') ? path : `/${path}`}`;
+  const detail = input.summaryLines?.trim() || input.summary;
   return [
+    `ASKALERT`,
     `Request ${input.requestRef} received.`,
-    input.summary,
+    'Please confirm your ask:',
+    detail,
     'We are contacting vendors and will update you here.',
     `View: ${link}`,
   ].join('\n\n');

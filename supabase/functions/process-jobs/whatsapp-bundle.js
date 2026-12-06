@@ -9273,6 +9273,16 @@ function shortSummary(draft) {
     `${draft.startDate ?? "Date TBD"} \xB7 ${draft.locationSlug ?? "Location TBD"}`
   ].join(" \xB7 ");
 }
+function formatDraftSummaryLines(draft) {
+  const services = draft.items.map((item) => `${item.serviceSlug}${item.quantity != null ? ` \xD7 ${item.quantity}` : ""}`).join(" \xB7 ");
+  return [
+    `\u2022 ${draft.categorySlug ?? "Category"} \xB7 ${draft.typeSlug ?? "Type"}`,
+    `\u2022 ${services || "No services"}`,
+    `\u2022 ${draft.startDate ?? "Date TBD"} \xB7 ${draft.locationSlug ?? "Location TBD"}`,
+    draft.budgetMaxMinor != null ? `\u2022 Budget up to \u20A6${Math.round(draft.budgetMaxMinor / 100).toLocaleString("en-NG")}` : "\u2022 Budget not set",
+    `\u2022 Mode: ${draft.involvement ?? "assist"}`
+  ].join("\n");
+}
 function buildRequestRef(seed) {
   const raw = seed?.replace(/[^a-zA-Z0-9]/g, "").toUpperCase() ?? Math.random().toString(36).slice(2, 8).toUpperCase();
   return `WA-${raw.slice(0, 6).padEnd(6, "0")}`;
@@ -9330,9 +9340,12 @@ function confirmationMessage(input) {
   const base = input.siteUrl.replace(/\/$/, "");
   const path = input.viewPath ?? `/app/requests`;
   const link = `${base}${path.startsWith("/") ? path : `/${path}`}`;
+  const detail = input.summaryLines?.trim() || input.summary;
   return [
+    `ASKALERT`,
     `Request ${input.requestRef} received.`,
-    input.summary,
+    "Please confirm your ask:",
+    detail,
     "We are contacting vendors and will update you here.",
     `View: ${link}`
   ].join("\n\n");
@@ -10068,6 +10081,20 @@ var DIGIT_WORDS = {
   nine: "9"
 };
 var MASK = "[hidden]";
+var ALLOWED_LINK_HOSTS = /* @__PURE__ */ new Set([
+  "askalert.com",
+  "www.askalert.com",
+  "admin.askalert.com"
+]);
+function isAllowedAskAlertUrl(raw) {
+  try {
+    const withProtocol = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+    const host = new URL(withProtocol).hostname.toLowerCase();
+    return ALLOWED_LINK_HOSTS.has(host);
+  } catch {
+    return false;
+  }
+}
 function replaceDigitLookalikes(input) {
   return input.replace(/[Oo]/g, "0").replace(/[Il|]/g, "1").replace(/[Ss]/g, "5").replace(/[Bb]/g, "8");
 }
@@ -10123,10 +10150,13 @@ function maskContactDetails(text) {
     reasons.add("email");
   }
   const urlRe = /(?:https?:\/\/|www\.)[^\s<>"']+/gi;
-  if (urlRe.test(next)) {
-    next = next.replace(urlRe, MASK);
+  next = next.replace(urlRe, (match) => {
+    if (isAllowedAskAlertUrl(match)) {
+      return match;
+    }
     reasons.add("link");
-  }
+    return MASK;
+  });
   const handleRe = /(^|[\s(])[@#][A-Za-z0-9._]{2,}\b/g;
   if (handleRe.test(next)) {
     next = next.replace(handleRe, `$1${MASK}`);
@@ -11902,6 +11932,7 @@ async function processInboundEvent(event, config, store, claude, media) {
         let confirmBody = confirmationMessage({
           requestRef: request.requestRef,
           summary: request.summary,
+          summaryLines: formatDraftSummaryLines(draft),
           siteUrl: config.siteUrl
         });
         if (fcConfig && !identity.userId && store.createClaimToken) {

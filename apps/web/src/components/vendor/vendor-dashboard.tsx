@@ -51,6 +51,7 @@ export function VendorDashboard() {
           label="Open leads"
           value={unlocked ? String(openLeads) : 'Locked'}
           href="/vendor/leads/"
+          highlight
         />
         <SummaryCard
           label="Lead alerts left"
@@ -138,15 +139,22 @@ function SummaryCard({
   label,
   value,
   href,
+  highlight = false,
 }: {
   label: string;
   value: string;
   href: string;
+  highlight?: boolean;
 }) {
   return (
     <Link
       href={href}
-      className="rounded-[1.35rem] border border-border/60 bg-card p-4 shadow-sm transition hover:-translate-y-0.5"
+      className={cn(
+        'rounded-[1.35rem] border p-4 shadow-sm transition hover:-translate-y-0.5',
+        highlight
+          ? 'border-orange-500/35 bg-gradient-to-br from-orange-500/12 to-card'
+          : 'border-border/60 bg-card',
+      )}
     >
       <p className="text-xs font-bold uppercase tracking-wide text-muted-foreground">{label}</p>
       <p className="mt-2 text-2xl font-extrabold text-foreground">{value}</p>
