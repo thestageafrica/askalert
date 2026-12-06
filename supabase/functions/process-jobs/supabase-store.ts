@@ -29,6 +29,41 @@ export type IdentityRecord = {
 
 const OPTIN_VERSION = 'wa_optin_v1';
 
+async function hubConversationForThread(
+  client: AnyClient,
+  threadId: string,
+): Promise<string | null> {
+  const binding = await client
+    .from('channel_bindings')
+    .select('conversation_id')
+    .eq('channel', 'whatsapp')
+    .eq('external_id', threadId)
+    .maybeSingle();
+  const bound = binding.data?.conversation_id;
+  if (typeof bound === 'string' && bound.length > 0) {
+    return bound;
+  }
+
+  const thread = await client.from('threads').select('request_id').eq('id', threadId).maybeSingle();
+  const requestId = requestUuid(thread.data?.request_id);
+  if (!requestId) {
+    return null;
+  }
+  const ensured = await client.rpc('conversation_ensure_buyer_concierge', {
+    p_request_id: requestId,
+  });
+  const payload = ensured.data as { conversation_id?: string } | null;
+  return typeof payload?.conversation_id === 'string' ? payload.conversation_id : null;
+}
+
+async function syncThreadHubMessages(client: AnyClient, threadId: string): Promise<void> {
+  try {
+    await client.rpc('conversation_sync_thread_messages', { p_thread_id: threadId });
+  } catch {
+    // Hub sync is best-effort; WA delivery still works on thread rows.
+  }
+}
+
 function requestUuid(value: unknown): string | null {
   const text = value == null ? '' : String(value);
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(text)
@@ -631,10 +666,12 @@ export function createSupabaseWhatsAppStore(
       metaTimestamp: string;
       filtered: boolean;
     }) {
+      const hubConversationId = await hubConversationForThread(client, input.threadId);
       const inserted = await client
         .from('messages')
         .insert({
           thread_id: input.threadId,
+          conversation_id: hubConversationId,
           sender_role: 'buyer',
           channel: 'whatsapp',
           direction: 'in',
@@ -671,6 +708,9 @@ export function createSupabaseWhatsAppStore(
         });
       } catch {
         // No conversation yet (pre-request capture) is expected.
+      }
+      if (!hubConversationId) {
+        await syncThreadHubMessages(client, input.threadId);
       }
 
       // Prompt 85: rules-first concierge for status questions on a bound hub chat.
@@ -765,10 +805,12 @@ export function createSupabaseWhatsAppStore(
             : input.status === 'skipped'
               ? 'skipped'
               : 'queued';
+        const hubConversationId = await hubConversationForThread(client, input.threadId);
         const insertedMsg = await client
           .from('messages')
           .insert({
             thread_id: input.threadId,
+            conversation_id: hubConversationId,
             sender_role: 'bot',
             channel: 'whatsapp',
             direction: 'out',
@@ -782,6 +824,7 @@ export function createSupabaseWhatsAppStore(
         if (!insertedMsg.error && insertedMsg.data?.id) {
           messageId = String(insertedMsg.data.id);
         }
+        await syncThreadHubMessages(client, input.threadId);
       }
 
       const { error } = await client.from('whatsapp_outbox').insert({

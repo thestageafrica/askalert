@@ -18,7 +18,7 @@ export function buildContentSecurityPolicy(): string {
     // Next.js App Router bootstrap; Serwist service worker scripts.
     "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'",
     "worker-src 'self' blob:",
-    "connect-src 'self' https:",
+    "connect-src 'self' https: wss:",
     "manifest-src 'self'",
     'upgrade-insecure-requests',
   ];

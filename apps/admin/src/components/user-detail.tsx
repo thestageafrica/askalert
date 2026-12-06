@@ -46,9 +46,14 @@ export function UserDetailPage() {
   const [releaseReason, setReleaseReason] = useState('');
   const [releaseNotice, setReleaseNotice] = useState<string | null>(null);
   const [releaseBusy, setReleaseBusy] = useState(false);
+  const [quotaReason, setQuotaReason] = useState('');
+  const [quotaNotice, setQuotaNotice] = useState<string | null>(null);
+  const [quotaBusy, setQuotaBusy] = useState(false);
 
   const canSuspend = canSuspendUsers(role);
   const canRelease = role === 'super_admin' || role === 'operations';
+  const canResetQuota =
+    role === 'super_admin' || role === 'operations' || role === 'support';
 
   const loadPhone = useCallback(async () => {
     const client = adminBrowserClient();
@@ -187,6 +192,57 @@ export function UserDetailPage() {
           </div>
         ) : null}
       </section>
+
+      {canResetQuota ? (
+        <section className="space-y-3 rounded-[1.5rem] border border-border bg-card p-5 shadow-sm">
+          <h2 className="text-sm font-extrabold">Buyer request quota</h2>
+          <p className="text-xs text-muted-foreground">
+            Clears this month&apos;s request usage counter so a buyer on Free can submit again.
+            Does not delete the account or past requests.
+          </p>
+          <Input
+            label="Reason (required)"
+            hint="At least 5 characters. Audited."
+            value={quotaReason}
+            onChange={(event) => setQuotaReason(event.target.value)}
+            maxLength={300}
+          />
+          <Button
+            variant="secondary"
+            className="min-h-11"
+            disabled={quotaBusy || quotaReason.trim().length < 5}
+            onClick={() => {
+              const client = adminBrowserClient();
+              if (!client || !UUID_RE.test(id)) return;
+              setQuotaBusy(true);
+              setQuotaNotice(null);
+              void adminRpc(client, 'admin_reset_buyer_request_usage', {
+                p_user_id: id,
+                p_reason: quotaReason.trim(),
+              }).then(({ error }) => {
+                setQuotaBusy(false);
+                if (error) {
+                  setQuotaNotice(
+                    error.message.includes('reason_required')
+                      ? 'Add a reason of at least 5 characters.'
+                      : 'Could not reset quota. Check your role and try again.',
+                  );
+                  return;
+                }
+                setQuotaReason('');
+                setQuotaNotice('This month’s request usage was cleared.');
+              });
+            }}
+          >
+            Reset monthly request usage
+          </Button>
+          {quotaNotice ? (
+            <p role="status" className="text-xs font-medium text-foreground">
+              {quotaNotice}
+            </p>
+          ) : null}
+        </section>
+      ) : null}
 
       {canSuspend ? (
         <section className="space-y-3 rounded-[1.5rem] border border-border bg-card p-5 shadow-sm">

@@ -2,21 +2,24 @@
 
 import { useEffect, useState } from 'react';
 import { webBrowserClient } from '../supabase-browser';
+import { isUuid } from './conversation-remote';
 
 /**
  * Live chat updates: prefer Supabase Realtime when configured, else poll.
  * Mock store still owns local demo messages; this hook only bumps a revision
  * so the UI can refresh when remote rows change.
  */
-export function useChatLive(threadId: string | undefined): number {
+/** `chatId` is a hub conversation uuid (/app/chat/open) or a legacy mock thread id. */
+export function useChatLive(chatId: string | undefined): number {
   const [revision, setRevision] = useState(0);
 
   useEffect(() => {
-    if (!threadId) {
+    if (!chatId) {
       return;
     }
 
     const client = webBrowserClient();
+    const hubConversation = isUuid(chatId);
     if (!client) {
       const poll = window.setInterval(() => {
         setRevision((value) => value + 1);
@@ -24,15 +27,19 @@ export function useChatLive(threadId: string | undefined): number {
       return () => window.clearInterval(poll);
     }
 
+    const filter = hubConversation
+      ? `conversation_id=eq.${chatId}`
+      : `thread_id=eq.${chatId}`;
+
     const channel = client
-      .channel(`messages:${threadId}`)
+      .channel(`messages:${chatId}`)
       .on(
         'postgres_changes',
         {
           event: '*',
           schema: 'public',
           table: 'messages',
-          filter: `thread_id=eq.${threadId}`,
+          filter,
         },
         () => setRevision((value) => value + 1),
       )
@@ -46,7 +53,7 @@ export function useChatLive(threadId: string | undefined): number {
       window.clearInterval(poll);
       void client.removeChannel(channel);
     };
-  }, [threadId]);
+  }, [chatId]);
 
   return revision;
 }
