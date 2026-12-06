@@ -111,6 +111,10 @@ export const tests = [
         join(repoRoot, 'supabase/migrations/20260394000001_autopilot_takeover_p103.sql'),
         'utf8',
       );
+      const estimateFix = readFileSync(
+        join(repoRoot, 'supabase/migrations/20260396000001_fix_autopilot_estimate_volatile.sql'),
+        'utf8',
+      );
       const autopilotTs = readFileSync(
         join(repoRoot, 'packages/agent/src/autopilot.ts'),
         'utf8',
@@ -124,6 +128,9 @@ export const tests = [
       assert.match(migration, /accepted_for_buyer/);
       assert.match(autopilotTs, /draftAutopilotCounter/);
       assert.doesNotMatch(migration, /ceiling_minor.*vendor.*prompt/i);
+      // PostgREST runs STABLE RPCs read-only; estimate calls ensure_* (FOR UPDATE).
+      assert.match(estimateFix, /buyer_estimate_autopilot_cost[\s\S]*?\bvolatile\b/i);
+      assert.match(migration, /buyer_estimate_autopilot_cost[\s\S]*?\bvolatile\b/i);
     },
   },
   {

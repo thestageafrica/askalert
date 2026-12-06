@@ -74,7 +74,7 @@ grant select, insert, update, delete on table public.autopilot_runs to service_r
 create or replace function public.buyer_estimate_autopilot_cost(p_request_id uuid)
 returns jsonb
 language plpgsql
-stable
+volatile
 security definer
 set search_path = public
 as $$
