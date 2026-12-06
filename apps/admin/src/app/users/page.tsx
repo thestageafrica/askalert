@@ -49,7 +49,7 @@ export default function UsersPage() {
         {filtered.map((user) => (
           <li key={user.userId}>
             <Link
-              href={`/users/${user.userId}/`}
+              href={`/users/detail/?id=${encodeURIComponent(user.userId)}`}
               className="block rounded-[1.35rem] border border-border/70 bg-card p-4 shadow-sm transition hover:border-orange-500/40"
             >
               <p className="font-extrabold text-foreground">

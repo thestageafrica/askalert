@@ -1,6 +1,5 @@
 'use client';
 
-import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { Button, Input, Select } from '@askalert/ui';
 import { adminRpc } from '../lib/admin-rpc';
@@ -32,9 +31,8 @@ type UserPhoneInfo = {
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-export function UserDetailPage() {
-  const params = useParams<{ id: string }>();
-  const id = params?.id ?? '';
+export function UserDetailPage({ userId }: { userId: string }) {
+  const id = userId;
   const { users, setUserRoleStatus } = useOpsStore();
   const { role } = useAdminStore();
   const user = users.find((item) => item.userId === id);
@@ -95,10 +93,10 @@ export function UserDetailPage() {
     await loadPhone();
   }
 
-  if (!user) {
+  if (!user && !UUID_RE.test(id)) {
     return (
       <div className="rounded-2xl border border-dashed border-border bg-card p-6">
-        <p className="font-semibold">User not found in this static build.</p>
+        <p className="font-semibold">User not found.</p>
         <Button href="/users/" className="mt-4" variant="secondary">
           Back
         </Button>
@@ -106,21 +104,36 @@ export function UserDetailPage() {
     );
   }
 
+  const displayName = user?.displayName || user?.email || `User ${id.slice(0, 8)}…`;
+  const email = user?.email ?? '';
+  const phoneE164 = user?.phoneE164 ?? '';
+
   return (
     <div className="mx-auto max-w-2xl space-y-5">
       <div>
-        <h1 className="text-3xl font-extrabold tracking-tight">
-          {user.displayName || user.email}
-        </h1>
+        <h1 className="text-3xl font-extrabold tracking-tight">{displayName}</h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          {user.email} · {phoneInfo?.active ? `Verified ••• ${phoneInfo.active.last4}` : user.phoneE164 ? `••• ${user.phoneE164.slice(-4)}` : 'No phone'}
+          {email ? `${email} · ` : ''}
+          {phoneInfo?.active
+            ? `Verified ••• ${phoneInfo.active.last4}`
+            : phoneE164
+              ? `••• ${phoneE164.slice(-4)}`
+              : 'No phone'}
         </p>
+        {!user ? (
+          <p className="mt-2 text-xs text-muted-foreground">
+            Opened by link. Quota reset and phone tools still work for this id.
+          </p>
+        ) : null}
       </div>
       <section className="rounded-[1.5rem] border border-border bg-card p-5 shadow-sm">
         <h2 className="text-sm font-extrabold">Roles</h2>
-        <p className="mt-2 text-sm text-foreground">{user.roles.join(', ') || 'None'}</p>
+        <p className="mt-2 text-sm text-foreground">
+          {user ? user.roles.join(', ') || 'None' : '—'}
+        </p>
         <p className="mt-3 text-xs text-muted-foreground">
-          Joined {user.createdAt ? new Date(user.createdAt).toLocaleString('en-NG') : '—'}
+          Joined{' '}
+          {user?.createdAt ? new Date(user.createdAt).toLocaleString('en-NG') : '—'}
         </p>
       </section>
 
@@ -244,7 +257,7 @@ export function UserDetailPage() {
         </section>
       ) : null}
 
-      {canSuspend ? (
+      {canSuspend && user ? (
         <section className="space-y-3 rounded-[1.5rem] border border-border bg-card p-5 shadow-sm">
           <h2 className="text-sm font-extrabold">Suspend / unsuspend</h2>
           <Select
