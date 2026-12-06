@@ -114,19 +114,20 @@ export const tests = [
         request2,
         threadId,
       ]);
-      // Backdate message into the re-home window for request2.
-      await admin.query(
-        `update public.messages set created_at = (
-           select created_at - interval '1 minute' from public.requests where id = $1
-         ) where id = $2`,
-        [request2, msg.rows[0].id],
-      );
 
       const ensure2 = await svc(as, 'select public.conversation_ensure_buyer_concierge($1) as r', [
         request2,
       ]);
       const c2 = ensure2.rows[0].r.conversation_id;
       assert.notEqual(c1, c2);
+
+      const captureForSecond = await admin.query(
+        `insert into public.messages
+           (thread_id, sender_role, channel, direction, kind, body, status)
+         values ($1, 'buyer', 'whatsapp', 'in', 'text', 'Second ask confirm tap', 'received')
+         returning id`,
+        [threadId],
+      );
 
       const attached = await svc(
         as,
@@ -143,10 +144,15 @@ export const tests = [
       );
       assert.equal(bind2.rows[0].conversation_id, c2);
 
-      const moved = await admin.query(`select conversation_id from public.messages where id = $1`, [
+      const firstAskLine = await admin.query(`select conversation_id from public.messages where id = $1`, [
         msg.rows[0].id,
       ]);
-      assert.equal(moved.rows[0].conversation_id, c2);
+      assert.equal(firstAskLine.rows[0].conversation_id, c1);
+
+      const secondAskLine = await admin.query(`select conversation_id from public.messages where id = $1`, [
+        captureForSecond.rows[0].id,
+      ]);
+      assert.equal(secondAskLine.rows[0].conversation_id, c2);
     },
   },
   {

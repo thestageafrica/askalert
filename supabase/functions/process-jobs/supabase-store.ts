@@ -33,6 +33,18 @@ async function hubConversationForThread(
   client: AnyClient,
   threadId: string,
 ): Promise<string | null> {
+  const thread = await client.from('threads').select('request_id').eq('id', threadId).maybeSingle();
+  const requestId = requestUuid(thread.data?.request_id);
+  if (requestId) {
+    const ensured = await client.rpc('conversation_ensure_buyer_concierge', {
+      p_request_id: requestId,
+    });
+    const payload = ensured.data as { conversation_id?: string } | null;
+    if (typeof payload?.conversation_id === 'string') {
+      return payload.conversation_id;
+    }
+  }
+
   const binding = await client
     .from('channel_bindings')
     .select('conversation_id')
@@ -44,16 +56,7 @@ async function hubConversationForThread(
     return bound;
   }
 
-  const thread = await client.from('threads').select('request_id').eq('id', threadId).maybeSingle();
-  const requestId = requestUuid(thread.data?.request_id);
-  if (!requestId) {
-    return null;
-  }
-  const ensured = await client.rpc('conversation_ensure_buyer_concierge', {
-    p_request_id: requestId,
-  });
-  const payload = ensured.data as { conversation_id?: string } | null;
-  return typeof payload?.conversation_id === 'string' ? payload.conversation_id : null;
+  return null;
 }
 
 async function syncThreadHubMessages(client: AnyClient, threadId: string): Promise<void> {
