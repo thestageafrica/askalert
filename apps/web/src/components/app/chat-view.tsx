@@ -89,7 +89,7 @@ export function ChatView({ chatId }: { chatId: string }) {
           missionTag: hubMeta?.missionTag ?? 'AskAlert',
           unreadCount: 0,
           typing: false,
-          agentInControl: true,
+          agentInControl: hubAgentInControl,
           messages: [] as ChatMessage[],
         }
       : undefined;
@@ -102,6 +102,7 @@ export function ChatView({ chatId }: { chatId: string }) {
   });
   const request = chat?.requestId ? getRequest(chat.requestId) : undefined;
   const [draft, setDraft] = useState('');
+  const [hubAgentInControl, setHubAgentInControl] = useState(true);
   const [planNotice, setPlanNotice] = useState<string | null>(null);
   const [maskNotice, setMaskNotice] = useState(false);
   const [compare, setCompare] = useState(false);
@@ -294,10 +295,10 @@ export function ChatView({ chatId }: { chatId: string }) {
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden lg:rounded-[1.5rem] lg:border lg:border-border/60 lg:bg-card">
       <div className="lg:hidden">
         {isLiveHub ? (
-          <div className="flex w-full items-center gap-3 border-b border-border/70 bg-card px-4 py-3">
+          <div className="flex w-full items-center gap-2 border-b border-border/70 bg-card px-3 py-3">
             <Link
               href="/app/chats/"
-              className="flex size-11 items-center justify-center rounded-full text-lg text-muted-foreground hover:bg-card-muted"
+              className="flex size-11 shrink-0 items-center justify-center rounded-full text-lg text-muted-foreground hover:bg-card-muted"
               aria-label="Back to messages"
             >
               ←
@@ -306,11 +307,20 @@ export function ChatView({ chatId }: { chatId: string }) {
               <span className="truncate text-sm font-extrabold text-foreground">{chat.vendorAlias}</span>
               <span className="truncate text-xs text-muted-foreground">{chat.missionTag}</span>
             </div>
-            {hubMeta?.requestId ? (
-              <Button href={requestHref(hubMeta.requestId)} variant="secondary" className="min-h-9 shrink-0 text-xs">
-                Request
+            <div className="flex shrink-0 items-center gap-1.5">
+              {hubMeta?.requestId ? (
+                <Button href={requestHref(hubMeta.requestId)} variant="secondary" className="min-h-9 text-xs">
+                  Request
+                </Button>
+              ) : null}
+              <Button
+                variant="secondary"
+                className="min-h-9 text-xs"
+                onClick={() => setHubAgentInControl((value) => !value)}
+              >
+                {chat.agentInControl ? 'Take over' : 'Hand back'}
               </Button>
-            ) : null}
+            </div>
           </div>
         ) : (
           <AppHeader
@@ -344,17 +354,22 @@ export function ChatView({ chatId }: { chatId: string }) {
           <p className="text-sm font-extrabold text-foreground">{chat.vendorAlias}</p>
           <p className="text-xs text-muted-foreground">{chat.missionTag}</p>
         </div>
-        {isLiveHub ? (
-          hubMeta?.requestId ? (
+        <div className="flex items-center gap-2">
+          {isLiveHub && hubMeta?.requestId ? (
             <Button href={requestHref(hubMeta.requestId)} variant="secondary" className="min-h-10 text-xs">
               Open request
             </Button>
-          ) : null
-        ) : (
-          <Button variant="secondary" className="min-h-10 text-xs" onClick={() => toggleAgentControl(chat.id)}>
+          ) : null}
+          <Button
+            variant="secondary"
+            className="min-h-10 text-xs"
+            onClick={() =>
+              isLiveHub ? setHubAgentInControl((value) => !value) : toggleAgentControl(chat.id)
+            }
+          >
             {chat.agentInControl ? 'Take over' : 'Hand back'}
           </Button>
-        )}
+        </div>
       </div>
 
       <div className="aa-scroll min-h-0 flex-1 space-y-2 bg-[radial-gradient(90%_40%_at_50%_0%,_color-mix(in_srgb,var(--orange-500)_8%,transparent),_transparent_55%)] px-3 py-3 lg:overflow-y-auto lg:px-4 lg:py-4">

@@ -31,6 +31,7 @@ export function ChatsListView() {
   const { chats } = useMockStore();
   const { user, ready: authReady } = useAuth();
   const [hubChats, setHubChats] = useState<HubConversationListItem[] | null>(null);
+  const [hubError, setHubError] = useState<string | null>(null);
   const supabaseOn = webSupabaseEnabled();
 
   useEffect(() => {
@@ -39,6 +40,7 @@ export function ChatsListView() {
     }
     if (!user) {
       setHubChats([]);
+      setHubError(null);
       return;
     }
     let cancelled = false;
@@ -48,8 +50,10 @@ export function ChatsListView() {
       }
       if ('conversations' in result) {
         setHubChats(result.conversations);
+        setHubError(null);
       } else {
-        setHubChats([]);
+        setHubChats(null);
+        setHubError(result.error);
       }
     });
     return () => {
@@ -106,7 +110,30 @@ export function ChatsListView() {
         </p>
       </div>
       <div className="space-y-3 px-4 pt-2 lg:mx-auto lg:max-w-2xl lg:px-0 lg:pt-0">
-        {list.length === 0 ? (
+        {hubError ? (
+          <EmptyState
+            title="Could not load chats"
+            description="Please refresh and try again. If this keeps happening, open support from the menu."
+            action={
+              <Button
+                onClick={() => {
+                  setHubError(null);
+                  setHubChats(null);
+                  void listConversationsForMe().then((result) => {
+                    if ('conversations' in result) {
+                      setHubChats(result.conversations);
+                      setHubError(null);
+                    } else {
+                      setHubError(result.error);
+                    }
+                  });
+                }}
+              >
+                Try again
+              </Button>
+            }
+          />
+        ) : list.length === 0 ? (
           <EmptyState
             title="No chats yet"
             description={

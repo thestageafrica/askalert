@@ -222,7 +222,7 @@ $$;
 create or replace function public.conversation_list_for_me()
 returns jsonb
 language plpgsql
-stable
+volatile
 security definer
 set search_path = public
 as $$
