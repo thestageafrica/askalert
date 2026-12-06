@@ -214,7 +214,10 @@ export type WhatsAppStore = {
     whatsappIdentityId: string;
     buyerUserId: string | null;
     threadId: string;
-  }) => Promise<CreatedRequest | null>;
+  }) => Promise<
+    | { ok: true; request: CreatedRequest }
+    | { ok: false; code: string }
+  >;
   persistCatalogGaps?: (input: {
     gaps: CaptureSession['gaps'];
     identityId: string;
@@ -899,6 +902,7 @@ async function processInboundEvent(
       newUserFreeRequests: fcConfig?.newUserFreeRequests,
       referralCredits: identity.referralCredits,
       linkOutBodyTemplate: fcConfig?.texts.link_out_body,
+      linkedAccount: Boolean(identity.userId),
     });
 
     if (gate.action === 'silent') {
@@ -1053,24 +1057,32 @@ async function processInboundEvent(
         buyerUserId: identity.userId,
         threadId: thread.id,
       });
-      if (!created) {
-        outbound = [
-          {
-            channel: 'whatsapp',
-            kind: 'text',
-            body: 'I could not save that request just now. Please try Submit again in a moment, or type Edit to change the details.',
-          },
-        ];
+      if (!created.ok) {
+        const site = config.siteUrl.replace(/\/$/, '');
+        const code = created.code;
+        let body =
+          'I could not save that request just now. Please try Submit again in a moment, or type Edit to change the details.';
+        if (code === 'plan_limit_reached') {
+          body = identity.userId
+            ? `You've used your Free plan requests for this month. Open AskAlert to upgrade or track open asks: ${site}/app/requests/`
+            : `You've used your free WhatsApp asks. Create your account to keep going: ${site}/app/`;
+        } else if (code === 'date_in_past') {
+          body = 'That date is in the past. Type Edit and choose today or a later date.';
+        } else if (code === 'incomplete_draft') {
+          body = 'I still need a few details before I can save this. Type Edit to review.';
+        }
+        outbound = [{ channel: 'whatsapp', kind: 'text', body }];
       } else {
+        const request = created.request;
         if (media?.linkPhotos) {
-          await media.linkPhotos(thread.id, created.id);
+          await media.linkPhotos(thread.id, request.id);
         }
         if (gate.usesFreeAllowance && store.incrementFreeRequestsUsed) {
           await store.incrementFreeRequestsUsed(identity.id);
         }
         let confirmBody = confirmationMessage({
-          requestRef: created.requestRef,
-          summary: created.summary,
+          requestRef: request.requestRef,
+          summary: request.summary,
           siteUrl: config.siteUrl,
         });
         if (fcConfig && !identity.userId && store.createClaimToken) {

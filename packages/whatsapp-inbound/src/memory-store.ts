@@ -163,14 +163,14 @@ export function createMemoryStore(options?: {
         whatsappIdentityId: input.whatsappIdentityId,
         buyerUserId: input.buyerUserId,
       });
-      if (!row) return null;
+      if (!row) return { ok: false as const, code: 'incomplete_draft' };
       const created: CreatedRequest = {
         id: `req_${requests.length + 1}`,
         requestRef: row.requestRef,
         summary: row.needPayload.summary,
       };
       requests.push(created);
-      return created;
+      return { ok: true as const, request: created };
     },
     async persistCatalogGaps(input) {
       for (const gap of input.gaps) {

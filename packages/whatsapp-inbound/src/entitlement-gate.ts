@@ -17,6 +17,21 @@ const LINK_OUT_COOLDOWN_MS = 24 * 60 * 60 * 1000;
  * reply per 24 hours. Pilot override, linked paid plan, or remaining new-user
  * free allowance / referral credits runs capture.
  */
+function linkOutBody(options: {
+  config: WhatsAppInboundConfig;
+  linkOutBodyTemplate?: string;
+  linkedAccount?: boolean;
+}): string {
+  const site = options.config.siteUrl.replace(/\/$/, '');
+  if (options.linkedAccount) {
+    return `You've used your Free plan requests for this month. Open AskAlert to upgrade or track open asks: ${site}/app/requests/`;
+  }
+  if (options.linkOutBodyTemplate) {
+    return options.linkOutBodyTemplate.replace(/\{\{site_url\}\}/g, site);
+  }
+  return `Thanks for messaging AskAlert. Sign in to continue on WhatsApp: ${site}/app`;
+}
+
 export function decideEntitlementGate(options: {
   config: WhatsAppInboundConfig;
   planState: UserPlanState | null;
@@ -26,6 +41,8 @@ export function decideEntitlementGate(options: {
   newUserFreeRequests?: number;
   referralCredits?: number;
   linkOutBodyTemplate?: string;
+  /** Linked accounts use plan limits; guest free WhatsApp allowance does not apply. */
+  linkedAccount?: boolean;
   now?: Date;
 }): EntitlementGateResult {
   const now = options.now ?? new Date();
@@ -39,12 +56,23 @@ export function decideEntitlementGate(options: {
     if (decision.outcome === 'allow' || decision.outcome === 'warn_at_80') {
       return { action: 'run_capture' };
     }
+    // Prompt 78: free WhatsApp allowance is for new numbers, not linked accounts.
+    if (options.linkedAccount) {
+      const last = options.linkOutSentAt ? Date.parse(options.linkOutSentAt) : NaN;
+      if (Number.isFinite(last) && now.getTime() - last < LINK_OUT_COOLDOWN_MS) {
+        return { action: 'silent' };
+      }
+      return {
+        action: 'link_out',
+        body: linkOutBody(options),
+      };
+    }
   }
 
   const allowance =
     (options.newUserFreeRequests ?? 0) + (options.referralCredits ?? 0);
   const used = options.freeRequestsUsed ?? 0;
-  if (allowance > 0 && used < allowance) {
+  if (!options.linkedAccount && allowance > 0 && used < allowance) {
     return { action: 'run_capture', usesFreeAllowance: true };
   }
 
@@ -53,13 +81,9 @@ export function decideEntitlementGate(options: {
     return { action: 'silent' };
   }
 
-  const site = options.config.siteUrl.replace(/\/$/, '');
-  const body = options.linkOutBodyTemplate
-    ? options.linkOutBodyTemplate.replace(/\{\{site_url\}\}/g, site)
-    : `Thanks for messaging AskAlert. Sign in to continue on WhatsApp: ${site}/app`;
   return {
     action: 'link_out',
-    body,
+    body: linkOutBody(options),
   };
 }
 

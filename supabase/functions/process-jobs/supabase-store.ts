@@ -544,7 +544,7 @@ export function createSupabaseWhatsAppStore(
         whatsappIdentityId: input.whatsappIdentityId,
         buyerUserId: input.buyerUserId,
       });
-      if (!row) return null;
+      if (!row) return { ok: false as const, code: 'incomplete_draft' };
 
       // One confirm tap per draft: same draft on the same thread replays.
       // Do not key only on threadId — buyers start a new ask on the same chat.
@@ -569,8 +569,14 @@ export function createSupabaseWhatsAppStore(
 
       const result = created.data as { request_id?: unknown; request_ref?: unknown } | null;
       if (created.error || typeof result?.request_id !== 'string') {
-        log({ event: 'create_request_failed', code: created.error?.message ?? 'no_result' });
-        return null;
+        const raw = created.error?.message ?? 'no_result';
+        const code = raw.includes('plan_limit_reached')
+          ? 'plan_limit_reached'
+          : raw.includes('date_in_past')
+            ? 'date_in_past'
+            : raw.slice(0, 80);
+        log({ event: 'create_request_failed', code });
+        return { ok: false as const, code };
       }
 
       await client
@@ -593,9 +599,12 @@ export function createSupabaseWhatsAppStore(
       }
 
       return {
-        id: result.request_id,
-        requestRef: typeof result.request_ref === 'string' ? result.request_ref : row.requestRef,
-        summary: row.needPayload.summary,
+        ok: true as const,
+        request: {
+          id: result.request_id,
+          requestRef: typeof result.request_ref === 'string' ? result.request_ref : row.requestRef,
+          summary: row.needPayload.summary,
+        },
       };
     },
 
