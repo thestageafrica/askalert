@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { Button } from '@askalert/ui';
-import { AppHeader } from './app-header';
 import { EmptyState } from './empty-state';
+import { askSummaryPreview } from '../../lib/format-ask-summary';
 import { useMockStore } from '../../lib/app/mock-store';
 import { chatHref } from '../../lib/app/static-nav';
 import {
@@ -70,7 +70,7 @@ export function ChatsListView() {
             : row.categorySlug
               ? row.categorySlug.replace(/-/g, ' ')
               : 'Vendor chat',
-        lastText: row.lastBody ?? 'No messages yet',
+        lastText: askSummaryPreview(row.lastBody ?? 'No messages yet', 100),
         lastAt: formatWhen(row.lastAt),
         unreadCount: row.unread,
         typing: false,
@@ -90,8 +90,9 @@ export function ChatsListView() {
 
   return (
     <div>
-      <div className="lg:hidden">
-        <AppHeader title="Chat" subtitle="Private until you book." />
+      <div className="border-b border-border/70 px-4 py-4 lg:hidden">
+        <h1 className="text-xl font-extrabold tracking-tight text-foreground">Messages</h1>
+        <p className="mt-1 text-xs text-muted-foreground">Private until you book</p>
       </div>
       <div className="hidden px-0 pb-4 pt-2 lg:block">
         <h1 className="text-3xl font-extrabold tracking-tight text-foreground">Messages</h1>

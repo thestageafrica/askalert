@@ -16,7 +16,9 @@ import {
   listConversationsForMe,
   type HubConversationListItem,
 } from '../../lib/app/conversation-remote';
-import { ChatMessageBody } from './chat-message-body';
+import { ChatBubble, ChatDayPill } from './chat-bubble';
+import { buildChatTimeline, type TimelineMessage } from '../../lib/app/chat-timeline';
+import { askSummaryPreview } from '../../lib/format-ask-summary';
 import { webSupabaseEnabled } from '../../lib/supabase-browser';
 import type { ChatMessage } from '../../lib/app/types';
 
@@ -116,9 +118,37 @@ export function ChatView({ chatId }: { chatId: string }) {
     }
   }, [chat, markChatRead]);
 
+  const timelineMessages = useMemo((): TimelineMessage[] => {
+    if (hub.ready) {
+      return hub.hubMessages.map((message) => ({
+        id: message.id,
+        from:
+          message.sender_role === 'buyer'
+            ? 'buyer'
+            : message.sender_role === 'vendor'
+              ? 'vendor'
+              : message.sender_role === 'agent' || message.sender_role === 'bot'
+                ? 'agent'
+                : 'system',
+        text: message.body ?? '',
+        at: message.created_at
+          ? new Date(message.created_at).toLocaleTimeString('en-NG', {
+              hour: '2-digit',
+              minute: '2-digit',
+            })
+          : '',
+        createdAtIso: message.created_at ?? undefined,
+        filtered: message.filtered,
+      }));
+    }
+    return chat?.messages ?? [];
+  }, [hub.ready, hub.hubMessages, chat?.messages]);
+
+  const timeline = useMemo(() => buildChatTimeline(timelineMessages), [timelineMessages]);
+
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  }, [chat?.messages.length, chat?.typing]);
+  }, [timeline.length, chat?.typing]);
 
   const imageCount = useMemo(() => {
     if (!chat) {
@@ -139,28 +169,6 @@ export function ChatView({ chatId }: { chatId: string }) {
   }
 
   const isLiveHub = Boolean(hubConversationId && hub.ready && webSupabaseEnabled());
-
-  const displayMessages: ChatMessage[] = hub.ready
-    ? hub.hubMessages.map((message) => ({
-        id: message.id,
-        from:
-          message.sender_role === 'buyer'
-            ? 'buyer'
-            : message.sender_role === 'vendor'
-              ? 'vendor'
-              : message.sender_role === 'agent' || message.sender_role === 'bot'
-                ? 'agent'
-                : 'system',
-        text: message.body,
-        at: message.created_at
-          ? new Date(message.created_at).toLocaleTimeString('en-NG', {
-              hour: '2-digit',
-              minute: '2-digit',
-            })
-          : '',
-        filtered: message.filtered,
-      }))
-    : chat.messages;
 
   const send = (text: string) => {
     const trimmed = text.trim();
@@ -218,7 +226,7 @@ export function ChatView({ chatId }: { chatId: string }) {
   };
 
   return (
-    <div className="flex min-h-[calc(100vh-5.5rem)] flex-col lg:min-h-[calc(100vh-8rem)] lg:grid lg:grid-cols-[minmax(14rem,0.7fr)_minmax(0,1.4fr)_minmax(14rem,0.75fr)] lg:gap-4 lg:px-0">
+    <div className="flex h-[calc(100dvh-4.25rem)] flex-col overflow-hidden lg:h-[calc(100vh-8rem)] lg:grid lg:grid-cols-[minmax(15rem,0.75fr)_minmax(0,1.5fr)_minmax(15rem,0.8fr)] lg:gap-4 lg:overflow-visible lg:px-0">
       <aside className="hidden overflow-hidden rounded-[1.5rem] border border-border/60 bg-card lg:block">
         <div className="border-b border-border/70 px-4 py-3">
           <p className="text-sm font-extrabold text-foreground">Messages</p>
@@ -271,7 +279,9 @@ export function ChatView({ chatId }: { chatId: string }) {
                   <p className="truncate text-sm font-bold">{row.vendorAlias}</p>
                   <p className="truncate text-xs text-muted-foreground">{row.missionTag}</p>
                   {row.lastText ? (
-                    <p className="mt-0.5 truncate text-[11px] text-muted-foreground/80">{row.lastText}</p>
+                    <p className="mt-0.5 truncate text-[11px] text-muted-foreground/80">
+                      {askSummaryPreview(row.lastText, 56)}
+                    </p>
                   ) : null}
                 </div>
               </a>
@@ -346,9 +356,9 @@ export function ChatView({ chatId }: { chatId: string }) {
         )}
       </div>
 
-      <div className="aa-scroll flex-1 space-y-3 bg-[radial-gradient(90%_40%_at_50%_0%,_color-mix(in_srgb,var(--orange-500)_8%,transparent),_transparent_55%)] px-4 py-4 lg:overflow-y-auto">
-        <p className="rounded-2xl border border-dashed border-border/80 bg-card/90 px-3 py-2 text-center text-xs font-medium text-muted-foreground shadow-sm backdrop-blur">
-          Contact details are shared after booking
+      <div className="aa-scroll min-h-0 flex-1 space-y-2 bg-[radial-gradient(90%_40%_at_50%_0%,_color-mix(in_srgb,var(--orange-500)_8%,transparent),_transparent_55%)] px-3 py-3 lg:overflow-y-auto lg:px-4 lg:py-4">
+        <p className="mx-auto max-w-md rounded-full border border-dashed border-border/80 bg-card/90 px-3 py-1.5 text-center text-[11px] font-semibold text-muted-foreground">
+          Contact details stay private until you book
         </p>
         {planNotice ? (
           <p className="rounded-2xl border border-orange-500/30 bg-orange-500/10 px-3 py-2 text-center text-xs font-medium text-navy-950">
@@ -387,67 +397,19 @@ export function ChatView({ chatId }: { chatId: string }) {
           </div>
         ) : null}
 
-        {displayMessages.map((message) => {
-          const mine = message.from === 'buyer';
-          const system = message.from === 'system';
-          return (
-            <div
-              key={message.id}
-              className={cn('flex', mine ? 'justify-end' : 'justify-start')}
-            >
-              <div
-                className={cn(
-                  'max-w-[min(100%,22rem)] rounded-[1.25rem] px-4 py-3 text-sm leading-relaxed shadow-sm lg:max-w-[min(75%,28rem)]',
-                  system
-                    ? 'w-full bg-card-muted text-center text-muted-foreground'
-                    : mine
-                      ? 'rounded-br-md bg-orange-500 text-navy-900'
-                      : message.from === 'agent'
-                        ? 'rounded-bl-md bg-navy-950 text-surface'
-                        : 'rounded-bl-md border border-border bg-card text-foreground',
-                )}
-              >
-                {!system && !mine ? (
-                  <p className="mb-1 text-[10px] font-bold uppercase tracking-wide opacity-70">
-                    {message.from === 'agent' ? 'AskAlert' : chat.vendorAlias}
-                  </p>
-                ) : null}
-                {message.media?.length ? (
-                  <div className="mb-2 grid gap-2">
-                    {message.media.map((item) => (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        key={item.id}
-                        src={item.url}
-                        alt="Chat attachment"
-                        className="max-h-48 w-full rounded-xl object-cover"
-                      />
-                    ))}
-                  </div>
-                ) : null}
-                <ChatMessageBody
-                  text={message.text}
-                  variant={
-                    system ? 'system' : mine ? 'buyer' : message.from === 'agent' ? 'agent' : 'vendor'
-                  }
-                />
-                {message.filtered ? (
-                  <p className="mt-1 text-[10px] font-semibold opacity-80">Contact details hidden</p>
-                ) : null}
-                {!system ? (
-                  <p className="mt-1 flex items-center justify-end gap-1 text-[10px] opacity-70">
-                    <span>{message.at}</span>
-                    {mine ? (
-                      <span aria-label={message.readAt ? 'Read' : message.deliveredAt ? 'Delivered' : 'Sent'}>
-                        {message.readAt ? '✓✓' : message.deliveredAt ? '✓✓' : '✓'}
-                      </span>
-                    ) : null}
-                  </p>
-                ) : null}
-              </div>
-            </div>
-          );
-        })}
+        {timeline.map((item) =>
+          item.kind === 'day' ? (
+            <ChatDayPill key={item.key} label={item.label} />
+          ) : (
+            <ChatBubble
+              key={item.key}
+              message={item.message}
+              group={item.group === 'start' ? 'start' : item.group === 'middle' ? 'middle' : item.group === 'end' ? 'end' : 'single'}
+              showSender={item.showSender}
+              peerName={chat.vendorAlias}
+            />
+          ),
+        )}
 
         {chat.typing ? (
           <p className="text-xs font-medium text-muted-foreground">{chat.vendorAlias} is typing…</p>
@@ -455,7 +417,7 @@ export function ChatView({ chatId }: { chatId: string }) {
         <div ref={bottomRef} />
       </div>
 
-      <div className="sticky bottom-24 space-y-3 border-t border-border bg-background/95 px-4 py-3 backdrop-blur">
+      <div className="shrink-0 space-y-2 border-t border-border/80 bg-background/95 px-3 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur lg:px-4 lg:py-3">
         {pendingMedia.length ? (
           <div className="flex gap-2 overflow-x-auto">
             {pendingMedia.map((item) => (
@@ -472,8 +434,11 @@ export function ChatView({ chatId }: { chatId: string }) {
         {mediaError ? (
           <p className="text-xs font-medium text-warning">{mediaError}</p>
         ) : null}
-        <div className="flex gap-2 overflow-x-auto pb-1">
-          {account.savedReplies.map((reply) => (
+        <div className="flex gap-2 overflow-x-auto pb-0.5 lg:pb-1">
+          {(isLiveHub
+            ? ['Any update?', 'Share more detail', 'Thanks']
+            : account.savedReplies
+          ).map((reply) => (
             <button
               key={reply}
               type="button"
@@ -483,23 +448,25 @@ export function ChatView({ chatId }: { chatId: string }) {
               {reply}
             </button>
           ))}
-          <button
-            type="button"
-            className="shrink-0 rounded-full border border-border bg-card px-3 py-2 text-xs font-semibold text-foreground"
-            onClick={() => {
-              const entitlement = consume('send_whatsapp');
-              if (entitlement.blocked && entitlement.decision.outcome === 'block') {
-                setPlanNotice(`${entitlement.decision.reason} ${entitlement.decision.nextStep}`);
-                return;
-              }
-              setPlanNotice('WhatsApp chat is unlocked on your plan. Keep using in-app chat for now.');
-            }}
-          >
-            WhatsApp
-          </button>
+          {!isLiveHub ? (
+            <button
+              type="button"
+              className="shrink-0 rounded-full border border-border bg-card px-3 py-2 text-xs font-semibold text-foreground"
+              onClick={() => {
+                const entitlement = consume('send_whatsapp');
+                if (entitlement.blocked && entitlement.decision.outcome === 'block') {
+                  setPlanNotice(`${entitlement.decision.reason} ${entitlement.decision.nextStep}`);
+                  return;
+                }
+                setPlanNotice('WhatsApp chat is unlocked on your plan. Keep using in-app chat for now.');
+              }}
+            >
+              WhatsApp
+            </button>
+          ) : null}
         </div>
         <form
-          className="flex gap-2"
+          className="flex gap-2 pb-20 lg:pb-0"
           onSubmit={(event) => {
             event.preventDefault();
             send(draft);
@@ -526,9 +493,8 @@ export function ChatView({ chatId }: { chatId: string }) {
           </Button>
           <Input
             aria-label="Message"
-            placeholder={
-              chat.agentInControl ? 'AskAlert is drafting with you…' : 'Type a message'
-            }
+            placeholder={isLiveHub ? 'Message AskAlert…' : 'Type a message'}
+            className="min-h-11 rounded-2xl"
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
           />
@@ -550,22 +516,38 @@ export function ChatView({ chatId }: { chatId: string }) {
         <div>
           <p className="text-xs font-bold uppercase tracking-wide text-orange-text">Request</p>
           <p className="mt-1 text-sm font-extrabold text-foreground">
-            {request?.title ?? chat.missionTag}
+            {request?.title ?? hubMeta?.missionTag ?? chat.missionTag}
           </p>
           <p className="mt-1 text-xs text-muted-foreground">
-            {request ? `${request.quotes.length} quotes · ${request.status}` : 'Linked request'}
+            {request
+              ? `${request.quotes.length} quotes · ${request.status}`
+              : hubMeta?.requestId
+                ? 'Linked to your open ask'
+                : 'Concierge chat'}
           </p>
           {request ? (
             <Button href={requestHref(request.id)} variant="secondary" className="mt-3 w-full min-h-10 text-xs">
               Open request
             </Button>
+          ) : hubMeta?.requestId ? (
+            <Button
+              href={requestHref(hubMeta.requestId)}
+              variant="secondary"
+              className="mt-3 w-full min-h-10 text-xs"
+            >
+              Open request
+            </Button>
           ) : null}
         </div>
         <div className="border-t border-border/70 pt-4">
-          <p className="text-xs font-bold uppercase tracking-wide text-orange-text">Vendor</p>
-          <p className="mt-1 text-sm font-extrabold text-foreground">{chat.vendorAlias}</p>
+          <p className="text-xs font-bold uppercase tracking-wide text-orange-text">
+            {isLiveHub ? 'Assistant' : 'Vendor'}
+          </p>
+          <p className="mt-1 text-sm font-extrabold text-foreground">
+            {isLiveHub ? 'AskAlert concierge' : chat.vendorAlias}
+          </p>
           <p className="mt-1 text-xs text-muted-foreground">
-            Contact details stay private until you book.
+            We mask phone and email so you can book safely on AskAlert.
           </p>
         </div>
         {request && request.quotes.length > 0 ? (

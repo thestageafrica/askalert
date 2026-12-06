@@ -18,10 +18,34 @@ type ParsedBlock =
   | { kind: 'list'; items: string[] }
   | { kind: 'request-card'; title: string; items: string[]; footer?: string; link?: string };
 
+export function chatBodyIsStructured(raw: string | null | undefined): boolean {
+  if (!raw?.trim()) {
+    return false;
+  }
+  return parseChatBody(raw).some((block) => block.kind === 'request-card' || block.kind === 'list');
+}
+
 function parseChatBody(raw: string): ParsedBlock[] {
   const parts = lines(raw);
   if (parts.length === 0) {
     return [];
+  }
+
+  if (
+    parts.some((line) => /confirm your ask/i.test(line)) &&
+    parts.some((line) => line.startsWith('•'))
+  ) {
+    const items = parts
+      .filter((line) => line.startsWith('•'))
+      .map((line) => line.replace(/^•\s*/, ''));
+  const titleLine = parts.find((line) => /confirm your ask/i.test(line));
+    return [
+      {
+        kind: 'request-card',
+        title: titleLine?.replace(/please confirm your ask:\s*/i, 'Your ask') ?? 'Your ask',
+        items,
+      },
+    ];
   }
 
   const isRequestCard =
@@ -96,8 +120,12 @@ export function ChatMessageBody({
         if (block.kind === 'request-card') {
           return (
             <RequestCardShell key={index} variant={variant}>
-              <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-orange-400">AskAlert</p>
-              <p className="mt-1 text-sm font-extrabold leading-snug">{block.title}</p>
+              {variant === 'agent' ? (
+                <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-orange-400">AskAlert</p>
+              ) : null}
+              <p className={cn('text-sm font-extrabold leading-snug', variant === 'agent' && 'mt-1')}>
+                {block.title}
+              </p>
               {block.items.length > 0 ? (
                 <ul className="mt-3 space-y-1.5 border-t border-surface/15 pt-3 text-sm leading-snug">
                   {block.items.map((item) => (
