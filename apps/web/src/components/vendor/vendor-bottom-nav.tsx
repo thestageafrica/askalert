@@ -15,7 +15,7 @@ type NavItem = {
   badge?: number;
 };
 
-export function VendorBottomNav() {
+export function VendorBottomNav({ chatUnread = 0 }: { chatUnread?: number }) {
   const pathname = usePathname() || '/vendor/';
   const { openLeads, draft } = useVendorStore();
   const unlocked = leadsUnlocked(draft.status);
@@ -40,7 +40,8 @@ export function VendorBottomNav() {
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
-  if (pathname.startsWith('/vendor/onboarding')) {
+  // Open chat composer is chrome-free; onboarding has its own flow.
+  if (pathname.startsWith('/vendor/chat/open') || pathname.startsWith('/vendor/onboarding')) {
     return null;
   }
 
@@ -65,6 +66,7 @@ export function VendorBottomNav() {
       label: 'Chat',
       match: (path) => path.startsWith('/vendor/chat'),
       icon: (active) => <ChatIcon active={active} />,
+      badge: chatUnread > 0 ? chatUnread : undefined,
     },
     {
       href: '/vendor/profile/',
@@ -72,7 +74,9 @@ export function VendorBottomNav() {
       match: (path) =>
         path.startsWith('/vendor/profile') ||
         path.startsWith('/vendor/services') ||
-        path.startsWith('/vendor/earnings'),
+        path.startsWith('/vendor/earnings') ||
+        path.startsWith('/vendor/plan') ||
+        path.startsWith('/vendor/availability'),
       icon: (active) => <ProfileIcon active={active} />,
     },
   ];
@@ -147,6 +151,11 @@ function NavLink({ item, pathname }: { item: NavItem; pathname: string }) {
         )}
       >
         {item.icon(active)}
+        {item.badge && item.badge > 0 ? (
+          <span className="absolute -right-1 -top-1 flex min-h-4 min-w-4 items-center justify-center rounded-full bg-orange-500 px-1 text-[9px] font-extrabold text-navy-900">
+            {item.badge > 9 ? '9+' : item.badge}
+          </span>
+        ) : null}
       </span>
       {item.label}
     </Link>

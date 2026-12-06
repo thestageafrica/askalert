@@ -230,7 +230,7 @@ export function LeadsInbox() {
           }
         />
       ) : (
-        <div className="grid gap-4 md:grid-cols-[minmax(0,0.95fr)_minmax(0,1.15fr)]">
+        <div className="grid gap-4 md:grid-cols-[minmax(0,0.95fr)_minmax(0,1.15fr)] md:items-start">
           <div className={cn(selected ? 'hidden md:block' : 'block')}>
             {filtered.length === 0 ? (
               <EmptyState
@@ -244,7 +244,7 @@ export function LeadsInbox() {
               />
             ) : (
               <>
-                <ul className="hidden space-y-2 md:block" aria-label="Lead list">
+                <ul className="hidden space-y-1.5 md:block" aria-label="Lead list">
                   {filtered.map((lead) => (
                     <LeadRow
                       key={lead.id}
@@ -272,7 +272,12 @@ export function LeadsInbox() {
             )}
           </div>
 
-          <div className={cn(!selected ? 'hidden md:block' : 'block')}>
+          <div
+            className={cn(
+              !selected ? 'hidden md:block' : 'block',
+              'md:sticky md:top-24 md:max-h-[calc(100vh-7rem)] md:overflow-y-auto',
+            )}
+          >
             {selected ? (
               <div className="space-y-3">
                 <button
@@ -318,7 +323,7 @@ function LeadRow({
       <button
         type="button"
         className={cn(
-          'w-full rounded-[1.25rem] border px-4 py-3 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-500',
+          'w-full rounded-xl border px-3 py-2.5 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-500',
           active
             ? 'border-orange-500/40 bg-orange-500/10'
             : 'border-border/60 bg-card hover:border-orange-500/30',
@@ -344,13 +349,20 @@ function LeadCardBody({ lead, nowMs }: { lead: VendorLead; nowMs: number }) {
         )}
       </span>
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-extrabold text-foreground">
-          {askSummaryShortTitle(lead.summary, lead.title)}
-        </p>
-        <p className="mt-1 text-xs text-muted-foreground">
+        <div className="flex items-start justify-between gap-2">
+          <p className="text-sm font-extrabold text-foreground">
+            {askSummaryShortTitle(lead.summary, lead.title)}
+          </p>
+          {lead.chatId ? (
+            <span className="shrink-0 rounded-md bg-navy-950/8 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-orange-text">
+              Chat
+            </span>
+          ) : null}
+        </div>
+        <p className="mt-0.5 text-xs text-muted-foreground">
           {lead.categoryName} · {lead.area} · {formatNaira(createMoney(lead.budgetMinor))}
         </p>
-        <div className="mt-2 flex flex-wrap gap-2">
+        <div className="mt-1.5 flex flex-wrap gap-1.5">
           <span className="rounded-full bg-card-muted px-2 py-0.5 text-[10px] font-bold uppercase text-muted-foreground">
             {deskFilterForLead(lead).replace('_', ' ')}
           </span>

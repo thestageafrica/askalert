@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { Button, Input, cn } from '@askalert/ui';
 import { ChatBubble, ChatDayPill } from '../app/chat-bubble';
 import { buildChatTimeline } from '../../lib/app/chat-timeline';
@@ -17,13 +18,37 @@ import { usePlanStore } from '../../lib/app/plan-store';
 import { webSupabaseEnabled } from '../../lib/supabase-browser';
 import { askSummaryPreview } from '../../lib/format-ask-summary';
 
+function shortLeadChip(row: HubConversationListItem | null): string | null {
+  if (!row) return null;
+  const raw = (row.leadRef || row.leadId || '').replace(/^LEAD:/i, '').trim();
+  if (!raw) return null;
+  if (raw.length <= 8) return raw.toUpperCase();
+  // Prefer readable prefix when UUID-like
+  return raw.slice(0, 8).toUpperCase();
+}
+
+function peerLabel(row: HubConversationListItem | null): string {
+  return row?.title?.trim() || 'Buyer';
+}
+
+function initialsFrom(label: string): string {
+  return label
+    .split(/\s+/)
+    .map((part) => part[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase();
+}
+
 export function VendorChatView({ conversationId }: { conversationId: string }) {
+  const router = useRouter();
   const liveRevision = useChatLive(isUuid(conversationId) ? conversationId : undefined);
   const hub = useConversationHub({
     conversationId: isUuid(conversationId) ? conversationId : null,
     revision: liveRevision,
   });
   const { check } = usePlanStore();
+  const [inbox, setInbox] = useState<HubConversationListItem[]>([]);
   const [meta, setMeta] = useState<HubConversationListItem | null>(null);
   const [draft, setDraft] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
@@ -32,6 +57,7 @@ export function VendorChatView({ conversationId }: { conversationId: string }) {
   const [reportReason, setReportReason] = useState('');
   const [busy, setBusy] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!webSupabaseEnabled() || !isUuid(conversationId)) {
@@ -42,7 +68,9 @@ export function VendorChatView({ conversationId }: { conversationId: string }) {
       if (cancelled || !('conversations' in result)) {
         return;
       }
-      setMeta(result.conversations.find((row) => row.id === conversationId) ?? null);
+      const vendorChats = result.conversations.filter((row) => row.kind === 'buyer_vendor');
+      setInbox(vendorChats);
+      setMeta(vendorChats.find((row) => row.id === conversationId) ?? null);
     });
     return () => {
       cancelled = true;
@@ -117,6 +145,7 @@ export function VendorChatView({ conversationId }: { conversationId: string }) {
       setMaskNotice(Boolean(result.filtered));
       setDraft('');
       setNotice(null);
+      inputRef.current?.focus();
     });
   };
 
@@ -140,7 +169,7 @@ export function VendorChatView({ conversationId }: { conversationId: string }) {
 
   if (!isUuid(conversationId)) {
     return (
-      <div className="space-y-4">
+      <div className="space-y-4 p-4">
         <p className="text-xs font-bold uppercase tracking-wide text-orange-text">Vendor desk</p>
         <h1 className="text-3xl font-extrabold tracking-tight">Chat not found</h1>
         <Button href="/vendor/chat/" className="min-h-11">
@@ -150,140 +179,191 @@ export function VendorChatView({ conversationId }: { conversationId: string }) {
     );
   }
 
+  const alias = peerLabel(meta);
+  const leadChip = shortLeadChip(meta);
+  const leadHref = meta?.leadId
+    ? `/vendor/leads/?id=${encodeURIComponent(meta.leadId)}`
+    : null;
+
   return (
-    <div className="flex h-[calc(100dvh-6rem)] flex-col overflow-hidden lg:h-[calc(100vh-8rem)]">
-      <header className="border-b border-border/70 pb-3">
-        <p className="text-xs font-bold uppercase tracking-wide text-orange-text">Vendor desk</p>
-        <div className="mt-2 flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h1 className="truncate text-2xl font-extrabold tracking-tight text-foreground">
-              {meta?.title ?? 'Buyer chat'}
-            </h1>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {meta?.categorySlug
-                ? meta.categorySlug.replace(/-/g, ' ')
-                : 'Private until booking'}
-              {meta?.leadRef ? ` · ${meta.leadRef}` : ''}
-            </p>
-          </div>
+    <div className="flex h-dvh flex-col overflow-hidden bg-surface-subtle lg:grid lg:grid-cols-[minmax(16rem,22rem)_minmax(0,1fr)] lg:gap-4 lg:overflow-hidden lg:bg-transparent lg:p-4">
+      {/* Desktop inbox rail */}
+      <aside className="hidden overflow-hidden rounded-[1.5rem] border border-border/60 bg-card lg:flex lg:flex-col">
+        <div className="border-b border-border/70 px-4 py-3">
+          <p className="text-sm font-extrabold text-foreground">Inbox</p>
+          <p className="text-xs text-muted-foreground">Buyers who messaged you</p>
+        </div>
+        <div className="aa-scroll flex-1 space-y-1.5 overflow-y-auto p-3">
+          {inbox.length === 0 ? (
+            <p className="px-2 py-6 text-center text-sm text-muted-foreground">No chats yet.</p>
+          ) : (
+            inbox.map((row) => {
+              const active = row.id === conversationId;
+              const label = peerLabel(row);
+              const chip = shortLeadChip(row);
+              return (
+                <button
+                  key={row.id}
+                  type="button"
+                  onClick={() =>
+                    router.push(`/vendor/chat/open/?id=${encodeURIComponent(row.id)}`)
+                  }
+                  className={cn(
+                    'flex w-full min-h-14 items-center gap-3 rounded-2xl border px-3 py-2 text-left transition',
+                    active
+                      ? 'border-orange-500/35 bg-gradient-to-r from-orange-500/12 to-transparent shadow-sm'
+                      : 'border-transparent hover:border-border/70 hover:bg-card-muted',
+                  )}
+                >
+                  <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-navy-950 text-xs font-extrabold text-orange-400">
+                    {initialsFrom(label)}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <p className="truncate text-sm font-bold text-foreground">{label}</p>
+                      {row.unread > 0 ? (
+                        <span className="size-2 shrink-0 rounded-full bg-orange-500" aria-hidden />
+                      ) : null}
+                    </div>
+                    <p className="truncate text-xs text-muted-foreground">
+                      {chip ? `Lead ${chip}` : row.categorySlug?.replace(/-/g, ' ') || 'Chat'}
+                    </p>
+                    {row.lastBody ? (
+                      <p className="mt-0.5 truncate text-[11px] text-muted-foreground/80">
+                        {askSummaryPreview(row.lastBody, 48)}
+                      </p>
+                    ) : null}
+                  </div>
+                </button>
+              );
+            })
+          )}
+        </div>
+      </aside>
+
+      {/* Thread column — full-screen on mobile */}
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden lg:rounded-[1.5rem] lg:border lg:border-border/60 lg:bg-card">
+        <div className="flex w-full items-center gap-2 border-b border-border/70 bg-card px-3 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] lg:rounded-t-[1.5rem] lg:pt-3">
           <Link
             href="/vendor/chat/"
-            className="min-h-11 shrink-0 rounded-xl px-3 py-2 text-sm font-bold text-orange-text"
+            className="flex size-11 shrink-0 items-center justify-center rounded-full text-lg text-muted-foreground hover:bg-card-muted lg:hidden"
+            aria-label="Back to inbox"
           >
-            Inbox
+            ←
           </Link>
-        </div>
-      </header>
-
-      {(meta?.requestId || meta?.bookingId) && (
-        <div className="mt-3 grid gap-2 sm:grid-cols-2">
-          {meta.requestId ? (
-            <div className="rounded-2xl border border-border/60 bg-card px-3 py-2">
-              <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
-                Request
-              </p>
-              <p className="mt-0.5 text-sm font-semibold text-foreground">
-                {meta.requestRef ?? askSummaryPreview(meta.requestId, 12)}
-              </p>
-            </div>
-          ) : null}
-          {meta.bookingId ? (
-            <div className="rounded-2xl border border-border/60 bg-card px-3 py-2">
-              <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
-                Booking
-              </p>
-              <p className="mt-0.5 text-sm font-semibold text-foreground">
-                {askSummaryPreview(meta.bookingId, 12)}
-              </p>
-            </div>
+          <div className="flex min-w-0 flex-1 flex-col">
+            <span className="truncate text-sm font-extrabold text-foreground">{alias}</span>
+            <span className="truncate text-xs text-muted-foreground">
+              {leadChip ? (
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="rounded-md bg-card-muted px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-orange-text">
+                    {leadChip}
+                  </span>
+                  <span>Private until booking</span>
+                </span>
+              ) : (
+                'Private until booking'
+              )}
+            </span>
+          </div>
+          {leadHref ? (
+            <Button href={leadHref} variant="secondary" className="min-h-9 shrink-0 text-xs">
+              Lead
+            </Button>
           ) : null}
         </div>
-      )}
 
-      <div className="aa-scroll mt-3 flex-1 space-y-3 overflow-y-auto px-0.5 pb-3">
-        {timeline.map((item) =>
-          item.kind === 'day' ? (
-            <ChatDayPill key={item.key} label={item.label} />
-          ) : (
-            <ChatBubble
-              key={item.key}
-              message={item.message}
-              group={item.group}
-              showSender={item.showSender}
-              peerName={meta?.title ?? 'Buyer'}
-              selfFrom="vendor"
-            />
-          ),
-        )}
-        <div ref={bottomRef} />
-      </div>
-
-      {maskNotice ? (
-        <p className="mb-2 text-xs font-semibold text-orange-text" role="status">
-          We hid contact details in that message. Keep numbers off this chat.
-        </p>
-      ) : null}
-      {notice ? (
-        <p className="mb-2 text-xs font-semibold text-foreground" role="status">
-          {notice}
-        </p>
-      ) : null}
-      {remainingHint ? (
-        <p className="mb-2 text-xs text-muted-foreground">{remainingHint}</p>
-      ) : null}
-
-      <div className="border-t border-border/70 pt-3">
-        <div className="flex items-end gap-2">
-          <Input
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' && !event.shiftKey) {
-                event.preventDefault();
-                send();
-              }
-            }}
-            placeholder="Write a reply…"
-            className="min-h-11 flex-1"
-            disabled={busy || !hub.ready}
-          />
-          <Button className="min-h-11 min-w-11" disabled={busy || !hub.ready} onClick={send}>
-            Send
-          </Button>
+        <div className="aa-scroll min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-4 lg:px-5">
+          {timeline.map((item) =>
+            item.kind === 'day' ? (
+              <ChatDayPill key={item.key} label={item.label} />
+            ) : (
+              <ChatBubble
+                key={item.key}
+                message={item.message}
+                group={item.group}
+                showSender={item.showSender}
+                peerName={alias}
+                selfFrom="vendor"
+              />
+            ),
+          )}
+          <div ref={bottomRef} />
         </div>
-        <div className="mt-2 flex flex-wrap gap-2">
-          <button
-            type="button"
-            className={cn(
-              'min-h-11 rounded-xl px-3 text-xs font-bold text-muted-foreground',
-              reportOpen && 'text-orange-text',
-            )}
-            onClick={() => setReportOpen((open) => !open)}
-          >
-            Report abuse
-          </button>
-          {meta?.leadId ? (
-            <Link
-              href={`/vendor/leads/?id=${encodeURIComponent(meta.leadId)}`}
-              className="inline-flex min-h-11 items-center rounded-xl px-3 text-xs font-bold text-orange-text"
-            >
-              Open lead
-            </Link>
-          ) : null}
-        </div>
-        {reportOpen ? (
-          <div className="mt-2 space-y-2 rounded-2xl border border-border/60 bg-card p-3">
+
+        {maskNotice ? (
+          <p className="border-t border-orange-500/20 bg-orange-500/5 px-4 py-2 text-xs font-semibold text-orange-text" role="status">
+            We hid contact details in that message. Keep numbers off this chat.
+          </p>
+        ) : null}
+        {notice ? (
+          <p className="border-t border-border/60 px-4 py-2 text-xs font-semibold text-foreground" role="status">
+            {notice}
+          </p>
+        ) : null}
+        {remainingHint ? (
+          <p className="px-4 pb-1 text-xs text-muted-foreground">{remainingHint}</p>
+        ) : null}
+
+        <div className="border-t border-border/70 bg-card px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 lg:rounded-b-[1.5rem]">
+          <div className="flex items-end gap-2">
             <Input
-              value={reportReason}
-              onChange={(event) => setReportReason(event.target.value)}
-              placeholder="What went wrong?"
-              className="min-h-11"
+              ref={inputRef}
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && !event.shiftKey) {
+                  event.preventDefault();
+                  send();
+                }
+              }}
+              placeholder="Write a reply…"
+              className="min-h-11 flex-1"
+              disabled={busy || !hub.ready}
+              aria-label="Message"
             />
-            <Button className="min-h-11" disabled={busy || !reportReason.trim()} onClick={onReport}>
-              Submit report
+            <Button
+              className="min-h-11 min-w-11 shrink-0"
+              disabled={busy || !hub.ready || !draft.trim()}
+              onClick={send}
+            >
+              Send
             </Button>
           </div>
-        ) : null}
+          <div className="mt-2 flex flex-wrap gap-2">
+            <button
+              type="button"
+              className={cn(
+                'min-h-11 rounded-xl px-3 text-xs font-bold text-muted-foreground',
+                reportOpen && 'text-orange-text',
+              )}
+              onClick={() => setReportOpen((open) => !open)}
+            >
+              Report abuse
+            </button>
+            {leadHref ? (
+              <Link
+                href={leadHref}
+                className="inline-flex min-h-11 items-center rounded-xl px-3 text-xs font-bold text-orange-text"
+              >
+                Open lead
+              </Link>
+            ) : null}
+          </div>
+          {reportOpen ? (
+            <div className="mt-2 space-y-2 rounded-2xl border border-border/60 bg-surface-subtle p-3">
+              <Input
+                value={reportReason}
+                onChange={(event) => setReportReason(event.target.value)}
+                placeholder="What went wrong?"
+                className="min-h-11"
+              />
+              <Button className="min-h-11" disabled={busy || !reportReason.trim()} onClick={onReport}>
+                Submit report
+              </Button>
+            </div>
+          ) : null}
+        </div>
       </div>
     </div>
   );

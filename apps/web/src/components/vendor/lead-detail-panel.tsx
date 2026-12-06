@@ -605,17 +605,36 @@ export function LeadDetailPanel({
               </Button>
             ) : null}
 
-            <Button
-              variant="ghost"
-              disabled={busy}
-              onClick={() => {
-                setShowAsk(true);
-                setShowDecline(false);
-                setMode(null);
-              }}
-            >
-              Ask a question
-            </Button>
+            {detail.chatId ? (
+              <Button href={vendorChatHref(detail.chatId)} variant="secondary" className="min-h-11">
+                Open chat
+              </Button>
+            ) : (
+              <Button
+                variant="ghost"
+                disabled={busy}
+                onClick={() => {
+                  setShowAsk(true);
+                  setShowDecline(false);
+                  setMode(null);
+                }}
+              >
+                Ask a question
+              </Button>
+            )}
+            {detail.chatId ? (
+              <Button
+                variant="ghost"
+                disabled={busy}
+                onClick={() => {
+                  setShowAsk(true);
+                  setShowDecline(false);
+                  setMode(null);
+                }}
+              >
+                Ask another question
+              </Button>
+            ) : null}
           </div>
         </div>
       ) : null}

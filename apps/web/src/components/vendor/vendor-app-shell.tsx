@@ -2,17 +2,19 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { leadsUnlocked } from '@askalert/db';
 import { Logo, cn } from '@askalert/ui';
 import { useMode } from '../../lib/auth/mode-provider';
+import { useAuth } from '../../lib/auth/auth-provider';
+import { listConversationsForMe } from '../../lib/app/conversation-remote';
 import { usePlanStore } from '../../lib/app/plan-store';
 import { useVendorStore } from '../../lib/vendor/vendor-store';
 import { webSupabaseEnabled } from '../../lib/supabase-browser';
 import { MockDataBanner } from '../dev/mock-data-banner';
 import { VendorBottomNav } from './vendor-bottom-nav';
 
-const NAV = [
+const PRIMARY_NAV = [
   { href: '/vendor/', label: 'Home', match: (p: string) => p === '/vendor' || p === '/vendor/' },
   {
     href: '/vendor/leads/',
@@ -25,125 +27,212 @@ const NAV = [
     match: (p: string) => p.startsWith('/vendor/quotes'),
   },
   {
+    href: '/vendor/chat/',
+    label: 'Chat',
+    match: (p: string) => p.startsWith('/vendor/chat'),
+  },
+  {
     href: '/vendor/bookings/',
     label: 'Bookings',
     match: (p: string) => p.startsWith('/vendor/bookings'),
   },
+] as const;
+
+const MORE_NAV = [
+  { href: '/vendor/earnings/', label: 'Earnings', match: (p: string) => p.startsWith('/vendor/earnings') },
+  { href: '/vendor/services/', label: 'Services', match: (p: string) => p.startsWith('/vendor/services') },
   {
-    href: '/vendor/earnings/',
-    label: 'Earnings',
-    match: (p: string) => p.startsWith('/vendor/earnings'),
+    href: '/vendor/availability/',
+    label: 'Hours',
+    match: (p: string) => p.startsWith('/vendor/availability'),
   },
+  { href: '/vendor/profile/', label: 'Profile', match: (p: string) => p.startsWith('/vendor/profile') },
+  { href: '/vendor/plan/', label: 'Plan', match: (p: string) => p.startsWith('/vendor/plan') },
 ] as const;
 
 export function VendorAppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname() || '/vendor/';
   const { switchTo } = useMode();
+  const { user, ready: authReady } = useAuth();
   const { openLeads, draft, usingMockFallback: mockLeads } = useVendorStore();
   const { usingMockFallback: mockPlan } = usePlanStore();
   const onboarding = pathname.startsWith('/vendor/onboarding');
+  // Open chat threads are a dedicated composer — no app chrome on mobile (buyer pattern).
+  const chatThread = pathname.startsWith('/vendor/chat/open');
+  const [chatUnread, setChatUnread] = useState(0);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef<HTMLDivElement>(null);
+
   const mockSurfaces = [
     mockLeads ? 'vendor demo mode' : null,
     mockPlan ? 'plan store' : null,
   ].filter((label): label is string => Boolean(label));
-  const showMockBanner = webSupabaseEnabled() && mockSurfaces.length > 0;
+  const showMockBanner = webSupabaseEnabled() && mockSurfaces.length > 0 && !chatThread;
+  const moreActive = MORE_NAV.some((item) => item.match(pathname));
+
+  useEffect(() => {
+    if (!webSupabaseEnabled() || !authReady || !user || chatThread) {
+      return;
+    }
+    let cancelled = false;
+    void listConversationsForMe().then((result) => {
+      if (cancelled || !('conversations' in result)) {
+        return;
+      }
+      const unread = result.conversations
+        .filter((row) => row.kind === 'buyer_vendor')
+        .reduce((sum, row) => sum + (row.unread > 0 ? row.unread : 0), 0);
+      setChatUnread(unread);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, user, chatThread, pathname]);
+
+  useEffect(() => {
+    if (!moreOpen) {
+      return;
+    }
+    const onPointer = (event: MouseEvent) => {
+      if (!moreRef.current?.contains(event.target as Node)) {
+        setMoreOpen(false);
+      }
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setMoreOpen(false);
+      }
+    };
+    window.addEventListener('mousedown', onPointer);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('mousedown', onPointer);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [moreOpen]);
 
   return (
     <div className="relative min-h-screen overflow-x-hidden bg-surface-subtle lg:bg-[radial-gradient(90%_50%_at_50%_-10%,_color-mix(in_srgb,var(--orange-500)_10%,transparent),_transparent_55%),linear-gradient(180deg,var(--surface-subtle)_0%,color-mix(in_srgb,var(--navy-950)_3%,var(--surface-subtle))_100%)]">
       <MockDataBanner active={showMockBanner} surfaces={mockSurfaces} />
-      <header className="sticky top-0 z-30 border-b border-border/60 bg-card/90 backdrop-blur-md pt-[max(0.35rem,env(safe-area-inset-top))] lg:shadow-[0_10px_40px_color-mix(in_srgb,var(--navy-950)_6%,transparent)]">
-        <div className="hidden h-0.5 w-full bg-gradient-to-r from-navy-950 via-orange-500 to-orange-400 lg:block" aria-hidden />
-        <div className="mx-auto flex h-12 max-w-5xl items-center gap-3 px-4 lg:h-14 lg:px-8">
-          <Link href="/vendor/" className="shrink-0">
-            <Logo className="h-7 w-auto" />
-          </Link>
-          <p className="hidden text-xs font-bold uppercase tracking-wide text-orange-text sm:block">
-            Vendor
-          </p>
-          <div className="ml-auto flex items-center gap-2">
-            <span className="rounded-full border border-border/70 bg-card-muted px-2.5 py-1 text-[10px] font-bold uppercase text-muted-foreground">
-              {draft.status.replace('_', ' ')}
-            </span>
-            <button
-              type="button"
-              className="min-h-10 rounded-full px-3 text-xs font-bold text-orange-700"
-              onClick={() => switchTo('buyer')}
-            >
-              Buyer mode
-            </button>
+
+      {!chatThread ? (
+        <header className="sticky top-0 z-30 border-b border-border/60 bg-card/90 backdrop-blur-md pt-[max(0.35rem,env(safe-area-inset-top))] lg:shadow-[0_10px_40px_color-mix(in_srgb,var(--navy-950)_6%,transparent)]">
+          <div className="hidden h-0.5 w-full bg-gradient-to-r from-navy-950 via-orange-500 to-orange-400 lg:block" aria-hidden />
+          <div className="mx-auto flex h-12 max-w-5xl items-center gap-3 px-4 lg:h-14 lg:px-8">
+            <Link href="/vendor/" className="shrink-0">
+              <Logo className="h-7 w-auto" />
+            </Link>
+            <p className="hidden text-xs font-bold uppercase tracking-wide text-orange-text sm:block">
+              Vendor
+            </p>
+            <div className="ml-auto flex items-center gap-2">
+              <span className="rounded-full border border-border/70 bg-card-muted px-2.5 py-1 text-[10px] font-bold uppercase text-muted-foreground">
+                {draft.status.replace('_', ' ')}
+              </span>
+              <button
+                type="button"
+                className="min-h-10 rounded-full px-3 text-xs font-bold text-orange-700"
+                onClick={() => switchTo('buyer')}
+              >
+                Buyer mode
+              </button>
+            </div>
           </div>
-        </div>
-        {!onboarding ? (
-          <nav
-            aria-label="Vendor"
-            className="mx-auto hidden max-w-5xl gap-1 overflow-x-auto px-2 pb-2 lg:flex lg:px-8"
-          >
-            {NAV.map((item) => {
-              const active = item.match(pathname);
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
+          {!onboarding ? (
+            <nav
+              aria-label="Vendor"
+              className="mx-auto hidden max-w-5xl items-center gap-1 overflow-x-auto px-2 pb-2 lg:flex lg:px-8"
+            >
+              {PRIMARY_NAV.map((item) => {
+                const active = item.match(pathname);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className={cn(
+                      'relative min-h-10 shrink-0 rounded-full px-3.5 text-sm font-bold transition',
+                      active
+                        ? 'bg-navy-950 text-surface'
+                        : 'text-muted-foreground hover:bg-navy-950/5 hover:text-foreground',
+                    )}
+                    aria-current={active ? 'page' : undefined}
+                  >
+                    <span className="inline-flex min-h-10 items-center gap-1.5">
+                      {item.label}
+                      {item.label === 'Leads' && openLeads > 0 && leadsUnlocked(draft.status) ? (
+                        <span className="rounded-full bg-orange-500 px-1.5 text-[10px] text-navy-900">
+                          {openLeads > 9 ? '9+' : openLeads}
+                        </span>
+                      ) : null}
+                      {item.label === 'Chat' && chatUnread > 0 ? (
+                        <span className="rounded-full bg-orange-500 px-1.5 text-[10px] text-navy-900">
+                          {chatUnread > 9 ? '9+' : chatUnread}
+                        </span>
+                      ) : null}
+                    </span>
+                  </Link>
+                );
+              })}
+              <div className="relative" ref={moreRef}>
+                <button
+                  type="button"
                   className={cn(
-                    'relative min-h-10 shrink-0 rounded-full px-3.5 text-sm font-bold transition',
-                    active
+                    'min-h-10 shrink-0 rounded-full px-3.5 text-sm font-bold transition',
+                    moreActive || moreOpen
                       ? 'bg-navy-950 text-surface'
                       : 'text-muted-foreground hover:bg-navy-950/5 hover:text-foreground',
                   )}
-                  aria-current={active ? 'page' : undefined}
+                  aria-expanded={moreOpen}
+                  aria-haspopup="menu"
+                  onClick={() => setMoreOpen((open) => !open)}
                 >
-                  <span className="inline-flex min-h-10 items-center gap-1.5">
-                    {item.label}
-                    {item.label === 'Leads' && openLeads > 0 && leadsUnlocked(draft.status) ? (
-                      <span className="rounded-full bg-orange-500 px-1.5 text-[10px] text-navy-900">
-                        {openLeads}
-                      </span>
-                    ) : null}
-                  </span>
-                </Link>
-              );
-            })}
-            <Link
-              href="/vendor/services/"
-              className={cn(
-                'min-h-10 shrink-0 rounded-full px-3.5 text-sm font-bold',
-                pathname.startsWith('/vendor/services')
-                  ? 'bg-navy-950 text-surface'
-                  : 'text-muted-foreground hover:bg-navy-950/5',
-              )}
-            >
-              <span className="inline-flex min-h-10 items-center">Services</span>
-            </Link>
-            <Link
-              href="/vendor/availability/"
-              className={cn(
-                'min-h-10 shrink-0 rounded-full px-3.5 text-sm font-bold',
-                pathname.startsWith('/vendor/availability')
-                  ? 'bg-navy-950 text-surface'
-                  : 'text-muted-foreground hover:bg-navy-950/5',
-              )}
-            >
-              <span className="inline-flex min-h-10 items-center">Hours</span>
-            </Link>
-            <Link
-              href="/vendor/profile/"
-              className={cn(
-                'min-h-10 shrink-0 rounded-full px-3.5 text-sm font-bold',
-                pathname.startsWith('/vendor/profile')
-                  ? 'bg-navy-950 text-surface'
-                  : 'text-muted-foreground hover:bg-navy-950/5',
-              )}
-            >
-              <span className="inline-flex min-h-10 items-center">Profile</span>
-            </Link>
-          </nav>
-        ) : null}
-      </header>
+                  <span className="inline-flex min-h-10 items-center">More</span>
+                </button>
+                {moreOpen ? (
+                  <div
+                    role="menu"
+                    className="absolute right-0 top-full z-50 mt-1 min-w-[11rem] overflow-hidden rounded-2xl border border-border/60 bg-card py-1 shadow-lg"
+                  >
+                    {MORE_NAV.map((item) => {
+                      const active = item.match(pathname);
+                      return (
+                        <Link
+                          key={item.href}
+                          href={item.href}
+                          role="menuitem"
+                          className={cn(
+                            'flex min-h-11 items-center px-4 text-sm font-bold transition',
+                            active
+                              ? 'bg-navy-950/5 text-foreground'
+                              : 'text-muted-foreground hover:bg-navy-950/5 hover:text-foreground',
+                          )}
+                          aria-current={active ? 'page' : undefined}
+                          onClick={() => setMoreOpen(false)}
+                        >
+                          {item.label}
+                        </Link>
+                      );
+                    })}
+                  </div>
+                ) : null}
+              </div>
+            </nav>
+          ) : null}
+        </header>
+      ) : null}
 
-      <div className="mx-auto w-full max-w-lg px-4 py-6 pb-28 lg:max-w-5xl lg:px-8 lg:py-8 lg:pb-8">
+      <div
+        className={cn(
+          'mx-auto w-full',
+          chatThread
+            ? 'min-h-dvh max-w-none px-0 py-0 pb-0'
+            : 'max-w-lg px-4 py-6 pb-28 lg:max-w-5xl lg:px-8 lg:py-8 lg:pb-8',
+        )}
+      >
         {children}
       </div>
-      <VendorBottomNav />
+
+      {!chatThread && !onboarding ? <VendorBottomNav chatUnread={chatUnread} /> : null}
     </div>
   );
 }
