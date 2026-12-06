@@ -165,17 +165,30 @@ export const tests = [
         'deliveries link to in-app notification',
       );
 
+      // Finish by known ids for this request. A global claim(50) can miss them when
+      // earlier scenarios left a large queued backlog in the same verify run.
+      const deliveryIds = (
+        await admin.query(
+          `select id from public.buyer_update_deliveries
+            where request_id = $1
+              and channel in ('push', 'whatsapp', 'email')
+              and status = 'queued'
+            order by created_at asc`,
+          [created.request_id],
+        )
+      ).rows.map((r) => r.id);
+      assert.ok(deliveryIds.length >= 1, 'queued channel deliveries exist to drain');
+
       const claimed1 = (await svc(as, `select public.claim_buyer_update_deliveries(50) as r`))
         .rows[0].r;
       assert.ok(Array.isArray(claimed1));
       assert.ok(claimed1.length >= 1, 'claim returns rows');
 
-      for (const row of claimed1) {
-        if (row.request_id !== created.request_id) continue;
+      for (const id of deliveryIds) {
         await svc(
           as,
           `select public.finish_buyer_update_delivery($1, 'sent', 'test_sent', null, '{}'::jsonb)`,
-          [row.id],
+          [id],
         );
       }
 
