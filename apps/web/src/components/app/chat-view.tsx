@@ -236,12 +236,13 @@ export function ChatView({ chatId }: { chatId: string }) {
           {(hubRows
             ? hubRows.map((item) => ({
                 id: item.id,
-                vendorAlias: item.title,
+                vendorAlias:
+                  item.kind === 'buyer_concierge' ? item.title || 'AskAlert assistant' : item.title,
                 missionTag:
                   item.kind === 'buyer_concierge'
                     ? item.requestRef
                       ? `AskAlert · ${item.requestRef}`
-                      : 'AskAlert assistant'
+                      : 'Per request'
                     : item.categorySlug
                       ? item.categorySlug.replace(/-/g, ' ')
                       : 'Vendor chat',

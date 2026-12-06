@@ -61,7 +61,10 @@ export function ChatsListView() {
   const list = usingHub
     ? hubChats.map((row) => ({
         id: row.id,
-        vendorAlias: row.title,
+        vendorAlias:
+          row.kind === 'buyer_concierge' && row.title
+            ? row.title
+            : row.title || 'Conversation',
         missionTag:
           row.kind === 'buyer_concierge'
             ? row.requestRef
