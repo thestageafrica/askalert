@@ -372,7 +372,7 @@ export function ChatView({ chatId }: { chatId: string }) {
         </div>
       </div>
 
-      <div className="aa-scroll min-h-0 flex-1 space-y-2 bg-[radial-gradient(90%_40%_at_50%_0%,_color-mix(in_srgb,var(--orange-500)_8%,transparent),_transparent_55%)] px-3 py-3 lg:overflow-y-auto lg:px-4 lg:py-4">
+      <div className="aa-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3 lg:px-4 lg:py-4 bg-[radial-gradient(90%_40%_at_50%_0%,_color-mix(in_srgb,var(--orange-500)_8%,transparent),_transparent_55%)]">
         <p className="mx-auto max-w-md rounded-full border border-dashed border-border/80 bg-card/90 px-3 py-1.5 text-center text-[11px] font-semibold text-muted-foreground">
           Contact details stay private until you book
         </p>
@@ -482,7 +482,7 @@ export function ChatView({ chatId }: { chatId: string }) {
           ) : null}
         </div>
         <form
-          className="flex gap-2 pb-20 lg:pb-0"
+          className="flex gap-2"
           onSubmit={(event) => {
             event.preventDefault();
             send(draft);
