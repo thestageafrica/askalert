@@ -78,29 +78,6 @@ export function ChatView({ chatId }: { chatId: string }) {
     };
   }, [hubConversationId, liveRevision]);
 
-  const chat = mockChat
-    ? mockChat
-    : hubConversationId
-      ? {
-          id: hubConversationId,
-          requestId: hubMeta?.requestId ?? '',
-          vendorProfileId: undefined as string | undefined,
-          vendorAlias: hubMeta?.title ?? 'Conversation',
-          missionTag: hubMeta?.missionTag ?? 'AskAlert',
-          unreadCount: 0,
-          typing: false,
-          agentInControl: hubAgentInControl,
-          messages: [] as ChatMessage[],
-        }
-      : undefined;
-
-  const hub = useConversationHub({
-    conversationId: hubConversationId,
-    requestId: mockChat?.requestId,
-    vendorProfileId: mockChat?.vendorProfileId,
-    revision: liveRevision,
-  });
-  const request = chat?.requestId ? getRequest(chat.requestId) : undefined;
   const [draft, setDraft] = useState('');
   const [hubAgentInControl, setHubAgentInControl] = useState(true);
   const [planNotice, setPlanNotice] = useState<string | null>(null);
@@ -112,6 +89,34 @@ export function ChatView({ chatId }: { chatId: string }) {
   >([]);
   const fileRef = useRef<HTMLInputElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
+
+  const chat = useMemo(() => {
+    if (mockChat) {
+      return mockChat;
+    }
+    if (!hubConversationId) {
+      return undefined;
+    }
+    return {
+      id: hubConversationId,
+      requestId: hubMeta?.requestId ?? '',
+      vendorProfileId: undefined as string | undefined,
+      vendorAlias: hubMeta?.title ?? 'Conversation',
+      missionTag: hubMeta?.missionTag ?? 'AskAlert',
+      unreadCount: 0,
+      typing: false,
+      agentInControl: hubAgentInControl,
+      messages: [] as ChatMessage[],
+    };
+  }, [mockChat, hubConversationId, hubMeta, hubAgentInControl]);
+
+  const hub = useConversationHub({
+    conversationId: hubConversationId,
+    requestId: mockChat?.requestId,
+    vendorProfileId: mockChat?.vendorProfileId,
+    revision: liveRevision,
+  });
+  const request = chat?.requestId ? getRequest(chat.requestId) : undefined;
 
   useEffect(() => {
     if (chat) {

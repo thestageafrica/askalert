@@ -164,7 +164,7 @@ function HomeIcon({ active }: { active: boolean }) {
   );
 }
 
-function BookingsIcon({ active }: { active: boolean }) {
+function BookingsIcon({ active: _active }: { active: boolean }) {
   return (
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden>
       <path
@@ -177,7 +177,7 @@ function BookingsIcon({ active }: { active: boolean }) {
   );
 }
 
-function EarningsIcon({ active }: { active: boolean }) {
+function EarningsIcon({ active: _active }: { active: boolean }) {
   return (
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden>
       <path
@@ -190,7 +190,7 @@ function EarningsIcon({ active }: { active: boolean }) {
   );
 }
 
-function ProfileIcon({ active }: { active: boolean }) {
+function ProfileIcon({ active: _active }: { active: boolean }) {
   return (
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden>
       <path
