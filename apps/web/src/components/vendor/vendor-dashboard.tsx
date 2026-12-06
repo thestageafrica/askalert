@@ -168,7 +168,7 @@ export function VendorDashboard() {
                 value={
                   dashboardStats.timeToFirstQuoteMinutes == null
                     ? '—'
-                    : `${dashboardStats.timeToFirstQuoteMinutes} min`
+                    : `${Math.round(dashboardStats.timeToFirstQuoteMinutes)} min`
                 }
               />
             </div>

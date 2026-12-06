@@ -51,13 +51,17 @@ function statusLabel(row: HubConversationListItem): string {
   return row.kind === 'buyer_vendor' ? 'Lead chat' : 'Chat';
 }
 
+function displayPeer(label: string): string {
+  return label.replace(/^buyer\s*[·•\-–:]\s*/i, '').trim() || label;
+}
+
 function initialsFrom(label: string): string {
-  return label
-    .split(/\s+/)
-    .map((part) => part[0])
-    .join('')
-    .slice(0, 2)
-    .toUpperCase();
+  const cleaned = displayPeer(label);
+  const parts = cleaned.split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return `${parts[0][0] ?? ''}${parts[1][0] ?? ''}`.toUpperCase();
+  }
+  return cleaned.slice(0, 2).toUpperCase();
 }
 
 function ConversationRow({
@@ -69,7 +73,7 @@ function ConversationRow({
   onSelect?: () => void;
   asLink?: boolean;
 }) {
-  const label = row.title?.trim() || 'Buyer';
+  const label = displayPeer(row.title?.trim() || 'Buyer');
   const content = (
     <>
       <div className="relative flex size-11 shrink-0 items-center justify-center rounded-xl bg-navy-950 text-xs font-extrabold text-orange-400">

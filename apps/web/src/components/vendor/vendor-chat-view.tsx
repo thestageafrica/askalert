@@ -28,16 +28,18 @@ function shortLeadChip(row: HubConversationListItem | null): string | null {
 }
 
 function peerLabel(row: HubConversationListItem | null): string {
-  return row?.title?.trim() || 'Buyer';
+  const raw = row?.title?.trim() || 'Buyer';
+  // Hub titles often look like "Buyer · Ada" — show the alias.
+  return raw.replace(/^buyer\s*[·•\-–:]\s*/i, '').trim() || raw;
 }
 
 function initialsFrom(label: string): string {
-  return label
-    .split(/\s+/)
-    .map((part) => part[0])
-    .join('')
-    .slice(0, 2)
-    .toUpperCase();
+  const cleaned = label.replace(/^buyer\s*[·•\-–:]\s*/i, '').trim() || label;
+  const parts = cleaned.split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return `${parts[0][0] ?? ''}${parts[1][0] ?? ''}`.toUpperCase();
+  }
+  return cleaned.slice(0, 2).toUpperCase();
 }
 
 export function VendorChatView({ conversationId }: { conversationId: string }) {

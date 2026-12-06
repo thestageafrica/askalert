@@ -52,7 +52,11 @@ function primaryAction(row: DealRow): { label: string; href: string } {
 }
 
 function buyerLabel(lead: VendorLead): string {
-  return lead.buyerAlias?.trim() || askSummaryShortTitle(lead.summary, lead.title);
+  const alias = lead.buyerAlias?.trim();
+  if (alias && !/^buyer$/i.test(alias)) {
+    return alias.replace(/^buyer\s*[·•\-–:]\s*/i, '').trim() || alias;
+  }
+  return askSummaryShortTitle(lead.summary, lead.title);
 }
 
 function formatActivity(iso: string): string {

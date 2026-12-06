@@ -141,7 +141,7 @@ export function VendorAppShell({ children }: { children: ReactNode }) {
           {!onboarding ? (
             <nav
               aria-label="Vendor"
-              className="mx-auto hidden max-w-5xl items-center gap-1 overflow-x-auto px-2 pb-2 lg:flex lg:px-8"
+              className="mx-auto hidden max-w-5xl flex-wrap items-center gap-1 px-2 pb-2 lg:flex lg:px-8"
             >
               {PRIMARY_NAV.map((item) => {
                 const active = item.match(pathname);
@@ -150,7 +150,7 @@ export function VendorAppShell({ children }: { children: ReactNode }) {
                     key={item.href}
                     href={item.href}
                     className={cn(
-                      'relative min-h-10 shrink-0 rounded-full px-3.5 text-sm font-bold transition',
+                      'relative min-h-10 shrink-0 rounded-full px-3 text-sm font-bold transition',
                       active
                         ? 'bg-navy-950 text-surface'
                         : 'text-muted-foreground hover:bg-navy-950/5 hover:text-foreground',
