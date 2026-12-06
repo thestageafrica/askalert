@@ -232,7 +232,7 @@ export function ChatView({ chatId }: { chatId: string }) {
   };
 
   return (
-    <div className="flex h-[calc(100dvh-3.5rem)] flex-col overflow-hidden lg:h-[calc(100vh-8rem)] lg:grid lg:grid-cols-[minmax(15rem,0.75fr)_minmax(0,1.5fr)_minmax(15rem,0.8fr)] lg:gap-4 lg:overflow-visible lg:px-0">
+    <div className="flex h-dvh flex-col overflow-hidden bg-surface-subtle lg:h-[calc(100vh-8rem)] lg:grid lg:grid-cols-[minmax(15rem,0.75fr)_minmax(0,1.5fr)_minmax(15rem,0.8fr)] lg:gap-4 lg:overflow-visible lg:bg-transparent lg:px-0">
       <aside className="hidden overflow-hidden rounded-[1.5rem] border border-border/60 bg-card lg:block">
         <div className="border-b border-border/70 px-4 py-3">
           <p className="text-sm font-extrabold text-foreground">Messages</p>
@@ -300,7 +300,7 @@ export function ChatView({ chatId }: { chatId: string }) {
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden lg:rounded-[1.5rem] lg:border lg:border-border/60 lg:bg-card">
       <div className="lg:hidden">
         {isLiveHub ? (
-          <div className="flex w-full items-center gap-2 border-b border-border/70 bg-card px-3 py-3">
+          <div className="flex w-full items-center gap-2 border-b border-border/70 bg-card px-3 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
             <Link
               href="/app/chats/"
               className="flex size-11 shrink-0 items-center justify-center rounded-full text-lg text-muted-foreground hover:bg-card-muted"

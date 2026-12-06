@@ -29,14 +29,8 @@ export function BottomNav() {
         (category) => category.status === 'pilot' || category.status === 'live',
       )
     : [];
-  // Chat thread pages keep the composer above the fold; list stays on /app/chats.
-  const hideForChatThread = pathname.startsWith('/app/chat/');
 
   useEffect(() => {
-    if (hideForChatThread) {
-      setHidden(true);
-      return;
-    }
     lastY.current = window.scrollY;
     const onScroll = () => {
       const y = window.scrollY;
@@ -52,7 +46,7 @@ export function BottomNav() {
     };
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
-  }, [hideForChatThread]);
+  }, []);
 
   const left: NavItem[] = [
     {
@@ -99,9 +93,8 @@ export function BottomNav() {
         className={cn(
           'fixed inset-x-0 bottom-0 z-40 px-3 transition-transform duration-300 ease-out',
           'pb-[max(0.55rem,env(safe-area-inset-bottom))]',
-          hidden || hideForChatThread ? 'translate-y-[120%] pointer-events-none' : 'translate-y-0',
+          hidden ? 'translate-y-[120%]' : 'translate-y-0',
         )}
-        aria-hidden={hidden || hideForChatThread ? true : undefined}
       >
         <div className="relative mx-auto max-w-lg">
           <div className="flex items-end justify-between rounded-[1.75rem] border border-surface/10 bg-navy-950 px-1.5 pb-2 pt-2 shadow-[0_-8px_32px_color-mix(in_srgb,var(--navy-950)_35%,transparent)]">

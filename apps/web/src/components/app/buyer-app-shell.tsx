@@ -47,14 +47,17 @@ export function BuyerAppShell({ children }: { children: ReactNode }) {
 
 function BuyerAppShellInner({ children }: { children: ReactNode }) {
   const pathname = usePathname() || '/app/';
+  // Open chat threads are a dedicated composer screen — no app chrome on mobile.
   const chatThread = pathname.startsWith('/app/chat/');
 
   return (
     <div className="relative min-h-screen overflow-x-hidden bg-surface-subtle lg:bg-[radial-gradient(90%_50%_at_50%_-10%,_color-mix(in_srgb,var(--orange-500)_10%,transparent),_transparent_55%),linear-gradient(180deg,var(--surface-subtle)_0%,color-mix(in_srgb,var(--navy-950)_3%,var(--surface-subtle))_100%)]">
       {/* Mobile / tablet: slim top bar (menu lives on /app/menu) */}
-      <div className="lg:hidden">
-        <MobileTopBar />
-      </div>
+      {!chatThread ? (
+        <div className="lg:hidden">
+          <MobileTopBar />
+        </div>
+      ) : null}
 
       {/* Desktop sticky header */}
       <div className="hidden lg:block">
@@ -63,21 +66,22 @@ function BuyerAppShellInner({ children }: { children: ReactNode }) {
 
       <div
         className={cn(
-          'mx-auto min-h-screen w-full',
-          'max-w-lg',
-          chatThread ? 'pb-[max(0.5rem,env(safe-area-inset-bottom))]' : 'pb-28',
+          'mx-auto w-full',
+          chatThread ? 'min-h-dvh max-w-none' : 'min-h-screen max-w-lg pb-28',
           'lg:max-w-[1280px] lg:px-8 lg:pb-16 lg:pt-8',
         )}
       >
         {children}
       </div>
 
-      <div className="lg:hidden">
-        <BottomNav />
-        <PushPrompt />
-      </div>
+      {!chatThread ? (
+        <div className="lg:hidden">
+          <BottomNav />
+          <PushPrompt />
+        </div>
+      ) : null}
 
-      <DesktopBuyerFooter />
+      {!chatThread ? <DesktopBuyerFooter /> : null}
     </div>
   );
 }
