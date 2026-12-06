@@ -232,7 +232,7 @@ export function ChatView({ chatId }: { chatId: string }) {
   };
 
   return (
-    <div className="flex h-[calc(100dvh-4.25rem)] flex-col overflow-hidden lg:h-[calc(100vh-8rem)] lg:grid lg:grid-cols-[minmax(15rem,0.75fr)_minmax(0,1.5fr)_minmax(15rem,0.8fr)] lg:gap-4 lg:overflow-visible lg:px-0">
+    <div className="flex h-[calc(100dvh-3.5rem)] flex-col overflow-hidden lg:h-[calc(100vh-8rem)] lg:grid lg:grid-cols-[minmax(15rem,0.75fr)_minmax(0,1.5fr)_minmax(15rem,0.8fr)] lg:gap-4 lg:overflow-visible lg:px-0">
       <aside className="hidden overflow-hidden rounded-[1.5rem] border border-border/60 bg-card lg:block">
         <div className="border-b border-border/70 px-4 py-3">
           <p className="text-sm font-extrabold text-foreground">Messages</p>
@@ -438,7 +438,7 @@ export function ChatView({ chatId }: { chatId: string }) {
         <div ref={bottomRef} />
       </div>
 
-      <div className="shrink-0 space-y-2 border-t border-border/80 bg-background/95 px-3 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur lg:px-4 lg:py-3">
+      <div className="shrink-0 space-y-2 border-t border-border/80 bg-card/95 px-3 py-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur lg:bg-background/95 lg:px-4 lg:py-3 lg:pb-3">
         {pendingMedia.length ? (
           <div className="flex gap-2 overflow-x-auto">
             {pendingMedia.map((item) => (

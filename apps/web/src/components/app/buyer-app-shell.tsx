@@ -41,6 +41,15 @@ const PRIMARY_LINKS = [
 
 export function BuyerAppShell({ children }: { children: ReactNode }) {
   return (
+    <BuyerAppShellInner>{children}</BuyerAppShellInner>
+  );
+}
+
+function BuyerAppShellInner({ children }: { children: ReactNode }) {
+  const pathname = usePathname() || '/app/';
+  const chatThread = pathname.startsWith('/app/chat/');
+
+  return (
     <div className="relative min-h-screen overflow-x-hidden bg-surface-subtle lg:bg-[radial-gradient(90%_50%_at_50%_-10%,_color-mix(in_srgb,var(--orange-500)_10%,transparent),_transparent_55%),linear-gradient(180deg,var(--surface-subtle)_0%,color-mix(in_srgb,var(--navy-950)_3%,var(--surface-subtle))_100%)]">
       {/* Mobile / tablet: slim top bar (menu lives on /app/menu) */}
       <div className="lg:hidden">
@@ -55,7 +64,8 @@ export function BuyerAppShell({ children }: { children: ReactNode }) {
       <div
         className={cn(
           'mx-auto min-h-screen w-full',
-          'max-w-lg pb-28',
+          'max-w-lg',
+          chatThread ? 'pb-[max(0.5rem,env(safe-area-inset-bottom))]' : 'pb-28',
           'lg:max-w-[1280px] lg:px-8 lg:pb-16 lg:pt-8',
         )}
       >
