@@ -51,4 +51,15 @@ describe('maskContactDetails', () => {
     const result = maskContactDetails('Budget is 250000 per night for 2 guests');
     expect(result.masked).toBe(false);
   });
+
+  it('keeps official AskAlert links and still masks third-party URLs', () => {
+    const result = maskContactDetails(
+      'Open https://askalert.com/app/requests/ or https://evil.example/leak',
+    );
+    expect(result.masked).toBe(true);
+    expect(result.reasons).toContain('link');
+    expect(result.text).toContain('https://askalert.com/app/requests/');
+    expect(result.text).toContain('[hidden]');
+    expect(result.text).not.toContain('evil.example');
+  });
 });

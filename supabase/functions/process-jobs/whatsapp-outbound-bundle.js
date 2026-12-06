@@ -4950,6 +4950,16 @@ var missionStatusSchema = external_exports.enum([
   "CANCELLED"
 ]);
 
+// packages/core/dist/buyer-milestones.js
+var MILESTONE_NUDGE_INTERVAL_MS = {
+  shortlist_reminder: 24 * 60 * 60 * 1e3,
+  nothing_yet: 2 * 60 * 60 * 1e3,
+  vendors_contacted: 60 * 60 * 1e3,
+  first_quote: 30 * 60 * 1e3,
+  quotes_ready: 60 * 60 * 1e3,
+  shortlist_ready: 60 * 60 * 1e3
+};
+
 // packages/core/dist/matching.js
 var rankingWeightsSchema = external_exports.object({
   price: external_exports.number().min(0).max(1),
@@ -5014,6 +5024,20 @@ var DIGIT_WORDS = {
   nine: "9"
 };
 var MASK = "[hidden]";
+var ALLOWED_LINK_HOSTS = /* @__PURE__ */ new Set([
+  "askalert.com",
+  "www.askalert.com",
+  "admin.askalert.com"
+]);
+function isAllowedAskAlertUrl(raw) {
+  try {
+    const withProtocol = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+    const host = new URL(withProtocol).hostname.toLowerCase();
+    return ALLOWED_LINK_HOSTS.has(host);
+  } catch {
+    return false;
+  }
+}
 function replaceDigitLookalikes(input) {
   return input.replace(/[Oo]/g, "0").replace(/[Il|]/g, "1").replace(/[Ss]/g, "5").replace(/[Bb]/g, "8");
 }
@@ -5072,10 +5096,13 @@ function maskContactDetails(text) {
     reasons.add("email");
   }
   const urlRe = /(?:https?:\/\/|www\.)[^\s<>"']+/gi;
-  if (urlRe.test(next)) {
-    next = next.replace(urlRe, MASK);
+  next = next.replace(urlRe, (match) => {
+    if (isAllowedAskAlertUrl(match)) {
+      return match;
+    }
     reasons.add("link");
-  }
+    return MASK;
+  });
   const handleRe = /(^|[\s(])[@#][A-Za-z0-9._]{2,}\b/g;
   if (handleRe.test(next)) {
     next = next.replace(handleRe, `$1${MASK}`);

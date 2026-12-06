@@ -17,6 +17,23 @@ const DIGIT_WORDS: Record<string, string> = {
 
 const MASK = '[hidden]';
 
+/** Official AskAlert hosts stay visible in bot replies (claim, app, upgrade links). */
+const ALLOWED_LINK_HOSTS = new Set([
+  'askalert.com',
+  'www.askalert.com',
+  'admin.askalert.com',
+]);
+
+function isAllowedAskAlertUrl(raw: string): boolean {
+  try {
+    const withProtocol = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+    const host = new URL(withProtocol).hostname.toLowerCase();
+    return ALLOWED_LINK_HOSTS.has(host);
+  } catch {
+    return false;
+  }
+}
+
 function replaceDigitLookalikes(input: string): string {
   return input
     .replace(/[Oo]/g, '0')
@@ -91,12 +108,14 @@ export function maskContactDetails(text: string): MaskResult {
     reasons.add('email');
   }
 
-  const urlRe =
-    /(?:https?:\/\/|www\.)[^\s<>"']+/gi;
-  if (urlRe.test(next)) {
-    next = next.replace(urlRe, MASK);
+  const urlRe = /(?:https?:\/\/|www\.)[^\s<>"']+/gi;
+  next = next.replace(urlRe, (match) => {
+    if (isAllowedAskAlertUrl(match)) {
+      return match;
+    }
     reasons.add('link');
-  }
+    return MASK;
+  });
 
   const handleRe = /(^|[\s(])[@#][A-Za-z0-9._]{2,}\b/g;
   if (handleRe.test(next)) {
