@@ -37,6 +37,7 @@ export function VendorAppShell({ children }: { children: ReactNode }) {
   return (
     <div className="relative min-h-screen overflow-x-hidden bg-surface-subtle lg:bg-[radial-gradient(90%_50%_at_50%_-10%,_color-mix(in_srgb,var(--orange-500)_10%,transparent),_transparent_55%),linear-gradient(180deg,var(--surface-subtle)_0%,color-mix(in_srgb,var(--navy-950)_3%,var(--surface-subtle))_100%)]">
       <header className="sticky top-0 z-30 border-b border-border/60 bg-card/90 backdrop-blur-md pt-[max(0.35rem,env(safe-area-inset-top))] lg:shadow-[0_10px_40px_color-mix(in_srgb,var(--navy-950)_6%,transparent)]">
+        <div className="hidden h-0.5 w-full bg-gradient-to-r from-navy-950 via-orange-500 to-orange-400 lg:block" aria-hidden />
         <div className="mx-auto flex h-12 max-w-5xl items-center gap-3 px-4 lg:h-14 lg:px-8">
           <Link href="/vendor/" className="shrink-0">
             <Logo className="h-7 w-auto" />

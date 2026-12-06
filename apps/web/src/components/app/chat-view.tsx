@@ -138,6 +138,8 @@ export function ChatView({ chatId }: { chatId: string }) {
     );
   }
 
+  const isLiveHub = Boolean(hubConversationId && hub.ready && webSupabaseEnabled());
+
   const displayMessages: ChatMessage[] = hub.ready
     ? hub.hubMessages.map((message) => ({
         id: message.id,
@@ -280,39 +282,68 @@ export function ChatView({ chatId }: { chatId: string }) {
 
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden lg:rounded-[1.5rem] lg:border lg:border-border/60 lg:bg-card">
       <div className="lg:hidden">
-      <AppHeader
-        title={chat.vendorAlias}
-        subtitle={chat.missionTag}
-        action={
-          <div className="flex items-center gap-2">
-            {request ? (
-              <Button
-                variant="ghost"
-                className="border-surface/25 bg-surface/10 text-surface hover:bg-surface/15"
-                onClick={() => setCompare((value) => !value)}
-              >
-                {compare ? 'Hide compare' : 'Compare quotes'}
+        {isLiveHub ? (
+          <div className="flex w-full items-center gap-3 border-b border-border/70 bg-card px-4 py-3">
+            <Link
+              href="/app/chats/"
+              className="flex size-11 items-center justify-center rounded-full text-lg text-muted-foreground hover:bg-card-muted"
+              aria-label="Back to messages"
+            >
+              ←
+            </Link>
+            <div className="flex min-w-0 flex-1 flex-col">
+              <span className="truncate text-sm font-extrabold text-foreground">{chat.vendorAlias}</span>
+              <span className="truncate text-xs text-muted-foreground">{chat.missionTag}</span>
+            </div>
+            {hubMeta?.requestId ? (
+              <Button href={requestHref(hubMeta.requestId)} variant="secondary" className="min-h-9 shrink-0 text-xs">
+                Request
               </Button>
             ) : null}
-            <Button
-              variant="secondary"
-              className="border-surface/25 bg-surface/10 text-surface hover:bg-surface/15"
-              onClick={() => toggleAgentControl(chat.id)}
-            >
-              {chat.agentInControl ? 'Take over' : 'Hand back to AskAlert'}
-            </Button>
           </div>
-        }
-      />
+        ) : (
+          <AppHeader
+            title={chat.vendorAlias}
+            subtitle={chat.missionTag}
+            action={
+              <div className="flex items-center gap-2">
+                {request ? (
+                  <Button
+                    variant="ghost"
+                    className="border-surface/25 bg-surface/10 text-surface hover:bg-surface/15"
+                    onClick={() => setCompare((value) => !value)}
+                  >
+                    {compare ? 'Hide compare' : 'Compare quotes'}
+                  </Button>
+                ) : null}
+                <Button
+                  variant="secondary"
+                  className="border-surface/25 bg-surface/10 text-surface hover:bg-surface/15"
+                  onClick={() => toggleAgentControl(chat.id)}
+                >
+                  {chat.agentInControl ? 'Take over' : 'Hand back to AskAlert'}
+                </Button>
+              </div>
+            }
+          />
+        )}
       </div>
       <div className="hidden items-center justify-between gap-3 border-b border-border/70 px-4 py-3 lg:flex">
         <div>
           <p className="text-sm font-extrabold text-foreground">{chat.vendorAlias}</p>
           <p className="text-xs text-muted-foreground">{chat.missionTag}</p>
         </div>
-        <Button variant="secondary" className="min-h-10 text-xs" onClick={() => toggleAgentControl(chat.id)}>
-          {chat.agentInControl ? 'Take over' : 'Hand back'}
-        </Button>
+        {isLiveHub ? (
+          hubMeta?.requestId ? (
+            <Button href={requestHref(hubMeta.requestId)} variant="secondary" className="min-h-10 text-xs">
+              Open request
+            </Button>
+          ) : null
+        ) : (
+          <Button variant="secondary" className="min-h-10 text-xs" onClick={() => toggleAgentControl(chat.id)}>
+            {chat.agentInControl ? 'Take over' : 'Hand back'}
+          </Button>
+        )}
       </div>
 
       <div className="aa-scroll flex-1 space-y-3 bg-[radial-gradient(90%_40%_at_50%_0%,_color-mix(in_srgb,var(--orange-500)_8%,transparent),_transparent_55%)] px-4 py-4 lg:overflow-y-auto">

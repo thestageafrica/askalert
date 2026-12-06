@@ -7,6 +7,7 @@ import { createMoney, formatNaira } from '@askalert/payments/browser';
 import { usePlanStore } from '../../lib/app/plan-store';
 import { useVendorStore } from '../../lib/vendor/vendor-store';
 import { VendorStatusPanel } from './vendor-status-panel';
+import { askSummaryShortTitle } from '../../lib/format-ask-summary';
 
 export function VendorDashboard() {
   const { draft, leads, bookings, openLeads, isOnboardingComplete, ready } = useVendorStore();
@@ -90,7 +91,9 @@ export function VendorDashboard() {
               >
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <p className="text-sm font-extrabold text-foreground">{lead.title}</p>
+                    <p className="text-sm font-extrabold text-foreground">
+                      {askSummaryShortTitle(lead.summary, lead.title)}
+                    </p>
                     <p className="mt-1 text-xs text-muted-foreground">
                       {lead.area} · {formatNaira(createMoney(lead.budgetMinor))}
                     </p>

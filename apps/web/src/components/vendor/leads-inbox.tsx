@@ -12,6 +12,8 @@ import { authClient } from '../../lib/auth/supabase-auth';
 import { webSupabaseEnabled } from '../../lib/supabase-browser';
 import { declineRemoteVendorLead, sendRemoteVendorQuote } from '../../lib/vendor/vendor-quotes-remote';
 import { VendorStatusPanel } from './vendor-status-panel';
+import { LeadSummaryCard } from './lead-summary-card';
+import { askSummaryShortTitle } from '../../lib/format-ask-summary';
 
 export function LeadsInbox() {
   const searchParams = useSearchParams();
@@ -134,9 +136,11 @@ export function LeadsInbox() {
                   )}
                   onClick={() => openLead(lead)}
                 >
-                  <p className="text-sm font-extrabold text-foreground">{lead.title}</p>
+                  <p className="text-sm font-extrabold text-foreground">
+                    {askSummaryShortTitle(lead.summary, lead.title)}
+                  </p>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    {lead.categoryName} · {lead.status}
+                    {lead.categoryName} · {lead.area} · {lead.status}
                   </p>
                 </button>
               </li>
@@ -149,8 +153,9 @@ export function LeadsInbox() {
             <p className="text-xs font-bold uppercase tracking-wide text-orange-text">
               {selected.categoryName}
             </p>
-            <h2 className="mt-2 text-xl font-extrabold text-foreground">{selected.title}</h2>
-            <p className="mt-2 text-sm text-muted-foreground">{selected.summary}</p>
+            <div className="mt-2">
+              <LeadSummaryCard summary={selected.summary} fallbackTitle={selected.title} />
+            </div>
             <p className="mt-3 text-sm font-semibold">
               Budget {formatNaira(createMoney(selected.budgetMinor))} · {selected.area}
             </p>

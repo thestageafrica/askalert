@@ -6,6 +6,7 @@ import {
 } from '@askalert/db';
 import { z } from 'zod';
 import type { VendorBooking, VendorLead, VendorLeadStatus } from './types';
+import { askSummaryShortTitle } from '../format-ask-summary';
 
 function remote(client: AskAlertSupabase): SupabaseClient {
   return client as unknown as SupabaseClient;
@@ -69,6 +70,7 @@ function remoteLeadToVendorLead(row: z.infer<typeof remoteLeadRowSchema>): Vendo
     typeof payload.summary === 'string' && payload.summary.trim()
       ? payload.summary.trim()
       : 'New lead';
+  const title = askSummaryShortTitle(summary, 'New lead');
   const categorySlug =
     row.category_slug ??
     (typeof payload.categorySlug === 'string' ? payload.categorySlug : 'service');
@@ -82,7 +84,7 @@ function remoteLeadToVendorLead(row: z.infer<typeof remoteLeadRowSchema>): Vendo
     id: row.id,
     categorySlug,
     categoryName,
-    title: summary,
+    title,
     area:
       row.area_slug ??
       (typeof payload.areaSlug === 'string' ? payload.areaSlug.replace(/^lagos:/, '') : 'Lekki'),
