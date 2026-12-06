@@ -10,7 +10,8 @@ import { canGrantCredits } from '../lib/roles';
 
 export function UsageAdminView() {
   const { role } = useAdminStore();
-  const { users, events, plans, grantCredit, auditLog } = useBillingAdmin();
+  const { users, events, plans, grantCredit, voidCredit, auditLog, liveFromServer } =
+    useBillingAdmin();
   const canGrant = canGrantCredits(role);
   const [query, setQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState('all');
@@ -57,22 +58,59 @@ export function UsageAdminView() {
       setMessage('Enter a valid credit amount in Naira.');
       return;
     }
-    const result = grantCredit({
-      userId: selected.userId,
-      amountMinor,
-      reason: creditReason,
-      actorRole: role,
+    void Promise.resolve(
+      grantCredit({
+        userId: selected.userId,
+        amountMinor,
+        reason: creditReason,
+        actorRole: role,
+      }),
+    ).then((result) => {
+      if (!result.ok) {
+        setMessage(result.error);
+        return;
+      }
+      setCreditReason('');
+      setMessage('Credit granted and written to audit_log.');
     });
-    if (!result.ok) {
-      setMessage(result.error);
+  };
+
+  const onVoid = () => {
+    if (!selected) {
       return;
     }
-    setCreditReason('');
-    setMessage('Credit granted and written to audit_log.');
+    if (!canGrant) {
+      setMessage('Only Super admin or Operations can void credit.');
+      return;
+    }
+    const amountMinor = parseNairaInput(creditNaira);
+    if (amountMinor === null || amountMinor <= 0) {
+      setMessage('Enter a valid credit amount in Naira.');
+      return;
+    }
+    void Promise.resolve(
+      voidCredit({
+        userId: selected.userId,
+        amountMinor,
+        reason: creditReason,
+        actorRole: role,
+      }),
+    ).then((result) => {
+      if (!result.ok) {
+        setMessage(result.error);
+        return;
+      }
+      setCreditReason('');
+      setMessage('Credit voided and written to audit_log.');
+    });
   };
 
   if (!selected) {
-    return <p className="text-sm text-muted-foreground">No mock users.</p>;
+    return (
+      <p className="text-sm text-muted-foreground">
+        {liveFromServer ? 'No usage users yet.' : 'No mock users.'}
+      </p>
+    );
   }
 
   return (
@@ -189,14 +227,20 @@ export function UsageAdminView() {
                 onChange={(event) => setCreditReason(event.target.value)}
               />
             </div>
-            <Button
-              type="button"
-              className="mt-4 min-h-11"
-              disabled={!canGrant}
-              onClick={onGrant}
-            >
-              Grant credit
-            </Button>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <Button type="button" className="min-h-11" disabled={!canGrant} onClick={onGrant}>
+                Grant credit
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                className="min-h-11"
+                disabled={!canGrant}
+                onClick={onVoid}
+              >
+                Void credit
+              </Button>
+            </div>
           </section>
 
           <section className="overflow-x-auto rounded-[1.5rem] border border-border/70 bg-card shadow-sm">

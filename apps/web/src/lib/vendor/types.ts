@@ -186,7 +186,53 @@ export type VendorProfileDraft = {
   updatedAt: string;
 };
 
-export type VendorLeadStatus = 'new' | 'quoted' | 'declined' | 'questioned' | 'booked';
+export type VendorLeadStatus =
+  | 'new'
+  | 'quoted'
+  | 'declined'
+  | 'questioned'
+  | 'accepted'
+  | 'booked'
+  | 'expired';
+
+export type VendorQuoteStatus =
+  | 'sent'
+  | 'viewed'
+  | 'countered'
+  | 'accepted'
+  | 'declined'
+  | 'expired'
+  | 'withdrawn';
+
+export type VendorQuoteKind = 'instant' | 'rate_card' | 'custom' | 'inspection_offer';
+
+export type VendorQuoteRevision = {
+  revision: number;
+  amountMinor: number;
+  breakdown: Record<string, unknown>;
+  message: string;
+  createdByChannel: string;
+  createdAt: string;
+};
+
+export type VendorQuote = {
+  id: string;
+  status: VendorQuoteStatus;
+  kind: VendorQuoteKind;
+  amountMinor: number;
+  breakdown: Record<string, unknown>;
+  message: string;
+  revision: number;
+  validUntil: string | null;
+  createdByChannel: string;
+  createdAt: string;
+  revisions: VendorQuoteRevision[];
+};
+
+export type VendorLeadPhoto = {
+  url: string;
+  label?: string;
+};
 
 export type VendorLead = {
   id: string;
@@ -195,10 +241,28 @@ export type VendorLead = {
   title: string;
   area: string;
   budgetMinor: number;
+  budgetMinMinor?: number | null;
+  budgetMaxMinor?: number | null;
   summary: string;
   status: VendorLeadStatus;
   createdAt: string;
+  updatedAt?: string;
+  expiresAt?: string | null;
+  unread?: boolean;
   chatId?: string;
+  requestId?: string | null;
+  buyerAlias?: string | null;
+  photos?: VendorLeadPhoto[];
+  transcript?: string | null;
+  deadline?: string | null;
+  activeQuote?: {
+    id: string;
+    status: VendorQuoteStatus;
+    amountMinor: number;
+    kind: VendorQuoteKind;
+    validUntil: string | null;
+  } | null;
+  quotes?: VendorQuote[];
 };
 
 export type VendorBooking = {
@@ -207,8 +271,31 @@ export type VendorBooking = {
   title: string;
   amountMinor: number;
   when: string;
-  status: 'upcoming' | 'done' | 'cancelled';
+  status: 'upcoming' | 'done' | 'cancelled' | 'paid' | 'awaiting_payment' | string;
+  kind?: 'booking' | 'inspection';
+  rawStatus?: string;
+  scheduledAt?: string | null;
+  checkInCode?: string | null;
+  startedAt?: string | null;
+  buyerConfirmedAt?: string | null;
 };
+
+export type VendorDashboardStats = {
+  openLeads: number;
+  quotesSent: number;
+  bookings: number;
+  responseRate: number;
+  acceptanceRate: number;
+  timeToFirstQuoteMinutes: number | null;
+};
+
+export type VendorDeskFilter =
+  | 'open'
+  | 'quoted'
+  | 'in_conversation'
+  | 'accepted'
+  | 'declined'
+  | 'expired';
 
 export const DEFAULT_WEEKLY_HOURS: DayHours[] = [
   { day: 'mon', open: true, start: '09:00', end: '18:00' },

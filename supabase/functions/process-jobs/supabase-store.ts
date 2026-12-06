@@ -346,6 +346,233 @@ export function createSupabaseWhatsAppStore(
       return { ok: true as const, bookingId };
     },
 
+    async getPendingAction(identityId: string) {
+      const { data, error } = await client.rpc('whatsapp_pending_get', {
+        p_identity_id: identityId,
+      });
+      if (error || !data || typeof data !== 'object') {
+        return null;
+      }
+      const row = data as { ok?: boolean; kind?: string; payload?: Record<string, unknown> };
+      if (!row.ok || !row.kind) {
+        return null;
+      }
+      return { kind: row.kind, payload: row.payload ?? {} };
+    },
+
+    async setPendingAction(
+      identityId: string,
+      kind: string,
+      payload: Record<string, unknown>,
+    ) {
+      await client.rpc('whatsapp_pending_set', {
+        p_identity_id: identityId,
+        p_kind: kind,
+        p_payload: payload,
+        p_ttl_minutes: 30,
+      });
+    },
+
+    async clearPendingAction(identityId: string) {
+      await client.rpc('whatsapp_pending_clear', { p_identity_id: identityId });
+    },
+
+    async relayAskMessage(input: {
+      requestId: string;
+      vendorProfileId: string;
+      body: string;
+      senderRole: 'buyer' | 'vendor';
+    }) {
+      const { data, error } = await client.rpc('service_relay_ask_message', {
+        p_request_id: input.requestId,
+        p_vendor_profile_id: input.vendorProfileId,
+        p_body: input.body,
+        p_sender_role: input.senderRole,
+        p_channel: 'whatsapp',
+      });
+      if (error) {
+        return { ok: false as const, error: error.message, message: error.message };
+      }
+      const row = data as {
+        ok?: boolean;
+        conversation_id?: string;
+        send?: { filtered?: boolean };
+        error?: string;
+        message?: string;
+      } | null;
+      if (!row?.ok || !row.conversation_id) {
+        return {
+          ok: false as const,
+          error: row?.error ?? 'relay_failed',
+          message: row?.message ?? 'Could not relay that message.',
+        };
+      }
+      return {
+        ok: true as const,
+        conversationId: String(row.conversation_id),
+        filtered: Boolean(row.send?.filtered),
+      };
+    },
+
+    async resolveAssistSuggestion(input: {
+      suggestionId: string;
+      action: 'send' | 'edit' | 'skip';
+      editedBody?: string | null;
+      skipReason?: string | null;
+    }) {
+      const { data, error } = await client.rpc('buyer_resolve_assist_suggestion', {
+        p_suggestion_id: input.suggestionId,
+        p_action: input.action,
+        p_edited_body: input.editedBody ?? null,
+        p_skip_reason: input.skipReason ?? null,
+        p_via: 'whatsapp',
+      });
+      if (error) {
+        return { ok: false as const, error: error.message, message: error.message };
+      }
+      const row = data as {
+        ok?: boolean;
+        sent?: boolean;
+        body?: string;
+        error?: string;
+        message?: string;
+      } | null;
+      if (!row?.ok) {
+        return {
+          ok: false as const,
+          error: row?.error ?? 'resolve_failed',
+          message: row?.message ?? row?.error ?? 'Could not update that draft.',
+        };
+      }
+      return {
+        ok: true as const,
+        sent: Boolean(row.sent),
+        body: typeof row.body === 'string' ? row.body : undefined,
+      };
+    },
+
+    async resolveQuoteVendor(input: { requestId: string; quoteId: string }) {
+      const { data, error } = await client
+        .from('quotes')
+        .select('vendor_profile_id')
+        .eq('id', input.quoteId)
+        .eq('request_id', input.requestId)
+        .maybeSingle();
+      if (error || !data?.vendor_profile_id) {
+        return null;
+      }
+      return { vendorProfileId: String(data.vendor_profile_id) };
+    },
+
+    async resolveLeadContext(input: { leadId?: string | null; identityId: string }) {
+      if (input.leadId) {
+        const { data } = await client
+          .from('vendor_leads')
+          .select('id, request_id, vendor_profile_id')
+          .eq('id', input.leadId)
+          .maybeSingle();
+        if (data?.request_id && data.vendor_profile_id) {
+          return {
+            leadId: String(data.id),
+            requestId: String(data.request_id),
+            vendorProfileId: String(data.vendor_profile_id),
+          };
+        }
+      }
+      const { data: link } = await client
+        .from('vendor_whatsapp_links')
+        .select('vendor_profile_id')
+        .eq('identity_id', input.identityId)
+        .maybeSingle();
+      if (!link?.vendor_profile_id) {
+        return null;
+      }
+      const { data: lead } = await client
+        .from('vendor_leads')
+        .select('id, request_id, vendor_profile_id')
+        .eq('vendor_profile_id', link.vendor_profile_id)
+        .in('status', ['pending_send', 'sent', 'viewed', 'questioned', 'quoted'])
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (!lead?.request_id) {
+        return null;
+      }
+      return {
+        leadId: String(lead.id),
+        requestId: String(lead.request_id),
+        vendorProfileId: String(lead.vendor_profile_id),
+      };
+    },
+
+    async listOpenVendorLeads(identityId: string) {
+      const { data: link } = await client
+        .from('vendor_whatsapp_links')
+        .select('vendor_profile_id')
+        .eq('identity_id', identityId)
+        .maybeSingle();
+      if (!link?.vendor_profile_id) {
+        return [];
+      }
+      const { data } = await client
+        .from('vendor_leads')
+        .select('id, request_id, lead_ref, payload')
+        .eq('vendor_profile_id', link.vendor_profile_id)
+        .in('status', ['pending_send', 'sent', 'viewed', 'questioned', 'quoted'])
+        .order('created_at', { ascending: false })
+        .limit(5);
+      return (data ?? []).map((row, index) => {
+        const payload = (row.payload ?? {}) as Record<string, unknown>;
+        const summary =
+          typeof payload.summary === 'string' ? payload.summary : String(row.lead_ref ?? '');
+        return {
+          leadId: String(row.id),
+          requestId: String(row.request_id),
+          label: summary.slice(0, 20) || `Lead ${index + 1}`,
+        };
+      });
+    },
+
+    async routeVendorInbound(input: {
+      identityId: string;
+      body: string;
+      leadId?: string | null;
+      requestId?: string | null;
+    }) {
+      const context: Record<string, unknown> = {};
+      if (input.leadId) context.lead_id = input.leadId;
+      if (input.requestId) context.request_id = input.requestId;
+      const { data, error } = await client.rpc('conversation_route_vendor_inbound', {
+        p_identity_id: input.identityId,
+        p_body: input.body,
+        p_context: context,
+      });
+      if (error || !data || typeof data !== 'object') {
+        return { status: 'unrouted' as const, reason: error?.message ?? 'rpc_failed' };
+      }
+      const row = data as {
+        status?: string;
+        conversation_id?: string;
+        options?: Array<{ lead_id: string; label?: string; lead_ref?: string }>;
+        prompt?: string;
+        reason?: string;
+      };
+      if (row.status === 'ambiguous') {
+        return {
+          status: 'ambiguous' as const,
+          options: row.options ?? [],
+          prompt: row.prompt,
+        };
+      }
+      if (row.status === 'attached') {
+        return {
+          status: 'attached' as const,
+          conversationId: row.conversation_id,
+        };
+      }
+      return { status: 'unrouted' as const, reason: row.reason };
+    },
+
     async recordUsageEvent(input: {
       identityId: string;
       threadId: string;

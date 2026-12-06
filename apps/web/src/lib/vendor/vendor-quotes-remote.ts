@@ -5,12 +5,30 @@ import {
   type AskAlertSupabase,
 } from '@askalert/db';
 import { z } from 'zod';
-import type { VendorBooking, VendorLead, VendorLeadStatus } from './types';
+import type {
+  VendorBooking,
+  VendorDashboardStats,
+  VendorLead,
+  VendorLeadPhoto,
+  VendorQuote,
+} from './types';
 import { askSummaryShortTitle } from '../format-ask-summary';
+import { asQuoteKind, asQuoteStatus, mapDbLeadStatus } from './vendor-desk';
 
 function remote(client: AskAlertSupabase): SupabaseClient {
   return client as unknown as SupabaseClient;
 }
+
+const activeQuoteSchema = z
+  .object({
+    id: z.string(),
+    status: z.string(),
+    amount_minor: z.number().int(),
+    kind: z.string(),
+    valid_until: z.string().nullable().optional(),
+  })
+  .nullable()
+  .optional();
 
 const remoteLeadRowSchema = z.object({
   id: z.string(),
@@ -27,20 +45,60 @@ const remoteLeadRowSchema = z.object({
   budget_min_minor: z.number().int().nullable().optional(),
   budget_max_minor: z.number().int().nullable().optional(),
   currency: z.string().optional(),
-  active_quote: z
+  active_quote: activeQuoteSchema,
+});
+
+const quoteRevisionSchema = z.object({
+  revision: z.number().int(),
+  amount_minor: z.number().int(),
+  breakdown: z.record(z.string(), z.unknown()).default({}),
+  message: z.string().default(''),
+  created_by_channel: z.string().default('app'),
+  created_at: z.string(),
+});
+
+const quoteRowSchema = z.object({
+  id: z.string(),
+  status: z.string(),
+  kind: z.string(),
+  amount_minor: z.number().int(),
+  breakdown: z.record(z.string(), z.unknown()).default({}),
+  message: z.string().default(''),
+  revision: z.number().int().default(1),
+  valid_until: z.string().nullable().optional(),
+  created_by_channel: z.string().default('app'),
+  created_at: z.string(),
+  revisions: z.array(quoteRevisionSchema).default([]),
+});
+
+const leadDetailSchema = z.object({
+  id: z.string(),
+  lead_ref: z.string().optional(),
+  status: z.string(),
+  request_id: z.string().nullable().optional(),
+  mission_id: z.string().nullable().optional(),
+  payload: z.record(z.string(), z.unknown()).default({}),
+  expires_at: z.string().nullable().optional(),
+  created_at: z.string(),
+  updated_at: z.string().optional(),
+  request: z
     .object({
-      id: z.string(),
-      status: z.string(),
-      amount_minor: z.number().int(),
-      kind: z.string(),
-      valid_until: z.string().nullable().optional(),
+      category_slug: z.string().nullable().optional(),
+      area_slug: z.string().nullable().optional(),
+      budget_min_minor: z.number().int().nullable().optional(),
+      budget_max_minor: z.number().int().nullable().optional(),
+      currency: z.string().optional(),
+      need_payload: z.record(z.string(), z.unknown()).optional(),
     })
     .nullable()
     .optional(),
+  items: z.array(z.record(z.string(), z.unknown())).default([]),
+  quotes: z.array(quoteRowSchema).default([]),
 });
 
 const remoteBookingRowSchema = z.object({
   id: z.string(),
+  kind: z.enum(['booking', 'inspection']).optional(),
   mission_id: z.string().nullable().optional(),
   offer_id: z.string().nullable().optional(),
   request_id: z.string().nullable().optional(),
@@ -48,37 +106,109 @@ const remoteBookingRowSchema = z.object({
   total_minor: z.number().int(),
   currency: z.string().default('NGN'),
   created_at: z.string(),
+  scheduled_at: z.string().nullable().optional(),
+  started_at: z.string().nullable().optional(),
+  completed_at: z.string().nullable().optional(),
+  buyer_confirmed_at: z.string().nullable().optional(),
+  check_in_code: z.string().nullable().optional(),
+  slot_label: z.string().nullable().optional(),
   summary: z.string().default('Booking'),
 });
 
-function mapLeadStatus(dbStatus: string, hasActiveQuote: boolean): VendorLeadStatus {
-  if (hasActiveQuote || dbStatus === 'quoted') {
-    return 'quoted';
-  }
-  if (dbStatus === 'declined') {
-    return 'declined';
-  }
-  if (dbStatus === 'viewed' || dbStatus === 'sent') {
-    return 'new';
-  }
-  return 'new';
+const dashboardStatsSchema = z.object({
+  open_leads: z.number().int().optional(),
+  quotes_sent: z.number().int().optional(),
+  bookings: z.number().int().optional(),
+  response_rate: z.number().optional(),
+  acceptance_rate: z.number().optional(),
+  time_to_first_quote_minutes: z.number().nullable().optional(),
+});
+
+function payloadString(payload: Record<string, unknown>, key: string): string | null {
+  const value = payload[key];
+  return typeof value === 'string' && value.trim() ? value.trim() : null;
 }
 
-function remoteLeadToVendorLead(row: z.infer<typeof remoteLeadRowSchema>): VendorLead {
+function payloadPhotos(payload: Record<string, unknown>): VendorLeadPhoto[] {
+  const raw = payload.photos;
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+  const photos: VendorLeadPhoto[] = [];
+  for (const [index, item] of raw.entries()) {
+    if (typeof item === 'string' && item.trim()) {
+      photos.push({ url: item.trim(), label: `Photo ${index + 1}` });
+      continue;
+    }
+    if (item && typeof item === 'object') {
+      const row = item as Record<string, unknown>;
+      const url =
+        (typeof row.url === 'string' && row.url) ||
+        (typeof row.href === 'string' && row.href) ||
+        (typeof row.path === 'string' && row.path) ||
+        '';
+      if (!url) {
+        continue;
+      }
+      photos.push({
+        url,
+        label: typeof row.label === 'string' ? row.label : `Photo ${index + 1}`,
+      });
+    }
+  }
+  return photos;
+}
+
+function mapQuote(row: z.infer<typeof quoteRowSchema>): VendorQuote {
+  return {
+    id: row.id,
+    status: asQuoteStatus(row.status),
+    kind: asQuoteKind(row.kind),
+    amountMinor: row.amount_minor,
+    breakdown: row.breakdown,
+    message: row.message,
+    revision: row.revision,
+    validUntil: row.valid_until ?? null,
+    createdByChannel: row.created_by_channel,
+    createdAt: row.created_at,
+    revisions: row.revisions.map((revision) => ({
+      revision: revision.revision,
+      amountMinor: revision.amount_minor,
+      breakdown: revision.breakdown,
+      message: revision.message,
+      createdByChannel: revision.created_by_channel,
+      createdAt: revision.created_at,
+    })),
+  };
+}
+
+export function remoteLeadToVendorLead(row: z.infer<typeof remoteLeadRowSchema>): VendorLead {
   const payload = row.payload ?? {};
   const summary =
-    typeof payload.summary === 'string' && payload.summary.trim()
-      ? payload.summary.trim()
-      : 'New lead';
+    payloadString(payload, 'summary') ??
+    payloadString(payload, 'title') ??
+    'New lead';
   const title = askSummaryShortTitle(summary, 'New lead');
   const categorySlug =
     row.category_slug ??
     (typeof payload.categorySlug === 'string' ? payload.categorySlug : 'service');
   const categoryName = categorySlug.replace(/-/g, ' ');
-  const budget =
+  const budgetMax =
     row.budget_max_minor ??
+    (typeof payload.budgetMaxMinor === 'number' ? payload.budgetMaxMinor : null);
+  const budgetMin =
     row.budget_min_minor ??
-    (typeof payload.budgetMaxMinor === 'number' ? payload.budgetMaxMinor : 0);
+    (typeof payload.budgetMinMinor === 'number' ? payload.budgetMinMinor : null);
+  const budget = budgetMax ?? budgetMin ?? 0;
+  const activeQuote = row.active_quote
+    ? {
+        id: row.active_quote.id,
+        status: asQuoteStatus(row.active_quote.status),
+        amountMinor: row.active_quote.amount_minor,
+        kind: asQuoteKind(row.active_quote.kind),
+        validUntil: row.active_quote.valid_until ?? null,
+      }
+    : null;
 
   return {
     id: row.id,
@@ -86,12 +216,27 @@ function remoteLeadToVendorLead(row: z.infer<typeof remoteLeadRowSchema>): Vendo
     categoryName,
     title,
     area:
-      row.area_slug ??
-      (typeof payload.areaSlug === 'string' ? payload.areaSlug.replace(/^lagos:/, '') : 'Lekki'),
+      row.area_slug?.replace(/^lagos:/, '') ??
+      (typeof payload.areaSlug === 'string'
+        ? payload.areaSlug.replace(/^lagos:/, '')
+        : 'Lekki'),
     budgetMinor: budget,
+    budgetMinMinor: budgetMin,
+    budgetMaxMinor: budgetMax,
     summary,
-    status: mapLeadStatus(row.status, Boolean(row.active_quote?.id)),
+    status: mapDbLeadStatus(row.status, activeQuote),
     createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    expiresAt: row.expires_at ?? null,
+    unread: row.status === 'sent',
+    requestId: row.request_id ?? null,
+    buyerAlias: payloadString(payload, 'buyerAlias') ?? payloadString(payload, 'buyer_alias') ?? 'Buyer',
+    photos: payloadPhotos(payload),
+    transcript: payloadString(payload, 'transcript'),
+    deadline:
+      payloadString(payload, 'deadline') ??
+      (typeof payload.deadline === 'string' ? payload.deadline : null),
+    activeQuote,
   };
 }
 
@@ -107,6 +252,61 @@ export async function listRemoteVendorLeads(
     return { ok: false, error: 'Leads came back in an unexpected format.' };
   }
   return { ok: true, leads: parsed.data.map(remoteLeadToVendorLead) };
+}
+
+export async function getRemoteVendorLead(
+  client: AskAlertSupabase,
+  leadId: string,
+): Promise<{ ok: true; lead: VendorLead } | { ok: false; error: string }> {
+  const { data, error } = await remote(client).rpc('vendor_get_lead', { p_lead_id: leadId });
+  if (error) {
+    return { ok: false, error: 'Could not load this lead.' };
+  }
+  const parsed = leadDetailSchema.safeParse(data);
+  if (!parsed.success) {
+    return { ok: false, error: 'Lead detail came back in an unexpected format.' };
+  }
+  const row = parsed.data;
+  const need = row.request?.need_payload ?? {};
+  const payload = { ...row.payload, ...need };
+  const quotes = row.quotes.map(mapQuote);
+  const active =
+    quotes.find((quote) =>
+      ['sent', 'viewed', 'countered', 'accepted'].includes(quote.status),
+    ) ?? null;
+  const base = remoteLeadToVendorLead({
+    id: row.id,
+    lead_ref: row.lead_ref,
+    status: row.status,
+    request_id: row.request_id,
+    mission_id: row.mission_id,
+    payload,
+    expires_at: row.expires_at,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+    category_slug: row.request?.category_slug ?? null,
+    area_slug: row.request?.area_slug ?? null,
+    budget_min_minor: row.request?.budget_min_minor ?? null,
+    budget_max_minor: row.request?.budget_max_minor ?? null,
+    currency: row.request?.currency,
+    active_quote: active
+      ? {
+          id: active.id,
+          status: active.status,
+          amount_minor: active.amountMinor,
+          kind: active.kind,
+          valid_until: active.validUntil,
+        }
+      : null,
+  });
+  return {
+    ok: true,
+    lead: {
+      ...base,
+      quotes,
+      unread: false,
+    },
+  };
 }
 
 export async function sendRemoteVendorQuote(
@@ -140,6 +340,56 @@ export async function sendRemoteVendorQuote(
   return { ok: true, quoteId: parsed.data.quote_id };
 }
 
+export async function reviseRemoteVendorQuote(
+  client: AskAlertSupabase,
+  input: {
+    quoteId: string;
+    amountMinor: number;
+    breakdown?: Record<string, unknown>;
+    message?: string;
+  },
+): Promise<{ ok: true; revision: number } | { ok: false; error: string }> {
+  const { data, error } = await remote(client).rpc('vendor_revise_quote', {
+    p_quote_id: input.quoteId,
+    p_amount_minor: input.amountMinor,
+    p_breakdown: input.breakdown ?? {},
+    p_message: input.message ?? '',
+    p_channel: 'app',
+  });
+  if (error) {
+    if (error.message.includes('quote_not_editable')) {
+      return { ok: false, error: 'This quote can no longer be revised.' };
+    }
+    if (error.message.includes('quote_accepted')) {
+      return { ok: false, error: 'This quote was already accepted.' };
+    }
+    return { ok: false, error: 'Could not revise this quote.' };
+  }
+  const parsed = z
+    .object({ quote_id: z.string(), revision: z.number().int(), status: z.string() })
+    .safeParse(data);
+  if (!parsed.success) {
+    return { ok: false, error: 'Quote revised, but confirmation could not be read.' };
+  }
+  return { ok: true, revision: parsed.data.revision };
+}
+
+export async function withdrawRemoteVendorQuote(
+  client: AskAlertSupabase,
+  quoteId: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const { error } = await remote(client).rpc('vendor_withdraw_quote', {
+    p_quote_id: quoteId,
+  });
+  if (error) {
+    if (error.message.includes('quote_accepted')) {
+      return { ok: false, error: 'An accepted quote cannot be withdrawn.' };
+    }
+    return { ok: false, error: 'Could not withdraw this quote.' };
+  }
+  return { ok: true };
+}
+
 export async function declineRemoteVendorLead(
   client: AskAlertSupabase,
   leadId: string,
@@ -166,23 +416,123 @@ export async function listRemoteVendorBookings(
   if (!parsed.success) {
     return { ok: false, error: 'Bookings came back in an unexpected format.' };
   }
-  const bookings: VendorBooking[] = parsed.data.map((row) => ({
-    id: row.id,
-    leadId: row.request_id ?? row.id,
-    title: row.summary,
-    amountMinor: row.total_minor,
-    when: row.created_at,
-    status: row.status === 'completed' ? 'done' : row.status === 'cancelled' ? 'cancelled' : 'upcoming',
-  }));
+  const bookings: VendorBooking[] = parsed.data.map((row) => {
+    const done =
+      row.status === 'completed' ||
+      row.status === 'COMPLETED' ||
+      row.status === 'WARRANTY' ||
+      row.status === 'CLOSED';
+    const cancelled = row.status === 'cancelled' || row.status === 'CANCELLED' || row.status === 'DECLINED';
+    return {
+      id: row.id,
+      leadId: row.request_id ?? row.id,
+      title: row.summary,
+      amountMinor: row.total_minor,
+      when: row.scheduled_at ?? row.created_at,
+      status: done ? 'done' : cancelled ? 'cancelled' : row.status === 'paid' ? 'paid' : 'upcoming',
+      kind: row.kind ?? 'booking',
+      rawStatus: row.status,
+      scheduledAt: row.scheduled_at,
+      checkInCode: row.check_in_code,
+      startedAt: row.started_at,
+      buyerConfirmedAt: row.buyer_confirmed_at,
+    };
+  });
   return { ok: true, bookings };
+}
+
+export async function markRemoteVendorBookingCompleted(
+  client: AskAlertSupabase,
+  bookingId: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const { error } = await remote(client).rpc('vendor_mark_booking_completed', {
+    p_booking_id: bookingId,
+  });
+  if (error) {
+    if (error.message.includes('booking_not_paid')) {
+      return { ok: false, error: 'Payment must clear before you mark this done.' };
+    }
+    return { ok: false, error: 'Could not mark this booking completed.' };
+  }
+  return { ok: true };
+}
+
+export async function scheduleRemoteVendorBooking(
+  client: AskAlertSupabase,
+  bookingId: string,
+  scheduledAt: string,
+  note = '',
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const { error } = await remote(client).rpc('vendor_schedule_booking', {
+    p_booking_id: bookingId,
+    p_scheduled_at: scheduledAt,
+    p_note: note,
+  });
+  if (error) {
+    return { ok: false, error: 'Could not save the schedule.' };
+  }
+  return { ok: true };
+}
+
+export async function startRemoteVendorBooking(
+  client: AskAlertSupabase,
+  bookingId: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const { error } = await remote(client).rpc('vendor_start_booking', {
+    p_booking_id: bookingId,
+  });
+  if (error) {
+    return { ok: false, error: 'Could not start this job.' };
+  }
+  return { ok: true };
+}
+
+export async function applyRemoteVendorInspectionEvent(
+  client: AskAlertSupabase,
+  inspectionBookingId: string,
+  eventType: string,
+  eventId: string,
+  payload: Record<string, unknown> = {},
+): Promise<{ ok: true; state: string } | { ok: false; error: string }> {
+  const { data, error } = await remote(client).rpc('inspection_apply_event', {
+    p_booking_id: inspectionBookingId,
+    p_event_type: eventType,
+    p_event_id: eventId,
+    p_payload: payload,
+  });
+  if (error) {
+    if (error.message.includes('check_in_mismatch')) {
+      return { ok: false, error: 'That check-in code does not match.' };
+    }
+    return { ok: false, error: 'Could not update this inspection.' };
+  }
+  const parsed = z.object({ state: z.string() }).passthrough().safeParse(data);
+  if (!parsed.success) {
+    return { ok: false, error: 'Inspection updated, but the reply could not be read.' };
+  }
+  return { ok: true, state: parsed.data.state };
 }
 
 export async function fetchRemoteVendorDashboardStats(
   client: AskAlertSupabase,
-): Promise<{ ok: true; stats: Record<string, unknown> } | { ok: false; error: string }> {
+): Promise<{ ok: true; stats: VendorDashboardStats } | { ok: false; error: string }> {
   const { data, error } = await remote(client).rpc('vendor_dashboard_stats');
   if (error) {
     return { ok: false, error: 'Could not load dashboard stats.' };
   }
-  return { ok: true, stats: (data ?? {}) as Record<string, unknown> };
+  const parsed = dashboardStatsSchema.safeParse(data ?? {});
+  if (!parsed.success) {
+    return { ok: false, error: 'Dashboard stats came back in an unexpected format.' };
+  }
+  return {
+    ok: true,
+    stats: {
+      openLeads: parsed.data.open_leads ?? 0,
+      quotesSent: parsed.data.quotes_sent ?? 0,
+      bookings: parsed.data.bookings ?? 0,
+      responseRate: parsed.data.response_rate ?? 0,
+      acceptanceRate: parsed.data.acceptance_rate ?? 0,
+      timeToFirstQuoteMinutes: parsed.data.time_to_first_quote_minutes ?? null,
+    },
+  };
 }

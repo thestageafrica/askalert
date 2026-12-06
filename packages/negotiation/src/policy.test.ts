@@ -12,6 +12,12 @@ import {
   shouldStall,
 } from './state-machine';
 import { buildShortlist } from './shortlist';
+import {
+  canAutopilotSend,
+  detectNegotiationLoop,
+  nextAutopilotControlState,
+  shouldStopAutopilot,
+} from './autopilot';
 
 describe('negotiation policy', () => {
   const settings = {
@@ -101,6 +107,71 @@ describe('negotiation state machine', () => {
   it('detects within-target amounts', () => {
     expect(isWithinTarget(49_000_00, 50_000_00)).toBe(true);
     expect(isWithinTarget(51_000_00, 50_000_00)).toBe(false);
+  });
+});
+
+describe('autopilot control', () => {
+  it('only sends while AUTOPILOT_ACTIVE and vendor not taken over', () => {
+    expect(canAutopilotSend({ controlState: 'AUTOPILOT_ACTIVE' })).toBe(true);
+    expect(
+      canAutopilotSend({ controlState: 'AUTOPILOT_ACTIVE', vendorBuyerControlled: true }),
+    ).toBe(false);
+    expect(canAutopilotSend({ controlState: 'PAUSED' })).toBe(false);
+    expect(canAutopilotSend({ controlState: 'BUYER_CONTROLLED' })).toBe(false);
+  });
+
+  it('supports pause, take-over-all, and hand-back', () => {
+    expect(nextAutopilotControlState('AUTOPILOT_ACTIVE', 'pause')).toBe('PAUSED');
+    expect(nextAutopilotControlState('PAUSED', 'resume')).toBe('AUTOPILOT_ACTIVE');
+    expect(nextAutopilotControlState('AUTOPILOT_ACTIVE', 'take_over_all')).toBe(
+      'BUYER_CONTROLLED',
+    );
+    expect(nextAutopilotControlState('BUYER_CONTROLLED', 'hand_back')).toBe('AUTOPILOT_ACTIVE');
+  });
+
+  it('stops within target, on stall, credits out, and loops', () => {
+    expect(
+      shouldStopAutopilot({
+        lastVendorAmountMinor: 48_000_00,
+        targetMinor: 50_000_00,
+        roundsWithoutMovement: 0,
+        vendorRefused: false,
+        openedAtIso: new Date().toISOString(),
+        roundHours: 24,
+        creditsRemaining: 10,
+      }),
+    ).toEqual({ stop: true, reason: 'within_target' });
+
+    expect(
+      shouldStopAutopilot({
+        lastVendorAmountMinor: 70_000_00,
+        targetMinor: 50_000_00,
+        roundsWithoutMovement: 3,
+        vendorRefused: false,
+        openedAtIso: new Date().toISOString(),
+        roundHours: 24,
+        creditsRemaining: 10,
+      }),
+    ).toEqual({ stop: true, reason: 'no_movement' });
+
+    expect(
+      shouldStopAutopilot({
+        lastVendorAmountMinor: 70_000_00,
+        targetMinor: 50_000_00,
+        roundsWithoutMovement: 0,
+        vendorRefused: false,
+        openedAtIso: new Date().toISOString(),
+        roundHours: 24,
+        creditsRemaining: 0,
+      }),
+    ).toEqual({ stop: true, reason: 'credits_out' });
+
+    expect(
+      detectNegotiationLoop({
+        recentBuyerAmountsMinor: [55_000_00, 55_000_00, 55_000_00],
+        recentOutboundBodies: [],
+      }),
+    ).toBe(true);
   });
 });
 

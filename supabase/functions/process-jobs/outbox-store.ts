@@ -140,6 +140,55 @@ export function createSupabaseOutboxStore(
       });
     },
 
+    async consumeEntitlement(input: {
+      identityId: string;
+      action: 'send_whatsapp_service' | 'send_whatsapp_template';
+      idempotencyKey: string;
+      context?: Record<string, unknown>;
+    }) {
+      // Resolve linked user (buyer or vendor) for metering; system notices without a user skip.
+      const identity = await client
+        .from('whatsapp_identities')
+        .select('user_id')
+        .eq('id', input.identityId)
+        .maybeSingle();
+      const userId = identity.data?.user_id ? String(identity.data.user_id) : null;
+      if (!userId) {
+        return { blocked: false };
+      }
+      const vendor = await client
+        .from('vendor_profiles')
+        .select('id')
+        .eq('user_id', userId)
+        .maybeSingle();
+      const mode = vendor.data?.id ? 'vendor' : 'buyer';
+      const { data, error } = await client.rpc('consume_entitlement', {
+        p_user_id: userId,
+        p_mode: mode,
+        p_action: input.action,
+        p_context: input.context ?? {},
+        p_idempotency_key: input.idempotencyKey,
+      });
+      if (error) {
+        log({ event: 'outbox_entitlement_error', code: error.message.slice(0, 80) });
+        return { blocked: true, reason: 'entitlement_error' };
+      }
+      const outcome =
+        data && typeof data === 'object' && 'outcome' in (data as object)
+          ? String((data as { outcome?: string }).outcome)
+          : 'allow';
+      if (outcome === 'block') {
+        return {
+          blocked: true,
+          reason:
+            data && typeof data === 'object' && 'reason' in (data as object)
+              ? String((data as { reason?: string }).reason ?? 'entitlement_blocked')
+              : 'entitlement_blocked',
+        };
+      }
+      return { blocked: false };
+    },
+
     async lookupTemplate(input: {
       reason: string;
       payload: Record<string, unknown>;
@@ -155,7 +204,9 @@ export function createSupabaseOutboxStore(
           ? input.payload.templateName
           : event === 'lead_alert'
             ? 'askalert_vendor_lead'
-            : null;
+            : event === 'quotes_ready'
+              ? 'askalert_quotes_ready'
+              : null;
       if (!preferredName || !event) {
         log({ event: 'template_event_missing', reason: input.reason });
         return null;

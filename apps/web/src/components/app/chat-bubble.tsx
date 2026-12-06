@@ -19,13 +19,16 @@ export function ChatBubble({
   group,
   showSender,
   peerName,
+  selfFrom = 'buyer',
 }: {
   message: TimelineMessage;
   group: 'single' | 'start' | 'middle' | 'end';
   showSender: boolean;
   peerName: string;
+  /** Role that aligns to the right (buyer app vs vendor chat). */
+  selfFrom?: TimelineMessage['from'];
 }) {
-  const mine = message.from === 'buyer';
+  const mine = message.from === selfFrom;
   const system = message.from === 'system';
   const agent = message.from === 'agent';
   const structured = chatBodyIsStructured(message.text);
@@ -85,7 +88,7 @@ export function ChatBubble({
       >
         {showSender && !system ? (
           <p className="mb-1 text-[10px] font-bold uppercase tracking-wide opacity-70">
-            {agent ? 'AskAlert' : peerName}
+            {agent ? 'AskAlert assistant' : peerName}
           </p>
         ) : null}
         {message.media?.length ? (

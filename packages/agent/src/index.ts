@@ -67,3 +67,47 @@ export {
   isAgentKilled,
   type AgentKillSwitch,
 } from './kill-switch';
+export {
+  DEFAULT_CIRCUIT_BREAKER,
+  agentCircuitBreakerSchema,
+  isCircuitOpen,
+  recordCircuitFailure,
+  recordCircuitSuccess,
+  type AgentCircuitBreaker,
+} from './circuit-breaker';
+export {
+  answerVendorLiaison,
+  vendorLiaisonReplySchema,
+  type VendorLeadFacts,
+  type VendorLiaisonReply,
+} from './roles/vendor-liaison';
+export {
+  ASSISTANT_DISCLOSURE,
+  ASSISTANT_LABEL,
+  assistResolveActionSchema,
+  assistSuggestionSchema,
+  assistSuggestionStatusSchema,
+  buildAssistSuggestionButtons,
+  draftAssistReply,
+  formatAssistantOutbound,
+  gateAssistApproval,
+  parseAssistSuggestionButtonReply,
+  type AssistApproveGate,
+  type AssistResolveAction,
+  type AssistSuggestion,
+  type AssistSuggestionStatus,
+} from './suggestions';
+export {
+  ADMIN_TEAM_LABEL,
+  BUYER_TAKEOVER_VENDOR_LINE,
+  autopilotControlButtonActionSchema,
+  buildAutopilotControlButtons,
+  draftAutopilotCounter,
+  estimateAutopilotCreditCost,
+  formatAdminTakeoverOutbound,
+  formatBuyerTakeoverVendorLine,
+  formatNegotiationSummaryForBuyer,
+  gateAutopilotOutbound,
+  parseAutopilotControlButtonReply,
+  type AutopilotControlButtonAction,
+} from './autopilot';

@@ -15,7 +15,7 @@ This maps each template event to the code that should send it. Status is checked
 | Event | Template | Status | Producer or gap |
 | --- | --- | --- | --- |
 | `request_received` | `askalert_request_received` | Not wired | The capture confirmation is free-form text. No row sets `templateValues`. |
-| `quotes_ready` | `askalert_quotes_ready` | Not wired | Quotes-ready notifications go to in-app, push and email only. |
+| `quotes_ready` | `askalert_quotes_ready` | Wired | Prompt 100: `buyer_update_deliveries` drain enqueues interactive quote cards (window open) or this template (window closed / free nudge) via `whatsapp_outbox`. |
 | `lead_alert` | `askalert_vendor_lead` | Hook only | `decideVendorLeadDelivery` and `vendorLeadOutboxPayload` exist and are tested, but nothing calls them. The payload has no `templateValues`. It needs `lead_ref`, `service`, `quantity_text`, `location`. |
 | `lead_reminder` | `askalert_vendor_lead_reminder` | Not wired | No producer. Needs a scheduled job. |
 | `booking_confirmed` | `askalert_booking_confirmed` | Not wired | No WhatsApp send found. |

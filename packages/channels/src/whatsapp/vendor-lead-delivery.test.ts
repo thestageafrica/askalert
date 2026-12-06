@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   decideVendorLeadDelivery,
+  planLeadAlertFallbacks,
   vendorLeadOutboxPayload,
 } from './vendor-lead-delivery';
 
@@ -28,16 +29,25 @@ describe('decideVendorLeadDelivery', () => {
     expect(decision.action).toBe('template');
   });
 
-  it('skips when paused or over allowance', () => {
+  it('skips when paused, over allowance, live off, or not allowlisted', () => {
     expect(decideVendorLeadDelivery({ ...base, alertsPaused: true }).action).toBe('skip');
     expect(
       decideVendorLeadDelivery({ ...base, remainingLeadAllowance: 0 }).action,
     ).toBe('skip');
+    expect(decideVendorLeadDelivery({ ...base, liveEnabled: false }).reason).toBe(
+      'live_disabled',
+    );
+    expect(
+      decideVendorLeadDelivery({
+        ...base,
+        phoneE164: '+2347099999999',
+      }).reason,
+    ).toBe('not_allowlisted');
   });
 });
 
 describe('vendorLeadOutboxPayload', () => {
-  it('builds interactive and template shapes', () => {
+  it('builds interactive and template shapes with template values', () => {
     expect(
       vendorLeadOutboxPayload({
         leadId: 'l1',
@@ -47,13 +57,42 @@ describe('vendorLeadOutboxPayload', () => {
         mode: 'interactive',
       }).kind,
     ).toBe('interactive_buttons');
+    const template = vendorLeadOutboxPayload({
+      leadId: 'l1',
+      leadRef: 'VL-1',
+      body: 'New lead',
+      mode: 'template',
+      templateValues: {
+        lead_ref: 'VL-1',
+        service: 'plumbing',
+        quantity_text: '1 unit',
+        location: 'lagos:lekki',
+      },
+    });
+    expect(template.notificationEvent).toBe('lead_alert');
+    expect(template.templateName).toBe('askalert_vendor_lead');
+    expect(template.templateValues).toMatchObject({ service: 'plumbing' });
+  });
+});
+
+describe('planLeadAlertFallbacks', () => {
+  it('skips fallbacks when WhatsApp sent', () => {
+    expect(planLeadAlertFallbacks({ whatsappOutcome: 'sent' }).channels).toEqual([]);
+  });
+
+  it('plans push then email when WhatsApp is blocked or failed', () => {
     expect(
-      vendorLeadOutboxPayload({
-        leadId: 'l1',
-        leadRef: 'VL-1',
-        body: 'New lead',
-        mode: 'template',
-      }).notificationEvent,
-    ).toBe('lead_alert');
+      planLeadAlertFallbacks({
+        whatsappOutcome: 'skipped',
+        whatsappReason: 'entitlement_blocked',
+      }),
+    ).toEqual({
+      channels: ['push', 'email'],
+      reason: 'entitlement_blocked',
+    });
+    expect(planLeadAlertFallbacks({ whatsappOutcome: 'failed' }).channels).toEqual([
+      'push',
+      'email',
+    ]);
   });
 });

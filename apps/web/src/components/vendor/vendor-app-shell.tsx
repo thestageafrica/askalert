@@ -6,7 +6,10 @@ import { type ReactNode } from 'react';
 import { leadsUnlocked } from '@askalert/db';
 import { Logo, cn } from '@askalert/ui';
 import { useMode } from '../../lib/auth/mode-provider';
+import { usePlanStore } from '../../lib/app/plan-store';
 import { useVendorStore } from '../../lib/vendor/vendor-store';
+import { webSupabaseEnabled } from '../../lib/supabase-browser';
+import { MockDataBanner } from '../dev/mock-data-banner';
 import { VendorBottomNav } from './vendor-bottom-nav';
 
 const NAV = [
@@ -15,6 +18,11 @@ const NAV = [
     href: '/vendor/leads/',
     label: 'Leads',
     match: (p: string) => p.startsWith('/vendor/leads'),
+  },
+  {
+    href: '/vendor/quotes/',
+    label: 'Quotes',
+    match: (p: string) => p.startsWith('/vendor/quotes'),
   },
   {
     href: '/vendor/bookings/',
@@ -31,11 +39,18 @@ const NAV = [
 export function VendorAppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname() || '/vendor/';
   const { switchTo } = useMode();
-  const { openLeads, draft } = useVendorStore();
+  const { openLeads, draft, usingMockFallback: mockLeads } = useVendorStore();
+  const { usingMockFallback: mockPlan } = usePlanStore();
   const onboarding = pathname.startsWith('/vendor/onboarding');
+  const mockSurfaces = [
+    mockLeads ? 'vendor demo mode' : null,
+    mockPlan ? 'plan store' : null,
+  ].filter((label): label is string => Boolean(label));
+  const showMockBanner = webSupabaseEnabled() && mockSurfaces.length > 0;
 
   return (
     <div className="relative min-h-screen overflow-x-hidden bg-surface-subtle lg:bg-[radial-gradient(90%_50%_at_50%_-10%,_color-mix(in_srgb,var(--orange-500)_10%,transparent),_transparent_55%),linear-gradient(180deg,var(--surface-subtle)_0%,color-mix(in_srgb,var(--navy-950)_3%,var(--surface-subtle))_100%)]">
+      <MockDataBanner active={showMockBanner} surfaces={mockSurfaces} />
       <header className="sticky top-0 z-30 border-b border-border/60 bg-card/90 backdrop-blur-md pt-[max(0.35rem,env(safe-area-inset-top))] lg:shadow-[0_10px_40px_color-mix(in_srgb,var(--navy-950)_6%,transparent)]">
         <div className="hidden h-0.5 w-full bg-gradient-to-r from-navy-950 via-orange-500 to-orange-400 lg:block" aria-hidden />
         <div className="mx-auto flex h-12 max-w-5xl items-center gap-3 px-4 lg:h-14 lg:px-8">

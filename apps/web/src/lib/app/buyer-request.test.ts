@@ -6,7 +6,7 @@ import {
   validateBuyerStep,
 } from './buyer-request';
 import {
-  buildDemoMatchVendors,
+  buildOfflineMatchPreviewVendors,
   matchBuyerRequest,
   MIN_TYPICAL_PRICE_VENDORS,
 } from './buyer-matching';
@@ -60,7 +60,7 @@ describe('buyer matching', () => {
       locationSlug: 'lekki-phase-1',
     });
 
-    const vendors = buildDemoMatchVendors({
+    const vendors = buildOfflineMatchPreviewVendors({
       categorySlug: 'events',
       typeSlug: 'wedding',
       items: draft.items,
@@ -107,7 +107,7 @@ describe('buyer matching', () => {
       locationSlug: 'lekki-phase-1',
     });
 
-    const vendors = buildDemoMatchVendors({
+    const vendors = buildOfflineMatchPreviewVendors({
       categorySlug: 'events',
       typeSlug: 'wedding',
       items: draft.items,
@@ -140,7 +140,7 @@ describe('buyer matching', () => {
       locationSlug: 'lekki-phase-1',
     });
 
-    const vendors = buildDemoMatchVendors({
+    const vendors = buildOfflineMatchPreviewVendors({
       categorySlug: 'home-care',
       typeSlug: 'apartment',
       items: draft.items,

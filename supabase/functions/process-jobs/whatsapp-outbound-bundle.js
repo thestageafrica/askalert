@@ -208,7 +208,7 @@ function buildFromOutboxPayload(to, payload) {
   if (kind === "text") {
     return buildTextMessage(to, String(payload.body ?? ""));
   }
-  if (kind === "buttons" && Array.isArray(payload.buttons)) {
+  if ((kind === "buttons" || kind === "interactive_buttons") && Array.isArray(payload.buttons)) {
     return buildReplyButtonsMessage(
       to,
       String(payload.body ?? ""),
@@ -4578,11 +4578,13 @@ var entitlementActionSchema = external_exports.enum([
 ]);
 var usageEventTypeSchema = external_exports.enum([
   "ai_tokens",
+  "ai_call",
   "wa_service",
   "wa_utility",
   "wa_template",
   "sms",
   "stt",
+  "stt_minute",
   "places",
   "push",
   "email",
@@ -4590,6 +4592,8 @@ var usageEventTypeSchema = external_exports.enum([
   "vendor_contact",
   "relay_message",
   "ai_suggestion",
+  "assist_suggestion",
+  "autopilot_session",
   "lead_alert",
   "chat_message"
 ]);
@@ -4688,10 +4692,10 @@ var PLAN_CATALOGUE = [
     },
     features: {
       label: "Vendor Pro",
-      summary: "Unlimited lead alerts and verified tools (coming soon).",
-      enabled: false
+      summary: "Unlimited lead alerts, priority matching, more coverage.",
+      enabled: true
     },
-    disabled: true
+    disabled: false
   })
 ];
 function getPlanById(planId) {
@@ -4856,12 +4860,16 @@ function checkEntitlement(state, action, context = {}) {
 var DEFAULT_UNIT_COSTS = {
   costsMinor: {
     ai_tokens: 50,
+    ai_call: 200,
     ai_suggestion: 200,
+    assist_suggestion: 200,
+    autopilot_session: 500,
     wa_service: 350,
     wa_utility: 250,
     wa_template: 400,
     sms: 500,
     stt: 150,
+    stt_minute: 150,
     places: 100,
     push: 5,
     email: 20,
@@ -4959,6 +4967,37 @@ var MILESTONE_NUDGE_INTERVAL_MS = {
   quotes_ready: 60 * 60 * 1e3,
   shortlist_ready: 60 * 60 * 1e3
 };
+function buildWhatsAppQuoteCard(input) {
+  const top = input.options.slice(0, 3);
+  const lines = top.map((opt, index) => {
+    const rating = opt.rating != null ? ` \xB7 ${opt.rating.toFixed(1)}\u2605` : "";
+    const slot = opt.slotLabel ? ` \xB7 ${opt.slotLabel}` : "";
+    return `${index + 1}. ${opt.vendorFirstName} \u2014 ${input.formatMoney(opt.amountMinor, opt.currency)}${rating}${slot}`;
+  });
+  const body = [
+    "Your top options:",
+    ...lines,
+    "",
+    `See all: ${input.compareUrl}`
+  ].join("\n");
+  const buttons = top.map((_, index) => ({
+    id: `bf:choose:${input.requestId}:${index + 1}`,
+    title: `Choose ${index + 1}`
+  }));
+  return {
+    body,
+    buttons,
+    compareUrl: input.compareUrl,
+    quoteIds: top.map((opt) => opt.quoteId)
+  };
+}
+function parseAskQuestionButtonReply(replyId) {
+  const match = /^bf:ask:([0-9a-f-]{36}):([0-9a-f-]{36})$/i.exec(replyId.trim());
+  if (!match) {
+    return null;
+  }
+  return { requestId: match[1], quoteId: match[2] };
+}
 
 // packages/core/dist/matching.js
 var rankingWeightsSchema = external_exports.object({
@@ -5324,6 +5363,28 @@ async function processWhatsAppOutboxBatch(store, config) {
       });
       result.failed += 1;
       continue;
+    }
+    if (store.consumeEntitlement) {
+      const isTemplate = String(row.payload.kind ?? "") === "template";
+      const metered = await store.consumeEntitlement({
+        identityId: row.identityId,
+        action: isTemplate ? "send_whatsapp_template" : "send_whatsapp_service",
+        idempotencyKey: `outbox:${row.idempotencyKey}`,
+        context: { kind: isTemplate ? "template" : "service", outbox_id: row.id }
+      });
+      if (metered.blocked) {
+        await store.markStatus(row.id, "skipped", {
+          errorCode: metered.reason ?? "entitlement_blocked",
+          releaseLease: true
+        });
+        result.skipped += 1;
+        store.log({
+          event: "outbox_entitlement_blocked",
+          id: row.id,
+          reason: metered.reason
+        });
+        continue;
+      }
     }
     const graphResult = await postWhatsAppGraph(config.graph, built.payload);
     if (!graphResult.ok) {
@@ -5792,6 +5853,80 @@ function planTemplateTestSend(input) {
     currency: "NGN",
     ...urlButton && urlButton.type === "url" ? { cta: { displayText: urlButton.text, url: urlButton.url } } : {},
     reason: route.reason
+  };
+}
+
+// packages/channels/src/whatsapp/buyer-quote-delivery.ts
+function decideBuyerQuoteDelivery(input) {
+  if (!input.phoneE164.trim()) {
+    return { action: "skip", reason: "no_phone" };
+  }
+  if (!input.liveEnabled) {
+    return { action: "skip", reason: "live_disabled" };
+  }
+  if (input.replyMode === "off") {
+    return { action: "skip", reason: "reply_mode_off" };
+  }
+  if (input.replyMode === "allowlist" && !input.allowlist.has(input.phoneE164)) {
+    return { action: "skip", reason: "not_allowlisted" };
+  }
+  if (input.quietHours) {
+    return { action: "skip", reason: "quiet_hours" };
+  }
+  if (!input.whatsappEnabled) {
+    if (input.freeNudgeAvailable) {
+      return { action: "template", templateEvent: "quotes_ready", reason: "free_nudge" };
+    }
+    return { action: "skip", reason: "entitlement_blocked" };
+  }
+  const now = new Date(input.nowMs ?? Date.now());
+  if (isWithinCustomerCareWindow(input.lastInboundAt, now)) {
+    return { action: "interactive", reason: "window_open" };
+  }
+  return { action: "template", templateEvent: "quotes_ready", reason: "window_closed" };
+}
+function buyerQuoteOutboxPayload(input) {
+  if (input.mode === "template") {
+    return {
+      channel: "whatsapp",
+      kind: "template",
+      notificationEvent: "quotes_ready",
+      templateName: "askalert_quotes_ready",
+      templateValues: input.templateValues ?? {},
+      requestId: input.requestId,
+      deliveryId: input.deliveryId,
+      freeNudge: Boolean(input.freeNudge),
+      compareUrl: input.compareUrl
+    };
+  }
+  return {
+    channel: "whatsapp",
+    kind: "buttons",
+    body: input.body,
+    buttons: input.buttons ?? [],
+    requestId: input.requestId,
+    deliveryId: input.deliveryId,
+    compareUrl: input.compareUrl
+  };
+}
+function buildBuyerQuoteCardPayload(input) {
+  const card = buildWhatsAppQuoteCard({
+    requestId: input.requestId,
+    options: input.options,
+    compareUrl: input.compareUrl,
+    formatMoney: input.formatMoney
+  });
+  return {
+    card,
+    quoteIds: card.quoteIds,
+    outbox: buyerQuoteOutboxPayload({
+      requestId: input.requestId,
+      deliveryId: input.deliveryId,
+      mode: "interactive",
+      body: card.body,
+      buttons: card.buttons,
+      compareUrl: input.compareUrl
+    })
   };
 }
 
@@ -6419,16 +6554,22 @@ async function maybeTranscribe(runtime, input, bytes, mimeType, now) {
   };
 }
 export {
+  buildBuyerQuoteCardPayload,
   buildCtaUrlMessage,
   buildTemplateComponents,
   buildTemplateMessage,
   buildTextMessage,
+  buyerQuoteOutboxPayload,
+  decideBuyerQuoteDelivery,
   decideSendGate,
   getPhoneNumberHealth,
   ingestInboundMedia,
+  isInQuietHours,
+  isWithinCustomerCareWindow,
   lintTemplateContent,
   mapWhatsAppError,
   parseAllowlist,
+  parseAskQuestionButtonReply,
   parseGraphPhoneHealth,
   parseMetaTemplateSync,
   parseReplyMode,

@@ -21,6 +21,10 @@ export function chatHref(chatId: string): string {
   return `/app/chat/open/?id=${encodeURIComponent(chatId)}`;
 }
 
+export function vendorChatHref(conversationId: string): string {
+  return `/vendor/chat/open/?id=${encodeURIComponent(conversationId)}`;
+}
+
 export function requestDoneHref(requestId: string, quoteId?: string): string {
   const base = `/app/request/done/?id=${encodeURIComponent(requestId)}`;
   return quoteId ? `${base}&quote=${encodeURIComponent(quoteId)}` : base;

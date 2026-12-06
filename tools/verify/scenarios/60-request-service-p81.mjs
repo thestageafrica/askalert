@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createAdmin, signedIn } from '../helpers.mjs';
+import { assignHighRequestPlan, createAdmin, signedIn } from '../helpers.mjs';
 
 export const title = 'Prompt 81: one request service for every channel (validation, idempotency, dedupe, limits, lifecycle, events, parity)';
 
@@ -305,6 +305,8 @@ export const tests = [
       await call(as, ops, "select public.admin_catalog_publish('p81 dedupe') as r");
       const buyer = await newBuyer(admin);
       const other = await newBuyer(admin);
+      await assignHighRequestPlan(admin, buyer);
+      await assignHighRequestPlan(admin, other);
 
       const first = await createAs(as, { channel: 'app', buyerUserId: buyer, payload: base(slug) });
       const again = await createAs(as, { channel: 'app', buyerUserId: buyer, payload: base(slug) });
@@ -337,6 +339,7 @@ export const tests = [
       await call(as, ops, 'select public.admin_catalog_save_draft($1::jsonb)', [JSON.stringify(doc(slug))]);
       await call(as, ops, "select public.admin_catalog_publish('p81 limit') as r");
       const buyer = await newBuyer(admin);
+      await assignHighRequestPlan(admin, buyer);
       let n = 0;
       const next = () => ({ channel: 'app', buyerUserId: buyer, payload: base(slug, { budgetMaxMinor: (n += 1) * 100 }) });
 
@@ -369,6 +372,7 @@ export const tests = [
       const raised = (await call(as, ops, 'select public.get_request_abuse_limits() as r')).rows[0].r;
       assert.equal(raised.perHour, 12);
       const other = await newBuyer(admin);
+      await assignHighRequestPlan(admin, other);
       let m = 0;
       for (let i = 0; i < 12; i += 1) {
         await createAs(as, {

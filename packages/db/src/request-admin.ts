@@ -547,8 +547,11 @@ export const requestDetailSchema = z.object({
     .object({
       matches: z.array(z.record(z.unknown())).default([]),
       leads: z.array(z.record(z.unknown())).default([]),
+      quotes: z.array(z.record(z.unknown())).default([]),
       deliveryAttempts: z.array(z.record(z.unknown())).default([]),
+      deliveryByChannel: z.record(z.unknown()).default({}),
       metrics: z.record(z.unknown()).default({}),
+      leadsLive: z.boolean().optional(),
     })
     .optional(),
   buyerDeliveries: z

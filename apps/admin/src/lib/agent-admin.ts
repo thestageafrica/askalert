@@ -16,12 +16,35 @@ export type AgentDecisionRow = {
   summary: string;
 };
 
+export type AgentSuggestionStats = {
+  pending?: number;
+  approved?: number;
+  edited?: number;
+  skipped?: number;
+  cancelled?: number;
+};
+
+export type AgentConversationCost = {
+  conversation_id: string;
+  decisions: number;
+  tokens: number;
+  suggestions: number;
+  last_at: string;
+};
+
 export type AgentAdminSnapshot = {
   kill_switch: {
     enabled: boolean;
     conversationIds?: string[];
   };
+  circuit_breaker?: {
+    open?: boolean;
+    consecutiveFailures?: number;
+    failureThreshold?: number;
+  };
   decisions: AgentDecisionRow[];
+  suggestion_stats?: AgentSuggestionStats;
+  cost_by_conversation?: AgentConversationCost[];
 };
 
 export async function fetchAgentAdminSnapshot(limit = 50): Promise<AgentAdminSnapshot> {
@@ -41,7 +64,12 @@ export async function fetchAgentAdminSnapshot(limit = 50): Promise<AgentAdminSna
       enabled: Boolean(payload.kill_switch?.enabled),
       conversationIds: payload.kill_switch?.conversationIds ?? [],
     },
+    circuit_breaker: payload.circuit_breaker ?? { open: false },
     decisions: Array.isArray(payload.decisions) ? payload.decisions : [],
+    suggestion_stats: payload.suggestion_stats ?? {},
+    cost_by_conversation: Array.isArray(payload.cost_by_conversation)
+      ? payload.cost_by_conversation
+      : [],
   };
 }
 

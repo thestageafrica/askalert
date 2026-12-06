@@ -61,15 +61,18 @@ export function VendorBottomNav() {
 
   const right: NavItem[] = [
     {
-      href: '/vendor/earnings/',
-      label: 'Earnings',
-      match: (path) => path.startsWith('/vendor/earnings'),
-      icon: (active) => <EarningsIcon active={active} />,
+      href: '/vendor/chat/',
+      label: 'Chat',
+      match: (path) => path.startsWith('/vendor/chat'),
+      icon: (active) => <ChatIcon active={active} />,
     },
     {
       href: '/vendor/profile/',
       label: 'Profile',
-      match: (path) => path.startsWith('/vendor/profile') || path.startsWith('/vendor/services'),
+      match: (path) =>
+        path.startsWith('/vendor/profile') ||
+        path.startsWith('/vendor/services') ||
+        path.startsWith('/vendor/earnings'),
       icon: (active) => <ProfileIcon active={active} />,
     },
   ];
@@ -177,14 +180,14 @@ function BookingsIcon({ active: _active }: { active: boolean }) {
   );
 }
 
-function EarningsIcon({ active: _active }: { active: boolean }) {
+function ChatIcon({ active: _active }: { active: boolean }) {
   return (
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden>
       <path
-        d="M12 3v18M8 7h6a3 3 0 0 1 0 6H8m8 4h-7a3 3 0 0 0 0 6H16"
+        d="M5 6.5A2.5 2.5 0 0 1 7.5 4h9A2.5 2.5 0 0 1 19 6.5v7A2.5 2.5 0 0 1 16.5 16H10l-4 3.5V6.5Z"
         stroke="currentColor"
         strokeWidth="1.8"
-        strokeLinecap="round"
+        strokeLinejoin="round"
       />
     </svg>
   );

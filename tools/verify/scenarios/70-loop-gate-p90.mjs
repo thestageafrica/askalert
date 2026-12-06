@@ -49,7 +49,7 @@ async function createAsk(as, buyer, slug) {
         'lagos:lekki',
         JSON.stringify({
           title: 'Gate laundry',
-          involvement: 'autopilot',
+          involvement: 'assist',
           structured: {
             typeSlug: 't1',
             items: [{ serviceSlug: 's1', quantity: 1, attributes: {} }],

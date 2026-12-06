@@ -24,6 +24,7 @@ import {
 } from './whatsapp-outbound-bundle.js';
 import { createWhatsAppMediaRuntime, purgeExpiredMessageMedia } from './media-runtime.ts';
 import { runScanVendorDocumentJob } from './vendor-scan-runtime.ts';
+import { drainBuyerUpdateDeliveries } from './buyer-deliveries.ts';
 import {
   renderAuthEmailHtml,
   renderAuthEmailText,
@@ -1015,6 +1016,16 @@ Deno.serve(async (request) => {
     outbox = { ok: false, error: code.slice(0, 120) };
   }
 
+  // Prompt 100: drain buyer quote update deliveries (push / WA / email).
+  let buyerDeliveries: unknown = null;
+  try {
+    buyerDeliveries = await drainBuyerUpdateDeliveries(client, safeLog);
+  } catch (err) {
+    const code = err instanceof Error ? err.message : 'buyer_delivery_error';
+    safeLog({ event: 'buyer_delivery_drain_error', code: code.slice(0, 80) });
+    buyerDeliveries = { ok: false, error: code.slice(0, 120) };
+  }
+
   const desk = await runDeskMaintenance(client);
 
   return json({
@@ -1024,6 +1035,7 @@ Deno.serve(async (request) => {
     whatsapp,
     claimed,
     outbox,
+    buyerDeliveries,
     desk,
   });
 });

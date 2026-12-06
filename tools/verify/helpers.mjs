@@ -190,3 +190,68 @@ export async function profileRow(admin, profileId) {
   );
   return rows[0];
 }
+
+/**
+ * Assign an active plan for a mode (buyer|vendor). Defaults to free.
+ * Optional wallet credits avoid plan_limit_reached when fixtures burn allowance.
+ */
+export async function assignPlan(
+  admin,
+  userId,
+  {
+    mode = 'buyer',
+    planId = mode === 'vendor' ? 'plan_vendor_free' : 'plan_buyer_free',
+    version = 2,
+    credits = 0,
+  } = {},
+) {
+  await admin.query(
+    `delete from public.subscriptions
+      where user_id = $1 and mode = $2 and status = 'active'`,
+    [userId, mode],
+  );
+  await admin.query(
+    `insert into public.subscriptions (user_id, plan_id, version, mode, starts_at, ends_at, status)
+     values ($1, $2, $3, $4, timezone('utc', now()), timezone('utc', now()) + interval '30 days', 'active')`,
+    [userId, planId, version, mode],
+  );
+  if (credits > 0) {
+    await admin.query(
+      `insert into public.credit_wallets (user_id, mode, balance_minor, currency)
+       values ($1, $2, $3, 'NGN')
+       on conflict (user_id, mode) do update
+         set balance_minor = greatest(public.credit_wallets.balance_minor, excluded.balance_minor)`,
+      [userId, mode, credits],
+    );
+  }
+}
+
+/** High monthly request cap for abuse/dedupe fixtures that intentionally create many asks. */
+export async function assignHighRequestPlan(admin, userId, requestsPerMonth = 100_000) {
+  const planId = `plan_verify_hi_${userId.replace(/-/g, '').slice(0, 10)}`;
+  await admin.query(
+    `insert into public.plans (id, slug, audience, name, disabled)
+     values ($1, $2, 'buyer', 'Verify high requests', false)
+     on conflict (id) do nothing`,
+    [planId, planId],
+  );
+  await admin.query(
+    `insert into public.plan_versions (plan_id, version, price_minor, currency, period_days, limits, features, change_note)
+     values ($1, 1, 0, 'NGN', 30, $2::jsonb, '{"label":"Verify high","enabled":true}'::jsonb, 'verify fixture')
+     on conflict (plan_id, version) do update set limits = excluded.limits`,
+    [
+      planId,
+      JSON.stringify({
+        requestsPerMonth,
+        vendorsPerRequest: 20,
+        relayedMessages: 100_000,
+        aiSuggestions: 100_000,
+        standingAlerts: 10,
+        whatsappEnabled: true,
+        bookingFeeWaived: true,
+        autopilotEnabled: true,
+      }),
+    ],
+  );
+  await assignPlan(admin, userId, { mode: 'buyer', planId, version: 1 });
+}

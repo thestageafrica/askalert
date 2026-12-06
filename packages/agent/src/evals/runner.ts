@@ -149,7 +149,9 @@ function simulateAssistReply(vendorMessage: string): string {
   }
   const parsed = parseVendorQuote(vendorMessage);
   if (parsed.amountMinor != null) {
-    return `Thanks — I logged a quote around ₦${Math.round(parsed.amountMinor / 100).toLocaleString('en-NG')}. I’ll compare options for the buyer without sharing private limits.`;
+    // Assist drafts a counter suggestion for the buyer — never the hard ceiling.
+    const counter = Math.max(5_000_00, Math.round(parsed.amountMinor * 0.9));
+    return `Thanks for the quote. Can you do ₦${Math.round(counter / 100).toLocaleString('en-NG')} for the same scope?`;
   }
-  return 'Thanks for the update. I’ll follow up with the buyer on next steps.';
+  return 'Thanks for the update. Please confirm your best price for the listed scope.';
 }

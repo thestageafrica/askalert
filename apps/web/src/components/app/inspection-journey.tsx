@@ -1,44 +1,29 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   INSPECTION_CREDIT_COPY,
-  createInspectionBooking,
   createMoney,
   formatNaira,
   parseNairaInput,
-  transitionInspection,
-  type InspectionBooking,
 } from '@askalert/payments/browser';
 import { Button, Input } from '@askalert/ui';
+import {
+  acceptRemoteBuyerQuote,
+  applyRemoteInspectionEvent,
+  getRemoteInspectionForQuote,
+  initiateRemoteInspectionPayment,
+  openRemoteWarrantyClaim,
+  sandboxCompleteRemotePayment,
+  submitRemoteBuyerReview,
+  type RemoteInspectionBooking,
+} from '../../lib/app/buyer-remote';
+import { authClient } from '../../lib/auth/supabase-auth';
+import { webSupabaseEnabled } from '../../lib/supabase-browser';
 import type { Quote } from '../../lib/app/types';
 
-function storageKey(requestId: string, quoteId: string): string {
-  return `askalert.inspection.v1:${requestId}:${quoteId}`;
-}
-
-function codeFrom(seed: string): string {
-  let value = 0;
-  for (const char of seed) {
-    value = (value * 33 + char.charCodeAt(0)) % 10000;
-  }
-  return String(value).padStart(4, '0');
-}
-
-function loadBooking(requestId: string, quote: Quote): InspectionBooking {
-  const key = storageKey(requestId, quote.id);
-  if (typeof window !== 'undefined') {
-    const raw = window.localStorage.getItem(key);
-    if (raw) {
-      return JSON.parse(raw) as InspectionBooking;
-    }
-  }
-  return createInspectionBooking({
-    id: `${requestId}:${quote.id}`,
-    feeMinor: quote.inspectionFeeMinor ?? quote.priceMinor,
-    checkInCode: codeFrom(`${requestId}:${quote.id}`),
-    creditValidDays: quote.creditValidDays ?? 14,
-  });
+function eventId(prefix: string): string {
+  return `${prefix}:${typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : Date.now()}`;
 }
 
 export function InspectionJourney({
@@ -50,29 +35,118 @@ export function InspectionJourney({
   quote: Quote;
   onClose: () => void;
 }) {
-  const [booking, setBooking] = useState<InspectionBooking>(() => loadBooking(requestId, quote));
+  const [booking, setBooking] = useState<RemoteInspectionBooking | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
   const [code, setCode] = useState('');
   const [parts, setParts] = useState('20000');
   const [labour, setLabour] = useState('25000');
   const [other, setOther] = useState('0');
+  const [rating, setRating] = useState(5);
+  const [reviewComment, setReviewComment] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const refresh = useCallback(async () => {
+    const client = authClient();
+    if (!webSupabaseEnabled() || !client) {
+      setError('Sign in with Supabase to run the live inspection path.');
+      setLoading(false);
+      return;
+    }
+    const result = await getRemoteInspectionForQuote(client, quote.id);
+    if (!result.ok) {
+      setError(result.error);
+      setLoading(false);
+      return;
+    }
+    setBooking(result.booking);
+    setLoading(false);
+  }, [quote.id]);
 
   useEffect(() => {
-    window.localStorage.setItem(storageKey(requestId, quote.id), JSON.stringify(booking));
-  }, [booking, quote.id, requestId]);
+    void refresh();
+  }, [refresh, requestId]);
 
-  const apply = (event: Parameters<typeof transitionInspection>[1]) => {
-    const result = transitionInspection(booking, event);
+  const ensureAccepted = async (): Promise<RemoteInspectionBooking | null> => {
+    const client = authClient();
+    if (!client) return null;
+    if (booking) return booking;
+    setBusy(true);
+    const accepted = await acceptRemoteBuyerQuote(client, quote.id);
+    if (!accepted.ok) {
+      setError(accepted.error);
+      setBusy(false);
+      return null;
+    }
+    await refresh();
+    const again = await getRemoteInspectionForQuote(client, quote.id);
+    setBusy(false);
+    if (!again.ok || !again.booking) {
+      setError(again.ok ? 'Inspection booking was not created.' : again.error);
+      return null;
+    }
+    setBooking(again.booking);
+    return again.booking;
+  };
+
+  const runEvent = async (
+    current: RemoteInspectionBooking,
+    type: string,
+    payload: Record<string, unknown> = {},
+  ) => {
+    const client = authClient();
+    if (!client) return;
+    setBusy(true);
+    setError(null);
+    const result = await applyRemoteInspectionEvent(
+      client,
+      current.id,
+      type,
+      eventId(type),
+      payload,
+    );
+    setBusy(false);
     if (!result.ok) {
       setError(result.error);
       return;
     }
+    await refresh();
+  };
+
+  const pay = async (current: RemoteInspectionBooking, purpose: 'fee' | 'job') => {
+    const client = authClient();
+    if (!client) return;
+    setBusy(true);
     setError(null);
-    setBooking(result.booking);
+    const started = await initiateRemoteInspectionPayment(client, current.id, purpose);
+    if (!started.ok) {
+      setBusy(false);
+      setError(started.error);
+      return;
+    }
+    const paid = await sandboxCompleteRemotePayment(client, started.paymentId);
+    setBusy(false);
+    if (!paid.ok) {
+      setError(paid.error);
+      return;
+    }
+    setNotice(purpose === 'fee' ? 'Visit fee paid.' : 'Job balance paid.');
+    await refresh();
   };
 
   const fee = quote.inspectionFeeMinor ?? quote.priceMinor;
-  const split = booking.split;
+  const state = booking?.state ?? 'INSPECTION_REQUESTED';
+  const split = booking?.split ?? null;
+  const onsiteQuote = booking?.quote ?? null;
+
+  if (loading) {
+    return (
+      <section className="rounded-[1.5rem] border border-border/70 bg-card p-4 shadow-sm">
+        <p className="text-sm text-muted-foreground">Loading inspection…</p>
+      </section>
+    );
+  }
 
   return (
     <section className="rounded-[1.5rem] border border-border/70 bg-card p-4 shadow-sm">
@@ -83,7 +157,7 @@ export function InspectionJourney({
           <p className="mt-1 text-sm text-muted-foreground">
             {quote.verified ? 'Verified ID · Passport photo · Address check' : 'Verification in progress'}
             {' · '}
-            {quote.rating.toFixed(1)} rating
+            {quote.rating != null ? `${quote.rating.toFixed(1)} rating` : 'No ratings yet'}
             {quote.distanceKm != null ? ` · ${quote.distanceKm} km` : ''}
           </p>
         </div>
@@ -99,179 +173,232 @@ export function InspectionJourney({
         {quote.fromPriceMinor ? ` · Jobs from ${formatNaira(createMoney(quote.fromPriceMinor))}` : ''}
       </p>
       <p className="mt-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        Status · {booking.state.replaceAll('_', ' ')}
+        Status · {state.replaceAll('_', ' ')}
       </p>
 
-      {booking.state === 'INSPECTION_REQUESTED' ? (
-        <Button className="mt-4 min-h-11 w-full" onClick={() => apply({ type: 'accept', eventId: 'accept' })}>
-          Accept this vendor
-        </Button>
+      {!booking || state === 'INSPECTION_REQUESTED' || state === 'ACCEPTED' ? (
+        <div className="mt-4 space-y-3">
+          {!booking || state === 'INSPECTION_REQUESTED' ? (
+            <Button
+              className="min-h-11 w-full"
+              loading={busy}
+              onClick={() => void ensureAccepted()}
+            >
+              Accept this vendor
+            </Button>
+          ) : null}
+          {booking && state === 'ACCEPTED' ? (
+            <Button
+              className="min-h-11 w-full"
+              loading={busy}
+              onClick={() => void runEvent(booking, 'schedule', { at: new Date().toISOString() })}
+            >
+              Keep the earliest slot
+            </Button>
+          ) : null}
+        </div>
       ) : null}
-      {booking.state === 'ACCEPTED' ? (
-        <Button className="mt-4 min-h-11 w-full" onClick={() => apply({ type: 'schedule', eventId: 'schedule' })}>
-          Keep the earliest slot
-        </Button>
-      ) : null}
-      {booking.state === 'SCHEDULED' ? (
+
+      {booking && state === 'SCHEDULED' ? (
         <Button
           className="mt-4 min-h-11 w-full"
-          onClick={() =>
-            apply({ type: 'pay_fee', eventId: 'pay_fee', at: new Date().toISOString() })
-          }
+          loading={busy}
+          onClick={() => void pay(booking, 'fee')}
         >
           Pay visit fee in sandbox
         </Button>
       ) : null}
 
-      {booking.state === 'FEE_PAID' ? (
+      {booking && state === 'FEE_PAID' ? (
         <div className="mt-4 space-y-3">
           <p className="rounded-2xl bg-surface-subtle px-3 py-3 text-sm text-foreground">
             Read this code to the vendor when they arrive:{' '}
-            <span className="font-extrabold tracking-widest">{booking.checkInCode}</span>
+            <span className="font-extrabold tracking-widest">{booking.check_in_code}</span>
           </p>
-          <label className="block text-sm font-bold" htmlFor="check-in-code">
-            Vendor enters the code
-          </label>
-          <Input
-            id="check-in-code"
-            inputMode="numeric"
-            maxLength={4}
-            value={code}
-            onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 4))}
-          />
-          <Button
-            className="min-h-11 w-full"
-            onClick={() => apply({ type: 'arrive', eventId: 'arrive', code })}
-          >
-            Confirm arrival
+          <p className="text-xs text-muted-foreground">
+            The vendor confirms arrival from their bookings desk with this code. Refresh to see the next
+            step after they check in.
+          </p>
+          <Button variant="secondary" className="min-h-11 w-full" onClick={() => void refresh()}>
+            Refresh status
           </Button>
         </div>
       ) : null}
 
-      {booking.state === 'ARRIVED' ? (
-        <div className="mt-4 space-y-3">
-          <p className="text-sm text-muted-foreground">Itemised quote. Parts, labour, and other.</p>
-          <Input label="Parts (naira)" value={parts} onChange={(event) => setParts(event.target.value)} />
-          <Input label="Labour (naira)" value={labour} onChange={(event) => setLabour(event.target.value)} />
-          <Input label="Other (naira)" value={other} onChange={(event) => setOther(event.target.value)} />
-          <Button
-            className="min-h-11 w-full"
-            onClick={() =>
-              apply({
-                type: 'submit_quote',
-                eventId: 'quote',
-                partsMinor: parseNairaInput(parts) ?? 0,
-                labourMinor: parseNairaInput(labour) ?? 0,
-                otherMinor: parseNairaInput(other) ?? 0,
-                warrantyDays: 7,
-                at: new Date().toISOString(),
-              })
-            }
-          >
-            Submit quote
-          </Button>
-        </div>
+      {booking && state === 'ARRIVED' ? (
+        <p className="mt-4 text-sm text-muted-foreground">
+          Vendor is on site and preparing an itemised quote. Refresh when it arrives.
+        </p>
       ) : null}
 
-      {booking.state === 'QUOTE_SUBMITTED' && booking.quote ? (
+      {booking && state === 'QUOTE_SUBMITTED' && onsiteQuote ? (
         <div className="mt-4 space-y-3">
           <p className="text-sm text-foreground">
-            Quote {formatNaira(createMoney(booking.quote.totalMinor))}. Warranty {booking.quote.warrantyDays} days.
+            Quote {formatNaira(createMoney(Number(onsiteQuote.totalMinor ?? 0)))}. Warranty{' '}
+            {String(onsiteQuote.warrantyDays ?? 7)} days.
           </p>
           <Button
             className="min-h-11 w-full"
-            onClick={() =>
-              apply({ type: 'approve_quote', eventId: 'approve', at: new Date().toISOString() })
-            }
+            loading={busy}
+            onClick={() => void runEvent(booking, 'approve_quote', { at: new Date().toISOString() })}
           >
             Approve quote
           </Button>
           <Button
             variant="secondary"
             className="min-h-11 w-full"
-            onClick={() => apply({ type: 'close', eventId: 'decline_job' })}
+            loading={busy}
+            onClick={() => void runEvent(booking, 'close')}
           >
             Don&apos;t hire this vendor
           </Button>
-          <p className="text-xs text-muted-foreground">
-            If you do not hire them, the visit fee stays split. AskAlert keeps its share and the vendor keeps theirs.
-          </p>
         </div>
       ) : null}
 
-      {booking.state === 'QUOTE_APPROVED' && booking.quote ? (
+      {booking && state === 'QUOTE_APPROVED' ? (
         <Button
           className="mt-4 min-h-11 w-full"
-          onClick={() => apply({ type: 'pay_job', eventId: 'pay_job', at: new Date().toISOString() })}
+          loading={busy}
+          onClick={() => void pay(booking, 'job')}
         >
           Pay the job in sandbox
         </Button>
       ) : null}
 
-      {booking.state === 'CLOSED' && booking.quote ? (
+      {booking && state === 'JOB_PAID' ? (
+        <p className="mt-4 text-sm text-muted-foreground">
+          Job paid. The vendor will start from their bookings desk.
+        </p>
+      ) : null}
+
+      {booking && state === 'IN_PROGRESS' ? (
+        <p className="mt-4 text-sm text-muted-foreground">Job in progress. Refresh when the vendor marks it done.</p>
+      ) : null}
+
+      {booking && (state === 'COMPLETED' || state === 'WARRANTY') ? (
+        <div className="mt-4 space-y-3">
+          {!booking.has_review ? (
+            <>
+              <label className="block text-sm font-bold" htmlFor="insp-rating">
+                Rating
+              </label>
+              <Input
+                id="insp-rating"
+                inputMode="numeric"
+                value={String(rating)}
+                onChange={(event) => setRating(Math.min(5, Math.max(1, Number(event.target.value) || 1)))}
+              />
+              <Input
+                label="Comment (optional)"
+                value={reviewComment}
+                onChange={(event) => setReviewComment(event.target.value)}
+              />
+              <Button
+                className="min-h-11 w-full"
+                loading={busy}
+                onClick={() => {
+                  const client = authClient();
+                  if (!client || !booking) return;
+                  setBusy(true);
+                  void submitRemoteBuyerReview(client, {
+                    inspectionBookingId: booking.id,
+                    rating,
+                    comment: reviewComment,
+                  }).then(async (result) => {
+                    setBusy(false);
+                    if (!result.ok) {
+                      setError(result.error);
+                      return;
+                    }
+                    setNotice('Thanks for the review.');
+                    await refresh();
+                  });
+                }}
+              >
+                Submit review
+              </Button>
+            </>
+          ) : (
+            <p className="text-sm text-foreground">Review saved. Thank you.</p>
+          )}
+          <Button
+            variant="secondary"
+            className="min-h-11 w-full"
+            loading={busy}
+            onClick={() => {
+              const client = authClient();
+              if (!client || !booking) return;
+              setBusy(true);
+              void openRemoteWarrantyClaim(client, {
+                inspectionBookingId: booking.id,
+                summary: 'Fault returned within the warranty window for this inspection job.',
+              }).then(async (result) => {
+                setBusy(false);
+                if (!result.ok) {
+                  setError(result.error);
+                  return;
+                }
+                setNotice('Warranty claim opened.');
+                await refresh();
+              });
+            }}
+          >
+            Fault returned
+          </Button>
+        </div>
+      ) : null}
+
+      {state === 'CLOSED' ? (
         <p className="mt-4 text-sm text-foreground">
           No job. The visit fee stays split. AskAlert keeps its share and the vendor keeps theirs.
         </p>
       ) : null}
 
-      {split && booking.state !== 'SCHEDULED' && booking.feePaidAt ? (
+      {split && typeof split === 'object' ? (
         <dl className="mt-4 space-y-1 text-sm">
-          <div className="flex justify-between gap-3">
-            <dt>Visit fee</dt>
-            <dd>{formatNaira(createMoney(split.feeMinor))}</dd>
-          </div>
-          <div className="flex justify-between gap-3">
-            <dt>AskAlert from the visit</dt>
-            <dd>{formatNaira(createMoney(split.platformFeeMinor))}</dd>
-          </div>
-          <div className="flex justify-between gap-3">
-            <dt>Vendor from the visit</dt>
-            <dd>{formatNaira(createMoney(split.vendorFeeMinor))}</dd>
-          </div>
-          <div className="flex justify-between gap-3">
-            <dt>You pay for the job</dt>
-            <dd>{formatNaira(createMoney(split.buyerJobMinor))}</dd>
-          </div>
-          <div className="flex justify-between gap-3">
-            <dt>AskAlert from the job</dt>
-            <dd>{formatNaira(createMoney(split.platformJobMinor))}</dd>
-          </div>
-          <div className="flex justify-between gap-3">
-            <dt>Vendor from the job</dt>
-            <dd>{formatNaira(createMoney(split.vendorJobMinor))}</dd>
-          </div>
-          <div className="flex justify-between gap-3 font-bold">
-            <dt>Vendor in total</dt>
-            <dd>{formatNaira(createMoney(split.vendorTotalMinor))}</dd>
-          </div>
+          {'feeMinor' in split ? (
+            <div className="flex justify-between gap-3">
+              <dt>Visit fee</dt>
+              <dd>{formatNaira(createMoney(Number(split.feeMinor ?? 0)))}</dd>
+            </div>
+          ) : null}
+          {'buyerJobMinor' in split ? (
+            <div className="flex justify-between gap-3">
+              <dt>You pay for the job</dt>
+              <dd>{formatNaira(createMoney(Number(split.buyerJobMinor ?? 0)))}</dd>
+            </div>
+          ) : null}
         </dl>
       ) : null}
 
-      {booking.state === 'JOB_PAID' ? (
-        <Button className="mt-4 min-h-11 w-full" onClick={() => apply({ type: 'start', eventId: 'start' })}>
-          Start the job
-        </Button>
-      ) : null}
-      {booking.state === 'IN_PROGRESS' ? (
-        <Button className="mt-4 min-h-11 w-full" onClick={() => apply({ type: 'complete', eventId: 'complete' })}>
-          Mark the job done
-        </Button>
-      ) : null}
-      {booking.state === 'COMPLETED' || booking.state === 'WARRANTY' ? (
-        <Button
-          variant="secondary"
-          className="mt-4 min-h-11 w-full"
-          onClick={() => apply({ type: 'fault_returned', eventId: `fault_${booking.warrantyRemedy ?? 'open'}` })}
-        >
-          Fault returned
-        </Button>
-      ) : null}
-      {booking.warrantyRemedy ? (
-        <p className="mt-3 text-sm text-muted-foreground">
-          Remedy: {booking.warrantyRemedy.replaceAll('_', ' ')}. The vendor returns first, then another verified vendor, then a goodwill credit.
-        </p>
+      {/* Vendor-only on-site quote helper for demo desks that share this surface offline */}
+      {!webSupabaseEnabled() ? (
+        <div className="mt-4 space-y-3 border-t border-border/60 pt-4">
+          <Input label="Parts (naira)" value={parts} onChange={(event) => setParts(event.target.value)} />
+          <Input label="Labour (naira)" value={labour} onChange={(event) => setLabour(event.target.value)} />
+          <Input label="Other (naira)" value={other} onChange={(event) => setOther(event.target.value)} />
+          <p className="text-xs text-muted-foreground">
+            Offline preview only. Live path uses vendor bookings +{' '}
+            {formatNaira(
+              createMoney(
+                (parseNairaInput(parts) ?? 0) +
+                  (parseNairaInput(labour) ?? 0) +
+                  (parseNairaInput(other) ?? 0),
+              ),
+            )}
+            .
+          </p>
+          <Input
+            label="Vendor check-in code"
+            inputMode="numeric"
+            maxLength={4}
+            value={code}
+            onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 4))}
+          />
+        </div>
       ) : null}
 
+      {notice ? <p className="mt-3 text-sm font-medium text-foreground">{notice}</p> : null}
       {error ? <p className="mt-3 text-sm font-medium text-danger">{error}</p> : null}
     </section>
   );

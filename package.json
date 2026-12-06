@@ -9,6 +9,8 @@
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "copy-lint": "node scripts/copy-lint.mjs",
+    "mock-guard": "node scripts/mock-guard.mjs",
+    "mock-guard:prove": "node scripts/mock-guard.mjs --prove",
     "db:generate-seed": "node scripts/generate-seed.mjs",
     "verify:setup": "npm install --prefix tools/verify",
     "verify:db": "node tools/verify/run-db-checks.mjs",

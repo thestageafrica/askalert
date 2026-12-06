@@ -1,0 +1,469 @@
+/**
+ * Prompt 100: drain buyer_update_deliveries for quote milestones.
+ * Enqueues WhatsApp outbox rows, invokes send-push, and emails as fallback.
+ */
+import {
+  buildBuyerQuoteCardPayload,
+  buyerQuoteOutboxPayload,
+  decideBuyerQuoteDelivery,
+  isInQuietHours,
+  parseAllowlist,
+  parseReplyMode,
+} from './whatsapp-outbound-bundle.js';
+
+// deno-lint-ignore no-explicit-any
+type JobClient = any;
+
+type ClaimedDelivery = {
+  id: string;
+  request_id: string;
+  buyer_user_id: string | null;
+  milestone: string;
+  channel: string;
+  title: string;
+  body: string;
+  payload: Record<string, unknown>;
+  notification_id: string | null;
+  attempt_count: number;
+  buyer_phone: string | null;
+  buyer_name: string | null;
+  buyer_email: string | null;
+  request_ref: string | null;
+  whatsapp_identity_id: string | null;
+  last_inbound_at: string | null;
+  opted_out_at: string | null;
+  preferences: {
+    channels_by_event?: Record<string, string[]>;
+    quiet_hours?: { startHour?: number; endHour?: number };
+  } | null;
+  quote_options: Array<Record<string, unknown>>;
+  free_nudge_used: boolean;
+};
+
+export type BuyerDeliveryDrainResult = {
+  claimed: number;
+  sent: number;
+  skipped: number;
+  failed: number;
+  held: number;
+};
+
+type SafeLog = (fields: Record<string, unknown>) => void;
+
+function siteUrl(): string {
+  return (
+    Deno.env.get('EMAIL_SITE_URL') ??
+    Deno.env.get('NEXT_PUBLIC_SITE_URL') ??
+    'https://www.askalert.com'
+  ).replace(/\/$/, '');
+}
+
+function formatNaira(amountMinor: number): string {
+  return new Intl.NumberFormat('en-NG', {
+    style: 'currency',
+    currency: 'NGN',
+    maximumFractionDigits: 0,
+  }).format(amountMinor / 100);
+}
+
+function asClaimed(raw: unknown): ClaimedDelivery[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((row): row is ClaimedDelivery => {
+    if (!row || typeof row !== 'object') return false;
+    const r = row as Record<string, unknown>;
+    return typeof r.id === 'string' && typeof r.channel === 'string';
+  });
+}
+
+function quietNow(prefs: ClaimedDelivery['preferences']): boolean {
+  const qh = prefs?.quiet_hours ?? { startHour: 21, endHour: 7 };
+  return isInQuietHours(
+    {
+      startHour: Number(qh.startHour ?? 21),
+      endHour: Number(qh.endHour ?? 7),
+    },
+    new Date(),
+  );
+}
+
+function minutesUntilQuietEnd(prefs: ClaimedDelivery['preferences']): number {
+  const endHour = Number(prefs?.quiet_hours?.endHour ?? 7);
+  const now = new Date(
+    new Date().toLocaleString('en-US', { timeZone: 'Africa/Lagos' }),
+  );
+  const end = new Date(now);
+  end.setHours(endHour, 0, 0, 0);
+  if (end <= now) end.setDate(end.getDate() + 1);
+  return Math.max(15, Math.ceil((end.getTime() - now.getTime()) / 60_000));
+}
+
+async function finish(
+  client: JobClient,
+  id: string,
+  status: 'sent' | 'failed' | 'skipped' | 'queued',
+  reason?: string,
+  holdMinutes?: number | null,
+  extra?: Record<string, unknown>,
+): Promise<void> {
+  await client.rpc('finish_buyer_update_delivery', {
+    p_id: id,
+    p_status: status,
+    p_reason: reason ?? null,
+    p_hold_minutes: holdMinutes ?? null,
+    p_extra: extra ?? {},
+  });
+}
+
+async function consumeWhatsApp(
+  client: JobClient,
+  userId: string,
+  action: 'send_whatsapp_service' | 'send_whatsapp_template',
+  idempotencyKey: string,
+): Promise<{ allowed: boolean }> {
+  const { data, error } = await client.rpc('consume_entitlement', {
+    p_user_id: userId,
+    p_mode: 'buyer',
+    p_action: action,
+    p_context: { source: 'buyer_quote_notify' },
+    p_idempotency_key: idempotencyKey,
+  });
+  if (error) return { allowed: false };
+  const outcome =
+    data && typeof data === 'object' && 'outcome' in data
+      ? String((data as { outcome?: string }).outcome)
+      : 'allow';
+  return { allowed: outcome !== 'block' };
+}
+
+function quoteOptionsFromRow(row: ClaimedDelivery) {
+  return (row.quote_options ?? []).map((opt) => ({
+    quoteId: String(opt.quoteId ?? ''),
+    vendorFirstName: String(opt.vendorFirstName ?? 'Vendor'),
+    amountMinor: Number(opt.amountMinor ?? 0),
+    currency: String(opt.currency ?? 'NGN'),
+    rating: opt.rating == null ? null : Number(opt.rating),
+    slotLabel: opt.slotLabel == null ? null : String(opt.slotLabel),
+    reason: opt.reason == null ? null : String(opt.reason),
+  }));
+}
+
+async function insertOutbox(
+  client: JobClient,
+  row: ClaimedDelivery,
+  payload: Record<string, unknown>,
+  idempotencyKey: string,
+  log: SafeLog,
+  extra: Record<string, unknown>,
+): Promise<'sent' | 'failed'> {
+  const { error } = await client.from('whatsapp_outbox').insert({
+    identity_id: row.whatsapp_identity_id,
+    thread_id: null,
+    message_id: null,
+    idempotency_key: idempotencyKey,
+    payload,
+    status: 'queued',
+  });
+  if (error) {
+    const msg = String(error.message ?? '');
+    if (/duplicate|unique|idempotency/i.test(msg)) {
+      await finish(client, row.id, 'sent', 'already_queued', null, extra);
+      return 'sent';
+    }
+    log({ event: 'buyer_delivery_wa_insert_failed', code: msg.slice(0, 80) });
+    await finish(client, row.id, 'failed', 'outbox_insert_failed');
+    return 'failed';
+  }
+  await finish(client, row.id, 'sent', String(extra.reason ?? 'queued_outbox'), null, extra);
+  return 'sent';
+}
+
+async function enqueueWhatsApp(
+  client: JobClient,
+  row: ClaimedDelivery,
+  log: SafeLog,
+): Promise<'sent' | 'skipped' | 'failed' | 'held'> {
+  if (row.opted_out_at) {
+    await finish(client, row.id, 'skipped', 'opted_out');
+    return 'skipped';
+  }
+  if (!row.whatsapp_identity_id || !row.buyer_phone) {
+    await finish(client, row.id, 'skipped', 'no_identity');
+    return 'skipped';
+  }
+  if (quietNow(row.preferences)) {
+    await finish(client, row.id, 'queued', 'quiet_hours', minutesUntilQuietEnd(row.preferences));
+    return 'held';
+  }
+
+  const liveEnabled = (Deno.env.get('WHATSAPP_LIVE_ENABLED') ?? 'false').toLowerCase() === 'true';
+  const replyMode = parseReplyMode(Deno.env.get('WHATSAPP_REPLY_MODE'));
+  const allowlist = new Set(parseAllowlist(Deno.env.get('WHATSAPP_ALLOWLIST')));
+  const compareUrl = `${siteUrl()}/app/request/${row.request_id}`;
+  const options = quoteOptionsFromRow(row);
+
+  // Assume entitled for channel/window choice; consume_entitlement is the source of truth.
+  const decision = decideBuyerQuoteDelivery({
+    lastInboundAt: row.last_inbound_at,
+    whatsappEnabled: true,
+    freeNudgeAvailable: !row.free_nudge_used,
+    liveEnabled,
+    replyMode,
+    phoneE164: row.buyer_phone,
+    allowlist,
+    quietHours: false,
+  });
+
+  if (decision.action === 'skip') {
+    await finish(client, row.id, 'skipped', decision.reason);
+    return 'skipped';
+  }
+
+  const templateValues = {
+    name: row.buyer_name ?? 'there',
+    count: String(Math.max(options.length, 1)),
+    request_ref: row.request_ref ?? row.request_id.slice(0, 8),
+  };
+
+  if (decision.action === 'interactive') {
+    const built = buildBuyerQuoteCardPayload({
+      requestId: row.request_id,
+      deliveryId: row.id,
+      options,
+      compareUrl,
+      formatMoney: (minor) => formatNaira(minor),
+    });
+    if (row.buyer_user_id) {
+      const meter = await consumeWhatsApp(
+        client,
+        row.buyer_user_id,
+        'send_whatsapp_service',
+        `buyer-quote:${row.id}:service`,
+      );
+      if (!meter.allowed) {
+        if (row.free_nudge_used) {
+          await finish(client, row.id, 'skipped', 'entitlement_blocked');
+          return 'skipped';
+        }
+        const nudgePayload = buyerQuoteOutboxPayload({
+          requestId: row.request_id,
+          deliveryId: row.id,
+          mode: 'template',
+          body: row.body,
+          templateValues,
+          compareUrl,
+          freeNudge: true,
+        });
+        return insertOutbox(client, row, nudgePayload, `buyer-quote-nudge:${row.request_id}`, log, {
+          free_nudge: true,
+          reason: 'free_nudge',
+          quote_ids: built.quoteIds,
+        });
+      }
+    }
+    return insertOutbox(client, row, built.outbox, `buyer-quote:${row.id}`, log, {
+      free_nudge: false,
+      reason: 'queued_outbox',
+      quote_ids: built.quoteIds,
+    });
+  }
+
+  // Template path (window closed).
+  if (row.buyer_user_id) {
+    const meter = await consumeWhatsApp(
+      client,
+      row.buyer_user_id,
+      'send_whatsapp_template',
+      `buyer-quote:${row.id}:template`,
+    );
+    if (!meter.allowed) {
+      if (row.free_nudge_used) {
+        await finish(client, row.id, 'skipped', 'entitlement_blocked');
+        return 'skipped';
+      }
+      const nudgePayload = buyerQuoteOutboxPayload({
+        requestId: row.request_id,
+        deliveryId: row.id,
+        mode: 'template',
+        body: row.body,
+        templateValues,
+        compareUrl,
+        freeNudge: true,
+      });
+      return insertOutbox(client, row, nudgePayload, `buyer-quote-nudge:${row.request_id}`, log, {
+        free_nudge: true,
+        reason: 'free_nudge',
+      });
+    }
+  }
+
+  const payload = buyerQuoteOutboxPayload({
+    requestId: row.request_id,
+    deliveryId: row.id,
+    mode: 'template',
+    body: row.body,
+    templateValues,
+    compareUrl,
+    freeNudge: false,
+  });
+  return insertOutbox(client, row, payload, `buyer-quote:${row.id}`, log, {
+    free_nudge: false,
+    reason: 'queued_outbox',
+  });
+}
+
+async function sendPush(
+  client: JobClient,
+  row: ClaimedDelivery,
+  log: SafeLog,
+): Promise<'sent' | 'skipped' | 'failed' | 'held'> {
+  if (quietNow(row.preferences)) {
+    await finish(client, row.id, 'queued', 'quiet_hours', minutesUntilQuietEnd(row.preferences));
+    return 'held';
+  }
+  if (!row.notification_id) {
+    await finish(client, row.id, 'skipped', 'no_notification');
+    return 'skipped';
+  }
+
+  const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
+  const cronSecret = Deno.env.get('CRON_SHARED_SECRET') ?? '';
+  if (!supabaseUrl || !cronSecret) {
+    await finish(client, row.id, 'skipped', 'push_not_configured');
+    return 'skipped';
+  }
+
+  try {
+    const res = await fetch(`${supabaseUrl}/functions/v1/send-push`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-askalert-cron-secret': cronSecret,
+      },
+      body: JSON.stringify({ notificationId: row.notification_id }),
+    });
+    if (res.status === 404) {
+      await finish(client, row.id, 'skipped', 'no_subscriptions');
+      return 'skipped';
+    }
+    if (!res.ok) {
+      const text = await res.text().catch(() => '');
+      log({ event: 'buyer_delivery_push_failed', status: res.status, body: text.slice(0, 80) });
+      await finish(client, row.id, 'failed', 'push_failed');
+      return 'failed';
+    }
+    await finish(client, row.id, 'sent', 'push_sent');
+    return 'sent';
+  } catch (err) {
+    const code = err instanceof Error ? err.message : 'push_error';
+    log({ event: 'buyer_delivery_push_error', code: code.slice(0, 80) });
+    await finish(client, row.id, 'failed', 'push_error');
+    return 'failed';
+  }
+}
+
+async function sendEmail(
+  client: JobClient,
+  row: ClaimedDelivery,
+  log: SafeLog,
+): Promise<'sent' | 'skipped' | 'failed' | 'held'> {
+  if (quietNow(row.preferences)) {
+    await finish(client, row.id, 'queued', 'quiet_hours', minutesUntilQuietEnd(row.preferences));
+    return 'held';
+  }
+  const email = (row.buyer_email ?? '').trim();
+  if (!email.includes('@')) {
+    await finish(client, row.id, 'skipped', 'no_email');
+    return 'skipped';
+  }
+
+  const key = Deno.env.get('RESEND_API_KEY') ?? '';
+  const from = Deno.env.get('RESEND_FROM') ?? Deno.env.get('EMAIL_FROM') ?? '';
+  if (!key || !from) {
+    await finish(client, row.id, 'skipped', 'email_not_configured');
+    return 'skipped';
+  }
+
+  const path = String(row.payload?.url ?? `/app/request/${row.request_id}`);
+  const url = path.startsWith('http') ? path : `${siteUrl()}${path}`;
+  try {
+    const response = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${key}`,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        from,
+        to: [email],
+        subject: row.title || 'Quotes ready on AskAlert',
+        text: `${row.body}\n\nOpen: ${url}`,
+        html: `<p>${row.body}</p><p><a href="${url}">Review quotes</a></p>`,
+      }),
+    });
+    if (!response.ok) {
+      await finish(client, row.id, 'failed', 'email_send_failed');
+      return 'failed';
+    }
+    await finish(client, row.id, 'sent', 'email_sent');
+    return 'sent';
+  } catch (err) {
+    const code = err instanceof Error ? err.message : 'email_error';
+    log({ event: 'buyer_delivery_email_error', code: code.slice(0, 80) });
+    await finish(client, row.id, 'failed', 'email_error');
+    return 'failed';
+  }
+}
+
+/** Claim queued buyer update deliveries and send through push / WhatsApp / email. */
+export async function drainBuyerUpdateDeliveries(
+  client: JobClient,
+  log: SafeLog,
+): Promise<BuyerDeliveryDrainResult> {
+  const result: BuyerDeliveryDrainResult = {
+    claimed: 0,
+    sent: 0,
+    skipped: 0,
+    failed: 0,
+    held: 0,
+  };
+
+  const claimed = await client.rpc('claim_buyer_update_deliveries', { p_limit: 20 });
+  if (claimed.error) {
+    log({
+      event: 'buyer_delivery_claim_failed',
+      code: String(claimed.error.message ?? 'claim_failed').slice(0, 80),
+    });
+    return result;
+  }
+
+  const rows = asClaimed(claimed.data);
+  result.claimed = rows.length;
+
+  for (const row of rows) {
+    let outcome: 'sent' | 'skipped' | 'failed' | 'held' = 'skipped';
+    try {
+      if (row.channel === 'whatsapp') {
+        outcome = await enqueueWhatsApp(client, row, log);
+      } else if (row.channel === 'push') {
+        outcome = await sendPush(client, row, log);
+      } else if (row.channel === 'email') {
+        outcome = await sendEmail(client, row, log);
+      } else {
+        await finish(client, row.id, 'skipped', 'channel_unsupported');
+        outcome = 'skipped';
+      }
+    } catch (err) {
+      const code = err instanceof Error ? err.message : 'drain_error';
+      log({ event: 'buyer_delivery_error', code: code.slice(0, 80), id: row.id });
+      await finish(client, row.id, 'failed', 'drain_error');
+      outcome = 'failed';
+    }
+
+    if (outcome === 'sent') result.sent += 1;
+    else if (outcome === 'skipped') result.skipped += 1;
+    else if (outcome === 'held') result.held += 1;
+    else result.failed += 1;
+  }
+
+  return result;
+}

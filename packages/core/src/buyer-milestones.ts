@@ -306,6 +306,58 @@ export function parseChooseButtonReply(replyId: string): { requestId: string; ch
   return { requestId: match[1]!, choice: Number(match[2]) };
 }
 
+/** Parse `bf:ask:{requestId}:{quoteId}` — hub relay lands in Prompt 101. */
+export function parseAskQuestionButtonReply(
+  replyId: string,
+): { requestId: string; quoteId: string } | null {
+  const match =
+    /^bf:ask:([0-9a-f-]{36}):([0-9a-f-]{36})$/i.exec(replyId.trim());
+  if (!match) {
+    return null;
+  }
+  return { requestId: match[1]!, quoteId: match[2]! };
+}
+
+/** Parse `assist:send|edit|skip:{suggestionId}` — Prompt 102 Assist approval on WhatsApp. */
+export function parseAssistSuggestionButtonReply(
+  replyId: string,
+): { action: 'send' | 'edit' | 'skip'; suggestionId: string } | null {
+  const match = /^assist:(send|edit|skip):([0-9a-f-]{36})$/i.exec(replyId.trim());
+  if (!match) {
+    return null;
+  }
+  return {
+    action: match[1]!.toLowerCase() as 'send' | 'edit' | 'skip',
+    suggestionId: match[2]!,
+  };
+}
+
+/** Parse `autopilot:pause|resume|stop|take_over|take_over_all|hand_back:{requestId}` — Prompt 103. */
+export function parseAutopilotControlButtonReply(
+  replyId: string,
+): {
+  action: 'pause' | 'resume' | 'stop' | 'take_over' | 'take_over_all' | 'hand_back';
+  requestId: string;
+} | null {
+  const match =
+    /^autopilot:(pause|resume|stop|take_over|take_over_all|hand_back):([0-9a-f-]{36})$/i.exec(
+      replyId.trim(),
+    );
+  if (!match) {
+    return null;
+  }
+  return {
+    action: match[1]!.toLowerCase() as
+      | 'pause'
+      | 'resume'
+      | 'stop'
+      | 'take_over'
+      | 'take_over_all'
+      | 'hand_back',
+    requestId: match[2]!,
+  };
+}
+
 export type NowSummary = {
   headline: string;
   expectation: string;

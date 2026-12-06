@@ -4,12 +4,16 @@ import type { UnitCostSettings, UsageEventType } from './types';
 export const DEFAULT_UNIT_COSTS: UnitCostSettings = {
   costsMinor: {
     ai_tokens: 50,
+    ai_call: 200,
     ai_suggestion: 200,
+    assist_suggestion: 200,
+    autopilot_session: 500,
     wa_service: 350,
     wa_utility: 250,
     wa_template: 400,
     sms: 500,
     stt: 150,
+    stt_minute: 150,
     places: 100,
     push: 5,
     email: 20,

@@ -4,25 +4,34 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
   type ReactNode,
 } from 'react';
 import {
   checkEntitlement,
-  completeMockPurchase,
   createFreeSubscription,
   getActivePlan,
   getPlanById,
+  MOCK_CREDIT_PACK_MINOR,
   recordUsage,
   DEFAULT_UNIT_COSTS,
-  MOCK_CREDIT_PACK_MINOR,
   type EntitlementAction,
   type EntitlementDecision,
   type PlanAudience,
   type PurchaseKind,
   type UserPlanState,
 } from '@askalert/core';
+import { useAuth } from '../auth/auth-provider';
+import { webBrowserClient, webSupabaseEnabled } from '../supabase-browser';
+import {
+  consumeEntitlementRemote,
+  fetchMyPlanState,
+  sandboxCompletePlanPurchase,
+  snapshotToUserPlanState,
+  type RemotePlanSnapshot,
+} from './plan-remote';
 
 type ConsumeResult = {
   decision: EntitlementDecision;
@@ -32,6 +41,10 @@ type ConsumeResult = {
 type EntitlementCheckContext = {
   vendorsOnRequest?: number;
   serviceAreaCount?: number;
+  kind?: string;
+  tokens?: number;
+  minutes?: number;
+  requestId?: string;
 };
 
 type PlanStore = {
@@ -39,6 +52,10 @@ type PlanStore = {
   planName: string;
   walletBalanceMinor: number;
   creditPackMinor: number;
+  /** True only when running without Supabase (local demo). */
+  usingMockFallback: boolean;
+  ready: boolean;
+  refresh: () => Promise<void>;
   check: (
     action: EntitlementAction,
     context?: number | EntitlementCheckContext,
@@ -46,10 +63,10 @@ type PlanStore = {
   consume: (
     action: EntitlementAction,
     context?: number | EntitlementCheckContext,
-  ) => ConsumeResult;
+  ) => Promise<ConsumeResult>;
   buyStarter: () => void;
   buyCreditPack: () => void;
-  completePurchase: (kind: PurchaseKind) => void;
+  completePurchase: (kind: PurchaseKind) => void | Promise<void>;
 };
 
 const PlanStoreContext = createContext<PlanStore | null>(null);
@@ -84,6 +101,19 @@ function usageTypeFor(action: EntitlementAction, audience: PlanAudience) {
   }
 }
 
+function applySnapshot(
+  snapshot: RemotePlanSnapshot,
+  setState: (s: UserPlanState) => void,
+  setWallet: (n: number) => void,
+  setPack: (n: number) => void,
+  setPlanName: (n: string) => void,
+) {
+  setState(snapshotToUserPlanState(snapshot));
+  setWallet(snapshot.walletBalanceMinor);
+  setPack(snapshot.creditPackMinor);
+  setPlanName(snapshot.planName);
+}
+
 export function PlanStoreProvider({
   children,
   audience = 'buyer',
@@ -91,6 +121,8 @@ export function PlanStoreProvider({
   children: ReactNode;
   audience?: PlanAudience;
 }) {
+  const { user, supabaseConfigured, ready: authReady } = useAuth();
+  const supabaseOn = webSupabaseEnabled() && supabaseConfigured;
   const [state, setState] = useState<UserPlanState>(() =>
     createFreeSubscription({
       userId: audience === 'vendor' ? 'demo-vendor' : 'demo-buyer',
@@ -98,9 +130,43 @@ export function PlanStoreProvider({
     }),
   );
   const [walletBalanceMinor, setWalletBalanceMinor] = useState(0);
+  const [creditPackMinor, setCreditPackMinor] = useState(MOCK_CREDIT_PACK_MINOR);
+  const [planNameOverride, setPlanNameOverride] = useState<string | null>(null);
+  const [ready, setReady] = useState(!supabaseOn);
 
   const plan = getActivePlan(state) ?? getPlanById(state.planId);
-  const planName = plan?.name ?? 'Free';
+  const planName = planNameOverride ?? plan?.name ?? 'Free';
+  const usingMockFallback = !supabaseOn;
+
+  const refresh = useCallback(async () => {
+    if (!supabaseOn || !user?.id) {
+      setReady(true);
+      return;
+    }
+    const client = webBrowserClient();
+    if (!client) {
+      setReady(true);
+      return;
+    }
+    const snapshot = await fetchMyPlanState(client, audience);
+    if (snapshot) {
+      applySnapshot(
+        snapshot,
+        setState,
+        setWalletBalanceMinor,
+        setCreditPackMinor,
+        setPlanNameOverride,
+      );
+    }
+    setReady(true);
+  }, [audience, supabaseOn, user?.id]);
+
+  useEffect(() => {
+    if (!authReady) {
+      return;
+    }
+    void refresh();
+  }, [authReady, refresh]);
 
   const check = useCallback(
     (action: EntitlementAction, context?: number | EntitlementCheckContext) =>
@@ -109,8 +175,45 @@ export function PlanStoreProvider({
   );
 
   const consume = useCallback(
-    (action: EntitlementAction, context?: number | EntitlementCheckContext): ConsumeResult => {
-      const decision = checkEntitlement(state, action, normalizeContext(context));
+    async (
+      action: EntitlementAction,
+      context?: number | EntitlementCheckContext,
+    ): Promise<ConsumeResult> => {
+      const ctx = normalizeContext(context);
+      if (supabaseOn && user?.id) {
+        const client = webBrowserClient();
+        if (!client) {
+          return {
+            decision: {
+              outcome: 'block',
+              remaining: 0,
+              limit: 0,
+              reason: 'Supabase is not ready.',
+              nextStep: 'Refresh and try again.',
+            },
+            blocked: true,
+          };
+        }
+        const key = `ui:${action}:${user.id}:${Date.now()}:${Math.random().toString(36).slice(2, 10)}`;
+        const decision = await consumeEntitlementRemote(client, {
+          userId: user.id,
+          mode: audience,
+          action,
+          context: {
+            vendorsOnRequest: ctx.vendorsOnRequest,
+            serviceAreaCount: ctx.serviceAreaCount,
+            kind: ctx.kind,
+            tokens: ctx.tokens,
+            minutes: ctx.minutes,
+            request_id: ctx.requestId,
+          },
+          idempotencyKey: key,
+        });
+        await refresh();
+        return { decision, blocked: decision.outcome === 'block' };
+      }
+
+      const decision = checkEntitlement(state, action, ctx);
       if (decision.outcome === 'block') {
         return { decision, blocked: true };
       }
@@ -126,30 +229,62 @@ export function PlanStoreProvider({
       setState(next);
       return { decision, blocked: false };
     },
-    [state],
+    [audience, refresh, state, supabaseOn, user?.id],
   );
 
-  const completePurchase = useCallback((kind: PurchaseKind) => {
-    setState((current) => {
-      const result = completeMockPurchase({
-        state: current,
-        kind,
-        creditPackMinor: MOCK_CREDIT_PACK_MINOR,
-        walletBalanceMinor: 0,
+  const completePurchase = useCallback(
+    async (kind: PurchaseKind) => {
+      if (supabaseOn && user?.id) {
+        const client = webBrowserClient();
+        if (!client) {
+          return;
+        }
+        const snapshot = await sandboxCompletePlanPurchase(client, kind, audience);
+        if (snapshot) {
+          applySnapshot(
+            snapshot,
+            setState,
+            setWalletBalanceMinor,
+            setCreditPackMinor,
+            setPlanNameOverride,
+          );
+        } else {
+          await refresh();
+        }
+        return;
+      }
+      // Local demo only when Supabase is off.
+      if (kind === 'credit_pack') {
+        setWalletBalanceMinor((balance) => balance + creditPackMinor);
+        return;
+      }
+      const starter = getPlanById('plan_buyer_starter');
+      if (!starter) {
+        return;
+      }
+      const now = new Date();
+      const ends = new Date(now.getTime());
+      ends.setUTCDate(ends.getUTCDate() + starter.periodDays);
+      setState({
+        ...state,
+        audience: 'buyer',
+        planId: starter.id,
+        planVersion: state.planVersion + 1,
+        status: 'active',
+        startsAt: now.toISOString(),
+        endsAt: ends.toISOString(),
       });
-      return result.state;
-    });
-    if (kind === 'credit_pack') {
-      setWalletBalanceMinor((balance) => balance + MOCK_CREDIT_PACK_MINOR);
-    }
-  }, []);
+      setPlanNameOverride(starter.name);
+    },
+    [audience, creditPackMinor, refresh, state, supabaseOn, user?.id],
+  );
 
   const buyStarter = useCallback(() => {
-    completePurchase('starter_pass');
+    void completePurchase('starter_pass');
   }, [completePurchase]);
 
   const buyCreditPack = useCallback(() => {
-    completePurchase('credit_pack');
+    void completePurchase('credit_pack');
   }, [completePurchase]);
 
   const value = useMemo(
@@ -157,7 +292,10 @@ export function PlanStoreProvider({
       state,
       planName,
       walletBalanceMinor,
-      creditPackMinor: MOCK_CREDIT_PACK_MINOR,
+      creditPackMinor,
+      usingMockFallback,
+      ready,
+      refresh,
       check,
       consume,
       buyStarter,
@@ -168,6 +306,10 @@ export function PlanStoreProvider({
       state,
       planName,
       walletBalanceMinor,
+      creditPackMinor,
+      usingMockFallback,
+      ready,
+      refresh,
       check,
       consume,
       buyStarter,

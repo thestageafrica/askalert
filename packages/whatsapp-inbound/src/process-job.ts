@@ -1,5 +1,11 @@
-import { maskContactDetails } from '@askalert/channels';
-import { parseChooseButtonReply } from '@askalert/core';
+import {
+  buildVendorAskTypePrompt,
+  maskContactDetails,
+  parseAssistSuggestionButtonReply,
+  parseLeadAskButtonReply,
+  parseLeadPickButtonReply,
+} from '@askalert/channels';
+import { parseAskQuestionButtonReply, parseChooseButtonReply } from '@askalert/core';
 import {
   advanceCapture,
   buildCreateRequestRow,
@@ -171,6 +177,64 @@ export type WhatsAppStore = {
     choice: number;
     buyerUserId: string;
   }) => Promise<{ ok: true; bookingId?: string | null } | { ok: false; error: string }>;
+  /** Prompt 101: pending Ask / lead-pick state on the identity. */
+  getPendingAction?: (identityId: string) => Promise<{
+    kind: string;
+    payload: Record<string, unknown>;
+  } | null>;
+  setPendingAction?: (
+    identityId: string,
+    kind: string,
+    payload: Record<string, unknown>,
+  ) => Promise<void>;
+  clearPendingAction?: (identityId: string) => Promise<void>;
+  /** Prompt 101: ensure buyer_vendor + send masked relay. */
+  relayAskMessage?: (input: {
+    requestId: string;
+    vendorProfileId: string;
+    body: string;
+    senderRole: 'buyer' | 'vendor';
+  }) => Promise<
+    | { ok: true; conversationId: string; filtered?: boolean }
+    | { ok: false; error: string; message?: string }
+  >;
+  resolveQuoteVendor?: (input: {
+    requestId: string;
+    quoteId: string;
+  }) => Promise<{ vendorProfileId: string } | null>;
+  resolveLeadContext?: (input: {
+    leadId?: string | null;
+    identityId: string;
+  }) => Promise<{
+    leadId: string;
+    requestId: string;
+    vendorProfileId: string;
+  } | null>;
+  listOpenVendorLeads?: (identityId: string) => Promise<
+    Array<{ leadId: string; requestId: string; label: string }>
+  >;
+  routeVendorInbound?: (input: {
+    identityId: string;
+    body: string;
+    leadId?: string | null;
+    requestId?: string | null;
+  }) => Promise<{
+    status: 'attached' | 'ambiguous' | 'unrouted';
+    conversationId?: string;
+    options?: Array<{ lead_id: string; label?: string; lead_ref?: string }>;
+    prompt?: string;
+    reason?: string;
+  }>;
+  /** Prompt 102: Assist suggestion Send / Edit / Skip. */
+  resolveAssistSuggestion?: (input: {
+    suggestionId: string;
+    action: 'send' | 'edit' | 'skip';
+    editedBody?: string | null;
+    skipReason?: string | null;
+  }) => Promise<
+    | { ok: true; sent?: boolean; body?: string }
+    | { ok: false; error: string; message?: string }
+  >;
   recordUsageEvent?: (input: {
     identityId: string;
     threadId: string;
@@ -667,6 +731,325 @@ async function processInboundEvent(
       return { outbox };
     }
 
+    // Prompt 102: Assist suggestion Send / Edit / Skip.
+    const assistBtn = event.replyId
+      ? parseAssistSuggestionButtonReply(event.replyId)
+      : null;
+    if (assistBtn) {
+      if (assistBtn.action === 'edit' && store.setPendingAction) {
+        await store.setPendingAction(identity.id, 'assist_edit_prompt', {
+          suggestionId: assistBtn.suggestionId,
+        });
+        const inserted = await writeOutbox(
+          store,
+          config,
+          identity,
+          thread.id,
+          `assist-edit:${event.wamid}`,
+          'Type the reply you want to send. We will show it as AskAlert assistant.',
+        );
+        if (inserted) outbox += 1;
+        return { outbox };
+      }
+      if (store.resolveAssistSuggestion) {
+        const resolved = await store.resolveAssistSuggestion({
+          suggestionId: assistBtn.suggestionId,
+          action: assistBtn.action,
+          skipReason: assistBtn.action === 'skip' ? 'Skipped on WhatsApp' : null,
+        });
+        const body = resolved.ok
+          ? assistBtn.action === 'skip'
+            ? 'Skipped — nothing was sent to the vendor.'
+            : 'Sent as AskAlert assistant.'
+          : resolved.message ?? resolved.error ?? 'Could not update that draft.';
+        const inserted = await writeOutbox(
+          store,
+          config,
+          identity,
+          thread.id,
+          `assist:${assistBtn.action}:${event.wamid}`,
+          body,
+        );
+        if (inserted) outbox += 1;
+        store.log(
+          assertLogSafe({
+            event: 'assist_suggestion_resolve',
+            action: assistBtn.action,
+            suggestionId: assistBtn.suggestionId,
+            ok: resolved.ok,
+          }),
+        );
+        return { outbox };
+      }
+    }
+
+    // Prompt 101: buyer Ask on a quote card → type question → hub relay.
+    const ask = event.replyId ? parseAskQuestionButtonReply(event.replyId) : null;
+    if (ask) {
+      const vendor = store.resolveQuoteVendor
+        ? await store.resolveQuoteVendor({
+            requestId: ask.requestId,
+            quoteId: ask.quoteId,
+          })
+        : null;
+      if (!vendor || !store.setPendingAction) {
+        const inserted = await writeOutbox(
+          store,
+          config,
+          identity,
+          thread.id,
+          `ask:${event.wamid}`,
+          'Open the app chat to ask this vendor.',
+        );
+        if (inserted) outbox += 1;
+        return { outbox };
+      }
+      await store.setPendingAction(identity.id, 'buyer_ask_prompt', {
+        requestId: ask.requestId,
+        quoteId: ask.quoteId,
+        vendorProfileId: vendor.vendorProfileId,
+      });
+      store.log(
+        assertLogSafe({
+          event: 'buyer_ask_question_prompt',
+          requestId: ask.requestId,
+          quoteId: ask.quoteId,
+        }),
+      );
+      const inserted = await writeOutbox(
+        store,
+        config,
+        identity,
+        thread.id,
+        `ask:${event.wamid}`,
+        buildVendorAskTypePrompt(),
+      );
+      if (inserted) outbox += 1;
+      return { outbox };
+    }
+
+    // Prompt 101: vendor lead Ask button.
+    const leadAsk = event.replyId ? parseLeadAskButtonReply(event.replyId) : null;
+    if (leadAsk && store.setPendingAction) {
+      const lead = store.resolveLeadContext
+        ? await store.resolveLeadContext({
+            leadId: leadAsk.leadId,
+            identityId: identity.id,
+          })
+        : null;
+      await store.setPendingAction(identity.id, 'vendor_ask_prompt', {
+        leadId: lead?.leadId ?? leadAsk.leadId,
+        requestId: lead?.requestId ?? null,
+        vendorProfileId: lead?.vendorProfileId ?? null,
+      });
+      const inserted = await writeOutbox(
+        store,
+        config,
+        identity,
+        thread.id,
+        `lead-ask:${event.wamid}`,
+        buildVendorAskTypePrompt(),
+      );
+      if (inserted) outbox += 1;
+      store.log(
+        assertLogSafe({
+          event: 'vendor_lead_ask_prompt',
+          leadId: lead?.leadId ?? leadAsk.leadId,
+        }),
+      );
+      return { outbox };
+    }
+
+    // Prompt 101: ambiguity pick for vendor free text.
+    const leadPick = event.replyId ? parseLeadPickButtonReply(event.replyId) : null;
+    if (leadPick) {
+      const lead = store.resolveLeadContext
+        ? await store.resolveLeadContext({
+            leadId: leadPick.leadId,
+            identityId: identity.id,
+          })
+        : null;
+      if (lead) {
+        const prior =
+          store.getPendingAction != null
+            ? await store.getPendingAction(identity.id)
+            : null;
+        const pendingBody =
+          prior?.kind === 'vendor_lead_pick' && typeof prior.payload.pendingBody === 'string'
+            ? prior.payload.pendingBody
+            : null;
+        if (pendingBody && store.relayAskMessage && store.clearPendingAction) {
+          const masked = maskContactDetails(pendingBody);
+          const relayed = await store.relayAskMessage({
+            requestId: lead.requestId,
+            vendorProfileId: lead.vendorProfileId,
+            body: masked.text,
+            senderRole: 'vendor',
+          });
+          await store.clearPendingAction(identity.id);
+          const body = relayed.ok
+            ? masked.masked
+              ? 'Sent — we hid contact details. The buyer will see your question.'
+              : 'Question sent to the buyer.'
+            : relayed.message ?? 'Could not send. Check your chat allowance in the app.';
+          const inserted = await writeOutbox(
+            store,
+            config,
+            identity,
+            thread.id,
+            `lead-pick-send:${event.wamid}`,
+            body,
+          );
+          if (inserted) outbox += 1;
+          return { outbox };
+        }
+        if (store.setPendingAction) {
+          await store.setPendingAction(identity.id, 'vendor_ask_prompt', {
+            leadId: lead.leadId,
+            requestId: lead.requestId,
+            vendorProfileId: lead.vendorProfileId,
+          });
+          const inserted = await writeOutbox(
+            store,
+            config,
+            identity,
+            thread.id,
+            `lead-pick:${event.wamid}`,
+            buildVendorAskTypePrompt(),
+          );
+          if (inserted) outbox += 1;
+          return { outbox };
+        }
+      }
+    }
+
+    // Prompt 101: continue pending Ask / relay next free-text message.
+    // Prompt 102: Assist edit free-text → resolve suggestion with edited body.
+    const inboundText = (event.text ?? '').trim();
+    const pending =
+      store.getPendingAction && inboundText
+        ? await store.getPendingAction(identity.id)
+        : null;
+    if (pending?.kind === 'assist_edit_prompt' && store.resolveAssistSuggestion && store.clearPendingAction) {
+      const suggestionId = String(pending.payload.suggestionId ?? '');
+      if (suggestionId) {
+        const resolved = await store.resolveAssistSuggestion({
+          suggestionId,
+          action: 'edit',
+          editedBody: inboundText,
+        });
+        await store.clearPendingAction(identity.id);
+        const body = resolved.ok
+          ? 'Sent your edited reply as AskAlert assistant.'
+          : resolved.message ?? resolved.error ?? 'Could not send that edit.';
+        const inserted = await writeOutbox(
+          store,
+          config,
+          identity,
+          thread.id,
+          `assist-edit-send:${event.wamid}`,
+          body,
+        );
+        if (inserted) outbox += 1;
+        return { outbox };
+      }
+    }
+    if (pending && store.relayAskMessage && store.clearPendingAction) {
+      const masked = maskContactDetails(inboundText);
+      if (pending.kind === 'buyer_ask_prompt') {
+        const requestId = String(pending.payload.requestId ?? '');
+        const vendorProfileId = String(pending.payload.vendorProfileId ?? '');
+        if (requestId && vendorProfileId) {
+          const relayed = await store.relayAskMessage({
+            requestId,
+            vendorProfileId,
+            body: masked.text,
+            senderRole: 'buyer',
+          });
+          await store.clearPendingAction(identity.id);
+          const body = relayed.ok
+            ? masked.masked
+              ? 'Sent — we hid contact details. The vendor will reply in chat.'
+              : 'Sent to the vendor. You will see the reply here or in the app.'
+            : relayed.message ??
+              'Could not send that question. Check your relay allowance in the app.';
+          const inserted = await writeOutbox(
+            store,
+            config,
+            identity,
+            thread.id,
+            `buyer-ask-send:${event.wamid}`,
+            body,
+          );
+          if (inserted) outbox += 1;
+          return { outbox };
+        }
+      }
+      if (pending.kind === 'vendor_ask_prompt') {
+        const requestId = pending.payload.requestId
+          ? String(pending.payload.requestId)
+          : null;
+        const vendorProfileId = pending.payload.vendorProfileId
+          ? String(pending.payload.vendorProfileId)
+          : null;
+        if (requestId && vendorProfileId) {
+          const relayed = await store.relayAskMessage({
+            requestId,
+            vendorProfileId,
+            body: masked.text,
+            senderRole: 'vendor',
+          });
+          await store.clearPendingAction(identity.id);
+          const body = relayed.ok
+            ? masked.masked
+              ? 'Sent — we hid contact details. The buyer will see your question.'
+              : 'Question sent to the buyer. Their answer will show here and in /vendor/chat.'
+            : relayed.message ??
+              'Could not send. Check your chat allowance in the app.';
+          const inserted = await writeOutbox(
+            store,
+            config,
+            identity,
+            thread.id,
+            `vendor-ask-send:${event.wamid}`,
+            body,
+          );
+          if (inserted) outbox += 1;
+          return { outbox };
+        }
+        // Missing lead context — ask which lead.
+        if (store.listOpenVendorLeads) {
+          const leads = await store.listOpenVendorLeads(identity.id);
+          if (leads.length > 1) {
+            await store.setPendingAction?.(identity.id, 'vendor_lead_pick', {
+              pendingBody: masked.text,
+            });
+            const buttons = leads.slice(0, 3).map((lead, index) => ({
+              id: `lead:pick:${lead.leadId}`,
+              title: lead.label.slice(0, 20) || `Lead ${index + 1}`,
+            }));
+            const inserted = await store.enqueueOutbox({
+              identityId: identity.id,
+              threadId: thread.id,
+              idempotencyKey: `lead-ambig:${event.wamid}`,
+              payload: {
+                channel: 'whatsapp',
+                kind: 'interactive_buttons',
+                body: 'Which lead is this about?',
+                buttons,
+              },
+              status: initialOutboxStatus(config, identity.phoneE164),
+            });
+            if (inserted.inserted) outbox += 1;
+            return { outbox };
+          }
+        }
+      }
+      if (pending.kind === 'vendor_lead_pick' && leadPick) {
+        // Handled above via reply id.
+      }
+    }
+
     // Prompt 78: detect referral attribution (e.g. "PLUG ABC123") on first messages.
     const detectedReferral = detectReferralCode(event.text);
     if (
@@ -700,6 +1083,58 @@ async function processInboundEvent(
     if (thread.humanControlled) {
       store.log(assertLogSafe({ event: 'human_controlled_skip', threadId: thread.id }));
       return { outbox };
+    }
+
+    // Prompt 101: vendor free text → buyer_vendor when linked (after commands / human).
+    if (
+      store.routeVendorInbound &&
+      inboundText &&
+      !event.replyId &&
+      !keyword &&
+      identity.userId
+    ) {
+      const routed = await store.routeVendorInbound({
+        identityId: identity.id,
+        body: inboundText,
+      });
+      if (routed.status === 'ambiguous' && routed.options?.length) {
+        const buttons = routed.options.slice(0, 3).map((opt, index) => ({
+          id: `lead:pick:${opt.lead_id}`,
+          title: (opt.label || opt.lead_ref || `Lead ${index + 1}`).slice(0, 20),
+        }));
+        await store.setPendingAction?.(identity.id, 'vendor_lead_pick', {
+          pendingBody: inboundText,
+        });
+        const inserted = await store.enqueueOutbox({
+          identityId: identity.id,
+          threadId: thread.id,
+          idempotencyKey: `vendor-ambig:${event.wamid}`,
+          payload: {
+            channel: 'whatsapp',
+            kind: 'interactive_buttons',
+            body: routed.prompt ?? 'Which lead is this about?',
+            buttons,
+          },
+          status: initialOutboxStatus(config, identity.phoneE164),
+        });
+        if (inserted.inserted) outbox += 1;
+        return { outbox };
+      }
+      if (routed.status === 'attached') {
+        const masked = maskContactDetails(inboundText);
+        const inserted = await writeOutbox(
+          store,
+          config,
+          identity,
+          thread.id,
+          `vendor-route:${event.wamid}`,
+          masked.masked
+            ? 'Relayed to the buyer (contact details hidden).'
+            : 'Relayed to the buyer.',
+        );
+        if (inserted) outbox += 1;
+        return { outbox };
+      }
     }
 
     const fcConfig = config.firstContactEnabled

@@ -18,7 +18,6 @@ import {
   createRemoteBuyerRequest,
   listRemoteBuyerRequests,
 } from './buyer-remote';
-import { seedChat } from './mock-data';
 import type {
   AccountSettings,
   AppRequest,
@@ -29,6 +28,7 @@ import type {
   Quote,
   RequestStatus,
 } from './types';
+import { webSupabaseEnabled } from '../supabase-browser';
 
 /** Chats and account settings only. Requests live in Supabase (Prompt 81). */
 const STORAGE_KEY = 'askalert.mock.v1';
@@ -76,6 +76,8 @@ type MockStore = {
   chats: ChatThread[];
   account: AccountSettings;
   notifyInterest: string[];
+  /** Prompt 96: true while the seeded chat thread still feeds Messages. */
+  usingMockFallback: boolean;
   latestRequest: AppRequest | null;
   getRequest: (id: string) => AppRequest | undefined;
   getChat: (id: string) => ChatThread | undefined;
@@ -134,39 +136,70 @@ const VENDOR_REPLIES = [
 export function MockStoreProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
   const [requests, setRequests] = useState<AppRequest[]>([]);
-  const [chats, setChats] = useState<ChatThread[]>([seedChat]);
+  const [chats, setChats] = useState<ChatThread[]>([]);
   const { user, supabaseConfigured } = useAuth();
   const [account, setAccount] = useState<AccountSettings>(defaultAccount);
   const [notifyInterest, setNotifyInterest] = useState<string[]>([]);
   const vendorTimers = useRef<Record<string, number>>({});
+  const supabaseOn = webSupabaseEnabled() && supabaseConfigured;
+  const demoChatIdRef = useRef<string | null>(null);
 
   useEffect(() => {
-    const saved = readPersisted();
-    if (saved) {
-      setChats(saved.chats?.length ? saved.chats : [seedChat]);
-      setAccount(saved.account ?? defaultAccount);
-      setNotifyInterest(saved.notifyInterest ?? []);
-    }
-    // Drop any sessionStorage requests left by the old mock path.
-    if (typeof window !== 'undefined') {
-      try {
-        const raw = window.sessionStorage.getItem(STORAGE_KEY);
-        if (raw) {
-          const parsed = JSON.parse(raw) as { requests?: unknown };
-          if (Array.isArray(parsed.requests)) {
-            writePersisted({
-              chats: saved?.chats?.length ? saved.chats : [seedChat],
-              account: saved?.account ?? defaultAccount,
-              notifyInterest: saved?.notifyInterest ?? [],
-            });
-          }
+    let cancelled = false;
+    void (async () => {
+      const saved = readPersisted();
+      if (supabaseOn) {
+        // Live path: hub conversations only — clear seeded mock chats.
+        setChats([]);
+        setAccount(saved?.account ?? defaultAccount);
+        setNotifyInterest(saved?.notifyInterest ?? []);
+        writePersisted({
+          chats: [],
+          account: saved?.account ?? defaultAccount,
+          notifyInterest: saved?.notifyInterest ?? [],
+        });
+        if (!cancelled) {
+          setReady(true);
         }
-      } catch {
-        // Ignore.
+        return;
       }
-    }
-    setReady(true);
-  }, []);
+
+      const demo = await import('./buyer-chat-demo');
+      if (cancelled) {
+        return;
+      }
+      demoChatIdRef.current = demo.DEMO_CHAT_SEED.id;
+      const seed = demo.DEMO_CHAT_SEED;
+      if (saved) {
+        setChats(saved.chats?.length ? saved.chats : [seed]);
+        setAccount(saved.account ?? defaultAccount);
+        setNotifyInterest(saved.notifyInterest ?? []);
+      } else {
+        setChats([seed]);
+      }
+      if (typeof window !== 'undefined') {
+        try {
+          const raw = window.sessionStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw) as { requests?: unknown };
+            if (Array.isArray(parsed.requests)) {
+              writePersisted({
+                chats: saved?.chats?.length ? saved.chats : [seed],
+                account: saved?.account ?? defaultAccount,
+                notifyInterest: saved?.notifyInterest ?? [],
+              });
+            }
+          }
+        } catch {
+          // Ignore.
+        }
+      }
+      setReady(true);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [supabaseOn]);
 
   const refreshRequests = useCallback(async () => {
     const client = authClient();
@@ -476,6 +509,11 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
     );
   }, []);
 
+  const usingMockFallback =
+    !supabaseOn &&
+    Boolean(demoChatIdRef.current) &&
+    chats.some((chat) => chat.id === demoChatIdRef.current);
+
   const value = useMemo<MockStore>(
     () => ({
       ready,
@@ -483,6 +521,7 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
       chats,
       account,
       notifyInterest,
+      usingMockFallback,
       latestRequest: requests[0] ?? null,
       getRequest,
       getChat,
@@ -505,6 +544,7 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
       chats,
       account,
       notifyInterest,
+      usingMockFallback,
       getRequest,
       getChat,
       createRequest,

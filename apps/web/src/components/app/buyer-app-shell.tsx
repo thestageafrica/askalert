@@ -14,8 +14,11 @@ import {
 import { Logo, cn } from '@askalert/ui';
 import { useAuth } from '../../lib/auth/auth-provider';
 import { useMode } from '../../lib/auth/mode-provider';
+import { useMockStore } from '../../lib/app/mock-store';
 import { useNotificationsStore } from '../../lib/app/notifications-store';
 import { usePlanStore } from '../../lib/app/plan-store';
+import { webSupabaseEnabled } from '../../lib/supabase-browser';
+import { MockDataBanner } from '../dev/mock-data-banner';
 import { BottomNav } from './bottom-nav';
 import { MobileTopBar } from './mobile-top-bar';
 import { PushPrompt } from './push-prompt';
@@ -49,9 +52,19 @@ function BuyerAppShellInner({ children }: { children: ReactNode }) {
   const pathname = usePathname() || '/app/';
   // Open chat threads are a dedicated composer screen — no app chrome on mobile.
   const chatThread = pathname.startsWith('/app/chat/');
+  const { usingMockFallback: mockChats } = useMockStore();
+  const { usingMockFallback: mockNotifications } = useNotificationsStore();
+  const { usingMockFallback: mockPlan } = usePlanStore();
+  const mockSurfaces = [
+    mockChats ? 'chat seed' : null,
+    mockNotifications ? 'notifications seed' : null,
+    mockPlan ? 'plan store' : null,
+  ].filter((label): label is string => Boolean(label));
+  const showMockBanner = webSupabaseEnabled() && mockSurfaces.length > 0;
 
   return (
     <div className="relative min-h-screen overflow-x-hidden bg-surface-subtle lg:bg-[radial-gradient(90%_50%_at_50%_-10%,_color-mix(in_srgb,var(--orange-500)_10%,transparent),_transparent_55%),linear-gradient(180deg,var(--surface-subtle)_0%,color-mix(in_srgb,var(--navy-950)_3%,var(--surface-subtle))_100%)]">
+      <MockDataBanner active={showMockBanner} surfaces={mockSurfaces} />
       {/* Mobile / tablet: slim top bar (menu lives on /app/menu) */}
       {!chatThread ? (
         <div className="lg:hidden">

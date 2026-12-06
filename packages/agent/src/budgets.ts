@@ -18,15 +18,23 @@ export type AgentBudgetGate =
 export function gateAgentTurn(input: {
   planState: UserPlanState;
   modelTier: AgentModelTier;
+  /** Prompt 102: prefer assist_suggestion; fall back to legacy ai_suggestion. */
+  meter?: 'assist_suggestion' | 'ai_suggestion' | 'ai_call';
 }): AgentBudgetGate {
-  const decision = checkEntitlement(input.planState, 'ai_suggestion');
+  const meter = input.meter ?? 'assist_suggestion';
+  const decision = checkEntitlement(
+    input.planState,
+    meter === 'ai_call' ? 'ai_suggestion' : meter === 'assist_suggestion' ? 'ai_suggestion' : meter,
+  );
   if (decision.outcome === 'block') {
     return {
       ok: false,
       decision,
       stopMessage:
         decision.reason ??
-        'You have used your AI suggestion allowance for this period. Upgrade or wait for the next period.',
+        (meter === 'ai_call'
+          ? 'You have used your AI call allowance for this period.'
+          : 'You have used your Assist suggestion allowance for this period. Upgrade or wait for the next period.'),
     };
   }
   return { ok: true, decision, modelTier: input.modelTier };

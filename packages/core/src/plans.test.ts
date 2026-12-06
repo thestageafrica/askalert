@@ -12,7 +12,7 @@ describe('plans catalogue', () => {
     const starter = plans.find((plan) => plan.slug === 'buyer_starter');
     expect(free?.limits.requestsPerMonth).toBe(2);
     expect(starter?.priceMinor).toBe(300_000);
-    expect(plans.find((plan) => plan.slug === 'vendor_pro')).toBeUndefined();
+    expect(plans.find((plan) => plan.slug === 'vendor_pro')?.disabled).toBe(false);
   });
 
   it('completes a mock Starter purchase and resets usage', () => {

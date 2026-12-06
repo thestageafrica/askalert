@@ -879,7 +879,7 @@ export const tests = [
       const notes = await notesFor(admin, buyer.userId, 'admin_message');
       assert.equal(notes.length, 2);
       assert.equal(notes[0].body, message);
-      assert.equal(notes[0].url, '/app/');
+      assert.match(String(notes[0].url), /^\/app\/(request\/[0-9a-f-]+)?$/);
       assert.equal(notes[0].data.request_id, seed.requestId);
       const events = await eventsOf(admin, seed.requestId, 'message_buyer');
       assert.equal(events.length, 2);

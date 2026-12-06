@@ -201,6 +201,36 @@ export function RequestDetailPage({ requestId }: { requestId: string }) {
         <p className="text-xs text-muted-foreground">
           This log shows the vendors that were picked. Vendors that did not match are not recorded.
         </p>
+        {detail.outreach?.deliveryByChannel &&
+        Object.keys(detail.outreach.deliveryByChannel).length > 0 ? (
+          <div className="mt-3 space-y-2">
+            <p className="text-sm font-semibold">Delivery by channel</p>
+            <ul className="space-y-1">
+              {Object.entries(detail.outreach.deliveryByChannel).map(([channel, raw]) => {
+                const row = raw as {
+                  latestStatus?: string;
+                  sent?: number;
+                  delivered?: number;
+                  failed?: number;
+                  skipped?: number;
+                };
+                return (
+                  <li key={channel} className="text-xs text-muted-foreground">
+                    {channel.replaceAll('_', ' ')} · {row.latestStatus ?? 'unknown'}
+                    {typeof row.sent === 'number' ? ` · sent ${row.sent}` : ''}
+                    {typeof row.delivered === 'number' && row.delivered > 0
+                      ? ` · delivered ${row.delivered}`
+                      : ''}
+                    {typeof row.failed === 'number' && row.failed > 0 ? ` · failed ${row.failed}` : ''}
+                    {typeof row.skipped === 'number' && row.skipped > 0
+                      ? ` · skipped ${row.skipped}`
+                      : ''}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ) : null}
         {detail.outreach?.deliveryAttempts && detail.outreach.deliveryAttempts.length > 0 ? (
           <div className="mt-3 space-y-2">
             <p className="text-sm font-semibold">Delivery attempts</p>
@@ -217,6 +247,32 @@ export function RequestDetailPage({ requestId }: { requestId: string }) {
                     {(row.channel ?? 'channel').replaceAll('_', ' ')} · {row.status ?? 'unknown'}
                     {row.reason ? ` · ${row.reason}` : ''}
                     {row.created_at ? ` · ${formatWhen(row.created_at)}` : ''}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ) : null}
+        {detail.outreach?.quotes && detail.outreach.quotes.length > 0 ? (
+          <div className="mt-3 space-y-2">
+            <p className="text-sm font-semibold">Quotes on this outreach</p>
+            <ul className="space-y-1">
+              {detail.outreach.quotes.map((quote, index) => {
+                const row = quote as {
+                  id?: string;
+                  vendor_name?: string;
+                  amount_minor?: number;
+                  kind?: string;
+                  status?: string;
+                };
+                return (
+                  <li key={row.id ?? `q-${index}`} className="text-xs text-muted-foreground">
+                    {row.vendor_name ?? 'Vendor'}
+                    {typeof row.amount_minor === 'number'
+                      ? ` · ${formatNairaFromKobo(row.amount_minor)}`
+                      : ''}
+                    {row.kind ? ` · ${row.kind}` : ''}
+                    {row.status ? ` · ${row.status}` : ''}
                   </li>
                 );
               })}

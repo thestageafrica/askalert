@@ -69,6 +69,16 @@ export type OutboxStore = {
     | { ok: true; payload: Record<string, unknown> }
     | { ok: false; errorCode: string }
   >;
+  /**
+   * Prompt 97: meter WhatsApp sends through consume_entitlement before Graph.
+   * Return blocked=true to skip the send.
+   */
+  consumeEntitlement?: (input: {
+    identityId: string;
+    action: 'send_whatsapp_service' | 'send_whatsapp_template';
+    idempotencyKey: string;
+    context?: Record<string, unknown>;
+  }) => Promise<{ blocked: boolean; reason?: string }>;
 };
 
 export type OutboxWorkerConfig = SendGateConfig & {
@@ -224,6 +234,29 @@ export async function processWhatsAppOutboxBatch(
       });
       result.failed += 1;
       continue;
+    }
+
+    if (store.consumeEntitlement) {
+      const isTemplate = String(row.payload.kind ?? '') === 'template';
+      const metered = await store.consumeEntitlement({
+        identityId: row.identityId,
+        action: isTemplate ? 'send_whatsapp_template' : 'send_whatsapp_service',
+        idempotencyKey: `outbox:${row.idempotencyKey}`,
+        context: { kind: isTemplate ? 'template' : 'service', outbox_id: row.id },
+      });
+      if (metered.blocked) {
+        await store.markStatus(row.id, 'skipped', {
+          errorCode: metered.reason ?? 'entitlement_blocked',
+          releaseLease: true,
+        });
+        result.skipped += 1;
+        store.log({
+          event: 'outbox_entitlement_blocked',
+          id: row.id,
+          reason: metered.reason,
+        });
+        continue;
+      }
     }
 
     const graphResult = await postWhatsAppGraph(config.graph, built.payload);

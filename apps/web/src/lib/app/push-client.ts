@@ -9,8 +9,6 @@ export type PushPermissionState =
   | 'enabled'
   | 'ios_needs_homescreen';
 
-const DEMO_USER_ID = 'demo-buyer';
-
 function isIosSafari(): boolean {
   if (typeof navigator === 'undefined') {
     return false;
@@ -129,8 +127,14 @@ async function savePushSubscription(
     return { ok: false, error: 'Supabase is not configured in this build.' };
   }
 
+  const { data: userData, error: userError } = await client.auth.getUser();
+  const userId = userData.user?.id;
+  if (userError || !userId) {
+    return { ok: false, error: 'Sign in to enable push on this device.' };
+  }
+
   const row = {
-    user_id: DEMO_USER_ID,
+    user_id: userId,
     endpoint: subscription.endpoint,
     keys: {
       p256dh: subscription.keys.p256dh,

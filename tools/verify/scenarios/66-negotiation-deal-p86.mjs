@@ -44,7 +44,7 @@ async function seedRequest(admin, as, buyerUserId) {
         'lagos:lekki',
         JSON.stringify({
           title: 'Negotiate laundry',
-          involvement: 'autopilot',
+          involvement: 'assist',
           structured: {
             typeSlug: 't1',
             items: [{ serviceSlug: 's1', quantity: 1, attributes: {} }],
@@ -77,6 +77,7 @@ export const tests = [
     async run({ admin, as }) {
       const buyer = await newBuyer(admin);
       const vendor = await createVendor(admin, as, { status: 'approved' });
+      const vendorB = await createVendor(admin, as, { status: 'approved' });
       const created = await seedRequest(admin, as, buyer);
       assert.ok(created.request_id);
       assert.ok(created.mission_id);
@@ -102,6 +103,11 @@ export const tests = [
         requestId: created.request_id,
         vendorProfileId: vendor.profileId,
       });
+      const leadB = await seedLead(admin, {
+        missionId: created.mission_id,
+        requestId: created.request_id,
+        vendorProfileId: vendorB.profileId,
+      });
 
       const quote = (
         await call(
@@ -112,6 +118,15 @@ export const tests = [
         )
       ).rows[0].r;
       assert.ok(quote.quote_id);
+      const quoteB = (
+        await call(
+          as,
+          vendorB,
+          `select public.vendor_send_quote($1, 'custom', $2, '{}'::jsonb, 'Alt quote', null, 48, 'app') as r`,
+          [leadB, 54_000_00],
+        )
+      ).rows[0].r;
+      assert.ok(quoteB.quote_id);
 
       const blocked = (
         await call(
@@ -150,11 +165,19 @@ export const tests = [
       assert.ok(deal.deal_id);
       assert.ok(deal.booking_id);
 
+      // Same quote re-agree is idempotent (P104); a second vendor's quote must lose the race.
+      const sameAgain = (
+        await call(as, buyer, 'select public.negotiation_agree_deal($1) as r', [quote.quote_id])
+      ).rows[0].r;
+      assert.equal(sameAgain.idempotent || sameAgain.booking_id === deal.booking_id, true);
+
       let secondFailed = false;
       try {
-        await call(as, buyer, 'select public.negotiation_agree_deal($1) as r', [quote.quote_id]);
+        await call(as, buyer, 'select public.negotiation_agree_deal($1) as r', [quoteB.quote_id]);
       } catch (error) {
-        secondFailed = /already_booked|quote_not_acceptable/i.test(String(error));
+        secondFailed = /already_booked|quote_not_acceptable|offer_not_pending/i.test(
+          String(error?.message ?? error),
+        );
       }
       assert.equal(secondFailed, true);
 

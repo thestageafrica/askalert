@@ -51,10 +51,34 @@ export {
 } from './vendor-quote-parse';
 export {
   decideVendorLeadDelivery,
+  planLeadAlertFallbacks,
   vendorLeadOutboxPayload,
+  type LeadAlertFallbackChannel,
   type VendorLeadDeliveryDecision,
   type VendorLeadDeliveryInput,
+  type VendorLeadTemplateValues,
 } from './vendor-lead-delivery';
+export {
+  buildBuyerQuoteCardPayload,
+  buyerQuoteOutboxPayload,
+  decideBuyerQuoteDelivery,
+  parseAskQuestionButtonReply,
+  type BuyerQuoteDeliveryDecision,
+  type BuyerQuoteDeliveryInput,
+} from './buyer-quote-delivery';
+export {
+  askRelayOutboxPayload,
+  buildLeadAmbiguityPrompt,
+  buildVendorAskTypePrompt,
+  decideAskRelayDelivery,
+  parseAssistSuggestionButtonReply,
+  parseLeadActionButtonReply,
+  parseLeadAskButtonReply,
+  parseLeadPickButtonReply,
+  type AskRelayDeliveryDecision,
+  type AskRelayDeliveryInput,
+  type AskRelaySkipReason,
+} from './ask-relay';
 export {
   DEFAULT_MEDIA_CONFIG,
   acceptMediaType,

@@ -20,7 +20,9 @@ export function useConversationHub(input: {
   ready: boolean;
   conversationId: string | null;
   hubMessages: HubMessage[];
-  sendHubMessage: (body: string) => Promise<{ ok: boolean; filtered?: boolean }>;
+  sendHubMessage: (
+    body: string,
+  ) => Promise<{ ok: boolean; filtered?: boolean; error?: string; planBlocked?: boolean }>;
 } {
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [hubMessages, setHubMessages] = useState<HubMessage[]>([]);
@@ -87,7 +89,7 @@ export function useConversationHub(input: {
   const sendHubMessage = useCallback(
     async (body: string) => {
       if (!conversationId) {
-        return { ok: false };
+        return { ok: false, error: 'no_conversation' };
       }
       const result = await sendConversationMessage(conversationId, body);
       if (result.ok) {

@@ -12,11 +12,17 @@ import { requestHref } from '../../lib/app/static-nav';
 import { useChatLive } from '../../lib/app/use-chat-live';
 import { useConversationHub } from '../../lib/app/use-conversation-hub';
 import {
+  controlAutopilot,
   isUuid,
+  listAssistSuggestions,
   listConversationsForMe,
+  resolveAssistSuggestion,
+  type AssistSuggestionRow,
   type HubConversationListItem,
 } from '../../lib/app/conversation-remote';
 import { ChatBubble, ChatDayPill } from './chat-bubble';
+import { AssistSuggestionCard } from './assist-suggestion-card';
+import { AutopilotControls } from './autopilot-controls';
 import { buildChatTimeline, type TimelineMessage } from '../../lib/app/chat-timeline';
 import { askSummaryPreview } from '../../lib/format-ask-summary';
 import { webSupabaseEnabled } from '../../lib/supabase-browser';
@@ -83,6 +89,8 @@ export function ChatView({ chatId }: { chatId: string }) {
   const [planNotice, setPlanNotice] = useState<string | null>(null);
   const [maskNotice, setMaskNotice] = useState(false);
   const [compare, setCompare] = useState(false);
+  const [assistSuggestions, setAssistSuggestions] = useState<AssistSuggestionRow[]>([]);
+  const [assistBusyId, setAssistBusyId] = useState<string | null>(null);
   const [mediaError, setMediaError] = useState<string | null>(null);
   const [pendingMedia, setPendingMedia] = useState<
     Array<{ id: string; mime: 'image/jpeg' | 'image/png' | 'image/webp'; url: string; bytes: number }>
@@ -123,6 +131,23 @@ export function ChatView({ chatId }: { chatId: string }) {
       markChatRead(chat.id);
     }
   }, [chat, markChatRead]);
+
+  useEffect(() => {
+    if (!hubConversationId || !webSupabaseEnabled()) {
+      setAssistSuggestions([]);
+      return;
+    }
+    let cancelled = false;
+    void listAssistSuggestions(hubConversationId, 'pending').then((result) => {
+      if (cancelled || !('suggestions' in result)) {
+        return;
+      }
+      setAssistSuggestions(result.suggestions);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [hubConversationId, liveRevision, hub.hubMessages.length]);
 
   const timelineMessages = useMemo((): TimelineMessage[] => {
     if (hub.ready) {
@@ -181,22 +206,38 @@ export function ChatView({ chatId }: { chatId: string }) {
     if (!trimmed && pendingMedia.length === 0) {
       return;
     }
-    const entitlement = consume('relay_message');
-    if (entitlement.blocked && entitlement.decision.outcome === 'block') {
-      setPlanNotice(`${entitlement.decision.reason} ${entitlement.decision.nextStep}`);
-      return;
-    }
-    if (entitlement.decision.outcome === 'warn_at_80') {
-      setPlanNotice(`${entitlement.decision.reason} ${entitlement.decision.nextStep}`);
-    } else {
-      setPlanNotice(null);
-    }
-    if (hub.ready && pendingMedia.length === 0) {
-      void hub.sendHubMessage(trimmed).then((result) => {
+    void (async () => {
+      // Hub path meters on the server via conversation_send — do not double-charge.
+      if (hub.ready && pendingMedia.length === 0) {
+        const result = await hub.sendHubMessage(trimmed);
+        if (!result.ok) {
+          setPlanNotice(
+            result.error ?? 'Could not send. Check your relay allowance and try again.',
+          );
+          return;
+        }
         setMaskNotice(Boolean(result.filtered));
         setDraft('');
         setMediaError(null);
-      });
+        setPlanNotice(null);
+        return;
+      }
+      const entitlement = await consume('relay_message');
+      if (entitlement.blocked && entitlement.decision.outcome === 'block') {
+        setPlanNotice(`${entitlement.decision.reason} ${entitlement.decision.nextStep}`);
+        return;
+      }
+      if (entitlement.decision.outcome === 'warn_at_80') {
+        setPlanNotice(`${entitlement.decision.reason} ${entitlement.decision.nextStep}`);
+      } else {
+        setPlanNotice(null);
+      }
+      finishLocalSend(trimmed);
+    })();
+  };
+
+  const finishLocalSend = (trimmed: string) => {
+    if (hub.ready && pendingMedia.length === 0) {
       return;
     }
 
@@ -321,7 +362,21 @@ export function ChatView({ chatId }: { chatId: string }) {
               <Button
                 variant="secondary"
                 className="min-h-9 text-xs"
-                onClick={() => setHubAgentInControl((value) => !value)}
+                onClick={() => {
+                  const requestId = hubMeta?.requestId;
+                  if (isLiveHub && requestId && webSupabaseEnabled()) {
+                    void controlAutopilot({
+                      requestId,
+                      action: chat.agentInControl ? 'take_over_all' : 'hand_back',
+                    }).then((result) => {
+                      if (result.ok) {
+                        setHubAgentInControl(!chat.agentInControl);
+                      }
+                    });
+                    return;
+                  }
+                  setHubAgentInControl((value) => !value);
+                }}
               >
                 {chat.agentInControl ? 'Take over' : 'Hand back'}
               </Button>
@@ -368,9 +423,25 @@ export function ChatView({ chatId }: { chatId: string }) {
           <Button
             variant="secondary"
             className="min-h-10 text-xs"
-            onClick={() =>
-              isLiveHub ? setHubAgentInControl((value) => !value) : toggleAgentControl(chat.id)
-            }
+            onClick={() => {
+              const requestId = hubMeta?.requestId;
+              if (isLiveHub && requestId && webSupabaseEnabled()) {
+                void controlAutopilot({
+                  requestId,
+                  action: chat.agentInControl ? 'take_over_all' : 'hand_back',
+                }).then((result) => {
+                  if (result.ok) {
+                    setHubAgentInControl(!chat.agentInControl);
+                  }
+                });
+                return;
+              }
+              if (isLiveHub) {
+                setHubAgentInControl((value) => !value);
+                return;
+              }
+              toggleAgentControl(chat.id);
+            }}
           >
             {chat.agentInControl ? 'Take over' : 'Hand back'}
           </Button>
@@ -378,6 +449,11 @@ export function ChatView({ chatId }: { chatId: string }) {
       </div>
 
       <div className="aa-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3 lg:px-4 lg:py-4 bg-[radial-gradient(90%_40%_at_50%_0%,_color-mix(in_srgb,var(--orange-500)_8%,transparent),_transparent_55%)]">
+        {isLiveHub && hubMeta?.requestId ? (
+          <div className="mx-auto mb-3 max-w-md">
+            <AutopilotControls requestId={hubMeta.requestId} />
+          </div>
+        ) : null}
         <p className="mx-auto max-w-md rounded-full border border-dashed border-border/80 bg-card/90 px-3 py-1.5 text-center text-[11px] font-semibold text-muted-foreground">
           Contact details stay private until you book
         </p>
@@ -410,7 +486,9 @@ export function ChatView({ chatId }: { chatId: string }) {
                   <tr key={quote.id} className="border-t border-border">
                     <td className="px-3 py-3 font-semibold">{quote.vendorAlias}</td>
                     <td className="px-3 py-3">{formatNaira(createMoney(quote.priceMinor))}</td>
-                    <td className="px-3 py-3">{quote.rating.toFixed(1)}</td>
+                    <td className="px-3 py-3">
+                      {quote.rating != null ? quote.rating.toFixed(1) : 'New'}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -434,6 +512,37 @@ export function ChatView({ chatId }: { chatId: string }) {
 
         {chat.typing ? (
           <p className="text-xs font-medium text-muted-foreground">{chat.vendorAlias} is typing…</p>
+        ) : null}
+        {assistSuggestions.length > 0 ? (
+          <div className="space-y-3 pt-2">
+            {assistSuggestions.map((suggestion) => (
+              <AssistSuggestionCard
+                key={suggestion.id}
+                suggestion={suggestion}
+                busy={assistBusyId === suggestion.id}
+                onResolve={async (input) => {
+                  setAssistBusyId(suggestion.id);
+                  const result = await resolveAssistSuggestion({
+                    suggestionId: suggestion.id,
+                    action: input.action,
+                    editedBody: input.editedBody,
+                    skipReason: input.skipReason,
+                  });
+                  setAssistBusyId(null);
+                  if (!result.ok) {
+                    setPlanNotice(result.error ?? 'Could not update that draft.');
+                    return;
+                  }
+                  setAssistSuggestions((rows) => rows.filter((row) => row.id !== suggestion.id));
+                  setPlanNotice(
+                    input.action === 'skip'
+                      ? 'Skipped — nothing was sent to the vendor.'
+                      : 'Sent as AskAlert assistant.',
+                  );
+                }}
+              />
+            ))}
+          </div>
         ) : null}
         <div ref={bottomRef} />
       </div>
@@ -474,12 +583,18 @@ export function ChatView({ chatId }: { chatId: string }) {
               type="button"
               className="shrink-0 rounded-full border border-border bg-card px-3 py-2 text-xs font-semibold text-foreground"
               onClick={() => {
-                const entitlement = consume('send_whatsapp');
-                if (entitlement.blocked && entitlement.decision.outcome === 'block') {
-                  setPlanNotice(`${entitlement.decision.reason} ${entitlement.decision.nextStep}`);
-                  return;
-                }
-                setPlanNotice('WhatsApp chat is unlocked on your plan. Keep using in-app chat for now.');
+                void (async () => {
+                  const entitlement = await consume('send_whatsapp');
+                  if (entitlement.blocked && entitlement.decision.outcome === 'block') {
+                    setPlanNotice(
+                      `${entitlement.decision.reason} ${entitlement.decision.nextStep}`,
+                    );
+                    return;
+                  }
+                  setPlanNotice(
+                    'WhatsApp chat is unlocked on your plan. Keep using in-app chat for now.',
+                  );
+                })();
               }}
             >
               WhatsApp
@@ -582,7 +697,8 @@ export function ChatView({ chatId }: { chatId: string }) {
                 >
                   <span className="font-bold text-foreground">{quote.vendorAlias}</span>
                   <span className="mt-0.5 block text-muted-foreground">
-                    {formatNaira(createMoney(quote.priceMinor))} · {quote.rating.toFixed(1)}
+                    {formatNaira(createMoney(quote.priceMinor))}
+                    {quote.rating != null ? ` · ${quote.rating.toFixed(1)}` : ''}
                   </span>
                 </li>
               ))}

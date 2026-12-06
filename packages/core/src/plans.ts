@@ -97,10 +97,10 @@ export const PLAN_CATALOGUE: PlanDefinition[] = [
     },
     features: {
       label: 'Vendor Pro',
-      summary: 'Unlimited lead alerts and verified tools (coming soon).',
-      enabled: false,
+      summary: 'Unlimited lead alerts, priority matching, more coverage.',
+      enabled: true,
     },
-    disabled: true,
+    disabled: false,
   }),
 ];
 

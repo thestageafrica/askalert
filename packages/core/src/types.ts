@@ -70,11 +70,13 @@ export type EntitlementAction = z.infer<typeof entitlementActionSchema>;
 
 export const usageEventTypeSchema = z.enum([
   'ai_tokens',
+  'ai_call',
   'wa_service',
   'wa_utility',
   'wa_template',
   'sms',
   'stt',
+  'stt_minute',
   'places',
   'push',
   'email',
@@ -82,6 +84,8 @@ export const usageEventTypeSchema = z.enum([
   'vendor_contact',
   'relay_message',
   'ai_suggestion',
+  'assist_suggestion',
+  'autopilot_session',
   'lead_alert',
   'chat_message',
 ]);

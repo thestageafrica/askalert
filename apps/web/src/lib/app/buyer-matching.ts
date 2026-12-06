@@ -260,7 +260,8 @@ export function readUnmetDemandLogs(): UnmetDemandLog[] {
 }
 
 /** Demo supply for typical-price preview until live vendor directory is wired. */
-export function buildDemoMatchVendors(options: {
+/** Offline-only match preview when Supabase is off. Not used on the live path. */
+export function buildOfflineMatchPreviewVendors(options: {
   categorySlug: string;
   typeSlug: string;
   items: BuyerRequestItem[];

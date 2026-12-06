@@ -10,7 +10,18 @@ import { VendorStatusPanel } from './vendor-status-panel';
 import { askSummaryShortTitle } from '../../lib/format-ask-summary';
 
 export function VendorDashboard() {
-  const { draft, leads, bookings, openLeads, isOnboardingComplete, ready } = useVendorStore();
+  const {
+    draft,
+    leads,
+    bookings,
+    openLeads,
+    dashboardStats,
+    deskError,
+    refreshDesk,
+    isOnboardingComplete,
+    ready,
+    usingMockFallback,
+  } = useVendorStore();
   const { planName, check } = usePlanStore();
   const leadAllowance = check('send_whatsapp');
   const unlocked = leadsUnlocked(draft.status);
@@ -35,6 +46,10 @@ export function VendorDashboard() {
     );
   }
 
+  const openCount = unlocked ? (dashboardStats?.openLeads ?? openLeads) : 0;
+  const quotesSent = dashboardStats?.quotesSent ?? leads.filter((lead) => lead.activeQuote).length;
+  const bookingCount = dashboardStats?.bookings ?? bookings.length;
+
   return (
     <div className="space-y-6">
       <div>
@@ -42,78 +57,112 @@ export function VendorDashboard() {
         <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-foreground">
           {draft.displayName || 'Your workspace'}
         </h1>
-        <p className="mt-2 text-sm text-muted-foreground">Plan: {planName}</p>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Plan: {planName}
+          {usingMockFallback ? ' · Demo mode' : ''}
+        </p>
       </div>
 
       <VendorStatusPanel />
 
+      {deskError ? (
+        <div className="rounded-xl border border-border/60 bg-card px-3 py-3 text-sm" role="alert">
+          <p className="font-semibold">{deskError}</p>
+          <Button className="mt-2 min-h-11" variant="secondary" onClick={() => void refreshDesk()}>
+            Retry stats
+          </Button>
+        </div>
+      ) : null}
+
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <SummaryCard
           label="Open leads"
-          value={unlocked ? String(openLeads) : 'Locked'}
+          value={unlocked ? String(openCount) : 'Locked'}
           href="/vendor/leads/"
           highlight
+        />
+        <SummaryCard
+          label="Quotes sent"
+          value={unlocked ? String(quotesSent) : '—'}
+          href="/vendor/quotes/"
         />
         <SummaryCard
           label="Lead alerts left"
           value={
             leadAllowance.remaining == null ? '—' : String(Math.max(0, leadAllowance.remaining))
           }
-          href="/app/plan/"
+          href="/vendor/plan/"
         />
-        <SummaryCard label="Bookings" value={String(bookings.length)} href="/vendor/bookings/" />
-        <SummaryCard
-          label="Services"
-          value={String(
-            Object.values(draft.serviceSlugsByCategory).reduce(
-              (total, slugs) => total + slugs.length,
-              0,
-            ),
-          )}
-          href="/vendor/services/"
-        />
+        <SummaryCard label="Bookings" value={String(bookingCount)} href="/vendor/bookings/" />
       </div>
 
-      {unlocked ? (
-      <section className="rounded-[1.5rem] border border-border/60 bg-card p-5 shadow-sm">
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="text-sm font-extrabold text-foreground">Latest leads</h2>
-          <Link href="/vendor/leads/" className="text-sm font-bold text-orange-text">
-            Inbox
-          </Link>
+      {dashboardStats && unlocked ? (
+        <div className="grid gap-3 sm:grid-cols-3">
+          <StatLine
+            label="Response rate"
+            value={`${Math.round(dashboardStats.responseRate * 100)}%`}
+          />
+          <StatLine
+            label="Acceptance rate"
+            value={`${Math.round(dashboardStats.acceptanceRate * 100)}%`}
+          />
+          <StatLine
+            label="Time to first quote"
+            value={
+              dashboardStats.timeToFirstQuoteMinutes == null
+                ? '—'
+                : `${dashboardStats.timeToFirstQuoteMinutes} min`
+            }
+          />
         </div>
-        <ul className="mt-4 space-y-3">
-          {leads.slice(0, 3).map((lead) => (
-            <li key={lead.id}>
-              <Link
-                href={`/vendor/leads/?id=${encodeURIComponent(lead.id)}`}
-                className="block rounded-2xl border border-border/60 px-4 py-3 transition hover:border-orange-500/40"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <p className="text-sm font-extrabold text-foreground">
-                      {askSummaryShortTitle(lead.summary, lead.title)}
-                    </p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      {lead.area} · {formatNaira(createMoney(lead.budgetMinor))}
-                    </p>
-                  </div>
-                  <span
-                    className={cn(
-                      'rounded-full px-2 py-0.5 text-[10px] font-bold uppercase',
-                      lead.status === 'new'
-                        ? 'bg-orange-500 text-navy-900'
-                        : 'bg-card-muted text-muted-foreground',
-                    )}
+      ) : null}
+
+      {unlocked ? (
+        <section className="rounded-[1.5rem] border border-border/60 bg-card p-5 shadow-sm">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-sm font-extrabold text-foreground">Latest leads</h2>
+            <Link href="/vendor/leads/" className="text-sm font-bold text-orange-text">
+              Inbox
+            </Link>
+          </div>
+          {leads.length === 0 ? (
+            <p className="mt-4 text-sm text-muted-foreground">
+              No leads yet. Keep services and areas up to date.
+            </p>
+          ) : (
+            <ul className="mt-4 space-y-3">
+              {leads.slice(0, 3).map((lead) => (
+                <li key={lead.id}>
+                  <Link
+                    href={`/vendor/leads/?lead=${encodeURIComponent(lead.id)}`}
+                    className="block rounded-2xl border border-border/60 px-4 py-3 transition hover:border-orange-500/40"
                   >
-                    {lead.status}
-                  </span>
-                </div>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </section>
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <p className="text-sm font-extrabold text-foreground">
+                          {askSummaryShortTitle(lead.summary, lead.title)}
+                        </p>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          {lead.area} · {formatNaira(createMoney(lead.budgetMinor))}
+                        </p>
+                      </div>
+                      <span
+                        className={cn(
+                          'rounded-full px-2 py-0.5 text-[10px] font-bold uppercase',
+                          lead.status === 'new'
+                            ? 'bg-orange-500 text-navy-900'
+                            : 'bg-card-muted text-muted-foreground',
+                        )}
+                      >
+                        {lead.status}
+                      </span>
+                    </div>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
       ) : (
         <section className="rounded-[1.5rem] border border-border/60 bg-card p-5 shadow-sm">
           <h2 className="text-sm font-extrabold text-foreground">Leads</h2>
@@ -126,6 +175,9 @@ export function VendorDashboard() {
       <div className="flex flex-wrap gap-3">
         <Button href="/vendor/services/" className="min-h-11">
           My services
+        </Button>
+        <Button href="/vendor/quotes/" variant="secondary" className="min-h-11">
+          Quotes & Deals
         </Button>
         <Button href="/vendor/availability/" variant="secondary" className="min-h-11">
           Edit availability
@@ -162,5 +214,14 @@ function SummaryCard({
       <p className="text-xs font-bold uppercase tracking-wide text-muted-foreground">{label}</p>
       <p className="mt-2 text-2xl font-extrabold text-foreground">{value}</p>
     </Link>
+  );
+}
+
+function StatLine({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-[1.25rem] border border-border/60 bg-card px-4 py-3">
+      <p className="text-xs font-bold uppercase tracking-wide text-muted-foreground">{label}</p>
+      <p className="mt-1 text-lg font-extrabold text-foreground">{value}</p>
+    </div>
   );
 }

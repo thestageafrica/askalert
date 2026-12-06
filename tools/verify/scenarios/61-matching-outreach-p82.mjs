@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { createAdmin, createVendor, signedIn } from '../helpers.mjs';
 
 export const title =
-  'Prompt 82: matching and outreach (matches, waves, leads, unmet demand, delivery log)';
+  'Prompt 82/99: matching and outreach (leads always in-app, WhatsApp gated, outbox, instant quotes)';
 
 const call = (as, who, sql, params = []) => as(signedIn(who.userId), (c) => c.query(sql, params));
 const svc = (as, sql, params = []) => as({ role: 'service_role' }, (c) => c.query(sql, params));
@@ -57,6 +57,56 @@ const setLive = (admin, on) =>
      on conflict (key) do update set value = excluded.value`,
     [on],
   );
+
+async function linkVendorWhatsApp(admin, vendor, { lastInboundAt = null, phone = null } = {}) {
+  const phoneE164 =
+    phone ?? `+23470${String(Math.floor(10000000 + Math.random() * 89999999)).slice(0, 8)}`;
+  const identity = await admin.query(
+    `insert into public.whatsapp_identities (phone_e164, phone_hash, user_id, last_inbound_at)
+     values ($1, $2, $3, $4) returning id`,
+    [phoneE164, `hash-${randomUUID()}`, vendor.userId, lastInboundAt],
+  );
+  const identityId = identity.rows[0].id;
+  await admin.query(
+    `insert into public.vendor_whatsapp_links (vendor_profile_id, identity_id, alerts_paused)
+     values ($1, $2, false)
+     on conflict (vendor_profile_id) do update
+       set identity_id = excluded.identity_id, alerts_paused = false`,
+    [vendor.profileId, identityId],
+  );
+  return { identityId, phoneE164 };
+}
+
+async function seedVendorRate(admin, vendorProfileId, categorySlug, priceMinor = 1500000) {
+  // Catalog publish keeps categories in step but does not write the legacy services table.
+  // Instant quotes still read vendor_rates via services.slug, so seed that bridge here.
+  const category = await admin.query(`select id from public.categories where slug = $1`, [
+    categorySlug,
+  ]);
+  assert.ok(category.rows[0]?.id, 'published category must exist');
+  const service = await admin.query(
+    `insert into public.services (
+       category_id, slug, name, status, pricing_model, dimension, unit_label
+     ) values ($1, 's1', 'Service one', 'active', 'flat', 'units', 'unit')
+     on conflict (category_id, slug) do update set status = 'active'
+     returning id`,
+    [category.rows[0].id],
+  );
+  const vs = await admin.query(
+    `insert into public.vendor_services (vendor_profile_id, service_id, status)
+     values ($1, $2, 'active')
+     on conflict (vendor_profile_id, service_id) do update set status = 'active'
+     returning id`,
+    [vendorProfileId, service.rows[0].id],
+  );
+  await admin.query(
+    `insert into public.vendor_rates (
+       vendor_service_id, dim_min, dim_max, basis, price_minor, currency, sort_order
+     ) values ($1, 1, 10, 'total', $2, 'NGN', 0)`,
+    [vs.rows[0].id, priceMinor],
+  );
+  return priceMinor;
+}
 
 function readMatchingSource() {
   const here = dirname(fileURLToPath(import.meta.url));
@@ -153,6 +203,8 @@ export const tests = [
       assert.ok(Array.isArray(timeline.matches));
       assert.ok(timeline.matches.length >= 1);
       assert.ok(timeline.metrics);
+      assert.ok(timeline.deliveryByChannel);
+      assert.equal(timeline.leadsLive, true);
 
       await setLive(admin, false);
     },
@@ -195,7 +247,7 @@ export const tests = [
     },
   },
   {
-    name: 'matching still runs when leads are not live, but no vendor_leads are created',
+    name: 'matching and in-app leads still run when WhatsApp leads_live is off',
     async run({ admin, as }) {
       const ops = await createAdmin(admin, 'admin_operations');
       const tag = randomUUID().slice(0, 6);
@@ -210,6 +262,7 @@ export const tests = [
           where id = $2`,
         [slug, vendor.profileId],
       );
+      await linkVendorWhatsApp(admin, vendor, { lastInboundAt: new Date().toISOString() });
 
       await setLive(admin, false);
       const buyer = await newBuyer(admin);
@@ -231,12 +284,349 @@ export const tests = [
           made.request_id,
         ])
       ).rows[0].n;
-      assert.equal(leads, 0);
+      assert.ok(leads >= 1, 'hub-parity: in-app leads always land');
+
+      const waAttempts = (
+        await admin.query(
+          `select status, reason from public.lead_delivery_attempts
+            where request_id = $1 and channel = 'whatsapp'`,
+          [made.request_id],
+        )
+      ).rows;
+      assert.ok(waAttempts.some((a) => a.status === 'skipped' && a.reason === 'leads_not_live'));
+
+      const leadIds = (
+        await admin.query(`select id from public.vendor_leads where request_id = $1`, [made.request_id])
+      ).rows.map((r) => r.id);
+      const outbox = (
+        await admin.query(
+          `select count(*)::int as n from public.whatsapp_outbox
+            where idempotency_key = any($1::text[])`,
+          [leadIds.map((id) => `vendor-lead:${id}`)],
+        )
+      ).rows[0].n;
+      assert.equal(outbox, 0, 'WhatsApp outbox must stay empty while leads_live is off');
 
       const lifecycle = (
         await admin.query(`select lifecycle::text as l from public.requests where id = $1`, [made.request_id])
       ).rows[0].l;
-      assert.equal(lifecycle, 'MATCHING');
+      assert.ok(['MATCHING', 'OUTREACH'].includes(lifecycle));
+    },
+  },
+  {
+    name: 'WhatsApp live enqueues an interactive outbox row when the customer-care window is open',
+    async run({ admin, as }) {
+      const ops = await createAdmin(admin, 'admin_operations');
+      const tag = randomUUID().slice(0, 6);
+      const slug = `p99-wa-${tag}`;
+      await call(as, ops, 'select public.admin_catalog_save_draft($1::jsonb)', [JSON.stringify(doc(slug))]);
+      await call(as, ops, "select public.admin_catalog_publish('p99 wa') as r");
+
+      const vendor = await createVendor(admin, as, { status: 'approved', services: { [slug]: ['s1'] } });
+      await admin.query(
+        `update public.vendor_profiles
+            set category_slugs = array[$1]::text[], area_slugs = array['lekki']::text[]
+          where id = $2`,
+        [slug, vendor.profileId],
+      );
+      const { identityId } = await linkVendorWhatsApp(admin, vendor, {
+        lastInboundAt: new Date().toISOString(),
+      });
+
+      await setLive(admin, true);
+      const buyer = await newBuyer(admin);
+      const made = await createAs(as, {
+        channel: 'app',
+        buyerUserId: buyer,
+        payload: base(slug),
+      });
+
+      const lead = (
+        await admin.query(
+          `select id from public.vendor_leads
+            where request_id = $1 and vendor_profile_id = $2`,
+          [made.request_id, vendor.profileId],
+        )
+      ).rows[0];
+      assert.ok(lead?.id);
+
+      const outbox = (
+        await admin.query(
+          `select id, identity_id, status, payload
+             from public.whatsapp_outbox
+            where idempotency_key = $1`,
+          [`vendor-lead:${lead.id}`],
+        )
+      ).rows;
+      assert.equal(outbox.length, 1);
+      assert.equal(outbox[0].identity_id, identityId);
+      assert.equal(outbox[0].status, 'queued');
+      assert.equal(outbox[0].payload?.kind, 'interactive_buttons');
+      assert.equal(outbox[0].payload?.leadId, lead.id);
+
+      const waAttempt = (
+        await admin.query(
+          `select status, reason from public.lead_delivery_attempts
+            where lead_id = $1 and channel = 'whatsapp'
+            order by created_at desc limit 1`,
+          [lead.id],
+        )
+      ).rows[0];
+      assert.equal(waAttempt.status, 'sent');
+      assert.equal(waAttempt.reason, 'interactive_enqueued');
+
+      await setLive(admin, false);
+    },
+  },
+  {
+    name: 'outside the window enqueues askalert_vendor_lead template when approved',
+    async run({ admin, as }) {
+      await admin.query(
+        `update public.whatsapp_templates
+            set status = 'approved'
+          where name = 'askalert_vendor_lead' and language_code = 'en'`,
+      );
+
+      const ops = await createAdmin(admin, 'admin_operations');
+      const tag = randomUUID().slice(0, 6);
+      const slug = `p99-tpl-${tag}`;
+      await call(as, ops, 'select public.admin_catalog_save_draft($1::jsonb)', [JSON.stringify(doc(slug))]);
+      await call(as, ops, "select public.admin_catalog_publish('p99 tpl') as r");
+
+      const vendor = await createVendor(admin, as, { status: 'approved', services: { [slug]: ['s1'] } });
+      await admin.query(
+        `update public.vendor_profiles
+            set category_slugs = array[$1]::text[], area_slugs = array['lekki']::text[]
+          where id = $2`,
+        [slug, vendor.profileId],
+      );
+      await linkVendorWhatsApp(admin, vendor, {
+        lastInboundAt: new Date(Date.now() - 30 * 60 * 60 * 1000).toISOString(),
+      });
+
+      await setLive(admin, true);
+      const buyer = await newBuyer(admin);
+      const made = await createAs(as, {
+        channel: 'app',
+        buyerUserId: buyer,
+        payload: base(slug),
+      });
+
+      const lead = (
+        await admin.query(
+          `select id from public.vendor_leads
+            where request_id = $1 and vendor_profile_id = $2`,
+          [made.request_id, vendor.profileId],
+        )
+      ).rows[0];
+      const outbox = (
+        await admin.query(
+          `select payload from public.whatsapp_outbox where idempotency_key = $1`,
+          [`vendor-lead:${lead.id}`],
+        )
+      ).rows[0];
+      assert.equal(outbox.payload?.kind, 'template');
+      assert.equal(outbox.payload?.notificationEvent, 'lead_alert');
+      assert.equal(outbox.payload?.templateName, 'askalert_vendor_lead');
+      assert.ok(outbox.payload?.templateValues?.lead_ref);
+
+      const waAttempt = (
+        await admin.query(
+          `select reason from public.lead_delivery_attempts
+            where lead_id = $1 and channel = 'whatsapp'
+            order by created_at desc limit 1`,
+          [lead.id],
+        )
+      ).rows[0];
+      assert.equal(waAttempt.reason, 'template_enqueued');
+
+      await setLive(admin, false);
+    },
+  },
+  {
+    name: 'instant quote is created on delivery when the rate card fits and the vendor opted in',
+    async run({ admin, as }) {
+      const ops = await createAdmin(admin, 'admin_operations');
+      const tag = randomUUID().slice(0, 6);
+      const slug = `p99-iq-${tag}`;
+      await call(as, ops, 'select public.admin_catalog_save_draft($1::jsonb)', [JSON.stringify(doc(slug))]);
+      await call(as, ops, "select public.admin_catalog_publish('p99 iq') as r");
+
+      const vendor = await createVendor(admin, as, { status: 'approved', services: { [slug]: ['s1'] } });
+      await admin.query(
+        `update public.vendor_profiles
+            set category_slugs = array[$1]::text[],
+                area_slugs = array['lekki']::text[],
+                instant_quote_opt_in = true
+          where id = $2`,
+        [slug, vendor.profileId],
+      );
+      const price = await seedVendorRate(admin, vendor.profileId, slug, 1750000);
+
+      await setLive(admin, true);
+      const buyer = await newBuyer(admin);
+      const made = await createAs(as, {
+        channel: 'app',
+        buyerUserId: buyer,
+        payload: base(slug),
+      });
+
+      const match = (
+        await admin.query(
+          `select instant_quote_eligible, instant_quote_amount_minor
+             from public.request_matches
+            where request_id = $1 and vendor_profile_id = $2`,
+          [made.request_id, vendor.profileId],
+        )
+      ).rows[0];
+      assert.equal(match.instant_quote_eligible, true);
+      assert.equal(match.instant_quote_amount_minor, price);
+
+      const quotes = (
+        await admin.query(
+          `select kind, amount_minor, status, created_by_channel
+             from public.quotes
+            where request_id = $1 and vendor_profile_id = $2`,
+          [made.request_id, vendor.profileId],
+        )
+      ).rows;
+      assert.ok(quotes.some((q) => q.kind === 'instant' && q.amount_minor === price));
+
+      const timeline = (
+        await call(as, ops, 'select public.admin_request_outreach_timeline($1) as r', [made.request_id])
+      ).rows[0].r;
+      assert.ok(Array.isArray(timeline.quotes));
+      assert.ok(timeline.quotes.some((q) => q.kind === 'instant' || q.amount_minor === price));
+
+      await setLive(admin, false);
+    },
+  },
+  {
+    name: 'entitlement block skips WhatsApp and falls back to push with an admin record',
+    async run({ admin, as }) {
+      const ops = await createAdmin(admin, 'admin_operations');
+      const tag = randomUUID().slice(0, 6);
+      const slug = `p99-ent-${tag}`;
+      await call(as, ops, 'select public.admin_catalog_save_draft($1::jsonb)', [JSON.stringify(doc(slug))]);
+      await call(as, ops, "select public.admin_catalog_publish('p99 ent') as r");
+
+      const vendor = await createVendor(admin, as, { status: 'approved', services: { [slug]: ['s1'] } });
+      await admin.query(
+        `update public.vendor_profiles
+            set category_slugs = array[$1]::text[], area_slugs = array['lekki']::text[]
+          where id = $2`,
+        [slug, vendor.profileId],
+      );
+      await linkVendorWhatsApp(admin, vendor, { lastInboundAt: new Date().toISOString() });
+      await admin.query(
+        `insert into public.push_subscriptions (user_id, endpoint, keys)
+         values ($1, $2, '{}'::jsonb)
+         on conflict (user_id, endpoint) do nothing`,
+        [vendor.userId, `https://push.test/${vendor.userId}`],
+      );
+
+      // Ensure free vendor plan, empty wallet, then burn monthly lead-alert allowance.
+      await admin.query(
+        `delete from public.subscriptions where user_id = $1 and mode = 'vendor'`,
+        [vendor.userId],
+      );
+      await admin.query(
+        `insert into public.subscriptions (user_id, plan_id, version, mode, starts_at, ends_at, status)
+         values ($1, 'plan_vendor_free', 2, 'vendor', now() - interval '1 hour', now() + interval '30 days', 'active')`,
+        [vendor.userId],
+      );
+      await admin.query(
+        `insert into public.credit_wallets (user_id, mode, balance_minor)
+         values ($1, 'vendor', 0)
+         on conflict (user_id, mode) do update set balance_minor = 0`,
+        [vendor.userId],
+      );
+      const limits = (
+        await admin.query(
+          `select limits from public.plan_versions
+            where plan_id = 'plan_vendor_free' order by version desc limit 1`,
+        )
+      ).rows[0]?.limits;
+      const leadLimit = Number(limits?.leadAlertsPerMonth ?? 20);
+      for (let i = 0; i < leadLimit + 1; i += 1) {
+        await svc(
+          as,
+          `select public.consume_entitlement($1, 'vendor', 'whatsapp_lead_alert',
+             jsonb_build_object('kind', 'lead_alert'), $2) as r`,
+          [vendor.userId, `p99-burn-${vendor.userId}-${i}`],
+        );
+      }
+
+      await setLive(admin, true);
+      const buyer = await newBuyer(admin);
+      const made = await createAs(as, {
+        channel: 'app',
+        buyerUserId: buyer,
+        payload: base(slug),
+      });
+
+      const lead = (
+        await admin.query(
+          `select id from public.vendor_leads
+            where request_id = $1 and vendor_profile_id = $2`,
+          [made.request_id, vendor.profileId],
+        )
+      ).rows[0];
+      assert.ok(lead?.id);
+
+      const outbox = (
+        await admin.query(
+          `select count(*)::int as n from public.whatsapp_outbox where idempotency_key = $1`,
+          [`vendor-lead:${lead.id}`],
+        )
+      ).rows[0].n;
+      assert.equal(outbox, 0);
+
+      const attempts = (
+        await admin.query(
+          `select channel, status, reason from public.lead_delivery_attempts where lead_id = $1`,
+          [lead.id],
+        )
+      ).rows;
+      assert.ok(
+        attempts.some(
+          (a) => a.channel === 'whatsapp' && a.status === 'skipped' && a.reason === 'entitlement_blocked',
+        ),
+      );
+      assert.ok(
+        attempts.some((a) => a.channel === 'push' && a.status === 'sent'),
+        'push fallback must be recorded for admin',
+      );
+
+      await setLive(admin, false);
+    },
+  },
+  {
+    name: 'admin can read and write requests.leads_live with an audit row',
+    async run({ admin, as }) {
+      const ops = await createAdmin(admin, 'admin_operations');
+      await setLive(admin, false);
+      const before = (
+        await call(as, ops, 'select public.admin_get_leads_live() as r')
+      ).rows[0].r;
+      assert.equal(before.enabled, false);
+
+      const turned = (
+        await call(as, ops, 'select public.admin_set_leads_live(true) as r')
+      ).rows[0].r;
+      assert.equal(turned.enabled, true);
+
+      const audit = (
+        await admin.query(
+          `select action, payload from public.audit_log
+            where action = 'requests_leads_live_updated'
+            order by created_at desc limit 1`,
+        )
+      ).rows[0];
+      assert.ok(audit);
+      assert.equal(audit.payload?.after, true);
+
+      await call(as, ops, 'select public.admin_set_leads_live(false) as r');
     },
   },
   {

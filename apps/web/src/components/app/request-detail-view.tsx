@@ -3,23 +3,26 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { createMoney, formatNaira } from '@askalert/payments/browser';
-import { Badge, Button, Skeleton, cn } from '@askalert/ui';
+import { Badge, Button, Input, Skeleton, cn } from '@askalert/ui';
 import { AppHeader } from './app-header';
+import { AutopilotControls } from './autopilot-controls';
 import { CheckoutSheet } from './checkout-sheet';
 import { InspectionJourney } from './inspection-journey';
 import {
+  confirmRemoteBuyerJobDone,
   getRemoteBuyerRequest,
   getRemoteBuyerTimeline,
   muteRemoteBuyerRequest,
+  openRemoteWarrantyClaim,
   reopenRemoteBuyerRequest,
+  submitRemoteBuyerReview,
   type BuyerRequestTimeline,
 } from '../../lib/app/buyer-remote';
 import { useMockStore } from '../../lib/app/mock-store';
 import { authClient } from '../../lib/auth/supabase-auth';
 import { webSupabaseEnabled } from '../../lib/supabase-browser';
-import type { AppRequest } from '../../lib/app/types';
+import type { AppBooking, AppRequest, Quote, RequestStatus } from '../../lib/app/types';
 import { usePlanStore } from '../../lib/app/plan-store';
-import type { Quote, RequestStatus } from '../../lib/app/types';
 
 const timeline: Array<{ id: RequestStatus; label: string }> = [
   { id: 'searching', label: 'Searching' },
@@ -76,12 +79,22 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [aiTip, setAiTip] = useState<string | null>(null);
   const [planNotice, setPlanNotice] = useState<string | null>(null);
+  const [fulfilmentNotice, setFulfilmentNotice] = useState<string | null>(null);
+  const [fulfilmentError, setFulfilmentError] = useState<string | null>(null);
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewComment, setReviewComment] = useState('');
+  const [fulfilmentBusy, setFulfilmentBusy] = useState(false);
 
   const sortedQuotes = useMemo(() => {
     if (!request) {
       return [];
     }
-    return [...request.quotes].sort((a, b) => Number(b.recommended) - Number(a.recommended));
+    return [...request.quotes].sort((a, b) => {
+      if (Number(b.recommended) !== Number(a.recommended)) {
+        return Number(b.recommended) - Number(a.recommended);
+      }
+      return a.priceMinor - b.priceMinor;
+    });
   }, [request]);
 
   if (!request) {
@@ -134,6 +147,74 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
         <div className="lg:hidden">
           <Timeline status={request.status} />
         </div>
+
+        {webSupabaseEnabled() ? <AutopilotControls requestId={requestId} /> : null}
+
+        {webSupabaseEnabled() && request.booking ? (
+          <JobFulfilmentCard
+            booking={request.booking}
+            busy={fulfilmentBusy}
+            notice={fulfilmentNotice}
+            error={fulfilmentError}
+            rating={reviewRating}
+            comment={reviewComment}
+            onRating={setReviewRating}
+            onComment={setReviewComment}
+            onConfirm={() => {
+              const client = authClient();
+              if (!client || !request.booking) return;
+              setFulfilmentBusy(true);
+              setFulfilmentError(null);
+              void confirmRemoteBuyerJobDone(client, request.booking.id).then(async (result) => {
+                setFulfilmentBusy(false);
+                if (!result.ok) {
+                  setFulfilmentError(result.error);
+                  return;
+                }
+                setFulfilmentNotice('Thanks — job confirmed.');
+                const next = await getRemoteBuyerRequest(client, requestId);
+                if (next.ok) setRemoteRequest(next.request);
+              });
+            }}
+            onReview={() => {
+              const client = authClient();
+              if (!client || !request.booking) return;
+              setFulfilmentBusy(true);
+              setFulfilmentError(null);
+              void submitRemoteBuyerReview(client, {
+                bookingId: request.booking.id,
+                rating: reviewRating,
+                comment: reviewComment,
+              }).then(async (result) => {
+                setFulfilmentBusy(false);
+                if (!result.ok) {
+                  setFulfilmentError(result.error);
+                  return;
+                }
+                setFulfilmentNotice('Review saved. Thank you.');
+                const next = await getRemoteBuyerRequest(client, requestId);
+                if (next.ok) setRemoteRequest(next.request);
+              });
+            }}
+            onClaim={() => {
+              const client = authClient();
+              if (!client || !request.booking) return;
+              setFulfilmentBusy(true);
+              setFulfilmentError(null);
+              void openRemoteWarrantyClaim(client, {
+                bookingId: request.booking.id,
+                summary: 'Fault returned within the warranty window for this booking.',
+              }).then((result) => {
+                setFulfilmentBusy(false);
+                if (!result.ok) {
+                  setFulfilmentError(result.error);
+                  return;
+                }
+                setFulfilmentNotice('Warranty claim opened. Our team will follow up.');
+              });
+            }}
+          />
+        ) : null}
 
         {liveTimeline ? (
           <div className="space-y-3 rounded-[1.5rem] border border-border/70 bg-card p-4 shadow-sm">
@@ -234,20 +315,22 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
             variant="secondary"
             className="min-h-11"
             onClick={() => {
-              const entitlement = consume('ai_suggestion');
-              if (entitlement.blocked && entitlement.decision.outcome === 'block') {
-                setPlanNotice(`${entitlement.decision.reason} ${entitlement.decision.nextStep}`);
-                return;
-              }
-              if (entitlement.decision.outcome === 'warn_at_80') {
-                setPlanNotice(`${entitlement.decision.reason} ${entitlement.decision.nextStep}`);
-              } else {
-                setPlanNotice(null);
-              }
-              const hash = request.id.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
-              const current = aiTip ? AI_TIPS.indexOf(aiTip) : -1;
-              const next = (current >= 0 ? current + 1 : hash) % AI_TIPS.length;
-              setAiTip(AI_TIPS[next] ?? AI_TIPS[0]!);
+              void (async () => {
+                const entitlement = await consume('ai_suggestion');
+                if (entitlement.blocked && entitlement.decision.outcome === 'block') {
+                  setPlanNotice(`${entitlement.decision.reason} ${entitlement.decision.nextStep}`);
+                  return;
+                }
+                if (entitlement.decision.outcome === 'warn_at_80') {
+                  setPlanNotice(`${entitlement.decision.reason} ${entitlement.decision.nextStep}`);
+                } else {
+                  setPlanNotice(null);
+                }
+                const hash = request.id.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+                const current = aiTip ? AI_TIPS.indexOf(aiTip) : -1;
+                const next = (current >= 0 ? current + 1 : hash) % AI_TIPS.length;
+                setAiTip(AI_TIPS[next] ?? AI_TIPS[0]!);
+              })();
             }}
           >
             Get AI tip
@@ -257,12 +340,16 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
             variant="ghost"
             className="min-h-11"
             onClick={() => {
-              const entitlement = consume('send_whatsapp');
-              if (entitlement.blocked && entitlement.decision.outcome === 'block') {
-                setPlanNotice(`${entitlement.decision.reason} ${entitlement.decision.nextStep}`);
-                return;
-              }
-              setPlanNotice('WhatsApp chat is unlocked on your plan. Keep using in-app chat for now.');
+              void (async () => {
+                const entitlement = await consume('send_whatsapp');
+                if (entitlement.blocked && entitlement.decision.outcome === 'block') {
+                  setPlanNotice(`${entitlement.decision.reason} ${entitlement.decision.nextStep}`);
+                  return;
+                }
+                setPlanNotice(
+                  'WhatsApp chat is unlocked on your plan. Keep using in-app chat for now.',
+                );
+              })();
             }}
           >
             Continue on WhatsApp
@@ -282,7 +369,9 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
               <thead className="bg-card-muted text-xs uppercase tracking-wide text-muted-foreground">
                 <tr>
                   <th className="px-3 py-2">Vendor</th>
+                  <th className="px-3 py-2">Kind</th>
                   <th className="px-3 py-2">Price</th>
+                  <th className="px-3 py-2">Valid</th>
                   <th className="px-3 py-2">Rating</th>
                 </tr>
               </thead>
@@ -290,8 +379,23 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
                 {sortedQuotes.map((quote) => (
                   <tr key={quote.id} className="border-t border-border">
                     <td className="px-3 py-3 font-semibold">{quote.vendorAlias}</td>
+                    <td className="px-3 py-3 capitalize">
+                      {(quote.quoteKind ?? quote.kind ?? 'custom').replace(/_/g, ' ')}
+                    </td>
                     <td className="px-3 py-3">{formatNaira(createMoney(quote.priceMinor))}</td>
-                    <td className="px-3 py-3">{quote.rating.toFixed(1)}</td>
+                    <td className="px-3 py-3 text-xs text-muted-foreground">
+                      {quote.validUntil
+                        ? new Date(quote.validUntil).toLocaleString('en-NG', {
+                            day: 'numeric',
+                            month: 'short',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })
+                        : '—'}
+                    </td>
+                    <td className="px-3 py-3">
+                      {quote.rating != null ? quote.rating.toFixed(1) : 'New'}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -321,9 +425,26 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
               </div>
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 {quote.verified ? <Badge variant="verified" /> : null}
+                {(quote.badges ?? []).map((badge) => (
+                  <span
+                    key={badge}
+                    className="rounded-full bg-card-muted px-3 py-1 text-xs font-semibold capitalize"
+                  >
+                    {badge.replace(/_/g, ' ')}
+                  </span>
+                ))}
                 <span className="rounded-full bg-card-muted px-3 py-1 text-xs font-semibold">
-                  {quote.rating.toFixed(1)} rating
+                  {quote.rating != null
+                    ? `${quote.rating.toFixed(1)} rating`
+                    : 'No ratings yet'}
                 </span>
+                {quote.responseTimeMinutes != null ? (
+                  <span className="rounded-full bg-card-muted px-3 py-1 text-xs font-semibold">
+                    {quote.responseTimeMinutes < 60
+                      ? `${quote.responseTimeMinutes} min reply`
+                      : `${Math.round(quote.responseTimeMinutes / 60)} hr reply`}
+                  </span>
+                ) : null}
                 {quote.recommended ? (
                   <span className="rounded-full bg-orange-500 px-3 py-1 text-xs font-bold text-navy-900">
                     Recommended
@@ -374,7 +495,7 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
                 setCheckoutOpen(true);
               }}
             >
-              {request.status === 'booked' ? 'Already booked' : 'Book recommended'}
+              {request.status === 'booked' ? 'Already booked' : 'Book best price'}
             </Button>
           </div>
         </aside>
@@ -397,6 +518,84 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
         />
       )}
     </div>
+  );
+}
+
+function JobFulfilmentCard({
+  booking,
+  busy,
+  notice,
+  error,
+  rating,
+  comment,
+  onRating,
+  onComment,
+  onConfirm,
+  onReview,
+  onClaim,
+}: {
+  booking: AppBooking;
+  busy: boolean;
+  notice: string | null;
+  error: string | null;
+  rating: number;
+  comment: string;
+  onRating: (value: number) => void;
+  onComment: (value: string) => void;
+  onConfirm: () => void;
+  onReview: () => void;
+  onClaim: () => void;
+}) {
+  const paidOrDone = booking.status === 'paid' || booking.status === 'completed';
+  if (!paidOrDone) {
+    return (
+      <section className="rounded-[1.5rem] border border-border/70 bg-card p-4 shadow-sm">
+        <p className="text-xs font-bold uppercase tracking-wide text-orange-text">Booking</p>
+        <p className="mt-1 text-base font-extrabold">{booking.vendorName}</p>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {formatNaira(createMoney(booking.totalMinor))} · awaiting payment
+        </p>
+      </section>
+    );
+  }
+
+  return (
+    <section className="rounded-[1.5rem] border border-border/70 bg-card p-4 shadow-sm space-y-3">
+      <div>
+        <p className="text-xs font-bold uppercase tracking-wide text-orange-text">Job</p>
+        <p className="mt-1 text-base font-extrabold">{booking.vendorName}</p>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {formatNaira(createMoney(booking.totalMinor))} · {booking.status.replaceAll('_', ' ')}
+          {booking.slotLabel ? ` · ${booking.slotLabel}` : ''}
+        </p>
+      </div>
+      {booking.status === 'paid' || (booking.status === 'completed' && !booking.buyerConfirmedAt) ? (
+        <Button className="min-h-11 w-full" loading={busy} onClick={onConfirm}>
+          Confirm job done
+        </Button>
+      ) : null}
+      {booking.status === 'completed' && !booking.hasReview ? (
+        <div className="space-y-2">
+          <Input
+            label="Rating (1–5)"
+            inputMode="numeric"
+            value={String(rating)}
+            onChange={(event) => onRating(Math.min(5, Math.max(1, Number(event.target.value) || 1)))}
+          />
+          <Input label="Comment (optional)" value={comment} onChange={(event) => onComment(event.target.value)} />
+          <Button className="min-h-11 w-full" loading={busy} onClick={onReview}>
+            Leave a review
+          </Button>
+        </div>
+      ) : null}
+      {booking.status === 'completed' && booking.warrantyEndsAt ? (
+        <Button variant="secondary" className="min-h-11 w-full" loading={busy} onClick={onClaim}>
+          Fault returned
+        </Button>
+      ) : null}
+      {notice ? <p className="text-sm font-medium text-foreground">{notice}</p> : null}
+      {error ? <p className="text-sm font-medium text-danger">{error}</p> : null}
+    </section>
   );
 }
 

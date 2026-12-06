@@ -1,4 +1,4 @@
-import type { AppRequest, ChatThread, Quote } from './types';
+import type { AppRequest, Quote } from './types';
 
 /** Demo total matching the landing phone + protect slider (₦128,500). */
 export const DEMO_TOTAL_MINOR = 12_850_000;
@@ -63,43 +63,6 @@ export const seedRequest: AppRequest = {
   chatId: 'chat_shortlet_01',
 };
 
-export const seedChat: ChatThread = {
-  id: 'chat_shortlet_01',
-  requestId: 'req_shortlet_01',
-  vendorAlias: 'Lagos Nest',
-  missionTag: 'Shortlet · Lagos Island',
-  agentInControl: true,
-  unreadCount: 1,
-  messages: [
-    {
-      id: 'm1',
-      from: 'agent',
-      text: 'I asked three verified hosts for your Fri–Sun stay.',
-      at: '09:12',
-      deliveredAt: '09:12',
-      readAt: '09:12',
-    },
-    {
-      id: 'm2',
-      from: 'vendor',
-      text: 'We can do the 2-bed at ₦128,500 for the weekend, self check-in included.',
-      at: '09:18',
-      deliveredAt: '09:18',
-    },
-    {
-      id: 'm3',
-      from: 'agent',
-      text: 'Draft reply ready: “Thanks — can you hold it with Wi‑Fi confirmed?”',
-      at: '09:19',
-      deliveredAt: '09:19',
-      readAt: '09:19',
-    },
-    {
-      id: 'm4',
-      from: 'system',
-      text: 'Contact details are shared after booking.',
-      at: '09:19',
-    },
-  ],
-};
+/** @deprecated Prefer buyer-chat-demo for offline seeds; kept for marketing/tests. */
+export { DEMO_CHAT_SEED as seedChat } from './buyer-chat-demo';
 

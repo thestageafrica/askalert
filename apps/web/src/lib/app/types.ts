@@ -2,16 +2,48 @@ export type InvolvementMode = 'match' | 'relay' | 'assist' | 'autopilot';
 
 export type RequestStatus = 'searching' | 'asking' | 'quotes_ready' | 'booked';
 
+export type AppBooking = {
+  id: string;
+  status: string;
+  totalMinor: number;
+  vendorName: string;
+  scheduledAt?: string | null;
+  startedAt?: string | null;
+  completedAt?: string | null;
+  buyerConfirmedAt?: string | null;
+  warrantyEndsAt?: string | null;
+  slotLabel?: string | null;
+  hasReview?: boolean;
+};
+
+export type AppInspectionBooking = {
+  id: string;
+  quoteId?: string | null;
+  state: string;
+  feeMinor: number;
+  checkInCode?: string | null;
+  scheduledAt?: string | null;
+  feePaidAt?: string | null;
+  hasReview?: boolean;
+};
+
 export type Quote = {
   id: string;
   vendorAlias: string;
   verified: boolean;
   priceMinor: number;
   availability: string;
-  rating: number;
+  /** Average review rating when the vendor has reviews; null if none yet. */
+  rating: number | null;
   reason: string;
   recommended?: boolean;
   kind?: 'price' | 'inspection';
+  quoteKind?: 'instant' | 'rate_card' | 'custom' | 'inspection_offer';
+  breakdown?: Record<string, unknown>;
+  validUntil?: string | null;
+  badges?: string[];
+  responseTimeMinutes?: number | null;
+  ratingCount?: number;
   inspectionFeeMinor?: number;
   earliestSlot?: string;
   distanceKm?: number;
@@ -77,6 +109,8 @@ export type AppRequest = {
   createdAt: string;
   quotes: Quote[];
   chatId: string;
+  booking?: AppBooking | null;
+  inspectionBooking?: AppInspectionBooking | null;
 };
 
 export type ChatThread = {

@@ -46,7 +46,7 @@ export function buildVendorLeadCard(input: VendorLeadCardInput): CaptureOutbound
 }
 
 export function buildVendorAskPrompt(): CaptureOutbound {
-  return buildTextMessage('What should we ask the buyer? Keep it short — no phone numbers.');
+  return buildTextMessage('Type your question for the buyer. Keep it short — no phone numbers.');
 }
 
 export function buildVendorDeclineReasons(): CaptureOutbound {

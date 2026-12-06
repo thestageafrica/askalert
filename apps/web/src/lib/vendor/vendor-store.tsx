@@ -16,6 +16,7 @@ import {
   type RateCard,
   type ServiceRateCard,
   type VendorBooking,
+  type VendorDashboardStats,
   type VendorDocument,
   type VendorDocumentKind,
   type VendorLead,
@@ -25,8 +26,9 @@ import {
 import { DEFAULT_PRESENCE_RULES, leadsUnlocked, type PresenceRules } from '@askalert/db';
 import { useAuth } from '../auth/auth-provider';
 import { authClient } from '../auth/supabase-auth';
-import { SEED_VENDOR_BOOKINGS, SEED_VENDOR_LEADS } from './mock-leads';
+import { webSupabaseEnabled } from '../supabase-browser';
 import {
+  fetchRemoteVendorDashboardStats,
   listRemoteVendorBookings,
   listRemoteVendorLeads,
 } from './vendor-quotes-remote';
@@ -54,9 +56,13 @@ import { serviceRateCardKey } from './vendor-catalog';
 
 const STORAGE_KEY = 'askalert.vendor.v2';
 const LEGACY_STORAGE_KEY = 'askalert.vendor.v1';
+/** Demo desk only (Supabase off). No personal data — sample leads/bookings for local UI. */
+const DEMO_DESK_KEY = 'askalert.vendor.demo.desk.v1';
 const AUTOSAVE_DELAY_MS = 800;
 /** How often to check for a decision while the page is open. It also checks when the tab comes back. */
 const FEEDBACK_POLL_MS = 60_000;
+/** Refresh leads/bookings/stats while the vendor desk is open. */
+const DESK_REFRESH_MS = 45_000;
 
 export type SaveState = 'idle' | 'saving' | 'saved' | 'error';
 
@@ -71,10 +77,8 @@ export type AddDocumentOptions = {
   challenge?: string | null;
 };
 
-type Persisted = {
+type PersistedDraftOnly = {
   draft: VendorProfileDraft;
-  leads: VendorLead[];
-  bookings: VendorBooking[];
 };
 
 type VendorStore = {
@@ -82,6 +86,9 @@ type VendorStore = {
   draft: VendorProfileDraft;
   leads: VendorLead[];
   bookings: VendorBooking[];
+  dashboardStats: VendorDashboardStats | null;
+  deskLoading: boolean;
+  deskError: string | null;
   /** Where the profile is saved. Browser-only when Supabase is not configured. */
   saveState: SaveState;
   saveError: string | null;
@@ -105,11 +112,17 @@ type VendorStore = {
     status: ServiceRateCard['status'],
   ) => void;
   setLeadStatus: (leadId: string, status: VendorLeadStatus, chatId?: string) => void;
+  upsertLead: (lead: VendorLead) => void;
+  refreshDesk: () => Promise<void>;
   submitOnboarding: () => Promise<{ ok: true } | { ok: false; error: string }>;
   /** Show the face check result the server just saved. Never saved back by the app. */
   setIdentityCheckStatus: (status: string) => void;
   isOnboardingComplete: boolean;
   openLeads: number;
+  /** True only in labelled local demo mode (Supabase off). */
+  usingMockFallback: boolean;
+  /** Live vendor_profiles.id when Supabase is on. */
+  profileId: string | null;
   /** Admin switches for presence checks. The server runs the same rules at submit. */
   presenceRules: PresenceRules;
 };
@@ -156,33 +169,29 @@ function emptyDraft(): VendorProfileDraft {
   };
 }
 
-function readPersisted(): Persisted | null {
+function readPersistedDraft(): VendorProfileDraft | null {
   if (typeof window === 'undefined') {
     return null;
   }
   try {
     const rawV2 = window.localStorage.getItem(STORAGE_KEY);
     if (rawV2) {
-      const parsed = JSON.parse(rawV2) as Persisted;
+      const parsed = JSON.parse(rawV2) as PersistedDraftOnly & {
+        leads?: unknown;
+        bookings?: unknown;
+      };
       if (parsed?.draft) {
-        return {
-          ...parsed,
-          draft: normalizePersistedDraft(parsed.draft),
-        };
+        return normalizePersistedDraft(parsed.draft);
       }
     }
 
     const rawV1 = window.localStorage.getItem(LEGACY_STORAGE_KEY);
     if (rawV1) {
-      const parsed = JSON.parse(rawV1) as Persisted;
+      const parsed = JSON.parse(rawV1) as PersistedDraftOnly;
       if (parsed?.draft) {
-        const migrated: Persisted = {
-          leads: parsed.leads,
-          bookings: parsed.bookings,
-          draft: normalizePersistedDraft(parsed.draft),
-        };
-        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(migrated));
-        return migrated;
+        const draft = normalizePersistedDraft(parsed.draft);
+        writePersistedDraft(draft);
+        return draft;
       }
     }
     return null;
@@ -191,14 +200,13 @@ function readPersisted(): Persisted | null {
   }
 }
 
-/** Identity numbers and phone numbers never go into browser storage. */
-function writePersisted(value: Persisted) {
+/** Profile draft only. Leads and bookings never go into browser storage. */
+function writePersistedDraft(draft: VendorProfileDraft) {
   if (typeof window === 'undefined') {
     return;
   }
-  const safe: Persisted = {
-    ...value,
-    draft: { ...value.draft, ninOrBvn: '', guarantorPhone: '' },
+  const safe: PersistedDraftOnly = {
+    draft: { ...draft, ninOrBvn: '', guarantorPhone: '' },
   };
   window.localStorage.setItem(STORAGE_KEY, JSON.stringify(safe));
 }
@@ -210,11 +218,61 @@ function removeLegacyDraft() {
   window.localStorage.removeItem(LEGACY_STORAGE_KEY);
 }
 
+function clearLeadsFromStorage() {
+  if (typeof window === 'undefined') {
+    return;
+  }
+  try {
+    window.sessionStorage.removeItem(DEMO_DESK_KEY);
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) {
+      return;
+    }
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if ('leads' in parsed || 'bookings' in parsed) {
+      writePersistedDraft(
+        parsed.draft
+          ? normalizePersistedDraft(parsed.draft as VendorProfileDraft)
+          : emptyDraft(),
+      );
+    }
+  } catch {
+    // Ignore corrupt storage.
+  }
+}
+
+function readDemoDesk(): { leads: VendorLead[]; bookings: VendorBooking[] } | null {
+  if (typeof window === 'undefined') {
+    return null;
+  }
+  try {
+    const raw = window.sessionStorage.getItem(DEMO_DESK_KEY);
+    if (!raw) {
+      return null;
+    }
+    const parsed = JSON.parse(raw) as { leads?: VendorLead[]; bookings?: VendorBooking[] };
+    if (!Array.isArray(parsed.leads)) {
+      return null;
+    }
+    return { leads: parsed.leads, bookings: parsed.bookings ?? [] };
+  } catch {
+    return null;
+  }
+}
+
+function writeDemoDesk(leads: VendorLead[], bookings: VendorBooking[]) {
+  if (typeof window === 'undefined') {
+    return;
+  }
+  window.sessionStorage.setItem(DEMO_DESK_KEY, JSON.stringify({ leads, bookings }));
+}
+
 export function VendorStoreProvider({ children }: { children: ReactNode }) {
   const { user, ready: authReady } = useAuth();
   const client = authClient();
   const userId = user?.id ?? null;
-  const remoteActive = Boolean(client && userId);
+  const supabaseOn = webSupabaseEnabled();
+  const remoteActive = Boolean(supabaseOn && client && userId);
 
   const [localReady, setLocalReady] = useState(false);
   const [remoteLoaded, setRemoteLoaded] = useState(false);
@@ -222,10 +280,15 @@ export function VendorStoreProvider({ children }: { children: ReactNode }) {
   const [draft, setDraft] = useState<VendorProfileDraft>(emptyDraft);
   const [leads, setLeads] = useState<VendorLead[]>([]);
   const [bookings, setBookings] = useState<VendorBooking[]>([]);
+  const [dashboardStats, setDashboardStats] = useState<VendorDashboardStats | null>(null);
+  const [deskLoading, setDeskLoading] = useState(false);
+  const [deskError, setDeskError] = useState<string | null>(null);
   const [saveState, setSaveState] = useState<SaveState>('idle');
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saveTick, setSaveTick] = useState(0);
   const [presenceRules, setPresenceRules] = useState<PresenceRules>(DEFAULT_PRESENCE_RULES);
+  const [usingMockFallback, setUsingMockFallback] = useState(false);
+  const [profileId, setProfileId] = useState<string | null>(null);
 
   const draftRef = useRef(draft);
   draftRef.current = draft;
@@ -236,29 +299,57 @@ export function VendorStoreProvider({ children }: { children: ReactNode }) {
   const localDraftRef = useRef<VendorProfileDraft | null>(null);
   const profileIdRef = useRef<string | null>(null);
 
-  // Read the browser copy once. It feeds the one-time move to the database.
+  // Browser draft only. Never seed marketplace leads when Supabase is configured.
   useEffect(() => {
-    const saved = readPersisted();
-    if (saved?.draft) {
-      localDraftRef.current = saved.draft;
-      setDraft(normalizePersistedDraft(saved.draft));
-      if (!saved.leads?.length && !saved.bookings?.length) {
-        setLeads(SEED_VENDOR_LEADS);
-        setBookings(SEED_VENDOR_BOOKINGS);
-      } else {
-        setLeads(saved.leads ?? SEED_VENDOR_LEADS);
-        setBookings(saved.bookings ?? SEED_VENDOR_BOOKINGS);
+    let cancelled = false;
+    const boot = async () => {
+      const savedDraft = readPersistedDraft();
+      if (savedDraft) {
+        localDraftRef.current = savedDraft;
+        setDraft(savedDraft);
       }
-    }
-    setLocalReady(true);
-  }, []);
+
+      if (supabaseOn) {
+        clearLeadsFromStorage();
+        setLeads([]);
+        setBookings([]);
+        setUsingMockFallback(false);
+      } else {
+        const demo = await import('./vendor-demo-mode');
+        if (cancelled) {
+          return;
+        }
+        const savedDemo = readDemoDesk();
+        const demoLeads = savedDemo?.leads?.length ? savedDemo.leads : demo.DEMO_VENDOR_LEADS;
+        const demoBookings = savedDemo?.bookings ?? demo.DEMO_VENDOR_BOOKINGS;
+        setLeads(demoLeads);
+        setBookings(demoBookings);
+        setUsingMockFallback(true);
+        setDashboardStats({
+          openLeads: demoLeads.filter(
+            (row) => row.status === 'new' || row.status === 'questioned',
+          ).length,
+          quotesSent: demoLeads.filter((row) => row.status === 'quoted' || row.activeQuote).length,
+          bookings: demoBookings.length,
+          responseRate: 0,
+          acceptanceRate: 0,
+          timeToFirstQuoteMinutes: null,
+        });
+      }
+      setLocalReady(true);
+    };
+    void boot();
+    return () => {
+      cancelled = true;
+    };
+  }, [supabaseOn]);
 
   // Load the saved profile from the database. A vendor resumes the same draft on any device.
   useEffect(() => {
     if (!localReady || !authReady) {
       return;
     }
-    if (!client || !userId) {
+    if (!supabaseOn || !client || !userId) {
       setRemoteLoaded(true);
       return;
     }
@@ -277,6 +368,7 @@ export function VendorStoreProvider({ children }: { children: ReactNode }) {
       if (result.row) {
         const row = result.row;
         profileIdRef.current = row.id;
+        setProfileId(row.id);
         const documents = await listRemoteDocuments(client, row.id);
         if (cancelled) {
           return;
@@ -302,40 +394,74 @@ export function VendorStoreProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [authReady, client, localReady, userId]);
+  }, [authReady, client, localReady, supabaseOn, userId]);
 
-  useEffect(() => {
-    if (!remoteLoaded || !client || !userId) {
+  const refreshDesk = useCallback(async () => {
+    if (!supabaseOn || !client || !userId) {
       return;
     }
     if (!leadsUnlocked(draftRef.current.status)) {
+      setLeads([]);
+      setBookings([]);
+      setDashboardStats(null);
+      setDeskError(null);
       return;
     }
-    let cancelled = false;
-    void Promise.all([listRemoteVendorLeads(client), listRemoteVendorBookings(client)]).then(
-      ([leadResult, bookingResult]) => {
-        if (cancelled) {
-          return;
-        }
-        if (leadResult.ok) {
-          setLeads(leadResult.leads);
-        }
-        if (bookingResult.ok) {
-          setBookings(bookingResult.bookings);
-        }
-      },
-    );
-    return () => {
-      cancelled = true;
+    setDeskLoading(true);
+    const [leadResult, bookingResult, statsResult] = await Promise.all([
+      listRemoteVendorLeads(client),
+      listRemoteVendorBookings(client),
+      fetchRemoteVendorDashboardStats(client),
+    ]);
+    if (leadResult.ok) {
+      setLeads(leadResult.leads);
+    }
+    if (bookingResult.ok) {
+      setBookings(bookingResult.bookings);
+    }
+    if (statsResult.ok) {
+      setDashboardStats(statsResult.stats);
+    }
+    const firstError =
+      (!leadResult.ok && leadResult.error) ||
+      (!bookingResult.ok && bookingResult.error) ||
+      (!statsResult.ok && statsResult.error) ||
+      null;
+    setDeskError(firstError);
+    setDeskLoading(false);
+  }, [client, supabaseOn, userId]);
+
+  useEffect(() => {
+    if (!remoteLoaded || !remoteActive) {
+      return;
+    }
+    void refreshDesk();
+  }, [remoteLoaded, remoteActive, draft.status, refreshDesk]);
+
+  useEffect(() => {
+    if (!remoteActive || !leadsUnlocked(draft.status)) {
+      return;
+    }
+    const tick = () => {
+      if (document.visibilityState === 'visible') {
+        void refreshDesk();
+      }
     };
-  }, [remoteLoaded, client, userId, draft.status]);
+    const timer = window.setInterval(tick, DESK_REFRESH_MS);
+    document.addEventListener('visibilitychange', tick);
+    window.addEventListener('online', tick);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', tick);
+      window.removeEventListener('online', tick);
+    };
+  }, [remoteActive, draft.status, refreshDesk]);
 
   const ready = localReady && authReady && remoteLoaded;
 
   // The admin switches for presence checks and for the identity check.
-  // If they cannot be read, the seeded presence switches apply and the identity check counts as off.
   useEffect(() => {
-    if (!client || !userId) {
+    if (!client || !userId || !supabaseOn) {
       return;
     }
     let cancelled = false;
@@ -349,32 +475,36 @@ export function VendorStoreProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [client, userId]);
+  }, [client, supabaseOn, userId]);
 
-  // Browser copy. Personal details stay out of it once the database holds the profile.
+  // Browser copy of the draft only. Live leads/bookings never go in localStorage.
   useEffect(() => {
     if (!ready) {
       return;
     }
     if (remoteActive) {
-      writePersisted({
-        draft: localCleared ? emptyDraft() : (localDraftRef.current ?? emptyDraft()),
-        leads,
-        bookings,
-      });
+      writePersistedDraft(localCleared ? emptyDraft() : (localDraftRef.current ?? emptyDraft()));
       if (localCleared) {
         removeLegacyDraft();
       }
       return;
     }
-    writePersisted({ draft, leads, bookings });
-  }, [ready, remoteActive, localCleared, draft, leads, bookings]);
+    if (!supabaseOn) {
+      writePersistedDraft(draft);
+      writeDemoDesk(leads, bookings);
+      setDashboardStats({
+        openLeads: leads.filter((row) => row.status === 'new' || row.status === 'questioned').length,
+        quotesSent: leads.filter((row) => row.status === 'quoted' || row.activeQuote).length,
+        bookings: bookings.length,
+        responseRate: 0,
+        acceptanceRate: 0,
+        timeToFirstQuoteMinutes: null,
+      });
+    }
+  }, [ready, remoteActive, localCleared, draft, supabaseOn, leads, bookings]);
 
-  // The admin decides on their own time. Look for a new decision while the page is open and
-  // whenever the vendor comes back to the tab. Only the decision fields change. Nothing the
-  // vendor typed is touched, and nothing is saved because of this.
   useEffect(() => {
-    if (!ready || !client || !userId) {
+    if (!ready || !client || !userId || !supabaseOn) {
       return;
     }
     const check = () => {
@@ -395,7 +525,7 @@ export function VendorStoreProvider({ children }: { children: ReactNode }) {
       document.removeEventListener('visibilitychange', check);
       window.removeEventListener('focus', check);
     };
-  }, [ready, client, userId]);
+  }, [ready, client, userId, supabaseOn]);
 
   const runSave = useCallback((): Promise<boolean> => {
     const task = async (): Promise<boolean> => {
@@ -415,6 +545,7 @@ export function VendorStoreProvider({ children }: { children: ReactNode }) {
       }
       savedStamp.current = snapshot.updatedAt;
       profileIdRef.current = result.profileId;
+      setProfileId(result.profileId);
       setSaveError(null);
       setSaveState('saved');
       setLocalCleared(true);
@@ -438,7 +569,6 @@ export function VendorStoreProvider({ children }: { children: ReactNode }) {
     return next;
   }, [client, userId]);
 
-  // Autosave: shortly after any change, or at once after the vendor taps Next.
   useEffect(() => {
     if (!ready || !remoteActive) {
       return;
@@ -512,7 +642,6 @@ export function VendorStoreProvider({ children }: { children: ReactNode }) {
         if (!uploaded.ok) {
           return uploaded;
         }
-        // Files are not part of the profile save, so the saved stamp stays as it is.
         setDraft((current) => ({
           ...current,
           documents: [...current.documents, uploaded.document],
@@ -520,7 +649,6 @@ export function VendorStoreProvider({ children }: { children: ReactNode }) {
         return { ok: true };
       }
 
-      // No Supabase: keep a preview on this device only. Nothing is stored or scanned.
       const local: VendorDocument = {
         id: crypto.randomUUID(),
         kind,
@@ -624,12 +752,32 @@ export function VendorStoreProvider({ children }: { children: ReactNode }) {
     (leadId: string, status: VendorLeadStatus, chatId?: string) => {
       setLeads((current) =>
         current.map((lead) =>
-          lead.id === leadId ? { ...lead, status, chatId: chatId ?? lead.chatId } : lead,
+          lead.id === leadId
+            ? {
+                ...lead,
+                status,
+                chatId: chatId ?? lead.chatId,
+                unread: false,
+                updatedAt: new Date().toISOString(),
+              }
+            : lead,
         ),
       );
     },
     [],
   );
+
+  const upsertLead = useCallback((lead: VendorLead) => {
+    setLeads((current) => {
+      const index = current.findIndex((row) => row.id === lead.id);
+      if (index < 0) {
+        return [lead, ...current];
+      }
+      const next = [...current];
+      next[index] = lead;
+      return next;
+    });
+  }, []);
 
   const submitOnboarding = useCallback(async () => {
     const result = submitForReview(draftRef.current.status);
@@ -650,22 +798,18 @@ export function VendorStoreProvider({ children }: { children: ReactNode }) {
     setDraft((current) => ({
       ...current,
       status: result.status,
-      // The server clears these when the profile goes back to review. Show that at once.
       reviewReason: null,
       reviewItems: [],
       submittedAt: stamp,
       updatedAt: stamp,
       currentStep: 'review',
     }));
-    // The server already holds the new status. The browser has nothing more to save.
     if (client && userId) {
       savedStamp.current = stamp;
     }
     return { ok: true as const };
   }, [client, runSave, userId]);
 
-  // The server saved the result already. This only shows it. It does not mark the draft as changed,
-  // so it never triggers a save.
   const setIdentityCheckStatus = useCallback((status: string) => {
     setDraft((current) =>
       current.identityCheckStatus === status ? current : { ...current, identityCheckStatus: status },
@@ -677,9 +821,9 @@ export function VendorStoreProvider({ children }: { children: ReactNode }) {
     draft.status === 'approved' ||
     draft.status === 'suspended';
 
-  const openLeads = leads.filter(
-    (lead) => lead.status === 'new' || lead.status === 'questioned',
-  ).length;
+  const openLeads =
+    dashboardStats?.openLeads ??
+    leads.filter((lead) => lead.status === 'new' || lead.status === 'questioned').length;
 
   const value = useMemo(
     () => ({
@@ -687,6 +831,9 @@ export function VendorStoreProvider({ children }: { children: ReactNode }) {
       draft,
       leads,
       bookings,
+      dashboardStats,
+      deskLoading,
+      deskError,
       saveState,
       saveError,
       updateDraft,
@@ -699,10 +846,14 @@ export function VendorStoreProvider({ children }: { children: ReactNode }) {
       upsertServiceRateCard,
       setServiceRateCardStatus,
       setLeadStatus,
+      upsertLead,
+      refreshDesk,
       submitOnboarding,
       setIdentityCheckStatus,
       isOnboardingComplete,
       openLeads,
+      usingMockFallback,
+      profileId,
       presenceRules,
     }),
     [
@@ -710,6 +861,9 @@ export function VendorStoreProvider({ children }: { children: ReactNode }) {
       draft,
       leads,
       bookings,
+      dashboardStats,
+      deskLoading,
+      deskError,
       saveState,
       saveError,
       updateDraft,
@@ -722,10 +876,14 @@ export function VendorStoreProvider({ children }: { children: ReactNode }) {
       upsertServiceRateCard,
       setServiceRateCardStatus,
       setLeadStatus,
+      upsertLead,
+      refreshDesk,
       submitOnboarding,
       setIdentityCheckStatus,
       isOnboardingComplete,
       openLeads,
+      usingMockFallback,
+      profileId,
       presenceRules,
     ],
   );

@@ -294,7 +294,10 @@ export function buildFromOutboxPayload(
   if (kind === 'text') {
     return buildTextMessage(to, String(payload.body ?? ''));
   }
-  if (kind === 'buttons' && Array.isArray(payload.buttons)) {
+  if (
+    (kind === 'buttons' || kind === 'interactive_buttons') &&
+    Array.isArray(payload.buttons)
+  ) {
     return buildReplyButtonsMessage(
       to,
       String(payload.body ?? ''),

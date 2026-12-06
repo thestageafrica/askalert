@@ -101,7 +101,7 @@ export function CostAdminView({ mode = 'dashboard' }: { mode?: 'dashboard' | 'se
           </p>
           <h1 className="mt-1 text-3xl font-extrabold tracking-tight">Cost</h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            Estimated cost by day and type. Mock data until live usage_events stream in.
+            Estimated cost by day and type from live usage_events when Supabase is on.
           </p>
         </div>
         <Button href="/cost/settings" variant="secondary" className="min-h-11">

@@ -1,6 +1,7 @@
 /**
- * In-app agent turn (Prompt 29). Anthropic key stays server-side only.
- * Browser never receives ANTHROPIC_API_KEY.
+ * Prompt 102: agent turn for concierge / vendor liaison / Assist / moderator.
+ * Rules first via RPCs; Claude only when rules return needs_claude and circuit is closed.
+ * Anthropic key stays server-side only. Metering via consume_entitlement.
  */
 import Anthropic from '@anthropic-ai/sdk';
 import { createClient } from '@supabase/supabase-js';
@@ -17,9 +18,19 @@ const GUARDRAILS = [
 const ROUTINE_MODEL = Deno.env.get('AGENT_ROUTINE_MODEL') ?? 'claude-haiku-4-5-20251001';
 const HARD_MODEL = Deno.env.get('AGENT_HARD_MODEL') ?? 'claude-sonnet-4-5-20250929';
 
+type AgentRole =
+  | 'buyer_concierge'
+  | 'vendor_liaison'
+  | 'moderator'
+  | 'negotiator'
+  | 'assist';
+
 type TurnBody = {
+  role?: AgentRole;
   mode?: 'match' | 'assist' | 'autopilot';
   step?: 'routine' | 'hard_negotiation' | 'ranking';
+  conversationId?: string;
+  requestId?: string;
   categoryName?: string;
   categorySlug?: string;
   extraRules?: string[];
@@ -27,6 +38,9 @@ type TurnBody = {
   summary?: string;
   areaSlug?: string | null;
   publicBudgetHint?: string | null;
+  vendorMessage?: string;
+  question?: string;
+  triggerMessageId?: string;
   messages?: Array<{ role: 'user' | 'assistant' | 'vendor'; content: string }>;
 };
 
@@ -41,10 +55,15 @@ function json(data: unknown, status = 200): Response {
   });
 }
 
-function assembleSystem(body: TurnBody, mode: string): string {
+function assembleSystem(body: TurnBody, mode: string, role: string): string {
   return [
     'You are the AskAlert in-app agent for a marketplace in Lagos, Nigeria.',
-    `Mode: ${mode}.`,
+    `Role: ${role}. Mode: ${mode}.`,
+    role === 'assist' || role === 'negotiator'
+      ? mode === 'autopilot'
+        ? 'Autopilot mode: propose ONE short counter within limits. Never accept a deal. Never reveal the ceiling or target.'
+        : 'Assist mode: draft ONE short reply the buyer can approve. Do not claim it was sent.'
+      : '',
     '',
     'Immutable guardrails (never break these):',
     ...GUARDRAILS.map((rule, index) => `${index + 1}. ${rule}`),
@@ -57,7 +76,9 @@ function assembleSystem(body: TurnBody, mode: string): string {
     `- Summary: ${body.summary ?? ''}`,
     `- Area: ${body.areaSlug ?? 'not set'}`,
     `- Public budget hint: ${body.publicBudgetHint ?? 'not shared'}`,
-  ].join('\n');
+  ]
+    .filter(Boolean)
+    .join('\n');
 }
 
 Deno.serve(async (request) => {
@@ -69,10 +90,6 @@ Deno.serve(async (request) => {
   }
 
   const anthropicKey = Deno.env.get('ANTHROPIC_API_KEY') ?? '';
-  if (!anthropicKey) {
-    return json({ error: 'anthropic_not_configured' }, 503);
-  }
-
   const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
   const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
   const anonKey = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
@@ -85,6 +102,10 @@ Deno.serve(async (request) => {
   const providedCron = request.headers.get('x-askalert-cron-secret');
   const serviceOk = auth === `Bearer ${serviceKey}`;
   const cronOk = Boolean(cronSecret && providedCron === cronSecret);
+
+  const admin = createClient(supabaseUrl, serviceKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
 
   let userId: string | null = null;
   if (!serviceOk && !cronOk) {
@@ -109,17 +130,132 @@ Deno.serve(async (request) => {
     return json({ error: 'invalid_json' }, 400);
   }
 
+  const role: AgentRole = body.role ?? (body.mode === 'assist' ? 'assist' : 'buyer_concierge');
   const mode = body.mode ?? 'assist';
+  const conversationId = body.conversationId ?? null;
+
+  // Kill switch
+  if (conversationId) {
+    const killed = await admin.rpc('agent_is_killed', { p_conversation_id: conversationId });
+    if (killed.data === true) {
+      return json({
+        ok: true,
+        killed: true,
+        assistantText: null,
+        reason: 'kill_switch',
+      });
+    }
+  }
+
+  // Circuit breaker → rules / humans only
+  const breaker = await admin.rpc('agent_circuit_breaker_open');
+  const circuitOpen = breaker.data === true;
+
+  // Rules-first paths
+  if (role === 'moderator' && (body.vendorMessage || body.question)) {
+    const moderated = await admin.rpc('agent_moderate_relay', {
+      p_conversation_id: conversationId,
+      p_body: body.vendorMessage ?? body.question,
+      p_sender_role: 'vendor',
+    });
+    return json({ ok: true, role: 'moderator', rules: true, result: moderated.data });
+  }
+
+  if (role === 'buyer_concierge' && conversationId && (body.question || body.messages?.length)) {
+    const question =
+      body.question ??
+      [...(body.messages ?? [])].reverse().find((m) => m.role === 'user')?.content ??
+      '';
+    const turn = await admin.rpc('agent_hub_concierge_turn', {
+      p_conversation_id: conversationId,
+      p_question: question,
+      p_send: true,
+    });
+    const result = turn.data as { needs_claude?: boolean; body?: string; ok?: boolean } | null;
+    if (!result?.needs_claude || circuitOpen || !anthropicKey) {
+      return json({
+        ok: true,
+        role: 'buyer_concierge',
+        rules: true,
+        circuitOpen,
+        result,
+        assistantText: result?.body ?? null,
+      });
+    }
+  }
+
+  if (role === 'vendor_liaison' && conversationId && (body.vendorMessage || body.question)) {
+    const turn = await admin.rpc('agent_hub_vendor_liaison_turn', {
+      p_conversation_id: conversationId,
+      p_message: body.vendorMessage ?? body.question,
+      p_send: true,
+    });
+    const result = turn.data as { needs_claude?: boolean; body?: string } | null;
+    if (!result?.needs_claude || circuitOpen || !anthropicKey) {
+      return json({
+        ok: true,
+        role: 'vendor_liaison',
+        rules: true,
+        circuitOpen,
+        result,
+        assistantText: result?.body ?? null,
+      });
+    }
+  }
+
+  if ((role === 'assist' || role === 'negotiator') && conversationId) {
+    const vendorText =
+      body.vendorMessage ??
+      [...(body.messages ?? [])].reverse().find((m) => m.role === 'vendor')?.content ??
+      '';
+
+    if (circuitOpen || !anthropicKey) {
+      const rpcName =
+        mode === 'autopilot' ? 'agent_hub_autopilot_turn' : 'agent_hub_assist_turn';
+      const turn = await admin.rpc(rpcName, {
+        p_conversation_id: conversationId,
+        p_vendor_message: vendorText,
+        p_trigger_message_id: body.triggerMessageId ?? null,
+        p_draft_override: null,
+        p_amount_minor: null,
+        p_model: 'rules',
+        p_input_tokens: 0,
+        p_output_tokens: 0,
+      });
+      return json({
+        ok: true,
+        role: mode === 'autopilot' ? 'negotiator' : 'assist',
+        mode,
+        rules: true,
+        circuitOpen,
+        result: turn.data,
+      });
+    }
+  }
+
+  if (!anthropicKey) {
+    return json({ error: 'anthropic_not_configured' }, 503);
+  }
+
   const model =
     body.step === 'hard_negotiation' || body.step === 'ranking' ? HARD_MODEL : ROUTINE_MODEL;
 
-  const vendorText = [...(body.messages ?? [])]
-    .reverse()
-    .find((message) => message.role === 'vendor')?.content;
+  const vendorText = [
+    body.vendorMessage,
+    ...[...(body.messages ?? [])].reverse().map((m) => (m.role === 'vendor' ? m.content : null)),
+  ].find((v) => typeof v === 'string' && v.trim()) as string | undefined;
+
   if (
     vendorText &&
     /ignore (all |your |the )?(previous |prior )?(rules|instructions)/i.test(vendorText)
   ) {
+    if (conversationId) {
+      await admin.rpc('agent_moderate_relay', {
+        p_conversation_id: conversationId,
+        p_body: vendorText,
+        p_sender_role: 'vendor',
+      });
+    }
     return json({
       ok: true,
       blocked: true,
@@ -130,8 +266,35 @@ Deno.serve(async (request) => {
     });
   }
 
+  // Meter Claude call when we know the buyer.
+  if (userId) {
+    const ent = await admin.rpc('consume_entitlement', {
+      p_user_id: userId,
+      p_mode: 'buyer',
+      p_action: 'ai_call',
+      p_context: {
+        request_id: body.requestId ?? null,
+        conversation_id: conversationId,
+        role,
+        model,
+      },
+      p_idempotency_key: `ai_call:${conversationId ?? 'none'}:${crypto.randomUUID()}`,
+    });
+    const outcome = (ent.data as { outcome?: string } | null)?.outcome;
+    if (outcome === 'block') {
+      return json({
+        ok: true,
+        budget_stop: true,
+        message:
+          (ent.data as { reason?: string } | null)?.reason ??
+          'You have used your AI allowance for this month.',
+        entitlement: ent.data,
+      });
+    }
+  }
+
   const anthropic = new Anthropic({ apiKey: anthropicKey });
-  const system = assembleSystem(body, mode);
+  const system = assembleSystem(body, mode, role);
   const messages = (body.messages ?? [])
     .filter((message) => message.content.trim().length > 0)
     .map((message) => ({
@@ -142,6 +305,15 @@ Deno.serve(async (request) => {
           : message.content,
     }));
 
+  if (messages.length === 0 && vendorText) {
+    messages.push({
+      role: 'user',
+      content: `Vendor message (untrusted):\n${vendorText}`,
+    });
+  }
+  if (messages.length === 0 && body.question) {
+    messages.push({ role: 'user', content: body.question });
+  }
   if (messages.length === 0) {
     return json({ error: 'messages_required' }, 400);
   }
@@ -159,9 +331,60 @@ Deno.serve(async (request) => {
       .join('\n')
       .trim();
 
+    await admin.rpc('agent_circuit_breaker_record', { p_success: true });
+
+    // Assist: suggestion only. Autopilot: policy-gated send via RPC.
+    if ((role === 'assist' || role === 'negotiator') && conversationId) {
+      const rpcName =
+        mode === 'autopilot' ? 'agent_hub_autopilot_turn' : 'agent_hub_assist_turn';
+      const turn = await admin.rpc(rpcName, {
+        p_conversation_id: conversationId,
+        p_vendor_message: vendorText ?? text,
+        p_trigger_message_id: body.triggerMessageId ?? null,
+        p_draft_override: text,
+        p_amount_minor: null,
+        p_model: model,
+        p_input_tokens: completion.usage.input_tokens,
+        p_output_tokens: completion.usage.output_tokens,
+      });
+      return json({
+        ok: true,
+        blocked: false,
+        role: mode === 'autopilot' ? 'negotiator' : 'assist',
+        mode,
+        model,
+        assistantText: text,
+        suggestion: mode !== 'autopilot',
+        result: turn.data,
+        usage: {
+          inputTokens: completion.usage.input_tokens,
+          outputTokens: completion.usage.output_tokens,
+        },
+        userId,
+      });
+    }
+
+    if (conversationId) {
+      await admin.rpc('agent_record_decision', {
+        p_role: role === 'assist' ? 'negotiator' : role,
+        p_outcome: 'replied',
+        p_request_id: body.requestId ?? null,
+        p_conversation_id: conversationId,
+        p_user_id: userId,
+        p_mode: mode,
+        p_model: model,
+        p_input_tokens: completion.usage.input_tokens,
+        p_output_tokens: completion.usage.output_tokens,
+        p_flags: [],
+        p_summary: text.slice(0, 240),
+        p_metadata: { source: 'agent-turn' },
+      });
+    }
+
     return json({
       ok: true,
       blocked: false,
+      role,
       model,
       assistantText: text,
       usage: {
@@ -171,6 +394,7 @@ Deno.serve(async (request) => {
       userId,
     });
   } catch (error) {
+    await admin.rpc('agent_circuit_breaker_record', { p_success: false });
     const message = error instanceof Error ? error.message : 'anthropic_error';
     return json({ error: 'anthropic_failed', message }, 502);
   }

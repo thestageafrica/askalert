@@ -88,7 +88,7 @@ export async function fetchConversationMessages(
 export async function sendConversationMessage(
   conversationId: string,
   body: string,
-): Promise<{ ok: boolean; filtered?: boolean; error?: string }> {
+): Promise<{ ok: boolean; filtered?: boolean; error?: string; planBlocked?: boolean }> {
   const client = signedInClient();
   if (!client) {
     return { ok: false, error: 'no_client' };
@@ -99,10 +99,94 @@ export async function sendConversationMessage(
     p_channel: 'in_app',
   });
   if (error) {
-    return { ok: false, error: error.message };
+    const message = error.message ?? 'send_failed';
+    const planBlocked = /plan_limit|entitlement|rate_limited/i.test(message);
+    return {
+      ok: false,
+      error: planBlocked
+        ? planBlockedMessage(message)
+        : message,
+      planBlocked,
+    };
   }
   const payload = data as { ok?: boolean; filtered?: boolean } | null;
   return { ok: Boolean(payload?.ok ?? true), filtered: Boolean(payload?.filtered) };
+}
+
+function planBlockedMessage(raw: string): string {
+  if (/rate_limited/i.test(raw)) {
+    return 'You are sending too quickly. Wait a moment, then try again.';
+  }
+  return 'You have used your chat allowance. Upgrade your plan or wait for the next reset.';
+}
+
+export async function vendorAskQuestion(
+  requestId: string,
+  vendorProfileId: string,
+  body: string,
+): Promise<
+  | { ok: true; conversationId: string; filtered?: boolean }
+  | { ok: false; error: string; planBlocked?: boolean }
+> {
+  if (!webSupabaseEnabled() || !isUuid(requestId) || !isUuid(vendorProfileId)) {
+    return { ok: false, error: 'Sign in with Supabase to ask the buyer.' };
+  }
+  const client = signedInClient();
+  if (!client) {
+    return { ok: false, error: 'Sign in to ask the buyer.' };
+  }
+  const { data, error } = await remote(client).rpc('vendor_ask_question', {
+    p_request_id: requestId,
+    p_vendor_profile_id: vendorProfileId,
+    p_body: body,
+  });
+  if (error) {
+    const message = error.message ?? 'ask_failed';
+    const planBlocked = /plan_limit|entitlement|rate_limited/i.test(message);
+    return { ok: false, error: planBlocked ? planBlockedMessage(message) : message, planBlocked };
+  }
+  const payload = data as {
+    ok?: boolean;
+    conversation_id?: string;
+    error?: string;
+    message?: string;
+    send?: { filtered?: boolean };
+  } | null;
+  if (payload && payload.ok === false) {
+    return {
+      ok: false,
+      error: payload.message ?? payload.error ?? 'Could not send your question.',
+      planBlocked: payload.error === 'plan_limit_reached' || payload.error === 'rate_limited',
+    };
+  }
+  if (!payload?.conversation_id) {
+    return { ok: false, error: 'Could not open the chat.' };
+  }
+  return {
+    ok: true,
+    conversationId: String(payload.conversation_id),
+    filtered: Boolean(payload.send?.filtered),
+  };
+}
+
+export async function reportConversationAbuse(
+  conversationId: string,
+  reason: string,
+  messageId?: string,
+): Promise<{ ok: boolean; error?: string }> {
+  const client = signedInClient();
+  if (!client) {
+    return { ok: false, error: 'no_client' };
+  }
+  const { error } = await remote(client).rpc('conversation_report_abuse', {
+    p_conversation_id: conversationId,
+    p_reason: reason,
+    p_message_id: messageId ?? null,
+  });
+  if (error) {
+    return { ok: false, error: error.message };
+  }
+  return { ok: true };
 }
 
 export async function markConversationRead(conversationId: string, seq: number): Promise<void> {
@@ -119,7 +203,11 @@ export async function markConversationRead(conversationId: string, seq: number):
 export type HubConversationListItem = {
   id: string;
   requestId: string | null;
+  bookingId: string | null;
+  leadId: string | null;
+  leadRef: string | null;
   kind: string;
+  status: string;
   title: string;
   categorySlug: string | null;
   requestRef: string | null;
@@ -128,6 +216,234 @@ export type HubConversationListItem = {
   lastAt: string | null;
   unread: number;
 };
+
+export type AssistSuggestionRow = {
+  id: string;
+  created_at: string;
+  request_id: string | null;
+  conversation_id: string;
+  status: string;
+  draft_body: string;
+  final_body: string | null;
+  skip_reason: string | null;
+  amount_minor: number | null;
+  model: string | null;
+};
+
+export async function listAssistSuggestions(
+  conversationId: string,
+  status = 'pending',
+): Promise<{ suggestions: AssistSuggestionRow[] } | { error: string }> {
+  const client = signedInClient();
+  if (!client) {
+    return { error: 'no_client' };
+  }
+  const { data, error } = await remote(client).rpc('buyer_list_assist_suggestions', {
+    p_conversation_id: conversationId,
+    p_status: status,
+  });
+  if (error) {
+    return { error: error.message };
+  }
+  const payload = data as { suggestions?: unknown } | null;
+  const rows = Array.isArray(payload?.suggestions) ? payload.suggestions : [];
+  return {
+    suggestions: rows.map((row) => {
+      const item = row as Record<string, unknown>;
+      return {
+        id: String(item.id),
+        created_at: String(item.created_at ?? ''),
+        request_id: item.request_id ? String(item.request_id) : null,
+        conversation_id: String(item.conversation_id),
+        status: String(item.status ?? 'pending'),
+        draft_body: String(item.draft_body ?? ''),
+        final_body: item.final_body ? String(item.final_body) : null,
+        skip_reason: item.skip_reason ? String(item.skip_reason) : null,
+        amount_minor: item.amount_minor != null ? Number(item.amount_minor) : null,
+        model: item.model ? String(item.model) : null,
+      };
+    }),
+  };
+}
+
+export type AutopilotStatus = {
+  active: boolean;
+  control_state?: string;
+  stop_reason?: string | null;
+  estimated_credits?: number;
+  credits_spent?: number;
+  shortlist?: unknown;
+  estimate?: {
+    estimated_credits?: number;
+    wallet_balance_minor?: number;
+    message?: string;
+    allowed?: boolean;
+  };
+};
+
+export async function getAutopilotStatus(
+  requestId: string,
+): Promise<AutopilotStatus | { error: string }> {
+  const client = signedInClient();
+  if (!client) {
+    return { error: 'no_client' };
+  }
+  const { data, error } = await remote(client).rpc('buyer_get_autopilot_status', {
+    p_request_id: requestId,
+  });
+  if (error) {
+    return { error: error.message };
+  }
+  const payload = data as AutopilotStatus & { ok?: boolean } | null;
+  if (!payload?.ok && payload?.active == null) {
+    return { error: 'unavailable' };
+  }
+  return {
+    active: Boolean(payload.active),
+    control_state: payload.control_state,
+    stop_reason: payload.stop_reason,
+    estimated_credits: payload.estimated_credits,
+    credits_spent: payload.credits_spent,
+    shortlist: payload.shortlist,
+    estimate: payload.estimate,
+  };
+}
+
+export async function estimateAutopilotCost(
+  requestId: string,
+): Promise<
+  | {
+      ok: true;
+      estimated_credits: number;
+      wallet_balance_minor: number;
+      message: string;
+      allowed: boolean;
+    }
+  | { error: string }
+> {
+  const client = signedInClient();
+  if (!client) {
+    return { error: 'no_client' };
+  }
+  const { data, error } = await remote(client).rpc('buyer_estimate_autopilot_cost', {
+    p_request_id: requestId,
+  });
+  if (error) {
+    return { error: error.message };
+  }
+  const payload = data as {
+    ok?: boolean;
+    estimated_credits?: number;
+    wallet_balance_minor?: number;
+    message?: string;
+    allowed?: boolean;
+  } | null;
+  return {
+    ok: true,
+    estimated_credits: Number(payload?.estimated_credits ?? 0),
+    wallet_balance_minor: Number(payload?.wallet_balance_minor ?? 0),
+    message: String(payload?.message ?? ''),
+    allowed: Boolean(payload?.allowed),
+  };
+}
+
+export async function confirmAutopilot(input: {
+  requestId: string;
+  settings?: Record<string, unknown>;
+  confirm: boolean;
+}): Promise<{ ok: boolean; error?: string; needsConfirmation?: boolean; message?: string }> {
+  const client = signedInClient();
+  if (!client) {
+    return { ok: false, error: 'no_client' };
+  }
+  const { data, error } = await remote(client).rpc('buyer_confirm_autopilot', {
+    p_request_id: input.requestId,
+    p_settings: input.settings ?? {},
+    p_confirm: input.confirm,
+  });
+  if (error) {
+    return { ok: false, error: error.message };
+  }
+  const payload = data as {
+    ok?: boolean;
+    needs_confirmation?: boolean;
+    message?: string;
+    code?: string;
+  } | null;
+  if (!payload?.ok) {
+    return { ok: false, error: payload?.message ?? payload?.code ?? 'Could not start Autopilot.' };
+  }
+  return {
+    ok: true,
+    needsConfirmation: Boolean(payload.needs_confirmation),
+    message: payload.message,
+  };
+}
+
+export async function controlAutopilot(input: {
+  requestId: string;
+  action: 'pause' | 'resume' | 'stop' | 'take_over_vendor' | 'take_over_all' | 'hand_back';
+  vendorProfileId?: string;
+}): Promise<{ ok: boolean; error?: string; controlState?: string; summary?: string; vendorLine?: string }> {
+  const client = signedInClient();
+  if (!client) {
+    return { ok: false, error: 'no_client' };
+  }
+  const { data, error } = await remote(client).rpc('buyer_autopilot_control', {
+    p_request_id: input.requestId,
+    p_action: input.action,
+    p_vendor_profile_id: input.vendorProfileId ?? null,
+  });
+  if (error) {
+    return { ok: false, error: error.message };
+  }
+  const payload = data as {
+    ok?: boolean;
+    message?: string;
+    control_state?: string;
+    summary?: string;
+    vendor_line?: string;
+  } | null;
+  if (!payload?.ok) {
+    return { ok: false, error: payload?.message ?? 'Could not update Autopilot.' };
+  }
+  return {
+    ok: true,
+    controlState: payload.control_state,
+    summary: payload.summary,
+    vendorLine: payload.vendor_line,
+  };
+}
+
+export async function resolveAssistSuggestion(input: {
+  suggestionId: string;
+  action: 'send' | 'edit' | 'skip';
+  editedBody?: string;
+  skipReason?: string;
+}): Promise<{ ok: boolean; error?: string; sent?: boolean }> {
+  const client = signedInClient();
+  if (!client) {
+    return { ok: false, error: 'no_client' };
+  }
+  const { data, error } = await remote(client).rpc('buyer_resolve_assist_suggestion', {
+    p_suggestion_id: input.suggestionId,
+    p_action: input.action,
+    p_edited_body: input.editedBody ?? null,
+    p_skip_reason: input.skipReason ?? null,
+    p_via: 'in_app',
+  });
+  if (error) {
+    return { ok: false, error: error.message };
+  }
+  const payload = data as { ok?: boolean; sent?: boolean; error?: string; message?: string } | null;
+  if (!payload?.ok) {
+    return {
+      ok: false,
+      error: payload?.message ?? payload?.error ?? 'Could not update that draft.',
+    };
+  }
+  return { ok: true, sent: Boolean(payload.sent) };
+}
 
 export async function listConversationsForMe(): Promise<
   { conversations: HubConversationListItem[] } | { error: string }
@@ -156,7 +472,11 @@ export async function listConversationsForMe(): Promise<
       return {
         id: String(item.id),
         requestId: item.request_id ? String(item.request_id) : null,
+        bookingId: item.booking_id ? String(item.booking_id) : null,
+        leadId: item.lead_id ? String(item.lead_id) : null,
+        leadRef: item.lead_ref ? String(item.lead_ref) : null,
         kind: String(item.kind ?? 'buyer_concierge'),
+        status: String(item.status ?? 'open'),
         title: String(item.title ?? 'Conversation'),
         categorySlug: item.category_slug ? String(item.category_slug) : null,
         requestRef: item.request_ref ? String(item.request_ref) : null,

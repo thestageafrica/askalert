@@ -10,6 +10,7 @@ import { VendorStatusEmailPanel } from '../../components/vendor-status-email-pan
 import { VerificationSettingsPanel } from '../../components/verification-settings-panel';
 import { WhatsAppFirstContactPanel } from '../../components/whatsapp-first-contact-panel';
 import { RequestAbuseLimitsPanel } from '../../components/request-abuse-limits-panel';
+import { LeadsLiveSettingsPanel } from '../../components/leads-live-settings-panel';
 import { canEditDeskSettings, canInviteAdmins, canManageSettings, roleLabels, type AdminRole } from '../../lib/roles';
 
 export default function SettingsPage() {
@@ -91,6 +92,7 @@ export default function SettingsPage() {
       <DeskSettingsPanel locked={deskLocked} />
       <WhatsAppFirstContactPanel locked={deskLocked} />
       <RequestAbuseLimitsPanel locked={deskLocked} />
+      <LeadsLiveSettingsPanel locked={deskLocked} />
       <SoundSettingsPanel />
       <VerificationSettingsPanel locked={locked} />
       <VendorStatusEmailPanel locked={locked} />

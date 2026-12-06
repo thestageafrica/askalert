@@ -4,6 +4,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
   type ReactNode,
@@ -22,6 +23,16 @@ import {
   type AdminPlanRecord,
   type PlanDraftInput,
 } from './plan-admin';
+import { useAdminAuth } from './admin-auth';
+import {
+  fetchUnitCosts,
+  fetchUsageEvents,
+  fetchUsageUsers,
+  grantCreditsRemote,
+  saveUnitCosts,
+  voidCreditsRemote,
+} from './billing-remote';
+import { adminBrowserClient, adminSupabaseEnabled } from './supabase-browser';
 
 export type MockUsageEvent = {
   id: string;
@@ -80,9 +91,17 @@ type BillingAdminStore = {
     amountMinor: number;
     reason: string;
     actorRole: string;
-  }) => { ok: true } | { ok: false; error: string };
+  }) => Promise<{ ok: true } | { ok: false; error: string }> | { ok: true } | { ok: false; error: string };
+  voidCredit: (input: {
+    userId: string;
+    amountMinor: number;
+    reason: string;
+    actorRole: string;
+  }) => Promise<{ ok: true } | { ok: false; error: string }> | { ok: true } | { ok: false; error: string };
+  refreshBilling: () => Promise<void>;
   setUnitCosts: (next: UnitCostSettings) => void;
   setThresholds: (next: CostAlertThresholds) => void;
+  liveFromServer: boolean;
 };
 
 const BillingContext = createContext<BillingAdminStore | null>(null);
@@ -191,17 +210,58 @@ function seedEvents(): MockUsageEvent[] {
 }
 
 export function BillingAdminProvider({ children }: { children: ReactNode }) {
+  const { supabaseConfigured, ready: authReady } = useAdminAuth();
+  const liveFromServer = adminSupabaseEnabled() && supabaseConfigured;
   const [plans, setPlans] = useState<AdminPlanRecord[]>(() =>
     listPlans(true).map(planFromCatalogue),
   );
   const [users, setUsers] = useState(seedUsers);
-  const [events] = useState(seedEvents);
-  const [unitCosts, setUnitCosts] = useState<UnitCostSettings>(DEFAULT_UNIT_COSTS);
+  const [events, setEvents] = useState(seedEvents);
+  const [unitCosts, setUnitCostsState] = useState<UnitCostSettings>(DEFAULT_UNIT_COSTS);
   const [thresholds, setThresholds] = useState<CostAlertThresholds>({
     dailyCostMinor: 50_000,
     userCostMinor: 20_000,
   });
   const [auditLog, setAuditLog] = useState<AuditEntry[]>([]);
+
+  const refreshBilling = useCallback(async () => {
+    if (!liveFromServer) {
+      return;
+    }
+    const client = adminBrowserClient();
+    if (!client) {
+      return;
+    }
+    const [nextUsers, nextEvents, nextCosts] = await Promise.all([
+      fetchUsageUsers(client),
+      fetchUsageEvents(client),
+      fetchUnitCosts(client),
+    ]);
+    if (nextUsers.length > 0) {
+      setUsers(nextUsers);
+    } else {
+      setUsers([]);
+    }
+    setEvents(
+      nextEvents.map((event) => ({
+        id: event.id,
+        userId: event.userId,
+        type: event.type as UsageEventType,
+        units: event.units,
+        estCostMinor: event.estCostMinor,
+        createdAt: event.createdAt,
+        requestId: event.requestId,
+      })),
+    );
+    setUnitCostsState(nextCosts);
+  }, [liveFromServer]);
+
+  useEffect(() => {
+    if (!authReady || !liveFromServer) {
+      return;
+    }
+    void refreshBilling();
+  }, [authReady, liveFromServer, refreshBilling]);
 
   const publishPlan = useCallback((planId: string, draft: PlanDraftInput) => {
     const target = plans.find((plan) => plan.id === planId);
@@ -235,7 +295,7 @@ export function BillingAdminProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const grantCredit = useCallback(
-    (input: {
+    async (input: {
       userId: string;
       amountMinor: number;
       reason: string;
@@ -249,8 +309,36 @@ export function BillingAdminProvider({ children }: { children: ReactNode }) {
         return { ok: false as const, error: 'Credit must be a positive Naira amount.' };
       }
       const user = users.find((item) => item.userId === input.userId);
-      if (!user) {
+      if (!user && !liveFromServer) {
         return { ok: false as const, error: 'User not found.' };
+      }
+      if (liveFromServer) {
+        const client = adminBrowserClient();
+        if (!client) {
+          return { ok: false as const, error: 'Supabase is not ready.' };
+        }
+        const result = await grantCreditsRemote(client, {
+          userId: input.userId,
+          mode: user?.audience ?? 'buyer',
+          amountMinor: input.amountMinor,
+          reason,
+        });
+        if (!result.ok) {
+          return result;
+        }
+        setAuditLog((current) => [
+          {
+            id: `audit_${Date.now()}`,
+            at: new Date().toISOString(),
+            actorRole: input.actorRole,
+            action: 'grant_credit',
+            reason,
+            meta: { userId: input.userId, amountMinor: input.amountMinor },
+          },
+          ...current,
+        ]);
+        await refreshBilling();
+        return { ok: true as const };
       }
       setUsers((current) =>
         current.map((item) =>
@@ -279,7 +367,68 @@ export function BillingAdminProvider({ children }: { children: ReactNode }) {
       ]);
       return { ok: true as const };
     },
-    [users],
+    [liveFromServer, refreshBilling, users],
+  );
+
+  const voidCredit = useCallback(
+    async (input: {
+      userId: string;
+      amountMinor: number;
+      reason: string;
+      actorRole: string;
+    }) => {
+      const reason = input.reason.trim();
+      if (reason.length < 3) {
+        return { ok: false as const, error: 'A reason is required.' };
+      }
+      if (!Number.isInteger(input.amountMinor) || input.amountMinor <= 0) {
+        return { ok: false as const, error: 'Amount must be a positive Naira amount.' };
+      }
+      const user = users.find((item) => item.userId === input.userId);
+      if (liveFromServer) {
+        const client = adminBrowserClient();
+        if (!client) {
+          return { ok: false as const, error: 'Supabase is not ready.' };
+        }
+        const result = await voidCreditsRemote(client, {
+          userId: input.userId,
+          mode: user?.audience ?? 'buyer',
+          amountMinor: input.amountMinor,
+          reason,
+        });
+        if (!result.ok) {
+          return result;
+        }
+        setAuditLog((current) => [
+          {
+            id: `audit_${Date.now()}`,
+            at: new Date().toISOString(),
+            actorRole: input.actorRole,
+            action: 'void_credit',
+            reason,
+            meta: { userId: input.userId, amountMinor: input.amountMinor },
+          },
+          ...current,
+        ]);
+        await refreshBilling();
+        return { ok: true as const };
+      }
+      return { ok: false as const, error: 'Void needs a live server.' };
+    },
+    [liveFromServer, refreshBilling, users],
+  );
+
+  const setUnitCosts = useCallback(
+    (next: UnitCostSettings) => {
+      setUnitCostsState(next);
+      if (liveFromServer) {
+        const client = adminBrowserClient();
+        if (client) {
+          void saveUnitCosts(client, next);
+        }
+      }
+    },
+    [liveFromServer],
   );
 
   const value = useMemo(
@@ -293,8 +442,11 @@ export function BillingAdminProvider({ children }: { children: ReactNode }) {
       publishPlan,
       rollbackPlan,
       grantCredit,
+      voidCredit,
+      refreshBilling,
       setUnitCosts,
       setThresholds,
+      liveFromServer,
     }),
     [
       plans,
@@ -306,6 +458,10 @@ export function BillingAdminProvider({ children }: { children: ReactNode }) {
       publishPlan,
       rollbackPlan,
       grantCredit,
+      voidCredit,
+      refreshBilling,
+      setUnitCosts,
+      liveFromServer,
     ],
   );
 

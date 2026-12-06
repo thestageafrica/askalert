@@ -13,6 +13,7 @@ const remoteQuoteSchema = z.object({
   vendor_profile_id: z.string(),
   vendor_name: z.string(),
   verification_tiers: z.array(z.string()).default([]),
+  badges: z.array(z.string()).optional(),
   kind: z.enum(['instant', 'rate_card', 'custom', 'inspection_offer']).default('custom'),
   amount_minor: z.number().int().nonnegative(),
   currency: z.string().default('NGN'),
@@ -23,6 +24,11 @@ const remoteQuoteSchema = z.object({
   valid_until: z.string().nullable().optional(),
   created_by_channel: z.string().optional(),
   created_at: z.string(),
+  rating: z.number().nullable().optional(),
+  rating_count: z.number().int().nonnegative().optional(),
+  response_time_minutes: z.number().int().nullable().optional(),
+  recommended: z.boolean().optional(),
+  slot_label: z.string().nullable().optional(),
 });
 
 const remoteOfferSchema = z.object({
@@ -41,13 +47,35 @@ const remoteOfferSchema = z.object({
 const remoteBookingSchema = z
   .object({
     id: z.string(),
-    offer_id: z.string(),
+    offer_id: z.string().nullable().optional(),
+    quote_id: z.string().nullable().optional(),
     vendor_profile_id: z.string(),
     vendor_name: z.string(),
     status: z.string(),
     total_minor: z.number().int().nonnegative(),
     currency: z.string().default('NGN'),
+    scheduled_at: z.string().nullable().optional(),
+    started_at: z.string().nullable().optional(),
+    completed_at: z.string().nullable().optional(),
+    buyer_confirmed_at: z.string().nullable().optional(),
+    warranty_ends_at: z.string().nullable().optional(),
+    slot_label: z.string().nullable().optional(),
+    has_review: z.boolean().optional(),
     created_at: z.string(),
+  })
+  .nullable()
+  .optional();
+
+const remoteInspectionBookingSchema = z
+  .object({
+    id: z.string(),
+    quote_id: z.string().nullable().optional(),
+    state: z.string(),
+    fee_minor: z.number().int().nonnegative(),
+    check_in_code: z.string().nullable().optional(),
+    scheduled_at: z.string().nullable().optional(),
+    fee_paid_at: z.string().nullable().optional(),
+    has_review: z.boolean().optional(),
   })
   .nullable()
   .optional();
@@ -70,6 +98,7 @@ export const remoteBuyerRequestSchema = z.object({
   offers: z.array(remoteOfferSchema).default([]),
   quotes: z.array(remoteQuoteSchema).default([]),
   booking: remoteBookingSchema,
+  inspection_booking: remoteInspectionBookingSchema,
 });
 
 export type RemoteBuyerRequest = z.infer<typeof remoteBuyerRequestSchema>;
@@ -217,18 +246,61 @@ export function remoteRequestToAppRequest(row: RemoteBuyerRequest): AppRequest {
     created_at: offer.created_at,
   }));
 
-  const quotes: Quote[] = quoteRows.map((quote, idx) => ({
-    id: quote.id,
-    vendorAlias: quote.vendor_name,
-    verified:
-      quote.verification_tiers.includes('id') || quote.verification_tiers.includes('business'),
-    priceMinor: quote.amount_minor,
-    availability: 'Available for your date',
-    rating: 4.8,
-    reason: quote.message || 'Matched to your request.',
-    recommended: idx === 0,
-    kind: quote.kind === 'inspection_offer' ? 'inspection' : 'price',
-  }));
+  const quotes: Quote[] = quoteRows.map((quote) => {
+    const breakdownSlot =
+      quote.breakdown &&
+      typeof quote.breakdown === 'object' &&
+      typeof (quote.breakdown as Record<string, unknown>).slotLabel === 'string'
+        ? String((quote.breakdown as Record<string, unknown>).slotLabel)
+        : null;
+    const slot = ('slot_label' in quote ? quote.slot_label : null) || breakdownSlot;
+    const validUntil =
+      'valid_until' in quote && typeof quote.valid_until === 'string' ? quote.valid_until : null;
+    const responseMins =
+      'response_time_minutes' in quote && typeof quote.response_time_minutes === 'number'
+        ? quote.response_time_minutes
+        : null;
+    const rating =
+      'rating' in quote && typeof quote.rating === 'number' ? quote.rating : null;
+    const badges =
+      'badges' in quote && Array.isArray(quote.badges)
+        ? quote.badges
+        : quote.verification_tiers;
+    const availabilityParts = [
+      slot ? String(slot) : null,
+      validUntil
+        ? `Valid until ${new Date(validUntil).toLocaleString('en-NG', {
+            day: 'numeric',
+            month: 'short',
+            hour: '2-digit',
+            minute: '2-digit',
+          })}`
+        : null,
+      responseMins != null
+        ? `Replied in ${responseMins < 60 ? `${responseMins} min` : `${Math.round(responseMins / 60)} hr`}`
+        : null,
+    ].filter(Boolean);
+
+    return {
+      id: quote.id,
+      vendorAlias: quote.vendor_name,
+      verified:
+        quote.verification_tiers.includes('id') || quote.verification_tiers.includes('business'),
+      priceMinor: quote.amount_minor,
+      availability: availabilityParts.length > 0 ? availabilityParts.join(' · ') : 'Quoted for your ask',
+      rating,
+      ratingCount: 'rating_count' in quote ? Number(quote.rating_count ?? 0) : 0,
+      reason: quote.message || 'Matched to your request.',
+      recommended: 'recommended' in quote ? Boolean(quote.recommended) : false,
+      kind: quote.kind === 'inspection_offer' ? 'inspection' : 'price',
+      quoteKind: quote.kind,
+      breakdown: quote.breakdown,
+      validUntil,
+      badges,
+      responseTimeMinutes: responseMins,
+      earliestSlot: slot ? String(slot) : undefined,
+    };
+  });
 
   return {
     id: row.id,
@@ -248,6 +320,33 @@ export function remoteRequestToAppRequest(row: RemoteBuyerRequest): AppRequest {
     createdAt: row.created_at,
     quotes,
     chatId: `chat_${row.id}`,
+    booking: row.booking
+      ? {
+          id: row.booking.id,
+          status: row.booking.status,
+          totalMinor: row.booking.total_minor,
+          vendorName: row.booking.vendor_name,
+          scheduledAt: row.booking.scheduled_at,
+          startedAt: row.booking.started_at,
+          completedAt: row.booking.completed_at,
+          buyerConfirmedAt: row.booking.buyer_confirmed_at,
+          warrantyEndsAt: row.booking.warranty_ends_at,
+          slotLabel: row.booking.slot_label,
+          hasReview: row.booking.has_review ?? false,
+        }
+      : null,
+    inspectionBooking: row.inspection_booking
+      ? {
+          id: row.inspection_booking.id,
+          quoteId: row.inspection_booking.quote_id,
+          state: row.inspection_booking.state,
+          feeMinor: row.inspection_booking.fee_minor,
+          checkInCode: row.inspection_booking.check_in_code,
+          scheduledAt: row.inspection_booking.scheduled_at,
+          feePaidAt: row.inspection_booking.fee_paid_at,
+          hasReview: row.inspection_booking.has_review ?? false,
+        }
+      : null,
   };
 }
 
@@ -712,3 +811,198 @@ export async function createSupportTicket(
   }
   return { ok: true, item: parsed.data };
 }
+
+export async function confirmRemoteBuyerJobDone(
+  client: AskAlertSupabase,
+  bookingId: string,
+): Promise<{ ok: true; warrantyEndsAt: string | null } | { ok: false; error: string }> {
+  const { data, error } = await remote(client).rpc('buyer_confirm_job_done', {
+    p_booking_id: bookingId,
+  });
+  if (error) {
+    return { ok: false, error: 'Could not confirm this job right now.' };
+  }
+  const parsed = z
+    .object({
+      booking_id: z.string().uuid(),
+      status: z.string(),
+      warranty_ends_at: z.string().nullable().optional(),
+    })
+    .safeParse(data);
+  if (!parsed.success) {
+    return { ok: false, error: 'Job confirmed, but the reply could not be read.' };
+  }
+  return { ok: true, warrantyEndsAt: parsed.data.warranty_ends_at ?? null };
+}
+
+export async function submitRemoteBuyerReview(
+  client: AskAlertSupabase,
+  input: {
+    bookingId?: string | null;
+    inspectionBookingId?: string | null;
+    rating: number;
+    comment?: string;
+  },
+): Promise<{ ok: true; reviewId: string } | { ok: false; error: string }> {
+  const { data, error } = await remote(client).rpc('buyer_submit_review', {
+    p_booking_id: input.bookingId ?? null,
+    p_rating: input.rating,
+    p_comment: input.comment ?? '',
+    p_inspection_booking_id: input.inspectionBookingId ?? null,
+  });
+  if (error) {
+    if (error.message.includes('review_exists')) {
+      return { ok: false, error: 'You already left a review for this job.' };
+    }
+    if (
+      error.message.includes('booking_not_completed') ||
+      error.message.includes('inspection_not_completed')
+    ) {
+      return { ok: false, error: 'Finish the job before leaving a review.' };
+    }
+    return { ok: false, error: 'Could not save your review.' };
+  }
+  const parsed = z.object({ review_id: z.string().uuid() }).safeParse(data);
+  if (!parsed.success) {
+    return { ok: false, error: 'Review saved, but confirmation could not be read.' };
+  }
+  return { ok: true, reviewId: parsed.data.review_id };
+}
+
+const inspectionRowSchema = z.object({
+  id: z.string().uuid(),
+  request_id: z.string().uuid().nullable().optional(),
+  quote_id: z.string().uuid().nullable().optional(),
+  vendor_profile_id: z.string().uuid().optional(),
+  vendor_name: z.string().optional(),
+  state: z.string(),
+  fee_minor: z.number().int(),
+  currency: z.string().default('NGN'),
+  check_in_code: z.string().nullable().optional(),
+  scheduled_at: z.string().nullable().optional(),
+  fee_paid_at: z.string().nullable().optional(),
+  quote: z.record(z.string(), z.unknown()).nullable().optional(),
+  split: z.record(z.string(), z.unknown()).nullable().optional(),
+  warranty_remedy: z.string().nullable().optional(),
+  credit_valid_days: z.number().int().optional(),
+  has_review: z.boolean().optional(),
+});
+
+export type RemoteInspectionBooking = z.infer<typeof inspectionRowSchema>;
+
+export async function getRemoteInspectionForQuote(
+  client: AskAlertSupabase,
+  quoteId: string,
+): Promise<{ ok: true; booking: RemoteInspectionBooking | null } | { ok: false; error: string }> {
+  const { data, error } = await remote(client).rpc('buyer_get_inspection_for_quote', {
+    p_quote_id: quoteId,
+  });
+  if (error) {
+    return { ok: false, error: 'Could not load this inspection.' };
+  }
+  if (data == null) {
+    return { ok: true, booking: null };
+  }
+  const parsed = inspectionRowSchema.safeParse(data);
+  if (!parsed.success) {
+    return { ok: false, error: 'Inspection came back in an unexpected format.' };
+  }
+  return { ok: true, booking: parsed.data };
+}
+
+export async function applyRemoteInspectionEvent(
+  client: AskAlertSupabase,
+  inspectionBookingId: string,
+  eventType: string,
+  eventId: string,
+  payload: Record<string, unknown> = {},
+): Promise<{ ok: true; state: string; booking: Record<string, unknown> } | { ok: false; error: string }> {
+  const { data, error } = await remote(client).rpc('inspection_apply_event', {
+    p_booking_id: inspectionBookingId,
+    p_event_type: eventType,
+    p_event_id: eventId,
+    p_payload: payload,
+  });
+  if (error) {
+    if (error.message.includes('check_in_mismatch')) {
+      return { ok: false, error: 'That code does not match.' };
+    }
+    if (error.message.includes('invalid_transition')) {
+      return { ok: false, error: 'That step is not available yet.' };
+    }
+    return { ok: false, error: 'Could not update this inspection.' };
+  }
+  const parsed = z
+    .object({
+      ok: z.boolean().optional(),
+      state: z.string(),
+    })
+    .passthrough()
+    .safeParse(data);
+  if (!parsed.success) {
+    return { ok: false, error: 'Inspection updated, but the reply could not be read.' };
+  }
+  return { ok: true, state: parsed.data.state, booking: parsed.data as Record<string, unknown> };
+}
+
+export async function initiateRemoteInspectionPayment(
+  client: AskAlertSupabase,
+  inspectionBookingId: string,
+  purpose: 'fee' | 'job' = 'fee',
+): Promise<
+  | { ok: true; paymentId: string; sandbox: boolean; amountMinor: number }
+  | { ok: false; error: string }
+> {
+  const idempotencyKey =
+    typeof crypto !== 'undefined' && 'randomUUID' in crypto
+      ? `insp:${purpose}:${inspectionBookingId}:${crypto.randomUUID()}`
+      : `insp:${purpose}:${inspectionBookingId}:${Date.now()}`;
+  const rpc =
+    purpose === 'job' ? 'buyer_initiate_inspection_job_payment' : 'buyer_initiate_inspection_payment';
+  const { data, error } = await remote(client).rpc(rpc, {
+    p_inspection_booking_id: inspectionBookingId,
+    p_idempotency_key: idempotencyKey,
+  });
+  if (error) {
+    return { ok: false, error: 'Could not start inspection payment.' };
+  }
+  const parsed = z
+    .object({
+      payment_id: z.string().uuid(),
+      sandbox: z.boolean().optional(),
+      amount_minor: z.number().int(),
+    })
+    .safeParse(data);
+  if (!parsed.success) {
+    return { ok: false, error: 'Payment started, but the reply could not be read.' };
+  }
+  return {
+    ok: true,
+    paymentId: parsed.data.payment_id,
+    sandbox: parsed.data.sandbox ?? true,
+    amountMinor: parsed.data.amount_minor,
+  };
+}
+
+export async function openRemoteWarrantyClaim(
+  client: AskAlertSupabase,
+  input: { bookingId?: string | null; inspectionBookingId?: string | null; summary: string },
+): Promise<{ ok: true; claimId: string } | { ok: false; error: string }> {
+  const { data, error } = await remote(client).rpc('buyer_open_warranty_claim', {
+    p_booking_id: input.bookingId ?? null,
+    p_summary: input.summary,
+    p_inspection_booking_id: input.inspectionBookingId ?? null,
+  });
+  if (error) {
+    if (error.message.includes('warranty_expired')) {
+      return { ok: false, error: 'The warranty window for this job has ended.' };
+    }
+    return { ok: false, error: 'Could not open a warranty claim.' };
+  }
+  const parsed = z.object({ claim_id: z.string().uuid() }).safeParse(data);
+  if (!parsed.success) {
+    return { ok: false, error: 'Claim opened, but confirmation could not be read.' };
+  }
+  return { ok: true, claimId: parsed.data.claim_id };
+}
+

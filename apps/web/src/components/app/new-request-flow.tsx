@@ -30,9 +30,10 @@ import {
   type BuyerRequestStepId,
 } from '../../lib/app/buyer-request';
 import {
-  buildDemoMatchVendors,
+  buildOfflineMatchPreviewVendors,
   matchBuyerRequest,
 } from '../../lib/app/buyer-matching';
+import { webSupabaseEnabled } from '../../lib/supabase-browser';
 import { involvementOptions } from '../../lib/app/involvement';
 import { useMockStore } from '../../lib/app/mock-store';
 import { usePlanStore } from '../../lib/app/plan-store';
@@ -142,10 +143,14 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
     if (!tree || !draft.typeSlug || draft.items.length === 0 || !draft.locationSlug) {
       return null;
     }
+    // Live path: matching runs on the server after submit. Offline demo only when Supabase is off.
+    if (webSupabaseEnabled()) {
+      return null;
+    }
     const services = draft.items
       .map((item) => tree.types.flatMap((type) => type.services).find((s) => s.slug === item.serviceSlug))
       .filter((service): service is NonNullable<typeof service> => Boolean(service));
-    const vendors = buildDemoMatchVendors({
+    const vendors = buildOfflineMatchPreviewVendors({
       categorySlug: draft.categorySlug,
       typeSlug: draft.typeSlug,
       items: draft.items,
@@ -226,7 +231,7 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
       }
     }
 
-    const entitlement = consume('start_request');
+    const entitlement = await consume('start_request');
     if (entitlement.blocked) {
       setError(
         entitlement.decision.outcome === 'block'
@@ -237,7 +242,7 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
     }
 
     for (let i = 0; i < Math.min(vendorsToAsk, 3); i += 1) {
-      consume('contact_vendors', i);
+      await consume('contact_vendors', i);
     }
 
     const typeName =
