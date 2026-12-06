@@ -19,6 +19,24 @@ create index if not exists buyer_update_deliveries_notif_idx
   on public.buyer_update_deliveries (notification_id)
   where notification_id is not null;
 
+-- Production may already have duplicate queued rows; keep the oldest, skip the rest.
+with ranked as (
+  select id,
+         row_number() over (
+           partition by request_id, milestone, channel
+           order by created_at asc, id asc
+         ) as rn
+    from public.buyer_update_deliveries
+   where status = 'queued'
+)
+update public.buyer_update_deliveries d
+   set status = 'skipped',
+       reason = 'dedupe_queued',
+       updated_at = timezone('utc', now())
+  from ranked r
+ where d.id = r.id
+   and r.rn > 1;
+
 -- Avoid duplicate active queue rows for the same milestone + channel.
 create unique index if not exists buyer_update_deliveries_queued_uniq
   on public.buyer_update_deliveries (request_id, milestone, channel)
