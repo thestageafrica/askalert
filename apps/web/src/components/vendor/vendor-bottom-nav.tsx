@@ -69,15 +69,16 @@ export function VendorBottomNav({ chatUnread = 0 }: { chatUnread?: number }) {
       badge: chatUnread > 0 ? chatUnread : undefined,
     },
     {
-      href: '/vendor/profile/',
-      label: 'Profile',
+      href: '/vendor/menu/',
+      label: 'Menu',
       match: (path) =>
+        path.startsWith('/vendor/menu') ||
         path.startsWith('/vendor/profile') ||
         path.startsWith('/vendor/services') ||
         path.startsWith('/vendor/earnings') ||
         path.startsWith('/vendor/plan') ||
         path.startsWith('/vendor/availability'),
-      icon: (active) => <ProfileIcon active={active} />,
+      icon: (active) => <MenuIcon active={active} />,
     },
   ];
 
@@ -206,16 +207,14 @@ function ChatIcon({ active }: { active: boolean }) {
   );
 }
 
-function ProfileIcon({ active }: { active: boolean }) {
+function MenuIcon({ active }: { active: boolean }) {
   return (
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden>
       <path
-        d="M12 12a4 4 0 1 0-4-4 4 4 0 0 0 4 4Zm-7 9a7 7 0 0 1 14 0"
+        d="M4 6h16M4 12h16M4 18h16"
         stroke="currentColor"
-        strokeWidth="1.8"
+        strokeWidth={active ? 2.2 : 1.8}
         strokeLinecap="round"
-        fill={active ? 'currentColor' : 'none'}
-        fillOpacity={active ? 0.2 : 0}
       />
     </svg>
   );

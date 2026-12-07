@@ -13,6 +13,7 @@ import { useVendorStore } from '../../lib/vendor/vendor-store';
 import { webSupabaseEnabled } from '../../lib/supabase-browser';
 import { MockDataBanner } from '../dev/mock-data-banner';
 import { VendorBottomNav } from './vendor-bottom-nav';
+import { VendorPlanMenuCard } from './vendor-plan-pill';
 
 const PRIMARY_NAV = [
   { href: '/vendor/', label: 'Home', match: (p: string) => p === '/vendor' || p === '/vendor/' },
@@ -203,7 +204,7 @@ export function VendorAppShell({ children }: { children: ReactNode }) {
                 {moreOpen ? (
                   <div
                     role="menu"
-                    className="absolute right-0 top-full z-50 mt-1 min-w-[11rem] overflow-hidden rounded-2xl border border-border/60 bg-card py-1 shadow-lg"
+                    className="absolute right-0 top-full z-50 mt-1 min-w-[13rem] overflow-hidden rounded-2xl border border-border/60 bg-card py-1 shadow-lg"
                   >
                     {MORE_NAV.map((item) => {
                       const active = item.match(pathname);
@@ -225,6 +226,8 @@ export function VendorAppShell({ children }: { children: ReactNode }) {
                         </Link>
                       );
                     })}
+                    {/* Plan summary card at the bottom of the More menu */}
+                    <VendorPlanMenuCard />
                   </div>
                 ) : null}
               </div>

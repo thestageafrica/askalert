@@ -1,7 +1,7 @@
 import {
   isSupabaseEnabled,
   publicSupabaseEnv,
-  tryCreateBrowserClient,
+  tryCreateAuthBrowserClient,
   type AskAlertSupabase,
 } from '@askalert/db';
 
@@ -20,6 +20,12 @@ export function webSupabaseEnabled(): boolean {
   return isSupabaseEnabled(webSupabaseEnv());
 }
 
+// Single shared GoTrueClient instance for the whole app. Session-aware so all
+// RPC calls carry the signed-in user JWT, eliminating 401 on authenticated RPCs.
+let _sharedClient: AskAlertSupabase | null | undefined;
+
 export function webBrowserClient(): AskAlertSupabase | null {
-  return tryCreateBrowserClient(webSupabaseEnv());
+  if (_sharedClient !== undefined) return _sharedClient;
+  _sharedClient = tryCreateAuthBrowserClient(webSupabaseEnv());
+  return _sharedClient;
 }

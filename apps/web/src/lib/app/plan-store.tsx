@@ -55,6 +55,8 @@ type PlanStore = {
   /** True only when running without Supabase (local demo). */
   usingMockFallback: boolean;
   ready: boolean;
+  /** Non-null when the server returned an error after retrying. */
+  fetchError: string | null;
   refresh: () => Promise<void>;
   check: (
     action: EntitlementAction,
@@ -133,6 +135,7 @@ export function PlanStoreProvider({
   const [creditPackMinor, setCreditPackMinor] = useState(MOCK_CREDIT_PACK_MINOR);
   const [planNameOverride, setPlanNameOverride] = useState<string | null>(null);
   const [ready, setReady] = useState(!supabaseOn);
+  const [fetchError, setFetchError] = useState<string | null>(null);
 
   const plan = getActivePlan(state) ?? getPlanById(state.planId);
   const planName = planNameOverride ?? plan?.name ?? 'Free';
@@ -148,7 +151,12 @@ export function PlanStoreProvider({
       setReady(true);
       return;
     }
-    const snapshot = await fetchMyPlanState(client, audience);
+    let snapshot = await fetchMyPlanState(client, audience);
+    if (!snapshot) {
+      // Session may have expired; refresh once and retry.
+      await client.auth.refreshSession();
+      snapshot = await fetchMyPlanState(client, audience);
+    }
     if (snapshot) {
       applySnapshot(
         snapshot,
@@ -157,6 +165,9 @@ export function PlanStoreProvider({
         setCreditPackMinor,
         setPlanNameOverride,
       );
+      setFetchError(null);
+    } else {
+      setFetchError("Couldn't load your plan. Pull to refresh.");
     }
     setReady(true);
   }, [audience, supabaseOn, user?.id]);
@@ -295,6 +306,7 @@ export function PlanStoreProvider({
       creditPackMinor,
       usingMockFallback,
       ready,
+      fetchError,
       refresh,
       check,
       consume,
@@ -309,6 +321,7 @@ export function PlanStoreProvider({
       creditPackMinor,
       usingMockFallback,
       ready,
+      fetchError,
       refresh,
       check,
       consume,

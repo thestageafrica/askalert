@@ -1,17 +1,11 @@
-import {
-  tryCreateAuthBrowserClient,
-  type AskAlertSupabase,
-} from '@askalert/db';
-import { webSupabaseEnv } from '../supabase-browser';
+import type { AskAlertSupabase } from '@askalert/db';
+import { webBrowserClient } from '../supabase-browser';
 
-let cached: AskAlertSupabase | null | undefined;
-
+// Delegates to the single shared GoTrueClient from supabase-browser so only
+// one createClient() call ever runs in the browser. This eliminates the
+// "Multiple GoTrueClient instances detected" console warning.
 export function authClient(): AskAlertSupabase | null {
-  if (cached !== undefined) {
-    return cached;
-  }
-  cached = tryCreateAuthBrowserClient(webSupabaseEnv());
-  return cached;
+  return webBrowserClient();
 }
 
 export function authRedirectTo(path = '/auth/callback/'): string {
