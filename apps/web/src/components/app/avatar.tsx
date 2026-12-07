@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import { cn } from '@askalert/ui';
 
 export type AvatarKind = 'user' | 'assistant' | 'team';
@@ -41,37 +42,63 @@ function getInitials(name: string): string {
   return name.slice(0, 2).toUpperCase();
 }
 
-/** AskAlert logo mark used in assistant and team avatars. */
-function IconMark({ className }: { className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      aria-hidden
-      className={cn('shrink-0', className)}
-    >
-      <circle cx="12" cy="12" r="10" fill="currentColor" fillOpacity={0.15} />
-      <path
-        d="M8.5 16 12 8l3.5 8M9.8 13.5h4.4"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <circle cx="18" cy="7" r="2.5" fill="var(--color-orange-500, #f97316)" />
-    </svg>
-  );
-}
+/** Default icon path for the AskAlert Assistant avatar. Overridable by admin setting. */
+export const DEFAULT_ASSISTANT_ICON = '/icons/icon-maskable-512.png';
 
 export interface AvatarProps {
   /** Display name used for initials and colour hashing. */
   name: string;
   /** 'assistant' = AskAlert concierge mark; 'team' = AskAlert team mark; 'user' = initials. */
   kind?: AvatarKind;
-  /** Approved CDN photo URL. Shown instead of initials when set. */
+  /** Approved CDN photo URL. Shown instead of initials for user kind, or overrides default icon for assistant/team. */
   photoUrl?: string | null;
   size?: AvatarSize;
   className?: string;
+}
+
+/** Assistant/team avatar: uses the AskAlert maskable icon (or admin override). */
+function AssistantAvatar({
+  kind,
+  photoUrl,
+  sizeClass,
+  roundedClass,
+  className,
+}: {
+  kind: 'assistant' | 'team';
+  photoUrl?: string | null;
+  sizeClass: string;
+  roundedClass: string;
+  className?: string;
+}) {
+  const [failed, setFailed] = useState(false);
+  const src = photoUrl || DEFAULT_ASSISTANT_ICON;
+  const label = kind === 'assistant' ? 'AskAlert Assistant' : 'AskAlert Team';
+
+  if (failed) {
+    return (
+      <div
+        className={cn(
+          'flex shrink-0 items-center justify-center bg-navy-950 text-xs font-extrabold text-orange-400',
+          sizeClass,
+          roundedClass,
+          className,
+        )}
+        aria-label={label}
+      >
+        AA
+      </div>
+    );
+  }
+
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={src}
+      alt={label}
+      className={cn('shrink-0 bg-navy-950 object-cover', sizeClass, roundedClass, className)}
+      onError={() => setFailed(true)}
+    />
+  );
 }
 
 export function Avatar({ name, kind = 'user', photoUrl, size = 'md', className }: AvatarProps) {
@@ -80,17 +107,13 @@ export function Avatar({ name, kind = 'user', photoUrl, size = 'md', className }
 
   if (kind === 'assistant' || kind === 'team') {
     return (
-      <div
-        className={cn(
-          'flex shrink-0 items-center justify-center bg-navy-950 text-surface',
-          sizeClass,
-          roundedClass,
-          className,
-        )}
-        aria-label={kind === 'assistant' ? 'AskAlert Assistant' : 'AskAlert Team'}
-      >
-        <IconMark className="size-5 text-orange-400" />
-      </div>
+      <AssistantAvatar
+        kind={kind}
+        photoUrl={photoUrl}
+        sizeClass={sizeClass}
+        roundedClass={roundedClass}
+        className={className}
+      />
     );
   }
 

@@ -1,8 +1,10 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button, Input, cn, useTheme, type Theme } from '@askalert/ui';
 import { AppHeader } from './app-header';
+import { Avatar } from './avatar';
+import { PhotoUpload } from './photo-upload';
 import { useAuth } from '../../lib/auth/auth-provider';
 import { callPhoneRpc, maskPhoneE164 } from '../../lib/auth/phone';
 import { authClient } from '../../lib/auth/supabase-auth';
@@ -43,7 +45,40 @@ export function AccountView() {
   const [waMarketingOptIn, setWaMarketingOptIn] = useState(false);
   const [waMarketingBusy, setWaMarketingBusy] = useState(false);
   const [waMarketingNotice, setWaMarketingNotice] = useState<string | null>(null);
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(profile?.avatarUrl ?? null);
+  const [nameEdit, setNameEdit] = useState('');
+  const [nameBusy, setNameBusy] = useState(false);
+  const [nameNotice, setNameNotice] = useState<string | null>(null);
+  const [nameEditOpen, setNameEditOpen] = useState(false);
+  const nameInputRef = useRef<HTMLInputElement>(null);
   const isVendor = roles.some((r) => r.role === 'vendor');
+
+  useEffect(() => {
+    setAvatarUrl(profile?.avatarUrl ?? null);
+  }, [profile?.avatarUrl]);
+
+  const saveName = async () => {
+    const trimmed = nameEdit.trim();
+    if (!trimmed) return;
+    const client = authClient();
+    if (!client || !user?.id) {
+      setNameNotice('Sign in to change your name.');
+      return;
+    }
+    setNameBusy(true);
+    setNameNotice(null);
+    const { error } = await (client as unknown as {
+      from: (t: string) => { update: (d: Record<string, unknown>) => { eq: (c: string, v: string) => Promise<{ error: { message?: string } | null }> } }
+    }).from('profiles').update({ display_name: trimmed }).eq('id', user.id);
+    setNameBusy(false);
+    if (error) {
+      setNameNotice(error.message ?? 'Could not save name.');
+      return;
+    }
+    setNameNotice('Name updated.');
+    setNameEditOpen(false);
+    void refreshAccount();
+  };
 
   useEffect(() => {
     setPushState(getPushPermissionState());
@@ -150,23 +185,89 @@ export function AccountView() {
 
       <div className="space-y-4 px-4 pt-4 lg:px-0" role="tabpanel" aria-labelledby={`account-tab-${tab}`}>
         {tab === 'profile' ? (
+          <>
+          {/* Avatar + name header */}
+          <section className="overflow-hidden rounded-[1.5rem] border border-border/60 bg-card shadow-[0_10px_24px_color-mix(in_srgb,var(--navy-950)_6%,transparent)]">
+            <div className="flex flex-col items-center gap-4 px-5 py-6">
+              <PhotoUpload
+                mode={isVendor ? 'vendor' : 'buyer'}
+                currentUrl={avatarUrl}
+                onApproved={(url) => setAvatarUrl(url)}
+              />
+
+              {/* Display name */}
+              <div className="w-full max-w-sm space-y-2 text-center">
+                {nameEditOpen ? (
+                  <div className="flex flex-col gap-2">
+                    <Input
+                      ref={nameInputRef}
+                      label="Display name"
+                      placeholder="Your name"
+                      value={nameEdit}
+                      onChange={(e) => setNameEdit(e.target.value)}
+                      onKeyDown={(e) => e.key === 'Enter' && void saveName()}
+                    />
+                    <div className="flex gap-2">
+                      <Button
+                        type="button"
+                        className="min-h-10 flex-1 text-xs"
+                        loading={nameBusy}
+                        onClick={() => void saveName()}
+                      >
+                        Save
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        className="min-h-10 text-xs"
+                        onClick={() => { setNameEditOpen(false); setNameNotice(null); }}
+                      >
+                        Cancel
+                      </Button>
+                    </div>
+                    {nameNotice ? (
+                      <p role="status" className="text-xs text-muted-foreground">{nameNotice}</p>
+                    ) : null}
+                  </div>
+                ) : (
+                  <div className="flex items-center justify-center gap-2">
+                    <p className="truncate text-base font-extrabold text-foreground">
+                      {profile?.displayName || user?.email || 'No name set'}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => { setNameEdit(profile?.displayName ?? ''); setNameEditOpen(true); setNameNotice(null); setTimeout(() => nameInputRef.current?.focus(), 50); }}
+                      className="shrink-0 rounded-lg px-2 py-1 text-xs font-semibold text-muted-foreground transition hover:bg-card-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
+                      aria-label="Edit display name"
+                    >
+                      Edit
+                    </button>
+                  </div>
+                )}
+
+                <p className="flex items-center justify-center gap-2 text-xs text-muted-foreground">
+                  {profile?.phoneE164 ? (
+                    <>
+                      <span>{maskPhoneE164(profile.phoneE164)}</span>
+                      {profile.phoneVerifiedAt ? (
+                        <span className="rounded-full bg-orange-500/15 px-2 py-0.5 text-[11px] font-bold text-orange-text">
+                          Verified
+                        </span>
+                      ) : null}
+                    </>
+                  ) : (
+                    <span>Add your WhatsApp number below</span>
+                  )}
+                </p>
+              </div>
+            </div>
+          </section>
+
           <section className="overflow-hidden rounded-[1.5rem] border border-border/60 bg-card shadow-[0_10px_24px_color-mix(in_srgb,var(--navy-950)_6%,transparent)]">
             <div className="border-b border-border/70 bg-gradient-to-r from-navy-950 to-navy-900 px-4 py-4 text-surface">
-              <p className="text-xs font-semibold uppercase tracking-wide text-orange-400">Profile</p>
-              <p className="mt-1 text-lg font-extrabold">
+              <p className="text-xs font-semibold uppercase tracking-wide text-orange-400">WhatsApp</p>
+              <p className="mt-1 text-sm font-extrabold">
                 {profile?.displayName || user?.email || 'Your AskAlert account'}
-              </p>
-              <p className="mt-0.5 flex items-center gap-2 text-xs text-surface/75">
-                {profile?.phoneE164 ? (
-                  <>
-                    <span>{maskPhoneE164(profile.phoneE164)}</span>
-                    <span className="rounded-full bg-surface/15 px-2 py-0.5 text-[11px] font-bold text-surface">
-                      {profile.phoneVerifiedAt ? 'Verified' : 'Not verified'}
-                    </span>
-                  </>
-                ) : (
-                  <span>Add your WhatsApp number</span>
-                )}
               </p>
             </div>
             <div className="space-y-4 p-4">
@@ -293,6 +394,7 @@ export function AccountView() {
               ) : null}
             </div>
           </section>
+          </>
         ) : null}
 
         {tab === 'notifications' ? (

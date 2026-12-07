@@ -1,0 +1,214 @@
+'use client';
+
+import { useEffect, useState, useCallback } from 'react';
+import { Button, cn } from '@askalert/ui';
+import { adminBrowserClient } from '../../lib/supabase-browser';
+import {
+  listAvatarQueue,
+  decideAvatar,
+  type AdminAvatarRow,
+} from '../../lib/avatar-admin';
+
+const STATUS_TABS = [
+  { id: 'needs_review', label: 'Needs review' },
+  { id: 'approved', label: 'Approved' },
+  { id: 'rejected', label: 'Rejected' },
+] as const;
+
+type StatusTab = (typeof STATUS_TABS)[number]['id'];
+
+const REJECT_REASONS = [
+  { value: 'manual_reject', label: 'Not a clear headshot' },
+  { value: 'ocr_contact_found', label: 'Contains contact info' },
+  { value: 'inappropriate', label: 'Inappropriate content' },
+  { value: 'impersonation', label: 'Impersonation risk' },
+];
+
+export default function AvatarsPage() {
+  const [statusTab, setStatusTab] = useState<StatusTab>('needs_review');
+  const [rows, setRows] = useState<AdminAvatarRow[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [busy, setBusy] = useState<Record<string, boolean>>({});
+  const [rejectId, setRejectId] = useState<string | null>(null);
+  const [rejectReason, setRejectReason] = useState('manual_reject');
+
+  const load = useCallback(async (tab: StatusTab) => {
+    const client = adminBrowserClient();
+    if (!client) {
+      setNotice('Not signed in.');
+      return;
+    }
+    setLoading(true);
+    setNotice(null);
+    const result = await listAvatarQueue(client, tab);
+    setLoading(false);
+    if (!result.ok) {
+      setNotice(result.error);
+      return;
+    }
+    setRows(result.rows);
+  }, []);
+
+  useEffect(() => {
+    void load(statusTab);
+  }, [statusTab, load]);
+
+  const decide = async (id: string, decision: 'approved' | 'rejected', reasonCode?: string) => {
+    const client = adminBrowserClient();
+    if (!client) return;
+    setBusy((prev) => ({ ...prev, [id]: true }));
+    const result = await decideAvatar(client, id, decision, reasonCode);
+    setBusy((prev) => ({ ...prev, [id]: false }));
+    if (!result.ok) {
+      setNotice(result.error);
+      return;
+    }
+    setRows((prev) => prev.filter((r) => r.id !== id));
+    setRejectId(null);
+  };
+
+  return (
+    <div className="space-y-6">
+      <header className="rounded-[1.75rem] border border-border/60 bg-card p-6">
+        <h1 className="text-3xl font-extrabold tracking-tight">Avatar moderation</h1>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Review pending profile photos before they go live.
+        </p>
+      </header>
+
+      {/* Status tabs */}
+      <div className="flex gap-1 overflow-x-auto">
+        {STATUS_TABS.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => setStatusTab(item.id)}
+            className={cn(
+              'min-h-10 shrink-0 rounded-2xl px-4 text-sm font-bold transition',
+              statusTab === item.id
+                ? 'bg-orange-500 text-navy-900'
+                : 'border border-border bg-card text-muted-foreground hover:bg-card-muted',
+            )}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+
+      {notice ? (
+        <p className="text-sm text-muted-foreground">{notice}</p>
+      ) : null}
+
+      {loading ? (
+        <div className="h-32 animate-pulse rounded-[1.75rem] bg-card-muted" aria-busy />
+      ) : rows.length === 0 ? (
+        <div className="rounded-[1.75rem] border border-border/60 bg-card p-8 text-center text-sm text-muted-foreground">
+          No {statusTab.replace('_', ' ')} photos.
+        </div>
+      ) : (
+        <ul className="space-y-3">
+          {rows.map((row) => (
+            <li
+              key={row.id}
+              className="overflow-hidden rounded-[1.5rem] border border-border/60 bg-card"
+            >
+              <div className="flex flex-wrap items-center gap-4 p-4">
+                {/* Placeholder — signed preview URLs require a server-side call.
+                    Display the mode badge and ID instead of the image. */}
+                <div className="flex size-16 shrink-0 items-center justify-center rounded-2xl bg-surface-subtle text-xs font-bold uppercase text-muted-foreground">
+                  {row.mode}
+                </div>
+
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs text-muted-foreground">Avatar ID</p>
+                  <p className="font-mono text-xs font-semibold text-foreground">{row.id}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    User: <span className="font-mono">{row.user_id}</span>
+                    {row.display_name ? (
+                      <> · {row.display_name}</>
+                    ) : null}
+                  </p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    Submitted: {new Date(row.created_at).toLocaleString('en-NG')}
+                    {row.scanned_at ? ` · Scanned: ${new Date(row.scanned_at).toLocaleString('en-NG')}` : ''}
+                  </p>
+                  {row.reason_code ? (
+                    <p className="mt-0.5 text-xs text-warning">
+                      Auto-flag: {row.reason_code}
+                    </p>
+                  ) : null}
+                </div>
+
+                {statusTab === 'needs_review' ? (
+                  <div className="flex shrink-0 flex-col gap-2 sm:flex-row">
+                    <Button
+                      type="button"
+                      className="min-h-10 text-xs"
+                      loading={busy[row.id]}
+                      onClick={() => void decide(row.id, 'approved')}
+                    >
+                      Approve
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      className="min-h-10 text-xs"
+                      disabled={busy[row.id]}
+                      onClick={() => setRejectId(row.id)}
+                    >
+                      Reject
+                    </Button>
+                  </div>
+                ) : null}
+              </div>
+
+              {/* Reject panel */}
+              {rejectId === row.id ? (
+                <div className="border-t border-border/60 bg-surface-subtle px-4 pb-4 pt-3">
+                  <p className="mb-2 text-xs font-semibold text-foreground">Rejection reason:</p>
+                  <div className="flex flex-wrap gap-2">
+                    {REJECT_REASONS.map((r) => (
+                      <button
+                        key={r.value}
+                        type="button"
+                        onClick={() => setRejectReason(r.value)}
+                        className={cn(
+                          'rounded-full px-3 py-1 text-xs font-semibold transition',
+                          rejectReason === r.value
+                            ? 'bg-orange-500 text-navy-900'
+                            : 'border border-border bg-card text-muted-foreground hover:bg-card-muted',
+                        )}
+                      >
+                        {r.label}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="mt-3 flex gap-2">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      className="min-h-10 text-xs"
+                      loading={busy[row.id]}
+                      onClick={() => void decide(row.id, 'rejected', rejectReason)}
+                    >
+                      Confirm reject
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      className="min-h-10 text-xs"
+                      onClick={() => setRejectId(null)}
+                    >
+                      Cancel
+                    </Button>
+                  </div>
+                </div>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
