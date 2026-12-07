@@ -13,13 +13,13 @@ import { useChatLive } from '../../lib/app/use-chat-live';
 import { useConversationHub } from '../../lib/app/use-conversation-hub';
 import {
   controlAutopilot,
+  hubMarkRead,
   isUuid,
   listAssistSuggestions,
-  listConversationsForMe,
   resolveAssistSuggestion,
   type AssistSuggestionRow,
-  type HubConversationListItem,
 } from '../../lib/app/conversation-remote';
+import { useConversations } from '../../lib/app/use-conversations';
 import { ChatBubble, ChatDayPill } from './chat-bubble';
 import { AssistSuggestionCard } from './assist-suggestion-card';
 import { AutopilotControls } from './autopilot-controls';
@@ -27,12 +27,6 @@ import { buildChatTimeline, type TimelineMessage } from '../../lib/app/chat-time
 import { askSummaryPreview } from '../../lib/format-ask-summary';
 import { webSupabaseEnabled } from '../../lib/supabase-browser';
 import type { ChatMessage } from '../../lib/app/types';
-
-// SQL returns title="Buyer · <name>" (or bare "Buyer") when the current auth user is the vendor
-// in a buyer_vendor conversation. Use this to filter them out of buyer-mode lists.
-function isVendorRoleRow(item: HubConversationListItem): boolean {
-  return item.kind === 'buyer_vendor' && /^Buyer(\s*[·•\-–:]|$)/i.test(item.title ?? '');
-}
 
 export function ChatView({ chatId }: { chatId: string }) {
   const {
@@ -49,48 +43,46 @@ export function ChatView({ chatId }: { chatId: string }) {
   const mockChat = getChat(chatId);
   const hubConversationId = isUuid(chatId) ? chatId : null;
   const liveRevision = useChatLive(hubConversationId ?? chatId);
-  const [hubRows, setHubRows] = useState<HubConversationListItem[] | null>(null);
-  const [hubMeta, setHubMeta] = useState<{
-    title: string;
-    missionTag: string;
-    requestId: string | null;
-  } | null>(null);
 
+  // Use mode-aware RPC — only returns conversations where this user is the buyer.
+  const { conversations: hubConversations, refresh: refreshConversations } = useConversations(
+    hubConversationId && webSupabaseEnabled() ? 'buyer' : 'buyer',
+  );
+  const hubRows = hubConversationId && webSupabaseEnabled() ? hubConversations : null;
+
+  const hubMeta = hubConversationId
+    ? (() => {
+        const row = hubConversations.find((item) => item.id === hubConversationId);
+        if (!row) return null;
+        return {
+          title: row.counterpartName,
+          missionTag:
+            row.kind === 'buyer_concierge'
+              ? row.requestRef
+                ? `AskAlert · ${row.requestRef}`
+                : 'AskAlert assistant'
+              : row.categorySlug
+                ? row.categorySlug.replace(/-/g, ' ')
+                : 'Vendor chat',
+          requestId: row.requestId,
+        };
+      })()
+    : null;
+
+  // Refresh conversation list when live revision changes.
   useEffect(() => {
-    if (!hubConversationId || !webSupabaseEnabled()) {
-      setHubRows(null);
-      setHubMeta(null);
-      return;
+    if (hubConversationId && webSupabaseEnabled()) {
+      refreshConversations();
     }
-    let cancelled = false;
-    void listConversationsForMe().then((result) => {
-      if (cancelled || !('conversations' in result)) {
-        return;
-      }
-      // Strip out conversations where this user is the vendor — those belong in vendor mode.
-      const buyerRows = result.conversations.filter((item) => !isVendorRoleRow(item));
-      setHubRows(buyerRows);
-      const row = buyerRows.find((item) => item.id === hubConversationId);
-      if (!row) {
-        return;
-      }
-      setHubMeta({
-        title: row.title,
-        missionTag:
-          row.kind === 'buyer_concierge'
-            ? row.requestRef
-              ? `AskAlert · ${row.requestRef}`
-              : 'AskAlert assistant'
-            : row.categorySlug
-              ? row.categorySlug.replace(/-/g, ' ')
-              : 'Vendor chat',
-        requestId: row.requestId,
-      });
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [hubConversationId, liveRevision]);
+  }, [hubConversationId, liveRevision, refreshConversations]);
+
+  // Mark read in buyer mode when the hub is ready.
+  const hub = useConversationHub({
+    conversationId: hubConversationId,
+    requestId: mockChat?.requestId,
+    vendorProfileId: mockChat?.vendorProfileId,
+    revision: liveRevision,
+  });
 
   const [draft, setDraft] = useState('');
   const [hubAgentInControl, setHubAgentInControl] = useState(true);
@@ -127,12 +119,6 @@ export function ChatView({ chatId }: { chatId: string }) {
     };
   }, [mockChat, hubConversationId, hubMeta, hubAgentInControl]);
 
-  const hub = useConversationHub({
-    conversationId: hubConversationId,
-    requestId: mockChat?.requestId,
-    vendorProfileId: mockChat?.vendorProfileId,
-    revision: liveRevision,
-  });
   const request = chat?.requestId ? getRequest(chat.requestId) : undefined;
 
   useEffect(() => {
@@ -140,6 +126,13 @@ export function ChatView({ chatId }: { chatId: string }) {
       markChatRead(chat.id);
     }
   }, [chat, markChatRead]);
+
+  // Mark read in buyer mode whenever new messages arrive.
+  useEffect(() => {
+    if (hub.ready && hub.conversationId) {
+      void hubMarkRead(hub.conversationId, 'buyer');
+    }
+  }, [hub.ready, hub.conversationId, hub.hubMessages.length]);
 
   useEffect(() => {
     if (!hubConversationId || !webSupabaseEnabled()) {
@@ -303,8 +296,7 @@ export function ChatView({ chatId }: { chatId: string }) {
           {(hubRows
             ? hubRows.map((item) => ({
                 id: item.id,
-                vendorAlias:
-                  item.kind === 'buyer_concierge' ? item.title || 'AskAlert assistant' : item.title,
+                vendorAlias: item.counterpartName,
                 missionTag:
                   item.kind === 'buyer_concierge'
                     ? item.requestRef
@@ -314,12 +306,14 @@ export function ChatView({ chatId }: { chatId: string }) {
                       ? item.categorySlug.replace(/-/g, ' ')
                       : 'Vendor chat',
                 lastText: item.lastBody,
+                unread: item.unreadCount,
               }))
             : chats.map((item) => ({
                 id: item.id,
                 vendorAlias: item.vendorAlias,
                 missionTag: item.missionTag,
                 lastText: null as string | null,
+                unread: item.unreadCount ?? 0,
               }))
           ).map((row) => {
             const active = row.id === chat.id;
@@ -344,7 +338,12 @@ export function ChatView({ chatId }: { chatId: string }) {
                   {initials}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-bold">{row.vendorAlias}</p>
+                  <div className="flex items-center gap-2">
+                    <p className="truncate text-sm font-bold">{row.vendorAlias}</p>
+                    {row.unread > 0 ? (
+                      <span className="size-2 shrink-0 rounded-full bg-orange-500" aria-hidden />
+                    ) : null}
+                  </div>
                   <p className="truncate text-xs text-muted-foreground">{row.missionTag}</p>
                   {row.lastText ? (
                     <p className="mt-0.5 truncate text-[11px] text-muted-foreground/80">

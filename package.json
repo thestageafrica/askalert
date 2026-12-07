@@ -11,6 +11,7 @@
     "copy-lint": "node scripts/copy-lint.mjs",
     "mock-guard": "node scripts/mock-guard.mjs",
     "mock-guard:prove": "node scripts/mock-guard.mjs --prove",
+    "conv-list-guard": "node scripts/conv-list-guard.mjs",
     "entitlement-guard": "node scripts/entitlement-guard.mjs",
     "db:generate-seed": "node scripts/generate-seed.mjs",
     "verify:setup": "npm install --prefix tools/verify",

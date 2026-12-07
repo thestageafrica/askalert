@@ -217,6 +217,25 @@ export type HubConversationListItem = {
   unread: number;
 };
 
+/** Returned by hub_list_conversations(mode) — has counterpart_name instead of a parsed title. */
+export type HubConversationItem = {
+  id: string;
+  kind: string;
+  status: string;
+  requestId: string | null;
+  bookingId: string | null;
+  leadId: string | null;
+  leadRef: string | null;
+  categorySlug: string | null;
+  requestRef: string | null;
+  counterpartName: string;
+  vendorProfileId: string | null;
+  lastBody: string | null;
+  lastAt: string | null;
+  unreadCount: number;
+  myRole: 'buyer' | 'vendor';
+};
+
 export type AssistSuggestionRow = {
   id: string;
   created_at: string;
@@ -487,4 +506,67 @@ export async function listConversationsForMe(): Promise<
       };
     }),
   };
+}
+
+// ---------------------------------------------------------------------------
+// Mode-aware RPCs (Prompt 106B)
+// ---------------------------------------------------------------------------
+
+export async function hubListConversations(
+  mode: 'buyer' | 'vendor',
+): Promise<{ conversations: HubConversationItem[] } | { error: string }> {
+  if (!webSupabaseEnabled()) return { error: 'unavailable' };
+  const client = signedInClient();
+  if (!client) return { error: 'no_client' };
+  const { data, error } = await remote(client).rpc('hub_list_conversations', { p_mode: mode });
+  if (error) return { error: error.message };
+  const rows = Array.isArray(data)
+    ? data
+    : typeof data === 'string'
+      ? (JSON.parse(data) as unknown[])
+      : [];
+  return {
+    conversations: rows.map((row) => {
+      const item = row as Record<string, unknown>;
+      return {
+        id: String(item.id),
+        kind: String(item.kind ?? 'buyer_vendor'),
+        status: String(item.status ?? 'open'),
+        requestId: item.request_id ? String(item.request_id) : null,
+        bookingId: item.booking_id ? String(item.booking_id) : null,
+        leadId: item.lead_id ? String(item.lead_id) : null,
+        leadRef: item.lead_ref ? String(item.lead_ref) : null,
+        categorySlug: item.category_slug ? String(item.category_slug) : null,
+        requestRef: item.request_ref ? String(item.request_ref) : null,
+        counterpartName: String(item.counterpart_name ?? 'Conversation'),
+        vendorProfileId: item.vendor_profile_id ? String(item.vendor_profile_id) : null,
+        lastBody: item.last_body ? String(item.last_body) : null,
+        lastAt: item.last_at ? String(item.last_at) : null,
+        unreadCount: Number(item.unread_count ?? 0),
+        myRole: (item.my_role === 'vendor' ? 'vendor' : 'buyer') as 'buyer' | 'vendor',
+      };
+    }),
+  };
+}
+
+export async function hubUnreadTotal(mode: 'buyer' | 'vendor'): Promise<number> {
+  if (!webSupabaseEnabled()) return 0;
+  const client = signedInClient();
+  if (!client) return 0;
+  const { data, error } = await remote(client).rpc('hub_unread_total', { p_mode: mode });
+  if (error) return 0;
+  return Number(data ?? 0);
+}
+
+export async function hubMarkRead(
+  conversationId: string,
+  role: 'buyer' | 'vendor',
+): Promise<void> {
+  if (!webSupabaseEnabled()) return;
+  const client = signedInClient();
+  if (!client) return;
+  await remote(client).rpc('hub_mark_read', {
+    p_conversation_id: conversationId,
+    p_role: role,
+  });
 }

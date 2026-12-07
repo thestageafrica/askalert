@@ -7,43 +7,40 @@ import { Button, Input, cn } from '@askalert/ui';
 import { ChatBubble, ChatDayPill } from '../app/chat-bubble';
 import { buildChatTimeline } from '../../lib/app/chat-timeline';
 import {
+  hubMarkRead,
   isUuid,
-  listConversationsForMe,
   reportConversationAbuse,
-  type HubConversationListItem,
 } from '../../lib/app/conversation-remote';
+import { useConversations } from '../../lib/app/use-conversations';
 import { useConversationHub } from '../../lib/app/use-conversation-hub';
 import { useChatLive } from '../../lib/app/use-chat-live';
 import { usePlanStore } from '../../lib/app/plan-store';
-import { useVendorStore } from '../../lib/vendor/vendor-store';
 import { useVendorPlanAllowances } from '../../lib/vendor/use-vendor-plan-allowances';
 import { webSupabaseEnabled } from '../../lib/supabase-browser';
 import { askSummaryPreview } from '../../lib/format-ask-summary';
+import type { HubConversationItem } from '../../lib/app/use-conversations';
 
-function shortLeadChip(row: HubConversationListItem | null): string | null {
+function shortLeadChip(row: HubConversationItem | null): string | null {
   if (!row) return null;
   const raw = (row.leadRef || row.leadId || '').replace(/^LEAD:/i, '').trim();
   if (!raw) return null;
   if (raw.length <= 8) return raw.toUpperCase();
-  // Prefer readable prefix when UUID-like
   return raw.slice(0, 8).toUpperCase();
 }
 
-function peerLabel(row: HubConversationListItem | null): string {
-  const raw = row?.title?.trim() || 'Buyer';
-  // Hub titles often look like "Buyer · Ada" — show the alias.
-  return raw.replace(/^buyer\s*[·•\-–:]\s*/i, '').trim() || raw;
+function peerLabel(row: HubConversationItem | null): string {
+  // counterpartName is already the clean buyer alias from the server.
+  return row?.counterpartName?.trim() || 'Buyer';
 }
 
 function initialsFrom(label: string): string {
-  const cleaned = label.replace(/^buyer\s*[·•\-–:]\s*/i, '').trim() || label;
-  const parts = cleaned.split(/\s+/).filter(Boolean);
+  const parts = label.trim().split(/\s+/).filter(Boolean);
   const first = parts[0] ?? '';
   const second = parts[1] ?? '';
   if (first && second) {
     return `${first.charAt(0)}${second.charAt(0)}`.toUpperCase();
   }
-  return cleaned.slice(0, 2).toUpperCase();
+  return label.slice(0, 2).toUpperCase();
 }
 
 export function VendorChatView({ conversationId }: { conversationId: string }) {
@@ -54,10 +51,9 @@ export function VendorChatView({ conversationId }: { conversationId: string }) {
     revision: liveRevision,
   });
   const { refresh: refreshPlan } = usePlanStore();
-  const { profileId } = useVendorStore();
   const { chatLimit, chatLabel } = useVendorPlanAllowances();
-  const [inbox, setInbox] = useState<HubConversationListItem[]>([]);
-  const [meta, setMeta] = useState<HubConversationListItem | null>(null);
+  const { conversations: inbox, refresh: refreshInbox } = useConversations('vendor');
+  const meta = inbox.find((row) => row.id === conversationId) ?? null;
   const [draft, setDraft] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
   const [maskNotice, setMaskNotice] = useState(false);
@@ -67,38 +63,20 @@ export function VendorChatView({ conversationId }: { conversationId: string }) {
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
+  // Refresh inbox when live revision changes (new messages arrived).
   useEffect(() => {
-    if (!webSupabaseEnabled() || !isUuid(conversationId)) {
-      return;
+    if (webSupabaseEnabled() && isUuid(conversationId)) {
+      refreshInbox();
     }
-    let cancelled = false;
-    void listConversationsForMe().then((result) => {
-      if (cancelled || !('conversations' in result)) {
-        return;
-      }
-      // When profileId is not yet loaded, show nothing rather than all buyer_vendor rows.
-      // This prevents cross-contamination for dual-role users.
-      const vendorChats = profileId
-        ? result.conversations.filter(
-            (row) => row.kind === 'buyer_vendor' && row.vendorProfileId === profileId,
-          )
-        : [];
-      setInbox(vendorChats);
-      setMeta(vendorChats.find((row) => row.id === conversationId) ?? null);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [conversationId, liveRevision, profileId]);
+  }, [conversationId, liveRevision, refreshInbox]);
 
-  // Optimistically clear the unread dot for the conversation the vendor has open.
+  // Mark read in vendor mode whenever the hub loads or new messages arrive.
   useEffect(() => {
-    if (hub.ready) {
-      setInbox((prev) =>
-        prev.map((row) => (row.id === conversationId ? { ...row, unread: 0 } : row)),
-      );
+    if (hub.ready && hub.conversationId) {
+      void hubMarkRead(hub.conversationId, 'vendor');
+      refreshInbox();
     }
-  }, [hub.ready, conversationId]);
+  }, [hub.ready, hub.conversationId, hub.hubMessages.length, refreshInbox]);
 
   const timeline = useMemo(() => {
     const messages = hub.hubMessages.map((message) => ({
@@ -127,7 +105,7 @@ export function VendorChatView({ conversationId }: { conversationId: string }) {
           })
         : undefined,
       readAt:
-        message.sender_role === 'vendor' && meta && meta.unread === 0
+        message.sender_role === 'vendor' && meta && meta.unreadCount === 0
           ? new Date(message.created_at).toLocaleTimeString('en-NG', {
               hour: '2-digit',
               minute: '2-digit',
@@ -239,7 +217,7 @@ export function VendorChatView({ conversationId }: { conversationId: string }) {
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                       <p className="truncate text-sm font-bold text-foreground">{label}</p>
-                      {row.unread > 0 ? (
+                      {row.unreadCount > 0 ? (
                         <span className="size-2 shrink-0 rounded-full bg-orange-500" aria-hidden />
                       ) : null}
                     </div>

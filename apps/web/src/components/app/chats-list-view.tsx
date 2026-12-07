@@ -1,16 +1,11 @@
 'use client';
 
-import { useEffect, useState } from 'react';
 import { Button } from '@askalert/ui';
 import { EmptyState } from './empty-state';
 import { askSummaryPreview } from '../../lib/format-ask-summary';
 import { useMockStore } from '../../lib/app/mock-store';
 import { chatHref } from '../../lib/app/static-nav';
-import {
-  listConversationsForMe,
-  type HubConversationListItem,
-} from '../../lib/app/conversation-remote';
-import { useAuth } from '../../lib/auth/auth-provider';
+import { useConversations } from '../../lib/app/use-conversations';
 import { webSupabaseEnabled } from '../../lib/supabase-browser';
 
 function formatWhen(value: string | null): string {
@@ -29,46 +24,14 @@ function formatWhen(value: string | null): string {
 
 export function ChatsListView() {
   const { chats } = useMockStore();
-  const { user, ready: authReady } = useAuth();
-  const [hubChats, setHubChats] = useState<HubConversationListItem[] | null>(null);
-  const [hubError, setHubError] = useState<string | null>(null);
   const supabaseOn = webSupabaseEnabled();
+  const { conversations: hubConversations, loading } = useConversations('buyer');
 
-  useEffect(() => {
-    if (!supabaseOn || !authReady) {
-      return;
-    }
-    if (!user) {
-      setHubChats([]);
-      setHubError(null);
-      return;
-    }
-    let cancelled = false;
-    void listConversationsForMe().then((result) => {
-      if (cancelled) {
-        return;
-      }
-      if ('conversations' in result) {
-        setHubChats(result.conversations);
-        setHubError(null);
-      } else {
-        setHubChats(null);
-        setHubError(result.error);
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [supabaseOn, authReady, user]);
-
-  const usingHub = supabaseOn && hubChats !== null;
+  const usingHub = supabaseOn && !loading;
   const list = usingHub
-    ? hubChats.map((row) => ({
+    ? hubConversations.map((row) => ({
         id: row.id,
-        vendorAlias:
-          row.kind === 'buyer_concierge' && row.title
-            ? row.title
-            : row.title || 'Conversation',
+        vendorAlias: row.counterpartName || row.requestRef || 'Conversation',
         missionTag:
           row.kind === 'buyer_concierge'
             ? row.requestRef
@@ -79,7 +42,7 @@ export function ChatsListView() {
               : 'Vendor chat',
         lastText: askSummaryPreview(row.lastBody ?? 'No messages yet', 100),
         lastAt: formatWhen(row.lastAt),
-        unreadCount: row.unread,
+        unreadCount: row.unreadCount,
         typing: false,
       }))
     : chats.map((chat) => {
@@ -110,30 +73,7 @@ export function ChatsListView() {
         </p>
       </div>
       <div className="space-y-3 px-4 pt-2 lg:mx-auto lg:max-w-2xl lg:px-0 lg:pt-0">
-        {hubError ? (
-          <EmptyState
-            title="Could not load chats"
-            description="Please refresh and try again. If this keeps happening, open support from the menu."
-            action={
-              <Button
-                onClick={() => {
-                  setHubError(null);
-                  setHubChats(null);
-                  void listConversationsForMe().then((result) => {
-                    if ('conversations' in result) {
-                      setHubChats(result.conversations);
-                      setHubError(null);
-                    } else {
-                      setHubError(result.error);
-                    }
-                  });
-                }}
-              >
-                Try again
-              </Button>
-            }
-          />
-        ) : list.length === 0 ? (
+        {list.length === 0 ? (
           <EmptyState
             title="No chats yet"
             description={

@@ -7,8 +7,8 @@ import { leadsUnlocked } from '@askalert/db';
 import { Logo, cn } from '@askalert/ui';
 import { useMode } from '../../lib/auth/mode-provider';
 import { useAuth } from '../../lib/auth/auth-provider';
-import { listConversationsForMe } from '../../lib/app/conversation-remote';
 import { usePlanStore } from '../../lib/app/plan-store';
+import { useUnreadTotal } from '../../lib/app/use-unread-total';
 import { useVendorStore } from '../../lib/vendor/vendor-store';
 import { useVendorPlanAllowances } from '../../lib/vendor/use-vendor-plan-allowances';
 import { webSupabaseEnabled } from '../../lib/supabase-browser';
@@ -62,7 +62,7 @@ export function VendorAppShell({ children }: { children: ReactNode }) {
   const onboarding = pathname.startsWith('/vendor/onboarding');
   // Open chat threads are a dedicated composer — no app chrome on mobile (buyer pattern).
   const chatThread = pathname.startsWith('/vendor/chat/open');
-  const [chatUnread, setChatUnread] = useState(0);
+  const chatUnread = useUnreadTotal('vendor', pathname);
   const [moreOpen, setMoreOpen] = useState(false);
   const [avatarOpen, setAvatarOpen] = useState(false);
   const moreRef = useRef<HTMLDivElement>(null);
@@ -82,30 +82,6 @@ export function VendorAppShell({ children }: { children: ReactNode }) {
     if (parts.length >= 2) return `${parts[0]!.charAt(0)}${parts[1]!.charAt(0)}`.toUpperCase();
     return name.slice(0, 2).toUpperCase();
   })();
-
-  useEffect(() => {
-    if (!webSupabaseEnabled() || !authReady || !user || chatThread) {
-      return;
-    }
-    let cancelled = false;
-    void listConversationsForMe().then((result) => {
-      if (cancelled || !('conversations' in result)) {
-        return;
-      }
-      // Only count conversations where this user is the vendor; skip when profileId not yet loaded.
-      const unread = profileId
-        ? result.conversations
-            .filter(
-              (row) => row.kind === 'buyer_vendor' && row.vendorProfileId === profileId,
-            )
-            .reduce((sum, row) => sum + (row.unread > 0 ? row.unread : 0), 0)
-        : 0;
-      setChatUnread(unread);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [authReady, user, chatThread, pathname, profileId]);
 
   useEffect(() => {
     if (!moreOpen && !avatarOpen) return;
