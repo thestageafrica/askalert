@@ -56,7 +56,11 @@ export async function requestAvatarUpload(
     }
     return { ok: false, error: error.message ?? 'Could not start photo upload.' };
   }
-  return { ok: true, data: data as AvatarUploadRequest };
+  const result = data as AvatarUploadRequest;
+  if (!result?.signed_url) {
+    return { ok: false, error: 'Photo upload is not available right now. Please try again shortly.' };
+  }
+  return { ok: true, data: result };
 }
 
 /** Upload the WebP bytes to the signed URL returned by requestAvatarUpload. */
