@@ -1,143 +1,188 @@
-/**
- * Scenario 86 — hub_mode_conversations (Prompt 106B)
- *
- * Verifies:
- *   A. Dual-role user: hub_list_conversations('buyer') shows only buyer-side rows;
- *      hub_list_conversations('vendor') shows only vendor-side rows.
- *   B. New message on vendor side increments vendor unread by 1, buyer unread stays 0.
- *   C. hub_mark_read clears only the targeted mode's unread count.
- *   D. Self-conversation creation is blocked (conversation_ensure_buyer_vendor raises).
- */
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { createVendor, signedIn } from '../helpers.mjs';
 
-export const name = '86-hub-mode-conversations-p106b';
-export const description =
-  'hub_list_conversations, hub_unread_total, hub_mark_read, self-conversation guard';
+export const title = '86-hub-mode-conversations-p106b';
 
-export async function run(sql) {
-  // ── Seed: two users, one of whom is dual-role ─────────────────────────────
-  // user_a: buyer (and also a vendor)
-  // user_b: pure buyer
-  // vendor profile owned by user_a
-  await sql`
-    INSERT INTO auth.users (id, email) VALUES
-      ('aa000000-0000-0000-0000-000000000001', 'vendor_a@test.local'),
-      ('bb000000-0000-0000-0000-000000000002', 'buyer_b@test.local')
-    ON CONFLICT DO NOTHING
-  `;
+const svc = (as, sql, params = []) => as({ role: 'service_role' }, (c) => c.query(sql, params));
+const call = (as, userId, sql, params = []) =>
+  as(signedIn(userId), (c) => c.query(sql, params));
 
-  await sql`
-    INSERT INTO public.profiles (id, alias) VALUES
-      ('aa000000-0000-0000-0000-000000000001', 'VendorA'),
-      ('bb000000-0000-0000-0000-000000000002', 'BuyerB')
-    ON CONFLICT DO NOTHING
-  `;
+const doc = (slug) => ({
+  category_slug: slug,
+  category_name: `Category ${slug}`,
+  type_label: 'Type',
+  status: 'live',
+  types: [{ slug: 't1', name: 'Type one' }],
+  services: [{ slug: 's1', name: 'Service one', type_slugs: ['t1'] }],
+});
 
-  await sql`
-    INSERT INTO public.vendor_profiles (id, user_id, business_name, status) VALUES
-      ('vp000000-0000-0000-0000-00000000000a', 'aa000000-0000-0000-0000-000000000001', 'VendorA Biz', 'active')
-    ON CONFLICT DO NOTHING
-  `;
+const basePayload = (categorySlug) => ({
+  categorySlug,
+  locationSlug: 'lagos:lekki',
+  typeSlug: 't1',
+  items: [{ serviceSlug: 's1', quantity: 1 }],
+  involvement: 'assist',
+  startDate: '2030-06-01',
+  summary: 'hub mode test',
+});
 
-  // buyer_b makes a service request
-  await sql`
-    INSERT INTO public.service_requests (id, buyer_user_id, category_slug, status) VALUES
-      ('sr000000-0000-0000-0000-000000000001', 'bb000000-0000-0000-0000-000000000002', 'cleaning', 'searching')
-    ON CONFLICT DO NOTHING
-  `;
+export const setup = async ({ admin, as }) => {
+  // Publish a minimal catalog so request_create can resolve the category.
+  const { createAdmin } = await import('../helpers.mjs');
+  const ops = await createAdmin(admin, 'admin_operations');
+  const slug = `p106b-${randomUUID().slice(0, 8)}`;
+  await call(as, ops.userId, 'select public.admin_catalog_save_draft($1::jsonb)', [
+    JSON.stringify(doc(slug)),
+  ]);
+  await call(as, ops.userId, "select public.admin_catalog_publish('p106b hub mode') as r");
 
-  // Create a conversation between buyer_b and vendor_a
-  await sql`
-    INSERT INTO public.conversations (id, kind, status, request_id) VALUES
-      ('cv000000-0000-0000-0000-000000000001', 'quote', 'active', 'sr000000-0000-0000-0000-000000000001')
-    ON CONFLICT DO NOTHING
-  `;
+  // vendor_a: dual-role user (is both buyer and vendor).
+  const vendorA = await createVendor(admin, as);
+  const userA = vendorA.userId;
+  const vpA = vendorA.profileId;
 
-  await sql`
-    INSERT INTO public.conversation_participants (conversation_id, role, user_id, vendor_profile_id) VALUES
-      ('cv000000-0000-0000-0000-000000000001', 'buyer', 'bb000000-0000-0000-0000-000000000002', NULL),
-      ('cv000000-0000-0000-0000-000000000001', 'vendor', 'aa000000-0000-0000-0000-000000000001', 'vp000000-0000-0000-0000-00000000000a')
-    ON CONFLICT DO NOTHING
-  `;
+  // buyer_b: plain buyer.
+  const userB = randomUUID();
+  await admin.query('INSERT INTO auth.users (id, email) VALUES ($1, $2) ON CONFLICT DO NOTHING', [
+    userB,
+    `${userB}@p106b.test`,
+  ]);
+  await admin.query(
+    `INSERT INTO public.profiles (id, display_name, phone_e164)
+     VALUES ($1, 'BuyerB', $2) ON CONFLICT DO NOTHING`,
+    [userB, `+2348${Math.floor(10000000 + Math.random() * 89999999)}`],
+  );
+  await svc(as, `SELECT public.ensure_plan_assignment($1::uuid, 'buyer')`, [userB]);
 
-  // Add a message from buyer_b so vendor_a has unread
-  await sql`
-    INSERT INTO public.hub_messages (id, conversation_id, sender_role, sender_user_id, body, seq) VALUES
-      ('hm000000-0000-0000-0000-000000000001', 'cv000000-0000-0000-0000-000000000001', 'buyer', 'bb000000-0000-0000-0000-000000000002', 'Hello vendor', 1)
-    ON CONFLICT DO NOTHING
-  `;
+  // buyer_b creates a request.
+  const { rows: reqRows } = await svc(
+    as,
+    'SELECT public.request_create($1, $2, $3, $4, $5::jsonb, $6) AS res',
+    ['app', userB, null, null, JSON.stringify(basePayload(slug)), null],
+  );
+  const reqId = reqRows[0].res.request_id;
 
-  // ── A: Dual-role list separation ──────────────────────────────────────────
-  // Set auth context to vendor_a (user aa…01)
-  await sql`SELECT set_config('request.jwt.claims', '{"sub":"aa000000-0000-0000-0000-000000000001","role":"authenticated"}', true)`;
+  // Open a buyer_vendor conversation between buyer_b and vendor_a (service_role action).
+  const { rows: cvRows } = await svc(
+    as,
+    'SELECT public.conversation_ensure_buyer_vendor($1, $2) AS res',
+    [reqId, vpA],
+  );
+  const cv1 = cvRows[0].res.conversation_id;
 
-  const vendorRows = await sql`SELECT * FROM hub_list_conversations('vendor')`;
-  if (vendorRows.length === 0) {
-    throw new Error('A: vendor list should return at least 1 row for vendor_a');
-  }
-  if (vendorRows.some((r) => r.my_role !== 'vendor')) {
-    throw new Error('A: vendor list must only return rows with my_role=vendor');
-  }
+  // Insert a message from buyer so vendor_a has unread.
+  await admin.query(
+    `INSERT INTO public.messages (conversation_id, sender_role, body, channel)
+     VALUES ($1, 'buyer', 'Hello vendor', 'app')`,
+    [cv1],
+  );
 
-  const buyerRowsA = await sql`SELECT * FROM hub_list_conversations('buyer')`;
-  if (buyerRowsA.some((r) => r.my_role !== 'buyer')) {
-    throw new Error('A: buyer list must only return rows with my_role=buyer for user_a');
-  }
-  // vendor_a has no buyer-side participant rows, so buyer list must be empty
-  if (buyerRowsA.length !== 0) {
-    throw new Error('A: vendor_a has no buyer participant rows; buyer list must be empty');
-  }
+  return { userA, userB, vpA, reqId, cv1, slug };
+};
 
-  // ── B: Unread isolation ───────────────────────────────────────────────────
-  const vendorUnread = await sql`SELECT hub_unread_total('vendor') AS n`;
-  if (Number(vendorUnread[0].n) < 1) {
-    throw new Error('B: vendor unread total should be >= 1 after buyer message');
-  }
+export const tests = [
+  {
+    name: 'hub_list_conversations, hub_unread_total, hub_mark_read, self-conversation guard',
+    async run({ admin, as, userA, userB, vpA, reqId, cv1, slug }) {
+      // A: dual-role list separation — vendor_a context.
+      // hub_list_conversations returns jsonb array.
+      const vendorListResult = await call(
+        as,
+        userA,
+        `SELECT public.hub_list_conversations('vendor') AS rows`,
+      );
+      const vendorRows = vendorListResult.rows[0].rows;
+      assert.ok(Array.isArray(vendorRows) && vendorRows.length >= 1,
+        'A: vendor list should return at least 1 row for vendor_a');
+      assert.ok(
+        vendorRows.every((r) => r.my_role === 'vendor'),
+        'A: vendor list must only return rows with my_role=vendor',
+      );
 
-  const buyerUnreadA = await sql`SELECT hub_unread_total('buyer') AS n`;
-  if (Number(buyerUnreadA[0].n) !== 0) {
-    throw new Error('B: buyer unread total for vendor_a should be 0 (they are vendor here)');
-  }
+      const buyerListAResult = await call(
+        as,
+        userA,
+        `SELECT public.hub_list_conversations('buyer') AS rows`,
+      );
+      const buyerRowsA = buyerListAResult.rows[0].rows;
+      assert.ok(Array.isArray(buyerRowsA), 'A: buyer list must be an array');
+      assert.ok(
+        buyerRowsA.every((r) => r.my_role === 'buyer'),
+        'A: buyer list must only return rows with my_role=buyer for user_a',
+      );
+      assert.strictEqual(
+        buyerRowsA.length,
+        0,
+        'A: vendor_a has no buyer participant rows; buyer list must be empty',
+      );
 
-  // ── C: hub_mark_read clears vendor unread only ────────────────────────────
-  await sql`SELECT hub_mark_read('cv000000-0000-0000-0000-000000000001', 'vendor')`;
+      // B: unread isolation.
+      const vendorUnread = await call(
+        as,
+        userA,
+        `SELECT public.hub_unread_total('vendor') AS n`,
+      );
+      assert.ok(
+        Number(vendorUnread.rows[0].n) >= 1,
+        'B: vendor unread total should be >= 1 after buyer message',
+      );
 
-  const vendorUnreadAfter = await sql`SELECT hub_unread_total('vendor') AS n`;
-  if (Number(vendorUnreadAfter[0].n) !== 0) {
-    throw new Error('C: vendor unread should be 0 after hub_mark_read');
-  }
+      const buyerUnreadA = await call(
+        as,
+        userA,
+        `SELECT public.hub_unread_total('buyer') AS n`,
+      );
+      assert.strictEqual(
+        Number(buyerUnreadA.rows[0].n),
+        0,
+        'B: buyer unread total for vendor_a should be 0 (they are vendor here)',
+      );
 
-  // Switch to buyer_b context and verify their buyer unread is counted correctly
-  await sql`SELECT set_config('request.jwt.claims', '{"sub":"bb000000-0000-0000-0000-000000000002","role":"authenticated"}', true)`;
+      // C: hub_mark_read clears vendor unread only.
+      await call(as, userA, `SELECT public.hub_mark_read($1, 'vendor')`, [cv1]);
 
-  const buyerBRows = await sql`SELECT * FROM hub_list_conversations('buyer')`;
-  if (buyerBRows.length === 0) {
-    throw new Error('C: buyer_b should see 1 conversation in buyer list');
-  }
+      const vendorUnreadAfter = await call(
+        as,
+        userA,
+        `SELECT public.hub_unread_total('vendor') AS n`,
+      );
+      assert.strictEqual(
+        Number(vendorUnreadAfter.rows[0].n),
+        0,
+        'C: vendor unread should be 0 after hub_mark_read',
+      );
 
-  // ── D: Self-conversation blocked ──────────────────────────────────────────
-  // vendor_a trying to create a conversation with their own buyer request
-  await sql`SELECT set_config('request.jwt.claims', '{"sub":"aa000000-0000-0000-0000-000000000001","role":"authenticated"}', true)`;
+      const buyerBListResult = await call(
+        as,
+        userB,
+        `SELECT public.hub_list_conversations('buyer') AS rows`,
+      );
+      const buyerBRows = buyerBListResult.rows[0].rows;
+      assert.ok(
+        Array.isArray(buyerBRows) && buyerBRows.length >= 1,
+        'C: buyer_b should see at least 1 conversation in buyer list',
+      );
 
-  // Create a request owned by vendor_a (as a buyer)
-  await sql`
-    INSERT INTO public.service_requests (id, buyer_user_id, category_slug, status) VALUES
-      ('sr000000-0000-0000-0000-000000000002', 'aa000000-0000-0000-0000-000000000001', 'cleaning', 'searching')
-    ON CONFLICT DO NOTHING
-  `;
+      // D: self-conversation blocked — vendor_a creates their own request, then tries to match themselves.
+      const { rows: sr2Rows } = await svc(
+        as,
+        'SELECT public.request_create($1, $2, $3, $4, $5::jsonb, $6) AS res',
+        ['app', userA, null, null, JSON.stringify(basePayload(slug)), null],
+      );
+      const sr2 = sr2Rows[0].res.request_id;
 
-  let selfBlocked = false;
-  try {
-    await sql`SELECT conversation_ensure_buyer_vendor('sr000000-0000-0000-0000-000000000002', 'vp000000-0000-0000-0000-00000000000a')`;
-  } catch (err) {
-    if (/self_conversation_blocked/i.test(String(err))) {
-      selfBlocked = true;
-    } else {
-      throw err;
-    }
-  }
-  if (!selfBlocked) {
-    throw new Error('D: self-conversation creation should raise self_conversation_blocked');
-  }
-
-  return { passed: true };
-}
+      let selfBlocked = false;
+      try {
+        await call(as, userA, `SELECT public.conversation_ensure_buyer_vendor($1, $2)`, [sr2, vpA]);
+      } catch (err) {
+        if (/self_conversation_blocked/i.test(String(err))) {
+          selfBlocked = true;
+        } else {
+          throw err;
+        }
+      }
+      assert.ok(selfBlocked, 'D: self-conversation creation should raise self_conversation_blocked');
+    },
+  },
+];
