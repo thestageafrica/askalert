@@ -682,9 +682,9 @@ function RequestSummaryCard({ request }: { request: AppRequest }) {
     const qty = p.items[0]?.quantity;
     if (qty && qty > 1) details.push({ label: 'Quantity', value: String(qty) });
 
-    const loc = [p.location.locationSlug, p.location.stateSlug]
+    const loc = [p.location?.locationSlug, p.location?.stateSlug]
       .filter(Boolean)
-      .map((s) => s.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()))
+      .map((s) => (s as string).replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()))
       .join(', ');
     if (loc) details.push({ label: 'Location', value: loc });
 
