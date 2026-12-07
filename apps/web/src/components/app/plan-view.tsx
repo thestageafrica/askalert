@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { formatNaira } from '@askalert/payments/browser';
 import {
   getActivePlan,
@@ -12,18 +12,84 @@ import { Button, Sheet, cn } from '@askalert/ui';
 import { AppHeader } from './app-header';
 import { usePlanStore } from '../../lib/app/plan-store';
 
-function remainingLabel(used: number, limit: number | undefined): string {
-  if (limit == null) {
-    return '—';
-  }
-  return `${Math.max(0, limit - used)} of ${limit} left`;
+function remainingOf(used: number, limit: number | undefined): { used: number; limit: number; remaining: number; pct: number } {
+  const cap = limit ?? 0;
+  const rem = Math.max(0, cap - used);
+  const pct = cap > 0 ? Math.round((used / cap) * 100) : 0;
+  return { used, limit: cap, remaining: rem, pct };
 }
 
-function usagePct(used: number, limit: number | undefined): number {
-  if (!limit || limit <= 0) {
-    return 0;
+function usageColor(pct: number) {
+  if (pct >= 100) return 'bg-warning';
+  if (pct >= 80) return 'bg-orange-400';
+  return 'bg-orange-500';
+}
+
+function usageTextColor(pct: number) {
+  if (pct >= 100) return 'text-warning';
+  if (pct >= 80) return 'text-orange-400';
+  return 'text-orange-500';
+}
+
+function AllowanceBar({
+  label,
+  used,
+  limit,
+  unlimited,
+  disabled,
+}: {
+  label: string;
+  used?: number;
+  limit?: number;
+  unlimited?: boolean;
+  disabled?: boolean;
+}) {
+  if (disabled) {
+    return (
+      <li className="flex min-h-11 items-center justify-between gap-3 px-4 py-2 text-sm opacity-50">
+        <span className="text-muted-foreground">{label}</span>
+        <span className="text-xs font-semibold text-muted-foreground">Not on this plan</span>
+      </li>
+    );
   }
-  return Math.round((used / limit) * 100);
+  if (unlimited) {
+    return (
+      <li className="flex min-h-11 items-center justify-between gap-3 px-4 py-2 text-sm">
+        <span className="text-muted-foreground">{label}</span>
+        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-orange-500">
+          <span className="size-1.5 rounded-full bg-orange-500" aria-hidden />
+          Unlimited
+        </span>
+      </li>
+    );
+  }
+  if (used == null || limit == null) {
+    return (
+      <li className="flex min-h-11 items-center justify-between gap-3 px-4 py-2 text-sm">
+        <span className="text-muted-foreground">{label}</span>
+        <span className="font-bold text-foreground">—</span>
+      </li>
+    );
+  }
+  const { remaining, pct } = remainingOf(used, limit);
+  return (
+    <li className="px-4 py-2.5">
+      <div className="flex items-center justify-between gap-3 text-sm">
+        <span className="text-muted-foreground">{label}</span>
+        <span className={cn('text-xs font-bold tabular-nums', pct >= 100 ? 'text-warning' : pct >= 80 ? 'text-orange-400' : 'text-foreground')}>
+          {pct >= 100 ? 'Used up' : `${remaining} left`}
+          <span className="font-normal text-muted-foreground"> / {limit}</span>
+        </span>
+      </div>
+      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-border/60">
+        <div
+          className={cn('h-full rounded-full transition-all duration-500', usageColor(pct))}
+          style={{ width: `${Math.min(pct, 100)}%` }}
+          aria-hidden
+        />
+      </div>
+    </li>
+  );
 }
 
 export function PlanView({ mode = 'buyer' }: { mode?: 'buyer' | 'vendor' }) {
@@ -34,16 +100,36 @@ export function PlanView({ mode = 'buyer' }: { mode?: 'buyer' | 'vendor' }) {
     creditPackMinor,
     completePurchase,
     usingMockFallback,
+    refresh,
+    ready,
   } = usePlanStore();
+  const [refreshing, setRefreshing] = useState(false);
+  const [lastRefreshed, setLastRefreshed] = useState<Date | null>(null);
+
+  // Fetch fresh server-side usage every time the user opens this page.
+  useEffect(() => {
+    setRefreshing(true);
+    void refresh().then(() => {
+      setRefreshing(false);
+      setLastRefreshed(new Date());
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const plan = getActivePlan(state) ?? getPlanBySlug(mode === 'vendor' ? 'vendor_free' : 'buyer_free');
   const limits = plan?.limits;
   const isVendor = mode === 'vendor' || state.audience === 'vendor';
 
-  const primaryUsed = isVendor ? state.usage.leadAlerts : state.usage.requests;
-  const primaryLimit = isVendor
-    ? (limits?.leadAlertsPerMonth ?? 0) + state.bonusLeadAlerts
-    : limits?.requestsPerMonth;
-  const primaryPct = usagePct(primaryUsed, primaryLimit);
+  const reqInfo = remainingOf(state.usage.requests, limits?.requestsPerMonth);
+  const relayInfo = remainingOf(state.usage.relayedMessages, limits?.relayedMessages);
+  const aiInfo = remainingOf(state.usage.aiSuggestions, limits?.aiSuggestions);
+  const leadInfo = remainingOf(
+    state.usage.leadAlerts,
+    (limits?.leadAlertsPerMonth ?? 0) + state.bonusLeadAlerts,
+  );
+  const chatInfo = remainingOf(state.usage.chatMessages, limits?.chatMessages);
+
+  const primaryPct = isVendor ? leadInfo.pct : reqInfo.pct;
   const atWarn = primaryPct >= 80 && primaryPct < 100;
   const atBlock = primaryPct >= 100;
   const starter = listPlans().find((item) => item.slug === 'buyer_starter');
@@ -57,124 +143,170 @@ export function PlanView({ mode = 'buyer' }: { mode?: 'buyer' | 'vendor' }) {
   };
 
   const confirmPurchase = async () => {
-    if (!purchaseKind) {
-      return;
-    }
+    if (!purchaseKind) return;
     setPaying(true);
     await completePurchase(purchaseKind);
     setPaying(false);
     setPurchaseDone(
       purchaseKind === 'starter_pass'
-        ? 'You are on Starter. More asks and WhatsApp chat are unlocked.'
+        ? "You're on Starter. More asks and WhatsApp chat are unlocked."
         : `Top-up added. Credit balance is now ${formatNaira({ amountKobo: walletBalanceMinor + creditPackMinor, currency: 'NGN' })}.`,
     );
     setPurchaseKind(null);
   };
 
   return (
-    <div>
-      <AppHeader title="Your plan" subtitle="Plain allowances. Costs in credits, never tokens." />
+    <div className="pb-10">
+      <AppHeader
+        title="Your plan"
+        subtitle="Plain allowances. No surprises."
+        action={
+          <button
+            type="button"
+            aria-label="Refresh plan data"
+            disabled={refreshing}
+            onClick={() => {
+              setRefreshing(true);
+              void refresh().then(() => {
+                setRefreshing(false);
+                setLastRefreshed(new Date());
+              });
+            }}
+            className="flex size-9 items-center justify-center rounded-full text-muted-foreground transition hover:bg-card-muted disabled:opacity-40"
+          >
+            <svg
+              width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden
+              className={cn('transition-transform duration-700', refreshing && 'animate-spin')}
+            >
+              <path
+                d="M4 4v5h5M20 20v-5h-5M4.07 15A9 9 0 1 0 6.07 6L4 4"
+                stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
+              />
+            </svg>
+          </button>
+        }
+      />
+
       <div className="space-y-4 px-4 pt-2">
         {usingMockFallback ? (
-          <p className="rounded-2xl border border-border/60 bg-card-muted px-3 py-2 text-sm text-muted-foreground">
-            Demo plan only. Connect Supabase for live allowances.
-          </p>
+          <div className="flex items-center gap-2 rounded-2xl border border-orange-500/30 bg-orange-500/8 px-3 py-2.5">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden className="shrink-0 text-orange-text">
+              <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="2" />
+              <path d="M12 8v4M12 16h.01" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+            </svg>
+            <p className="text-xs font-semibold text-orange-text">Demo mode — connect Supabase for live allowances.</p>
+          </div>
         ) : null}
 
-        <section className="overflow-hidden rounded-[1.5rem] border border-border/60 bg-card shadow-[0_10px_24px_color-mix(in_srgb,var(--navy-950)_6%,transparent)]">
-          <div className="border-b border-border/70 bg-gradient-to-r from-navy-950 to-navy-900 px-4 py-4 text-surface">
-            <p className="text-xs font-semibold uppercase tracking-wide text-orange-400">
-              Current plan
+        {lastRefreshed && !refreshing ? (
+          <p className="text-center text-[11px] text-muted-foreground/70">
+            Updated {lastRefreshed.toLocaleTimeString('en-NG', { hour: '2-digit', minute: '2-digit' })}
+          </p>
+        ) : refreshing ? (
+          <p className="text-center text-[11px] text-orange-text/80">Fetching latest usage…</p>
+        ) : null}
+
+        {/* Plan card */}
+        <section className="overflow-hidden rounded-[1.5rem] border border-border/60 bg-card shadow-[0_8px_32px_color-mix(in_srgb,var(--navy-950)_8%,transparent)]">
+          <div className="relative overflow-hidden bg-gradient-to-br from-navy-950 via-navy-900 to-[#1a2168] px-4 py-5">
+            <div className="absolute right-0 top-0 size-32 translate-x-8 -translate-y-8 rounded-full bg-orange-500/10 blur-2xl" aria-hidden />
+            <p className="relative text-[10px] font-black uppercase tracking-[0.18em] text-orange-400">
+              {atBlock ? '⚡ Maxed out' : atWarn ? '⚠️ Almost there' : '✓ Active plan'}
             </p>
-            <p className="mt-1 text-2xl font-extrabold">{planName}</p>
-            <p className="mt-1 text-sm text-surface/70">
-              {plan?.features.summary ?? 'Monthly allowance.'}
+            <p className="relative mt-1 text-2xl font-extrabold tracking-tight text-surface">{planName}</p>
+            <p className="relative mt-1 text-sm text-surface/60">
+              {plan?.features.summary ?? 'Monthly allowance — resets each cycle.'}
             </p>
+            {primaryPct > 0 ? (
+              <div className="relative mt-3">
+                <div className="mb-1 flex items-center justify-between text-[11px] text-surface/50">
+                  <span>{isVendor ? 'Lead alerts' : 'Requests'}</span>
+                  <span className={cn('font-bold', usageTextColor(primaryPct))}>{primaryPct}% used</span>
+                </div>
+                <div className="h-1.5 overflow-hidden rounded-full bg-surface/10">
+                  <div
+                    className={cn('h-full rounded-full transition-all duration-700', usageColor(primaryPct))}
+                    style={{ width: `${Math.min(primaryPct, 100)}%` }}
+                    aria-hidden
+                  />
+                </div>
+              </div>
+            ) : null}
           </div>
-          <ul className="divide-y divide-border/60 p-1">
-            {isVendor ? (
+
+          <ul className="divide-y divide-border/50 py-1">
+            {!ready || refreshing ? (
+              <li className="flex h-24 items-center justify-center">
+                <div className="size-6 animate-spin rounded-full border-2 border-border border-t-orange-500" aria-label="Loading" />
+              </li>
+            ) : isVendor ? (
               <>
-                <AllowanceRow
-                  label="Lead alerts this month"
-                  value={remainingLabel(state.usage.leadAlerts, primaryLimit)}
-                />
-                <AllowanceRow
-                  label="Chat messages"
-                  value={remainingLabel(state.usage.chatMessages, limits?.chatMessages)}
-                />
-                <AllowanceRow
+                <AllowanceBar label="Lead alerts this month" used={state.usage.leadAlerts} limit={(limits?.leadAlertsPerMonth ?? 0) + state.bonusLeadAlerts} />
+                <AllowanceBar label="Chat messages" used={chatInfo.used} limit={limits?.chatMessages} />
+                <AllowanceBar
                   label="WhatsApp alerts"
-                  value={limits?.whatsappEnabled ? 'Included' : 'Not on this plan'}
+                  unlimited={Boolean(limits?.whatsappEnabled)}
+                  disabled={!limits?.whatsappEnabled}
                 />
               </>
             ) : (
               <>
-                <AllowanceRow
-                  label="Requests this month"
-                  value={remainingLabel(state.usage.requests, limits?.requestsPerMonth)}
-                />
-                <AllowanceRow
-                  label="Vendors per request"
-                  value={`${limits?.vendorsPerRequest ?? '—'}`}
-                />
-                <AllowanceRow
-                  label="Chat messages"
-                  value={remainingLabel(state.usage.relayedMessages, limits?.relayedMessages)}
-                />
-                <AllowanceRow
-                  label="Assist suggestions"
-                  value={remainingLabel(state.usage.aiSuggestions, limits?.aiSuggestions)}
-                />
-                <AllowanceRow
+                <AllowanceBar label="Requests this month" used={reqInfo.used} limit={limits?.requestsPerMonth} />
+                <AllowanceBar label="Chat messages" used={relayInfo.used} limit={limits?.relayedMessages} />
+                <AllowanceBar label="Assist suggestions" used={aiInfo.used} limit={limits?.aiSuggestions} />
+                <AllowanceBar
                   label="WhatsApp chat"
-                  value={limits?.whatsappEnabled ? 'Included' : 'Not on Free'}
+                  unlimited={Boolean(limits?.whatsappEnabled)}
+                  disabled={!limits?.whatsappEnabled}
                 />
-                <AllowanceRow
+                <AllowanceBar
                   label="Autopilot"
-                  value={
-                    plan?.features.autopilotEnabled ? 'By credits / Starter' : 'Not on Free'
-                  }
+                  unlimited={Boolean(plan?.features.autopilotEnabled)}
+                  disabled={!plan?.features.autopilotEnabled}
                 />
               </>
             )}
-            <AllowanceRow
-              label="Credit balance"
-              value={formatNaira({ amountKobo: walletBalanceMinor, currency: 'NGN' })}
-            />
           </ul>
+
+          <div className="flex items-center justify-between border-t border-border/50 px-4 py-3">
+            <span className="text-xs text-muted-foreground">Credit balance</span>
+            <span className="font-extrabold text-foreground">
+              {formatNaira({ amountKobo: walletBalanceMinor, currency: 'NGN' })}
+            </span>
+          </div>
         </section>
 
-        <div className="flex gap-2">
-          <Button href={isVendor ? '/vendor/credits/' : '/app/credits/'} variant="secondary" className="min-h-11 flex-1">
+        {/* Quick actions */}
+        <div className="grid grid-cols-2 gap-2">
+          <Button href={isVendor ? '/vendor/credits/' : '/app/credits/'} variant="secondary" className="min-h-11">
             Credits
           </Button>
-          <Button href="/plans/" variant="ghost" className="min-h-11 flex-1">
+          <Button href="/plans/" variant="ghost" className="min-h-11">
             Compare plans
           </Button>
         </div>
 
+        {/* Warn / block banner */}
         {atWarn || atBlock ? (
           <section
             className={cn(
               'rounded-[1.5rem] border p-4',
               atBlock
-                ? 'border-warning/40 bg-warning/10'
-                : 'border-orange-500/30 bg-orange-500/10',
+                ? 'border-warning/40 bg-gradient-to-br from-warning/10 to-warning/5'
+                : 'border-orange-500/30 bg-gradient-to-br from-orange-500/12 to-orange-500/5',
             )}
           >
-            <p className="text-sm font-bold text-navy-950">
+            <p className="text-sm font-bold text-foreground">
               {atBlock
                 ? isVendor
-                  ? 'You have used all lead alerts for this month.'
-                  : 'You have used all requests for this month.'
+                  ? "You've hit your lead alert limit for this month."
+                  : "You've used all your requests for this month."
                 : isVendor
-                  ? 'You are close to your lead alert limit.'
-                  : 'You are close to your monthly request limit.'}
+                  ? "You're almost at your lead alert limit."
+                  : "You're almost at your monthly request limit."}
             </p>
             <p className="mt-1 text-sm text-muted-foreground">
-              {atBlock
-                ? 'Top up or upgrade to keep going.'
-                : 'Consider a top-up before you run out.'}
+              {atBlock ? 'Top up or upgrade to keep the momentum going.' : 'Consider a top-up before you run out.'}
             </p>
             {atBlock ? (
               <div className="mt-4 flex flex-col gap-2 sm:flex-row">
@@ -200,44 +332,39 @@ export function PlanView({ mode = 'buyer' }: { mode?: 'buyer' | 'vendor' }) {
           </section>
         ) : null}
 
+        {/* Purchase done notice */}
         {purchaseDone ? (
           <section className="rounded-[1.5rem] border border-orange-500/30 bg-orange-500/10 p-4">
-            <p className="text-sm font-bold text-navy-950">{purchaseDone}</p>
+            <p className="text-sm font-bold text-foreground">{purchaseDone}</p>
           </section>
         ) : null}
 
-        <section className="rounded-[1.5rem] border border-border/60 bg-card p-4">
-          <h2 className="text-sm font-bold text-foreground">Upgrade</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {isVendor
-              ? 'Vendor Pro adds unlimited alerts and priority. Credit packs top up when you need more.'
-              : `Starter is ${
-                  starter
-                    ? formatNaira({ amountKobo: starter.priceMinor, currency: 'NGN' })
-                    : '₦3,000.00'
-                } per 30 days. Credit packs are ${formatNaira({
-                  amountKobo: creditPackMinor,
-                  currency: 'NGN',
-                })}.`}
-          </p>
-          <div className="mt-4 flex flex-col gap-2">
-            {!isVendor ? (
-              <Button
-                type="button"
-                onClick={() => openPurchase('starter_pass')}
-                className="w-full min-h-11"
-              >
-                Get Starter
+        {/* Upgrade card */}
+        <section className="overflow-hidden rounded-[1.5rem] border border-border/60 bg-card">
+          <div className="border-b border-border/60 px-4 py-3">
+            <p className="text-xs font-bold uppercase tracking-wide text-orange-text">
+              {isVendor ? 'Go Pro' : 'Level up'}
+            </p>
+            <p className="mt-0.5 text-sm font-extrabold text-foreground">
+              {isVendor ? 'Vendor Pro' : 'Starter pass'}
+            </p>
+          </div>
+          <div className="px-4 py-3">
+            <p className="text-sm text-muted-foreground">
+              {isVendor
+                ? 'Unlimited alerts, priority matching, and more jobs per month.'
+                : `${starter ? formatNaira({ amountKobo: starter.priceMinor, currency: 'NGN' }) : '₦3,000'} for 30 days — 6× more asks, WhatsApp chat, and Autopilot credits.`}
+            </p>
+            <div className="mt-3 flex flex-col gap-2">
+              {!isVendor ? (
+                <Button type="button" onClick={() => openPurchase('starter_pass')} className="w-full min-h-11">
+                  Get Starter
+                </Button>
+              ) : null}
+              <Button type="button" variant="secondary" onClick={() => openPurchase('credit_pack')} className="w-full min-h-11">
+                Top up credits
               </Button>
-            ) : null}
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => openPurchase('credit_pack')}
-              className="w-full min-h-11"
-            >
-              Top up
-            </Button>
+            </div>
           </div>
         </section>
       </div>
@@ -245,26 +372,21 @@ export function PlanView({ mode = 'buyer' }: { mode?: 'buyer' | 'vendor' }) {
       <Sheet
         open={purchaseKind !== null}
         onOpenChange={(open) => {
-          if (!open) {
-            setPurchaseKind(null);
-          }
+          if (!open) setPurchaseKind(null);
         }}
         title={purchaseKind === 'starter_pass' ? 'Get Starter' : 'Top up credits'}
       >
         <p className="text-sm text-muted-foreground">
-          Sandbox checkout only. Live Flutterwave billing will be switched on at launch.
+          Sandbox checkout — live Flutterwave billing activates at launch.
         </p>
-        <p className="mt-3 text-base font-extrabold text-foreground">
+        <p className="mt-3 text-2xl font-extrabold text-foreground">
           {purchaseKind === 'starter_pass'
-            ? formatNaira({
-                amountKobo: starter?.priceMinor ?? 300_000,
-                currency: 'NGN',
-              })
+            ? formatNaira({ amountKobo: starter?.priceMinor ?? 300_000, currency: 'NGN' })
             : formatNaira({ amountKobo: creditPackMinor, currency: 'NGN' })}
         </p>
         <Button
           type="button"
-          className="mt-5 w-full min-h-11"
+          className="mt-5 w-full min-h-12 text-base font-extrabold"
           disabled={paying}
           onClick={() => void confirmPurchase()}
         >
@@ -272,14 +394,5 @@ export function PlanView({ mode = 'buyer' }: { mode?: 'buyer' | 'vendor' }) {
         </Button>
       </Sheet>
     </div>
-  );
-}
-
-function AllowanceRow({ label, value }: { label: string; value: string }) {
-  return (
-    <li className="flex min-h-11 items-center justify-between gap-3 px-3 py-2 text-sm">
-      <span className="text-muted-foreground">{label}</span>
-      <span className="font-bold text-foreground">{value}</span>
-    </li>
   );
 }
