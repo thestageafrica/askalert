@@ -31,8 +31,16 @@ push-deploy*.log
 verify-*.log
 .verify-*/
 
-# Local agent / Cloudflare scratch logs under docs
-.docs/*.log
+# Local docs, prompts, and agent notes (keep on disk; do not ship)
+.docs/
+.prompts/
+CLAUDE.md
+UI_POLISH_PLAN.md
+AGENTS.md
+
+# One-off local patch helpers (migrations already applied)
+scripts/assemble-wa-link-metering.mjs
+scripts/patch-request-create-buyer.mjs
 
 # Generated loop-gate evidence (recreated by the harness)
 tools/loop-gate/last-evidence*.json
@@ -78,7 +86,4 @@ DEPLOYINFO.md
 # Supabase CLI local state
 supabase/.branches
 supabase/.temp
-
-# Vendor identity provider docs hold live API credentials. Keep out of Git.
-.docs/idanchor/
 
