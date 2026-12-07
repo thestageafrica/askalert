@@ -1141,8 +1141,45 @@ export function createSupabaseWhatsAppStore(
         .eq('id', identityId);
     },
 
-    async loadPlanState(_userId: string | null) {
-      return null;
+    async loadPlanState(userId: string | null) {
+      if (!userId) return null;
+      const { data, error } = await client.rpc('get_plan_state_for_user', {
+        p_user_id: userId,
+        p_mode: 'buyer',
+      });
+      if (error || !data || typeof data !== 'object') {
+        log({
+          event: 'load_plan_state_failed',
+          code: error?.message?.slice(0, 80) ?? 'empty',
+        });
+        return null;
+      }
+      const row = data as Record<string, unknown>;
+      const usage = (row.usage ?? {}) as Record<string, unknown>;
+      const endsAt = typeof row.endsAt === 'string' ? row.endsAt : null;
+      const startsAt = typeof row.startsAt === 'string' ? row.startsAt : null;
+      if (!endsAt || !startsAt || typeof row.planId !== 'string') {
+        return null;
+      }
+      return {
+        userId: String(row.userId ?? userId),
+        audience: 'buyer' as const,
+        planId: String(row.planId),
+        planVersion: Number(row.planVersion ?? 1) || 1,
+        status: String(row.status ?? 'active') as 'active' | 'expired' | 'cancelled',
+        startsAt,
+        endsAt,
+        usage: {
+          requests: Number(usage.requests ?? 0) || 0,
+          vendorContacts: Number(usage.vendorContacts ?? 0) || 0,
+          relayedMessages: Number(usage.relayedMessages ?? 0) || 0,
+          aiSuggestions: Number(usage.aiSuggestions ?? 0) || 0,
+          whatsappMessages: Number(usage.whatsappMessages ?? 0) || 0,
+          leadAlerts: Number(usage.leadAlerts ?? 0) || 0,
+          chatMessages: Number(usage.chatMessages ?? 0) || 0,
+        },
+        bonusLeadAlerts: Number(row.bonusLeadAlerts ?? 0) || 0,
+      };
     },
 
     async markWebhookProcessed(eventIds: string[], errorCode?: string) {

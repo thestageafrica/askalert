@@ -11,6 +11,8 @@ import type { StatusEvent } from './types';
 export function createMemoryStore(options?: {
   pilotOverride?: boolean;
   logs?: Record<string, unknown>[];
+  /** Plan snapshot for linked users. Guests (no userId) always get null. */
+  planState?: import('@askalert/core').UserPlanState | null;
 }): WhatsAppStore & {
   identities: Map<string, IdentityRecord>;
   messages: Map<string, unknown>;
@@ -201,7 +203,10 @@ export function createMemoryStore(options?: {
         identities.set(identityId, { ...identity, linkOutSentAt: at });
       }
     },
-    async loadPlanState() {
+    async loadPlanState(userId: string | null) {
+      // Match production: unlinked WhatsApp numbers have no plan snapshot.
+      if (!userId) return null;
+      if (options?.planState !== undefined) return options.planState;
       return freePlanState();
     },
     async markWebhookProcessed() {

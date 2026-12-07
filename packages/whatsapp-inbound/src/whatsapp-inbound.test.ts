@@ -244,7 +244,8 @@ describe('processWhatsAppWebhookJob', () => {
     expect(joined.includes('2348011111111')).toBe(false);
   });
 
-  it('sends one link-out when capture not entitled and no pilot override', async () => {
+  it('sends one link-out when guest has no free WhatsApp asks left', async () => {
+    // Guests without a linked account and without free allowance get link-out.
     const store = createMemoryStore({ pilotOverride: false });
     const result = await processWhatsAppWebhookJob({
       config: { ...baseConfig, pilotCaptureOverride: false },

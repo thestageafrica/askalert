@@ -210,8 +210,8 @@ export function UserDetailPage({ userId }: { userId: string }) {
         <section className="space-y-3 rounded-[1.5rem] border border-border bg-card p-5 shadow-sm">
           <h2 className="text-sm font-extrabold">Buyer request quota</h2>
           <p className="text-xs text-muted-foreground">
-            Clears this month&apos;s request usage counter so a buyer on Free can submit again.
-            Does not delete the account or past requests.
+            Clears this month&apos;s request usage and any WhatsApp free-ask counters for this
+            buyer so they can submit again. Does not delete the account or past requests.
           </p>
           <Input
             label="Reason (required)"
@@ -243,7 +243,9 @@ export function UserDetailPage({ userId }: { userId: string }) {
                   return;
                 }
                 setQuotaReason('');
-                setQuotaNotice('This month’s request usage was cleared.');
+                setQuotaNotice(
+                  'This month’s request usage and WhatsApp free-ask counters were cleared.',
+                );
               });
             }}
           >

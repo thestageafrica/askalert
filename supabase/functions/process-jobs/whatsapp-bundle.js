@@ -10009,7 +10009,7 @@ function decideEntitlementGate(options) {
     return { action: "run_capture" };
   }
   if (options.planState) {
-    const decision = checkEntitlement(options.planState, "send_whatsapp", { now });
+    const decision = checkEntitlement(options.planState, "start_request", { now });
     if (decision.outcome === "allow" || decision.outcome === "warn_at_80") {
       return { action: "run_capture" };
     }
@@ -10023,6 +10023,8 @@ function decideEntitlementGate(options) {
         body: linkOutBody(options)
       };
     }
+  } else if (options.linkedAccount) {
+    return { action: "run_capture" };
   }
   const allowance = (options.newUserFreeRequests ?? 0) + (options.referralCredits ?? 0);
   const used = options.freeRequestsUsed ?? 0;

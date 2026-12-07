@@ -151,7 +151,7 @@ describe('Prompt 53 reply versioning', () => {
 });
 
 describe('Prompt 53 free-user link-out', () => {
-  it('link-outs when pilot override off and free plan', async () => {
+  it('link-outs unlinked guests when pilot override is off', async () => {
     const store = createMemoryStore({ pilotOverride: false });
     const result = await processWhatsAppWebhookJob({
       config: { ...baseConfig, pilotCaptureOverride: false },

@@ -177,6 +177,13 @@ async function insertOutbox(
   return 'sent';
 }
 
+const QUOTE_MILESTONES = new Set([
+  'first_quote',
+  'quotes_ready',
+  'shortlist_ready',
+  'negotiation_update',
+]);
+
 async function enqueueWhatsApp(
   client: JobClient,
   row: ClaimedDelivery,
@@ -199,6 +206,25 @@ async function enqueueWhatsApp(
   const replyMode = parseReplyMode(Deno.env.get('WHATSAPP_REPLY_MODE'));
   const allowlist = new Set(parseAllowlist(Deno.env.get('WHATSAPP_ALLOWLIST')));
   const compareUrl = `${siteUrl()}/app/request/${row.request_id}`;
+
+  // Status milestones (e.g. request_received): free-form AskAlert ops text, not quote cards.
+  if (!QUOTE_MILESTONES.has(row.milestone)) {
+    const body = [row.title, row.body].filter(Boolean).join('\n\n') || row.body;
+    const payload = {
+      kind: 'text',
+      body: `${body}\n\nOpen: ${compareUrl}`,
+      notificationEvent: row.milestone,
+    };
+    return insertOutbox(
+      client,
+      row,
+      payload,
+      `buyer-status:${row.milestone}:${row.id}`,
+      log,
+      { reason: 'status_text' },
+    );
+  }
+
   const options = quoteOptionsFromRow(row);
 
   // Assume entitled for channel/window choice; consume_entitlement is the source of truth.

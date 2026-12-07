@@ -13,9 +13,10 @@ export type EntitlementGateResult =
 const LINK_OUT_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Before capture: users without WhatsApp chat entitlement get one link-out
- * reply per 24 hours. Pilot override, linked paid plan, or remaining new-user
- * free allowance / referral credits runs capture.
+ * Before capture: gate on request quota (start_request), not WhatsApp chat.
+ * Free plan disables WhatsApp chat with vendors, but AskAlert capture on WhatsApp
+ * must still run. Server-side request_create / consume_entitlement remains the
+ * source of truth when planState is missing.
  */
 function linkOutBody(options: {
   config: WhatsAppInboundConfig;
@@ -52,11 +53,11 @@ export function decideEntitlementGate(options: {
   }
 
   if (options.planState) {
-    const decision = checkEntitlement(options.planState, 'send_whatsapp', { now });
+    // Capture is a request, not vendor WhatsApp chat.
+    const decision = checkEntitlement(options.planState, 'start_request', { now });
     if (decision.outcome === 'allow' || decision.outcome === 'warn_at_80') {
       return { action: 'run_capture' };
     }
-    // Prompt 78: free WhatsApp allowance is for new numbers, not linked accounts.
     if (options.linkedAccount) {
       const last = options.linkOutSentAt ? Date.parse(options.linkOutSentAt) : NaN;
       if (Number.isFinite(last) && now.getTime() - last < LINK_OUT_COOLDOWN_MS) {
@@ -67,6 +68,9 @@ export function decideEntitlementGate(options: {
         body: linkOutBody(options),
       };
     }
+  } else if (options.linkedAccount) {
+    // No client snapshot: let capture run; request_create meters and blocks.
+    return { action: 'run_capture' };
   }
 
   const allowance =

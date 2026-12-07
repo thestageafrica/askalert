@@ -146,6 +146,17 @@ export function createSupabaseOutboxStore(
       idempotencyKey: string;
       context?: Record<string, unknown>;
     }) {
+      // Capture / system replies are AskAlert ops, not buyer↔vendor chat.
+      // Free plan has whatsappEnabled=false; those replies must still send.
+      const key = input.idempotencyKey;
+      if (
+        key.includes('capture:') ||
+        key.includes('linkout:') ||
+        key.includes('media-confirm:') ||
+        key.includes('buyer-status:')
+      ) {
+        return { blocked: false };
+      }
       // Resolve linked user (buyer or vendor) for metering; system notices without a user skip.
       const identity = await client
         .from('whatsapp_identities')
@@ -166,7 +177,7 @@ export function createSupabaseOutboxStore(
         p_user_id: userId,
         p_mode: mode,
         p_action: input.action,
-        p_context: input.context ?? {},
+        p_context: { ...(input.context ?? {}), platform_ops: false },
         p_idempotency_key: input.idempotencyKey,
       });
       if (error) {
