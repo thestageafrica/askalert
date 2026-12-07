@@ -68,7 +68,7 @@ export function MenuView() {
     {
       title: 'Account',
       items: [
-        { href: '/app/plan/', label: 'Plans' },
+        { href: '/vendor/plan/', label: 'Plans and credits' },
         { href: '/app/help/', label: 'Help' },
         { href: '/app/account/', label: 'Settings' },
       ],

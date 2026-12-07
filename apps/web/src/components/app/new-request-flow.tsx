@@ -47,7 +47,7 @@ import { notifyFirstRequestCreated } from './push-prompt';
 
 export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
   const { createRequest } = useMockStore();
-  const { check, consume } = usePlanStore();
+  const { check, refresh: refreshPlan } = usePlanStore();
   const { category: engineCategory, loading: engineLoading } = useCategory(categorySlug);
 
   // A new published catalog or geography re-reads everything below. The draft stays as it is.
@@ -231,20 +231,6 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
       }
     }
 
-    const entitlement = await consume('start_request');
-    if (entitlement.blocked) {
-      setError(
-        entitlement.decision.outcome === 'block'
-          ? `${entitlement.decision.reason} ${entitlement.decision.nextStep}`
-          : 'You cannot start another request right now.',
-      );
-      return;
-    }
-
-    for (let i = 0; i < Math.min(vendorsToAsk, 3); i += 1) {
-      await consume('contact_vendors', i);
-    }
-
     const typeName =
       tree.types.find((type) => type.slug === draft.typeSlug)?.name ?? draft.typeSlug;
     const serviceNames = draft.items.map((item) => {
@@ -300,6 +286,7 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
 
       clearBuyerDraft(categorySlug);
       notifyFirstRequestCreated();
+      void refreshPlan();
       navigateStatic(requestHref(request.id));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not send your request. Please try again.');

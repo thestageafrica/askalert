@@ -55,7 +55,8 @@ export function VendorAppShell({ children }: { children: ReactNode }) {
   const { switchTo } = useMode();
   const { user, ready: authReady } = useAuth();
   const { openLeads, draft, usingMockFallback: mockLeads } = useVendorStore();
-  const { usingMockFallback: mockPlan } = usePlanStore();
+  const { usingMockFallback: mockPlan, planName, check } = usePlanStore();
+  const chatRemaining = check('relay_message').remaining;
   const onboarding = pathname.startsWith('/vendor/onboarding');
   // Open chat threads are a dedicated composer — no app chrome on mobile (buyer pattern).
   const chatThread = pathname.startsWith('/vendor/chat/open');
@@ -129,6 +130,17 @@ export function VendorAppShell({ children }: { children: ReactNode }) {
               <span className="rounded-full border border-border/70 bg-card-muted px-2.5 py-1 text-[10px] font-bold uppercase text-muted-foreground">
                 {draft.status.replace('_', ' ')}
               </span>
+              <Link
+                href="/vendor/plan/"
+                className="hidden shrink-0 items-center gap-2 rounded-full border border-orange-500/25 bg-orange-500/10 px-3 py-2 text-xs font-bold text-orange-800 transition hover:bg-orange-500/15 xl:inline-flex"
+              >
+                <span>{planName}</span>
+                {chatRemaining != null ? (
+                  <span className="rounded-full bg-orange-500 px-2 py-0.5 text-[10px] text-navy-900">
+                    {chatRemaining} chats
+                  </span>
+                ) : null}
+              </Link>
               <button
                 type="button"
                 className="min-h-10 rounded-full px-3 text-xs font-bold text-orange-700"

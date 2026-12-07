@@ -39,7 +39,7 @@ export function ChatView({ chatId }: { chatId: string }) {
     account,
     addSavedReply,
   } = useMockStore();
-  const { consume, check } = usePlanStore();
+  const { consume, check, refresh: refreshPlan } = usePlanStore();
   const mockChat = getChat(chatId);
   const hubConversationId = isUuid(chatId) ? chatId : null;
   const liveRevision = useChatLive(hubConversationId ?? chatId);
@@ -231,6 +231,7 @@ export function ChatView({ chatId }: { chatId: string }) {
         setDraft('');
         setMediaError(null);
         setPlanNotice(null);
+        void refreshPlan();
         return;
       }
       const entitlement = await consume('relay_message');
