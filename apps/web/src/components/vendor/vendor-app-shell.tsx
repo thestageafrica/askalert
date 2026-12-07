@@ -92,20 +92,20 @@ export function VendorAppShell({ children }: { children: ReactNode }) {
       if (cancelled || !('conversations' in result)) {
         return;
       }
-      const unread = result.conversations
-        .filter(
-          (row) =>
-            row.kind === 'buyer_vendor' &&
-            // Guard against seeing buyer-side conversations when the user is also a buyer.
-            (!profileId || row.vendorProfileId === profileId),
-        )
-        .reduce((sum, row) => sum + (row.unread > 0 ? row.unread : 0), 0);
+      // Only count conversations where this user is the vendor; skip when profileId not yet loaded.
+      const unread = profileId
+        ? result.conversations
+            .filter(
+              (row) => row.kind === 'buyer_vendor' && row.vendorProfileId === profileId,
+            )
+            .reduce((sum, row) => sum + (row.unread > 0 ? row.unread : 0), 0)
+        : 0;
       setChatUnread(unread);
     });
     return () => {
       cancelled = true;
     };
-  }, [authReady, user, chatThread, pathname]);
+  }, [authReady, user, chatThread, pathname, profileId]);
 
   useEffect(() => {
     if (!moreOpen && !avatarOpen) return;

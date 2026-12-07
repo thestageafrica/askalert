@@ -55,7 +55,7 @@ export function VendorChatView({ conversationId }: { conversationId: string }) {
   });
   const { refresh: refreshPlan } = usePlanStore();
   const { profileId } = useVendorStore();
-  const { chatRemaining, chatLimit, chatLabel } = useVendorPlanAllowances();
+  const { chatLimit, chatLabel } = useVendorPlanAllowances();
   const [inbox, setInbox] = useState<HubConversationListItem[]>([]);
   const [meta, setMeta] = useState<HubConversationListItem | null>(null);
   const [draft, setDraft] = useState('');
@@ -76,17 +76,29 @@ export function VendorChatView({ conversationId }: { conversationId: string }) {
       if (cancelled || !('conversations' in result)) {
         return;
       }
-      // Only show conversations where this user is the vendor — not ones where they're the buyer.
-      const vendorChats = result.conversations.filter(
-        (row) => row.kind === 'buyer_vendor' && (!profileId || row.vendorProfileId === profileId),
-      );
+      // When profileId is not yet loaded, show nothing rather than all buyer_vendor rows.
+      // This prevents cross-contamination for dual-role users.
+      const vendorChats = profileId
+        ? result.conversations.filter(
+            (row) => row.kind === 'buyer_vendor' && row.vendorProfileId === profileId,
+          )
+        : [];
       setInbox(vendorChats);
       setMeta(vendorChats.find((row) => row.id === conversationId) ?? null);
     });
     return () => {
       cancelled = true;
     };
-  }, [conversationId, liveRevision]);
+  }, [conversationId, liveRevision, profileId]);
+
+  // Optimistically clear the unread dot for the conversation the vendor has open.
+  useEffect(() => {
+    if (hub.ready) {
+      setInbox((prev) =>
+        prev.map((row) => (row.id === conversationId ? { ...row, unread: 0 } : row)),
+      );
+    }
+  }, [hub.ready, conversationId]);
 
   const timeline = useMemo(() => {
     const messages = hub.hubMessages.map((message) => ({

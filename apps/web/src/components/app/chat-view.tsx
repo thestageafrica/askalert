@@ -28,6 +28,12 @@ import { askSummaryPreview } from '../../lib/format-ask-summary';
 import { webSupabaseEnabled } from '../../lib/supabase-browser';
 import type { ChatMessage } from '../../lib/app/types';
 
+// SQL returns title="Buyer · <name>" (or bare "Buyer") when the current auth user is the vendor
+// in a buyer_vendor conversation. Use this to filter them out of buyer-mode lists.
+function isVendorRoleRow(item: HubConversationListItem): boolean {
+  return item.kind === 'buyer_vendor' && /^Buyer(\s*[·•\-–:]|$)/i.test(item.title ?? '');
+}
+
 export function ChatView({ chatId }: { chatId: string }) {
   const {
     chats,
@@ -61,8 +67,10 @@ export function ChatView({ chatId }: { chatId: string }) {
       if (cancelled || !('conversations' in result)) {
         return;
       }
-      setHubRows(result.conversations);
-      const row = result.conversations.find((item) => item.id === hubConversationId);
+      // Strip out conversations where this user is the vendor — those belong in vendor mode.
+      const buyerRows = result.conversations.filter((item) => !isVendorRoleRow(item));
+      setHubRows(buyerRows);
+      const row = buyerRows.find((item) => item.id === hubConversationId);
       if (!row) {
         return;
       }

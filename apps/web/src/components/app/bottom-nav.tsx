@@ -4,8 +4,13 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button, Sheet, cn } from '@askalert/ui';
+import { listConversationsForMe } from '../../lib/app/conversation-remote';
 import { useMockStore } from '../../lib/app/mock-store';
+import { webSupabaseEnabled } from '../../lib/supabase-browser';
 import { useCategories } from '../../lib/use-categories';
+
+// Matches the SQL title convention "Buyer · <name>" or bare "Buyer" for vendor-role conversations.
+const VENDOR_ROLE_TITLE_RE = /^Buyer(\s*[·•\-–:]|$)/i;
 
 type NavItem = {
   href: string;
@@ -18,9 +23,34 @@ type NavItem = {
 export function BottomNav() {
   const pathname = usePathname() || '/app/';
   const router = useRouter();
-  const { chats } = useMockStore();
-  const unreadMessages = chats.reduce((sum, chat) => sum + (chat.unreadCount || 0), 0);
+  const { chats, usingMockFallback } = useMockStore();
+  const mockUnread = chats.reduce((sum, chat) => sum + (chat.unreadCount || 0), 0);
+  const [hubUnread, setHubUnread] = useState(0);
   const [askOpen, setAskOpen] = useState(false);
+
+  useEffect(() => {
+    if (!webSupabaseEnabled() || usingMockFallback) {
+      return;
+    }
+    let cancelled = false;
+    void listConversationsForMe().then((result) => {
+      if (cancelled || !('conversations' in result)) return;
+      // Only count buyer-side conversations (vendor-role rows have title "Buyer · …").
+      const total = result.conversations
+        .filter(
+          (row) =>
+            row.kind !== 'buyer_vendor' ||
+            !VENDOR_ROLE_TITLE_RE.test(row.title ?? ''),
+        )
+        .reduce((sum, row) => sum + (row.unread > 0 ? row.unread : 0), 0);
+      setHubUnread(total);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [pathname, usingMockFallback]);
+
+  const unreadMessages = usingMockFallback ? mockUnread : hubUnread;
   const [hidden, setHidden] = useState(false);
   const lastY = useRef(0);
   const { categories } = useCategories();
