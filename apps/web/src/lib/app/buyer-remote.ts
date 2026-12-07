@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { AskAlertSupabase } from '@askalert/db';
 import { z } from 'zod';
-import type { AppRequest, InvolvementMode, Quote, RequestStatus } from './types';
+import type { AppRequest, AppRequestDetail, InvolvementMode, Quote, RequestStatus } from './types';
 
 function remote(client: AskAlertSupabase): SupabaseClient {
   return client as unknown as SupabaseClient;
@@ -372,6 +372,76 @@ export function remoteRequestToAppRequest(row: RemoteBuyerRequest): AppRequest {
           hasReview: row.inspection_booking.has_review ?? false,
         }
       : null,
+  };
+}
+
+const remoteRequestDetailSchema = z.object({
+  id: z.string(),
+  request_ref: z.string().nullable().optional(),
+  status: z.string(),
+  lifecycle: z.string().nullable().optional(),
+  created_at: z.string(),
+  category: z.object({ slug: z.string(), name: z.string() }),
+  location: z.object({ area_slug: z.string(), area_name: z.string() }),
+  budget_min_minor: z.number().int().nullable().optional(),
+  budget_max_minor: z.number().int().nullable().optional(),
+  currency: z.string().default('NGN'),
+  services: z.array(
+    z.object({
+      slug: z.string(),
+      name: z.string(),
+      quantity: z.number().int(),
+      unit: z.string(),
+      notes: z.string().nullable().optional(),
+    }),
+  ).default([]),
+  start_date: z.string().nullable().optional(),
+  start_time: z.string().nullable().optional(),
+  notes: z.string().nullable().optional(),
+});
+
+export async function getRemoteBuyerRequestDetail(
+  client: AskAlertSupabase,
+  requestId: string,
+): Promise<{ ok: true; detail: AppRequestDetail } | { ok: false; error: string }> {
+  const { data, error } = await remote(client).rpc('buyer_get_request_detail', {
+    p_request_id: requestId,
+  });
+  if (error) {
+    if ((error as { code?: string }).code === 'P0002') {
+      return { ok: false, error: 'Request not found.' };
+    }
+    return { ok: false, error: 'Could not load request details right now.' };
+  }
+  const parsed = remoteRequestDetailSchema.safeParse(data);
+  if (!parsed.success) {
+    return { ok: false, error: 'Request details came back in an unexpected format.' };
+  }
+  const d = parsed.data;
+  return {
+    ok: true,
+    detail: {
+      id: d.id,
+      requestRef: d.request_ref,
+      status: d.status,
+      lifecycle: d.lifecycle,
+      createdAt: d.created_at,
+      category: d.category,
+      location: { areaSlug: d.location.area_slug, areaName: d.location.area_name },
+      budgetMinMinor: d.budget_min_minor,
+      budgetMaxMinor: d.budget_max_minor,
+      currency: d.currency,
+      services: d.services.map((s) => ({
+        slug: s.slug,
+        name: s.name,
+        quantity: s.quantity,
+        unit: s.unit,
+        notes: s.notes,
+      })),
+      startDate: d.start_date,
+      startTime: d.start_time,
+      notes: d.notes,
+    },
   };
 }
 

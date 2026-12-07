@@ -11,6 +11,7 @@ import { InspectionJourney } from './inspection-journey';
 import {
   confirmRemoteBuyerJobDone,
   getRemoteBuyerRequest,
+  getRemoteBuyerRequestDetail,
   getRemoteBuyerTimeline,
   muteRemoteBuyerRequest,
   openRemoteWarrantyClaim,
@@ -21,7 +22,7 @@ import {
 import { useMockStore } from '../../lib/app/mock-store';
 import { authClient } from '../../lib/auth/supabase-auth';
 import { webSupabaseEnabled } from '../../lib/supabase-browser';
-import type { AppBooking, AppRequest, AppRequestPayload, Quote, RequestStatus } from '../../lib/app/types';
+import type { AppBooking, AppRequest, AppRequestDetail, AppRequestPayload, Quote, RequestStatus } from '../../lib/app/types';
 import { usePlanStore } from '../../lib/app/plan-store';
 
 const timeline: Array<{ id: RequestStatus; label: string }> = [
@@ -46,6 +47,7 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
   const { consume } = usePlanStore();
   const cached = getRequest(requestId);
   const [remoteRequest, setRemoteRequest] = useState<AppRequest | null>(null);
+  const [requestDetail, setRequestDetail] = useState<AppRequestDetail | null>(null);
   const [liveTimeline, setLiveTimeline] = useState<BuyerRequestTimeline | null>(null);
   const [timelineBusy, setTimelineBusy] = useState(false);
   const request = remoteRequest ?? cached;
@@ -59,6 +61,11 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
     void getRemoteBuyerRequest(client, requestId).then((result) => {
       if (!cancelled && result.ok) {
         setRemoteRequest(result.request);
+      }
+    });
+    void getRemoteBuyerRequestDetail(client, requestId).then((result) => {
+      if (!cancelled && result.ok) {
+        setRequestDetail(result.detail);
       }
     });
     void getRemoteBuyerTimeline(client, requestId).then((result) => {
@@ -126,7 +133,7 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
           <p className="mt-1 text-sm text-muted-foreground">AskAlert is on it.</p>
         </div>
         <div className="space-y-4 px-4 pt-5">
-          <RequestSummaryCard request={request} />
+          <RequestSummaryCard request={request} detail={requestDetail} />
           <Timeline status={request.status} vendorCount={vendorCount} />
           <div aria-busy="true" aria-label="Searching for vendors" className="space-y-3">
             <Skeleton className="h-24 w-full rounded-[1.5rem]" />
@@ -167,7 +174,7 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
 
       <div className="space-y-5 px-4 pt-5 lg:grid lg:grid-cols-[minmax(0,1.4fr)_minmax(17rem,0.7fr)] lg:items-start lg:gap-8 lg:space-y-0 lg:px-0">
         <div className="space-y-5">
-        <RequestSummaryCard request={request} />
+        <RequestSummaryCard request={request} detail={requestDetail} />
         <div className="lg:hidden">
           <Timeline status={request.status} />
         </div>
@@ -669,46 +676,62 @@ function formatBudget(payload: AppRequestPayload): string | null {
   return `From ${fmt(budgetMinMinor!)}`;
 }
 
-function RequestSummaryCard({ request }: { request: AppRequest }) {
+function RequestSummaryCard({ request, detail }: { request: AppRequest; detail?: AppRequestDetail | null }) {
   const p = request.payload;
-  const notes = typeof request.answers?.notes === 'string' ? request.answers.notes : null;
-
   const details: Array<{ label: string; value: string }> = [];
 
-  const service = p?.items[0]?.serviceName ?? p?.typeName ?? null;
-  if (service) details.push({ label: 'Service', value: service });
-
-  if (p) {
-    const qty = p.items[0]?.quantity;
+  if (detail && detail.services.length > 0) {
+    const names = detail.services.map((s) => `${s.name}${s.quantity > 1 ? ` ×${s.quantity}` : ''}`);
+    details.push({ label: names.length === 1 ? 'Service' : 'Services', value: names.join(', ') });
+  } else {
+    const service = p?.items[0]?.serviceName ?? p?.typeName ?? null;
+    if (service) details.push({ label: 'Service', value: service });
+    const qty = p?.items[0]?.quantity;
     if (qty && qty > 1) details.push({ label: 'Quantity', value: String(qty) });
+  }
 
+  if (detail) {
+    if (detail.location.areaName) details.push({ label: 'Location', value: detail.location.areaName });
+    const when = [detail.startDate, detail.startTime].filter(Boolean).join(' · ');
+    if (when) details.push({ label: 'When', value: when });
+    const fmt = (v: number) =>
+      new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', maximumFractionDigits: 0 }).format(v / 100);
+    const budget =
+      detail.budgetMinMinor && detail.budgetMaxMinor
+        ? `${fmt(detail.budgetMinMinor)} – ${fmt(detail.budgetMaxMinor)}`
+        : detail.budgetMaxMinor
+        ? `Up to ${fmt(detail.budgetMaxMinor)}`
+        : detail.budgetMinMinor
+        ? `From ${fmt(detail.budgetMinMinor)}`
+        : null;
+    if (budget) details.push({ label: 'Budget', value: budget });
+    if (detail.notes) details.push({ label: 'Notes', value: detail.notes });
+  } else if (p) {
     const loc = [p.location?.locationSlug, p.location?.stateSlug]
       .filter(Boolean)
       .map((s) => (s as string).replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()))
       .join(', ');
     if (loc) details.push({ label: 'Location', value: loc });
-
     const when = [p.startDate, p.startTime].filter(Boolean).join(' · ');
     if (when) details.push({ label: 'When', value: when });
-
     const budget = formatBudget(p);
     if (budget) details.push({ label: 'Budget', value: budget });
-  }
-
-  if (!p && request.answers) {
+    const notes = typeof request.answers?.notes === 'string' ? request.answers.notes : null;
+    if (notes) details.push({ label: 'Notes', value: notes });
+  } else if (request.answers) {
     const loc = request.answers.location ?? request.answers.area;
     if (typeof loc === 'string' && loc) details.push({ label: 'Location', value: loc });
     const when = request.answers.date ?? request.answers.when;
     if (typeof when === 'string' && when) details.push({ label: 'When', value: when });
+    const notes = typeof request.answers.notes === 'string' ? request.answers.notes : null;
+    if (notes) details.push({ label: 'Notes', value: notes });
   }
-
-  if (notes) details.push({ label: 'Notes', value: notes });
 
   return (
     <section className="rounded-[1.5rem] border border-border/60 bg-card p-4 shadow-sm">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-xs font-bold uppercase tracking-wide text-orange-text">{request.categoryName}</p>
+          <p className="text-xs font-bold uppercase tracking-wide text-orange-text">{detail?.category.name ?? request.categoryName}</p>
           <p className="mt-1 text-base font-extrabold text-foreground">{request.title}</p>
         </div>
         <Chip

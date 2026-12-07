@@ -113,6 +113,31 @@ export type AppRequest = {
   inspectionBooking?: AppInspectionBooking | null;
 };
 
+export type AppRequestDetailService = {
+  slug: string;
+  name: string;
+  quantity: number;
+  unit: string;
+  notes?: string | null;
+};
+
+export type AppRequestDetail = {
+  id: string;
+  requestRef?: string | null;
+  status: string;
+  lifecycle?: string | null;
+  createdAt: string;
+  category: { slug: string; name: string };
+  location: { areaSlug: string; areaName: string };
+  budgetMinMinor?: number | null;
+  budgetMaxMinor?: number | null;
+  currency: string;
+  services: AppRequestDetailService[];
+  startDate?: string | null;
+  startTime?: string | null;
+  notes?: string | null;
+};
+
 export type ChatThread = {
   id: string;
   requestId: string;
