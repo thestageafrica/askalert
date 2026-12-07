@@ -15,6 +15,8 @@ import {
 import { useConversationHub } from '../../lib/app/use-conversation-hub';
 import { useChatLive } from '../../lib/app/use-chat-live';
 import { usePlanStore } from '../../lib/app/plan-store';
+import { useVendorStore } from '../../lib/vendor/vendor-store';
+import { useVendorPlanAllowances } from '../../lib/vendor/use-vendor-plan-allowances';
 import { webSupabaseEnabled } from '../../lib/supabase-browser';
 import { askSummaryPreview } from '../../lib/format-ask-summary';
 
@@ -51,7 +53,9 @@ export function VendorChatView({ conversationId }: { conversationId: string }) {
     conversationId: isUuid(conversationId) ? conversationId : null,
     revision: liveRevision,
   });
-  const { check } = usePlanStore();
+  const { refresh: refreshPlan } = usePlanStore();
+  const { profileId } = useVendorStore();
+  const { chatRemaining, chatLimit, chatLabel } = useVendorPlanAllowances();
   const [inbox, setInbox] = useState<HubConversationListItem[]>([]);
   const [meta, setMeta] = useState<HubConversationListItem | null>(null);
   const [draft, setDraft] = useState('');
@@ -72,7 +76,10 @@ export function VendorChatView({ conversationId }: { conversationId: string }) {
       if (cancelled || !('conversations' in result)) {
         return;
       }
-      const vendorChats = result.conversations.filter((row) => row.kind === 'buyer_vendor');
+      // Only show conversations where this user is the vendor — not ones where they're the buyer.
+      const vendorChats = result.conversations.filter(
+        (row) => row.kind === 'buyer_vendor' && (!profileId || row.vendorProfileId === profileId),
+      );
       setInbox(vendorChats);
       setMeta(vendorChats.find((row) => row.id === conversationId) ?? null);
     });
@@ -122,15 +129,8 @@ export function VendorChatView({ conversationId }: { conversationId: string }) {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [timeline.length]);
 
-  const allowancePreview = check('relay_message');
-  const remainingHint =
-    allowancePreview.outcome === 'warn_at_80'
-      ? `${allowancePreview.reason} ${allowancePreview.nextStep}`
-      : allowancePreview.outcome === 'block'
-        ? `${allowancePreview.reason} ${allowancePreview.nextStep}`
-        : allowancePreview.remaining != null
-          ? `Chat messages left this period: ${allowancePreview.remaining}`
-          : null;
+  // Use the shared hook so the footer counter matches the header pill and menu card.
+  const remainingHint = chatLimit > 0 ? `Chat messages: ${chatLabel}` : null;
 
   const send = () => {
     const trimmed = draft.trim();
@@ -150,6 +150,8 @@ export function VendorChatView({ conversationId }: { conversationId: string }) {
       setDraft('');
       setNotice(null);
       inputRef.current?.focus();
+      // Refresh plan state so the counter updates immediately without a page reload.
+      void refreshPlan();
     });
   };
 

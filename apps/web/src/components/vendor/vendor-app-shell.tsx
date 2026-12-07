@@ -56,7 +56,7 @@ export function VendorAppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname() || '/vendor/';
   const { switchTo } = useMode();
   const { user, profile, ready: authReady, signOut } = useAuth();
-  const { openLeads, draft, usingMockFallback: mockLeads } = useVendorStore();
+  const { openLeads, draft, profileId, usingMockFallback: mockLeads } = useVendorStore();
   const { usingMockFallback: mockPlan, planName, ready: planReady } = usePlanStore();
   const { chatRemaining, chatLimit, chatLabel } = useVendorPlanAllowances();
   const onboarding = pathname.startsWith('/vendor/onboarding');
@@ -93,7 +93,12 @@ export function VendorAppShell({ children }: { children: ReactNode }) {
         return;
       }
       const unread = result.conversations
-        .filter((row) => row.kind === 'buyer_vendor')
+        .filter(
+          (row) =>
+            row.kind === 'buyer_vendor' &&
+            // Guard against seeing buyer-side conversations when the user is also a buyer.
+            (!profileId || row.vendorProfileId === profileId),
+        )
         .reduce((sum, row) => sum + (row.unread > 0 ? row.unread : 0), 0);
       setChatUnread(unread);
     });
