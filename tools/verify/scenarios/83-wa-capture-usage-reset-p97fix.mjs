@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { createAdmin, signedIn } from '../helpers.mjs';
 
-export const title = 'P97 fix: admin usage reset + WA request_received channels';
+export const title = 'P97/P98 fix: admin usage reset + WA exhausted Free hard block';
 
 const call = (as, who, sql, params = []) =>
   as(signedIn(typeof who === 'string' ? who : who.userId), (c) => c.query(sql, params));
@@ -99,6 +99,48 @@ export const tests = [
       const channels = fan.rows[0].r.channels ?? [];
       assert.ok(channels.includes('whatsapp'), 'request_received includes whatsapp');
       assert.ok(channels.includes('in_app'), 'request_received includes in_app');
+    },
+  },
+  {
+    name: 'whatsapp create_request blocks when Free request quota is exhausted (no credit bypass)',
+    async run({ admin, as }) {
+      const buyer = randomUUID();
+      await admin.query('insert into auth.users (id, email) values ($1, $2)', [
+        buyer,
+        `${buyer}@p83b.test`,
+      ]);
+      await admin.query(
+        `insert into public.profiles (id, display_name) values ($1, 'P83B Buyer')
+         on conflict (id) do nothing`,
+        [buyer],
+      );
+      await svc(as, `select public.ensure_plan_assignment($1::uuid, 'buyer')`, [buyer]);
+      await admin.query(
+        `insert into public.usage_events (user_id, type, units, est_cost_minor, mode, action)
+         values ($1, 'request', 1, 0, 'buyer', 'create_request'),
+                ($1, 'request', 1, 0, 'buyer', 'create_request')`,
+        [buyer],
+      );
+      // Give credits that would otherwise buy an overage on in-app create.
+      await svc(
+        as,
+        `select public.credit_ledger_apply(
+           $1::uuid, 'buyer', 'grant', 500, 'test grant for wa hard block', $2, null, '{}'::jsonb
+         )`,
+        [buyer, `grant-${buyer}`],
+      );
+
+      let blocked = false;
+      try {
+        await svc(
+          as,
+          `select public.request_check_entitlement('whatsapp', $1::uuid, null)`,
+          [buyer],
+        );
+      } catch (err) {
+        blocked = String(err?.message ?? err).includes('plan_limit_reached');
+      }
+      assert.equal(blocked, true, 'WhatsApp create must hard-block at Free quota');
     },
   },
 ];

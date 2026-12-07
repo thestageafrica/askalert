@@ -333,7 +333,7 @@ Roll out in order: `shadow` → `allowlist` → `live`. Keep `WHATSAPP_LIVE_ENAB
 | `WHATSAPP_LIVE_ENABLED` | Supabase secrets | Master send flag |
 | `WHATSAPP_REPLY_MODE` | Supabase secrets | `off` \| `shadow` \| `allowlist` \| `live` |
 | `WHATSAPP_ALLOWLIST` | Supabase secrets | Digits only, comma-separated |
-| `WHATSAPP_PILOT_CAPTURE` | Supabase secrets | Capture without paid WA plan |
+| `WHATSAPP_PILOT_CAPTURE` | Supabase secrets | Legacy; default `false`. Does not skip request-quota gating |
 | `PHONE_HASH_SECRET` | Supabase secrets | HMAC for `phone_hash` |
 | `functions_auth_bearer` | `app_runtime_config` | Service role (or anon) so pg_cron can call Functions gateway |
 | `functions_base_url` | `app_runtime_config` | `https://<ref>.supabase.co/functions/v1` |

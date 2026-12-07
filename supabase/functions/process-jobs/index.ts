@@ -163,7 +163,10 @@ function loadWhatsAppConfig() {
     siteUrl:
       Deno.env.get('EMAIL_SITE_URL') ?? Deno.env.get('NEXT_PUBLIC_SITE_URL') ?? 'https://askalert.com',
     mediaDownload: (Deno.env.get('WHATSAPP_MEDIA_DOWNLOAD') ?? 'false').toLowerCase() === 'true',
-    pilotCaptureOverride: (Deno.env.get('WHATSAPP_PILOT_CAPTURE') ?? 'true').toLowerCase() === 'true',
+    // Default false: request quota must be enforced. Legacy "true" only meant
+    // capture without a paid WhatsApp *chat* plan; that is handled by gating on
+    // start_request, not by skipping the gate.
+    pilotCaptureOverride: (Deno.env.get('WHATSAPP_PILOT_CAPTURE') ?? 'false').toLowerCase() === 'true',
     firstContactEnabled: true,
   };
 }
