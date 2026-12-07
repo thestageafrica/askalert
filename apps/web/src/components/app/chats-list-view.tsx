@@ -1,6 +1,7 @@
 'use client';
 
 import { Button } from '@askalert/ui';
+import { Avatar } from './avatar';
 import { EmptyState } from './empty-state';
 import { askSummaryPreview } from '../../lib/format-ask-summary';
 import { useMockStore } from '../../lib/app/mock-store';
@@ -85,21 +86,19 @@ export function ChatsListView() {
           />
         ) : (
           list.map((chat) => {
-            const initials = chat.vendorAlias
-              .split(' ')
-              .map((part) => part[0])
-              .join('')
-              .slice(0, 2)
-              .toUpperCase();
-
+            const isAssistant = chat.missionTag.startsWith('AskAlert');
             return (
               <a
                 key={chat.id}
                 href={chatHref(chat.id)}
                 className="flex gap-3 rounded-[1.4rem] border border-border/60 bg-card p-4 shadow-[0_10px_24px_color-mix(in_srgb,var(--navy-950)_6%,transparent)] transition hover:-translate-y-0.5"
               >
-                <div className="relative flex size-11 shrink-0 items-center justify-center rounded-2xl bg-navy-950 text-xs font-extrabold text-orange-400">
-                  {initials}
+                <div className="relative shrink-0">
+                  <Avatar
+                    name={chat.vendorAlias}
+                    kind={isAssistant ? 'assistant' : 'user'}
+                    size="lg"
+                  />
                   {chat.unreadCount > 0 ? (
                     <span className="absolute -right-1 -top-1 inline-flex min-h-5 min-w-5 items-center justify-center rounded-full bg-orange-500 px-1 text-[10px] font-bold text-navy-900">
                       {chat.unreadCount > 9 ? '9+' : chat.unreadCount}

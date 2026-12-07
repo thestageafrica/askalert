@@ -20,6 +20,7 @@ import {
   type AssistSuggestionRow,
 } from '../../lib/app/conversation-remote';
 import { useConversations } from '../../lib/app/use-conversations';
+import { Avatar } from './avatar';
 import { ChatBubble, ChatDayPill } from './chat-bubble';
 import { AssistSuggestionCard } from './assist-suggestion-card';
 import { AutopilotControls } from './autopilot-controls';
@@ -39,7 +40,7 @@ export function ChatView({ chatId }: { chatId: string }) {
     account,
     addSavedReply,
   } = useMockStore();
-  const { consume, check, refresh: refreshPlan } = usePlanStore();
+  const { consume, check, refresh: refreshPlan, state: planState } = usePlanStore();
   const mockChat = getChat(chatId);
   const hubConversationId = isUuid(chatId) ? chatId : null;
   const liveRevision = useChatLive(hubConversationId ?? chatId);
@@ -191,13 +192,15 @@ export function ChatView({ chatId }: { chatId: string }) {
   }, [chat]);
 
   const allowancePreview = check('relay_message');
+  const relayLimit = allowancePreview.limit ?? 0;
+  const relayRemaining = allowancePreview.remaining ?? Math.max(0, relayLimit - (planState.usage.relayedMessages ?? 0));
   const remainingHint =
     allowancePreview.outcome === 'warn_at_80'
       ? `${allowancePreview.reason} ${allowancePreview.nextStep}`
       : allowancePreview.outcome === 'block'
         ? `${allowancePreview.reason} ${allowancePreview.nextStep}`
-        : allowancePreview.remaining != null
-          ? `Relay messages left: ${allowancePreview.remaining}`
+        : relayLimit > 0
+          ? `${relayRemaining} of ${relayLimit} messages left`
           : null;
 
   if (!chat) {
@@ -317,12 +320,7 @@ export function ChatView({ chatId }: { chatId: string }) {
               }))
           ).map((row) => {
             const active = row.id === chat.id;
-            const initials = row.vendorAlias
-              .split(' ')
-              .map((part) => part[0])
-              .join('')
-              .slice(0, 2)
-              .toUpperCase();
+            const isAssistantRow = row.missionTag.startsWith('AskAlert');
             return (
               <a
                 key={row.id}
@@ -334,9 +332,11 @@ export function ChatView({ chatId }: { chatId: string }) {
                     : 'border-transparent hover:border-border/70 hover:bg-card-muted',
                 )}
               >
-                <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-navy-950 text-xs font-extrabold text-orange-400 shadow-sm">
-                  {initials}
-                </div>
+                <Avatar
+                  name={row.vendorAlias ?? 'AskAlert'}
+                  kind={isAssistantRow ? 'assistant' : 'user'}
+                  size="md"
+                />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
                     <p className="truncate text-sm font-bold">{row.vendorAlias}</p>
@@ -368,6 +368,12 @@ export function ChatView({ chatId }: { chatId: string }) {
             >
               ←
             </Link>
+            <Avatar
+              name={chat.vendorAlias}
+              kind={hubMeta?.missionTag?.startsWith('AskAlert') ? 'assistant' : 'user'}
+              size="md"
+              className="shrink-0"
+            />
             <div className="flex min-w-0 flex-1 flex-col">
               <span className="truncate text-sm font-extrabold text-foreground">{chat.vendorAlias}</span>
               <span className="truncate text-xs text-muted-foreground">{chat.missionTag}</span>
@@ -429,9 +435,16 @@ export function ChatView({ chatId }: { chatId: string }) {
         )}
       </div>
       <div className="hidden items-center justify-between gap-3 border-b border-border/70 px-4 py-3 lg:flex">
-        <div>
-          <p className="text-sm font-extrabold text-foreground">{chat.vendorAlias}</p>
-          <p className="text-xs text-muted-foreground">{chat.missionTag}</p>
+        <div className="flex items-center gap-3 min-w-0">
+          <Avatar
+            name={chat.vendorAlias}
+            kind={hubMeta?.missionTag?.startsWith('AskAlert') ? 'assistant' : 'user'}
+            size="md"
+          />
+          <div className="min-w-0">
+            <p className="truncate text-sm font-extrabold text-foreground">{chat.vendorAlias}</p>
+            <p className="truncate text-xs text-muted-foreground">{chat.missionTag}</p>
+          </div>
         </div>
         <div className="flex items-center gap-2">
           {isLiveHub && hubMeta?.requestId ? (

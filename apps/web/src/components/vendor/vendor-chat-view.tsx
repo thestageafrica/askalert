@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Button, Input, cn } from '@askalert/ui';
+import { Avatar } from '../app/avatar';
 import { ChatBubble, ChatDayPill } from '../app/chat-bubble';
 import { buildChatTimeline } from '../../lib/app/chat-timeline';
 import {
@@ -33,15 +34,6 @@ function peerLabel(row: HubConversationItem | null): string {
   return row?.counterpartName?.trim() || 'Buyer';
 }
 
-function initialsFrom(label: string): string {
-  const parts = label.trim().split(/\s+/).filter(Boolean);
-  const first = parts[0] ?? '';
-  const second = parts[1] ?? '';
-  if (first && second) {
-    return `${first.charAt(0)}${second.charAt(0)}`.toUpperCase();
-  }
-  return label.slice(0, 2).toUpperCase();
-}
 
 export function VendorChatView({ conversationId }: { conversationId: string }) {
   const router = useRouter();
@@ -211,9 +203,7 @@ export function VendorChatView({ conversationId }: { conversationId: string }) {
                       : 'border-transparent hover:border-border/70 hover:bg-card-muted',
                   )}
                 >
-                  <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-navy-950 text-xs font-extrabold text-orange-400">
-                    {initialsFrom(label)}
-                  </div>
+                  <Avatar name={label} size="md" />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                       <p className="truncate text-sm font-bold text-foreground">{label}</p>
@@ -316,6 +306,18 @@ export function VendorChatView({ conversationId }: { conversationId: string }) {
           {remainingHint ? (
             <p className="mb-2 text-[11px] text-muted-foreground" aria-live="polite">{remainingHint}</p>
           ) : null}
+          <div className="mb-2 flex gap-2 overflow-x-auto pb-0.5">
+            {(['Send quote', 'Ask for photos', 'Share availability'] as const).map((reply) => (
+              <button
+                key={reply}
+                type="button"
+                className="shrink-0 rounded-full border border-border bg-card px-3 py-2 text-xs font-semibold text-foreground hover:border-orange-500/40 hover:text-orange-text"
+                onClick={() => setDraft(reply)}
+              >
+                {reply}
+              </button>
+            ))}
+          </div>
           <div className="flex items-end gap-2">
             <textarea
               ref={inputRef}

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { createMoney, formatNaira } from '@askalert/payments/browser';
-import { Badge, Button, Input, Skeleton, cn } from '@askalert/ui';
+import { Badge, Button, Chip, Input, Skeleton, cn } from '@askalert/ui';
 import { AppHeader } from './app-header';
 import { AutopilotControls } from './autopilot-controls';
 import { CheckoutSheet } from './checkout-sheet';
@@ -21,7 +21,7 @@ import {
 import { useMockStore } from '../../lib/app/mock-store';
 import { authClient } from '../../lib/auth/supabase-auth';
 import { webSupabaseEnabled } from '../../lib/supabase-browser';
-import type { AppBooking, AppRequest, Quote, RequestStatus } from '../../lib/app/types';
+import type { AppBooking, AppRequest, AppRequestPayload, Quote, RequestStatus } from '../../lib/app/types';
 import { usePlanStore } from '../../lib/app/plan-store';
 
 const timeline: Array<{ id: RequestStatus; label: string }> = [
@@ -112,15 +112,30 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
   }
 
   if ((request.status === 'asking' || request.status === 'searching') && request.quotes.length === 0) {
+    const vendorCount = liveTimeline
+      ? liveTimeline.events.filter((e) => e.label?.toLowerCase().includes('ask')).length
+      : 0;
     return (
       <div>
-        <AppHeader title={request.title} subtitle="AskAlert is on it." />
-        <div className="space-y-4 px-4 pt-5" aria-busy="true" aria-label="Searching vendors">
-          <Timeline status={request.status} />
-          <Skeleton className="h-28 w-full" />
-          <Skeleton className="h-28 w-full" />
+        <div className="lg:hidden">
+          <AppHeader title={request.title} subtitle="AskAlert is on it." />
+        </div>
+        <div className="hidden px-0 pb-4 pt-2 lg:block">
+          <p className="text-xs font-bold uppercase tracking-[0.16em] text-orange-text">{request.categoryName}</p>
+          <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-foreground">{request.title}</h1>
+          <p className="mt-1 text-sm text-muted-foreground">AskAlert is on it.</p>
+        </div>
+        <div className="space-y-4 px-4 pt-5">
+          <RequestSummaryCard request={request} />
+          <Timeline status={request.status} vendorCount={vendorCount} />
+          <div aria-busy="true" aria-label="Searching for vendors" className="space-y-3">
+            <Skeleton className="h-24 w-full rounded-[1.5rem]" />
+            <Skeleton className="h-24 w-full rounded-[1.5rem]" />
+          </div>
           <p className="text-center text-sm text-muted-foreground">
-            Asking verified vendors… quotes will land here.
+            {request.status === 'searching'
+              ? 'Finding the best vendors for you…'
+              : 'Asking verified vendors — quotes will appear here.'}
           </p>
         </div>
       </div>
@@ -152,6 +167,7 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
 
       <div className="space-y-5 px-4 pt-5 lg:grid lg:grid-cols-[minmax(0,1.4fr)_minmax(17rem,0.7fr)] lg:items-start lg:gap-8 lg:space-y-0 lg:px-0">
         <div className="space-y-5">
+        <RequestSummaryCard request={request} />
         <div className="lg:hidden">
           <Timeline status={request.status} />
         </div>
@@ -607,8 +623,11 @@ function JobFulfilmentCard({
   );
 }
 
-function Timeline({ status }: { status: RequestStatus }) {
+function Timeline({ status, vendorCount }: { status: RequestStatus; vendorCount?: number }) {
   const active = statusIndex(status);
+  const labels: Record<string, string> = {
+    asking: vendorCount ? `Asking ${vendorCount} vendors` : 'Asking vendors',
+  };
   return (
     <ol className="grid grid-cols-4 gap-2 rounded-[1.35rem] border border-border/60 bg-card p-3 shadow-sm">
       {timeline.map((item, index) => {
@@ -629,11 +648,88 @@ function Timeline({ status }: { status: RequestStatus }) {
                 done ? 'text-foreground' : 'text-muted-foreground',
               )}
             >
-              {item.label}
+              {labels[item.id] ?? item.label}
             </p>
           </li>
         );
       })}
     </ol>
+  );
+}
+
+function formatBudget(payload: AppRequestPayload): string | null {
+  const { budgetMinMinor, budgetMaxMinor } = payload;
+  if (!budgetMinMinor && !budgetMaxMinor) return null;
+  const fmt = (v: number) =>
+    new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', maximumFractionDigits: 0 }).format(
+      v / 100,
+    );
+  if (budgetMinMinor && budgetMaxMinor) return `${fmt(budgetMinMinor)} – ${fmt(budgetMaxMinor)}`;
+  if (budgetMaxMinor) return `Up to ${fmt(budgetMaxMinor)}`;
+  return `From ${fmt(budgetMinMinor!)}`;
+}
+
+function RequestSummaryCard({ request }: { request: AppRequest }) {
+  const p = request.payload;
+  const notes = typeof request.answers?.notes === 'string' ? request.answers.notes : null;
+
+  const details: Array<{ label: string; value: string }> = [];
+
+  if (p) {
+    const service = p.items[0]?.serviceName ?? p.typeName;
+    if (service) details.push({ label: 'Service', value: service });
+
+    const qty = p.items[0]?.quantity;
+    if (qty && qty > 1) details.push({ label: 'Quantity', value: String(qty) });
+
+    const loc = [p.location.locationSlug, p.location.stateSlug]
+      .filter(Boolean)
+      .map((s) => s.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()))
+      .join(', ');
+    if (loc) details.push({ label: 'Location', value: loc });
+
+    const when = [p.startDate, p.startTime].filter(Boolean).join(' · ');
+    if (when) details.push({ label: 'When', value: when });
+
+    const budget = formatBudget(p);
+    if (budget) details.push({ label: 'Budget', value: budget });
+  }
+
+  if (!p && request.answers) {
+    const loc = request.answers.location ?? request.answers.area;
+    if (typeof loc === 'string' && loc) details.push({ label: 'Location', value: loc });
+    const when = request.answers.date ?? request.answers.when;
+    if (typeof when === 'string' && when) details.push({ label: 'When', value: when });
+  }
+
+  if (notes) details.push({ label: 'Notes', value: notes });
+
+  return (
+    <section className="rounded-[1.5rem] border border-border/60 bg-card p-4 shadow-sm">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-xs font-bold uppercase tracking-wide text-orange-text">{request.categoryName}</p>
+          <p className="mt-1 text-base font-extrabold text-foreground">{request.title}</p>
+        </div>
+        <Chip
+          className={cn(
+            'shrink-0 capitalize',
+            request.status === 'booked' && 'bg-green-500/15 text-green-700 dark:text-green-400',
+          )}
+        >
+          {request.status.replace('_', ' ')}
+        </Chip>
+      </div>
+      {details.length > 0 ? (
+        <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 border-t border-border/60 pt-3">
+          {details.map((d) => (
+            <div key={d.label}>
+              <dt className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">{d.label}</dt>
+              <dd className="mt-0.5 text-sm font-semibold text-foreground">{d.value}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+    </section>
   );
 }

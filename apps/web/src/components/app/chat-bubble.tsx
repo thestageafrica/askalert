@@ -1,6 +1,7 @@
 'use client';
 
 import { cn } from '@askalert/ui';
+import { Avatar } from './avatar';
 import { ChatMessageBody, chatBodyIsStructured } from './chat-message-body';
 import type { TimelineMessage } from '../../lib/app/chat-timeline';
 
@@ -63,14 +64,12 @@ export function ChatBubble({
       )}
     >
       {!mine && !system ? (
-        <div
-          className={cn(
-            'flex size-8 shrink-0 items-center justify-center rounded-full bg-navy-950 text-[10px] font-extrabold text-orange-400',
-            !showSender && 'invisible',
-          )}
-          aria-hidden={!showSender}
-        >
-          {agent ? 'AA' : peerName.slice(0, 2).toUpperCase()}
+        <div className={cn(!showSender && 'invisible')} aria-hidden={!showSender}>
+          <Avatar
+            name={peerName}
+            kind={agent ? 'assistant' : 'user'}
+            size="sm"
+          />
         </div>
       ) : null}
       <div
