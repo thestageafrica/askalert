@@ -171,7 +171,7 @@ function SlidePanel({
     >
       <div
         className={cn(
-          'absolute inset-0 bg-[radial-gradient(ellipse_80%_60%_at_20%_10%,_color-mix(in_srgb,var(--orange-500)_35%,transparent),_transparent_55%),radial-gradient(ellipse_70%_50%_at_90%_80%,_color-mix(in_srgb,var(--navy-700)_80%,transparent),_transparent_50%),linear-gradient(160deg,_var(--navy-950),_#151b52_45%,_var(--navy-900))]',
+          'absolute inset-0 bg-[radial-gradient(ellipse_80%_60%_at_20%_10%,_color-mix(in_srgb,var(--orange-500)_35%,transparent),_transparent_55%),radial-gradient(ellipse_70%_50%_at_90%_80%,_color-mix(in_srgb,var(--navy-700)_80%,transparent),_transparent_50%),linear-gradient(160deg,_var(--navy-950),_var(--navy-800)_45%,_var(--navy-900))]',
           !reduceMotion && active ? 'animate-[plans-rise_8s_ease-out]' : null,
         )}
         aria-hidden

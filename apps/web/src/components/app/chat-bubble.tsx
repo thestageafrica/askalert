@@ -120,7 +120,10 @@ export function ChatBubble({
           >
             <span>{message.at}</span>
             {mine ? (
-              <span aria-label={message.readAt ? 'Read' : message.deliveredAt ? 'Delivered' : 'Sent'}>
+              <span
+                aria-label={message.readAt ? 'Read' : message.deliveredAt ? 'Delivered' : 'Sent'}
+                className={cn(message.readAt ? 'text-orange-400' : 'opacity-60')}
+              >
                 {message.readAt ? '✓✓' : message.deliveredAt ? '✓✓' : '✓'}
               </span>
             ) : null}

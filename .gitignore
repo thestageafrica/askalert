@@ -24,6 +24,18 @@ npm-debug.log*
 pnpm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+*.log
+db-push*.log
+fn-*.log
+push-deploy*.log
+verify-*.log
+.verify-*/
+
+# Local agent / Cloudflare scratch logs under docs
+.docs/*.log
+
+# Generated loop-gate evidence (recreated by the harness)
+tools/loop-gate/last-evidence*.json
 
 # Test / coverage
 coverage

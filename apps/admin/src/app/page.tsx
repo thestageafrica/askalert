@@ -198,7 +198,7 @@ export default function DashboardPage() {
               <li key={row.id}>
                 <Link
                   href={`/requests/detail/?id=${encodeURIComponent(row.id)}`}
-                  className="block min-h-11 rounded-2xl border border-border/60 bg-surface px-3.5 py-3 transition hover:border-orange-500/30"
+                  className="block min-h-11 rounded-2xl border border-border/60 bg-card px-3.5 py-3 transition hover:border-orange-500/30"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div>

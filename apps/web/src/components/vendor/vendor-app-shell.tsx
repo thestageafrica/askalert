@@ -226,13 +226,30 @@ export function VendorAppShell({ children }: { children: ReactNode }) {
           'mx-auto w-full',
           chatThread
             ? 'min-h-dvh max-w-none px-0 py-0 pb-0'
-            : 'max-w-lg px-4 py-6 pb-28 lg:max-w-5xl lg:px-8 lg:py-8 lg:pb-8',
+            : 'max-w-lg px-4 py-6 pb-28 md:max-w-3xl md:px-6 lg:max-w-5xl lg:px-8 lg:py-8 lg:pb-8',
         )}
       >
         {children}
       </div>
 
       {!chatThread && !onboarding ? <VendorBottomNav chatUnread={chatUnread} /> : null}
+
+      {!chatThread && !onboarding ? <VendorDesktopFooter /> : null}
     </div>
+  );
+}
+
+function VendorDesktopFooter() {
+  return (
+    <footer className="mt-auto hidden border-t border-border/70 bg-card lg:block">
+      <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-8 py-6">
+        <p className="text-xs text-muted-foreground">AskAlert · Lagos Nigeria</p>
+        <div className="flex flex-wrap gap-4 text-xs font-semibold text-muted-foreground">
+          <Link href="/terms/" className="hover:text-foreground">Terms</Link>
+          <Link href="/privacy/" className="hover:text-foreground">Privacy</Link>
+          <Link href="/contact/" className="hover:text-foreground">Help</Link>
+        </div>
+      </div>
+    </footer>
   );
 }

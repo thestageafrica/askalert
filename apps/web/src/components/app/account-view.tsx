@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Button, Input, cn } from '@askalert/ui';
+import { Button, Input, cn, useTheme, type Theme } from '@askalert/ui';
 import { AppHeader } from './app-header';
 import { useAuth } from '../../lib/auth/auth-provider';
 import { callPhoneRpc, maskPhoneE164 } from '../../lib/auth/phone';
@@ -427,6 +427,8 @@ export function AccountView() {
 
         {tab === 'settings' ? (
           <>
+            <AppearanceSection />
+
             <section className="rounded-[1.5rem] border border-border/60 bg-card p-4 shadow-[0_10px_24px_color-mix(in_srgb,var(--navy-950)_6%,transparent)]">
               <h2 className="text-sm font-bold text-foreground">Language</h2>
               <div className="mt-3 grid grid-cols-2 gap-2">
@@ -493,6 +495,37 @@ export function AccountView() {
         ) : null}
       </div>
     </div>
+  );
+}
+
+function AppearanceSection() {
+  const { theme, setTheme } = useTheme();
+  const options: Array<{ value: Theme; label: string }> = [
+    { value: 'light', label: 'Light' },
+    { value: 'system', label: 'System' },
+    { value: 'dark', label: 'Dark' },
+  ];
+  return (
+    <section className="rounded-[1.5rem] border border-border/60 bg-card p-4 shadow-[0_10px_24px_color-mix(in_srgb,var(--navy-950)_6%,transparent)]">
+      <h2 className="text-sm font-bold text-foreground">Appearance</h2>
+      <div className="mt-3 grid grid-cols-3 gap-2">
+        {options.map((option) => (
+          <button
+            key={option.value}
+            type="button"
+            className={cn(
+              'min-h-11 rounded-2xl text-sm font-bold transition',
+              theme === option.value
+                ? 'border border-orange-500 bg-orange-500/10 text-navy-900 dark:text-surface'
+                : 'border border-border bg-card-muted text-muted-foreground',
+            )}
+            onClick={() => setTheme(option.value)}
+          >
+            {option.label}
+          </button>
+        ))}
+      </div>
+    </section>
   );
 }
 

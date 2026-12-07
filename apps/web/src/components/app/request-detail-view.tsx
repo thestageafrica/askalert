@@ -129,18 +129,26 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
 
   return (
     <div>
-      <AppHeader
-        title={request.title}
-        subtitle={`${request.categoryName} · ${request.involvement}`}
-        action={
-          <a
-            href={`/app/chat/open/?id=${encodeURIComponent(request.chatId)}`}
-            className="rounded-full border border-surface/20 px-3 py-2 text-xs font-bold text-surface"
-          >
-            Chat
-          </a>
-        }
-      />
+      <div className="lg:hidden">
+        <AppHeader
+          title={request.title}
+          subtitle={`${request.categoryName} · ${request.involvement}`}
+          action={
+            <a
+              href={`/app/chat/open/?id=${encodeURIComponent(request.chatId)}`}
+              className="rounded-full border border-surface/20 px-3 py-2 text-xs font-bold text-surface"
+            >
+              Chat
+            </a>
+          }
+        />
+      </div>
+
+      <div className="hidden px-0 pb-4 pt-2 lg:block">
+        <p className="text-xs font-bold uppercase tracking-[0.16em] text-orange-text">{request.categoryName}</p>
+        <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-foreground">{request.title}</h1>
+        <p className="mt-1 text-sm text-muted-foreground">{request.involvement}</p>
+      </div>
 
       <div className="space-y-5 px-4 pt-5 lg:grid lg:grid-cols-[minmax(0,1.4fr)_minmax(17rem,0.7fr)] lg:items-start lg:gap-8 lg:space-y-0 lg:px-0">
         <div className="space-y-5">

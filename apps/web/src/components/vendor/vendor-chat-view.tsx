@@ -61,7 +61,7 @@ export function VendorChatView({ conversationId }: { conversationId: string }) {
   const [reportReason, setReportReason] = useState('');
   const [busy, setBusy] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     if (!webSupabaseEnabled() || !isUuid(conversationId)) {
@@ -296,25 +296,31 @@ export function VendorChatView({ conversationId }: { conversationId: string }) {
         </div>
 
         {maskNotice ? (
-          <p className="border-t border-orange-500/20 bg-orange-500/5 px-4 py-2 text-xs font-semibold text-orange-text" role="status">
+          <p className="shrink-0 border-t border-orange-500/20 bg-orange-500/5 px-4 py-2 text-xs font-semibold text-orange-text" role="status">
             We hid contact details in that message. Keep numbers off this chat.
           </p>
         ) : null}
         {notice ? (
-          <p className="border-t border-border/60 px-4 py-2 text-xs font-semibold text-foreground" role="status">
+          <p className="shrink-0 border-t border-border/60 px-4 py-2 text-xs font-semibold text-foreground" role="status">
             {notice}
           </p>
         ) : null}
-        {remainingHint ? (
-          <p className="px-4 pb-1 text-xs text-muted-foreground">{remainingHint}</p>
-        ) : null}
 
         <div className="border-t border-border/70 bg-card px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 lg:rounded-b-[1.5rem]">
+          {remainingHint ? (
+            <p className="mb-2 text-[11px] text-muted-foreground" aria-live="polite">{remainingHint}</p>
+          ) : null}
           <div className="flex items-end gap-2">
-            <Input
+            <textarea
               ref={inputRef}
+              rows={1}
               value={draft}
-              onChange={(event) => setDraft(event.target.value)}
+              onChange={(event) => {
+                setDraft(event.target.value);
+                const el = event.target;
+                el.style.height = 'auto';
+                el.style.height = `${Math.min(el.scrollHeight, 128)}px`;
+              }}
               onKeyDown={(event) => {
                 if (event.key === 'Enter' && !event.shiftKey) {
                   event.preventDefault();
@@ -322,17 +328,22 @@ export function VendorChatView({ conversationId }: { conversationId: string }) {
                 }
               }}
               placeholder="Write a reply…"
-              className="min-h-11 flex-1"
+              className="min-h-[2.75rem] flex-1 resize-none overflow-y-auto rounded-2xl border border-border/70 bg-surface-subtle/90 px-3.5 py-2.5 text-sm leading-relaxed text-foreground placeholder:text-muted-foreground/80 focus:border-orange-500/50 focus:outline-none focus:ring-2 focus:ring-orange-500/30 disabled:opacity-50"
+              style={{ maxHeight: '8rem' }}
               disabled={busy || !hub.ready}
               aria-label="Message"
             />
-            <Button
-              className="min-h-11 min-w-11 shrink-0"
+            <button
+              type="button"
               disabled={busy || !hub.ready || !draft.trim()}
               onClick={send}
+              className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full bg-orange-500 text-navy-900 shadow-[0_4px_14px_color-mix(in_srgb,var(--orange-500)_40%,transparent)] transition hover:bg-orange-400 disabled:opacity-40"
+              aria-label="Send message"
             >
-              Send
-            </Button>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden>
+                <path d="M5 12h14M13 6l6 6-6 6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </button>
           </div>
           <div className="mt-2 flex flex-wrap gap-2">
             <button

@@ -174,9 +174,11 @@ function AdminShellFrame({ children }: { children: ReactNode }) {
                 <CloseIcon />
               </button>
             </div>
-            <nav aria-label="Admin mobile" className="relative flex-1 space-y-5 overflow-y-auto px-3 py-4 aa-scroll">
+            <nav aria-label="Admin mobile" className="relative flex-1 overflow-y-auto px-3 py-4 aa-scroll">
               <NavGroup title="Marketplace" items={marketplace} pathname={pathname} stacked />
+              <hr className="my-4 border-surface/10" />
               <NavGroup title="WhatsApp" items={whatsappNav} pathname={pathname} stacked />
+              <hr className="my-4 border-surface/10" />
               <NavGroup title="Operations" items={operations} pathname={pathname} stacked />
             </nav>
           </div>
@@ -184,7 +186,7 @@ function AdminShellFrame({ children }: { children: ReactNode }) {
       ) : null}
 
       <div className="flex min-w-0 flex-col lg:h-full lg:min-h-0 lg:overflow-hidden">
-        <header className="sticky top-0 z-20 flex shrink-0 items-center justify-between gap-3 border-b border-navy-700/50 bg-navy-950 px-3 py-2.5 text-surface lg:static lg:border-border/80 lg:bg-card/90 lg:px-6 lg:py-3 lg:text-foreground lg:backdrop-blur-xl">
+        <header className="sticky top-0 z-20 flex shrink-0 items-center justify-between gap-3 border-b border-navy-700/50 bg-navy-950 px-3 pt-[max(0.6rem,env(safe-area-inset-top))] pb-2.5 text-surface lg:static lg:border-border/80 lg:bg-card/90 lg:px-6 lg:pt-3 lg:pb-3 lg:text-foreground lg:backdrop-blur-xl">
           <div className="flex min-w-0 items-center gap-2">
             <button
               type="button"
@@ -218,7 +220,7 @@ function AdminShellFrame({ children }: { children: ReactNode }) {
                   {initials}
                 </span>
                 <span className="hidden min-w-0 text-left sm:block">
-                  <span className="block max-w-[9rem] truncate text-xs font-bold text-surface lg:text-foreground">
+                  <span className="block truncate text-xs font-bold text-surface lg:text-foreground">
                     {user?.email ?? 'Local admin'}
                   </span>
                   <span className="block text-[10px] font-semibold uppercase tracking-wide text-orange-400 lg:text-orange-text">

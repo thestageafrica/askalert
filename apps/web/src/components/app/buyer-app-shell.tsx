@@ -80,7 +80,7 @@ function BuyerAppShellInner({ children }: { children: ReactNode }) {
       <div
         className={cn(
           'mx-auto w-full',
-          chatThread ? 'min-h-dvh max-w-none' : 'min-h-screen max-w-lg pb-28',
+          chatThread ? 'min-h-dvh max-w-none' : 'min-h-screen max-w-lg px-4 pb-28',
           'lg:max-w-[1280px] lg:px-8 lg:pb-16 lg:pt-8',
         )}
       >
@@ -177,7 +177,7 @@ function DesktopBuyerHeader() {
           <Logo className="h-8 w-auto" />
         </Link>
 
-        <nav aria-label="Primary" className="hidden items-center gap-1 xl:flex">
+        <nav aria-label="Primary" className="hidden items-center gap-1 lg:flex">
           {PRIMARY_LINKS.map((link) => {
             const active = link.match(pathname);
             return (
@@ -198,7 +198,7 @@ function DesktopBuyerHeader() {
           })}
         </nav>
 
-        <form onSubmit={onSearch} className="relative ml-auto min-w-0 flex-1 max-w-md">
+        <form onSubmit={onSearch} className="relative ml-auto min-w-0 flex-1 max-w-sm">
           <label htmlFor={searchId} className="sr-only">
             Search AskAlert
           </label>
@@ -207,7 +207,7 @@ function DesktopBuyerHeader() {
             id={searchId}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="What do you need?  Press /"
+            placeholder="What do you need? · Press /"
             className={cn(
               'h-11 w-full rounded-full border border-border/70 bg-surface-subtle/90 px-4 pr-12 text-sm text-foreground shadow-inner',
               'placeholder:text-muted-foreground/80',

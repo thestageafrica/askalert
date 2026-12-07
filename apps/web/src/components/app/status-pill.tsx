@@ -9,9 +9,9 @@ const labels: Record<RequestStatus, string> = {
 };
 
 const tones: Record<RequestStatus, string> = {
-  searching: 'bg-navy-950/8 text-navy-900',
+  searching: 'bg-navy-950/8 text-navy-900 dark:bg-surface/10 dark:text-surface',
   asking: 'bg-orange-500/15 text-orange-700',
-  quotes_ready: 'bg-success/15 text-navy-900',
+  quotes_ready: 'bg-success/15 text-navy-900 dark:bg-success/20 dark:text-surface',
   booked: 'bg-navy-950 text-surface',
 };
 

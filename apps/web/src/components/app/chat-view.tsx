@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { createMoney, formatNaira } from '@askalert/payments/browser';
-import { Button, Input, cn } from '@askalert/ui';
+import { Button, cn } from '@askalert/ui';
 import { AppHeader } from './app-header';
 import { countThreadImages, prepareChatImage } from '../../lib/app/chat-media';
 import { useMockStore } from '../../lib/app/mock-store';
@@ -39,7 +39,7 @@ export function ChatView({ chatId }: { chatId: string }) {
     account,
     addSavedReply,
   } = useMockStore();
-  const { consume } = usePlanStore();
+  const { consume, check } = usePlanStore();
   const mockChat = getChat(chatId);
   const hubConversationId = isUuid(chatId) ? chatId : null;
   const liveRevision = useChatLive(hubConversationId ?? chatId);
@@ -96,6 +96,7 @@ export function ChatView({ chatId }: { chatId: string }) {
     Array<{ id: string; mime: 'image/jpeg' | 'image/png' | 'image/webp'; url: string; bytes: number }>
   >([]);
   const fileRef = useRef<HTMLInputElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   const chat = useMemo(() => {
@@ -187,6 +188,16 @@ export function ChatView({ chatId }: { chatId: string }) {
     }
     return countThreadImages(chat.messages.map((message) => message.media?.length ?? 0));
   }, [chat]);
+
+  const allowancePreview = check('relay_message');
+  const remainingHint =
+    allowancePreview.outcome === 'warn_at_80'
+      ? `${allowancePreview.reason} ${allowancePreview.nextStep}`
+      : allowancePreview.outcome === 'block'
+        ? `${allowancePreview.reason} ${allowancePreview.nextStep}`
+        : allowancePreview.remaining != null
+          ? `Relay messages left: ${allowancePreview.remaining}`
+          : null;
 
   if (!chat) {
     return (
@@ -457,19 +468,6 @@ export function ChatView({ chatId }: { chatId: string }) {
         <p className="mx-auto max-w-md rounded-full border border-dashed border-border/80 bg-card/90 px-3 py-1.5 text-center text-[11px] font-semibold text-muted-foreground">
           Contact details stay private until you book
         </p>
-        {planNotice ? (
-          <p className="rounded-2xl border border-orange-500/30 bg-orange-500/10 px-3 py-2 text-center text-xs font-medium text-navy-950">
-            {planNotice}{' '}
-            <Link href="/app/plan" className="font-bold underline">
-              Your plan
-            </Link>
-          </p>
-        ) : null}
-        {maskNotice ? (
-          <p className="rounded-2xl border border-border/70 bg-card px-3 py-2 text-center text-xs font-medium text-muted-foreground">
-            We hid contact details so booking stays on AskAlert.
-          </p>
-        ) : null}
 
         {compare && request ? (
           <div className="overflow-x-auto rounded-2xl border border-border bg-card">
@@ -547,6 +545,25 @@ export function ChatView({ chatId }: { chatId: string }) {
         <div ref={bottomRef} />
       </div>
 
+      {maskNotice ? (
+        <p className="shrink-0 border-t border-orange-500/20 bg-orange-500/5 px-4 py-2 text-xs font-semibold text-orange-text" role="status">
+          We hid contact details so booking stays on AskAlert.
+        </p>
+      ) : null}
+      {planNotice ? (
+        <div className="shrink-0 flex items-center justify-between gap-2 border-t border-orange-500/30 bg-orange-500/8 px-3 py-2 text-xs font-medium text-foreground" role="status">
+          <span>{planNotice}</span>
+          <Link href="/app/plan" className="shrink-0 font-bold text-orange-text underline">
+            Your plan
+          </Link>
+        </div>
+      ) : null}
+      {remainingHint && !planNotice ? (
+        <p className="shrink-0 px-4 pb-1 pt-1.5 text-[11px] text-muted-foreground" aria-live="polite">
+          {remainingHint}
+        </p>
+      ) : null}
+
       <div className="shrink-0 space-y-2 border-t border-border/80 bg-card/95 px-3 py-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur lg:bg-background/95 lg:px-4 lg:py-3 lg:pb-3">
         {pendingMedia.length ? (
           <div className="flex gap-2 overflow-x-auto">
@@ -618,23 +635,47 @@ export function ChatView({ chatId }: { chatId: string }) {
               event.target.value = '';
             }}
           />
-          <Button
+          <button
             type="button"
-            variant="secondary"
-            className="min-h-11 px-3"
+            className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full border border-border/70 bg-card text-muted-foreground transition hover:border-orange-500/40 hover:text-orange-text"
             onClick={() => fileRef.current?.click()}
             aria-label="Attach photo"
           >
-            Photo
-          </Button>
-          <Input
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden>
+              <path d="M4 15.5A2.5 2.5 0 0 1 6.5 13h11a2.5 2.5 0 0 1 2.5 2.5V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2.5ZM8 7h8M12 4v6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+            </svg>
+          </button>
+          <textarea
+            ref={textareaRef}
+            rows={1}
             aria-label="Message"
             placeholder={isLiveHub ? 'Message AskAlert…' : 'Type a message'}
-            className="min-h-11 rounded-2xl"
+            className="min-h-[2.75rem] flex-1 resize-none overflow-y-auto rounded-2xl border border-border/70 bg-surface-subtle/90 px-3.5 py-2.5 text-sm leading-relaxed text-foreground placeholder:text-muted-foreground/80 focus:border-orange-500/50 focus:outline-none focus:ring-2 focus:ring-orange-500/30"
+            style={{ maxHeight: '8rem' }}
             value={draft}
-            onChange={(event) => setDraft(event.target.value)}
+            onChange={(event) => {
+              setDraft(event.target.value);
+              const el = event.target;
+              el.style.height = 'auto';
+              el.style.height = `${Math.min(el.scrollHeight, 128)}px`;
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && !event.shiftKey) {
+                event.preventDefault();
+                send(draft);
+              }
+            }}
           />
-          <Button type="submit">Send</Button>
+          <button
+            type="submit"
+            disabled={!draft.trim() && pendingMedia.length === 0}
+            className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full bg-orange-500 text-navy-900 shadow-[0_4px_14px_color-mix(in_srgb,var(--orange-500)_40%,transparent)] transition hover:bg-orange-400 disabled:opacity-40"
+            aria-label="Send message"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden>
+              <path d="M5 12h14M13 6l6 6-6 6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
         </form>
         {draft.trim().length > 8 ? (
           <button

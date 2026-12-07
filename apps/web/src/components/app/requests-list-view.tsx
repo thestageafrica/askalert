@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { Button } from '@askalert/ui';
 import { AppHeader } from './app-header';
 import { EmptyState } from './empty-state';
@@ -12,8 +13,15 @@ export function RequestsListView() {
 
   return (
     <div>
-      <AppHeader title="Requests" subtitle="Everything AskAlert is chasing for you." />
-      <div className="space-y-3 px-4 pt-2">
+      <div className="lg:hidden">
+        <AppHeader title="Requests" subtitle="Everything AskAlert is chasing for you." />
+      </div>
+      <div className="hidden px-0 pb-4 pt-2 lg:block">
+        <p className="text-xs font-bold uppercase tracking-[0.16em] text-orange-text">Your activity</p>
+        <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-foreground">Requests</h1>
+        <p className="mt-1 text-sm text-muted-foreground">Everything AskAlert is chasing for you.</p>
+      </div>
+      <div className="space-y-3 pt-2 lg:px-0">
         {requests.length === 0 ? (
           <EmptyState
             title="No asks yet"
@@ -24,7 +32,7 @@ export function RequestsListView() {
           />
         ) : (
           requests.map((request) => (
-            <a
+            <Link
               key={request.id}
               href={requestHref(request.id)}
               className="block rounded-[1.4rem] border border-border/60 bg-card p-4 shadow-[0_10px_24px_color-mix(in_srgb,var(--navy-950)_6%,transparent)] transition hover:-translate-y-0.5"
@@ -41,7 +49,7 @@ export function RequestsListView() {
               <p className="mt-3 text-sm text-muted-foreground">
                 {request.quotes.length} quote{request.quotes.length === 1 ? '' : 's'} · tap to open
               </p>
-            </a>
+            </Link>
           ))
         )}
       </div>

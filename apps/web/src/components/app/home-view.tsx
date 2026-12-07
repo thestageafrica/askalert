@@ -76,7 +76,7 @@ export function HomeView() {
         />
       </div>
 
-      <div className="space-y-6 px-4 pt-2 lg:space-y-10 lg:px-0 lg:pt-2">
+      <div className="space-y-6 pt-2 lg:space-y-10 lg:px-0 lg:pt-2">
         {/* Desktop hero */}
         <section className="relative hidden overflow-hidden rounded-[2rem] border border-border/50 bg-navy-950 px-10 py-12 text-surface shadow-[0_28px_70px_color-mix(in_srgb,var(--navy-950)_22%,transparent)] lg:block">
           <img
@@ -149,14 +149,14 @@ export function HomeView() {
               <h2 id="latest-request-heading" className="text-sm font-bold text-foreground lg:text-base">
                 Your latest requests
               </h2>
-              <a
+              <Link
                 href={requestHref(latestRequest.id)}
                 className="text-sm font-semibold text-orange-text"
               >
                 Open
-              </a>
+              </Link>
             </div>
-            <a
+            <Link
               href={requestHref(latestRequest.id)}
               className="block overflow-hidden rounded-[1.5rem] border border-orange-500/25 bg-gradient-to-br from-orange-500/15 via-card to-card p-4 shadow-sm transition hover:-translate-y-0.5 lg:p-6"
             >
@@ -182,7 +182,7 @@ export function HomeView() {
                     : 'Vendors being asked now'}
                 </p>
               </div>
-            </a>
+            </Link>
           </section>
         ) : null}
 
@@ -194,12 +194,12 @@ export function HomeView() {
               </h2>
               <p className="mt-0.5 text-xs text-muted-foreground">Live now and coming soon</p>
             </div>
-            <a
+            <Link
               href={allServicesHref}
               className="inline-flex min-h-11 shrink-0 items-center text-sm font-semibold text-orange-text"
             >
               See All Services
-            </a>
+            </Link>
           </div>
 
           {loading ? (

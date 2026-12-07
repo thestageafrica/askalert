@@ -176,7 +176,7 @@ function HomeIcon({ active }: { active: boolean }) {
   );
 }
 
-function BookingsIcon({ active: _active }: { active: boolean }) {
+function BookingsIcon({ active }: { active: boolean }) {
   return (
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden>
       <path
@@ -184,12 +184,14 @@ function BookingsIcon({ active: _active }: { active: boolean }) {
         stroke="currentColor"
         strokeWidth="1.8"
         strokeLinecap="round"
+        fill={active ? 'currentColor' : 'none'}
+        fillOpacity={active ? 0.2 : 0}
       />
     </svg>
   );
 }
 
-function ChatIcon({ active: _active }: { active: boolean }) {
+function ChatIcon({ active }: { active: boolean }) {
   return (
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden>
       <path
@@ -197,12 +199,14 @@ function ChatIcon({ active: _active }: { active: boolean }) {
         stroke="currentColor"
         strokeWidth="1.8"
         strokeLinejoin="round"
+        fill={active ? 'currentColor' : 'none'}
+        fillOpacity={active ? 0.2 : 0}
       />
     </svg>
   );
 }
 
-function ProfileIcon({ active: _active }: { active: boolean }) {
+function ProfileIcon({ active }: { active: boolean }) {
   return (
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden>
       <path
@@ -210,6 +214,8 @@ function ProfileIcon({ active: _active }: { active: boolean }) {
         stroke="currentColor"
         strokeWidth="1.8"
         strokeLinecap="round"
+        fill={active ? 'currentColor' : 'none'}
+        fillOpacity={active ? 0.2 : 0}
       />
     </svg>
   );

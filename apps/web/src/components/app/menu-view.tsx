@@ -56,7 +56,7 @@ export function MenuView() {
       title: 'Work',
       items: [
         { href: '/vendor/leads/', label: 'Leads', badge: pendingActions || undefined },
-        { href: '/vendor/leads/', label: 'Quotes' },
+        { href: '/vendor/quotes/', label: 'Quotes' },
         { href: '/vendor/bookings/', label: 'Bookings' },
         { href: '/vendor/earnings/', label: 'Earnings' },
         { href: '/vendor/availability/', label: 'Availability' },
