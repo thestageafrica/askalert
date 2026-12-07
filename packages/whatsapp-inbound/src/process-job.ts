@@ -1513,9 +1513,8 @@ async function processInboundEvent(
         if (media?.linkPhotos) {
           await media.linkPhotos(thread.id, request.id);
         }
-        if (gate.usesFreeAllowance && store.incrementFreeRequestsUsed) {
-          await store.incrementFreeRequestsUsed(identity.id);
-        }
+        // Guest free-ask counter is incremented inside request_create after a
+        // successful insert so plan metering and guest allowance stay in one place.
         let confirmBody = confirmationMessage({
           requestRef: request.requestRef,
           summary: request.summary,

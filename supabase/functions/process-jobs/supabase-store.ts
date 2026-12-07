@@ -823,9 +823,20 @@ export function createSupabaseWhatsAppStore(
         String(input.draft.budgetMaxMinor ?? ''),
       ].join('|');
       const idempotencyKey = `wa-capture:${input.threadId}:${draftFingerprint}`;
+      let buyerUserId = input.buyerUserId;
+      if (!buyerUserId) {
+        const linked = await client
+          .from('whatsapp_identities')
+          .select('user_id')
+          .eq('id', input.whatsappIdentityId)
+          .maybeSingle();
+        if (linked.data?.user_id) {
+          buyerUserId = String(linked.data.user_id);
+        }
+      }
       const created = await client.rpc('request_create', {
         p_channel: 'whatsapp',
-        p_buyer_user_id: input.buyerUserId,
+        p_buyer_user_id: buyerUserId,
         p_whatsapp_buyer_id: input.whatsappBuyerId,
         p_whatsapp_identity_id: input.whatsappIdentityId,
         p_payload: row.needPayload,

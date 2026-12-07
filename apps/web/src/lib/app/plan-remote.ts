@@ -15,7 +15,7 @@ const planStateSchema = z.object({
   planId: z.string(),
   planSlug: z.string().optional(),
   planName: z.string(),
-  planVersion: z.number().int(),
+  planVersion: z.coerce.number().int(),
   status: z.enum(['active', 'expired', 'cancelled']),
   startsAt: z.string(),
   endsAt: z.string(),
@@ -23,19 +23,19 @@ const planStateSchema = z.object({
   features: z.record(z.unknown()).optional(),
   usage: z
     .object({
-      requests: z.number().int().nonnegative(),
-      vendorContacts: z.number().int().nonnegative().optional(),
-      relayedMessages: z.number().int().nonnegative(),
-      aiSuggestions: z.number().int().nonnegative(),
-      whatsappMessages: z.number().int().nonnegative().optional(),
-      leadAlerts: z.number().int().nonnegative(),
-      chatMessages: z.number().int().nonnegative(),
-      autopilotSessions: z.number().int().nonnegative().optional(),
+      requests: z.coerce.number().int().nonnegative(),
+      vendorContacts: z.coerce.number().int().nonnegative().optional(),
+      relayedMessages: z.coerce.number().int().nonnegative(),
+      aiSuggestions: z.coerce.number().int().nonnegative(),
+      whatsappMessages: z.coerce.number().int().nonnegative().optional(),
+      leadAlerts: z.coerce.number().int().nonnegative(),
+      chatMessages: z.coerce.number().int().nonnegative(),
+      autopilotSessions: z.coerce.number().int().nonnegative().optional(),
     })
     .passthrough(),
-  bonusLeadAlerts: z.number().int().nonnegative(),
-  walletBalanceMinor: z.number().int().nonnegative(),
-  creditPackMinor: z.number().int().positive(),
+  bonusLeadAlerts: z.coerce.number().int().nonnegative(),
+  walletBalanceMinor: z.coerce.number().int().nonnegative(),
+  creditPackMinor: z.coerce.number().int().positive(),
 });
 
 export type RemotePlanSnapshot = z.infer<typeof planStateSchema>;

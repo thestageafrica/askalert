@@ -1,0 +1,519 @@
+-- WhatsApp create: meter against linked buyer plan even when p_buyer_user_id is omitted.
+-- Root cause: trigger filled requests.buyer_user_id after insert, but entitlement/usage
+-- used the null parameter, so Free plan UI stayed at "2 of 2 left" while WA asks landed.
+-- Down: supabase/rollbacks/20260399000001_wa_link_plan_metering.down.sql
+
+create or replace function public.resolve_request_buyer_user_id(
+  p_buyer_user_id uuid,
+  p_whatsapp_identity_id uuid
+)
+returns uuid
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid;
+begin
+  if p_buyer_user_id is not null then
+    return p_buyer_user_id;
+  end if;
+  if p_whatsapp_identity_id is null then
+    return null;
+  end if;
+  select wi.user_id into v_uid
+    from public.whatsapp_identities wi
+   where wi.id = p_whatsapp_identity_id;
+  return v_uid;
+end;
+$$;
+
+revoke all on function public.resolve_request_buyer_user_id(uuid, uuid) from public, anon;
+grant execute on function public.resolve_request_buyer_user_id(uuid, uuid) to service_role;
+
+create or replace function public.request_check_entitlement(
+  p_channel text,
+  p_buyer_user_id uuid,
+  p_whatsapp_identity_id uuid
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_allowance integer := 1;
+  v_free_used integer;
+  v_key text;
+  v_buyer uuid;
+  v_sub public.subscriptions;
+  v_limits jsonb;
+  v_limit integer;
+  v_used integer;
+begin
+  v_buyer := public.resolve_request_buyer_user_id(p_buyer_user_id, p_whatsapp_identity_id);
+
+  if v_buyer is not null then
+    if p_channel = 'whatsapp' then
+      v_sub := public.ensure_plan_assignment(v_buyer, 'buyer');
+      v_limits := public.plan_limits_for_subscription(v_sub);
+      v_limit := coalesce(nullif(v_limits->>'requestsPerMonth', '')::integer, 0);
+      v_used := public.usage_count_for_meter(v_buyer, 'buyer', 'request');
+      if v_used >= v_limit then
+        raise exception 'plan_limit_reached' using errcode = 'P0001';
+      end if;
+    end if;
+
+    v_key := 'create_request:' || v_buyer::text || ':' || coalesce(
+      nullif(current_setting('askalert.request_idempotency', true), ''),
+      gen_random_uuid()::text
+    );
+    perform public.consume_entitlement_or_raise(
+      v_buyer,
+      'buyer',
+      'create_request',
+      jsonb_build_object('channel', p_channel),
+      v_key
+    );
+    perform set_config('askalert.consume_create_request', '1', true);
+    return;
+  end if;
+
+  if p_channel = 'whatsapp' and p_whatsapp_identity_id is not null then
+    select coalesce((value ->> 'allowance')::integer, 1) into v_allowance
+      from public.app_settings where key = 'whatsapp.new_user_free_requests';
+    select free_requests_used into v_free_used
+      from public.whatsapp_identities
+     where id = p_whatsapp_identity_id;
+    if not found then
+      raise exception 'buyer_required' using errcode = '22023';
+    end if;
+    if coalesce(v_free_used, 0) >= coalesce(v_allowance, 1) then
+      raise exception 'plan_limit_reached' using errcode = 'P0001';
+    end if;
+  end if;
+end;
+$$;
+
+revoke all on function public.request_check_entitlement(text, uuid, uuid) from public, anon, authenticated;
+
+
+create or replace function public.request_create(
+  p_channel text,
+  p_buyer_user_id uuid,
+  p_whatsapp_buyer_id uuid,
+  p_whatsapp_identity_id uuid,
+  p_payload jsonb,
+  p_idempotency_key text default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_payload jsonb;
+  v_category text;
+  v_location text;
+  v_type text;
+  v_involvement text;
+  v_source text;
+  v_buyer_key text;
+  v_elem jsonb;
+  v_items jsonb := '[]'::jsonb;
+  v_items_sorted jsonb;
+  v_item_count integer;
+  v_slugs text[] := array[]::text[];
+  v_slug text;
+  v_qty integer;
+  v_text text;
+  v_start date;
+  v_end date;
+  v_budget_min integer;
+  v_budget_max integer;
+  v_version_id uuid;
+  v_version_number integer := 0;
+  v_snapshot jsonb;
+  v_category_json jsonb;
+  v_geo jsonb;
+  v_fingerprint text;
+  v_existing_id uuid;
+  v_recent integer;
+  v_request_id uuid;
+  v_mission_id uuid;
+  v_ref text;
+  v_structured jsonb;
+  v_need jsonb;
+  v_referral text;
+  v_inspection boolean := false;
+  v_media_ids uuid[] := array[]::uuid[];
+  v_media_id uuid;
+  v_start_time text;
+  v_limit_hour integer;
+  v_limit_day integer;
+  v_effective_buyer uuid;
+begin
+  if p_channel not in ('app', 'web', 'whatsapp', 'admin') then
+    raise exception 'channel_invalid' using errcode = '22023';
+  end if;
+
+  -- Linked WhatsApp identity owns the ask for plan metering even if caller omitted p_buyer_user_id.
+  v_effective_buyer := public.resolve_request_buyer_user_id(p_buyer_user_id, p_whatsapp_identity_id);
+  v_source := case p_channel when 'whatsapp' then 'whatsapp' when 'admin' then 'agent' else 'web' end;
+
+  if p_whatsapp_identity_id is not null then
+    v_buyer_key := 'wa:' || p_whatsapp_identity_id::text;
+  elsif p_buyer_user_id is not null then
+    v_buyer_key := 'user:' || p_buyer_user_id::text;
+  else
+    raise exception 'buyer_required' using errcode = '22023';
+  end if;
+
+  if p_payload is null or jsonb_typeof(p_payload) <> 'object' then
+    raise exception 'payload_invalid' using errcode = '22023';
+  end if;
+  v_payload := p_payload - 'catalogVersion';
+
+  v_category := btrim(coalesce(v_payload->>'categorySlug', ''));
+  if v_category = '' then
+    raise exception 'category_required' using errcode = '22023';
+  end if;
+  v_location := btrim(coalesce(v_payload->>'locationSlug', ''));
+  if v_location = '' then
+    raise exception 'location_required' using errcode = '22023';
+  end if;
+  v_type := nullif(btrim(coalesce(v_payload->>'typeSlug', '')), '');
+  v_involvement := coalesce(nullif(v_payload->>'involvement', ''), 'assist');
+  if v_involvement not in ('match', 'relay', 'assist', 'autopilot') then
+    raise exception 'involvement_invalid' using errcode = '22023';
+  end if;
+  v_start_time := nullif(btrim(coalesce(v_payload->>'startTime', '')), '');
+  if v_start_time is not null and v_start_time !~ '^\d{2}:\d{2}$' then
+    raise exception 'time_invalid' using errcode = '22023';
+  end if;
+
+  if char_length(coalesce(v_payload->>'title', '')) > 160
+     or char_length(coalesce(v_payload->>'venueText', '')) > 240
+     or char_length(coalesce(v_payload->>'notes', '')) > 1000
+     or char_length(coalesce(v_payload->>'summary', '')) > 2000 then
+    raise exception 'text_too_long' using errcode = '22023';
+  end if;
+  if jsonb_typeof(coalesce(v_payload->'answers', '{}'::jsonb)) <> 'object' then
+    raise exception 'payload_invalid' using errcode = '22023';
+  end if;
+
+  select v.id, v.version_number, v.snapshot
+    into v_version_id, v_version_number, v_snapshot
+    from public.catalog_versions v
+   where v.id = public.catalog_p80_current_version_id();
+
+  if v_version_id is not null then
+    select e.value into v_category_json
+      from jsonb_array_elements(coalesce(v_snapshot->'categories', '[]'::jsonb)) as e(value)
+     where e.value->>'category_slug' = v_category
+     limit 1;
+
+    if v_category_json is null or v_category_json->>'status' = 'draft' then
+      raise exception 'category_not_found' using errcode = '22023';
+    end if;
+    if v_category_json->>'status' = 'paused' then
+      raise exception 'category_paused' using errcode = '22023';
+    end if;
+    if v_category_json->>'status' = 'archived' then
+      raise exception 'category_archived' using errcode = '22023';
+    end if;
+    if v_type is not null and not exists (
+      select 1 from jsonb_array_elements(coalesce(v_category_json->'types', '[]'::jsonb)) as t(value)
+       where t.value->>'slug' = v_type and coalesce(t.value->>'status', 'active') = 'active'
+    ) then
+      raise exception 'type_not_found' using errcode = '22023';
+    end if;
+  end if;
+
+  begin
+    select snapshot into v_geo
+      from public.geo_versions
+     order by version_number desc
+     limit 1;
+    if v_geo is not null and exists (
+      select 1 from jsonb_array_elements(coalesce(v_geo->'nodes', '[]'::jsonb)) as n(value)
+       where n.value->>'slug' = v_location
+         and coalesce(n.value->>'status', 'active') in ('paused', 'archived', 'draft')
+    ) then
+      raise exception 'location_paused' using errcode = '22023';
+    end if;
+  exception when undefined_table then
+    null;
+  end;
+
+  if coalesce(jsonb_typeof(v_payload->'items'), '') <> 'array' then
+    raise exception 'items_required' using errcode = '22023';
+  end if;
+  if jsonb_array_length(v_payload->'items') = 0 then
+    raise exception 'items_required' using errcode = '22023';
+  end if;
+  if jsonb_array_length(v_payload->'items') > 30 then
+    raise exception 'items_too_many' using errcode = '22023';
+  end if;
+
+  for v_elem in select e.value from jsonb_array_elements(v_payload->'items') as e(value) loop
+    if jsonb_typeof(v_elem) <> 'object' then
+      raise exception 'item_invalid' using errcode = '22023';
+    end if;
+    v_slug := btrim(coalesce(v_elem->>'serviceSlug', ''));
+    if v_slug = '' or char_length(v_slug) > 80 then
+      raise exception 'item_invalid' using errcode = '22023';
+    end if;
+    if v_slug = any(v_slugs) then
+      raise exception 'duplicate_service' using errcode = '22023';
+    end if;
+    begin
+      v_qty := (v_elem->>'quantity')::integer;
+    exception when others then
+      v_qty := null;
+    end;
+    if v_qty is null or v_qty < 1 or v_qty > 1000 then
+      raise exception 'quantity_invalid' using errcode = '22023';
+    end if;
+    if jsonb_typeof(coalesce(v_elem->'attributes', '{}'::jsonb)) <> 'object' then
+      raise exception 'item_invalid' using errcode = '22023';
+    end if;
+    if v_category_json is not null and not exists (
+      select 1 from jsonb_array_elements(coalesce(v_category_json->'services', '[]'::jsonb)) as s(value)
+       where s.value->>'slug' = v_slug and coalesce(s.value->>'status', 'active') = 'active'
+    ) then
+      raise exception 'service_not_found' using errcode = '22023';
+    end if;
+    if v_category_json is not null and exists (
+      select 1 from jsonb_array_elements(coalesce(v_category_json->'services', '[]'::jsonb)) as s(value)
+       where s.value->>'slug' = v_slug
+         and (
+           coalesce((s.value->>'requires_inspection')::boolean, false)
+           or coalesce(s.value->>'inspection_mode', '') in ('required', 'offer')
+         )
+    ) then
+      v_inspection := true;
+    end if;
+
+    v_slugs := array_append(v_slugs, v_slug);
+    v_items := v_items || jsonb_build_array(jsonb_build_object(
+      'serviceSlug', v_slug,
+      'quantity', v_qty,
+      'attributes', coalesce(v_elem->'attributes', '{}'::jsonb)
+    ));
+  end loop;
+  v_item_count := jsonb_array_length(v_items);
+
+  select coalesce(jsonb_agg(e.value order by e.value->>'serviceSlug'), '[]'::jsonb)
+    into v_items_sorted
+    from jsonb_array_elements(v_items) as e(value);
+
+  v_text := nullif(btrim(coalesce(v_payload->>'startDate', '')), '');
+  if v_text is not null then
+    if v_text !~ '^\d{4}-\d{2}-\d{2}$' then
+      raise exception 'date_invalid' using errcode = '22023';
+    end if;
+    begin
+      v_start := v_text::date;
+    exception when others then
+      raise exception 'date_invalid' using errcode = '22023';
+    end;
+    if v_start < (timezone('Africa/Lagos', now()))::date then
+      raise exception 'date_in_past' using errcode = '22023';
+    end if;
+  end if;
+  v_text := nullif(btrim(coalesce(v_payload->>'endDate', '')), '');
+  if v_text is not null then
+    begin
+      v_end := v_text::date;
+    exception when others then
+      raise exception 'date_invalid' using errcode = '22023';
+    end;
+    if v_start is not null and v_end < v_start then
+      raise exception 'date_invalid' using errcode = '22023';
+    end if;
+  end if;
+
+  v_budget_min := public.request_p81_minor(v_payload->'budgetMinMinor');
+  v_budget_max := public.request_p81_minor(v_payload->'budgetMaxMinor');
+  if v_budget_min is not null and v_budget_max is not null and v_budget_min > v_budget_max then
+    raise exception 'budget_invalid' using errcode = '22023';
+  end if;
+
+  if v_payload ? 'attachmentMediaIds' then
+    if jsonb_typeof(v_payload->'attachmentMediaIds') <> 'array' then
+      raise exception 'attachment_invalid' using errcode = '22023';
+    end if;
+    for v_elem in select e.value from jsonb_array_elements(v_payload->'attachmentMediaIds') as e(value) loop
+      begin
+        v_media_id := (v_elem #>> '{}')::uuid;
+      exception when others then
+        raise exception 'attachment_invalid' using errcode = '22023';
+      end;
+      v_media_ids := array_append(v_media_ids, v_media_id);
+    end loop;
+  end if;
+
+  if p_idempotency_key is not null then
+    if char_length(btrim(p_idempotency_key)) = 0 or char_length(p_idempotency_key) > 500 then
+      raise exception 'idempotency_key_invalid' using errcode = '22023';
+    end if;
+    select i.request_id into v_existing_id
+      from public.request_idempotency i
+     where i.buyer_key = v_buyer_key and i.idempotency_key = p_idempotency_key;
+    if found then
+      return public.request_p81_result(v_existing_id, true, false);
+    end if;
+  end if;
+
+  v_fingerprint := md5(jsonb_build_object(
+    'category', v_category,
+    'type', v_type,
+    'location', v_location,
+    'start', v_start,
+    'end', v_end,
+    'budgetMin', v_budget_min,
+    'budgetMax', v_budget_max,
+    'items', v_items_sorted
+  )::text);
+
+  select r.id into v_existing_id
+    from public.requests r
+   where r.buyer_key = v_buyer_key
+     and r.dedupe_key = v_fingerprint
+     and r.status <> 'cancelled'
+     and r.created_at > now() - interval '10 minutes'
+   order by r.created_at desc
+   limit 1;
+  if found then
+    return public.request_p81_result(v_existing_id, false, true);
+  end if;
+
+  select (lim ->> 'perHour')::integer, (lim ->> 'perDay')::integer
+    into v_limit_hour, v_limit_day
+    from (select public.request_abuse_limits() as lim) q;
+
+  select count(*) into v_recent from public.requests r
+   where r.buyer_key = v_buyer_key and r.created_at > now() - interval '1 hour';
+  if v_recent >= v_limit_hour then
+    raise exception 'too_many_requests' using errcode = '53400';
+  end if;
+  select count(*) into v_recent from public.requests r
+   where r.buyer_key = v_buyer_key and r.created_at > now() - interval '24 hours';
+  if v_recent >= v_limit_day then
+    raise exception 'too_many_requests' using errcode = '53400';
+  end if;
+
+  if p_whatsapp_identity_id is not null then
+    select nullif(referral_code_attributed, '') into v_referral
+      from public.whatsapp_identities where id = p_whatsapp_identity_id;
+  end if;
+  v_referral := coalesce(nullif(btrim(coalesce(v_payload->>'referralCode', '')), ''), v_referral);
+
+  if p_idempotency_key is not null then
+    perform set_config('askalert.request_idempotency', p_idempotency_key, true);
+  end if;
+  perform public.request_check_entitlement(p_channel, v_effective_buyer, p_whatsapp_identity_id);
+
+  if v_involvement = 'autopilot' and v_effective_buyer is not null then
+    perform public.consume_entitlement_or_raise(
+      v_effective_buyer,
+      'buyer',
+      'autopilot_session',
+      jsonb_build_object('channel', p_channel),
+      'autopilot_session:' || coalesce(p_idempotency_key, gen_random_uuid()::text)
+    );
+  end if;
+
+  v_structured := jsonb_strip_nulls(v_payload || jsonb_build_object(
+    'categorySlug', v_category,
+    'locationSlug', v_location,
+    'typeSlug', v_type,
+    'items', v_items,
+    'involvement', v_involvement,
+    'startDate', v_start,
+    'endDate', v_end,
+    'startTime', v_start_time,
+    'budgetMinMinor', v_budget_min,
+    'budgetMaxMinor', v_budget_max,
+    'requiresInspection', case when v_inspection then true else null end,
+    'referralCode', v_referral
+  ));
+  v_need := jsonb_strip_nulls(jsonb_build_object(
+    'catalogVersion', v_version_number,
+    'title', nullif(v_payload->>'title', ''),
+    'categoryName', nullif(v_payload->>'categoryName', ''),
+    'involvement', v_involvement,
+    'answers', coalesce(v_payload->'answers', '{}'::jsonb),
+    'summary', nullif(v_payload->>'summary', ''),
+    'notes', nullif(v_payload->>'notes', ''),
+    'referralCode', v_referral,
+    'structured', v_structured
+  ));
+
+  v_ref := case when p_channel = 'whatsapp' then 'WA-' else 'ASK-' end
+    || upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 8));
+
+  insert into public.requests (
+    buyer_user_id, whatsapp_buyer_id, whatsapp_identity_id, request_source, request_ref,
+    category_slug, area_slug, need_payload, budget_min_minor, budget_max_minor, currency,
+    status, catalog_version_id, buyer_key, dedupe_key, lifecycle
+  )
+  values (
+    v_effective_buyer, p_whatsapp_buyer_id, p_whatsapp_identity_id, v_source, v_ref,
+    v_category, v_location, v_need, v_budget_min, v_budget_max, 'NGN',
+    'active', v_version_id, v_buyer_key, v_fingerprint, 'SUBMITTED'
+  )
+  returning id into v_request_id;
+
+  insert into public.request_items (request_id, service_slug, quantity, attributes, sort_order)
+  select v_request_id, e.value->>'serviceSlug', (e.value->>'quantity')::integer, e.value->'attributes', e.ord - 1
+    from jsonb_array_elements(v_items) with ordinality as e(value, ord);
+
+  insert into public.missions (request_id, status, expires_at)
+  values (v_request_id, 'SEARCHING', timezone('utc', now()) + interval '48 hours')
+  returning id into v_mission_id;
+
+  if array_length(v_media_ids, 1) is not null then
+    perform public.request_link_attachments(v_request_id, v_media_ids, 4);
+  end if;
+
+  perform public.request_record_event(
+    v_request_id, 'created', p_channel, v_effective_buyer,
+    jsonb_build_object(
+      'catalogVersion', v_version_number,
+      'items', v_item_count,
+      'source', v_source,
+      'requiresInspection', v_inspection,
+      'referralAttributed', v_referral is not null
+    )
+  );
+
+  update public.requests set lifecycle = 'MATCHING' where id = v_request_id;
+
+  perform public.request_schedule_timers(v_request_id, v_mission_id);
+
+  perform public.request_record_create_usage(v_effective_buyer, v_request_id::text);
+
+  -- Unlinked WhatsApp: bump guest free-ask counter after a successful create.
+  if v_effective_buyer is null and p_channel = 'whatsapp' and p_whatsapp_identity_id is not null then
+    update public.whatsapp_identities
+       set free_requests_used = coalesce(free_requests_used, 0) + 1
+     where id = p_whatsapp_identity_id;
+  end if;
+
+  if p_idempotency_key is not null then
+    insert into public.request_idempotency (buyer_key, idempotency_key, request_id)
+    values (v_buyer_key, p_idempotency_key, v_request_id)
+    on conflict do nothing;
+  end if;
+
+  return public.request_p81_result(v_request_id, false, false);
+end;
+$$;
+
+
+
+revoke all on function public.request_create(text, uuid, uuid, uuid, jsonb, text) from public, anon, authenticated;
+grant execute on function public.request_create(text, uuid, uuid, uuid, jsonb, text) to service_role;

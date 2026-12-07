@@ -12279,9 +12279,6 @@ async function processInboundEvent(event, config, store, claude, media) {
         if (media?.linkPhotos) {
           await media.linkPhotos(thread.id, request.id);
         }
-        if (gate.usesFreeAllowance && store.incrementFreeRequestsUsed) {
-          await store.incrementFreeRequestsUsed(identity.id);
-        }
         let confirmBody = confirmationMessage({
           requestRef: request.requestRef,
           summary: request.summary,
