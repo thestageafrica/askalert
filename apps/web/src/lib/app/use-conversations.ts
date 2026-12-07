@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { hubListConversations, type HubConversationItem } from './conversation-remote';
 import { webSupabaseEnabled } from '../supabase-browser';
 
@@ -35,9 +35,8 @@ export function useConversations(mode: 'buyer' | 'vendor'): {
     };
   }, [mode, tick]);
 
-  return {
-    conversations,
-    loading,
-    refresh: () => setTick((n) => n + 1),
-  };
+  // Stable reference — safe to include in useEffect dependency arrays.
+  const refresh = useCallback(() => setTick((n) => n + 1), []);
+
+  return { conversations, loading, refresh };
 }
