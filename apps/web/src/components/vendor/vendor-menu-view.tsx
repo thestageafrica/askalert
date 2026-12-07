@@ -6,21 +6,14 @@ import { cn } from '@askalert/ui';
 import { useAuth } from '../../lib/auth/auth-provider';
 import { useMode } from '../../lib/auth/mode-provider';
 import { usePlanStore } from '../../lib/app/plan-store';
-import { getActivePlan, getPlanBySlug } from '@askalert/core';
+import { useVendorPlanAllowances } from '../../lib/vendor/use-vendor-plan-allowances';
 
 export function VendorMenuView() {
   const { profile, user, signOut } = useAuth();
   const { switchTo } = useMode();
-  const { state, planName, fetchError, ready } = usePlanStore();
-
-  const plan = getActivePlan(state) ?? getPlanBySlug('vendor_free');
-  const limits = plan?.limits;
-  const chatUsed = state.usage.chatMessages;
-  const chatLimit = limits?.chatMessages ?? 0;
-  const leadUsed = state.usage.leadAlerts;
-  const leadLimit = (limits?.leadAlertsPerMonth ?? 0) + state.bonusLeadAlerts;
-  const chatRemaining = Math.max(0, chatLimit - chatUsed);
-  const leadRemaining = Math.max(0, leadLimit - leadUsed);
+  const { planName, fetchError, ready } = usePlanStore();
+  const { chatRemaining, chatLimit, chatLabel, leadRemaining, leadLimit, leadLabel } =
+    useVendorPlanAllowances();
 
   const name = profile?.displayName || user?.email || 'Your account';
   const phone = profile?.phoneE164 || '';
@@ -87,8 +80,8 @@ export function VendorMenuView() {
           <p className="border-t border-border/40 px-4 pb-3 pt-2 text-xs text-warning">{fetchError}</p>
         ) : ready ? (
           <div className="grid grid-cols-2 divide-x divide-border/40 border-t border-border/40">
-            <AllowancePill label="Chat messages" remaining={chatRemaining} limit={chatLimit} />
-            <AllowancePill label="Lead alerts" remaining={leadRemaining} limit={leadLimit} />
+            <AllowancePill label="Chat messages" remaining={chatRemaining} limit={chatLimit} label2={chatLabel} />
+            <AllowancePill label="Lead alerts" remaining={leadRemaining} limit={leadLimit} label2={leadLabel} />
           </div>
         ) : (
           <div className="flex h-10 items-center justify-center border-t border-border/40">
@@ -135,14 +128,27 @@ export function VendorMenuView() {
   );
 }
 
-function AllowancePill({ label, remaining, limit }: { label: string; remaining: number; limit: number }) {
+function AllowancePill({
+  label,
+  remaining,
+  limit,
+  label2,
+}: {
+  label: string;
+  remaining: number;
+  limit: number;
+  label2: string;
+}) {
   const pct = limit > 0 ? Math.round(((limit - remaining) / limit) * 100) : 0;
   const isWarn = pct >= 80;
   return (
     <div className="px-4 py-2.5">
       <p className="text-[10px] text-muted-foreground">{label}</p>
-      <p className={cn('mt-0.5 text-sm font-bold tabular-nums', isWarn ? 'text-warning' : 'text-foreground')}>
-        {remaining} <span className="font-normal text-muted-foreground">/ {limit}</span>
+      <p
+        className={cn('mt-0.5 text-sm font-bold tabular-nums', isWarn ? 'text-warning' : 'text-foreground')}
+        aria-label={label2}
+      >
+        {remaining} <span className="font-normal text-muted-foreground">of {limit} left</span>
       </p>
     </div>
   );

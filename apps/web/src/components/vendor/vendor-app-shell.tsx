@@ -10,6 +10,7 @@ import { useAuth } from '../../lib/auth/auth-provider';
 import { listConversationsForMe } from '../../lib/app/conversation-remote';
 import { usePlanStore } from '../../lib/app/plan-store';
 import { useVendorStore } from '../../lib/vendor/vendor-store';
+import { useVendorPlanAllowances } from '../../lib/vendor/use-vendor-plan-allowances';
 import { webSupabaseEnabled } from '../../lib/supabase-browser';
 import { MockDataBanner } from '../dev/mock-data-banner';
 import { VendorBottomNav } from './vendor-bottom-nav';
@@ -54,16 +55,18 @@ const MORE_NAV = [
 export function VendorAppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname() || '/vendor/';
   const { switchTo } = useMode();
-  const { user, ready: authReady } = useAuth();
+  const { user, profile, ready: authReady, signOut } = useAuth();
   const { openLeads, draft, usingMockFallback: mockLeads } = useVendorStore();
-  const { usingMockFallback: mockPlan, planName, check } = usePlanStore();
-  const chatRemaining = check('relay_message').remaining;
+  const { usingMockFallback: mockPlan, planName, ready: planReady } = usePlanStore();
+  const { chatRemaining, chatLimit, chatLabel } = useVendorPlanAllowances();
   const onboarding = pathname.startsWith('/vendor/onboarding');
   // Open chat threads are a dedicated composer — no app chrome on mobile (buyer pattern).
   const chatThread = pathname.startsWith('/vendor/chat/open');
   const [chatUnread, setChatUnread] = useState(0);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [avatarOpen, setAvatarOpen] = useState(false);
   const moreRef = useRef<HTMLDivElement>(null);
+  const avatarRef = useRef<HTMLDivElement>(null);
 
   const mockSurfaces = [
     mockLeads ? 'vendor demo mode' : null,
@@ -71,6 +74,14 @@ export function VendorAppShell({ children }: { children: ReactNode }) {
   ].filter((label): label is string => Boolean(label));
   const showMockBanner = webSupabaseEnabled() && mockSurfaces.length > 0 && !chatThread;
   const moreActive = MORE_NAV.some((item) => item.match(pathname));
+
+  const initials = (() => {
+    const name = profile?.displayName || draft.displayName || '';
+    if (!name) return 'V';
+    const parts = name.trim().split(/\s+/);
+    if (parts.length >= 2) return `${parts[0]!.charAt(0)}${parts[1]!.charAt(0)}`.toUpperCase();
+    return name.slice(0, 2).toUpperCase();
+  })();
 
   useEffect(() => {
     if (!webSupabaseEnabled() || !authReady || !user || chatThread) {
@@ -92,17 +103,16 @@ export function VendorAppShell({ children }: { children: ReactNode }) {
   }, [authReady, user, chatThread, pathname]);
 
   useEffect(() => {
-    if (!moreOpen) {
-      return;
-    }
+    if (!moreOpen && !avatarOpen) return;
     const onPointer = (event: MouseEvent) => {
-      if (!moreRef.current?.contains(event.target as Node)) {
-        setMoreOpen(false);
-      }
+      const target = event.target as Node;
+      if (!moreRef.current?.contains(target)) setMoreOpen(false);
+      if (!avatarRef.current?.contains(target)) setAvatarOpen(false);
     };
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setMoreOpen(false);
+        setAvatarOpen(false);
       }
     };
     window.addEventListener('mousedown', onPointer);
@@ -111,7 +121,7 @@ export function VendorAppShell({ children }: { children: ReactNode }) {
       window.removeEventListener('mousedown', onPointer);
       window.removeEventListener('keydown', onKey);
     };
-  }, [moreOpen]);
+  }, [moreOpen, avatarOpen]);
 
   return (
     <div className="relative min-h-screen overflow-x-hidden bg-surface-subtle lg:bg-[radial-gradient(90%_50%_at_50%_-10%,_color-mix(in_srgb,var(--orange-500)_10%,transparent),_transparent_55%),linear-gradient(180deg,var(--surface-subtle)_0%,color-mix(in_srgb,var(--navy-950)_3%,var(--surface-subtle))_100%)]">
@@ -121,36 +131,105 @@ export function VendorAppShell({ children }: { children: ReactNode }) {
         <header className="sticky top-0 z-30 border-b border-border/60 bg-card/90 backdrop-blur-md pt-[max(0.35rem,env(safe-area-inset-top))] lg:shadow-[0_10px_40px_color-mix(in_srgb,var(--navy-950)_6%,transparent)]">
           <div className="hidden h-0.5 w-full bg-gradient-to-r from-navy-950 via-orange-500 to-orange-400 lg:block" aria-hidden />
           <div className="mx-auto flex h-12 max-w-5xl items-center gap-3 px-4 lg:h-14 lg:px-8">
-            <Link href="/vendor/" className="shrink-0">
+            <Link href="/vendor/" className="shrink-0" aria-label="AskAlert vendor home">
               <Logo className="h-7 w-auto" />
             </Link>
             <p className="hidden text-xs font-bold uppercase tracking-wide text-orange-text sm:block">
               Vendor
             </p>
-            <div className="ml-auto flex items-center gap-2">
-              <span className="rounded-full border border-border/70 bg-card-muted px-2.5 py-1 text-[10px] font-bold uppercase text-muted-foreground">
-                {draft.status.replace('_', ' ')}
-              </span>
+
+            {/* Desktop: plan pill */}
+            {planReady ? (
               <Link
                 href="/vendor/plan/"
                 className="hidden shrink-0 items-center gap-2 rounded-full border border-orange-500/25 bg-orange-500/10 px-3 py-2 text-xs font-bold text-orange-800 transition hover:bg-orange-500/15 xl:inline-flex"
+                aria-label={`Plan: ${planName}. Chat: ${chatLabel}`}
               >
                 <span>{planName}</span>
-                {chatRemaining != null ? (
+                {chatLimit > 0 ? (
                   <span className="rounded-full bg-orange-500 px-2 py-0.5 text-[10px] text-navy-900">
-                    {chatRemaining} chats
+                    {chatRemaining} of {chatLimit} left
                   </span>
                 ) : null}
               </Link>
-              <button
-                type="button"
-                className="min-h-10 rounded-full px-3 text-xs font-bold text-orange-700"
-                onClick={() => switchTo('buyer')}
+            ) : null}
+
+            <div className="ml-auto flex items-center gap-1">
+              {/* Notification bell */}
+              <Link
+                href="/vendor/leads/"
+                className="relative flex min-h-10 w-10 items-center justify-center rounded-full text-muted-foreground transition hover:bg-navy-950/5 hover:text-foreground"
+                aria-label={chatUnread > 0 ? `${chatUnread} unread messages` : 'Notifications'}
               >
-                Buyer mode
-              </button>
+                <BellIcon />
+                {chatUnread > 0 ? (
+                  <span className="absolute right-1.5 top-1.5 flex min-h-4 min-w-4 items-center justify-center rounded-full bg-orange-500 px-1 text-[9px] font-extrabold text-navy-900">
+                    {chatUnread > 9 ? '9+' : chatUnread}
+                  </span>
+                ) : null}
+              </Link>
+
+              {/* Avatar menu */}
+              <div className="relative" ref={avatarRef}>
+                <button
+                  type="button"
+                  className="flex min-h-10 w-10 items-center justify-center rounded-full bg-navy-950 text-xs font-extrabold text-surface transition hover:bg-navy-800"
+                  aria-expanded={avatarOpen}
+                  aria-haspopup="menu"
+                  aria-label="Account menu"
+                  onClick={() => setAvatarOpen((o) => !o)}
+                >
+                  {initials}
+                </button>
+                {avatarOpen ? (
+                  <div
+                    role="menu"
+                    className="absolute right-0 top-full z-50 mt-1 min-w-[14rem] overflow-hidden rounded-2xl border border-border/60 bg-card py-1 shadow-lg"
+                  >
+                    <div className="border-b border-border/60 px-4 py-3">
+                      <p className="truncate text-sm font-extrabold text-foreground">
+                        {profile?.displayName || draft.displayName || 'Your account'}
+                      </p>
+                      <p className="text-[11px] text-muted-foreground">Vendor</p>
+                    </div>
+                    {[
+                      { href: '/vendor/profile/', label: 'Profile' },
+                      { href: '/vendor/plan/', label: 'Plans and credits' },
+                    ].map((item) => (
+                      <Link
+                        key={item.href}
+                        href={item.href}
+                        role="menuitem"
+                        className="flex min-h-11 items-center px-4 text-sm font-semibold text-muted-foreground transition hover:bg-navy-950/5 hover:text-foreground"
+                        onClick={() => setAvatarOpen(false)}
+                      >
+                        {item.label}
+                      </Link>
+                    ))}
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="flex min-h-11 w-full items-center px-4 text-sm font-semibold text-muted-foreground transition hover:bg-navy-950/5 hover:text-foreground"
+                      onClick={() => { setAvatarOpen(false); switchTo('buyer'); }}
+                    >
+                      Switch to Buyer mode
+                    </button>
+                    <div className="border-t border-border/60">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="flex min-h-11 w-full items-center px-4 text-sm font-semibold text-danger transition hover:bg-danger/5"
+                        onClick={() => { setAvatarOpen(false); void signOut(false); }}
+                      >
+                        Sign out
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
+              </div>
             </div>
           </div>
+
           {!onboarding ? (
             <nav
               aria-label="Vendor"
@@ -266,5 +345,19 @@ function VendorDesktopFooter() {
         </div>
       </div>
     </footer>
+  );
+}
+
+function BellIcon() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden>
+      <path
+        d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 0 1-3.46 0"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
   );
 }

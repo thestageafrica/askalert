@@ -256,6 +256,20 @@ export function VendorChatView({ conversationId }: { conversationId: string }) {
             ←
           </Link>
           <div className="flex min-w-0 flex-1 flex-col">
+            {/* Desktop breadcrumb: Chat > Buyer alias */}
+            <nav aria-label="Breadcrumb" className="mb-0.5 hidden lg:flex">
+              <ol className="flex items-center gap-1 text-xs text-muted-foreground">
+                <li>
+                  <Link href="/vendor/chat/" className="font-semibold hover:text-foreground">
+                    Chat
+                  </Link>
+                </li>
+                <li aria-hidden>›</li>
+                <li className="truncate font-semibold text-foreground" aria-current="page">
+                  {alias}
+                </li>
+              </ol>
+            </nav>
             <span className="truncate text-sm font-extrabold text-foreground">{alias}</span>
             <span className="truncate text-xs text-muted-foreground">
               {leadChip ? (
