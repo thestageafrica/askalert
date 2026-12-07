@@ -675,8 +675,7 @@ function RequestSummaryCard({ request }: { request: AppRequest }) {
 
   const details: Array<{ label: string; value: string }> = [];
 
-  // Service label: try structured payload first, fall back to category name.
-  const service = p?.items[0]?.serviceName ?? p?.typeName ?? request.categoryName ?? null;
+  const service = p?.items[0]?.serviceName ?? p?.typeName ?? null;
   if (service) details.push({ label: 'Service', value: service });
 
   if (p) {

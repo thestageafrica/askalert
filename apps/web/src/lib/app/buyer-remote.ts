@@ -316,6 +316,31 @@ export function remoteRequestToAppRequest(row: RemoteBuyerRequest): AppRequest {
     payload:
       typeof payload.structured === 'object' && payload.structured !== null
         ? (payload.structured as AppRequest['payload'])
+        : typeof payload.typeSlug === 'string' && Array.isArray(payload.items) && payload.items.length > 0
+        ? (() => {
+            const toTitle = (slug: string) =>
+              slug.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+            const rawItems = payload.items as Array<{ serviceSlug: string; quantity: number; attributes?: Record<string, unknown> }>;
+            return {
+              catalogVersion: typeof payload.catalogVersion === 'number' ? payload.catalogVersion : 0,
+              typeSlug: String(payload.typeSlug),
+              typeName: toTitle(String(payload.typeSlug)),
+              items: rawItems.map((item) => ({
+                serviceSlug: String(item.serviceSlug),
+                serviceName: toTitle(String(item.serviceSlug)),
+                quantity: item.quantity ?? 1,
+                attributes: (item.attributes ?? {}) as Record<string, string | number | boolean>,
+              })),
+              attributes: {},
+              startDate: typeof payload.startDate === 'string' ? payload.startDate : '',
+              location: {
+                stateSlug: typeof payload.stateSlug === 'string' ? payload.stateSlug : '',
+                locationSlug: typeof payload.locationSlug === 'string' ? payload.locationSlug : '',
+              },
+              budgetMinMinor: null,
+              budgetMaxMinor: typeof payload.budgetMaxMinor === 'number' ? payload.budgetMaxMinor : null,
+            } as AppRequest['payload'];
+          })()
         : undefined,
     createdAt: row.created_at,
     quotes,

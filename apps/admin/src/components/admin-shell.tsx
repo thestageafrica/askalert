@@ -35,6 +35,7 @@ const whatsapp: NavItem[] = [
 const operations: NavItem[] = [
   { href: '/requests', label: 'Requests', icon: <BellIcon /> },
   { href: '/users', label: 'Users', icon: <PersonIcon /> },
+  { href: '/avatars', label: 'Avatars', icon: <PersonIcon /> },
   { href: '/audit', label: 'Audit log', icon: <AuditIcon /> },
   { href: '/disputes', label: 'Disputes', icon: <AlertIcon /> },
   { href: '/payments', label: 'Payments', icon: <CashIcon /> },
