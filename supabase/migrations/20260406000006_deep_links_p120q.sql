@@ -22,74 +22,49 @@ as $$
 declare
   v_buyer boolean := p_mode = 'buyer' or p_mode = 'account';
 begin
-  return case p_event_key
+  return case
     -- Events 1-3: plan page
-    when 'admin.reset_usage',
-         'admin.grant_plan',
-         'admin.revoke_plan',
-         'plan.expiring',
-         'purchase.confirmed' then
+    when p_event_key in ('admin.reset_usage','admin.grant_plan','admin.revoke_plan',
+                          'plan.expiring','purchase.confirmed') then
       case when v_buyer then '/app/plan/' else '/vendor/plan/' end
 
     -- Events 4-5: credits page
-    when 'admin.grant_credits',
-         'admin.revoke_credits',
-         'credits.low',
-         'credits.empty' then
+    when p_event_key in ('admin.grant_credits','admin.revoke_credits',
+                          'credits.low','credits.empty') then
       case when v_buyer then '/app/credits/' else '/vendor/credits/' end
 
     -- Event 6: help
-    when 'admin.suspend_user',
-         'admin.unsuspend_user' then '/app/help/'
+    when p_event_key in ('admin.suspend_user','admin.unsuspend_user') then
+      '/app/help/'
 
-    -- Event 7: vendor profile / home
-    when 'vendor.approved'   then '/vendor/'
-    when 'vendor.needs_info' then '/vendor/profile/'
-    when 'vendor.rejected'   then '/vendor/profile/'
+    -- Event 7: vendor home / profile
+    when p_event_key = 'vendor.approved' then '/vendor/'
+    when p_event_key in ('vendor.needs_info','vendor.rejected') then '/vendor/profile/'
 
     -- Events 8-9: payment receipt / retry
-    when 'payment.received',
-         'refund.issued' then
-      case when p_id is not null
-        then '/app/invoices/?id=' || p_id
-        else '/app/invoices/'
-      end
-    when 'payment.failed' then
-      case when p_tx_ref is not null
-        then '/app/payment/return/?tx_ref=' || p_tx_ref
-        else '/app/plan/'
-      end
+    when p_event_key in ('payment.received','refund.issued') then
+      case when p_id is not null then '/app/invoices/?id=' || p_id else '/app/invoices/' end
+    when p_event_key = 'payment.failed' then
+      case when p_tx_ref is not null then '/app/payment/return/?tx_ref=' || p_tx_ref else '/app/plan/' end
 
-    -- Event 14: booking (vendor)
-    when 'booking.paid.vendor' then
-      case when p_id is not null
-        then '/vendor/bookings/?id=' || p_id
-        else '/vendor/bookings/'
-      end
+    -- Event 14: new booking (vendor)
+    when p_event_key = 'booking.paid.vendor' then
+      case when p_id is not null then '/vendor/bookings/?id=' || p_id else '/vendor/bookings/' end
 
     -- Events 15-17: earnings / payout
-    when 'job.complete.vendor',
-         'payout.processing',
-         'payout.paid',
-         'payout.failed' then '/vendor/earnings/'
+    when p_event_key in ('job.complete.vendor','payout.processing','payout.paid','payout.failed') then
+      '/vendor/earnings/'
 
-    -- Event 18: payout held
-    when 'payout.held' then
+    -- Event 18: payout held — both sides
+    when p_event_key = 'payout.held' then
       case when v_buyer then
-        case when p_id is not null
-          then '/app/request/open/?id=' || p_id
-          else '/app/bookings/'
-        end
+        case when p_id is not null then '/app/request/open/?id=' || p_id else '/app/bookings/' end
       else
-        case when p_id is not null
-          then '/vendor/bookings/?id=' || p_id
-          else '/vendor/bookings/'
-        end
+        case when p_id is not null then '/vendor/bookings/?id=' || p_id else '/vendor/bookings/' end
       end
 
     -- Event 19: bank account
-    when 'bank.verified',
-         'bank.name_mismatch' then '/vendor/profile/'
+    when p_event_key in ('bank.verified','bank.name_mismatch') then '/vendor/profile/'
 
     -- Fallback
     else case when v_buyer then '/app/' else '/vendor/' end
