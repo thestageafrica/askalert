@@ -41,49 +41,40 @@ Deno.serve(async (request: Request) => {
   // ── Authentication ──────────────────────────────────────────────────────
   const authHeader = request.headers.get('authorization') ?? '';
   if (!authHeader.startsWith('Bearer ')) {
-    return jsonCors({ error: 'unauthorized' }, 401, request);
+    return jsonCors({ error: 'no_token', message: 'No authorisation token.' }, 401, request);
   }
   const token = authHeader.slice(7).trim();
   if (!token) {
-    return jsonCors({ error: 'unauthorized' }, 401, request);
+    return jsonCors({ error: 'no_token', message: 'No authorisation token.' }, 401, request);
   }
 
-  // Verify JWT and get user. Use anonKey so ES256 user tokens are accepted.
+  // Verify JWT — pass the token explicitly; session-less client cannot infer it.
   const userClient = createClient(supabaseUrl, anonKey, {
     auth: { persistSession: false, autoRefreshToken: false },
-    global: { headers: { authorization: authHeader } },
   });
-  const { data: userData, error: authErr } = await userClient.auth.getUser();
+  const { data: userData, error: authErr } = await userClient.auth.getUser(token);
   if (authErr || !userData?.user?.id) {
-    return jsonCors({ error: 'unauthorized' }, 401, request);
+    return jsonCors({ error: 'invalid_token', message: 'Token is invalid or expired.' }, 401, request);
   }
+  const userId = userData.user.id;
 
-  // ── Admin role check ────────────────────────────────────────────────────
-  // Role is in app_metadata (set by admin migrations via auth.users update).
-  const appMeta = userData.user.app_metadata as Record<string, unknown> | undefined;
-  const role = typeof appMeta?.role === 'string' ? appMeta.role : '';
-  if (!ADMIN_ROLES.has(role)) {
-    // Fallback: check admin_users table (some accounts set via DB, not app_metadata).
-    const svcCheck = createClient(supabaseUrl, serviceKey, {
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
-    const { data: adminRow } = await svcCheck
-      .from('admin_users')
-      .select('role')
-      .eq('user_id', userData.user.id)
-      .maybeSingle();
-    const dbRole = typeof (adminRow as { role?: string } | null)?.role === 'string'
-      ? (adminRow as { role: string }).role
-      : '';
-    if (!ADMIN_ROLES.has(dbRole)) {
-      return jsonCors({ error: 'forbidden' }, 403, request);
-    }
-  }
-
-  // ── Build config status ─────────────────────────────────────────────────
+  // ── Admin role check via user_roles table ──────────────────────────────
+  // is_admin() uses the same table: user_roles where status = 'active'.
   const svc = createClient(supabaseUrl, serviceKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
+  const { data: roleRow } = await svc
+    .from('user_roles')
+    .select('role')
+    .eq('user_id', userId)
+    .in('role', [...ADMIN_ROLES])
+    .eq('status', 'active')
+    .maybeSingle();
+  if (!roleRow) {
+    return jsonCors({ error: 'not_admin', message: 'User does not have admin access.' }, 403, request);
+  }
+
+  // ── Build config status ─────────────────────────────────────────────────
 
   const { data: settings } = await svc
     .from('payment_provider_settings')

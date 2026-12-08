@@ -52,17 +52,17 @@ function PaymentsHealthCard() {
     try {
       const client = adminBrowserClient();
       if (!client) { setErr('Sign in to check.'); setLoading(false); return; }
-      // Use functions.invoke so the shared Supabase client attaches the session token.
-      const { data, error } = await (client as unknown as {
-        functions: {
-          invoke: (
-            fn: string,
-            opts?: { method?: string },
-          ) => Promise<{ data: unknown; error: { message?: string } | null }>;
-        };
-      }).functions.invoke('payments-config-status', { method: 'GET' });
+      const { data, error } = await client.functions.invoke('payments-config-status', { method: 'GET' });
       if (error) {
-        setErr(error.message ?? 'Failed to reach function.');
+        const ctx = (error as unknown as { context?: Response }).context;
+        const httpStatus = ctx?.status ?? 0;
+        if (httpStatus === 401) {
+          setErr('Your admin session expired. Sign in again.');
+        } else if (httpStatus === 403) {
+          setErr('You need admin access to see this.');
+        } else {
+          setErr((error as { message?: string }).message ?? 'Failed to reach function.');
+        }
       } else {
         setStatus(data as ConfigStatus);
       }

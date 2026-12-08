@@ -12,11 +12,10 @@ import {
 } from 'react';
 import {
   pickPrimaryAdminRole,
-  publicSupabaseEnv,
-  tryCreateAuthBrowserClient,
   type AdminUiRole,
 } from '@askalert/db';
 import { adminRpc } from './admin-rpc';
+import { adminBrowserClient } from './supabase-browser';
 import {
   ADMIN_IDLE_MS,
   isAdminIdle,
@@ -59,16 +58,9 @@ type AdminAuthContextValue = {
 
 const AdminAuthContext = createContext<AdminAuthContextValue | null>(null);
 
-function adminEnv() {
-  return publicSupabaseEnv({
-    useSupabase: process.env.NEXT_PUBLIC_USE_SUPABASE,
-    url: process.env.NEXT_PUBLIC_SUPABASE_URL,
-    anonKey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
-  });
-}
-
 export function AdminAuthProvider({ children }: { children: ReactNode }) {
-  const client = useMemo(() => tryCreateAuthBrowserClient(adminEnv()), []);
+  // Use the module-level singleton so there is only one GoTrueClient instance.
+  const client = adminBrowserClient();
   const [ready, setReady] = useState(false);
   const [user, setUser] = useState<AdminUser | null>(null);
   const [role, setRole] = useState<AdminUiRole | null>(null);
