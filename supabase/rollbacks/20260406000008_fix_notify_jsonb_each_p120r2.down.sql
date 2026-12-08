@@ -1,0 +1,2 @@
+-- Rollback: restore buggy notify() with k/v aliases (not recommended).
+-- To revert properly, re-apply the previous version from p120q.

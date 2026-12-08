@@ -1,0 +1,2 @@
+-- Rollback: remove the meters_empty guard from admin_reset_usage.
+-- Re-apply the version from 20260406000007 without the guard.

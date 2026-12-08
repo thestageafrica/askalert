@@ -36,6 +36,11 @@ jobs:
       - name: Test
         run: pnpm test
 
+      - name: DB verify (admin RPCs, schema, scenarios)
+        run: |
+          pnpm verify:setup
+          pnpm verify:db
+
       - name: Copy lint (escrow wording)
         run: pnpm copy-lint
 

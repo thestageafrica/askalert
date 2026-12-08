@@ -1,0 +1,2 @@
+-- Rollback: re-apply notify() without {{mode}} replacement and admin_reset_usage
+-- without cardinality guard. Re-run from p120r2/p120r3 migrations.
