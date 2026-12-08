@@ -21,6 +21,7 @@ import { webSupabaseEnabled } from '../../lib/supabase-browser';
 import { MockDataBanner } from '../dev/mock-data-banner';
 import { BottomNav } from './bottom-nav';
 import { MobileTopBar } from './mobile-top-bar';
+import { OfflineBanner } from './offline-banner';
 import { PushPrompt } from './push-prompt';
 
 const PRIMARY_LINKS = [
@@ -64,6 +65,7 @@ function BuyerAppShellInner({ children }: { children: ReactNode }) {
 
   return (
     <div className="relative min-h-screen overflow-x-hidden bg-surface-subtle lg:bg-[radial-gradient(90%_50%_at_50%_-10%,_color-mix(in_srgb,var(--orange-500)_10%,transparent),_transparent_55%),linear-gradient(180deg,var(--surface-subtle)_0%,color-mix(in_srgb,var(--navy-950)_3%,var(--surface-subtle))_100%)]">
+      <OfflineBanner />
       <MockDataBanner active={showMockBanner} surfaces={mockSurfaces} />
       {/* Mobile / tablet: slim top bar (menu lives on /app/menu) */}
       {!chatThread ? (

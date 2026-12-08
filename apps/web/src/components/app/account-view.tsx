@@ -10,6 +10,7 @@ import { callPhoneRpc, maskPhoneE164 } from '../../lib/auth/phone';
 import { authClient } from '../../lib/auth/supabase-auth';
 import { useMode } from '../../lib/auth/mode-provider';
 import { useMockStore } from '../../lib/app/mock-store';
+import type { AccountSettings } from '../../lib/app/types';
 import { useNotificationsStore } from '../../lib/app/notifications-store';
 import { WhatsAppVerifyCard } from '../auth/whatsapp-verify-card';
 import {
@@ -558,6 +559,10 @@ export function AccountView() {
               </div>
             </section>
 
+            <QuietHoursSection account={account} onUpdate={updateAccount} />
+
+            <InstallAppSection />
+
             <section className="rounded-[1.5rem] border border-border/60 bg-card p-4 shadow-[0_10px_24px_color-mix(in_srgb,var(--navy-950)_6%,transparent)]">
               <h2 className="text-sm font-bold text-foreground">Data and privacy</h2>
               <p className="mt-2 text-sm text-muted-foreground">
@@ -597,6 +602,121 @@ export function AccountView() {
         ) : null}
       </div>
     </div>
+  );
+}
+
+const QUIET_START_OPTIONS = [
+  { value: '20:00', label: '8 PM' },
+  { value: '21:00', label: '9 PM' },
+  { value: '22:00', label: '10 PM' },
+  { value: '23:00', label: '11 PM' },
+];
+
+const QUIET_END_OPTIONS = [
+  { value: '06:00', label: '6 AM' },
+  { value: '07:00', label: '7 AM' },
+  { value: '08:00', label: '8 AM' },
+  { value: '09:00', label: '9 AM' },
+];
+
+function QuietHoursSection({
+  account,
+  onUpdate,
+}: {
+  account: AccountSettings;
+  onUpdate: (patch: Partial<AccountSettings>) => void;
+}) {
+  const enabled = Boolean(account.quietHoursStart);
+  return (
+    <section className="rounded-[1.5rem] border border-border/60 bg-card p-4 shadow-[0_10px_24px_color-mix(in_srgb,var(--navy-950)_6%,transparent)]">
+      <div className="flex min-h-11 items-center justify-between gap-3">
+        <div>
+          <h2 className="text-sm font-bold text-foreground">Quiet hours</h2>
+          <p className="mt-0.5 text-xs text-muted-foreground">Pause push alerts during these hours.</p>
+        </div>
+        <Toggle
+          checked={enabled}
+          label="Quiet hours"
+          onChange={(next) =>
+            onUpdate({
+              quietHoursStart: next ? '21:00' : undefined,
+              quietHoursEnd: next ? '07:00' : undefined,
+            })
+          }
+        />
+      </div>
+      {enabled ? (
+        <div className="mt-3 grid grid-cols-2 gap-3">
+          <div>
+            <p className="mb-1.5 text-xs font-semibold text-muted-foreground">Start</p>
+            <div className="flex flex-wrap gap-1.5">
+              {QUIET_START_OPTIONS.map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  className={cn(
+                    'min-h-9 rounded-xl px-3 text-xs font-bold transition',
+                    account.quietHoursStart === opt.value
+                      ? 'bg-orange-500 text-navy-900'
+                      : 'border border-border bg-card-muted text-muted-foreground',
+                  )}
+                  onClick={() => onUpdate({ quietHoursStart: opt.value })}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div>
+            <p className="mb-1.5 text-xs font-semibold text-muted-foreground">End</p>
+            <div className="flex flex-wrap gap-1.5">
+              {QUIET_END_OPTIONS.map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  className={cn(
+                    'min-h-9 rounded-xl px-3 text-xs font-bold transition',
+                    account.quietHoursEnd === opt.value
+                      ? 'bg-orange-500 text-navy-900'
+                      : 'border border-border bg-card-muted text-muted-foreground',
+                  )}
+                  onClick={() => onUpdate({ quietHoursEnd: opt.value })}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+function isStandalone(): boolean {
+  if (typeof window === 'undefined') return false;
+  return (
+    window.matchMedia('(display-mode: standalone)').matches ||
+    Boolean((navigator as Navigator & { standalone?: boolean }).standalone)
+  );
+}
+
+function InstallAppSection() {
+  if (isStandalone()) return null;
+  return (
+    <section className="overflow-hidden rounded-[1.75rem] border border-orange-500/25 bg-gradient-to-br from-orange-500/8 to-card p-4 shadow-sm">
+      <p className="text-xs font-bold uppercase tracking-[0.14em] text-orange-text">Install app</p>
+      <p className="mt-1 text-sm font-extrabold text-foreground">Add AskAlert to your home screen</p>
+      <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+        Works faster, opens instantly, and shows push alerts even when your browser is closed.
+      </p>
+      <div className="mt-3 space-y-2 rounded-2xl bg-card-muted p-3 text-xs text-muted-foreground">
+        <p className="font-semibold text-foreground">On Android / Chrome</p>
+        <p>Tap the menu (⋮) → <em>Add to Home screen</em></p>
+        <p className="mt-2 font-semibold text-foreground">On iPhone / Safari</p>
+        <p>Tap Share → <em>Add to Home Screen</em> → Add</p>
+      </div>
+    </section>
   );
 }
 

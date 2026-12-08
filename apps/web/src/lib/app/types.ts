@@ -160,4 +160,6 @@ export type AccountSettings = {
   notifyMarketing: boolean;
   language: 'en' | 'pidgin';
   savedReplies: string[];
+  quietHoursStart?: string;
+  quietHoursEnd?: string;
 };

@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { CATEGORY_AVAILABILITY_MESSAGE } from '@askalert/catalog';
+import { createMoney, formatNaira } from '@askalert/payments/browser';
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Button, Chip, Input, cn } from '@askalert/ui';
@@ -10,6 +11,7 @@ import { CategoryGlyph } from './category-glyph';
 import { EmptyState } from './empty-state';
 import { StatusPill } from './status-pill';
 import { useMockStore } from '../../lib/app/mock-store';
+import { usePlanStore } from '../../lib/app/plan-store';
 import { useAuth } from '../../lib/auth/auth-provider';
 import { maskPhoneE164 } from '../../lib/auth/phone';
 import {
@@ -20,6 +22,58 @@ import {
 import { requestHref } from '../../lib/app/static-nav';
 import { buyerTileAvailability } from '../../lib/buyer-categories';
 import { useCategories } from '../../lib/use-categories';
+import type { AppRequest } from '../../lib/app/types';
+
+function relativeTime(iso: string): string {
+  const diff = Date.now() - new Date(iso).getTime();
+  const mins = Math.floor(diff / 60000);
+  if (mins < 1) return 'just now';
+  if (mins < 60) return `${mins}m ago`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  return `${days}d ago`;
+}
+
+type AttentionItem = {
+  id: string;
+  kind: 'confirm_job' | 'quotes_ready' | 'expiring';
+  title: string;
+  body: string;
+  href: string;
+  cta: string;
+};
+
+function buildAttentionItems(requests: AppRequest[]): AttentionItem[] {
+  const items: AttentionItem[] = [];
+  for (const request of requests) {
+    if (
+      request.booking &&
+      (request.booking.status === 'paid' || request.booking.status === 'completed') &&
+      !request.booking.buyerConfirmedAt
+    ) {
+      items.push({
+        id: `confirm_${request.id}`,
+        kind: 'confirm_job',
+        title: 'Job done — confirm it',
+        body: `${request.title} · ${request.booking.vendorName}`,
+        href: requestHref(request.id),
+        cta: 'Confirm',
+      });
+    }
+    if (request.status === 'quotes_ready' && request.quotes.length > 0) {
+      items.push({
+        id: `quotes_${request.id}`,
+        kind: 'quotes_ready',
+        title: `${request.quotes.length} quote${request.quotes.length === 1 ? '' : 's'} ready`,
+        body: request.title,
+        href: requestHref(request.id),
+        cta: 'Compare',
+      });
+    }
+  }
+  return items;
+}
 
 function isLiveCategory(status: string) {
   return status === 'pilot' || status === 'live';
@@ -27,7 +81,8 @@ function isLiveCategory(status: string) {
 
 export function HomeView() {
   const searchParams = useSearchParams();
-  const { latestRequest, notifyInterest, addNotifyInterest } = useMockStore();
+  const { requests, ready: storeReady, latestRequest, notifyInterest, addNotifyInterest } = useMockStore();
+  const { planName, check } = usePlanStore();
   const { profile } = useAuth();
   const { categories: allCategories, loading } = useCategories();
   const [query, setQuery] = useState('');
@@ -45,7 +100,6 @@ export function HomeView() {
     [serviceEntries, query],
   );
 
-  // A category shows when its name matches or when any live service inside it matches.
   const categories = allCategories.filter((category) =>
     query.trim()
       ? category.name.toLowerCase().includes(query.trim().toLowerCase()) ||
@@ -59,6 +113,40 @@ export function HomeView() {
   const liveChips = allCategories
     .filter((category) => isLiveCategory(category.status))
     .slice(0, 6);
+
+  const attentionItems = useMemo(() => buildAttentionItems(requests), [requests]);
+  const topAttention = attentionItems[0] ?? null;
+  const restAttention = attentionItems.slice(1, 4);
+
+  const upcomingBookings = useMemo(
+    () =>
+      requests.filter(
+        (r) =>
+          r.booking &&
+          r.booking.status !== 'completed' &&
+          r.booking.status !== 'cancelled',
+      ),
+    [requests],
+  );
+
+  const recentVendors = useMemo(() => {
+    const seen = new Set<string>();
+    const vendors: Array<{ alias: string; requestId: string; categoryName: string }> = [];
+    for (const r of requests) {
+      if (r.booking) {
+        const key = r.booking.vendorName;
+        if (!seen.has(key)) {
+          seen.add(key);
+          vendors.push({ alias: r.booking.vendorName, requestId: r.id, categoryName: r.categoryName });
+        }
+      }
+      if (vendors.length >= 3) break;
+    }
+    return vendors;
+  }, [requests]);
+
+  const planRemaining = check('start_request').remaining ?? 0;
+  const isNewUser = storeReady && requests.length === 0;
 
   return (
     <div>
@@ -143,6 +231,90 @@ export function HomeView() {
           />
         </div>
 
+        {/* New user empty state */}
+        {isNewUser ? (
+          <section className="overflow-hidden rounded-[1.75rem] border border-orange-500/30 bg-gradient-to-br from-orange-500/10 via-card to-card p-5 shadow-[0_14px_40px_color-mix(in_srgb,var(--orange-500)_8%,transparent)] lg:p-7">
+            <p className="text-xs font-bold uppercase tracking-[0.16em] text-orange-text">Get started</p>
+            <h2 className="mt-2 text-xl font-extrabold tracking-tight text-foreground lg:text-2xl">
+              Your first ask is one tap away
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+              Tell AskAlert what you need. Verified vendors in Lagos Nigeria will be asked on your behalf — you compare offers and choose.
+            </p>
+            <ul className="mt-4 space-y-2">
+              {[
+                'Pick a category below',
+                'Describe your need in a few words',
+                'Vendors are contacted — quotes arrive here',
+              ].map((step, i) => (
+                <li key={step} className="flex items-start gap-3 text-sm">
+                  <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-orange-500 text-[10px] font-extrabold text-navy-900">
+                    {i + 1}
+                  </span>
+                  <span className="text-foreground">{step}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+
+        {/* Needs your attention */}
+        {attentionItems.length > 0 ? (
+          <section aria-labelledby="attention-heading">
+            <h2 id="attention-heading" className="mb-3 text-sm font-bold text-foreground lg:text-base">
+              Needs your attention
+            </h2>
+            {topAttention ? (
+              <Link
+                href={topAttention.href}
+                className={cn(
+                  'mb-3 flex items-center justify-between gap-3 overflow-hidden rounded-[1.5rem] border p-4 shadow-sm transition hover:-translate-y-0.5',
+                  topAttention.kind === 'confirm_job'
+                    ? 'border-green-500/30 bg-gradient-to-br from-green-500/10 via-card to-card'
+                    : 'border-orange-500/30 bg-gradient-to-br from-orange-500/10 via-card to-card',
+                )}
+              >
+                <div>
+                  <p
+                    className={cn(
+                      'text-xs font-bold uppercase tracking-wide',
+                      topAttention.kind === 'confirm_job' ? 'text-green-700 dark:text-green-400' : 'text-orange-text',
+                    )}
+                  >
+                    {topAttention.title}
+                  </p>
+                  <p className="mt-0.5 text-sm font-extrabold text-foreground">{topAttention.body}</p>
+                </div>
+                <span
+                  className={cn(
+                    'shrink-0 rounded-full px-3 py-1.5 text-xs font-bold',
+                    topAttention.kind === 'confirm_job'
+                      ? 'bg-green-500 text-white'
+                      : 'bg-orange-500 text-navy-900',
+                  )}
+                >
+                  {topAttention.cta}
+                </span>
+              </Link>
+            ) : null}
+            {restAttention.length > 0 ? (
+              <div className="space-y-2">
+                {restAttention.map((item) => (
+                  <Link
+                    key={item.id}
+                    href={item.href}
+                    className="flex items-center justify-between gap-3 rounded-[1.25rem] border border-border/60 bg-card px-4 py-3 text-sm transition hover:-translate-y-0.5"
+                  >
+                    <span className="font-semibold text-foreground">{item.title}</span>
+                    <span className="shrink-0 text-xs font-bold text-orange-text">{item.cta} →</span>
+                  </Link>
+                ))}
+              </div>
+            ) : null}
+          </section>
+        ) : null}
+
+        {/* Latest requests */}
         {latestRequest ? (
           <section aria-labelledby="latest-request-heading">
             <div className="mb-3 flex items-center justify-between gap-3">
@@ -150,39 +322,129 @@ export function HomeView() {
                 Your latest requests
               </h2>
               <Link
-                href={requestHref(latestRequest.id)}
+                href="/app/requests/"
                 className="text-sm font-semibold text-orange-text"
               >
-                Open
+                See all
               </Link>
             </div>
-            <Link
-              href={requestHref(latestRequest.id)}
-              className="block overflow-hidden rounded-[1.5rem] border border-orange-500/25 bg-gradient-to-br from-orange-500/15 via-card to-card p-4 shadow-sm transition hover:-translate-y-0.5 lg:p-6"
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-orange-text">
-                    {latestRequest.categoryName}
-                  </p>
-                  <p className="mt-1 text-base font-extrabold text-foreground lg:text-xl">
-                    {latestRequest.title}
-                  </p>
-                </div>
-                <StatusPill status={latestRequest.status} />
-              </div>
-              <div className="mt-4 flex items-center gap-2 rounded-2xl bg-navy-950/5 px-3 py-2.5">
-                <span className="relative flex size-2">
-                  <span className="absolute inline-flex size-full animate-ping rounded-full bg-orange-500 opacity-50" />
-                  <span className="relative inline-flex size-2 rounded-full bg-orange-500" />
-                </span>
-                <p className="text-xs font-semibold text-muted-foreground">
-                  {latestRequest.quotes.length > 0
-                    ? `${latestRequest.quotes.length} quotes waiting`
-                    : 'Vendors being asked now'}
+            <div className="space-y-3">
+              {requests.slice(0, 3).map((request) => (
+                <Link
+                  key={request.id}
+                  href={requestHref(request.id)}
+                  className="block overflow-hidden rounded-[1.5rem] border border-border/60 bg-card p-4 shadow-sm transition hover:-translate-y-0.5"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-orange-text">
+                        {request.categoryName}
+                      </p>
+                      <p className="mt-0.5 text-sm font-extrabold text-foreground">{request.title}</p>
+                      {request.payload?.items && request.payload.items.length > 0 ? (
+                        <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                          {request.payload.items.map((i) => i.serviceName).filter(Boolean).join(', ')}
+                        </p>
+                      ) : null}
+                    </div>
+                    <StatusPill status={request.status} />
+                  </div>
+                  <div className="mt-3 flex items-center justify-between gap-3">
+                    <p className="text-xs text-muted-foreground">
+                      {request.quotes.length > 0
+                        ? `${request.quotes.length} quote${request.quotes.length === 1 ? '' : 's'}`
+                        : 'Asking vendors'}
+                    </p>
+                    <p className="text-xs text-muted-foreground">{relativeTime(request.createdAt)}</p>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </section>
+        ) : null}
+
+        {/* Upcoming bookings */}
+        {upcomingBookings.length > 0 ? (
+          <section aria-labelledby="bookings-heading">
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <h2 id="bookings-heading" className="text-sm font-bold text-foreground lg:text-base">
+                Upcoming bookings
+              </h2>
+              <Link href="/app/bookings/" className="text-sm font-semibold text-orange-text">
+                See all
+              </Link>
+            </div>
+            <div className="space-y-3">
+              {upcomingBookings.slice(0, 2).map((request) => {
+                const booking = request.booking!;
+                return (
+                  <Link
+                    key={request.id}
+                    href={requestHref(request.id)}
+                    className="flex items-center justify-between gap-3 overflow-hidden rounded-[1.5rem] border border-border/60 bg-card p-4 shadow-sm transition hover:-translate-y-0.5"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-orange-text">
+                        {request.categoryName}
+                      </p>
+                      <p className="mt-0.5 text-sm font-extrabold text-foreground truncate">{booking.vendorName}</p>
+                      <p className="mt-0.5 text-xs text-muted-foreground">
+                        {formatNaira(createMoney(booking.totalMinor))}
+                        {booking.slotLabel ? ` · ${booking.slotLabel}` : ''}
+                      </p>
+                    </div>
+                    <span className="shrink-0 rounded-full bg-card-muted px-3 py-1 text-xs font-semibold capitalize text-muted-foreground">
+                      {booking.status.replace(/_/g, ' ')}
+                    </span>
+                  </Link>
+                );
+              })}
+            </div>
+          </section>
+        ) : null}
+
+        {/* Plan card */}
+        {!isNewUser ? (
+          <section className="overflow-hidden rounded-[1.75rem] border border-border/60 bg-card p-4 shadow-sm lg:p-5">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-[0.14em] text-orange-text">{planName}</p>
+                <p className="mt-1 text-sm font-extrabold text-foreground">
+                  {planRemaining > 0 ? `${planRemaining} request${planRemaining === 1 ? '' : 's'} remaining` : 'No requests left'}
                 </p>
               </div>
-            </Link>
+              <Link
+                href="/app/plan/"
+                className="shrink-0 rounded-full border border-orange-500/30 bg-orange-500/10 px-3.5 py-2 text-xs font-bold text-orange-800 transition hover:bg-orange-500/15"
+              >
+                View plan
+              </Link>
+            </div>
+          </section>
+        ) : null}
+
+        {/* Book again from recent vendors */}
+        {recentVendors.length > 0 ? (
+          <section aria-labelledby="recent-vendors-heading">
+            <h2 id="recent-vendors-heading" className="mb-3 text-sm font-bold text-foreground lg:text-base">
+              Book again
+            </h2>
+            <div className="flex gap-3 overflow-x-auto pb-1">
+              {recentVendors.map((vendor) => (
+                <Link
+                  key={vendor.requestId}
+                  href={requestHref(vendor.requestId)}
+                  className="flex shrink-0 flex-col items-center gap-2 rounded-[1.4rem] border border-border/60 bg-card p-4 text-center transition hover:-translate-y-0.5"
+                  style={{ minWidth: '8rem' }}
+                >
+                  <span className="flex size-10 items-center justify-center rounded-full bg-navy-950 text-sm font-extrabold text-surface">
+                    {vendor.alias.slice(0, 2).toUpperCase()}
+                  </span>
+                  <p className="text-xs font-extrabold text-foreground">{vendor.alias}</p>
+                  <p className="text-[10px] text-muted-foreground">{vendor.categoryName}</p>
+                </Link>
+              ))}
+            </div>
           </section>
         ) : null}
 
@@ -280,6 +542,28 @@ export function HomeView() {
               })}
             </div>
           )}
+        </section>
+
+        {/* Trust / how verification works — mobile + desktop */}
+        <section className="overflow-hidden rounded-[1.75rem] border border-border/60 bg-card p-5 shadow-sm lg:hidden">
+          <p className="text-xs font-bold uppercase tracking-[0.14em] text-orange-text">How it works</p>
+          <ul className="mt-3 space-y-3">
+            {[
+              { icon: '✓', label: 'Verified vendors', body: 'Each vendor passes identity and service checks before they quote.' },
+              { icon: '⚖', label: 'Compare offers', body: 'Price, rating, and response time shown side by side.' },
+              { icon: '🔒', label: 'Your number is private', body: 'Contact details are only shared after you book.' },
+            ].map((item) => (
+              <li key={item.label} className="flex items-start gap-3">
+                <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-orange-500/10 text-xs text-orange-text">
+                  {item.icon}
+                </span>
+                <div>
+                  <p className="text-sm font-bold text-foreground">{item.label}</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">{item.body}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
         </section>
 
         <section className="hidden gap-5 lg:grid lg:grid-cols-3">
