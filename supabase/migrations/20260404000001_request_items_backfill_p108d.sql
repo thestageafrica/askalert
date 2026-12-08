@@ -13,7 +13,7 @@ begin
     select
       r.id                                                      as request_id,
       e.value->>'serviceSlug'                                   as service_slug,
-      greatest(1, coalesce((e.value->>'quantity')::integer, 1)) as quantity,
+      greatest(1, least(1000, coalesce((e.value->>'quantity')::integer, 1))) as quantity,
       coalesce(e.value->'attributes', '{}'::jsonb)              as attributes,
       (e.ord - 1)::integer                                      as sort_order
     from public.requests r
