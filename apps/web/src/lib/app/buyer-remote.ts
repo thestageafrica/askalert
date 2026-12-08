@@ -1110,7 +1110,14 @@ export async function initiateRemotePayment(
   });
   if (!res.ok) {
     const body = (await res.json().catch(() => ({}))) as { error?: string };
-    return { ok: false, error: body.error ?? 'Could not start checkout.' };
+    const code = body.error ?? '';
+    if (code === 'payments_not_configured') {
+      return { ok: false, error: 'Payments are not configured yet. Please try again later.' };
+    }
+    if (code === 'flw_checkout_creation_failed') {
+      return { ok: false, error: 'Could not open the payment page. Please try again in a moment.' };
+    }
+    return { ok: false, error: 'Could not start checkout. Please try again.' };
   }
   const body = (await res.json()) as { checkout_url?: string };
   if (!body.checkout_url) {

@@ -169,7 +169,24 @@ Deno.serve(async (request: Request) => {
     : (Deno.env.get('FLW_SECRET_KEY') ?? '');
 
   if (!flwKey) {
-    return json({ error: 'flw_key_missing' }, 500, request);
+    // Log server-side reason (no PII — key name only).
+    const expectedName = sandbox ? 'FLW_SECRET_KEY_TEST (or FLW_SECRET_KEY)' : 'FLW_SECRET_KEY';
+    console.error(JSON.stringify({
+      event: 'flw_key_missing',
+      expected_secret: expectedName,
+      sandbox,
+      action: 'Add the secret in Supabase Dashboard > Edge Functions > Secrets',
+    }));
+    // Fire admin alert (event 20) — best-effort, don't fail if notify errors.
+    try {
+      await svc.rpc('notify_admins', {
+        p_event_key: 'admin.ops_alert',
+        p_params: { message: 'FLW payment key missing', detail: expectedName, sandbox },
+        p_deep_link: '/provider-settings/',
+        p_dedupe_key: `flw_key_missing:${sandbox ? 'test' : 'live'}`,
+      });
+    } catch { /* best-effort */ }
+    return json({ error: 'payments_not_configured' }, 503, request);
   }
 
   const logoUrl = Deno.env.get('EMAIL_LOGO_URL') ?? 'https://www.askalert.com/brand/askalert-logo-email.png';

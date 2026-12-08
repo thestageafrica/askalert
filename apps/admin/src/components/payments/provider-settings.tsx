@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { AdminRpcClient } from '@askalert/db';
 import { Button, Input, Select } from '@askalert/ui';
 import {
@@ -10,6 +10,124 @@ import {
   type PaymentsAdminState,
 } from '../../lib/payments-admin';
 import { adminBrowserClient } from '../../lib/supabase-browser';
+
+type ConfigStatus = {
+  flw_secret_present: boolean;
+  flw_key_mode: 'test' | 'live' | 'unknown';
+  flw_key_name_read: string;
+  webhook_hash_present: boolean;
+  sandbox_mode: boolean;
+  mode_key_mismatch: boolean;
+  reachability_status: number | null;
+  reachability_ok: boolean;
+  instructions: string[];
+  checked_at: string;
+};
+
+function StatusRow({ ok, label, detail }: { ok: boolean; label: string; detail?: string }) {
+  return (
+    <div className="flex items-start gap-3 py-2">
+      <span
+        className={`mt-0.5 size-3 shrink-0 rounded-full ${ok ? 'bg-green-500' : 'bg-red-500'}`}
+        aria-hidden
+      />
+      <div className="min-w-0">
+        <p className={`text-sm font-semibold ${ok ? 'text-foreground' : 'text-red-600 dark:text-red-400'}`}>
+          {label}
+        </p>
+        {detail ? <p className="mt-0.5 text-xs text-muted-foreground">{detail}</p> : null}
+      </div>
+    </div>
+  );
+}
+
+function PaymentsHealthCard() {
+  const [status, setStatus] = useState<ConfigStatus | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  const check = useCallback(async () => {
+    setLoading(true);
+    setErr(null);
+    try {
+      const client = adminBrowserClient();
+      if (!client) { setErr('Sign in to check.'); setLoading(false); return; }
+      const { data: { session } } = await client.auth.getSession();
+      const token = session?.access_token ?? '';
+      const base = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
+      const res = await fetch(`${base}/functions/v1/payments-config-status`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => ({}))) as { error?: string };
+        setErr(body.error ?? `HTTP ${res.status}`);
+      } else {
+        setStatus(await res.json() as ConfigStatus);
+      }
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'Network error');
+    }
+    setLoading(false);
+  }, []);
+
+  return (
+    <section className="space-y-4 rounded-[1.75rem] border border-border/60 bg-card p-5">
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <h2 className="text-base font-extrabold">Payments health</h2>
+          <p className="mt-0.5 text-sm text-muted-foreground">
+            Checks Flutterwave secrets and live reachability. Keys are never shown.
+          </p>
+        </div>
+        <Button type="button" variant="secondary" className="min-h-9 shrink-0 text-xs" loading={loading} onClick={() => void check()}>
+          {status ? 'Re-check' : 'Run check'}
+        </Button>
+      </div>
+
+      {err ? (
+        <p className="rounded-xl border border-red-300/40 bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/30 dark:text-red-300">{err}</p>
+      ) : null}
+
+      {status ? (
+        <>
+          <div className="divide-y divide-border/50">
+            <StatusRow
+              ok={status.flw_secret_present}
+              label={status.flw_secret_present ? `FLW secret key present (reads ${status.flw_key_name_read})` : 'FLW secret key missing'}
+              detail={status.flw_secret_present ? `Mode: ${status.flw_key_mode}` : undefined}
+            />
+            <StatusRow
+              ok={!status.mode_key_mismatch}
+              label={status.mode_key_mismatch ? `Key/sandbox mismatch — key is ${status.flw_key_mode}, sandbox is ${status.sandbox_mode ? 'on' : 'off'}` : `Sandbox ${status.sandbox_mode ? 'on' : 'off'} — key mode matches`}
+            />
+            <StatusRow
+              ok={status.webhook_hash_present}
+              label={status.webhook_hash_present ? 'FLW webhook hash present (Cloudflare Worker)' : 'FLW_SECRET_HASH missing from Cloudflare Worker'}
+            />
+            <StatusRow
+              ok={status.reachability_ok}
+              label={status.reachability_ok ? 'Flutterwave API reachable (HTTP 200)' : `Flutterwave API unreachable (HTTP ${status.reachability_status ?? 'timeout'})`}
+              detail={!status.flw_secret_present ? 'Add key first to enable reachability check' : undefined}
+            />
+          </div>
+
+          {status.instructions.length > 0 ? (
+            <ul className="space-y-1.5 rounded-xl border border-orange-300/40 bg-orange-50 p-3 dark:bg-orange-950/20">
+              {status.instructions.map((ins, i) => (
+                <li key={i} className="text-xs text-orange-800 dark:text-orange-300">↳ {ins}</li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-xs text-green-700 dark:text-green-400">
+              All checks passed. Flutterwave is configured and reachable.
+            </p>
+          )}
+          <p className="text-[11px] text-muted-foreground/60">Checked at {new Date(status.checked_at).toLocaleTimeString('en-NG', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</p>
+        </>
+      ) : null}
+    </section>
+  );
+}
 
 type AskAlertSupabaseLike = {
   rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: { message?: string } | null }>;
@@ -60,6 +178,8 @@ export function ProviderSettings() {
       </header>
 
       {notice ? <p className="text-sm text-muted-foreground">{notice}</p> : null}
+
+      <PaymentsHealthCard />
 
       <AssistantAvatarSection />
 

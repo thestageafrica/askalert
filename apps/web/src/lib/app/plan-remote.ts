@@ -154,6 +154,13 @@ export async function consumeEntitlementRemote(
   };
 }
 
+/** Map PurchaseKind (core domain) to the SQL p_kind the DB function expects. */
+function toSqlKind(kind: PurchaseKind): 'buyer_starter' | 'vendor_pro' | 'credit_topup' {
+  if (kind === 'starter_pass') return 'buyer_starter';
+  // 'credit_pack' → 'credit_topup'
+  return 'credit_topup';
+}
+
 export async function initiateRemotePlanPayment(
   client: AskAlertSupabase,
   kind: PurchaseKind,
@@ -161,16 +168,20 @@ export async function initiateRemotePlanPayment(
   | { ok: true; paymentId: string; amountMinor: number; sandbox: boolean }
   | { ok: false; error: string }
 > {
+  const sqlKind = toSqlKind(kind);
   const idempotencyKey =
     typeof crypto !== 'undefined' && 'randomUUID' in crypto
-      ? `plan:${kind}:${crypto.randomUUID()}`
-      : `plan:${kind}:${Date.now()}`;
+      ? `plan:${sqlKind}:${crypto.randomUUID()}`
+      : `plan:${sqlKind}:${Date.now()}`;
   const { data, error } = await remote(client).rpc('buyer_initiate_plan_payment', {
-    p_kind: kind,
+    p_kind: sqlKind,
     p_idempotency_key: idempotencyKey,
   });
   if (error) {
-    return { ok: false, error: 'Could not start plan purchase.' };
+    if (error.message?.includes('invalid_kind')) {
+      return { ok: false, error: 'This purchase type is not available.' };
+    }
+    return { ok: false, error: 'Payments are not configured yet. Please try again later.' };
   }
   const parsed = z
     .object({
