@@ -398,7 +398,19 @@ async function handleFlutterwaveWebhookJob(
     let verifiedCurrency = 'NGN';
 
     if (flwId) {
-      const flwKey = Deno.env.get('FLW_SECRET_KEY') ?? Deno.env.get('FLW_SECRET_KEY_TEST') ?? '';
+      // Use sandbox key when payment_provider_settings.sandbox = true.
+      // Verifying a sandbox transaction with the live key returns a failure
+      // and incorrectly marks the payment as failed.
+      const { data: providerSettings } = await client
+        .from('payment_provider_settings')
+        .select('sandbox')
+        .eq('id', 'default')
+        .maybeSingle();
+      const isSandbox = providerSettings?.sandbox ?? true;
+      const flwKey = isSandbox
+        ? (Deno.env.get('FLW_SECRET_KEY_TEST') ?? Deno.env.get('FLW_SECRET_KEY') ?? '')
+        : (Deno.env.get('FLW_SECRET_KEY') ?? '');
+
       if (flwKey) {
         try {
           const verifyRes = await fetch(
