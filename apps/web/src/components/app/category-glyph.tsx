@@ -1,18 +1,20 @@
 import { cn } from '@askalert/ui';
 
 const accents: Record<string, string> = {
-  shortlets:            'from-orange-400/25 to-orange-500/5   text-orange-700',
-  events:               'from-navy-700/20  to-navy-950/5      text-navy-900 dark:text-surface',
-  'home-care':          'from-success/25   to-success/5       text-success-foreground',
-  security:             'from-navy-800/20  to-navy-950/5      text-navy-900 dark:text-surface',
-  'car-hire':           'from-orange-400/20 to-orange-500/5   text-orange-700',
-  'beauty-at-home':     'from-pink-400/20  to-pink-500/5      text-pink-700 dark:text-pink-300',
-  'auto-services':      'from-slate-400/20 to-slate-500/5     text-slate-700 dark:text-slate-300',
-  tailoring:            'from-purple-400/20 to-purple-500/5   text-purple-700 dark:text-purple-300',
-  carpentry:            'from-amber-400/20  to-amber-500/5    text-amber-700 dark:text-amber-300',
-  'professional-services': 'from-teal-400/20 to-teal-500/5   text-teal-700 dark:text-teal-300',
-  tutors:               'from-blue-400/20  to-blue-500/5      text-blue-700 dark:text-blue-300',
-  default:              'from-orange-500/15 to-card-muted     text-orange-700',
+  shortlets:               'from-orange-400/25 to-orange-500/5   text-orange-700',
+  events:                  'from-navy-700/20  to-navy-950/5      text-navy-900 dark:text-surface',
+  'home-care':             'from-success/25   to-success/5       text-success-foreground',
+  security:                'from-navy-800/20  to-navy-950/5      text-navy-900 dark:text-surface',
+  'car-hire':              'from-orange-400/20 to-orange-500/5   text-orange-700',
+  'beauty-at-home':        'from-pink-400/20  to-pink-500/5      text-pink-700 dark:text-pink-300',
+  'auto-services':         'from-slate-400/20 to-slate-500/5     text-slate-700 dark:text-slate-300',
+  tailoring:               'from-purple-400/20 to-purple-500/5   text-purple-700 dark:text-purple-300',
+  carpentry:               'from-amber-400/20  to-amber-500/5    text-amber-700 dark:text-amber-300',
+  'professional-services': 'from-teal-400/20 to-teal-500/5      text-teal-700 dark:text-teal-300',
+  tutors:                  'from-blue-400/20  to-blue-500/5      text-blue-700 dark:text-blue-300',
+  'real-estate':           'from-emerald-400/20 to-emerald-500/5 text-emerald-700 dark:text-emerald-300',
+  'business-services':     'from-indigo-400/20 to-indigo-500/5   text-indigo-700 dark:text-indigo-300',
+  default:                 'from-orange-500/15 to-card-muted     text-orange-700',
 };
 
 export function CategoryGlyph({
@@ -126,6 +128,25 @@ function SlugIcon({ slug }: { slug: string }) {
           <path d="M12 3 2 8l10 5 10-5-10-5Z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
           <path d="M2 8v6M22 8v6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
           <path d="M6 10.5v5a6 6 0 0 0 12 0v-5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+        </svg>
+      );
+    case 'real-estate':
+      return (
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+          <path d="M3 21h18" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+          <path d="M5 21V9l7-6 7 6v12" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+          <rect x="9" y="14" width="2.5" height="7" rx="0.5" stroke="currentColor" strokeWidth="1.5" />
+          <rect x="12.5" y="14" width="2.5" height="7" rx="0.5" stroke="currentColor" strokeWidth="1.5" />
+          <path d="M9 10h6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+        </svg>
+      );
+    case 'business-services':
+      return (
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+          <path d="M3 7h18v13H3z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+          <path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+          <path d="M3 13h18" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+          <path d="M10 13v2M14 13v2" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
         </svg>
       );
     default:
