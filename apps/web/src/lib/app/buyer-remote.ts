@@ -1083,6 +1083,59 @@ export async function initiateRemoteInspectionPayment(
   };
 }
 
+export const paymentStatusSchema = z.object({
+  status: z.string(),
+  purpose: z.string(),
+  amount_minor: z.number().int().nonnegative(),
+  booking_id: z.string().uuid().nullable().optional(),
+  invoice_id: z.string().uuid().nullable().optional(),
+  invoice_number: z.string().nullable().optional(),
+  paid_at: z.string().nullable().optional(),
+  failed_reason: z.string().nullable().optional(),
+});
+export type PaymentStatus = z.infer<typeof paymentStatusSchema>;
+
+export async function initiateRemotePayment(
+  paymentId: string,
+  accessToken: string,
+): Promise<{ ok: true; checkoutUrl: string } | { ok: false; error: string }> {
+  const base = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
+  const res = await fetch(`${base}/functions/v1/initiate-payment`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify({ payment_id: paymentId }),
+  });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as { error?: string };
+    return { ok: false, error: body.error ?? 'Could not start checkout.' };
+  }
+  const body = (await res.json()) as { checkout_url?: string };
+  if (!body.checkout_url) {
+    return { ok: false, error: 'Checkout URL missing from response.' };
+  }
+  return { ok: true, checkoutUrl: body.checkout_url };
+}
+
+export async function pollRemotePaymentStatus(
+  client: AskAlertSupabase,
+  paymentId: string,
+): Promise<{ ok: true; status: PaymentStatus } | { ok: false; error: string }> {
+  const { data, error } = await remote(client).rpc('buyer_poll_payment_status', {
+    p_payment_id: paymentId,
+  });
+  if (error) {
+    return { ok: false, error: 'Could not check payment status.' };
+  }
+  const parsed = paymentStatusSchema.safeParse(data);
+  if (!parsed.success) {
+    return { ok: false, error: 'Payment status came back in an unexpected format.' };
+  }
+  return { ok: true, status: parsed.data };
+}
+
 export async function openRemoteWarrantyClaim(
   client: AskAlertSupabase,
   input: { bookingId?: string | null; inspectionBookingId?: string | null; summary: string },

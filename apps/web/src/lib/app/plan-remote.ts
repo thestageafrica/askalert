@@ -154,6 +154,42 @@ export async function consumeEntitlementRemote(
   };
 }
 
+export async function initiateRemotePlanPayment(
+  client: AskAlertSupabase,
+  kind: PurchaseKind,
+): Promise<
+  | { ok: true; paymentId: string; amountMinor: number; sandbox: boolean }
+  | { ok: false; error: string }
+> {
+  const idempotencyKey =
+    typeof crypto !== 'undefined' && 'randomUUID' in crypto
+      ? `plan:${kind}:${crypto.randomUUID()}`
+      : `plan:${kind}:${Date.now()}`;
+  const { data, error } = await remote(client).rpc('buyer_initiate_plan_payment', {
+    p_kind: kind,
+    p_idempotency_key: idempotencyKey,
+  });
+  if (error) {
+    return { ok: false, error: 'Could not start plan purchase.' };
+  }
+  const parsed = z
+    .object({
+      payment_id: z.string().uuid(),
+      amount_minor: z.number().int().nonnegative(),
+      sandbox: z.boolean().optional(),
+    })
+    .safeParse(data);
+  if (!parsed.success) {
+    return { ok: false, error: 'Plan purchase started, but the reply could not be read.' };
+  }
+  return {
+    ok: true,
+    paymentId: parsed.data.payment_id,
+    amountMinor: parsed.data.amount_minor,
+    sandbox: parsed.data.sandbox ?? true,
+  };
+}
+
 export async function sandboxCompletePlanPurchase(
   client: AskAlertSupabase,
   kind: PurchaseKind,

@@ -11,6 +11,12 @@ import {
 import { Button, Sheet, cn } from '@askalert/ui';
 import { AppHeader } from './app-header';
 import { usePlanStore } from '../../lib/app/plan-store';
+import { initiateRemotePlanPayment } from '../../lib/app/plan-remote';
+import { initiateRemotePayment } from '../../lib/app/buyer-remote';
+import { authClient } from '../../lib/auth/supabase-auth';
+import { webSupabaseEnabled } from '../../lib/supabase-browser';
+
+const DEV_SANDBOX = process.env.NEXT_PUBLIC_DEV_SANDBOX_CHECKOUT === 'true';
 
 function remainingOf(used: number, limit: number | undefined): { used: number; limit: number; remaining: number; pct: number } {
   const cap = limit ?? 0;
@@ -137,22 +143,53 @@ export function PlanView({ mode = 'buyer' }: { mode?: 'buyer' | 'vendor' }) {
   const [purchaseDone, setPurchaseDone] = useState<string | null>(null);
   const [paying, setPaying] = useState(false);
 
+  const [purchaseError, setPurchaseError] = useState<string | null>(null);
+
   const openPurchase = (kind: PurchaseKind) => {
     setPurchaseDone(null);
+    setPurchaseError(null);
     setPurchaseKind(kind);
   };
 
-  const confirmPurchase = async () => {
+  const startCheckout = async () => {
     if (!purchaseKind) return;
     setPaying(true);
-    await completePurchase(purchaseKind);
-    setPaying(false);
-    setPurchaseDone(
-      purchaseKind === 'starter_pass'
-        ? "You're on Starter. More asks and WhatsApp chat are unlocked."
-        : `Top-up added. Credit balance is now ${formatNaira({ amountKobo: walletBalanceMinor + creditPackMinor, currency: 'NGN' })}.`,
-    );
-    setPurchaseKind(null);
+    setPurchaseError(null);
+
+    // Dev sandbox bypass (behind env flag only)
+    if (DEV_SANDBOX) {
+      await completePurchase(purchaseKind);
+      setPaying(false);
+      setPurchaseDone(
+        purchaseKind === 'starter_pass'
+          ? "You're on Starter. More asks and WhatsApp chat are unlocked."
+          : `Top-up added. Credit balance is now ${formatNaira({ amountKobo: walletBalanceMinor + creditPackMinor, currency: 'NGN' })}.`,
+      );
+      setPurchaseKind(null);
+      return;
+    }
+
+    const client = authClient();
+    if (!webSupabaseEnabled() || !client) {
+      setPurchaseError('Connect your account to continue.');
+      setPaying(false);
+      return;
+    }
+    const payResult = await initiateRemotePlanPayment(client, purchaseKind);
+    if (!payResult.ok) {
+      setPurchaseError(payResult.error);
+      setPaying(false);
+      return;
+    }
+    const { data: { session } } = await client.auth.getSession();
+    const token = session?.access_token ?? '';
+    const initResult = await initiateRemotePayment(payResult.paymentId, token);
+    if (!initResult.ok) {
+      setPurchaseError(initResult.error);
+      setPaying(false);
+      return;
+    }
+    window.location.assign(initResult.checkoutUrl);
   };
 
   return (
@@ -377,21 +414,35 @@ export function PlanView({ mode = 'buyer' }: { mode?: 'buyer' | 'vendor' }) {
         title={purchaseKind === 'starter_pass' ? 'Get Starter' : 'Top up credits'}
       >
         <p className="text-sm text-muted-foreground">
-          Sandbox checkout — live Flutterwave billing activates at launch.
+          {purchaseKind === 'starter_pass'
+            ? '30 days of Starter — 6× more asks, WhatsApp chat, and Autopilot credits.'
+            : 'Add credits to your wallet. Spend on requests, boosts, and future features.'}
         </p>
         <p className="mt-3 text-2xl font-extrabold text-foreground">
           {purchaseKind === 'starter_pass'
             ? formatNaira({ amountKobo: starter?.priceMinor ?? 300_000, currency: 'NGN' })
             : formatNaira({ amountKobo: creditPackMinor, currency: 'NGN' })}
         </p>
+        {purchaseError ? (
+          <p className="mt-3 rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-foreground">
+            {purchaseError}
+          </p>
+        ) : null}
         <Button
           type="button"
           className="mt-5 w-full min-h-12 text-base font-extrabold"
-          disabled={paying}
-          onClick={() => void confirmPurchase()}
+          loading={paying}
+          onClick={() => void startCheckout()}
         >
-          {paying ? 'Confirming…' : 'Confirm sandbox payment'}
+          {paying
+            ? 'Opening checkout…'
+            : purchaseKind === 'starter_pass'
+              ? 'Pay with Flutterwave'
+              : 'Top up with Flutterwave'}
         </Button>
+        <p className="mt-2 text-xs text-muted-foreground">
+          You will be redirected to Flutterwave to complete payment securely.
+        </p>
       </Sheet>
     </div>
   );

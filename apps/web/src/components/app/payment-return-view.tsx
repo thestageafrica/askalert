@@ -1,12 +1,15 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Button } from '@askalert/ui';
-import { sandboxCompleteRemotePayment } from '../../lib/app/buyer-remote';
+import { pollRemotePaymentStatus } from '../../lib/app/buyer-remote';
 import { authClient } from '../../lib/auth/supabase-auth';
 import { webSupabaseEnabled } from '../../lib/supabase-browser';
 import { AppHeader } from './app-header';
+
+const POLL_INTERVAL_MS = 3000;
+const MAX_POLLS = 30;
 
 export function PaymentReturnView({
   paymentId,
@@ -18,37 +21,67 @@ export function PaymentReturnView({
   const [status, setStatus] = useState<'working' | 'paid' | 'pending' | 'failed'>('working');
   const [message, setMessage] = useState('Confirming your payment…');
 
-  useEffect(() => {
-    const client = authClient();
-    if (!webSupabaseEnabled() || !client || !paymentId) {
-      setStatus('pending');
-      setMessage(
-        bookingId
-          ? 'Open invoices to check payment status. Booking advances only after verification.'
-          : 'Missing payment reference. Start checkout again from your request.',
-      );
-      return;
-    }
-
-    let cancelled = false;
-    void sandboxCompleteRemotePayment(client, paymentId).then((result) => {
-      if (cancelled) return;
-      if (result.ok) {
-        setStatus('paid');
-        setMessage('Payment confirmed. Your booking is paid.');
+  const pollStatus = useCallback(
+    async (manual = false) => {
+      const client = authClient();
+      if (!webSupabaseEnabled() || !client || !paymentId) {
+        setStatus('pending');
+        setMessage(
+          bookingId
+            ? 'Open invoices to check payment status. Booking advances only after verification.'
+            : 'Missing payment reference. Start checkout again from your request.',
+        );
         return;
       }
-      // Live Flutterwave return: webhook/verify may still be in flight.
-      setStatus('pending');
-      setMessage(
-        `${result.error} If you paid on Flutterwave, wait a moment — we confirm from the server, not this page.`,
-      );
-    });
+      if (manual) {
+        setStatus('working');
+        setMessage('Checking payment…');
+      }
 
-    return () => {
-      cancelled = true;
-    };
-  }, [paymentId, bookingId]);
+      let polls = 0;
+      let cancelled = false;
+
+      const tick = async () => {
+        if (cancelled) return;
+        const result = await pollRemotePaymentStatus(client, paymentId);
+        if (cancelled) return;
+        if (!result.ok) {
+          setStatus('pending');
+          setMessage('Could not reach the server. Try again in a moment.');
+          return;
+        }
+        const s = result.status.status;
+        if (s === 'paid') {
+          setStatus('paid');
+          setMessage('Payment confirmed. Your booking is paid.');
+          return;
+        }
+        if (s === 'failed' || s === 'refunded') {
+          setStatus('failed');
+          setMessage(result.status.failed_reason ?? 'Payment did not go through. Try again from your request.');
+          return;
+        }
+        // pending or initiated — keep polling
+        polls += 1;
+        if (polls >= MAX_POLLS) {
+          setStatus('pending');
+          setMessage('Still waiting for confirmation from Flutterwave. Check invoices in a moment.');
+          return;
+        }
+        window.setTimeout(() => void tick(), POLL_INTERVAL_MS);
+      };
+
+      void tick();
+      return () => {
+        cancelled = true;
+      };
+    },
+    [paymentId, bookingId],
+  );
+
+  useEffect(() => {
+    void pollStatus(false);
+  }, [pollStatus]);
 
   return (
     <div className="p-4">
@@ -60,7 +93,7 @@ export function PaymentReturnView({
             : status === 'working'
               ? 'Checking…'
               : status === 'failed'
-                ? 'Could not confirm'
+                ? 'Payment failed'
                 : 'Pending confirmation'}
         </p>
         <p className="text-sm text-muted-foreground">{message}</p>
@@ -76,21 +109,7 @@ export function PaymentReturnView({
               type="button"
               variant="ghost"
               className="min-h-11"
-              onClick={() => {
-                const client = authClient();
-                if (!client || !paymentId) return;
-                setStatus('working');
-                setMessage('Retrying verification…');
-                void sandboxCompleteRemotePayment(client, paymentId).then((result) => {
-                  if (result.ok) {
-                    setStatus('paid');
-                    setMessage('Payment confirmed. Your booking is paid.');
-                  } else {
-                    setStatus('pending');
-                    setMessage(result.error);
-                  }
-                });
-              }}
+              onClick={() => void pollStatus(true)}
             >
               Retry
             </Button>

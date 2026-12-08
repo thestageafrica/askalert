@@ -366,6 +366,84 @@ async function runDeskMaintenance(client: JobClient): Promise<Record<string, unk
   return summary;
 }
 
+async function handleFlutterwaveWebhookJob(
+  client: ReturnType<typeof createClient>,
+  message: Record<string, unknown>,
+): Promise<void> {
+  const payload =
+    message.payload && typeof message.payload === 'object'
+      ? (message.payload as Record<string, unknown>)
+      : {};
+  const eventName = String(payload.event ?? payload.event_type ?? '');
+  const data =
+    payload.data && typeof payload.data === 'object'
+      ? (payload.data as Record<string, unknown>)
+      : {};
+
+  const txRef = String(data.tx_ref ?? '');
+  const flwId = String(data.id ?? '');
+  const providerRef = String(flwId || (data.flw_ref ?? ''));
+  const eventId = String(message.event_id ?? payload.id ?? `${txRef}:${providerRef}`);
+
+  if (
+    eventName === 'charge.completed' ||
+    eventName === 'charge.failed' ||
+    eventName === 'charge.refunded'
+  ) {
+    if (!txRef && !flwId) return;
+
+    // Re-verify via Flutterwave API — never trust webhook payload amounts
+    let verifiedStatus = 'failed';
+    let verifiedAmountMinor = 0;
+    let verifiedCurrency = 'NGN';
+
+    if (flwId) {
+      const flwKey = Deno.env.get('FLW_SECRET_KEY') ?? Deno.env.get('FLW_SECRET_KEY_TEST') ?? '';
+      if (flwKey) {
+        try {
+          const verifyRes = await fetch(
+            `https://api.flutterwave.com/v3/transactions/${flwId}/verify`,
+            { headers: { Authorization: `Bearer ${flwKey}` } },
+          );
+          if (verifyRes.ok) {
+            const verifyJson = (await verifyRes.json()) as {
+              status?: string;
+              data?: { status?: string; amount?: number; currency?: string; tx_ref?: string };
+            };
+            const vd = verifyJson.data ?? {};
+            verifiedStatus = String(vd.status ?? 'failed').toLowerCase();
+            const amountMajor = Number(vd.amount ?? 0);
+            verifiedAmountMinor = Number.isFinite(amountMajor) ? Math.round(amountMajor * 100) : 0;
+            verifiedCurrency = String(vd.currency ?? 'NGN');
+          }
+        } catch {
+          // FLW verify unreachable — fall through with failed status
+        }
+      }
+    }
+
+    const { error: payError } = await client.rpc('service_apply_flutterwave_charge', {
+      p_tx_ref: txRef,
+      p_provider_ref: providerRef || null,
+      p_provider_event_id: eventId,
+      p_amount_minor: verifiedAmountMinor,
+      p_currency: verifiedCurrency,
+      p_flw_status: verifiedStatus,
+    });
+    if (payError) {
+      throw new Error(payError.message ?? 'flutterwave_charge_apply_failed');
+    }
+  } else if (
+    eventName === 'transfer.completed' ||
+    eventName === 'transfer.failed'
+  ) {
+    // Dead-letter transfers — not handled yet
+    safeLog({ event: 'flw_transfer_event_unhandled', eventName });
+  } else {
+    safeLog({ event: 'flw_unknown_event', eventName });
+  }
+}
+
 Deno.serve(async (request) => {
   if (request.method === 'OPTIONS') {
     return new Response('ok', { status: 200, headers: corsHeaders(request) });
@@ -890,42 +968,7 @@ Deno.serve(async (request) => {
         } else if (jobType === 'webhook_event') {
           const source = String(message.source ?? '');
           if (source === 'flutterwave') {
-            const payload =
-              message.payload && typeof message.payload === 'object'
-                ? (message.payload as Record<string, unknown>)
-                : {};
-            const eventName = String(payload.event ?? payload.event_type ?? '');
-            const data =
-              payload.data && typeof payload.data === 'object'
-                ? (payload.data as Record<string, unknown>)
-                : {};
-            if (eventName === 'charge.completed') {
-              const txRef = String(data.tx_ref ?? '');
-              const providerRef = String(data.id ?? data.flw_ref ?? '');
-              const eventId = String(
-                message.event_id ?? payload.id ?? `${txRef}:${providerRef}`,
-              );
-              const amountMajor = Number(data.amount ?? 0);
-              const amountMinor = Number.isFinite(amountMajor)
-                ? Math.round(amountMajor * 100)
-                : 0;
-              const currency = String(data.currency ?? 'NGN');
-              if (txRef) {
-                const { error: payError } = await client.rpc(
-                  'service_apply_flutterwave_charge',
-                  {
-                    p_tx_ref: txRef,
-                    p_provider_ref: providerRef || null,
-                    p_provider_event_id: eventId,
-                    p_amount_minor: amountMinor,
-                    p_currency: currency,
-                  },
-                );
-                if (payError) {
-                  throw new Error(payError.message ?? 'flutterwave_charge_apply_failed');
-                }
-              }
-            }
+            await handleFlutterwaveWebhookJob(client, message);
           }
           await client.rpc('ack_askalert_job', { p_msg_id: job.msg_id });
           processed += 1;

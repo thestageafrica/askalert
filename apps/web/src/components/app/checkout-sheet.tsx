@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { buildDirectSplitCheckout, createMoney, formatNaira } from '@askalert/payments/browser';
 import { Button, Sheet } from '@askalert/ui';
 import { showInstallPromptAfterBooking } from '../pwa/install-prompt';
-import { checkoutRemoteBuyerQuote } from '../../lib/app/buyer-remote';
+import { checkoutRemoteBuyerQuote, initiateRemotePayment } from '../../lib/app/buyer-remote';
 import { useMockStore } from '../../lib/app/mock-store';
 import { authClient } from '../../lib/auth/supabase-auth';
 import { navigateStatic, requestDoneHref } from '../../lib/app/static-nav';
@@ -63,12 +63,24 @@ export function CheckoutSheet({
         setError(result.error);
         return;
       }
+      let checkoutUrl = result.checkoutUrl;
+      if (!checkoutUrl && result.paymentId) {
+        const { data: { session } } = await client.auth.getSession();
+        const token = session?.access_token ?? '';
+        const initResult = await initiateRemotePayment(result.paymentId, token);
+        if (!initResult.ok) {
+          setPaying(false);
+          setError(initResult.error);
+          return;
+        }
+        checkoutUrl = initResult.checkoutUrl;
+      }
       await refreshRequests();
       onOpenChange(false);
       setPaying(false);
       showInstallPromptAfterBooking();
-      if (result.checkoutUrl) {
-        window.location.assign(result.checkoutUrl);
+      if (checkoutUrl) {
+        window.location.assign(checkoutUrl);
         return;
       }
       navigateStatic(
