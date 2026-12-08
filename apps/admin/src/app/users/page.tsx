@@ -8,7 +8,7 @@ import { useOpsStore } from '../../lib/ops-store';
 import { canManageUsers } from '../../lib/roles';
 
 export default function UsersPage() {
-  const { users } = useOpsStore();
+  const { users, loading, loadError } = useOpsStore();
   const { role } = useAdminStore();
   const [query, setQuery] = useState('');
   const canManage = canManageUsers(role);
@@ -45,23 +45,35 @@ export default function UsersPage() {
         onChange={(event) => setQuery(event.target.value)}
         placeholder="Email, name or phone"
       />
-      <ul className="space-y-3">
-        {filtered.map((user) => (
-          <li key={user.userId}>
-            <Link
-              href={`/users/detail/?id=${encodeURIComponent(user.userId)}`}
-              className="block rounded-[1.35rem] border border-border/70 bg-card p-4 shadow-sm transition hover:border-orange-500/40"
-            >
-              <p className="font-extrabold text-foreground">
-                {user.displayName || user.email || user.userId}
-              </p>
-              <p className="mt-1 text-sm text-muted-foreground">
-                {user.email} · {user.phoneE164 || 'No phone'} · {user.roles.join(', ') || 'No roles'}
-              </p>
-            </Link>
-          </li>
-        ))}
-      </ul>
+      {loadError ? (
+        <p role="alert" className="rounded-2xl border border-danger/40 bg-card p-4 text-sm text-danger">
+          {loadError}
+        </p>
+      ) : loading ? (
+        <div className="h-32 animate-pulse rounded-2xl bg-card-muted" aria-busy="true" />
+      ) : filtered.length === 0 ? (
+        <p className="rounded-2xl border border-dashed border-border bg-card p-6 text-sm text-muted-foreground">
+          No users found.
+        </p>
+      ) : (
+        <ul className="space-y-3">
+          {filtered.map((user) => (
+            <li key={user.userId}>
+              <Link
+                href={`/users/detail/?id=${encodeURIComponent(user.userId)}`}
+                className="block rounded-[1.35rem] border border-border/70 bg-card p-4 shadow-sm transition hover:border-orange-500/40"
+              >
+                <p className="font-extrabold text-foreground">
+                  {user.displayName || user.email || user.userId}
+                </p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {user.email} · {user.phoneE164 || 'No phone'} · {user.roles.join(', ') || 'No roles'}
+                </p>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
       <Button href="/" variant="secondary">
         Back to dashboard
       </Button>

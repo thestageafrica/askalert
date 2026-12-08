@@ -288,6 +288,11 @@ export function RequestQueue() {
                           Stuck · {waitingText(row.waiting_hours)}
                         </span>
                       ) : null}
+                      {row.lifecycle === 'NEEDS_ADMIN' ? (
+                        <span className="rounded-full bg-warning/25 px-2.5 py-1 text-xs font-bold text-orange-800 dark:text-orange-300">
+                          Waiting too long · needs admin
+                        </span>
+                      ) : null}
                       <span className="text-xs font-semibold text-muted-foreground">
                         {row.quotes === 1 ? '1 quote' : `${row.quotes} quotes`}
                       </span>

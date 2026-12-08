@@ -31,41 +31,12 @@ export type AuditRow = {
   createdAt: string;
 };
 
-const SEED_USERS: AdminUserRow[] = [
-  {
-    userId: 'user_demo_1',
-    email: 'chioma@example.com',
-    displayName: 'Chioma Events',
-    phoneE164: '+2348011111111',
-    roles: ['buyer', 'vendor'],
-    createdAt: new Date(Date.now() - 86400_000 * 12).toISOString(),
-  },
-  {
-    userId: 'user_demo_2',
-    email: 'host@example.com',
-    displayName: 'Lagos Nest Host',
-    phoneE164: '+2348022222222',
-    roles: ['buyer', 'vendor'],
-    createdAt: new Date(Date.now() - 86400_000 * 5).toISOString(),
-  },
-];
-
-const SEED_AUDIT: AuditRow[] = [
-  {
-    id: 'aud_1',
-    actor: 'ops@askalert.com',
-    action: 'admin.invite',
-    tableName: 'admin_invitations',
-    recordId: 'inv_1',
-    payload: { email: 'ops@askalert.com', role: 'admin_operations' },
-    createdAt: new Date(Date.now() - 86400_000).toISOString(),
-  },
-];
 
 type OpsStore = {
   users: AdminUserRow[];
   audit: AuditRow[];
   loading: boolean;
+  loadError: string | null;
   refresh: () => Promise<void>;
   setUserRoleStatus: (input: {
     userId: string;
@@ -83,16 +54,19 @@ type OpsStore = {
 const OpsStoreContext = createContext<OpsStore | null>(null);
 
 export function OpsStoreProvider({ children }: { children: ReactNode }) {
-  const [users, setUsers] = useState<AdminUserRow[]>(SEED_USERS);
-  const [audit, setAudit] = useState<AuditRow[]>(SEED_AUDIT);
+  const [users, setUsers] = useState<AdminUserRow[]>([]);
+  const [audit, setAudit] = useState<AuditRow[]>([]);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     const client = adminBrowserClient();
     if (!client) {
+      setLoadError('No Supabase connection — check environment variables.');
       return;
     }
     setLoading(true);
+    setLoadError(null);
     try {
       const [userRes, auditRes] = await Promise.all([
         adminRpc<Array<Record<string, unknown>>>(client, 'admin_list_users', { p_query: '' }),
@@ -102,9 +76,11 @@ export function OpsStoreProvider({ children }: { children: ReactNode }) {
           p_limit: 100,
         }),
       ]);
-      if (!userRes.error && userRes.data && userRes.data.length > 0) {
+      if (userRes.error) {
+        setLoadError(userRes.error.message);
+      } else {
         setUsers(
-          userRes.data.map((row) => ({
+          (userRes.data ?? []).map((row) => ({
             userId: String(row.user_id),
             email: String(row.email ?? ''),
             displayName: String(row.display_name ?? ''),
@@ -114,9 +90,9 @@ export function OpsStoreProvider({ children }: { children: ReactNode }) {
           })),
         );
       }
-      if (!auditRes.error && auditRes.data && auditRes.data.length > 0) {
+      if (!auditRes.error) {
         setAudit(
-          auditRes.data.map((row) => ({
+          (auditRes.data ?? []).map((row) => ({
             id: String(row.id),
             actor: String(row.actor ?? ''),
             action: String(row.action ?? ''),
@@ -141,73 +117,37 @@ export function OpsStoreProvider({ children }: { children: ReactNode }) {
       return { ok: false, error: 'Reason is required.' };
     }
     const client = adminBrowserClient();
-    if (client) {
-      const { error } = await adminRpc(client, 'admin_set_user_role_status', {
-        p_user_id: input.userId,
-        p_role: input.role,
-        p_status: input.status,
-        p_reason: input.reason,
-      });
-      if (!error) {
-        await refresh();
-        return { ok: true };
-      }
+    if (!client) {
+      return { ok: false, error: 'No database connection.' };
     }
-    setUsers((current) =>
-      current.map((user) =>
-        user.userId === input.userId
-          ? {
-              ...user,
-              roles:
-                input.status === 'suspended'
-                  ? user.roles.filter((role) => role !== input.role)
-                  : Array.from(new Set([...user.roles, input.role])),
-            }
-          : user,
-      ),
-    );
-    setAudit((current) => [
-      {
-        id: `aud_${Date.now()}`,
-        actor: 'local-admin',
-        action: 'user.role_status',
-        tableName: 'user_roles',
-        recordId: input.userId,
-        payload: input,
-        createdAt: new Date().toISOString(),
-      },
-      ...current,
-    ]);
+    const { error } = await adminRpc(client, 'admin_set_user_role_status', {
+      p_user_id: input.userId,
+      p_role: input.role,
+      p_status: input.status,
+      p_reason: input.reason,
+    });
+    if (error) {
+      return { ok: false, error: error.message };
+    }
+    await refresh();
     return { ok: true };
   }, [refresh]);
 
   const inviteStaff = useCallback<OpsStore['inviteStaff']>(async (input) => {
     const client = adminBrowserClient();
-    if (client) {
-      const { data, error } = await adminRpc(client, 'admin_invite_staff', {
-        p_email: input.email,
-        p_role: input.role,
-        p_note: input.note ?? '',
-      });
-      if (!error) {
-        await refresh();
-        return { ok: true, id: String(data) };
-      }
+    if (!client) {
+      return { ok: false, error: 'No database connection.' };
+    }
+    const { data, error } = await adminRpc(client, 'admin_invite_staff', {
+      p_email: input.email,
+      p_role: input.role,
+      p_note: input.note ?? '',
+    });
+    if (error) {
       return { ok: false, error: error.message };
     }
-    setAudit((current) => [
-      {
-        id: `aud_${Date.now()}`,
-        actor: 'local-admin',
-        action: 'admin.invite',
-        tableName: 'admin_invitations',
-        recordId: `inv_${Date.now()}`,
-        payload: input,
-        createdAt: new Date().toISOString(),
-      },
-      ...current,
-    ]);
-    return { ok: true, id: `inv_${Date.now()}` };
+    await refresh();
+    return { ok: true, id: String(data) };
   }, [refresh]);
 
   const value = useMemo(
@@ -215,11 +155,12 @@ export function OpsStoreProvider({ children }: { children: ReactNode }) {
       users,
       audit,
       loading,
+      loadError,
       refresh,
       setUserRoleStatus,
       inviteStaff,
     }),
-    [audit, inviteStaff, loading, refresh, setUserRoleStatus, users],
+    [audit, inviteStaff, loadError, loading, refresh, setUserRoleStatus, users],
   );
 
   return <OpsStoreContext.Provider value={value}>{children}</OpsStoreContext.Provider>;

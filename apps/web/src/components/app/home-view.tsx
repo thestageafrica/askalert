@@ -12,6 +12,7 @@ import { EmptyState } from './empty-state';
 import { StatusPill } from './status-pill';
 import { useMockStore } from '../../lib/app/mock-store';
 import { usePlanStore } from '../../lib/app/plan-store';
+import { useBuyerPlanAllowances } from '../../lib/app/use-buyer-plan-allowances';
 import { useAuth } from '../../lib/auth/auth-provider';
 import { maskPhoneE164 } from '../../lib/auth/phone';
 import {
@@ -82,7 +83,9 @@ function isLiveCategory(status: string) {
 export function HomeView() {
   const searchParams = useSearchParams();
   const { requests, ready: storeReady, latestRequest, notifyInterest, addNotifyInterest } = useMockStore();
-  const { planName, state, check, refresh: refreshPlan } = usePlanStore();
+  const { planName, refresh: refreshPlan } = usePlanStore();
+  const { requestRemaining: planRemaining, requestLimit: planLimit, requestUsed: planUsed } =
+    useBuyerPlanAllowances();
   const { profile } = useAuth();
   const { categories: allCategories, loading } = useCategories();
   const [query, setQuery] = useState('');
@@ -152,10 +155,6 @@ export function HomeView() {
     return vendors;
   }, [requests]);
 
-  const planDecision = check('start_request');
-  const planRemaining = planDecision.remaining ?? 0;
-  const planLimit = planDecision.limit ?? 0;
-  const planUsed = planLimit > 0 ? Math.max(0, planLimit - planRemaining) : state.usage.requests;
   const isNewUser = storeReady && requests.length === 0;
 
   return (

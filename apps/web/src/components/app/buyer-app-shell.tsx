@@ -17,6 +17,7 @@ import { useMode } from '../../lib/auth/mode-provider';
 import { useMockStore } from '../../lib/app/mock-store';
 import { useNotificationsStore } from '../../lib/app/notifications-store';
 import { usePlanStore } from '../../lib/app/plan-store';
+import { useBuyerPlanAllowances } from '../../lib/app/use-buyer-plan-allowances';
 import { webSupabaseEnabled } from '../../lib/supabase-browser';
 import { MockDataBanner } from '../dev/mock-data-banner';
 import { BottomNav } from './bottom-nav';
@@ -108,8 +109,8 @@ function DesktopBuyerHeader() {
   const { profile, user, signOut } = useAuth();
   const { mode, switchTo, vendorCta } = useMode();
   const { unreadCount } = useNotificationsStore();
-  const { planName, check } = usePlanStore();
-  const remaining = check('start_request').remaining ?? 0;
+  const { planName } = usePlanStore();
+  const { requestRemaining: remaining } = useBuyerPlanAllowances();
   const [query, setQuery] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);

@@ -417,6 +417,7 @@ export const requestRowSchema = z.object({
   service_slugs: z.array(z.string()),
   area_slug: z.string(),
   status: z.string(),
+  lifecycle: z.string().nullable().optional(),
   created_at: z.string(),
   last_activity_at: z.string().nullable(),
   quotes: z.number().int(),

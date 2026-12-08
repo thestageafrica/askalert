@@ -24,7 +24,7 @@ const ALL = 'all';
 /** The live queue. Real rows from the database. No demo data. */
 export function VendorQueue() {
   const { role } = useAdminStore();
-  const [status, setStatus] = useState<string>('pending_review');
+  const [status, setStatus] = useState<string>(ALL);
   const [entityType, setEntityType] = useState<string>(ALL);
   const [category, setCategory] = useState<string>(ALL);
   const [area, setArea] = useState<string>(ALL);
