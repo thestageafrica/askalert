@@ -13,11 +13,12 @@ import {
   applyRemoteInspectionEvent,
   getRemoteInspectionForQuote,
   initiateRemoteInspectionPayment,
+  initiateRemotePayment,
   openRemoteWarrantyClaim,
-  sandboxCompleteRemotePayment,
   submitRemoteBuyerReview,
   type RemoteInspectionBooking,
 } from '../../lib/app/buyer-remote';
+import { navigateStatic } from '../../lib/app/static-nav';
 import { authClient } from '../../lib/auth/supabase-auth';
 import { webSupabaseEnabled } from '../../lib/supabase-browser';
 import type { Quote } from '../../lib/app/types';
@@ -119,20 +120,27 @@ export function InspectionJourney({
     if (!client) return;
     setBusy(true);
     setError(null);
+    // Step 1: create (or retrieve) the payments row via RPC.
     const started = await initiateRemoteInspectionPayment(client, current.id, purpose);
     if (!started.ok) {
       setBusy(false);
       setError(started.error);
       return;
     }
-    const paid = await sandboxCompleteRemotePayment(client, started.paymentId);
+    // Step 2: get the Flutterwave checkout URL from the edge function.
+    const checkout = await initiateRemotePayment(client, started.paymentId);
     setBusy(false);
-    if (!paid.ok) {
-      setError(paid.error);
+    if (!checkout.ok) {
+      if (checkout.code === 'not_signed_in') {
+        const returnTo = encodeURIComponent(window.location.pathname + window.location.search);
+        navigateStatic(`/auth/sign-in/?returnTo=${returnTo}`);
+        return;
+      }
+      setError(checkout.error);
       return;
     }
-    setNotice(purpose === 'fee' ? 'Visit fee paid.' : 'Job balance paid.');
-    await refresh();
+    // Step 3: redirect to Flutterwave hosted checkout.
+    navigateStatic(checkout.checkoutUrl);
   };
 
   const fee = quote.inspectionFeeMinor ?? quote.priceMinor;
@@ -205,7 +213,7 @@ export function InspectionJourney({
           loading={busy}
           onClick={() => void pay(booking, 'fee')}
         >
-          Pay visit fee in sandbox
+          Pay visit fee
         </Button>
       ) : null}
 
@@ -261,7 +269,7 @@ export function InspectionJourney({
           loading={busy}
           onClick={() => void pay(booking, 'job')}
         >
-          Pay the job in sandbox
+          Pay job balance
         </Button>
       ) : null}
 

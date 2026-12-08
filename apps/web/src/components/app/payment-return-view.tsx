@@ -20,6 +20,7 @@ export function PaymentReturnView({
 }) {
   const [status, setStatus] = useState<'working' | 'paid' | 'pending' | 'failed'>('working');
   const [message, setMessage] = useState('Confirming your payment…');
+  const [purpose, setPurpose] = useState<string | null>(null);
 
   const pollStatus = useCallback(
     async (manual = false) => {
@@ -52,8 +53,16 @@ export function PaymentReturnView({
         }
         const s = result.status.status;
         if (s === 'paid') {
+          setPurpose(result.status.purpose ?? null);
           setStatus('paid');
-          setMessage('Payment confirmed. Your booking is paid.');
+          const p = result.status.purpose ?? '';
+          setMessage(
+            p === 'inspection_fee'
+              ? 'Visit fee confirmed. Your check-in code is ready.'
+              : p === 'job_balance'
+                ? 'Job balance confirmed. The job can now proceed.'
+                : 'Payment confirmed. Your booking is paid.',
+          );
           return;
         }
         if (s === 'failed' || s === 'refunded') {
@@ -98,9 +107,15 @@ export function PaymentReturnView({
         </p>
         <p className="text-sm text-muted-foreground">{message}</p>
         <div className="flex flex-wrap gap-2">
-          <Button href="/app/invoices/" className="min-h-11">
-            View invoices
-          </Button>
+          {(purpose === 'inspection_fee' || purpose === 'job_balance') ? (
+            <Button href="/app/requests/" className="min-h-11">
+              Back to requests
+            </Button>
+          ) : (
+            <Button href="/app/invoices/" className="min-h-11">
+              View invoices
+            </Button>
+          )}
           <Button href="/app/" variant="secondary" className="min-h-11">
             Home
           </Button>
