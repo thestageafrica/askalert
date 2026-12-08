@@ -31,6 +31,11 @@ function buildRequestRef(): string {
   return `WA-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
 }
 
+/** Returns true when the draft has enough info to create a stub (no items needed). */
+export function canCreateStub(draft: CaptureDraft): boolean {
+  return !!(draft.categorySlug && draft.locationSlug);
+}
+
 export function buildCreateRequestRow(input: {
   draft: CaptureDraft;
   whatsappBuyerId: string;

@@ -280,7 +280,7 @@ export type WhatsAppStore = {
     buyerUserId: string | null;
     threadId: string;
   }) => Promise<
-    | { ok: true; request: CreatedRequest }
+    | { ok: true; needsClarification?: boolean; request: CreatedRequest }
     | { ok: false; code: string }
   >;
   persistCatalogGaps?: (input: {
@@ -1508,6 +1508,24 @@ async function processInboundEvent(
           body = 'I still need a few details before I can save this. Type Edit to review.';
         }
         outbound = [{ channel: 'whatsapp', kind: 'text', body }];
+      } else if (created.needsClarification) {
+        // Service could not be identified — stub request created with needs_clarification.
+        // Ask the buyer one focused question instead of a full confirmation.
+        const request = created.request;
+        if (media?.linkPhotos) {
+          await media.linkPhotos(thread.id, request.id);
+        }
+        const categoryLabel = draft.categorySlug
+          ? draft.categorySlug.replace(/-/g, ' ')
+          : 'your request';
+        outbound = [
+          {
+            channel: 'whatsapp',
+            kind: 'text',
+            body: `Your request is saved (ref: ${request.requestRef}). To find the right vendors, I need one more detail: what specific ${categoryLabel} service do you need? For example: laundry, dry cleaning, or ironing.`,
+          },
+        ];
+        session = { ...session, step: 'confirm', draft };
       } else {
         const request = created.request;
         if (media?.linkPhotos) {

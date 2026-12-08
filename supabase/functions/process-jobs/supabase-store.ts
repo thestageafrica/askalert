@@ -783,6 +783,58 @@ export function createSupabaseWhatsAppStore(
       log({ event: 'human_handoff', threadId: input.threadId });
     },
 
+    async createRequestStub(input: {
+      categorySlug: string;
+      areaSlug: string;
+      whatsappBuyerId: string;
+      whatsappIdentityId: string;
+      buyerUserId: string | null;
+      threadId: string;
+    }) {
+      let buyerUserId = input.buyerUserId;
+      if (!buyerUserId) {
+        const linked = await client
+          .from('whatsapp_identities')
+          .select('user_id')
+          .eq('id', input.whatsappIdentityId)
+          .maybeSingle();
+        if (linked.data?.user_id) {
+          buyerUserId = String(linked.data.user_id);
+        }
+      }
+
+      const idempotencyKey = `wa-stub:${input.threadId}:${input.categorySlug}:${input.areaSlug}`;
+      const created = await client.rpc('request_create_stub', {
+        p_channel: 'whatsapp',
+        p_buyer_user_id: buyerUserId,
+        p_whatsapp_buyer_id: input.whatsappBuyerId,
+        p_whatsapp_identity_id: input.whatsappIdentityId,
+        p_category_slug: input.categorySlug,
+        p_area_slug: input.areaSlug,
+        p_idempotency_key: idempotencyKey,
+      });
+
+      const result = created.data as { request_id?: unknown; request_ref?: unknown } | null;
+      if (created.error || typeof result?.request_id !== 'string') {
+        log({ event: 'create_stub_failed', code: created.error?.message?.slice(0, 80) ?? 'no_result' });
+        return { ok: false as const };
+      }
+
+      await client
+        .from('threads')
+        .update({ request_id: result.request_id })
+        .eq('id', input.threadId);
+
+      return {
+        ok: true as const,
+        request: {
+          id: result.request_id,
+          requestRef: typeof result.request_ref === 'string' ? result.request_ref : '',
+          summary: `${input.categorySlug} request (pending service details)`,
+        },
+      };
+    },
+
     async createRequestFromCapture(input: {
       draft: {
         categorySlug: string | null;
@@ -799,7 +851,7 @@ export function createSupabaseWhatsAppStore(
       buyerUserId: string | null;
       threadId: string;
     }) {
-      const { buildCreateRequestRow } = await import('./create-request.ts');
+      const { buildCreateRequestRow, canCreateStub } = await import('./create-request.ts');
 
       // The same service the app uses. It checks the payload against the published catalog, writes
       // the request, its items, its mission and its events, and dedupes a repeat ask.
@@ -809,7 +861,28 @@ export function createSupabaseWhatsAppStore(
         whatsappIdentityId: input.whatsappIdentityId,
         buyerUserId: input.buyerUserId,
       });
-      if (!row) return { ok: false as const, code: 'incomplete_draft' };
+      if (!row) {
+        // If the category and area are known but no service was identified, create a
+        // needs_clarification stub and let the caller ask the buyer one question.
+        if (canCreateStub(input.draft)) {
+          const stubResult = await this.createRequestStub({
+            categorySlug: input.draft.categorySlug!,
+            areaSlug: input.draft.locationSlug!,
+            whatsappBuyerId: input.whatsappBuyerId,
+            whatsappIdentityId: input.whatsappIdentityId,
+            buyerUserId: input.buyerUserId,
+            threadId: input.threadId,
+          });
+          if (stubResult.ok) {
+            return {
+              ok: true as const,
+              needsClarification: true,
+              request: stubResult.request,
+            };
+          }
+        }
+        return { ok: false as const, code: 'incomplete_draft' };
+      }
 
       // One confirm tap per draft: same draft on the same thread replays.
       // Do not key only on threadId — buyers start a new ask on the same chat.
