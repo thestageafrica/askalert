@@ -12,7 +12,8 @@
  */
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
-import { corsHeaders, preflight, jsonCors } from '../_shared/cors.ts';
+import { preflight, jsonCors } from '../_shared/cors.ts';
+import { verifyUser } from '../_shared/auth.ts';
 
 const ADMIN_ROLES = new Set(['admin_super', 'admin_operations', 'admin_support', 'admin_readonly']);
 
@@ -30,33 +31,16 @@ Deno.serve(async (request: Request) => {
     return jsonCors({ error: 'method_not_allowed' }, 405, request);
   }
 
+  // ── Authentication — shared verifyUser helper ───────────────────────────
+  const auth = await verifyUser(request);
+  if (!auth.ok) return auth.response;
+  const { userId } = auth;
+
   const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
   const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
-  const anonKey = Deno.env.get('SUPABASE_ANON_KEY') ?? serviceKey;
-
   if (!supabaseUrl || !serviceKey) {
-    return jsonCors({ error: 'server_misconfigured' }, 500, request);
+    return jsonCors({ code: 'server_misconfigured' }, 500, request);
   }
-
-  // ── Authentication ──────────────────────────────────────────────────────
-  const authHeader = request.headers.get('authorization') ?? '';
-  if (!authHeader.startsWith('Bearer ')) {
-    return jsonCors({ error: 'no_token', message: 'No authorisation token.' }, 401, request);
-  }
-  const token = authHeader.slice(7).trim();
-  if (!token) {
-    return jsonCors({ error: 'no_token', message: 'No authorisation token.' }, 401, request);
-  }
-
-  // Verify JWT — pass the token explicitly; session-less client cannot infer it.
-  const userClient = createClient(supabaseUrl, anonKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-  const { data: userData, error: authErr } = await userClient.auth.getUser(token);
-  if (authErr || !userData?.user?.id) {
-    return jsonCors({ error: 'invalid_token', message: 'Token is invalid or expired.' }, 401, request);
-  }
-  const userId = userData.user.id;
 
   // ── Admin role check via user_roles table ──────────────────────────────
   // is_admin() uses the same table: user_roles where status = 'active'.

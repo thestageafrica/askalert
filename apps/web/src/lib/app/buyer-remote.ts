@@ -1095,35 +1095,65 @@ export const paymentStatusSchema = z.object({
 });
 export type PaymentStatus = z.infer<typeof paymentStatusSchema>;
 
+export type InitiatePaymentResult =
+  | { ok: true; checkoutUrl: string }
+  | { ok: false; error: string; code: string };
+
+/**
+ * Call the initiate-payment Edge Function through the shared Supabase client so
+ * the user JWT is attached automatically. Never pass raw tokens.
+ *
+ * On 401: refreshes the session once and retries. If the session is still gone,
+ * returns code='not_signed_in' so the UI can redirect to sign-in with returnTo.
+ */
 export async function initiateRemotePayment(
+  client: AskAlertSupabase,
   paymentId: string,
-  accessToken: string,
-): Promise<{ ok: true; checkoutUrl: string } | { ok: false; error: string }> {
-  const base = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
-  const res = await fetch(`${base}/functions/v1/initiate-payment`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${accessToken}`,
-    },
-    body: JSON.stringify({ payment_id: paymentId }),
-  });
-  if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as { error?: string };
-    const code = body.error ?? '';
-    if (code === 'payments_not_configured') {
-      return { ok: false, error: 'Payments are not configured yet. Please try again later.' };
+): Promise<InitiatePaymentResult> {
+  const attempt = async (): Promise<InitiatePaymentResult> => {
+    const { data, error } = await client.functions.invoke('initiate-payment', {
+      method: 'POST',
+      body: { payment_id: paymentId },
+    });
+    if (error) {
+      const ctx = (error as unknown as { context?: Response }).context;
+      const httpStatus = ctx?.status ?? 0;
+      let code = '';
+      try {
+        // body is null for non-2xx in functions-js; read from context stream
+        const body = ctx ? (await ctx.clone().json() as { code?: string }) : {};
+        code = body?.code ?? '';
+      } catch { /* non-JSON */ }
+      if (httpStatus === 401 || code === 'no_token' || code === 'invalid_token') {
+        return { ok: false, error: 'Please sign in again.', code: 'not_signed_in' };
+      }
+      if (code === 'payments_not_configured' || httpStatus === 503) {
+        return { ok: false, error: 'Payments are not available yet. Please try again later.', code: 'payments_not_configured' };
+      }
+      if (code === 'flutterwave_error' || httpStatus === 502) {
+        return { ok: false, error: 'Flutterwave could not start the payment. Please try again.', code: 'flutterwave_error' };
+      }
+      if (code === 'amount_invalid') {
+        return { ok: false, error: 'The payment amount is invalid. Please contact support.', code: 'amount_invalid' };
+      }
+      return { ok: false, error: 'Could not start checkout. Please try again.', code: code || 'unknown' };
     }
-    if (code === 'flw_checkout_creation_failed') {
-      return { ok: false, error: 'Could not open the payment page. Please try again in a moment.' };
+    const body = data as { checkout_url?: string } | null;
+    if (!body?.checkout_url) {
+      return { ok: false, error: 'Checkout URL missing from response.', code: 'missing_url' };
     }
-    return { ok: false, error: 'Could not start checkout. Please try again.' };
+    return { ok: true, checkoutUrl: body.checkout_url };
+  };
+
+  const first = await attempt();
+  // On auth failure: refresh session once and retry.
+  if (!first.ok && first.code === 'not_signed_in') {
+    const { error: refreshErr } = await client.auth.refreshSession();
+    if (!refreshErr) {
+      return attempt();
+    }
   }
-  const body = (await res.json()) as { checkout_url?: string };
-  if (!body.checkout_url) {
-    return { ok: false, error: 'Checkout URL missing from response.' };
-  }
-  return { ok: true, checkoutUrl: body.checkout_url };
+  return first;
 }
 
 export async function pollRemotePaymentStatus(

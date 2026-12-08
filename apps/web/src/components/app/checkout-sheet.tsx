@@ -65,11 +65,14 @@ export function CheckoutSheet({
       }
       let checkoutUrl = result.checkoutUrl;
       if (!checkoutUrl && result.paymentId) {
-        const { data: { session } } = await client.auth.getSession();
-        const token = session?.access_token ?? '';
-        const initResult = await initiateRemotePayment(result.paymentId, token);
+        const initResult = await initiateRemotePayment(client, result.paymentId);
         if (!initResult.ok) {
           setPaying(false);
+          if (initResult.code === 'not_signed_in') {
+            const returnTo = encodeURIComponent(window.location.pathname + window.location.search);
+            navigateStatic(`/auth/sign-in/?returnTo=${returnTo}`);
+            return;
+          }
           setError(initResult.error);
           return;
         }

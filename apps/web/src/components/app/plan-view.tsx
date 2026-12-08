@@ -15,6 +15,7 @@ import { initiateRemotePlanPayment } from '../../lib/app/plan-remote';
 import { initiateRemotePayment } from '../../lib/app/buyer-remote';
 import { authClient } from '../../lib/auth/supabase-auth';
 import { webSupabaseEnabled } from '../../lib/supabase-browser';
+import { navigateStatic } from '../../lib/app/static-nav';
 
 const DEV_SANDBOX = process.env.NEXT_PUBLIC_DEV_SANDBOX_CHECKOUT === 'true';
 
@@ -181,12 +182,15 @@ export function PlanView({ mode = 'buyer' }: { mode?: 'buyer' | 'vendor' }) {
       setPaying(false);
       return;
     }
-    const { data: { session } } = await client.auth.getSession();
-    const token = session?.access_token ?? '';
-    const initResult = await initiateRemotePayment(payResult.paymentId, token);
+    const initResult = await initiateRemotePayment(client, payResult.paymentId);
     if (!initResult.ok) {
-      setPurchaseError(initResult.error);
       setPaying(false);
+      if (initResult.code === 'not_signed_in') {
+        const returnTo = encodeURIComponent('/app/plan/');
+        navigateStatic(`/auth/sign-in/?returnTo=${returnTo}`);
+        return;
+      }
+      setPurchaseError(initResult.error);
       return;
     }
     window.location.assign(initResult.checkoutUrl);

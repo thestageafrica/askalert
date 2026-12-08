@@ -11,6 +11,7 @@
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 import { preflight, jsonCors } from '../_shared/cors.ts';
+import { verifyUser } from '../_shared/auth.ts';
 
 function json(data: unknown, status = 200, req?: Request): Response {
   return jsonCors(data, status, req);
@@ -48,33 +49,18 @@ Deno.serve(async (request: Request) => {
     return json({ error: 'method_not_allowed' }, 405, request);
   }
 
-  // ── Auth ──────────────────────────────────────────────────────────────
+  // ── Auth — verify user JWT (token passed explicitly; session-less client) ──
+  const auth = await verifyUser(request);
+  if (!auth.ok) return auth.response;
+  const { userId, email: userEmail } = auth;
+
   const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
   const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
-  const authHeader = request.headers.get('authorization');
-
   if (!supabaseUrl || !serviceKey) {
-    return json({ error: 'server_misconfigured' }, 500, request);
-  }
-  if (!authHeader?.startsWith('Bearer ')) {
-    return json({ error: 'unauthorized' }, 401, request);
+    return json({ code: 'server_misconfigured' }, 500, request);
   }
 
-  // Verify the user JWT and get their info.
-  const anonKey = Deno.env.get('SUPABASE_ANON_KEY') ?? serviceKey;
-  const userClient = createClient(supabaseUrl, anonKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-    global: { headers: { authorization: authHeader } },
-  });
-  const { data: userData, error: userError } = await userClient.auth.getUser();
-  if (userError || !userData?.user?.id) {
-    return json({ error: 'unauthorized' }, 401, request);
-  }
-
-  const userId = userData.user.id;
-  const userEmail = userData.user.email ?? `${userId}@askalert.internal`;
-
-  // Service client for DB writes.
+  // Service client for DB reads/writes.
   const svc = createClient(supabaseUrl, serviceKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
@@ -110,11 +96,16 @@ Deno.serve(async (request: Request) => {
     return json({ error: 'not_authorised' }, 403, request);
   }
 
+  // Amount must be positive kobo — guard against zero/negative rows.
+  if (!pay.amount_minor || pay.amount_minor <= 0) {
+    return json({ code: 'amount_invalid', message: 'Payment amount is invalid.' }, 400, request);
+  }
+
   if (pay.status !== 'pending') {
     // Already paid or failed: return existing state.
     return json({
       ok: false,
-      error: 'payment_not_pending',
+      code: 'payment_not_pending',
       status: pay.status,
       checkout_url: pay.checkout_url,
     }, 200, request);
@@ -165,7 +156,7 @@ Deno.serve(async (request: Request) => {
         p_dedupe_key: `flw_key_missing:${sandbox ? 'test' : 'live'}`,
       });
     } catch { /* best-effort */ }
-    return json({ error: 'payments_not_configured' }, 503, request);
+    return json({ code: 'payments_not_configured', message: 'Flutterwave key not set.' }, 503, request);
   }
 
   const logoUrl = Deno.env.get('EMAIL_LOGO_URL') ?? 'https://www.askalert.com/brand/askalert-logo-email.png';
@@ -210,14 +201,14 @@ Deno.serve(async (request: Request) => {
     const flwJson = (await res.json()) as FlwPaymentResponse;
 
     if (!res.ok || flwJson.status !== 'success' || !flwJson.data?.link) {
-      console.error(JSON.stringify({ event: 'flw_create_payment_failed', status: flwJson.status, message: flwJson.message }));
-      return json({ error: 'flw_checkout_creation_failed', detail: flwJson.message }, 502, request);
+      console.error(JSON.stringify({ event: 'flw_create_payment_failed', http_status: res.status, flw_status: flwJson.status }));
+      return json({ code: 'flutterwave_error', message: 'Flutterwave could not start the payment.' }, 502, request);
     }
 
     flwLink = flwJson.data.link;
   } catch (err) {
     console.error(JSON.stringify({ event: 'flw_create_payment_error', msg: err instanceof Error ? err.message : 'unknown' }));
-    return json({ error: 'flw_request_failed' }, 502, request);
+    return json({ code: 'flutterwave_error', message: 'Flutterwave could not start the payment.' }, 502, request);
   }
 
   // ── Store checkout_url in payments row ────────────────────────────────
