@@ -173,6 +173,7 @@ export function UserDetailPage({ userId }: { userId: string }) {
   const [grantReason, setGrantReason] = useState('');
   const [planNotice, setPlanNotice] = useState<string | null>(null);
   const [planBusy, setPlanBusy] = useState(false);
+  const [planNotifId, setPlanNotifId] = useState<string | null>(null);
 
   // Usage reset
   const [resetMode, setResetMode] = useState<'buyer' | 'vendor'>('buyer');
@@ -180,6 +181,8 @@ export function UserDetailPage({ userId }: { userId: string }) {
   const [resetReason, setResetReason] = useState('');
   const [resetNotice, setResetNotice] = useState<string | null>(null);
   const [resetBusy, setResetBusy] = useState(false);
+  const [resetNotifId, setResetNotifId] = useState<string | null>(null);
+  const [skipNotify, setSkipNotify] = useState(false);
 
   // Credits
   const [creditMode, setCreditMode] = useState<'buyer' | 'vendor'>('buyer');
@@ -188,6 +191,7 @@ export function UserDetailPage({ userId }: { userId: string }) {
   const [creditReason, setCreditReason] = useState('');
   const [creditNotice, setCreditNotice] = useState<string | null>(null);
   const [creditBusy, setCreditBusy] = useState(false);
+  const [creditNotifId, setCreditNotifId] = useState<string | null>(null);
 
   const canSuspend = canSuspendUsers(role);
   const canRelease = role === 'super_admin' || role === 'operations';
@@ -280,7 +284,7 @@ export function UserDetailPage({ userId }: { userId: string }) {
     setPlanBusy(true);
     setPlanNotice(null);
     const days = parseInt(grantDays, 10);
-    const { error } = await adminRpc(client, 'admin_grant_plan', {
+    const { data: grantData, error } = await adminRpc<{ notification_id?: string }>(client, 'admin_grant_plan', {
       p_user_id: id,
       p_mode: planMode,
       p_plan_slug: grantSlug,
@@ -303,6 +307,7 @@ export function UserDetailPage({ userId }: { userId: string }) {
       return;
     }
     setGrantReason('');
+    setPlanNotifId(grantData?.notification_id ?? null);
     setPlanNotice(`${planMode} plan granted (${grantSlug}, ${grantDays}d). Reloading plan state…`);
     await loadPlans();
   }
@@ -312,7 +317,7 @@ export function UserDetailPage({ userId }: { userId: string }) {
     if (!client || !UUID_RE.test(id)) return;
     setPlanBusy(true);
     setPlanNotice(null);
-    const { error } = await adminRpc(client, 'admin_revoke_plan', {
+    const { data: revokeData, error } = await adminRpc<{ notification_id?: string }>(client, 'admin_revoke_plan', {
       p_user_id: id,
       p_mode: planMode,
       p_reason: grantReason.trim(),
@@ -329,6 +334,7 @@ export function UserDetailPage({ userId }: { userId: string }) {
       return;
     }
     setGrantReason('');
+    setPlanNotifId(revokeData?.notification_id ?? null);
     setPlanNotice(`${planMode} plan revoked (downgraded to free). Reloading…`);
     await loadPlans();
   }
@@ -338,7 +344,7 @@ export function UserDetailPage({ userId }: { userId: string }) {
     if (!client || !UUID_RE.test(id)) return;
     setResetBusy(true);
     setResetNotice(null);
-    const { data, error } = await adminRpc(client, 'admin_reset_usage', {
+    const { data, error } = await adminRpc<{ deleted?: number; whatsapp_free_reset?: number; notification_id?: string }>(client, 'admin_reset_usage', {
       p_user_id: id,
       p_mode: resetMode,
       p_meters: resetMeters.length > 0 ? resetMeters : null,
@@ -353,11 +359,11 @@ export function UserDetailPage({ userId }: { userId: string }) {
       );
       return;
     }
-    const result = data as { deleted?: number; whatsapp_free_reset?: number } | null;
     setResetReason('');
+    setResetNotifId(data?.notification_id ?? null);
     setResetNotice(
-      `Reset done: ${result?.deleted ?? 0} usage event(s) deleted` +
-        (result?.whatsapp_free_reset ? `, WhatsApp free-ask counter cleared` : '') +
+      `Reset done: ${data?.deleted ?? 0} usage event(s) deleted` +
+        (data?.whatsapp_free_reset ? `, WhatsApp free-ask counter cleared` : '') +
         '.',
     );
     await loadPlans();
@@ -374,7 +380,7 @@ export function UserDetailPage({ userId }: { userId: string }) {
     setCreditBusy(true);
     setCreditNotice(null);
     const fn = creditAction === 'grant' ? 'admin_grant_credits' : 'admin_revoke_credits';
-    const { data, error } = await adminRpc(client, fn, {
+    const { data, error } = await adminRpc<{ balance_after?: number; ok?: boolean; notification_id?: string }>(client, fn, {
       p_user_id: id,
       p_mode: creditMode,
       p_amount_credits: amount,
@@ -391,11 +397,11 @@ export function UserDetailPage({ userId }: { userId: string }) {
       );
       return;
     }
-    const result = data as { balance_after?: number; ok?: boolean } | null;
     setCreditAmount('');
     setCreditReason('');
+    setCreditNotifId(data?.notification_id ?? null);
     setCreditNotice(
-      `Credits ${creditAction === 'grant' ? 'granted' : 'revoked'}. New balance: ${result?.balance_after ?? '?'}.`,
+      `Credits ${creditAction === 'grant' ? 'granted' : 'revoked'}. New balance: ${data?.balance_after ?? '?'}.`,
     );
     await loadPlans();
   }
@@ -528,7 +534,17 @@ export function UserDetailPage({ userId }: { userId: string }) {
             maxLength={500}
           />
           {planNotice ? (
-            <p role="status" className="text-xs font-medium text-foreground">{planNotice}</p>
+            <div role="status" className="flex flex-wrap items-center gap-3 text-xs font-medium text-foreground">
+              <span>{planNotice}</span>
+              {planNotifId ? (
+                <a
+                  href={`/audit/?highlight=${planNotifId}`}
+                  className="text-orange-text underline underline-offset-2"
+                >
+                  User notified ↗
+                </a>
+              ) : null}
+            </div>
           ) : null}
           <div className="flex flex-wrap gap-2">
             <Button
@@ -610,8 +626,31 @@ export function UserDetailPage({ userId }: { userId: string }) {
             onChange={(event) => setResetReason(event.target.value)}
             maxLength={500}
           />
+          {role === 'super_admin' ? (
+            <label className="flex items-center gap-2 text-xs text-muted-foreground">
+              <input
+                type="checkbox"
+                checked={skipNotify}
+                onChange={(e) => setSkipNotify(e.target.checked)}
+                className="h-4 w-4 rounded border-border"
+              />
+              Do not notify user (admin_super only — will be logged)
+            </label>
+          ) : null}
           {resetNotice ? (
-            <p role="status" className="text-xs font-medium text-foreground">{resetNotice}</p>
+            <div role="status" className="flex flex-wrap items-center gap-3 text-xs font-medium text-foreground">
+              <span>{resetNotice}</span>
+              {resetNotifId && !skipNotify ? (
+                <a
+                  href={`/audit/?highlight=${resetNotifId}`}
+                  className="text-orange-text underline underline-offset-2"
+                >
+                  User notified ↗
+                </a>
+              ) : resetNotice && skipNotify ? (
+                <span className="text-muted-foreground">(notification suppressed)</span>
+              ) : null}
+            </div>
           ) : null}
           <Button
             variant="secondary"
@@ -668,7 +707,17 @@ export function UserDetailPage({ userId }: { userId: string }) {
             maxLength={500}
           />
           {creditNotice ? (
-            <p role="status" className="text-xs font-medium text-foreground">{creditNotice}</p>
+            <div role="status" className="flex flex-wrap items-center gap-3 text-xs font-medium text-foreground">
+              <span>{creditNotice}</span>
+              {creditNotifId ? (
+                <a
+                  href={`/audit/?highlight=${creditNotifId}`}
+                  className="text-orange-text underline underline-offset-2"
+                >
+                  User notified ↗
+                </a>
+              ) : null}
+            </div>
           ) : null}
           <Button
             className="min-h-11"

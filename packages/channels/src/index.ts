@@ -170,3 +170,8 @@ export {
   type SendResult,
   type SenderRole,
 } from './types';
+
+export {
+  NotificationEventKey,
+  type NotificationEventKeyType,
+} from './notification-event-keys';
