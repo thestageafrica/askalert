@@ -82,7 +82,7 @@ function isLiveCategory(status: string) {
 export function HomeView() {
   const searchParams = useSearchParams();
   const { requests, ready: storeReady, latestRequest, notifyInterest, addNotifyInterest } = useMockStore();
-  const { planName, check } = usePlanStore();
+  const { planName, state, check, refresh: refreshPlan } = usePlanStore();
   const { profile } = useAuth();
   const { categories: allCategories, loading } = useCategories();
   const [query, setQuery] = useState('');
@@ -93,6 +93,13 @@ export function HomeView() {
       setQuery(fromUrl);
     }
   }, [searchParams]);
+
+  // Refresh plan usage from the server each time the home screen mounts,
+  // so the card reflects requests created since the last login fetch.
+  useEffect(() => {
+    void refreshPlan();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const serviceEntries = useMemo(() => buildServiceIndex(allCategories), [allCategories]);
   const serviceMatches = useMemo(
@@ -145,7 +152,10 @@ export function HomeView() {
     return vendors;
   }, [requests]);
 
-  const planRemaining = check('start_request').remaining ?? 0;
+  const planDecision = check('start_request');
+  const planRemaining = planDecision.remaining ?? 0;
+  const planLimit = planDecision.limit ?? 0;
+  const planUsed = planLimit > 0 ? Math.max(0, planLimit - planRemaining) : state.usage.requests;
   const isNewUser = storeReady && requests.length === 0;
 
   return (
@@ -407,11 +417,27 @@ export function HomeView() {
         {!isNewUser ? (
           <section className="overflow-hidden rounded-[1.75rem] border border-border/60 bg-card p-4 shadow-sm lg:p-5">
             <div className="flex items-center justify-between gap-3">
-              <div>
+              <div className="min-w-0 flex-1">
                 <p className="text-xs font-bold uppercase tracking-[0.14em] text-orange-text">{planName}</p>
-                <p className="mt-1 text-sm font-extrabold text-foreground">
-                  {planRemaining > 0 ? `${planRemaining} request${planRemaining === 1 ? '' : 's'} remaining` : 'No requests left'}
-                </p>
+                <div className="mt-1 flex items-baseline gap-1.5">
+                  <p className="text-sm font-extrabold text-foreground">
+                    {planRemaining > 0
+                      ? `${planRemaining} ask${planRemaining === 1 ? '' : 's'} left`
+                      : 'No asks left this month'}
+                  </p>
+                  {planLimit > 0 ? (
+                    <p className="text-xs text-muted-foreground">· {planUsed} / {planLimit} used</p>
+                  ) : null}
+                </div>
+                {planLimit > 0 ? (
+                  <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-border/60">
+                    <div
+                      className="h-full rounded-full bg-orange-500 transition-all duration-500"
+                      style={{ width: `${Math.min(100, planLimit > 0 ? Math.round((planUsed / planLimit) * 100) : 0)}%` }}
+                      aria-hidden
+                    />
+                  </div>
+                ) : null}
               </div>
               <Link
                 href="/app/plan/"
