@@ -89,26 +89,24 @@ Deno.serve(async (request: Request) => {
   }
 
   // ── 3. Load payment row (service role — bypasses RLS) ─────────────────────
+  // Use select('*') to avoid PostgREST schema-cache errors (42703) when new
+  // columns have been added by a recent migration and the cache hasn't reloaded.
   const { data: payRow, error: payErr } = await svc
     .from('payments')
-    .select([
-      'id', 'tx_ref', 'amount_minor', 'currency', 'purpose', 'status',
-      'checkout_url', 'meta', 'buyer_user_id', 'booking_id',
-      'inspection_booking_id', 'provider', 'idempotency_key',
-    ].join(', '))
+    .select('*')
     .eq('id', paymentId)
     .maybeSingle();
 
   if (payErr) {
-    // Log the actual DB error so we can diagnose schema/cache issues.
     console.error(JSON.stringify({
-      event: 'payment_lookup_error',
+      event: 'payment_lookup_failed',
       payment_id: paymentId,
       pg_code: payErr.code,
+      pg_message: payErr.message,
       hint: payErr.hint,
       details: payErr.details,
     }));
-    return json({ code: 'payment_not_found', message: 'Payment record could not be loaded.' }, 404, request);
+    return json({ code: 'payment_lookup_failed', message: 'Payment record could not be loaded.' }, 500, request);
   }
   if (!payRow) {
     return json({ code: 'payment_not_found', message: 'Payment record not found.' }, 404, request);
@@ -132,7 +130,7 @@ Deno.serve(async (request: Request) => {
       code: 'payment_not_pending',
       status: pay.status,
       checkout_url: pay.checkout_url,
-    }, 200, request);
+    }, 409, request);
   }
 
   // ── 5. Idempotent: return existing checkout_url if already set ────────────

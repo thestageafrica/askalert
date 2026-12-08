@@ -1136,6 +1136,12 @@ export async function initiateRemotePayment(
       if (code === 'amount_invalid') {
         return { ok: false, error: 'The payment amount is invalid. Please contact support.', code: 'amount_invalid' };
       }
+      if (code === 'payment_lookup_failed' || httpStatus === 500) {
+        return { ok: false, error: 'Could not start checkout. Please try again.', code: 'payment_lookup_failed' };
+      }
+      if (code === 'payment_not_pending' || httpStatus === 409) {
+        return { ok: false, error: 'This payment has already been processed.', code: 'payment_not_pending' };
+      }
       return { ok: false, error: 'Could not start checkout. Please try again.', code: code || 'unknown' };
     }
     const body = data as { checkout_url?: string } | null;
