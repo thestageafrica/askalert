@@ -1012,6 +1012,15 @@ Deno.serve(async (request) => {
           safeLog({ event: 'vendor_document_scan', state: outcome.state, reason: outcome.reason });
           await client.rpc('ack_askalert_job', { p_msg_id: job.msg_id });
           processed += 1;
+        } else if (jobType === 'request_second_wave') {
+          const reqId = String(message.requestId ?? '');
+          if (!reqId) throw new Error('request_second_wave_missing_request_id');
+          const { error: waveErr } = await client.rpc('request_run_second_wave', {
+            p_request_id: reqId,
+          });
+          if (waveErr) throw new Error(waveErr.message ?? 'request_second_wave_failed');
+          await client.rpc('ack_askalert_job', { p_msg_id: job.msg_id });
+          processed += 1;
         } else {
           throw new Error('unknown_job_type');
         }
