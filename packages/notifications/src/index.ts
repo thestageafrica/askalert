@@ -8,3 +8,12 @@ export {
   formatDate,
   renderTemplate,
 } from './labels';
+
+export {
+  resolveLink,
+  deepLinkForEvent,
+  modeFromLink,
+  type RouteKey,
+  type LinkMode,
+  type LinkParams,
+} from './resolve-link';

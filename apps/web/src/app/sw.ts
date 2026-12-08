@@ -37,6 +37,7 @@ type PushData = {
   body?: string;
   url?: string;
   notificationId?: string;
+  mode?: string;
 };
 
 self.addEventListener('push', (event) => {
@@ -49,12 +50,16 @@ self.addEventListener('push', (event) => {
 
   const title = data.title?.trim() || 'AskAlert';
   const body = data.body?.trim() || 'You have a new update';
-  const url = data.url?.startsWith('/') ? data.url : '/app/notifications/';
+  // Use the notification's url if it starts with / (safe path check).
+  // Fall back to the notifications centre for the right mode.
+  const mode = data.mode ?? (data.url?.startsWith('/vendor/') ? 'vendor' : 'buyer');
+  const fallback = mode === 'vendor' ? '/vendor/notifications/' : '/app/notifications/';
+  const url = data.url?.startsWith('/') ? data.url : fallback;
 
   event.waitUntil(
     self.registration.showNotification(title, {
       body,
-      data: { url, notificationId: data.notificationId },
+      data: { url, notificationId: data.notificationId, mode },
       badge: '/icons/icon-192.png',
       icon: '/icons/icon-192.png',
     }),
@@ -63,10 +68,10 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const rawUrl =
-    typeof event.notification.data?.url === 'string'
-      ? event.notification.data.url
-      : '/app/notifications/';
+  const notifData = event.notification.data as { url?: string; mode?: string } | undefined;
+  const mode = notifData?.mode ?? 'buyer';
+  const fallback = mode === 'vendor' ? '/vendor/notifications/' : '/app/notifications/';
+  const rawUrl = typeof notifData?.url === 'string' ? notifData.url : fallback;
   const target = new URL(rawUrl, self.location.origin).href;
 
   event.waitUntil(

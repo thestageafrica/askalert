@@ -85,12 +85,13 @@ Deno.serve(async (request) => {
     title: string;
     body: string;
     url: string;
+    mode: string | null;
   } | null = null;
 
   if (body.notificationId) {
     const { data, error } = await client
       .from('notifications')
-      .select('id, user_id, title, body, url')
+      .select('id, user_id, title, body, url, mode')
       .eq('id', body.notificationId)
       .maybeSingle();
     if (error) {
@@ -117,6 +118,7 @@ Deno.serve(async (request) => {
     body: notification.body,
     url: notification.url,
     notificationId: notification.id,
+    mode: notification.mode ?? 'buyer',
   });
 
   let sent = 0;

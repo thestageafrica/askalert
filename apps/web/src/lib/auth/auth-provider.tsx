@@ -38,8 +38,8 @@ type AuthContextValue = {
   supabaseConfigured: boolean;
   refreshAccount: () => Promise<void>;
   signInWithPassword: (email: string, password: string) => Promise<{ error: string | null }>;
-  signInWithMagicLink: (email: string) => Promise<{ error: string | null }>;
-  signInWithGoogle: () => Promise<{ error: string | null }>;
+  signInWithMagicLink: (email: string, next?: string) => Promise<{ error: string | null }>;
+  signInWithGoogle: (next?: string) => Promise<{ error: string | null }>;
   resendAuthEmail: (input: {
     email: string;
     kind: 'signup' | 'magiclink' | 'recovery';
@@ -191,24 +191,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const { error } = await client.auth.signInWithPassword({ email, password });
         return { error: error?.message ?? null };
       },
-      async signInWithMagicLink(email) {
+      async signInWithMagicLink(email, next) {
         if (!client) {
           return fail('Supabase is not configured yet.');
         }
+        const callbackPath = next
+          ? `/auth/callback/?next=${encodeURIComponent(next)}`
+          : '/auth/callback/';
         const { error } = await client.auth.signInWithOtp({
           email,
-          options: { emailRedirectTo: authRedirectTo('/auth/callback/') },
+          options: { emailRedirectTo: authRedirectTo(callbackPath) },
         });
         return { error: error?.message ?? null };
       },
-      async signInWithGoogle() {
+      async signInWithGoogle(next) {
         if (!client) {
           return fail('Supabase is not configured yet.');
         }
+        const callbackPath = next
+          ? `/auth/callback/?next=${encodeURIComponent(next)}`
+          : '/auth/callback/';
         const { data, error } = await client.auth.signInWithOAuth({
           provider: 'google',
           options: {
-            redirectTo: authRedirectTo('/auth/callback/'),
+            redirectTo: authRedirectTo(callbackPath),
             // Force a fresh account picker; helps when Google hangs on a stale session.
             queryParams: { prompt: 'select_account', access_type: 'online' },
             skipBrowserRedirect: true,

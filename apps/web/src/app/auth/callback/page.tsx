@@ -8,6 +8,21 @@ async function wait(ms: number) {
   await new Promise((resolve) => window.setTimeout(resolve, ms));
 }
 
+/** Only allow returnTo paths that belong to this app. */
+function safeNext(raw: string | null): string {
+  if (!raw) return '/app/';
+  try {
+    const decoded = decodeURIComponent(raw);
+    // Allow only paths starting with /app/ or /vendor/ — no external redirects.
+    if (decoded.startsWith('/app/') || decoded.startsWith('/vendor/')) {
+      return decoded;
+    }
+  } catch {
+    // ignore malformed encoding
+  }
+  return '/app/';
+}
+
 export default function AuthCallbackPage() {
   const router = useRouter();
   const [message, setMessage] = useState('Finishing sign-in…');
@@ -26,6 +41,7 @@ export default function AuthCallbackPage() {
       const code = params.get('code');
       const type = params.get('type');
       const errorDescription = params.get('error_description') || params.get('error');
+      const nextUrl = safeNext(params.get('next'));
 
       if (errorDescription) {
         setMessage(errorDescription);
@@ -47,7 +63,7 @@ export default function AuthCallbackPage() {
             router.replace('/auth/reset-password/');
             return;
           }
-          router.replace('/app/');
+          router.replace(nextUrl);
           return;
         }
         await wait(120);
@@ -79,7 +95,7 @@ export default function AuthCallbackPage() {
         router.replace('/auth/reset-password/');
         return;
       }
-      router.replace(data.session ? '/app/' : '/auth/sign-in/');
+      router.replace(data.session ? nextUrl : '/auth/sign-in/');
     }
 
     void finish();

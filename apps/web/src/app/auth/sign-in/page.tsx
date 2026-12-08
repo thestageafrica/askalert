@@ -68,19 +68,22 @@ function SignInForm() {
       return;
     }
     setBusy('magic');
-    const result = await signInWithMagicLink(email.trim());
+    const result = await signInWithMagicLink(email.trim(), next !== '/app/' ? next : undefined);
     setBusy(null);
     if (result.error) {
       setError(result.error);
       return;
     }
-    router.push(`/auth/check-email/?email=${encodeURIComponent(email.trim())}&reason=magiclink`);
+    const checkEmailUrl = next && next !== '/app/'
+      ? `/auth/check-email/?email=${encodeURIComponent(email.trim())}&reason=magiclink&next=${encodeURIComponent(next)}`
+      : `/auth/check-email/?email=${encodeURIComponent(email.trim())}&reason=magiclink`;
+    router.push(checkEmailUrl);
   };
 
   const onGoogle = async () => {
     setError(null);
     setBusy('google');
-    const result = await signInWithGoogle();
+    const result = await signInWithGoogle(next !== '/app/' ? next : undefined);
     if (result.error) {
       setBusy(null);
       setError(result.error);
