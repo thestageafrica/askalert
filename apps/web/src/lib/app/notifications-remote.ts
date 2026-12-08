@@ -61,11 +61,13 @@ function toAppNotification(row: z.infer<typeof notificationRowSchema>): RemoteAp
 export async function listRemoteNotifications(
   client: AskAlertSupabase,
   limit = 40,
+  mode: 'buyer' | 'vendor' = 'buyer',
 ): Promise<
   | { ok: true; items: RemoteAppNotification[]; unreadCount: number }
   | { ok: false; error: string }
 > {
-  const { data, error } = await remote(client).rpc('buyer_list_notifications', {
+  const { data, error } = await remote(client).rpc('notification_list', {
+    p_mode: mode,
     p_limit: limit,
     p_offset: 0,
   });
@@ -87,7 +89,7 @@ export async function markRemoteNotificationRead(
   client: AskAlertSupabase,
   id: string,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  const { error } = await remote(client).rpc('buyer_mark_notification_read', {
+  const { error } = await remote(client).rpc('notification_mark_read', {
     p_id: id,
   });
   if (error) {
@@ -98,10 +100,20 @@ export async function markRemoteNotificationRead(
 
 export async function markAllRemoteNotificationsRead(
   client: AskAlertSupabase,
+  mode: 'buyer' | 'vendor' = 'buyer',
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  const { error } = await remote(client).rpc('buyer_mark_all_notifications_read');
+  const { error } = await remote(client).rpc('notification_mark_all_read', { p_mode: mode });
   if (error) {
     return { ok: false, error: 'Could not mark notifications as read.' };
   }
   return { ok: true };
+}
+
+export async function fetchUnreadCount(
+  client: AskAlertSupabase,
+  mode: 'buyer' | 'vendor',
+): Promise<number> {
+  const { data, error } = await remote(client).rpc('notification_unread', { p_mode: mode });
+  if (error || typeof data !== 'number') return 0;
+  return data as number;
 }

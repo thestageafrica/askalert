@@ -16,6 +16,7 @@ import { useAuth } from '../../lib/auth/auth-provider';
 import { useMode } from '../../lib/auth/mode-provider';
 import { useMockStore } from '../../lib/app/mock-store';
 import { useNotificationsStore } from '../../lib/app/notifications-store';
+import { useOtherModeUnread } from '../../lib/app/use-other-mode-unread';
 import { usePlanStore } from '../../lib/app/plan-store';
 import { useBuyerPlanAllowances } from '../../lib/app/use-buyer-plan-allowances';
 import { webSupabaseEnabled } from '../../lib/supabase-browser';
@@ -109,6 +110,7 @@ function DesktopBuyerHeader() {
   const { profile, user, signOut } = useAuth();
   const { mode, switchTo, vendorCta } = useMode();
   const { unreadCount } = useNotificationsStore();
+  const vendorUnread = useOtherModeUnread('vendor');
   const { planName } = usePlanStore();
   const { requestRemaining: remaining } = useBuyerPlanAllowances();
   const [query, setQuery] = useState('');
@@ -300,7 +302,12 @@ function DesktopBuyerHeader() {
                       }
                     }}
                   >
-                    Vendor
+                    <span className="relative inline-flex items-center gap-1">
+                      Vendor
+                      {vendorUnread > 0 ? (
+                        <span className="size-2 rounded-full bg-orange-500" aria-label={`${vendorUnread} unread in vendor`} />
+                      ) : null}
+                    </span>
                   </button>
                 </div>
                 <MenuLink href="/app/account/" onClick={() => setMenuOpen(false)}>

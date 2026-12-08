@@ -11,6 +11,8 @@ import { usePlanStore } from '../../lib/app/plan-store';
 import { useUnreadTotal } from '../../lib/app/use-unread-total';
 import { useVendorStore } from '../../lib/vendor/vendor-store';
 import { useVendorPlanAllowances } from '../../lib/vendor/use-vendor-plan-allowances';
+import { useVendorNotificationsStore } from '../../lib/vendor/vendor-notifications-store';
+import { useOtherModeUnread } from '../../lib/app/use-other-mode-unread';
 import { webSupabaseEnabled } from '../../lib/supabase-browser';
 import { MockDataBanner } from '../dev/mock-data-banner';
 import { VendorBottomNav } from './vendor-bottom-nav';
@@ -59,6 +61,8 @@ export function VendorAppShell({ children }: { children: ReactNode }) {
   const { openLeads, draft, profileId, usingMockFallback: mockLeads } = useVendorStore();
   const { usingMockFallback: mockPlan, planName, ready: planReady } = usePlanStore();
   const { chatRemaining, chatLimit, chatLabel } = useVendorPlanAllowances();
+  const { unreadCount: notifUnread } = useVendorNotificationsStore();
+  const buyerUnread = useOtherModeUnread('buyer');
   const onboarding = pathname.startsWith('/vendor/onboarding');
   // Open chat threads are a dedicated composer — no app chrome on mobile (buyer pattern).
   const chatThread = pathname.startsWith('/vendor/chat/open');
@@ -138,14 +142,14 @@ export function VendorAppShell({ children }: { children: ReactNode }) {
             <div className="ml-auto flex items-center gap-1">
               {/* Notification bell */}
               <Link
-                href="/vendor/leads/"
+                href="/vendor/notifications/"
                 className="relative flex min-h-10 w-10 items-center justify-center rounded-full text-muted-foreground transition hover:bg-navy-950/5 hover:text-foreground"
-                aria-label={chatUnread > 0 ? `${chatUnread} unread messages` : 'Notifications'}
+                aria-label={notifUnread > 0 ? `${notifUnread} unread notifications` : 'Notifications'}
               >
                 <BellIcon />
-                {chatUnread > 0 ? (
+                {notifUnread > 0 ? (
                   <span className="absolute right-1.5 top-1.5 flex min-h-4 min-w-4 items-center justify-center rounded-full bg-orange-500 px-1 text-[9px] font-extrabold text-navy-900">
-                    {chatUnread > 9 ? '9+' : chatUnread}
+                    {notifUnread > 9 ? '9+' : notifUnread}
                   </span>
                 ) : null}
               </Link>
@@ -193,7 +197,12 @@ export function VendorAppShell({ children }: { children: ReactNode }) {
                       className="flex min-h-11 w-full items-center px-4 text-sm font-semibold text-muted-foreground transition hover:bg-navy-950/5 hover:text-foreground"
                       onClick={() => { setAvatarOpen(false); switchTo('buyer'); }}
                     >
-                      Switch to Buyer mode
+                      <span className="flex items-center gap-2">
+                        Switch to Buyer mode
+                        {buyerUnread > 0 ? (
+                          <span className="size-2 rounded-full bg-orange-500" aria-label={`${buyerUnread} unread in buyer`} />
+                        ) : null}
+                      </span>
                     </button>
                     <div className="border-t border-border/60">
                       <button
