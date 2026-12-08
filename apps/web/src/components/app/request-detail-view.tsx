@@ -727,12 +727,21 @@ function RequestSummaryCard({ request, detail }: { request: AppRequest; detail?:
     if (notes) details.push({ label: 'Notes', value: notes });
   }
 
+  // Breadcrumb: "Home Care > House > Laundry" using server-resolved names when available.
+  const breadcrumb = detail
+    ? [detail.category.name, detail.type?.name, detail.services[0]?.name]
+        .filter(Boolean)
+        .join(' › ')
+    : request.categoryName;
+
+  const displayTitle = detail?.title ?? request.title;
+
   return (
     <section className="rounded-[1.5rem] border border-border/60 bg-card p-4 shadow-sm">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-xs font-bold uppercase tracking-wide text-orange-text">{detail?.category.name ?? request.categoryName}</p>
-          <p className="mt-1 text-base font-extrabold text-foreground">{request.title}</p>
+          <p className="text-xs font-bold uppercase tracking-wide text-orange-text">{breadcrumb}</p>
+          <p className="mt-1 text-base font-extrabold text-foreground">{displayTitle}</p>
         </div>
         <Chip
           className={cn(

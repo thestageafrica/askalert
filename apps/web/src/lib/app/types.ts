@@ -127,7 +127,9 @@ export type AppRequestDetail = {
   status: string;
   lifecycle?: string | null;
   createdAt: string;
+  title: string;
   category: { slug: string; name: string };
+  type?: { slug: string; name: string } | null;
   location: { areaSlug: string; areaName: string };
   budgetMinMinor?: number | null;
   budgetMaxMinor?: number | null;

@@ -43,6 +43,11 @@ export function RequestsListView() {
                     {request.categoryName}
                   </p>
                   <p className="mt-1 font-extrabold text-foreground">{request.title}</p>
+                  {request.payload?.items && request.payload.items.length > 0 && (
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      {request.payload.items.map((item) => item.serviceName).filter(Boolean).join(', ')}
+                    </p>
+                  )}
                 </div>
                 <StatusPill status={request.status} />
               </div>
