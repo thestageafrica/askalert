@@ -65,3 +65,11 @@ verify_jwt = false
 # Verifies cron secret, service-role key, or admin JWT internally.
 [functions.process-jobs]
 verify_jwt = false
+
+# Preflight carries no token; auth is enforced inside (admin role required).
+[functions.payments-config-status]
+verify_jwt = false
+
+# Preflight carries no token; user JWT verified inside via auth.getUser().
+[functions.initiate-payment]
+verify_jwt = false

@@ -10,31 +10,10 @@
  */
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
-
-const ALLOWED_ORIGINS = new Set([
-  'https://askalert.com',
-  'https://www.askalert.com',
-  'http://localhost:3000',
-  'http://localhost:3001',
-  'http://127.0.0.1:3000',
-]);
-
-function corsHeaders(req: Request): Record<string, string> {
-  const origin = req.headers.get('origin')?.trim() ?? '';
-  const allow = origin && ALLOWED_ORIGINS.has(origin) ? origin : 'https://askalert.com';
-  return {
-    'Access-Control-Allow-Origin': allow,
-    'Access-Control-Allow-Headers': 'authorization, apikey, content-type',
-    'Access-Control-Allow-Methods': 'POST, OPTIONS',
-    Vary: 'Origin',
-  };
-}
+import { preflight, jsonCors } from '../_shared/cors.ts';
 
 function json(data: unknown, status = 200, req?: Request): Response {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: { ...corsHeaders(req ?? new Request('https://askalert.com')), 'content-type': 'application/json' },
-  });
+  return jsonCors(data, status, req);
 }
 
 /** Convert kobo integer to Naira float for Flutterwave (which takes major units). */
@@ -63,7 +42,7 @@ type PaymentRow = {
 
 Deno.serve(async (request: Request) => {
   if (request.method === 'OPTIONS') {
-    return new Response('ok', { headers: corsHeaders(request) });
+    return preflight(request);
   }
   if (request.method !== 'POST') {
     return json({ error: 'method_not_allowed' }, 405, request);

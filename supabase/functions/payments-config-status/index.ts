@@ -1,31 +1,20 @@
 /**
- * payments-config-status: admin-only health check for Flutterwave configuration.
- * Returns booleans and prefix-class only — never prints key values.
+ * payments-config-status: admin-only Flutterwave configuration health check.
  *
- * Authentication: requires the Supabase service role key in Authorization header
- * (admin app sends it via NEXT_PUBLIC_SUPABASE_ANON_KEY + admin session, or
- * the admin backend calls it with the service role key directly).
+ * verify_jwt = false in config.toml — the gateway cannot verify ES256 user tokens,
+ * so we authenticate inside by calling auth.getUser() and checking for an admin role
+ * in app_metadata. Non-admins get 403, unauthenticated requests get 401.
  *
- * Response shape:
- *   flw_secret_present: boolean
- *   flw_key_mode: 'test' | 'live' | 'unknown'
- *   flw_key_name_read: the env name that supplied the key (never the value)
- *   webhook_hash_present: boolean
- *   sandbox_mode: boolean (from payment_provider_settings)
- *   mode_key_mismatch: boolean (sandbox=true but live key, or vice versa)
- *   reachability_status: number | null (HTTP status from a harmless FLW GET)
- *   reachability_ok: boolean
- *   instructions: string[] — plain-English fix for each red item
+ * Returns booleans and prefix-class only — never prints key values or personal data.
+ *
+ * CORS: preflight OPTIONS → 204 with allowlisted origin; every response carries CORS
+ * headers so browser errors are readable, not swallowed as opaque CORS failures.
  */
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
+import { corsHeaders, preflight, jsonCors } from '../_shared/cors.ts';
 
-function json(data: unknown, status = 200): Response {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: { 'content-type': 'application/json' },
-  });
-}
+const ADMIN_ROLES = new Set(['admin_super', 'admin_operations', 'admin_support', 'admin_readonly']);
 
 function keyMode(key: string): 'test' | 'live' | 'unknown' {
   if (key.startsWith('FLWSECK_TEST-')) return 'test';
@@ -34,50 +23,76 @@ function keyMode(key: string): 'test' | 'live' | 'unknown' {
 }
 
 Deno.serve(async (request: Request) => {
+  // Preflight — must return 204 immediately, no auth check.
+  if (request.method === 'OPTIONS') return preflight(request);
+
   if (request.method !== 'GET' && request.method !== 'POST') {
-    return json({ error: 'method_not_allowed' }, 405);
+    return jsonCors({ error: 'method_not_allowed' }, 405, request);
   }
 
   const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
   const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
-  const authHeader = request.headers.get('authorization') ?? '';
+  const anonKey = Deno.env.get('SUPABASE_ANON_KEY') ?? serviceKey;
 
   if (!supabaseUrl || !serviceKey) {
-    return json({ error: 'server_misconfigured' }, 500);
+    return jsonCors({ error: 'server_misconfigured' }, 500, request);
   }
 
-  // Admin-only: must present the service role key or a valid admin JWT.
-  // We verify by checking the user's role with the user client.
+  // ── Authentication ──────────────────────────────────────────────────────
+  const authHeader = request.headers.get('authorization') ?? '';
   if (!authHeader.startsWith('Bearer ')) {
-    return json({ error: 'unauthorized' }, 401);
+    return jsonCors({ error: 'unauthorized' }, 401, request);
   }
-  const anonKey = Deno.env.get('SUPABASE_ANON_KEY') ?? serviceKey;
+  const token = authHeader.slice(7).trim();
+  if (!token) {
+    return jsonCors({ error: 'unauthorized' }, 401, request);
+  }
+
+  // Verify JWT and get user. Use anonKey so ES256 user tokens are accepted.
   const userClient = createClient(supabaseUrl, anonKey, {
     auth: { persistSession: false, autoRefreshToken: false },
     global: { headers: { authorization: authHeader } },
   });
-  const { data: userData } = await userClient.auth.getUser();
-  const role = (userData?.user?.app_metadata as Record<string, unknown> | undefined)?.role as string | undefined;
-  const isServiceRole = authHeader === `Bearer ${serviceKey}`;
-  if (!isServiceRole && !role?.startsWith('admin')) {
-    return json({ error: 'forbidden' }, 403);
+  const { data: userData, error: authErr } = await userClient.auth.getUser();
+  if (authErr || !userData?.user?.id) {
+    return jsonCors({ error: 'unauthorized' }, 401, request);
   }
 
-  // ── Check FLW secrets ───────────────────────────────────────────────────
+  // ── Admin role check ────────────────────────────────────────────────────
+  // Role is in app_metadata (set by admin migrations via auth.users update).
+  const appMeta = userData.user.app_metadata as Record<string, unknown> | undefined;
+  const role = typeof appMeta?.role === 'string' ? appMeta.role : '';
+  if (!ADMIN_ROLES.has(role)) {
+    // Fallback: check admin_users table (some accounts set via DB, not app_metadata).
+    const svcCheck = createClient(supabaseUrl, serviceKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { data: adminRow } = await svcCheck
+      .from('admin_users')
+      .select('role')
+      .eq('user_id', userData.user.id)
+      .maybeSingle();
+    const dbRole = typeof (adminRow as { role?: string } | null)?.role === 'string'
+      ? (adminRow as { role: string }).role
+      : '';
+    if (!ADMIN_ROLES.has(dbRole)) {
+      return jsonCors({ error: 'forbidden' }, 403, request);
+    }
+  }
+
+  // ── Build config status ─────────────────────────────────────────────────
   const svc = createClient(supabaseUrl, serviceKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  // Load sandbox flag from DB.
   const { data: settings } = await svc
     .from('payment_provider_settings')
     .select('sandbox, redirect_base_url')
     .eq('id', 'default')
     .maybeSingle();
 
-  const sandboxMode = settings?.sandbox ?? true;
+  const sandboxMode: boolean = settings?.sandbox ?? true;
 
-  // Pick key the same way initiate-payment does.
   const testKey = Deno.env.get('FLW_SECRET_KEY_TEST') ?? '';
   const liveKey = Deno.env.get('FLW_SECRET_KEY') ?? '';
   const flwKey = sandboxMode ? (testKey || liveKey) : liveKey;
@@ -88,12 +103,11 @@ Deno.serve(async (request: Request) => {
   const flwKeyModeVal: 'test' | 'live' | 'unknown' = flwKey ? keyMode(flwKey) : 'unknown';
   const webhookHashPresent = !!(Deno.env.get('FLW_SECRET_HASH') ?? '');
 
-  // Mode mismatch: sandbox=true but live key, or sandbox=false but test key.
   const modeMismatch = flwKey
     ? (sandboxMode && flwKeyModeVal === 'live') || (!sandboxMode && flwKeyModeVal === 'test')
     : false;
 
-  // ── Reachability: GET /v3/banks/NG (harmless, no side effects) ───────────
+  // ── Reachability: GET /v3/banks/NG (no side effects) ──────────────────
   let reachabilityStatus: number | null = null;
   let reachabilityOk = false;
   if (flwKey) {
@@ -110,34 +124,36 @@ Deno.serve(async (request: Request) => {
     }
   }
 
-  // ── Build instructions for red items ─────────────────────────────────────
+  // ── Instructions for red items ─────────────────────────────────────────
   const instructions: string[] = [];
   if (!flwSecretPresent) {
     instructions.push(
       `Add ${sandboxMode ? 'FLW_SECRET_KEY_TEST' : 'FLW_SECRET_KEY'} in Supabase Dashboard → ` +
-      'Edge Functions → Secrets (or via: supabase secrets set FLW_SECRET_KEY=<value>)',
+      'Edge Functions → Secrets (or: supabase secrets set FLW_SECRET_KEY_TEST=<value>)',
     );
   }
   if (modeMismatch) {
     instructions.push(
       `Key mode (${flwKeyModeVal}) does not match sandbox setting (${sandboxMode ? 'on' : 'off'}). ` +
-      `${sandboxMode ? 'Set FLW_SECRET_KEY_TEST to a FLWSECK_TEST- key.' : 'Set FLW_SECRET_KEY to a live FLWSECK- key (not TEST).'}`,
+      (sandboxMode
+        ? 'Set FLW_SECRET_KEY_TEST to a FLWSECK_TEST- key.'
+        : 'Set FLW_SECRET_KEY to a live FLWSECK- key (not TEST).'),
     );
   }
   if (!webhookHashPresent) {
     instructions.push(
-      'Add FLW_SECRET_HASH in Cloudflare Worker secrets (wrangler secret put FLW_SECRET_HASH). ' +
-      'Get the value from Flutterwave Dashboard → Settings → Webhooks → Secret hash.',
+      'Add FLW_SECRET_HASH in Cloudflare Worker secrets: wrangler secret put FLW_SECRET_HASH ' +
+      '(from Flutterwave Dashboard → Settings → Webhooks → Secret hash)',
     );
   }
   if (flwSecretPresent && !reachabilityOk) {
     instructions.push(
-      `Flutterwave API returned HTTP ${reachabilityStatus ?? 'timeout'}. ` +
+      `Flutterwave API returned HTTP ${reachabilityStatus ?? 'timeout/unreachable'}. ` +
       'Check that the key is valid and not revoked in the Flutterwave dashboard.',
     );
   }
 
-  return json({
+  return jsonCors({
     flw_secret_present: flwSecretPresent,
     flw_key_mode: flwKeyModeVal,
     flw_key_name_read: flwKeyName,
@@ -148,5 +164,5 @@ Deno.serve(async (request: Request) => {
     reachability_ok: reachabilityOk,
     instructions,
     checked_at: new Date().toISOString(),
-  });
+  }, 200, request);
 });

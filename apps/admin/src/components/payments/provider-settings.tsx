@@ -52,17 +52,19 @@ function PaymentsHealthCard() {
     try {
       const client = adminBrowserClient();
       if (!client) { setErr('Sign in to check.'); setLoading(false); return; }
-      const { data: { session } } = await client.auth.getSession();
-      const token = session?.access_token ?? '';
-      const base = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
-      const res = await fetch(`${base}/functions/v1/payments-config-status`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
-        setErr(body.error ?? `HTTP ${res.status}`);
+      // Use functions.invoke so the shared Supabase client attaches the session token.
+      const { data, error } = await (client as unknown as {
+        functions: {
+          invoke: (
+            fn: string,
+            opts?: { method?: string },
+          ) => Promise<{ data: unknown; error: { message?: string } | null }>;
+        };
+      }).functions.invoke('payments-config-status', { method: 'GET' });
+      if (error) {
+        setErr(error.message ?? 'Failed to reach function.');
       } else {
-        setStatus(await res.json() as ConfigStatus);
+        setStatus(data as ConfigStatus);
       }
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Network error');
