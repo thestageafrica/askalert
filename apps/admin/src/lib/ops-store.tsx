@@ -19,6 +19,7 @@ export type AdminUserRow = {
   phoneE164: string;
   roles: string[];
   createdAt: string;
+  vendorState: string | null;
 };
 
 export type AuditRow = {
@@ -87,6 +88,7 @@ export function OpsStoreProvider({ children }: { children: ReactNode }) {
             phoneE164: String(row.phone_e164 ?? ''),
             roles: (row.roles as string[]) ?? [],
             createdAt: String(row.created_at ?? ''),
+            vendorState: (row.vendor_state as string | null) ?? null,
           })),
         );
       }

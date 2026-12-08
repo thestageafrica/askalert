@@ -146,11 +146,29 @@ function UsageMeters({
   );
 }
 
+// vendor_state: 'none' | 'draft' | 'pending_review' | 'active' | 'rejected' | 'suspended'
+type VendorState = 'none' | 'draft' | 'pending_review' | 'active' | 'rejected' | 'suspended';
+
+const VENDOR_STATE_LABEL: Record<VendorState, string> = {
+  none: 'No vendor profile',
+  draft: 'Draft — application not submitted',
+  pending_review: 'Pending review',
+  active: 'Active vendor',
+  rejected: 'Application rejected',
+  suspended: 'Account suspended',
+};
+
 export function UserDetailPage({ userId }: { userId: string }) {
   const id = userId;
   const { users, setUserRoleStatus } = useOpsStore();
   const { role } = useAdminStore();
   const user = users.find((item) => item.userId === id);
+
+  const [vendorState, setVendorState] = useState<VendorState | null>(
+    (user?.vendorState ?? null) as VendorState | null,
+  );
+  const hasActiveVendor = vendorState === 'active';
+  const hasVendorProfile = vendorState !== null && vendorState !== 'none';
 
   const [targetRole, setTargetRole] = useState('buyer');
   const [roleStatus, setRoleStatus] = useState('suspended');
@@ -166,7 +184,8 @@ export function UserDetailPage({ userId }: { userId: string }) {
   const [vendorPlan, setVendorPlan] = useState<PlanState | null>(null);
   const [planLoadError, setPlanLoadError] = useState<string | null>(null);
 
-  // Plan grant/revoke
+  // Plan grant/revoke — only offer vendor mode if the vendor profile is active.
+  const availableModes = hasActiveVendor ? (['buyer', 'vendor'] as const) : (['buyer'] as const);
   const [planMode, setPlanMode] = useState<'buyer' | 'vendor'>('buyer');
   const [grantSlug, setGrantSlug] = useState('buyer_starter');
   const [grantDays, setGrantDays] = useState('30');
@@ -211,6 +230,15 @@ export function UserDetailPage({ userId }: { userId: string }) {
     setResetMeters((resetMode === 'buyer' ? BUYER_METERS : VENDOR_METERS).map((m) => m.key));
   }, [resetMode]);
 
+  // Clamp mode selectors to buyer-only when vendor is not active.
+  useEffect(() => {
+    if (!hasActiveVendor) {
+      setPlanMode('buyer');
+      setResetMode('buyer');
+      setCreditMode('buyer');
+    }
+  }, [hasActiveVendor]);
+
   const loadPhone = useCallback(async () => {
     const client = adminBrowserClient();
     if (!client || !UUID_RE.test(id)) return;
@@ -219,6 +247,17 @@ export function UserDetailPage({ userId }: { userId: string }) {
     });
     if (!error && data && typeof data === 'object') {
       setPhoneInfo(data);
+    }
+  }, [id]);
+
+  const loadVendorState = useCallback(async () => {
+    const client = adminBrowserClient();
+    if (!client || !UUID_RE.test(id)) return;
+    const { data, error } = await adminRpc<string>(client, 'admin_get_vendor_state', {
+      p_user_id: id,
+    });
+    if (!error && typeof data === 'string') {
+      setVendorState(data as VendorState);
     }
   }, [id]);
 
@@ -250,8 +289,9 @@ export function UserDetailPage({ userId }: { userId: string }) {
 
   useEffect(() => {
     void loadPhone();
+    void loadVendorState();
     void loadPlans();
-  }, [loadPhone, loadPlans]);
+  }, [loadPhone, loadVendorState, loadPlans]);
 
   async function releasePhone() {
     const client = adminBrowserClient();
@@ -478,12 +518,31 @@ export function UserDetailPage({ userId }: { userId: string }) {
             ) : (
               <p className="text-xs text-muted-foreground">Buyer plan not loaded.</p>
             )}
-            {vendorPlan ? (
+
+            {/* Vendor plan — only show when vendor profile exists */}
+            {vendorState === null ? null : vendorState === 'none' ? (
+              <p className="mt-3 text-xs text-muted-foreground">No vendor profile.</p>
+            ) : vendorState === 'active' && vendorPlan ? (
               <div className="mt-3">
                 <PlanCard plan={vendorPlan} label="Vendor" />
                 <UsageMeters plan={vendorPlan} meters={VENDOR_METERS} />
               </div>
-            ) : null}
+            ) : vendorState === 'suspended' && vendorPlan ? (
+              <div className="mt-3">
+                <div className="mb-1 rounded-lg bg-danger/10 px-3 py-1.5 text-xs font-semibold text-danger">
+                  Account suspended
+                </div>
+                <PlanCard plan={vendorPlan} label="Vendor" />
+                <UsageMeters plan={vendorPlan} meters={VENDOR_METERS} />
+              </div>
+            ) : (
+              <p className="mt-3 text-xs text-muted-foreground">
+                Vendor status:{' '}
+                <span className="font-semibold">
+                  {vendorState ? (VENDOR_STATE_LABEL[vendorState] ?? vendorState) : '—'}
+                </span>
+              </p>
+            )}
           </>
         )}
       </section>
@@ -500,10 +559,7 @@ export function UserDetailPage({ userId }: { userId: string }) {
             <Select
               label="Mode"
               value={planMode}
-              options={[
-                { value: 'buyer', label: 'Buyer' },
-                { value: 'vendor', label: 'Vendor' },
-              ]}
+              options={availableModes.map((m) => ({ value: m, label: m === 'buyer' ? 'Buyer' : 'Vendor' }))}
               onChange={(event) => setPlanMode(event.target.value as 'buyer' | 'vendor')}
             />
             <Select
@@ -577,10 +633,7 @@ export function UserDetailPage({ userId }: { userId: string }) {
           <Select
             label="Mode"
             value={resetMode}
-            options={[
-              { value: 'buyer', label: 'Buyer' },
-              { value: 'vendor', label: 'Vendor' },
-            ]}
+            options={availableModes.map((m) => ({ value: m, label: m === 'buyer' ? 'Buyer' : 'Vendor' }))}
             onChange={(event) => setResetMode(event.target.value as 'buyer' | 'vendor')}
           />
           <fieldset className="space-y-1.5">
@@ -675,10 +728,7 @@ export function UserDetailPage({ userId }: { userId: string }) {
             <Select
               label="Mode"
               value={creditMode}
-              options={[
-                { value: 'buyer', label: 'Buyer' },
-                { value: 'vendor', label: 'Vendor' },
-              ]}
+              options={availableModes.map((m) => ({ value: m, label: m === 'buyer' ? 'Buyer' : 'Vendor' }))}
               onChange={(event) => setCreditMode(event.target.value as 'buyer' | 'vendor')}
             />
             <Select
