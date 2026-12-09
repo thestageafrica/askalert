@@ -174,3 +174,20 @@ export {
 } from './outbox';
 
 export { runEscrowProviderContract } from './contract-tests/escrow-contract';
+
+
+export {
+  splitPayment,
+  type PaymentPurpose,
+  type RateSettingsSnapshot,
+  type SplitInput,
+  type SplitResult,
+} from './split-payment';
+
+export {
+  computeVatSplit,
+  computeStagedFee,
+  type VatSplitResult,
+  type StagedFeeInput,
+  type StagedFeeResult,
+} from './vat-split';

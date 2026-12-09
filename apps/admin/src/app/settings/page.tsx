@@ -11,6 +11,7 @@ import { VerificationSettingsPanel } from '../../components/verification-setting
 import { WhatsAppFirstContactPanel } from '../../components/whatsapp-first-contact-panel';
 import { RequestAbuseLimitsPanel } from '../../components/request-abuse-limits-panel';
 import { LeadsLiveSettingsPanel } from '../../components/leads-live-settings-panel';
+import { RatesFeesPanel } from '../../components/rates-fees-panel';
 import { canEditDeskSettings, canInviteAdmins, canManageSettings, roleLabels, type AdminRole } from '../../lib/roles';
 
 export default function SettingsPage() {
@@ -96,6 +97,7 @@ export default function SettingsPage() {
       <SoundSettingsPanel />
       <VerificationSettingsPanel locked={locked} />
       <VendorStatusEmailPanel locked={locked} />
+      <RatesFeesPanel locked={locked} />
 
       <section className="rounded-[1.5rem] border border-border bg-card p-5 shadow-sm">
         <h2 className="text-sm font-extrabold text-foreground">Admin security checklist</h2>
