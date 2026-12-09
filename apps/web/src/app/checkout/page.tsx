@@ -184,7 +184,8 @@ function CheckoutBody() {
   const [loading, setLoading]       = useState(true);
   const [paying, setPaying]         = useState(false);
   const [cancelling, setCancelling] = useState(false);
-  const [error, setError]           = useState<string | null>(null);
+  const [loadError, setLoadError]   = useState<string | null>(null);
+  const [payError, setPayError]     = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -196,7 +197,7 @@ function CheckoutBody() {
     if (!quiet) setLoading(true);
     const client = authClient();
     if (!webSupabaseEnabled() || !client) {
-      setError('Please sign in to view this invoice.');
+      setLoadError('Please sign in to view this invoice.');
       setLoading(false);
       return null;
     }
@@ -204,7 +205,7 @@ function CheckoutBody() {
     if (!quiet) setLoading(false);
     if (!result.ok) {
       if (result.code === 'not_signed_in') navigateStatic('/auth/sign-in/?returnTo=' + encodeURIComponent('/checkout/?id=' + paymentId));
-      setError(result.error);
+      setLoadError(result.error);
       return null;
     }
     setInvoice(result.invoice);
@@ -213,7 +214,7 @@ function CheckoutBody() {
 
   // Initial load
   useEffect(() => {
-    if (!paymentId) { setLoading(false); setError('No invoice ID.'); return; }
+    if (!paymentId) { setLoading(false); setLoadError('No invoice ID.'); return; }
     void loadInvoice();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paymentId]);
@@ -251,10 +252,10 @@ function CheckoutBody() {
   }, [invoice?.status]);
 
   const handlePay = async () => {
-    setError(null);
+    setPayError(null);
     setPaying(true);
     const client = authClient();
-    if (!client) { setError('Please sign in to pay.'); setPaying(false); return; }
+    if (!client) { setPayError('Please sign in to pay.'); setPaying(false); return; }
     const result = await initiatePaymentAttempt(client, paymentId);
     setPaying(false);
     if (!result.ok) {
@@ -262,7 +263,7 @@ function CheckoutBody() {
         navigateStatic('/auth/sign-in/?returnTo=' + encodeURIComponent('/checkout/?id=' + paymentId));
         return;
       }
-      setError(result.error);
+      setPayError(result.error);
       return;
     }
     window.location.assign(result.checkoutUrl);
@@ -292,11 +293,11 @@ function CheckoutBody() {
   }
 
   // â”€â”€ Render: not found / error â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-  if (!invoice || error) {
+  if (!invoice || loadError) {
     return (
       <main className="min-h-screen bg-background flex items-center justify-center px-4">
         <div className="text-center space-y-4">
-          <p className="text-muted-foreground">{error ?? 'Invoice not found.'}</p>
+          <p className="text-muted-foreground">{loadError ?? 'Invoice not found.'}</p>
           <Button size="md" variant="secondary" onClick={() => navigateStatic('/app/')}>
             Back to app
           </Button>
@@ -321,7 +322,7 @@ function CheckoutBody() {
       <main className="min-h-screen bg-background px-4 py-8 md:px-8">
         <div className="mx-auto max-w-2xl">
           <div className="mb-8 flex justify-center">
-            <img src="/brand/AskAlert-Logo-1.png" alt="AskAlert" className="h-8 w-auto dark:brightness-200" />
+            <img src="/brand/AskAlert%20-Logo-1.png" alt="AskAlert" className="h-8 w-auto dark:brightness-200" />
           </div>
           <PaidState invoice={invoice} />
         </div>
@@ -354,7 +355,7 @@ function CheckoutBody() {
           {/* Logo + header */}
           <div className="mb-2">
             <img
-              src="/brand/AskAlert-Logo-1.png"
+              src="/brand/AskAlert%20-Logo-1.png"
               alt="AskAlert"
               className="h-8 w-auto dark:brightness-200"
             />
