@@ -808,7 +808,7 @@ export async function listBuyerPayments(
 ): Promise<{ ok: true; items: BuyerPaymentRow[] } | { ok: false; error: string }> {
   const { data, error } = await remote(client)
     .from('payments')
-    .select('id, purpose, amount_minor, currency, status, pay_number, receipt_number, description, paid_at, created_at')
+    .select('id, purpose, amount_minor, currency, status, receipt_number, description, paid_at, created_at')
     .order('created_at', { ascending: false });
   if (error) {
     return { ok: false, error: 'Could not load your receipts.' };
