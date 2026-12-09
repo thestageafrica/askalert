@@ -320,6 +320,9 @@ function CheckoutBody() {
     return (
       <main className="min-h-screen bg-background px-4 py-8 md:px-8">
         <div className="mx-auto max-w-2xl">
+          <div className="mb-8 flex justify-center">
+            <img src="/brand/AskAlert-Logo-1.png" alt="AskAlert" className="h-8 w-auto dark:brightness-200" />
+          </div>
           <PaidState invoice={invoice} />
         </div>
       </main>
@@ -348,18 +351,22 @@ function CheckoutBody() {
 
         {/* â”€â”€ Left: invoice details â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
         <div className="space-y-6">
-          {/* Header */}
+          {/* Logo + header */}
+          <div className="mb-2">
+            <img
+              src="/brand/AskAlert-Logo-1.png"
+              alt="AskAlert"
+              className="h-8 w-auto dark:brightness-200"
+            />
+          </div>
           <div className="flex items-start justify-between gap-3">
             <div>
-              <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground">
-                AskAlert
-              </p>
               {invoice.pay_number && (
-                <p className="mt-0.5 text-sm font-mono text-muted-foreground">
+                <p className="text-sm font-mono text-muted-foreground">
                   {invoice.pay_number}
                 </p>
               )}
-              <h1 className="mt-2 text-2xl font-extrabold text-foreground">
+              <h1 className="mt-1.5 text-2xl font-extrabold text-foreground">
                 {cfg.label}
               </h1>
             </div>
