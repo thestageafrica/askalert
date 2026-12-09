@@ -52,6 +52,10 @@ type PaymentRow = {
   inspection_booking_id: string | null;
   provider: string;
   idempotency_key: string | null;
+  // P129D fields
+  pay_number: string | null;
+  breakdown_snapshot: Record<string, unknown> | null;
+  expires_at: string | null;
 };
 
 Deno.serve(async (request: Request) => {
@@ -124,7 +128,7 @@ Deno.serve(async (request: Request) => {
     return json({ code: 'amount_invalid', message: 'Payment amount is invalid.' }, 400, request);
   }
 
-  if (pay.status !== 'pending') {
+  if (!['pending', 'pending_payment', 'processing', 'failed'].includes(pay.status)) {
     return json({
       ok: false,
       code: 'payment_not_pending',
@@ -133,18 +137,7 @@ Deno.serve(async (request: Request) => {
     }, 409, request);
   }
 
-  // ── 5. Idempotent: return existing checkout_url if already set ────────────
-  if (pay.checkout_url) {
-    return json({
-      ok: true,
-      checkout_url: pay.checkout_url,
-      payment_id: pay.id,
-      tx_ref: pay.tx_ref,
-      idempotent: true,
-    }, 200, request);
-  }
-
-  // ── 6. Load provider settings ─────────────────────────────────────────────
+  // ── 5. Load provider settings ─────────────────────────────────────────────
   const { data: settings } = await svc
     .from('payment_provider_settings')
     .select('sandbox, redirect_base_url')
@@ -153,7 +146,45 @@ Deno.serve(async (request: Request) => {
 
   const sandbox     = settings?.sandbox ?? true;
   const redirectBase = (settings?.redirect_base_url ?? 'https://askalert.com').replace(/\/$/, '');
-  const redirectUrl  = `${redirectBase}/app/payment/return/?payment=${encodeURIComponent(pay.id)}`;
+  // P129D: all invoices return to the checkout page; legacy rows fall back to old path
+  const redirectUrl  = pay.pay_number
+    ? `${redirectBase}/checkout/?id=${encodeURIComponent(pay.id)}`
+    : `${redirectBase}/app/payment/return/?payment=${encodeURIComponent(pay.id)}`;
+
+  // ── 5a. For P129D rows: use prepare_payment_attempt for idempotency ────────
+  let attemptId: string | null = null;
+  if (pay.pay_number) {
+    // Call the RPC with the user's JWT so ownership/expiry checks run under auth.uid()
+    const userJwt = request.headers.get('authorization') ?? '';
+    const anonKey = Deno.env.get('SUPABASE_ANON_KEY') ?? serviceKey;
+    const userClient = createClient(supabaseUrl, anonKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: { headers: { Authorization: userJwt } },
+    });
+    const { data: attempt, error: attemptErr } = await userClient.rpc(
+      'prepare_payment_attempt', { p_payment_id: paymentId }
+    );
+    if (attemptErr) {
+      const code = attemptErr.message?.includes('invoice_expired') ? 'invoice_expired'
+                 : attemptErr.message?.includes('invoice_not_payable') ? 'payment_not_pending'
+                 : 'payment_lookup_failed';
+      return json({ code, message: attemptErr.message }, code === 'payment_not_pending' ? 409 : 500, request);
+    }
+    const a = attempt as Record<string, unknown>;
+    attemptId = a.attempt_id as string;
+    if (a.idempotent && a.checkout_url) {
+      return json({ ok: true, checkout_url: a.checkout_url, payment_id: paymentId,
+        tx_ref: a.tx_ref, idempotent: true }, 200, request);
+    }
+    // Use tx_ref from attempt
+    pay.tx_ref = a.tx_ref as string;
+  } else {
+    // Legacy flow: return existing checkout_url if already set
+    if (pay.checkout_url) {
+      return json({ ok: true, checkout_url: pay.checkout_url, payment_id: pay.id,
+        tx_ref: pay.tx_ref, idempotent: true }, 200, request);
+    }
+  }
 
   // ── 7. FLW key ────────────────────────────────────────────────────────────
   const flwKey = sandbox
@@ -247,15 +278,21 @@ Deno.serve(async (request: Request) => {
     return json({ code: 'flutterwave_error', message: 'Flutterwave could not start the payment.' }, 502, request);
   }
 
-  // ── 10. Store checkout_url; also updates provider from 'sandbox' → 'flutterwave' ─
-  const { error: updateErr } = await svc.rpc('service_set_payment_checkout_url', {
-    p_payment_id:   pay.id,
-    p_checkout_url: flwLink,
-    p_provider:     'flutterwave',
-  });
-  if (updateErr) {
-    console.error(JSON.stringify({ event: 'flw_store_url_failed', code: updateErr.code, payment_id: pay.id }));
-    // Don't fail — the link is live; the row will be corrected on webhook.
+  // ── 10. Store checkout_url ────────────────────────────────────────────────
+  if (attemptId) {
+    // P129D: store on payment_attempts
+    await svc.from('payment_attempts').update({ checkout_url: flwLink }).eq('id', attemptId);
+  } else {
+    // Legacy: store on payments row + update provider
+    const { error: updateErr } = await svc.rpc('service_set_payment_checkout_url', {
+      p_payment_id:   pay.id,
+      p_checkout_url: flwLink,
+      p_provider:     'flutterwave',
+    });
+    if (updateErr) {
+      console.error(JSON.stringify({ event: 'flw_store_url_failed', code: updateErr.code, payment_id: pay.id }));
+      // Don't fail — link is live; row corrected on webhook.
+    }
   }
 
   return json({

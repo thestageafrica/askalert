@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { buildDirectSplitCheckout, createMoney, formatNaira } from '@askalert/payments/browser';
 import { Button, Sheet } from '@askalert/ui';
 import { showInstallPromptAfterBooking } from '../pwa/install-prompt';
-import { checkoutRemoteBuyerQuote, initiateRemotePayment } from '../../lib/app/buyer-remote';
+import { checkoutRemoteBuyerQuote } from '../../lib/app/buyer-remote';
 import { useMockStore } from '../../lib/app/mock-store';
 import { authClient } from '../../lib/auth/supabase-auth';
 import { navigateStatic, requestDoneHref } from '../../lib/app/static-nav';
@@ -63,32 +63,16 @@ export function CheckoutSheet({
         setError(result.error);
         return;
       }
-      let checkoutUrl = result.checkoutUrl;
-      if (!checkoutUrl && result.paymentId) {
-        const initResult = await initiateRemotePayment(client, result.paymentId);
-        if (!initResult.ok) {
-          setPaying(false);
-          if (initResult.code === 'not_signed_in') {
-            const returnTo = encodeURIComponent(window.location.pathname + window.location.search);
-            navigateStatic(`/auth/sign-in/?returnTo=${returnTo}`);
-            return;
-          }
-          setError(initResult.error);
-          return;
-        }
-        checkoutUrl = initResult.checkoutUrl;
-      }
       await refreshRequests();
       onOpenChange(false);
       setPaying(false);
       showInstallPromptAfterBooking();
-      if (checkoutUrl) {
-        window.location.assign(checkoutUrl);
+      // P129D: navigate to invoice checkout page; never redirect directly to Flutterwave from buttons
+      if (result.paymentId) {
+        navigateStatic(`/checkout/?id=${encodeURIComponent(result.paymentId)}`);
         return;
       }
-      navigateStatic(
-        `/app/payment/return/?payment=${encodeURIComponent(result.paymentId ?? '')}&booking=${encodeURIComponent(result.bookingId ?? '')}`,
-      );
+      navigateStatic(requestDoneHref(request.id, quote.id));
       return;
     }
 

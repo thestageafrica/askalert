@@ -13,7 +13,6 @@ import {
   applyRemoteInspectionEvent,
   getRemoteInspectionForQuote,
   initiateRemoteInspectionPayment,
-  initiateRemotePayment,
   openRemoteWarrantyClaim,
   submitRemoteBuyerReview,
   type RemoteInspectionBooking,
@@ -122,25 +121,13 @@ export function InspectionJourney({
     setError(null);
     // Step 1: create (or retrieve) the payments row via RPC.
     const started = await initiateRemoteInspectionPayment(client, current.id, purpose);
+    setBusy(false);
     if (!started.ok) {
-      setBusy(false);
       setError(started.error);
       return;
     }
-    // Step 2: get the Flutterwave checkout URL from the edge function.
-    const checkout = await initiateRemotePayment(client, started.paymentId);
-    setBusy(false);
-    if (!checkout.ok) {
-      if (checkout.code === 'not_signed_in') {
-        const returnTo = encodeURIComponent(window.location.pathname + window.location.search);
-        navigateStatic(`/auth/sign-in/?returnTo=${returnTo}`);
-        return;
-      }
-      setError(checkout.error);
-      return;
-    }
-    // Step 3: redirect to Flutterwave hosted checkout.
-    navigateStatic(checkout.checkoutUrl);
+    // Step 2: P129D — navigate to invoice checkout page, not directly to Flutterwave.
+    navigateStatic(`/checkout/?id=${encodeURIComponent(started.paymentId)}`);
   };
 
   const fee = quote.inspectionFeeMinor ?? quote.priceMinor;

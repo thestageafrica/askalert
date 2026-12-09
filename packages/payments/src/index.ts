@@ -191,3 +191,10 @@ export {
   type StagedFeeInput,
   type StagedFeeResult,
 } from './vat-split';
+
+export {
+  getPurposeConfig,
+  PURPOSE_REGISTRY,
+  type PaymentAudience,
+  type PurposeConfig,
+} from './purpose-registry';

@@ -1,0 +1,167 @@
+/**
+ * Checkout page remote calls.
+ * - createPaymentInvoice: creates a pending_payment row + issues PAY number
+ * - getPaymentInvoice: returns buyer-safe invoice view
+ * - cancelPaymentInvoice: cancels an unpaid invoice
+ * - initiatePaymentAttempt: calls initiate-payment edge fn → Flutterwave URL
+ *
+ * Money rule: all amounts are integer kobo from the server. Never send amounts from client.
+ * Security: no PII in logs, no personal data in localStorage.
+ */
+
+import { z } from 'zod';
+import type { AskAlertSupabase } from '@askalert/db';
+
+function remote(client: AskAlertSupabase) {
+  return client as unknown as {
+    rpc: (name: string, args?: Record<string, unknown>) => Promise<{ data: unknown; error: { message: string } | null }>;
+    functions: {
+      invoke: (name: string, opts?: { method?: string; body?: unknown }) => Promise<{ data: unknown; error: unknown }>;
+    };
+  };
+}
+
+// ── Schemas ──────────────────────────────────────────────────────────────────
+
+const lineItemSchema = z.object({
+  label:       z.string(),
+  unit_minor:  z.number().int().nonnegative(),
+  quantity:    z.number().int().positive(),
+  total_minor: z.number().int().nonnegative(),
+});
+
+const breakdownSchema = z.object({
+  purpose:          z.string(),
+  line_items:       z.array(lineItemSchema),
+  subtotal_minor:   z.number().int().nonnegative(),
+  discount_minor:   z.number().int().nonnegative().default(0),
+  vat_enabled:      z.boolean(),
+  vat_pct:          z.number(),
+  vat_inclusive:    z.boolean().default(false),
+  vat_minor:        z.number().int().nonnegative().default(0),
+  net_minor:        z.number().int().nonnegative(),
+  staged_fee_minor: z.number().int().nonnegative().default(0),
+  total_minor:      z.number().int().nonnegative(),
+  currency:         z.string().default('NGN'),
+  for_label:        z.string().optional(),
+  billed_to_label:  z.string().optional(),
+  computed_at:      z.string().optional(),
+});
+
+export type BreakdownSnapshot = z.infer<typeof breakdownSchema>;
+
+const invoiceSchema = z.object({
+  id:              z.string().uuid(),
+  pay_number:      z.string().nullable().optional(),
+  invoice_number:  z.string().nullable().optional(),
+  receipt_number:  z.string().nullable().optional(),
+  purpose:         z.string(),
+  status:          z.string(),
+  expires_at:      z.string().nullable().optional(),
+  cancelled_at:    z.string().nullable().optional(),
+  paid_at:         z.string().nullable().optional(),
+  created_at:      z.string().optional(),
+  audience:        z.string().optional(),
+  breakdown:       breakdownSchema.nullable().optional(),
+  attempt_status:  z.string().nullable().optional(),
+  checkout_url:    z.string().nullable().optional(),
+});
+
+export type PaymentInvoice = z.infer<typeof invoiceSchema>;
+
+// ── createPaymentInvoice ──────────────────────────────────────────────────────
+
+export async function createPaymentInvoice(
+  client: AskAlertSupabase,
+  purpose: string,
+  refIds: Record<string, string> = {},
+): Promise<{ ok: true; paymentId: string; payNumber: string; totalMinor: number } | { ok: false; error: string }> {
+  const { data, error } = await remote(client).rpc('create_payment_invoice', {
+    p_purpose: purpose,
+    p_ref_ids: refIds,
+  });
+  if (error) {
+    if (error.message?.includes('invalid_purpose')) return { ok: false, error: 'This payment type is not available.' };
+    if (error.message?.includes('invalid_amount'))  return { ok: false, error: 'Could not compute payment amount.' };
+    if (error.message?.includes('booking_not_found')) return { ok: false, error: 'Booking not found.' };
+    if (error.message?.includes('inspection_not_found')) return { ok: false, error: 'Inspection not found.' };
+    return { ok: false, error: 'Could not create payment invoice. Please try again.' };
+  }
+  const parsed = z.object({
+    payment_id:  z.string().uuid(),
+    pay_number:  z.string(),
+    total_minor: z.number().int().nonnegative(),
+  }).safeParse(data);
+  if (!parsed.success) return { ok: false, error: 'Invoice created but response unreadable.' };
+  return { ok: true, paymentId: parsed.data.payment_id, payNumber: parsed.data.pay_number, totalMinor: parsed.data.total_minor };
+}
+
+// ── getPaymentInvoice ─────────────────────────────────────────────────────────
+
+export async function getPaymentInvoice(
+  client: AskAlertSupabase,
+  paymentId: string,
+): Promise<{ ok: true; invoice: PaymentInvoice } | { ok: false; error: string; code: string }> {
+  const { data, error } = await remote(client).rpc('get_payment_invoice', {
+    p_payment_id: paymentId,
+  });
+  if (error) {
+    const code = error.message?.includes('invoice_not_found') ? 'not_found'
+               : error.message?.includes('invoice_forbidden')  ? 'forbidden'
+               : error.message?.includes('not_signed_in')       ? 'not_signed_in'
+               : 'unknown';
+    return { ok: false, error: 'Could not load invoice.', code };
+  }
+  const parsed = invoiceSchema.safeParse(data);
+  if (!parsed.success) return { ok: false, error: 'Invoice data unreadable.', code: 'parse_error' };
+  return { ok: true, invoice: parsed.data };
+}
+
+// ── cancelPaymentInvoice ──────────────────────────────────────────────────────
+
+export async function cancelPaymentInvoice(
+  client: AskAlertSupabase,
+  paymentId: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const { data: _, error } = await remote(client).rpc('cancel_payment_invoice', {
+    p_payment_id: paymentId,
+  });
+  if (error) {
+    if (error.message?.includes('invoice_not_cancellable')) return { ok: false, error: 'This invoice cannot be cancelled.' };
+    return { ok: false, error: 'Could not cancel invoice.' };
+  }
+  return { ok: true };
+}
+
+// ── initiatePaymentAttempt ────────────────────────────────────────────────────
+// Called by the checkout page Pay button. Calls the initiate-payment edge fn.
+
+export async function initiatePaymentAttempt(
+  client: AskAlertSupabase,
+  paymentId: string,
+): Promise<{ ok: true; checkoutUrl: string } | { ok: false; error: string; code: string }> {
+  const { data, error } = await remote(client).functions.invoke('initiate-payment', {
+    method: 'POST',
+    body: { payment_id: paymentId },
+  });
+  if (error) {
+    const ctx = (error as unknown as { context?: Response }).context;
+    const httpStatus = ctx?.status ?? 0;
+    let code = '';
+    try {
+      const body = ctx ? (await ctx.clone().json() as { code?: string }) : {};
+      code = body?.code ?? '';
+    } catch { /* non-JSON */ }
+    if (httpStatus === 401 || code === 'no_token' || code === 'invalid_token') {
+      return { ok: false, error: 'Please sign in again.', code: 'not_signed_in' };
+    }
+    if (code === 'invoice_expired') return { ok: false, error: 'This invoice has expired.', code: 'invoice_expired' };
+    if (code === 'payment_not_pending') return { ok: false, error: 'This invoice is no longer payable.', code: 'payment_not_pending' };
+    if (code === 'payments_not_configured') return { ok: false, error: 'Payments are not available yet.', code: 'payments_not_configured' };
+    if (code === 'flutterwave_error') return { ok: false, error: 'Could not connect to Flutterwave. Please try again.', code: 'flutterwave_error' };
+    return { ok: false, error: 'Could not start checkout. Please try again.', code: code || 'unknown' };
+  }
+  const body = data as { checkout_url?: string } | null;
+  if (!body?.checkout_url) return { ok: false, error: 'Checkout URL missing from response.', code: 'missing_url' };
+  return { ok: true, checkoutUrl: body.checkout_url };
+}

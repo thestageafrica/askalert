@@ -11,8 +11,7 @@ import {
 import { Button, Sheet, cn } from '@askalert/ui';
 import { AppHeader } from './app-header';
 import { usePlanStore } from '../../lib/app/plan-store';
-import { initiateRemotePlanPayment } from '../../lib/app/plan-remote';
-import { initiateRemotePayment } from '../../lib/app/buyer-remote';
+import { createPaymentInvoice } from '../../lib/checkout-remote';
 import { authClient } from '../../lib/auth/supabase-auth';
 import { webSupabaseEnabled } from '../../lib/supabase-browser';
 import { navigateStatic } from '../../lib/app/static-nav';
@@ -176,24 +175,15 @@ export function PlanView({ mode = 'buyer' }: { mode?: 'buyer' | 'vendor' }) {
       setPaying(false);
       return;
     }
-    const payResult = await initiateRemotePlanPayment(client, purchaseKind);
-    if (!payResult.ok) {
-      setPurchaseError(payResult.error);
-      setPaying(false);
+    // Map PurchaseKind to SQL purpose
+    const purpose = purchaseKind === 'starter_pass' ? 'buyer_starter' : 'credit_topup';
+    const invoiceResult = await createPaymentInvoice(client, purpose);
+    setPaying(false);
+    if (!invoiceResult.ok) {
+      setPurchaseError(invoiceResult.error);
       return;
     }
-    const initResult = await initiateRemotePayment(client, payResult.paymentId);
-    if (!initResult.ok) {
-      setPaying(false);
-      if (initResult.code === 'not_signed_in') {
-        const returnTo = encodeURIComponent('/app/plan/');
-        navigateStatic(`/auth/sign-in/?returnTo=${returnTo}`);
-        return;
-      }
-      setPurchaseError(initResult.error);
-      return;
-    }
-    window.location.assign(initResult.checkoutUrl);
+    navigateStatic(`/checkout/?id=${encodeURIComponent(invoiceResult.paymentId)}`);
   };
 
   return (
