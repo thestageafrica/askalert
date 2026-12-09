@@ -1,10 +1,9 @@
-'use client';
+﻿'use client';
 
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Button, Skeleton, cn } from '@askalert/ui';
-import { formatNaira } from '@askalert/payments/browser';
-import { getPurposeConfig } from '@askalert/payments';
+import { formatNaira, getPurposeConfig } from '@askalert/payments/browser';
 import { authClient } from '../../lib/auth/supabase-auth';
 import { webSupabaseEnabled } from '../../lib/supabase-browser';
 import { navigateStatic } from '../../lib/app/static-nav';
@@ -16,7 +15,7 @@ import {
   type PaymentInvoice,
 } from '../../lib/checkout-remote';
 
-// ── Helpers ──────────────────────────────────────────────────────────────────
+// â”€â”€ Helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 function naira(minor: number): string {
   return formatNaira({ amountKobo: minor, currency: 'NGN' });
@@ -69,7 +68,7 @@ function ExpiryCountdown({ expiresAt }: { expiresAt: string }) {
   return <span className="text-xs text-muted-foreground tabular-nums">{remaining}</span>;
 }
 
-// ── Status chip ───────────────────────────────────────────────────────────────
+// â”€â”€ Status chip â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 function StatusChip({ variant }: { variant: StatusVariant }) {
   const cls: Record<StatusVariant, string> = {
@@ -81,7 +80,7 @@ function StatusChip({ variant }: { variant: StatusVariant }) {
     cancelled:  'bg-muted text-muted-foreground border-border',
   };
   const labels: Record<StatusVariant, string> = {
-    unpaid: 'Unpaid', processing: 'Processing…', paid: 'Paid',
+    unpaid: 'Unpaid', processing: 'Processingâ€¦', paid: 'Paid',
     failed: 'Failed', expired: 'Expired', cancelled: 'Cancelled',
   };
   return (
@@ -91,7 +90,7 @@ function StatusChip({ variant }: { variant: StatusVariant }) {
   );
 }
 
-// ── Line items table ──────────────────────────────────────────────────────────
+// â”€â”€ Line items table â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 function LineItems({ breakdown }: { breakdown: BreakdownSnapshot }) {
   const { line_items, vat_enabled, vat_pct, vat_inclusive, vat_minor, staged_fee_minor, total_minor } = breakdown;
@@ -124,7 +123,7 @@ function LineItems({ breakdown }: { breakdown: BreakdownSnapshot }) {
           {vat_enabled && vat_minor > 0 && (
             <tr>
               <td className="px-4 py-2 text-muted-foreground text-xs">
-                VAT ({vat_pct}%{vat_inclusive ? ' — included' : ' — added'})
+                VAT ({vat_pct}%{vat_inclusive ? ' â€” included' : ' â€” added'})
               </td>
               <td className="px-4 py-2 text-right tabular-nums text-muted-foreground text-xs">{naira(vat_minor)}</td>
             </tr>
@@ -139,7 +138,7 @@ function LineItems({ breakdown }: { breakdown: BreakdownSnapshot }) {
   );
 }
 
-// ── Success animation ─────────────────────────────────────────────────────────
+// â”€â”€ Success animation â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 function PaidState({ invoice }: { invoice: PaymentInvoice }) {
   const bd = invoice.breakdown;
@@ -151,7 +150,7 @@ function PaidState({ invoice }: { invoice: PaymentInvoice }) {
         aria-label="Payment confirmed"
         className="text-5xl animate-[bounce_0.6s_ease-out_1]"
       >
-        ✅
+        âœ…
       </span>
       <div>
         <p className="text-xl font-extrabold text-foreground">Payment confirmed</p>
@@ -173,7 +172,7 @@ function PaidState({ invoice }: { invoice: PaymentInvoice }) {
   );
 }
 
-// ── Main page ─────────────────────────────────────────────────────────────────
+// â”€â”€ Main page â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 function CheckoutBody() {
   const searchParams = useSearchParams();
@@ -279,7 +278,7 @@ function CheckoutBody() {
     void loadInvoice();
   };
 
-  // ── Render: loading ───────────────────────────────────────────────────────
+  // â”€â”€ Render: loading â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   if (loading) {
     return (
       <main className="min-h-screen bg-background px-4 py-8 md:px-8">
@@ -292,7 +291,7 @@ function CheckoutBody() {
     );
   }
 
-  // ── Render: not found / error ─────────────────────────────────────────────
+  // â”€â”€ Render: not found / error â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   if (!invoice || error) {
     return (
       <main className="min-h-screen bg-background flex items-center justify-center px-4">
@@ -316,7 +315,7 @@ function CheckoutBody() {
   const isCancelled  = sv === 'cancelled';
   const isFailed     = sv === 'failed';
 
-  // ── Render: paid ─────────────────────────────────────────────────────────
+  // â”€â”€ Render: paid â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   if (isPaid) {
     return (
       <main className="min-h-screen bg-background px-4 py-8 md:px-8">
@@ -327,27 +326,27 @@ function CheckoutBody() {
     );
   }
 
-  // ── Render: processing / confirming ──────────────────────────────────────
+  // â”€â”€ Render: processing / confirming â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   if (isProcessing) {
     return (
       <main className="min-h-screen bg-background flex items-center justify-center px-4">
         <div className="text-center space-y-5">
           <div className="inline-block h-10 w-10 rounded-full border-4 border-primary border-t-transparent animate-spin" role="status" aria-label="Confirming payment" />
-          <p className="text-sm text-muted-foreground">Confirming your payment…</p>
+          <p className="text-sm text-muted-foreground">Confirming your paymentâ€¦</p>
           <p className="text-xs text-muted-foreground">This usually takes a few seconds.</p>
         </div>
       </main>
     );
   }
 
-  // ── Render: invoice ───────────────────────────────────────────────────────
+  // â”€â”€ Render: invoice â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   return (
     <main className="min-h-screen bg-background">
       {/* Mobile: single column; Desktop: two-column */}
       <div className="mx-auto max-w-5xl px-4 py-8 md:px-8 md:py-12
                       md:grid md:grid-cols-[1fr_320px] md:gap-8 md:items-start">
 
-        {/* ── Left: invoice details ───────────────────────────────────────── */}
+        {/* â”€â”€ Left: invoice details â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
         <div className="space-y-6">
           {/* Header */}
           <div className="flex items-start justify-between gap-3">
@@ -412,7 +411,7 @@ function CheckoutBody() {
                 onClick={() => void handleCancel()}
                 disabled={cancelling}
               >
-                {cancelling ? 'Cancelling…' : 'Cancel invoice'}
+                {cancelling ? 'Cancellingâ€¦' : 'Cancel invoice'}
               </button>
             )}
             <button
@@ -425,7 +424,7 @@ function CheckoutBody() {
           </div>
         </div>
 
-        {/* ── Right: sticky pay card ──────────────────────────────────────── */}
+        {/* â”€â”€ Right: sticky pay card â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
         <div className="mt-8 md:mt-0 md:sticky md:top-8 space-y-4">
           <div className="rounded-2xl border border-border bg-card p-6 shadow-sm space-y-5">
             {/* Total */}
@@ -448,10 +447,10 @@ function CheckoutBody() {
                   onClick={() => void handlePay()}
                   className="w-full"
                 >
-                  {paying ? 'Opening checkout…' : bd ? `Pay ${naira(bd.total_minor)} securely` : 'Pay securely'}
+                  {paying ? 'Opening checkoutâ€¦' : bd ? `Pay ${naira(bd.total_minor)} securely` : 'Pay securely'}
                 </Button>
                 <p className="text-center text-xs text-muted-foreground">
-                  Secured by Flutterwave · Card, bank transfer, USSD
+                  Secured by Flutterwave Â· Card, bank transfer, USSD
                 </p>
               </>
             )}
@@ -472,7 +471,7 @@ function CheckoutBody() {
             {/* Microcopy */}
             {isUnpaid && bd && (
               <p className="text-center text-xs text-muted-foreground leading-relaxed">
-                You&rsquo;re one step from {cfg.forLabel.toLowerCase().replace(/^[^—]*—\s*/,'')}.
+                You&rsquo;re one step from {cfg.forLabel.toLowerCase().replace(/^[^â€”]*â€”\s*/,'')}.
               </p>
             )}
           </div>
@@ -501,3 +500,4 @@ export default function CheckoutPage() {
     </Suspense>
   );
 }
+

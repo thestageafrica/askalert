@@ -72,3 +72,10 @@ export {
   type BuildDirectSplitCheckoutInput,
   type DirectSplitCheckoutResult,
 } from './direct/build-direct-split-checkout';
+
+export {
+  getPurposeConfig,
+  PURPOSE_REGISTRY,
+  type PaymentAudience,
+  type PurposeConfig,
+} from './purpose-registry';
