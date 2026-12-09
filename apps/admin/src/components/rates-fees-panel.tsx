@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Button, Input } from '@askalert/ui';
-import { createBrowserClient } from '@askalert/db';
+import { adminBrowserClient } from '../lib/supabase-browser';
 import { adminRpc } from '../lib/admin-rpc';
 
 interface RateSettings {
@@ -40,7 +40,8 @@ export function RatesFeesPanel({ locked }: { locked: boolean }) {
   const [loaded, setLoaded] = useState(false);
 
   async function load() {
-    const sb = createBrowserClient();
+    const sb = adminBrowserClient();
+    if (!sb) { setNotice('Supabase not configured.'); return; }
     const { data, error } = await adminRpc<RateSettings>(sb, 'get_active_rate_settings');
     if (error || !data) {
       setNotice('Failed to load rate settings.');
@@ -57,7 +58,8 @@ export function RatesFeesPanel({ locked }: { locked: boolean }) {
     }
     setBusy(true);
     setNotice(null);
-    const sb = createBrowserClient();
+    const sb = adminBrowserClient();
+    if (!sb) { setNotice('Supabase not configured.'); setBusy(false); return; }
     const patch: Record<string, unknown> = { ...settings, note };
     const { error } = await adminRpc(sb, 'admin_update_rate_settings', { p_patch: patch });
     setBusy(false);

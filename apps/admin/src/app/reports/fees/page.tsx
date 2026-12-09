@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Button } from '@askalert/ui';
-import { createBrowserClient } from '@askalert/db';
+import { adminBrowserClient } from '../../../lib/supabase-browser';
 import { adminRpc } from '../../../lib/admin-rpc';
 
 interface FeeRow {
@@ -74,7 +74,8 @@ export default function FeesReportPage() {
   async function run() {
     setLoading(true);
     setError(null);
-    const sb = createBrowserClient();
+    const sb = adminBrowserClient();
+    if (!sb) { setError('Supabase not configured'); setLoading(false); return; }
     const to = new Date().toISOString();
     const from = new Date(Date.now() - days * 86_400_000).toISOString();
     const { data, error: err } = await adminRpc<FeesReport>(sb, 'admin_fees_report', {

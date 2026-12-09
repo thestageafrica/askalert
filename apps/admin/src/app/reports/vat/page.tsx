@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Button } from '@askalert/ui';
-import { createBrowserClient } from '@askalert/db';
+import { adminBrowserClient } from '../../../lib/supabase-browser';
 import { adminRpc } from '../../../lib/admin-rpc';
 
 type Period = 'day' | 'week' | 'month' | 'year';
@@ -71,7 +71,8 @@ export default function VatReportPage() {
   async function run() {
     setLoading(true);
     setError(null);
-    const sb = createBrowserClient();
+    const sb = adminBrowserClient();
+    if (!sb) { setError('Supabase not configured'); setLoading(false); return; }
     const { data, error: err } = await adminRpc<VatReport>(sb, 'admin_vat_report', { p_period: period });
     setLoading(false);
     if (err || !data) {

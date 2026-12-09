@@ -5,7 +5,11 @@ const require = createRequire(import.meta.url);
 const { loadMonorepoEnv } = require('./load-monorepo-env.cjs') as {
   loadMonorepoEnv: (appDir: string) => void;
 };
+const { assertProductionEnv } = require('./assert-production-env.cjs') as {
+  assertProductionEnv: () => void;
+};
 loadMonorepoEnv(__dirname);
+assertProductionEnv();
 
 const nextConfig: NextConfig = {
   output: 'export',
