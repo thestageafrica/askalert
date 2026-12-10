@@ -132,4 +132,33 @@ export const tests = [
       assert.equal(buyerNotif[0].url, '/app/plan/');
     },
   },
+  {
+    name: '6 complete_avatar_upload enqueues type=process_avatar',
+    async run({ admin, as }) {
+      const uid = await newUser(admin);
+      const { rows: req } = await call(as, uid,
+        `select public.request_avatar_upload('buyer') as r`,
+      );
+      const avatarId = req[0].r.avatar_id;
+
+      const { rows: done } = await call(as, uid,
+        `select public.complete_avatar_upload($1::uuid) as status`,
+        [avatarId],
+      );
+      assert.equal(done[0].status, 'pending_scan');
+
+      const { rows: jobs } = await admin.query(
+        `select message from pgmq.q
+          where queue_name = 'askalert_jobs'
+            and message->>'type' = 'process_avatar'
+            and message->>'avatar_id' = $1
+          order by msg_id desc
+          limit 1`,
+        [avatarId],
+      );
+      assert.ok(jobs[0], 'expected process_avatar job on queue');
+      assert.equal(jobs[0].message.type, 'process_avatar');
+      assert.equal(jobs[0].message.avatar_id, avatarId);
+    },
+  },
 ];

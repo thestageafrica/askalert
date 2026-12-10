@@ -1024,6 +1024,26 @@ Deno.serve(async (request) => {
           safeLog({ event: 'vendor_document_scan', state: outcome.state, reason: outcome.reason });
           await client.rpc('ack_askalert_job', { p_msg_id: job.msg_id });
           processed += 1;
+        } else if (jobType === 'process_avatar') {
+          const avatarId = String(message.avatar_id ?? '');
+          if (!avatarId) throw new Error('process_avatar_missing_id');
+          const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
+          const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
+          const res = await fetch(`${supabaseUrl}/functions/v1/process-avatar`, {
+            method: 'POST',
+            headers: {
+              'content-type': 'application/json',
+              authorization: `Bearer ${serviceKey}`,
+            },
+            body: JSON.stringify({ avatar_id: avatarId }),
+          });
+          if (!res.ok) {
+            const body = (await res.text().catch(() => '')).slice(0, 80);
+            throw new Error(`process_avatar_http_${res.status}:${body}`);
+          }
+          safeLog({ event: 'process_avatar', avatar_id: avatarId.slice(0, 8) });
+          await client.rpc('ack_askalert_job', { p_msg_id: job.msg_id });
+          processed += 1;
         } else if (jobType === 'request_second_wave') {
           const reqId = String(message.requestId ?? '');
           if (!reqId) throw new Error('request_second_wave_missing_request_id');

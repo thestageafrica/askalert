@@ -1,0 +1,1 @@
+-- Rollback: 20261210000008_requeue_pending_avatar_scans (no-op; queue side-effect only)

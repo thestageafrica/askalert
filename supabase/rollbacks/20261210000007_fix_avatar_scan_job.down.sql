@@ -1,0 +1,2 @@
+-- Rollback: 20261210000007_fix_avatar_scan_job
+-- Restores the previous enqueue key (kind). Prefer keeping the fixed version.

@@ -1,7 +1,7 @@
 /**
  * process-avatar edge function (Prompt 109).
  *
- * Called by the job queue (kind = 'process_avatar') with payload { avatar_id }.
+ * Called by the job queue (type = 'process_avatar') with payload { avatar_id }.
  *
  * Pipeline:
  *   1. Fetch the image from avatars-pending bucket (via service-role signed URL).
@@ -144,17 +144,20 @@ Deno.serve(async (req: Request) => {
     return new Response('needs_review', { status: 200 });
   }
 
-  // --- 4. Auto-approve: copy to public avatars bucket ---
-  const { error: copyErr } = await sb.storage
-    .from('avatars-pending')
-    .copy(avatar.storage_path, avatar.storage_path, { destinationBucket: 'avatars' });
+  // --- 4. Auto-approve: publish to public avatars bucket ---
+  const { error: uploadErr } = await sb.storage
+    .from('avatars')
+    .upload(avatar.storage_path, imageBytes, {
+      contentType: 'image/webp',
+      upsert: true,
+    });
 
-  const publicUrl = copyErr
+  const publicUrl = uploadErr
     ? null
     : sb.storage.from('avatars').getPublicUrl(avatar.storage_path).data.publicUrl;
 
-  if (copyErr || !publicUrl) {
-    // Copy failed — send to manual review rather than silently failing.
+  if (uploadErr || !publicUrl) {
+    // Publish failed — send to manual review rather than silently failing.
     await sb.from('profile_avatars').update({
       status: 'needs_review',
       reason_code: 'copy_failed',
