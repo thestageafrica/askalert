@@ -40,7 +40,7 @@ export function VendorMenuView() {
         { href: '/vendor/plan/', label: 'Plans and credits' },
         { href: '/vendor/invoices/', label: 'Invoices & receipts' },
         { href: '/app/help/', label: 'Help' },
-        { href: '/app/account/', label: 'Settings' },
+        { href: '/vendor/account/', label: 'Settings' },
         { href: '/terms/', label: 'Legal' },
       ],
     },

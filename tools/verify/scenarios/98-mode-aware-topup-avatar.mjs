@@ -222,6 +222,37 @@ export const tests = [
     },
   },
   {
+    name: '10a get_my_profile_avatar is mode-scoped',
+    async run({ admin, as }) {
+      const uid = await newUser(admin);
+      const { rows: buyerReq } = await call(as, uid, `select public.request_avatar_upload('buyer') as r`);
+      const { rows: vendorReq } = await call(as, uid, `select public.request_avatar_upload('vendor') as r`);
+      const buyerId = buyerReq[0].r.avatar_id;
+      const vendorId = vendorReq[0].r.avatar_id;
+      await admin.query(
+        `update public.profile_avatars
+            set status = 'approved',
+                approved_url = 'https://example.test/buyer.webp',
+                reviewed_at = now()
+          where id = $1`,
+        [buyerId],
+      );
+      await admin.query(
+        `update public.profile_avatars
+            set status = 'approved',
+                approved_url = 'https://example.test/vendor.webp',
+                reviewed_at = now()
+          where id = $1`,
+        [vendorId],
+      );
+
+      const { rows: buyer } = await call(as, uid, `select public.get_my_profile_avatar('buyer') as url`);
+      const { rows: vendor } = await call(as, uid, `select public.get_my_profile_avatar('vendor') as url`);
+      assert.equal(buyer[0].url, 'https://example.test/buyer.webp');
+      assert.equal(vendor[0].url, 'https://example.test/vendor.webp');
+    },
+  },
+  {
     name: '10 list_avatar_queue returns needs_review without ambiguous user_id',
     async run({ admin, as }) {
       const uid = await newUser(admin);

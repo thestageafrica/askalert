@@ -21,6 +21,8 @@ import { usePlanStore } from '../../lib/app/plan-store';
 import { useBuyerPlanAllowances } from '../../lib/app/use-buyer-plan-allowances';
 import { webSupabaseEnabled } from '../../lib/supabase-browser';
 import { MockDataBanner } from '../dev/mock-data-banner';
+import { useModeAvatar } from '../../lib/app/use-mode-avatar';
+import { Avatar } from './avatar';
 import { BottomNav } from './bottom-nav';
 import { MobileTopBar } from './mobile-top-bar';
 import { OfflineBanner } from './offline-banner';
@@ -109,6 +111,7 @@ function DesktopBuyerHeader() {
   const searchId = useId();
   const { profile, user, signOut } = useAuth();
   const { mode, switchTo, vendorCta } = useMode();
+  const { photoUrl } = useModeAvatar('buyer');
   const { unreadCount } = useNotificationsStore();
   const vendorUnread = useOtherModeUnread('vendor');
   const { planName } = usePlanStore();
@@ -163,13 +166,7 @@ function DesktopBuyerHeader() {
     return () => window.removeEventListener('mousedown', onPointer);
   }, [menuOpen]);
 
-  const initials =
-    (profile?.displayName || user?.email || 'A')
-      .split(/\s+/)
-      .map((part) => part[0])
-      .join('')
-      .slice(0, 2)
-      .toUpperCase() || 'A';
+  const displayName = profile?.displayName || user?.email || 'Account';
 
   return (
     <header className="sticky top-0 z-40 border-b border-border/60 bg-card/85 shadow-[0_10px_40px_color-mix(in_srgb,var(--navy-950)_6%,transparent)] backdrop-blur-xl">
@@ -250,12 +247,13 @@ function DesktopBuyerHeader() {
         <div className="relative" ref={menuRef}>
           <button
             type="button"
-            className="inline-flex size-11 items-center justify-center rounded-full bg-navy-950 text-xs font-extrabold text-surface transition hover:bg-navy-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
+            className="inline-flex size-11 items-center justify-center overflow-hidden rounded-full bg-navy-950 text-xs font-extrabold text-surface transition hover:bg-navy-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
             aria-expanded={menuOpen}
             aria-haspopup="menu"
+            aria-label="Account menu"
             onClick={() => setMenuOpen((open) => !open)}
           >
-            {initials}
+            <Avatar name={displayName} photoUrl={photoUrl} size="md" className="size-11 rounded-full" />
           </button>
           {menuOpen ? (
             <div

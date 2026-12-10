@@ -180,8 +180,10 @@ Deno.serve(async (req: Request) => {
     reason_code: null,
   }).eq('id', avatarId);
 
-  // Update profile.avatar_url with the new approved URL.
-  await sb.from('profiles').update({ avatar_url: publicUrl }).eq('id', row.user_id);
+  // Buyer-mode only: mirror onto profiles.avatar_url (vendor stays mode-scoped).
+  if (row.mode === 'buyer') {
+    await sb.from('profiles').update({ avatar_url: publicUrl }).eq('id', row.user_id);
+  }
 
   // Clean up pending file (optional — keep for audit trail; remove to save space).
   // await sb.storage.from('avatars-pending').remove([avatar.storage_path]);

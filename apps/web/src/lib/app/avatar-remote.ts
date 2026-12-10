@@ -237,6 +237,16 @@ export async function getProfileAvatar(
   return typeof data === 'string' ? data : null;
 }
 
+/** Approved photo for the signed-in user in a specific app mode. */
+export async function getMyProfileAvatar(
+  mode: 'buyer' | 'vendor',
+): Promise<string | null> {
+  const sb = webBrowserClient() as unknown as RpcClient | null;
+  if (!sb) return null;
+  const { data } = await sb.rpc('get_my_profile_avatar', { p_mode: mode });
+  return typeof data === 'string' && data ? data : null;
+}
+
 /** Fetch a single app setting value (e.g. assistant_avatar_url). */
 export async function getAppSetting(key: string): Promise<string | null> {
   const sb = webBrowserClient() as unknown as RpcClient | null;

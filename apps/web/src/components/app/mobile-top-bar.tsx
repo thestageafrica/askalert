@@ -4,7 +4,9 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Logo, cn } from '@askalert/ui';
 import { useAuth } from '../../lib/auth/auth-provider';
+import { useModeAvatar } from '../../lib/app/use-mode-avatar';
 import { useNotificationsStore } from '../../lib/app/notifications-store';
+import { Avatar } from './avatar';
 
 const TITLES: Array<{ match: (path: string) => boolean; title: string }> = [
   { match: (path) => path === '/app' || path === '/app/', title: '' },
@@ -25,16 +27,10 @@ const TITLES: Array<{ match: (path: string) => boolean; title: string }> = [
 export function MobileTopBar() {
   const pathname = usePathname() || '/app/';
   const { profile, user } = useAuth();
+  const { photoUrl } = useModeAvatar('buyer');
   const { unreadCount } = useNotificationsStore();
   const title = TITLES.find((item) => item.match(pathname))?.title ?? 'AskAlert';
-
-  const initials =
-    (profile?.displayName || user?.email || 'A')
-      .split(/\s+/)
-      .map((part) => part[0])
-      .join('')
-      .slice(0, 2)
-      .toUpperCase() || 'A';
+  const displayName = profile?.displayName || user?.email || 'Account';
 
   return (
     <header
@@ -72,10 +68,10 @@ export function MobileTopBar() {
 
         <Link
           href="/app/menu/"
-          className="inline-flex size-11 items-center justify-center rounded-full bg-navy-950 text-[11px] font-extrabold text-surface transition hover:bg-navy-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
+          className="inline-flex size-11 items-center justify-center overflow-hidden rounded-full bg-navy-950 text-[11px] font-extrabold text-surface transition hover:bg-navy-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
           aria-label="Open menu"
         >
-          {initials}
+          <Avatar name={displayName} photoUrl={photoUrl} size="md" className="size-11 rounded-full" />
         </Link>
       </div>
     </header>

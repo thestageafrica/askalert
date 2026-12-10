@@ -13,8 +13,10 @@ import { useVendorStore } from '../../lib/vendor/vendor-store';
 import { useVendorPlanAllowances } from '../../lib/vendor/use-vendor-plan-allowances';
 import { useVendorNotificationsStore } from '../../lib/vendor/vendor-notifications-store';
 import { useOtherModeUnread } from '../../lib/app/use-other-mode-unread';
+import { useModeAvatar } from '../../lib/app/use-mode-avatar';
 import { webSupabaseEnabled } from '../../lib/supabase-browser';
 import { MockDataBanner } from '../dev/mock-data-banner';
+import { Avatar } from '../app/avatar';
 import { VendorBottomNav } from './vendor-bottom-nav';
 import { VendorPlanMenuCard } from './vendor-plan-pill';
 
@@ -58,6 +60,7 @@ export function VendorAppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname() || '/vendor/';
   const { switchTo } = useMode();
   const { user, profile, ready: authReady, signOut } = useAuth();
+  const { photoUrl } = useModeAvatar('vendor');
   const { openLeads, draft, profileId, usingMockFallback: mockLeads } = useVendorStore();
   const { usingMockFallback: mockPlan, planName, ready: planReady } = usePlanStore();
   const { chatRemaining, chatLimit, chatLabel } = useVendorPlanAllowances();
@@ -79,13 +82,7 @@ export function VendorAppShell({ children }: { children: ReactNode }) {
   const showMockBanner = webSupabaseEnabled() && mockSurfaces.length > 0 && !chatThread;
   const moreActive = MORE_NAV.some((item) => item.match(pathname));
 
-  const initials = (() => {
-    const name = profile?.displayName || draft.displayName || '';
-    if (!name) return 'V';
-    const parts = name.trim().split(/\s+/);
-    if (parts.length >= 2) return `${parts[0]!.charAt(0)}${parts[1]!.charAt(0)}`.toUpperCase();
-    return name.slice(0, 2).toUpperCase();
-  })();
+  const displayName = profile?.displayName || draft.displayName || user?.email || 'Vendor';
 
   useEffect(() => {
     if (!moreOpen && !avatarOpen) return;
@@ -158,13 +155,13 @@ export function VendorAppShell({ children }: { children: ReactNode }) {
               <div className="relative" ref={avatarRef}>
                 <button
                   type="button"
-                  className="flex min-h-10 w-10 items-center justify-center rounded-full bg-navy-950 text-xs font-extrabold text-surface transition hover:bg-navy-800"
+                  className="flex min-h-10 w-10 items-center justify-center overflow-hidden rounded-full bg-navy-950 text-xs font-extrabold text-surface transition hover:bg-navy-800"
                   aria-expanded={avatarOpen}
                   aria-haspopup="menu"
                   aria-label="Account menu"
                   onClick={() => setAvatarOpen((o) => !o)}
                 >
-                  {initials}
+                  <Avatar name={displayName} photoUrl={photoUrl} size="md" className="size-10 rounded-full" />
                 </button>
                 {avatarOpen ? (
                   <div

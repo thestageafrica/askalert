@@ -5,6 +5,7 @@ import { Button, Input, cn, useTheme, type Theme } from '@askalert/ui';
 import { AppHeader } from './app-header';
 import { Avatar } from './avatar';
 import { PhotoUpload } from './photo-upload';
+import { useModeAvatar } from '../../lib/app/use-mode-avatar';
 import { useAuth } from '../../lib/auth/auth-provider';
 import { callPhoneRpc, maskPhoneE164 } from '../../lib/auth/phone';
 import { authClient } from '../../lib/auth/supabase-auth';
@@ -34,6 +35,8 @@ export function AccountView() {
   const { unreadCount } = useNotificationsStore();
   const { profile, user, roles, refreshAccount, requestDeletion, signOut, supabaseConfigured } = useAuth();
   const { mode, vendorCta, switchTo } = useMode();
+  const photoMode = mode === 'vendor' ? 'vendor' : 'buyer';
+  const { photoUrl: modeAvatarUrl, setPhotoUrl: setModeAvatarUrl } = useModeAvatar(photoMode);
   const [tab, setTab] = useState<AccountTab>('profile');
   const [pushState, setPushState] = useState<PushPermissionState>('default');
   const [pushBusy, setPushBusy] = useState(false);
@@ -46,7 +49,7 @@ export function AccountView() {
   const [waMarketingOptIn, setWaMarketingOptIn] = useState(false);
   const [waMarketingBusy, setWaMarketingBusy] = useState(false);
   const [waMarketingNotice, setWaMarketingNotice] = useState<string | null>(null);
-  const [avatarUrl, setAvatarUrl] = useState<string | null>(profile?.avatarUrl ?? null);
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [nameEdit, setNameEdit] = useState('');
   const [nameBusy, setNameBusy] = useState(false);
   const [nameNotice, setNameNotice] = useState<string | null>(null);
@@ -55,8 +58,8 @@ export function AccountView() {
   const isVendor = roles.some((r) => r.role === 'vendor');
 
   useEffect(() => {
-    setAvatarUrl(profile?.avatarUrl ?? null);
-  }, [profile?.avatarUrl]);
+    setAvatarUrl(modeAvatarUrl);
+  }, [modeAvatarUrl]);
 
   const saveName = async () => {
     const trimmed = nameEdit.trim();
@@ -191,9 +194,12 @@ export function AccountView() {
           <section className="overflow-hidden rounded-[1.5rem] border border-border/60 bg-card shadow-[0_10px_24px_color-mix(in_srgb,var(--navy-950)_6%,transparent)]">
             <div className="flex flex-col items-center gap-4 px-5 py-6">
               <PhotoUpload
-                mode={mode === 'vendor' ? 'vendor' : 'buyer'}
+                mode={photoMode}
                 currentUrl={avatarUrl}
-                onApproved={(url) => setAvatarUrl(url)}
+                onApproved={(url) => {
+                  setAvatarUrl(url);
+                  setModeAvatarUrl(url);
+                }}
               />
 
               {/* Display name */}

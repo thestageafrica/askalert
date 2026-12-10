@@ -153,11 +153,13 @@ Deno.serve(async (req: Request) => {
       );
     }
 
-    // 7. Update profile avatar_url.
-    await sb
-      .from('profiles')
-      .update({ avatar_url: publicUrl })
-      .eq('id', (avatar as { user_id: string }).user_id);
+    // 7. Buyer-mode only: mirror onto profiles.avatar_url (vendor stays mode-scoped).
+    if ((avatar as { mode: string }).mode === 'buyer') {
+      await sb
+        .from('profiles')
+        .update({ avatar_url: publicUrl })
+        .eq('id', (avatar as { user_id: string }).user_id);
+    }
 
     // 8. Audit log (best-effort — do not fail the request if this errors).
     try {

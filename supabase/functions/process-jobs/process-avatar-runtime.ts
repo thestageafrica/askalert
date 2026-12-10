@@ -135,7 +135,10 @@ export async function runProcessAvatarJob(
     reason_code: null,
   }).eq('id', avatarId);
 
-  await client.from('profiles').update({ avatar_url: publicUrl }).eq('id', row.user_id);
+  // Buyer-mode only: mirror onto profiles.avatar_url (vendor stays mode-scoped).
+  if (row.mode === 'buyer') {
+    await client.from('profiles').update({ avatar_url: publicUrl }).eq('id', row.user_id);
+  }
 
   return { state: 'approved' };
 }
