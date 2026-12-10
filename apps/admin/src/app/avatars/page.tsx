@@ -6,7 +6,9 @@ import { adminBrowserClient } from '../../lib/supabase-browser';
 import {
   listAvatarQueue,
   decideAvatar,
+  fetchAvatarQueueCounts,
   type AdminAvatarRow,
+  type AvatarQueueCounts,
 } from '../../lib/avatar-admin';
 
 const STATUS_TABS = [
@@ -15,6 +17,13 @@ const STATUS_TABS = [
   { id: 'approved', label: 'Approved' },
   { id: 'rejected', label: 'Rejected' },
 ] as const;
+
+const EMPTY_COUNTS: AvatarQueueCounts = {
+  needs_review: 0,
+  pending_scan: 0,
+  approved: 0,
+  rejected: 0,
+};
 
 type StatusTab = (typeof STATUS_TABS)[number]['id'];
 
@@ -33,6 +42,14 @@ export default function AvatarsPage() {
   const [busy, setBusy] = useState<Record<string, boolean>>({});
   const [rejectId, setRejectId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState('manual_reject');
+  const [counts, setCounts] = useState<AvatarQueueCounts>(EMPTY_COUNTS);
+
+  const refreshCounts = useCallback(async () => {
+    const client = adminBrowserClient();
+    if (!client) return;
+    const result = await fetchAvatarQueueCounts(client);
+    if (result.ok) setCounts(result.counts);
+  }, []);
 
   const load = useCallback(async (tab: StatusTab) => {
     const client = adminBrowserClient();
@@ -42,14 +59,14 @@ export default function AvatarsPage() {
     }
     setLoading(true);
     setNotice(null);
-    const result = await listAvatarQueue(client, tab);
+    const [result] = await Promise.all([listAvatarQueue(client, tab), refreshCounts()]);
     setLoading(false);
     if (!result.ok) {
       setNotice(result.error);
       return;
     }
     setRows(result.rows);
-  }, []);
+  }, [refreshCounts]);
 
   useEffect(() => {
     void load(statusTab);
@@ -72,6 +89,7 @@ export default function AvatarsPage() {
     setRows((prev) => prev.filter((r) => r.id !== row.id));
     setRejectId(null);
     setNotice(decision === 'approved' ? 'Photo approved and published.' : 'Photo rejected.');
+    void refreshCounts();
   };
 
   return (
@@ -86,21 +104,38 @@ export default function AvatarsPage() {
 
       {/* Status tabs */}
       <div className="flex gap-1 overflow-x-auto">
-        {STATUS_TABS.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => setStatusTab(item.id)}
-            className={cn(
-              'min-h-10 shrink-0 rounded-2xl px-4 text-sm font-bold transition',
-              statusTab === item.id
-                ? 'bg-orange-500 text-navy-900'
-                : 'border border-border bg-card text-muted-foreground hover:bg-card-muted',
-            )}
-          >
-            {item.label}
-          </button>
-        ))}
+        {STATUS_TABS.map((item) => {
+          const count = counts[item.id] ?? 0;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setStatusTab(item.id)}
+              className={cn(
+                'min-h-10 shrink-0 rounded-2xl px-4 text-sm font-bold transition',
+                statusTab === item.id
+                  ? 'bg-orange-500 text-navy-900'
+                  : 'border border-border bg-card text-muted-foreground hover:bg-card-muted',
+              )}
+            >
+              <span className="inline-flex items-center gap-2">
+                {item.label}
+                <span
+                  className={cn(
+                    'inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-[10px] font-extrabold',
+                    statusTab === item.id
+                      ? 'bg-navy-950/15 text-navy-900'
+                      : count > 0
+                        ? 'bg-orange-500/15 text-orange-text'
+                        : 'bg-surface-subtle text-muted-foreground',
+                  )}
+                >
+                  {count > 99 ? '99+' : count}
+                </span>
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       {notice ? (
@@ -136,7 +171,7 @@ export default function AvatarsPage() {
 
                 <div className="min-w-0 flex-1">
                   <p className="text-xs font-bold uppercase tracking-wide text-orange-text">
-                    {row.mode} photo
+                    {row.mode === 'vendor' ? 'Vendor mode' : 'Buyer mode'} photo
                   </p>
                   <p className="mt-1 text-sm font-semibold text-foreground">
                     {row.display_name || 'User'}

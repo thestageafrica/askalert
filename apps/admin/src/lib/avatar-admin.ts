@@ -22,6 +22,13 @@ export type DecideResult =
   | { ok: true }
   | { ok: false; error: string };
 
+export type AvatarQueueCounts = {
+  needs_review: number;
+  pending_scan: number;
+  approved: number;
+  rejected: number;
+};
+
 type RpcClient = {
   rpc: (
     fn: string,
@@ -48,6 +55,26 @@ type RpcClient = {
 
 function asRpc(client: AskAlertSupabase): RpcClient {
   return client as unknown as RpcClient;
+}
+
+export async function fetchAvatarQueueCounts(
+  client: AskAlertSupabase,
+): Promise<{ ok: true; counts: AvatarQueueCounts } | { ok: false; error: string }> {
+  const { data, error } = await asRpc(client).rpc('avatar_queue_counts', {});
+  if (error) return { ok: false, error: error.message ?? 'Failed to load counts.' };
+  const counts = data as AvatarQueueCounts | null;
+  if (!counts || typeof counts.needs_review !== 'number') {
+    return { ok: false, error: 'Unexpected counts payload.' };
+  }
+  return {
+    ok: true,
+    counts: {
+      needs_review: counts.needs_review ?? 0,
+      pending_scan: counts.pending_scan ?? 0,
+      approved: counts.approved ?? 0,
+      rejected: counts.rejected ?? 0,
+    },
+  };
 }
 
 export async function listAvatarQueue(

@@ -212,12 +212,40 @@ export const tests = [
         [avatarId],
       );
       const { rows } = await admin.query(
-        `select deep_link, dedupe_key from public.admin_notifications
+        `select deep_link, dedupe_key, body from public.admin_notifications
           where dedupe_key = $1`,
         [`avatar_review:${avatarId}`],
       );
       assert.equal(rows.length, 1);
       assert.equal(rows[0].deep_link, '/avatars/');
+      assert.match(String(rows[0].body), /Buyer mode/i);
+    },
+  },
+  {
+    name: '10 list_avatar_queue returns needs_review without ambiguous user_id',
+    async run({ admin, as }) {
+      const uid = await newUser(admin);
+      // Make caller an admin so list_avatar_queue is allowed.
+      await admin.query(
+        `insert into public.user_roles (user_id, role, status)
+         values ($1, 'admin_operations', 'active')
+         on conflict do nothing`,
+        [uid],
+      );
+      const { rows: req } = await call(as, uid, `select public.request_avatar_upload('buyer') as r`);
+      const avatarId = req[0].r.avatar_id;
+      await admin.query(
+        `update public.profile_avatars set status = 'needs_review' where id = $1`,
+        [avatarId],
+      );
+
+      const { rows } = await call(as, uid,
+        `select * from public.list_avatar_queue('needs_review', 50)`,
+      );
+      assert.ok(rows.some((r) => r.id === avatarId), 'expected avatar in queue');
+
+      const { rows: countRows } = await call(as, uid, `select public.avatar_queue_counts() as c`);
+      assert.ok(countRows[0].c.needs_review >= 1);
     },
   },
 ];

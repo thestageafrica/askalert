@@ -33,7 +33,7 @@ export function AccountView() {
   const { account, updateAccount } = useMockStore();
   const { unreadCount } = useNotificationsStore();
   const { profile, user, roles, refreshAccount, requestDeletion, signOut, supabaseConfigured } = useAuth();
-  const { vendorCta, switchTo } = useMode();
+  const { mode, vendorCta, switchTo } = useMode();
   const [tab, setTab] = useState<AccountTab>('profile');
   const [pushState, setPushState] = useState<PushPermissionState>('default');
   const [pushBusy, setPushBusy] = useState(false);
@@ -191,7 +191,7 @@ export function AccountView() {
           <section className="overflow-hidden rounded-[1.5rem] border border-border/60 bg-card shadow-[0_10px_24px_color-mix(in_srgb,var(--navy-950)_6%,transparent)]">
             <div className="flex flex-col items-center gap-4 px-5 py-6">
               <PhotoUpload
-                mode={isVendor ? 'vendor' : 'buyer'}
+                mode={mode === 'vendor' ? 'vendor' : 'buyer'}
                 currentUrl={avatarUrl}
                 onApproved={(url) => setAvatarUrl(url)}
               />
