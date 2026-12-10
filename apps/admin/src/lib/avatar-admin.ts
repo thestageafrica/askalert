@@ -42,17 +42,16 @@ type RpcClient = {
         path: string,
         expiresIn: number,
       ) => Promise<{ data: { signedUrl: string } | null; error: StorageError | null }>;
-      download: (
-        path: string,
-      ) => Promise<{ data: Blob | null; error: StorageError | null }>;
-      upload: (
-        path: string,
-        body: Blob,
-        options?: { contentType?: string; upsert?: boolean },
-      ) => Promise<{ data: { path: string } | null; error: StorageError | null }>;
       getPublicUrl: (path: string) => { data: { publicUrl: string } };
     };
   };
+  functions: {
+    invoke: (
+      name: string,
+      options?: { body?: unknown },
+    ) => Promise<{ data: unknown; error: { message?: string } | null }>;
+  };
+  supabaseUrl?: string;
 };
 
 function asRpc(client: AskAlertSupabase): RpcClient {
@@ -114,47 +113,6 @@ export async function listAvatarQueue(
   return { ok: true, rows };
 }
 
-function storageErrMsg(err: StorageError): string {
-  const parts: string[] = [];
-  if (err.statusCode) parts.push(`HTTP ${err.statusCode}`);
-  if (err.error) parts.push(err.error);
-  if (err.message) parts.push(err.message);
-  return parts.join(' — ') || 'Unknown storage error';
-}
-
-async function publishPendingToPublic(
-  client: AskAlertSupabase,
-  storagePath: string,
-): Promise<{ ok: true; publicUrl: string } | { ok: false; error: string }> {
-  const sb = asRpc(client);
-  // Strip any accidental leading slash — Storage paths must not start with /.
-  const cleanPath = storagePath.replace(/^\/+/, '');
-
-  const downloaded = await sb.storage.from('avatars-pending').download(cleanPath);
-  if (downloaded.error || !downloaded.data) {
-    const detail = downloaded.error ? storageErrMsg(downloaded.error) : 'empty blob';
-    return { ok: false, error: `Could not load the pending photo: ${detail}` };
-  }
-
-  // Use the blob's actual MIME type rather than assuming webp.
-  const contentType = downloaded.data.type || 'image/webp';
-
-  const uploaded = await sb.storage.from('avatars').upload(cleanPath, downloaded.data, {
-    contentType,
-    upsert: true,
-  });
-  if (uploaded.error) {
-    const detail = storageErrMsg(uploaded.error);
-    return { ok: false, error: `Could not publish photo to gallery: ${detail}` };
-  }
-
-  const publicUrl = sb.storage.from('avatars').getPublicUrl(cleanPath).data.publicUrl;
-  if (!publicUrl) {
-    return { ok: false, error: 'Published photo but public URL was missing.' };
-  }
-  return { ok: true, publicUrl };
-}
-
 export async function decideAvatar(
   client: AskAlertSupabase,
   avatarId: string,
@@ -162,32 +120,33 @@ export async function decideAvatar(
   reasonCode?: string,
   storagePath?: string | null,
 ): Promise<DecideResult> {
-  let approvedUrl: string | null = null;
+  const sb = asRpc(client);
+
   if (decision === 'approved') {
     if (!storagePath) {
       return { ok: false, error: 'Missing storage path for publish.' };
     }
-    const published = await publishPendingToPublic(client, storagePath);
-    // If the object already exists in the public bucket (e.g. double-click),
-    // upsert:true handles it — a "Duplicate" error here means the DB already
-    // recorded the approval, so treat it as success.
-    if (!published.ok) {
-      if (published.error.toLowerCase().includes('duplicate') || published.error.toLowerCase().includes('already')) {
-        const cleanPath = storagePath.replace(/^\/+/, '');
-        approvedUrl = asRpc(client).storage.from('avatars').getPublicUrl(cleanPath).data.publicUrl;
-      } else {
-        return published;
-      }
-    } else {
-      approvedUrl = published.publicUrl;
+    // Route through the publish-avatar edge function (service_role) so the
+    // Storage write is not blocked by RLS on the browser-side client.
+    const { data, error } = await sb.functions.invoke('publish-avatar', {
+      body: { avatar_id: avatarId },
+    });
+    if (error) {
+      return { ok: false, error: error.message ?? 'Edge function call failed.' };
     }
+    const result = data as { ok?: boolean; code?: string; message?: string } | null;
+    if (!result?.ok) {
+      return { ok: false, error: result?.message ?? result?.code ?? 'Publish failed.' };
+    }
+    return { ok: true };
   }
 
-  const { error } = await asRpc(client).rpc('decide_avatar', {
+  // Rejections do not need a Storage write — call decide_avatar RPC directly.
+  const { error } = await sb.rpc('decide_avatar', {
     p_avatar_id: avatarId,
     p_decision: decision,
     p_reason_code: reasonCode ?? null,
-    p_approved_url: approvedUrl,
+    p_approved_url: null,
   });
   if (error) {
     return { ok: false, error: error.message ?? 'Failed to update avatar.' };

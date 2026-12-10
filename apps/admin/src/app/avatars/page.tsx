@@ -46,6 +46,7 @@ export default function AvatarsPage() {
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const searchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
 
   const handleSearchChange = useCallback((value: string) => {
     setSearch(value);
@@ -109,6 +110,32 @@ export default function AvatarsPage() {
 
   return (
     <div className="space-y-6">
+      {/* Lightbox */}
+      {lightboxUrl ? (
+        <div
+          role="dialog"
+          aria-modal
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
+          onClick={() => setLightboxUrl(null)}
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={lightboxUrl}
+            alt="Profile photo preview"
+            className="max-h-[90vh] max-w-full rounded-2xl object-contain shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          />
+          <button
+            type="button"
+            className="absolute right-4 top-4 rounded-full bg-white/10 p-2 text-white hover:bg-white/20"
+            onClick={() => setLightboxUrl(null)}
+            aria-label="Close preview"
+          >
+            ✕
+          </button>
+        </div>
+      ) : null}
+
       <header className="rounded-[1.75rem] border border-border/60 bg-card p-6">
         <h1 className="text-3xl font-extrabold tracking-tight">Profile photos</h1>
         <p className="mt-2 text-sm text-muted-foreground">
@@ -193,12 +220,19 @@ export default function AvatarsPage() {
             >
               <div className="flex flex-wrap items-center gap-4 p-4">
                 {row.signed_preview_url ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={row.signed_preview_url}
-                    alt=""
-                    className="size-20 shrink-0 rounded-2xl object-cover ring-1 ring-border"
-                  />
+                  <button
+                    type="button"
+                    className="shrink-0 cursor-zoom-in"
+                    onClick={() => setLightboxUrl(row.signed_preview_url!)}
+                    aria-label="View full-size photo"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={row.signed_preview_url}
+                      alt=""
+                      className="size-20 rounded-2xl object-cover ring-1 ring-border hover:ring-2 hover:ring-orange-500 transition"
+                    />
+                  </button>
                 ) : (
                   <div className="flex size-20 shrink-0 items-center justify-center rounded-2xl bg-surface-subtle text-xs font-bold uppercase text-muted-foreground">
                     {row.mode}
