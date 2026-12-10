@@ -148,15 +148,29 @@ export async function initiatePaymentAttempt(
     const ctx = (error as unknown as { context?: Response }).context;
     const httpStatus = ctx?.status ?? 0;
     let code = '';
+    let responseStatus = '';
     try {
-      const body = ctx ? (await ctx.clone().json() as { code?: string }) : {};
+      const body = ctx ? (await ctx.clone().json() as { code?: string; status?: string }) : {};
       code = body?.code ?? '';
+      responseStatus = body?.status ?? '';
     } catch { /* non-JSON */ }
     if (httpStatus === 401 || code === 'no_token' || code === 'invalid_token') {
       return { ok: false, error: 'Please sign in again.', code: 'not_signed_in' };
     }
     if (code === 'invoice_expired') return { ok: false, error: 'This invoice has expired.', code: 'invoice_expired' };
-    if (code === 'payment_not_pending') return { ok: false, error: 'This invoice is no longer payable.', code: 'payment_not_pending' };
+    if (code === 'payment_not_pending') {
+      // pending_payment = valid invoice but edge fn rejected it (outdated deploy) → retryable
+      if (responseStatus === 'pending_payment' || responseStatus === 'pending') {
+        return { ok: false, error: 'Payment service is temporarily unavailable — please try again.', code: 'payment_not_pending' };
+      }
+      const terminalMsg: Record<string, string> = {
+        paid:       'This invoice has already been paid.',
+        cancelled:  'This invoice has been cancelled.',
+        expired:    'This invoice has expired.',
+        processing: 'Your payment is being processed — please wait.',
+      };
+      return { ok: false, error: terminalMsg[responseStatus] ?? 'This invoice is no longer payable.', code: 'payment_not_pending' };
+    }
     if (code === 'payments_not_configured') return { ok: false, error: 'Payments are not available yet.', code: 'payments_not_configured' };
     if (code === 'flutterwave_error') return { ok: false, error: 'Could not connect to Flutterwave. Please try again.', code: 'flutterwave_error' };
     return { ok: false, error: 'Could not start checkout. Please try again.', code: code || 'unknown' };

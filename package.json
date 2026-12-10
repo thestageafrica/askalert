@@ -11,6 +11,7 @@
     "copy-lint": "node scripts/copy-lint.mjs",
     "mock-guard": "node scripts/mock-guard.mjs",
     "mock-guard:prove": "node scripts/mock-guard.mjs --prove",
+    "check-status-vocab": "node tools/check-status-vocab.mjs",
     "conv-list-guard": "node scripts/conv-list-guard.mjs",
     "entitlement-guard": "node scripts/entitlement-guard.mjs",
     "db:generate-seed": "node scripts/generate-seed.mjs",

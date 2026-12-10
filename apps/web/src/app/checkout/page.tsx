@@ -21,20 +21,6 @@ function naira(minor: number): string {
   return formatNaira({ amountKobo: minor, currency: 'NGN' });
 }
 
-function statusLabel(status: string): string {
-  switch (status) {
-    case 'pending_payment': return 'Unpaid';
-    case 'pending':         return 'Unpaid';
-    case 'processing':      return 'Processing';
-    case 'paid':            return 'Paid';
-    case 'failed':          return 'Failed';
-    case 'expired':         return 'Expired';
-    case 'cancelled':       return 'Cancelled';
-    case 'refunded':        return 'Refunded';
-    default:                return status;
-  }
-}
-
 type StatusVariant = 'unpaid' | 'processing' | 'paid' | 'failed' | 'expired' | 'cancelled';
 
 function statusVariant(status: string): StatusVariant {
@@ -80,7 +66,7 @@ function StatusChip({ variant }: { variant: StatusVariant }) {
     cancelled:  'bg-muted text-muted-foreground border-border',
   };
   const labels: Record<StatusVariant, string> = {
-    unpaid: 'Unpaid', processing: 'Processingâ€¦', paid: 'Paid',
+    unpaid: 'Unpaid', processing: 'Processing…', paid: 'Paid',
     failed: 'Failed', expired: 'Expired', cancelled: 'Cancelled',
   };
   return (
@@ -123,7 +109,7 @@ function LineItems({ breakdown }: { breakdown: BreakdownSnapshot }) {
           {vat_enabled && vat_minor > 0 && (
             <tr>
               <td className="px-4 py-2 text-muted-foreground text-xs">
-                VAT ({vat_pct}%{vat_inclusive ? ' â€” included' : ' â€” added'})
+                VAT ({vat_pct}%{vat_inclusive ? ' — included' : ' — added'})
               </td>
               <td className="px-4 py-2 text-right tabular-nums text-muted-foreground text-xs">{naira(vat_minor)}</td>
             </tr>
@@ -150,7 +136,7 @@ function PaidState({ invoice }: { invoice: PaymentInvoice }) {
         aria-label="Payment confirmed"
         className="text-5xl animate-[bounce_0.6s_ease-out_1]"
       >
-        âœ…
+        ✅
       </span>
       <div>
         <p className="text-xl font-extrabold text-foreground">Payment confirmed</p>
@@ -178,15 +164,15 @@ function CheckoutBody() {
   const searchParams = useSearchParams();
   const paymentId = searchParams.get('id') ?? '';
   const urlStatus  = searchParams.get('status') ?? '';   // from Flutterwave redirect
-  const urlTxRef   = searchParams.get('tx_ref') ?? '';
 
   const [invoice, setInvoice]       = useState<PaymentInvoice | null>(null);
   const [loading, setLoading]       = useState(true);
   const [paying, setPaying]         = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [loadError, setLoadError]   = useState<string | null>(null);
-  const [payError, setPayError]     = useState<string | null>(null);
-  const [confirming, setConfirming] = useState(false);
+  const [payError, setPayError]         = useState<string | null>(null);
+  const [payErrorCode, setPayErrorCode] = useState<string | null>(null);
+  const [confirming, setConfirming]     = useState(false);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const stopPoll = () => {
@@ -253,6 +239,7 @@ function CheckoutBody() {
 
   const handlePay = async () => {
     setPayError(null);
+    setPayErrorCode(null);
     setPaying(true);
     const client = authClient();
     if (!client) { setPayError('Please sign in to pay.'); setPaying(false); return; }
@@ -264,6 +251,7 @@ function CheckoutBody() {
         return;
       }
       setPayError(result.error);
+      setPayErrorCode(result.code);
       return;
     }
     window.location.assign(result.checkoutUrl);
@@ -336,7 +324,7 @@ function CheckoutBody() {
       <main className="min-h-screen bg-background flex items-center justify-center px-4">
         <div className="text-center space-y-5">
           <div className="inline-block h-10 w-10 rounded-full border-4 border-primary border-t-transparent animate-spin" role="status" aria-label="Confirming payment" />
-          <p className="text-sm text-muted-foreground">Confirming your paymentâ€¦</p>
+          <p className="text-sm text-muted-foreground">Confirming your payment…</p>
           <p className="text-xs text-muted-foreground">This usually takes a few seconds.</p>
         </div>
       </main>
@@ -405,8 +393,17 @@ function CheckoutBody() {
 
           {/* Error */}
           {payError && (
-            <div className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-              {payError}
+            <div className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 space-y-2">
+              <p className="text-sm text-destructive">{payError}</p>
+              {(payErrorCode === 'payment_not_pending' || payErrorCode === 'flutterwave_error' || payErrorCode === 'unknown') && (
+                <button
+                  type="button"
+                  className="text-xs text-destructive underline underline-offset-2"
+                  onClick={() => { setPayError(null); setPayErrorCode(null); void handlePay(); }}
+                >
+                  Try again
+                </button>
+              )}
             </div>
           )}
 
@@ -419,7 +416,7 @@ function CheckoutBody() {
                 onClick={() => void handleCancel()}
                 disabled={cancelling}
               >
-                {cancelling ? 'Cancellingâ€¦' : 'Cancel invoice'}
+                {cancelling ? 'Cancelling…' : 'Cancel invoice'}
               </button>
             )}
             <button
@@ -455,10 +452,10 @@ function CheckoutBody() {
                   onClick={() => void handlePay()}
                   className="w-full"
                 >
-                  {paying ? 'Opening checkoutâ€¦' : bd ? `Pay ${naira(bd.total_minor)} securely` : 'Pay securely'}
+                  {paying ? 'Opening checkout…' : bd ? `Pay ${naira(bd.total_minor)} securely` : 'Pay securely'}
                 </Button>
                 <p className="text-center text-xs text-muted-foreground">
-                  Secured by Flutterwave Â· Card, bank transfer, USSD
+                  Secured by Flutterwave · Card, bank transfer, USSD
                 </p>
               </>
             )}
@@ -479,7 +476,7 @@ function CheckoutBody() {
             {/* Microcopy */}
             {isUnpaid && bd && (
               <p className="text-center text-xs text-muted-foreground leading-relaxed">
-                You&rsquo;re one step from {cfg.forLabel.toLowerCase().replace(/^[^â€”]*â€”\s*/,'')}.
+                You&rsquo;re one step from {cfg.forLabel.toLowerCase().replace(/^[^—]*—\s*/,'')}.
               </p>
             )}
           </div>
