@@ -22,12 +22,14 @@ export type AvatarRow = {
   created_at: string;
 };
 
+type RpcError = { message?: string; details?: string | null; code?: string } | null;
+
 type RpcClient = {
-  rpc: (fn: string, args?: Record<string, unknown>) => Promise<{ data: unknown; error: { message?: string } | null }>;
+  rpc: (fn: string, args?: Record<string, unknown>) => Promise<{ data: unknown; error: RpcError }>;
   from: (table: string) => {
     select: (cols: string) => {
       eq: (col: string, val: string) => {
-        maybeSingle: () => Promise<{ data: unknown; error: { message?: string } | null }>;
+        maybeSingle: () => Promise<{ data: unknown; error: RpcError }>;
       };
     };
   };
@@ -46,17 +48,81 @@ type RpcClient = {
   };
 };
 
-/** Request a signed upload URL for a new avatar. Rate-limited to 3/day. */
+export type AvatarUploadQuota = {
+  mode: 'buyer' | 'vendor';
+  limit: number;
+  used: number;
+  remaining: number;
+  window_hours: number;
+  next_allowed_at: string | null;
+};
+
+export type AvatarUploadFailure = {
+  ok: false;
+  error: string;
+  nextAllowedAt?: string | null;
+};
+
+function parseRateLimitDetail(details: string | null | undefined): string | null {
+  if (!details) return null;
+  try {
+    const parsed = JSON.parse(details) as { next_allowed_at?: string | null };
+    return typeof parsed.next_allowed_at === 'string' ? parsed.next_allowed_at : null;
+  } catch {
+    // DETAIL may already be an ISO timestamp.
+    if (/^\d{4}-\d{2}-\d{2}/.test(details)) return details;
+    return null;
+  }
+}
+
+/** Remaining uploads in the rolling 24h window, plus next allowed time when blocked. */
+export async function getAvatarUploadQuota(
+  mode: 'buyer' | 'vendor',
+): Promise<{ ok: true; quota: AvatarUploadQuota } | { ok: false; error: string }> {
+  const sb = webBrowserClient() as unknown as RpcClient | null;
+  if (!sb) return { ok: false, error: 'Supabase not configured.' };
+  const { data, error } = await sb.rpc('avatar_upload_quota', { p_mode: mode });
+  if (error) return { ok: false, error: error.message ?? 'Could not load upload quota.' };
+  const quota = data as AvatarUploadQuota | null;
+  if (!quota || typeof quota.remaining !== 'number') {
+    return { ok: false, error: 'Could not load upload quota.' };
+  }
+  return { ok: true, quota };
+}
+
+/** Human countdown like "2h 15m" or "45s". */
+export function formatUploadCountdown(nextAllowedAt: string, nowMs = Date.now()): string {
+  const target = Date.parse(nextAllowedAt);
+  if (!Number.isFinite(target)) return 'a little while';
+  const ms = Math.max(0, target - nowMs);
+  const totalSec = Math.ceil(ms / 1000);
+  const hours = Math.floor(totalSec / 3600);
+  const mins = Math.floor((totalSec % 3600) / 60);
+  const secs = totalSec % 60;
+  if (hours > 0) return `${hours}h ${mins}m`;
+  if (mins > 0) return `${mins}m ${secs}s`;
+  return `${secs}s`;
+}
+
+/** Request a signed upload URL for a new avatar. Rate-limited to 3 / 24h. */
 export async function requestAvatarUpload(
   mode: 'buyer' | 'vendor',
-): Promise<{ ok: true; data: AvatarUploadRequest } | { ok: false; error: string }> {
+): Promise<{ ok: true; data: AvatarUploadRequest } | AvatarUploadFailure> {
   const sb = webBrowserClient() as unknown as RpcClient | null;
   if (!sb) return { ok: false, error: 'Supabase not configured.' };
 
   const { data, error } = await sb.rpc('request_avatar_upload', { p_mode: mode });
   if (error) {
     if (error.message?.includes('rate_limit_exceeded')) {
-      return { ok: false, error: 'You can upload at most 3 photos per day. Try again tomorrow.' };
+      const nextAllowedAt = parseRateLimitDetail(error.details);
+      const wait = nextAllowedAt ? formatUploadCountdown(nextAllowedAt) : null;
+      return {
+        ok: false,
+        error: wait
+          ? `You can upload at most 3 photos every 24 hours. Try again in ${wait}.`
+          : 'You can upload at most 3 photos every 24 hours. Please try again later.',
+        nextAllowedAt,
+      };
     }
     return { ok: false, error: error.message ?? 'Could not start photo upload.' };
   }

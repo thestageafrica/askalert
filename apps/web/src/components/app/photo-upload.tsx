@@ -12,7 +12,9 @@ import { Button } from '@askalert/ui';
 import {
   avatarRejectionReason,
   completeAvatarUpload,
+  formatUploadCountdown,
   getAvatarStatus,
+  getAvatarUploadQuota,
   requestAvatarUpload,
   uploadAvatarToSignedUrl,
   type AvatarStatus,
@@ -84,12 +86,49 @@ export function PhotoUpload({ mode, currentUrl, onApproved, className }: PhotoUp
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [avatarId, setAvatarId] = useState<string | null>(null);
   const [pollCount, setPollCount] = useState(0);
+  const [nextAllowedAt, setNextAllowedAt] = useState<string | null>(null);
+  const [countdownLabel, setCountdownLabel] = useState<string | null>(null);
 
   useEffect(() => {
     return () => {
       if (pollRef.current) clearTimeout(pollRef.current);
     };
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const quota = await getAvatarUploadQuota(mode);
+      if (cancelled || !quota.ok) return;
+      if (quota.quota.next_allowed_at) {
+        setNextAllowedAt(quota.quota.next_allowed_at);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [mode]);
+
+  useEffect(() => {
+    if (!nextAllowedAt) {
+      setCountdownLabel(null);
+      return;
+    }
+    const tick = () => {
+      const remainingMs = Date.parse(nextAllowedAt) - Date.now();
+      if (!Number.isFinite(remainingMs) || remainingMs <= 0) {
+        setCountdownLabel(null);
+        setNextAllowedAt(null);
+        setNotice(null);
+        setPhase('idle');
+        return;
+      }
+      setCountdownLabel(formatUploadCountdown(nextAllowedAt));
+    };
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, [nextAllowedAt]);
 
   const startPolling = (id: string, count = 0) => {
     if (count >= MAX_POLLS) {
@@ -160,6 +199,7 @@ export function PhotoUpload({ mode, currentUrl, onApproved, className }: PhotoUp
     if (!uploadReq.ok) {
       setPhase('error');
       setNotice(uploadReq.error);
+      if (uploadReq.nextAllowedAt) setNextAllowedAt(uploadReq.nextAllowedAt);
       return;
     }
 
@@ -254,6 +294,12 @@ export function PhotoUpload({ mode, currentUrl, onApproved, className }: PhotoUp
           }
         >
           {notice}
+        </p>
+      ) : null}
+
+      {countdownLabel ? (
+        <p role="status" className="mt-1 text-xs font-semibold text-foreground">
+          Next upload available in {countdownLabel}.
         </p>
       ) : null}
 

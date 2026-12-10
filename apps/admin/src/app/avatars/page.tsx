@@ -11,6 +11,7 @@ import {
 
 const STATUS_TABS = [
   { id: 'needs_review', label: 'Needs review' },
+  { id: 'pending_scan', label: 'Scanning' },
   { id: 'approved', label: 'Approved' },
   { id: 'rejected', label: 'Rejected' },
 ] as const;
@@ -54,26 +55,32 @@ export default function AvatarsPage() {
     void load(statusTab);
   }, [statusTab, load]);
 
-  const decide = async (id: string, decision: 'approved' | 'rejected', reasonCode?: string) => {
+  const decide = async (
+    row: AdminAvatarRow,
+    decision: 'approved' | 'rejected',
+    reasonCode?: string,
+  ) => {
     const client = adminBrowserClient();
     if (!client) return;
-    setBusy((prev) => ({ ...prev, [id]: true }));
-    const result = await decideAvatar(client, id, decision, reasonCode);
-    setBusy((prev) => ({ ...prev, [id]: false }));
+    setBusy((prev) => ({ ...prev, [row.id]: true }));
+    const result = await decideAvatar(client, row.id, decision, reasonCode, row.storage_path);
+    setBusy((prev) => ({ ...prev, [row.id]: false }));
     if (!result.ok) {
       setNotice(result.error);
       return;
     }
-    setRows((prev) => prev.filter((r) => r.id !== id));
+    setRows((prev) => prev.filter((r) => r.id !== row.id));
     setRejectId(null);
+    setNotice(decision === 'approved' ? 'Photo approved and published.' : 'Photo rejected.');
   };
 
   return (
     <div className="space-y-6">
       <header className="rounded-[1.75rem] border border-border/60 bg-card p-6">
-        <h1 className="text-3xl font-extrabold tracking-tight">Avatar moderation</h1>
+        <h1 className="text-3xl font-extrabold tracking-tight">Profile photos</h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          Review pending profile photos before they go live.
+          Review buyer and vendor profile photos before they go live. Opened from Operations → Profile photos,
+          or from an admin alert deep link to <span className="font-mono">/avatars/</span>.
         </p>
       </header>
 
@@ -114,22 +121,27 @@ export default function AvatarsPage() {
               className="overflow-hidden rounded-[1.5rem] border border-border/60 bg-card"
             >
               <div className="flex flex-wrap items-center gap-4 p-4">
-                {/* Placeholder — signed preview URLs require a server-side call.
-                    Display the mode badge and ID instead of the image. */}
-                <div className="flex size-16 shrink-0 items-center justify-center rounded-2xl bg-surface-subtle text-xs font-bold uppercase text-muted-foreground">
-                  {row.mode}
-                </div>
+                {row.signed_preview_url ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={row.signed_preview_url}
+                    alt=""
+                    className="size-20 shrink-0 rounded-2xl object-cover ring-1 ring-border"
+                  />
+                ) : (
+                  <div className="flex size-20 shrink-0 items-center justify-center rounded-2xl bg-surface-subtle text-xs font-bold uppercase text-muted-foreground">
+                    {row.mode}
+                  </div>
+                )}
 
                 <div className="min-w-0 flex-1">
-                  <p className="text-xs text-muted-foreground">Avatar ID</p>
-                  <p className="font-mono text-xs font-semibold text-foreground">{row.id}</p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    User: <span className="font-mono">{row.user_id}</span>
-                    {row.display_name ? (
-                      <> · {row.display_name}</>
-                    ) : null}
+                  <p className="text-xs font-bold uppercase tracking-wide text-orange-text">
+                    {row.mode} photo
                   </p>
-                  <p className="mt-0.5 text-xs text-muted-foreground">
+                  <p className="mt-1 text-sm font-semibold text-foreground">
+                    {row.display_name || 'User'}
+                  </p>
+                  <p className="mt-1 text-xs text-muted-foreground">
                     Submitted: {new Date(row.created_at).toLocaleString('en-NG')}
                     {row.scanned_at ? ` · Scanned: ${new Date(row.scanned_at).toLocaleString('en-NG')}` : ''}
                   </p>
@@ -138,6 +150,7 @@ export default function AvatarsPage() {
                       Auto-flag: {row.reason_code}
                     </p>
                   ) : null}
+                  <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">{row.id}</p>
                 </div>
 
                 {statusTab === 'needs_review' ? (
@@ -146,7 +159,7 @@ export default function AvatarsPage() {
                       type="button"
                       className="min-h-10 text-xs"
                       loading={busy[row.id]}
-                      onClick={() => void decide(row.id, 'approved')}
+                      onClick={() => void decide(row, 'approved')}
                     >
                       Approve
                     </Button>
@@ -190,7 +203,7 @@ export default function AvatarsPage() {
                       variant="secondary"
                       className="min-h-10 text-xs"
                       loading={busy[row.id]}
-                      onClick={() => void decide(row.id, 'rejected', rejectReason)}
+                      onClick={() => void decide(row, 'rejected', rejectReason)}
                     >
                       Confirm reject
                     </Button>

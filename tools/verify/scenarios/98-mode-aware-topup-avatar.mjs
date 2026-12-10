@@ -177,4 +177,47 @@ export const tests = [
       assert.ok(privs.has('UPDATE'), 'service_role needs UPDATE on profile_avatars');
     },
   },
+  {
+    name: '8 avatar_upload_quota reports next_allowed_at after 3 uploads',
+    async run({ admin, as }) {
+      const uid = await newUser(admin);
+      for (let i = 0; i < 3; i += 1) {
+        await call(as, uid, `select public.request_avatar_upload('buyer') as r`);
+      }
+      const { rows } = await call(as, uid, `select public.avatar_upload_quota('buyer') as q`);
+      assert.equal(rows[0].q.used, 3);
+      assert.equal(rows[0].q.remaining, 0);
+      assert.ok(rows[0].q.next_allowed_at, 'next_allowed_at required when blocked');
+
+      let raised = false;
+      try {
+        await call(as, uid, `select public.request_avatar_upload('buyer') as r`);
+      } catch (err) {
+        raised = true;
+        assert.match(String(err.message ?? err), /rate_limit_exceeded/);
+      }
+      assert.ok(raised, 'expected rate_limit_exceeded');
+    },
+  },
+  {
+    name: '9 needs_review creates admin_notifications row',
+    async run({ admin, as }) {
+      const uid = await newUser(admin);
+      const { rows: req } = await call(as, uid, `select public.request_avatar_upload('buyer') as r`);
+      const avatarId = req[0].r.avatar_id;
+      await admin.query(
+        `update public.profile_avatars
+            set status = 'needs_review', reason_code = 'ocr_contact_found'
+          where id = $1`,
+        [avatarId],
+      );
+      const { rows } = await admin.query(
+        `select deep_link, dedupe_key from public.admin_notifications
+          where dedupe_key = $1`,
+        [`avatar_review:${avatarId}`],
+      );
+      assert.equal(rows.length, 1);
+      assert.equal(rows[0].deep_link, '/avatars/');
+    },
+  },
 ];
