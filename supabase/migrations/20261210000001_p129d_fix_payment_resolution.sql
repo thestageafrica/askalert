@@ -145,32 +145,8 @@ revoke all on function public.service_apply_flutterwave_charge(text, text, text,
 grant execute on function public.service_apply_flutterwave_charge(text, text, text, integer, text, text)
   to service_role;
 
--- Keep 5-arg compat wrapper in sync.
-create or replace function public.service_apply_flutterwave_charge(
-  p_tx_ref            text,
-  p_provider_ref      text,
-  p_provider_event_id text,
-  p_amount_minor      integer,
-  p_currency          text default 'NGN'
-)
-returns jsonb
-language plpgsql
-security definer
-set search_path = public
-as $$
-begin
-  return public.service_apply_flutterwave_charge(
-    p_tx_ref, p_provider_ref, p_provider_event_id,
-    p_amount_minor, p_currency,
-    'successful'
-  );
-end;
-$$;
-
-revoke all on function public.service_apply_flutterwave_charge(text, text, text, integer, text)
-  from public, anon, authenticated;
-grant execute on function public.service_apply_flutterwave_charge(text, text, text, integer, text)
-  to service_role;
+-- Note: the 5-arg compat wrapper was dropped in 20261208000004_drop_overloaded_functions.sql
+-- to fix PostgREST overload resolution (SQLSTATE 42725). Do NOT re-add it here.
 
 -- ---------------------------------------------------------------------------
 -- FIX 2: service_confirm_payment_verified

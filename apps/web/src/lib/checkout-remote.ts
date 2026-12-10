@@ -51,20 +51,21 @@ const breakdownSchema = z.object({
 export type BreakdownSnapshot = z.infer<typeof breakdownSchema>;
 
 const invoiceSchema = z.object({
-  id:              z.string().uuid(),
-  pay_number:      z.string().nullable().optional(),
-  invoice_number:  z.string().nullable().optional(),
-  receipt_number:  z.string().nullable().optional(),
-  purpose:         z.string(),
-  status:          z.string(),
-  expires_at:      z.string().nullable().optional(),
-  cancelled_at:    z.string().nullable().optional(),
-  paid_at:         z.string().nullable().optional(),
-  created_at:      z.string().optional(),
-  audience:        z.string().optional(),
-  breakdown:       breakdownSchema.nullable().optional(),
-  attempt_status:  z.string().nullable().optional(),
-  checkout_url:    z.string().nullable().optional(),
+  id:                   z.string().uuid(),
+  pay_number:           z.string().nullable().optional(),
+  invoice_number:       z.string().nullable().optional(),
+  receipt_number:       z.string().nullable().optional(),
+  purpose:              z.string(),
+  status:               z.string(),
+  expires_at:           z.string().nullable().optional(),
+  cancelled_at:         z.string().nullable().optional(),
+  paid_at:              z.string().nullable().optional(),
+  created_at:           z.string().optional(),
+  audience:             z.string().optional(),
+  breakdown:            breakdownSchema.nullable().optional(),
+  attempt_status:       z.string().nullable().optional(),
+  attempt_created_at:   z.string().nullable().optional(),
+  checkout_url:         z.string().nullable().optional(),
 });
 
 export type PaymentInvoice = z.infer<typeof invoiceSchema>;
@@ -133,18 +134,24 @@ export async function cancelPaymentInvoice(
   return { ok: true };
 }
 
-// ── verifyPaymentAttempt ──────────────────────────────────────────────────────
-// Called on return from Flutterwave redirect. Triggers server-side verification
-// and applies the result idempotently. Never trusts the URL status parameter.
+// ── reconcilePayment ──────────────────────────────────────────────────────────
+// The single entry point for resolving a payment's state.
+// Called by: checkout return redirect, Check again button, Pay again (after stale).
+// Never trusts the URL status parameter — always confirms from the server.
 
-export async function verifyPaymentAttempt(
+export type ReconcileOutcome = 'paid' | 'pending_payment' | 'processing' | 'already_paid' | 'no_attempt';
+
+export async function reconcilePayment(
   client: AskAlertSupabase,
   paymentId: string,
-  txRef: string,
-): Promise<{ ok: true; status: string; receiptNumber: string | null; invoiceNumber: string | null; idempotent: boolean } | { ok: false; error: string; code: string }> {
-  const { data, error } = await remote(client).functions.invoke('verify-payment', {
+  txRef?: string,
+): Promise<
+  | { ok: true; outcome: ReconcileOutcome; status: string; receiptNumber: string | null; invoiceNumber: string | null; attemptAgeSeconds: number | null }
+  | { ok: false; error: string; code: string }
+> {
+  const { data, error } = await remote(client).functions.invoke('reconcile-payment', {
     method: 'POST',
-    body: { payment_id: paymentId, tx_ref: txRef || undefined },
+    body: { payment_id: paymentId, ...(txRef ? { tx_ref: txRef } : {}) },
   });
   if (error) {
     const ctx = (error as unknown as { context?: Response }).context;
@@ -152,25 +159,46 @@ export async function verifyPaymentAttempt(
     if (httpStatus === 401 || httpStatus === 403) {
       return { ok: false, error: 'Please sign in again.', code: 'not_signed_in' };
     }
-    return { ok: false, error: 'Could not verify payment. Please try again.', code: 'verify_error' };
+    return { ok: false, error: 'Could not verify payment. Please try again.', code: 'reconcile_error' };
   }
   const body = data as {
-    ok?: boolean; status?: string; receipt_number?: string | null;
-    invoice_number?: string | null; idempotent?: boolean; code?: string; message?: string;
+    ok?: boolean; outcome?: string; status?: string;
+    receipt_number?: string | null; invoice_number?: string | null;
+    attempt_age_seconds?: number | null;
+    code?: string; message?: string;
   } | null;
   if (!body?.ok) {
-    const code = body?.code ?? 'verify_rejected';
-    if (code === 'payment_not_verifiable') {
+    const code = body?.code ?? 'reconcile_rejected';
+    if (code === 'payment_not_reconcilable') {
       return { ok: false, error: 'This invoice is no longer payable.', code };
     }
     return { ok: false, error: body?.message ?? 'Payment verification failed.', code };
   }
   return {
+    ok:                true,
+    outcome:           (body.outcome ?? 'processing') as ReconcileOutcome,
+    status:            body.status ?? 'processing',
+    receiptNumber:     body.receipt_number ?? null,
+    invoiceNumber:     body.invoice_number ?? null,
+    attemptAgeSeconds: body.attempt_age_seconds ?? null,
+  };
+}
+
+// ── verifyPaymentAttempt (alias for backward compat) ──────────────────────────
+// @deprecated Use reconcilePayment instead.
+export async function verifyPaymentAttempt(
+  client: AskAlertSupabase,
+  paymentId: string,
+  txRef: string,
+): Promise<{ ok: true; status: string; receiptNumber: string | null; invoiceNumber: string | null; idempotent: boolean } | { ok: false; error: string; code: string }> {
+  const result = await reconcilePayment(client, paymentId, txRef || undefined);
+  if (!result.ok) return result;
+  return {
     ok:            true,
-    status:        body.status ?? 'paid',
-    receiptNumber: body.receipt_number ?? null,
-    invoiceNumber: body.invoice_number ?? null,
-    idempotent:    Boolean(body.idempotent),
+    status:        result.status,
+    receiptNumber: result.receiptNumber,
+    invoiceNumber: result.invoiceNumber,
+    idempotent:    result.outcome === 'already_paid',
   };
 }
 

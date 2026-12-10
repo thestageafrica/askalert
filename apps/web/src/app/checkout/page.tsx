@@ -11,12 +11,12 @@ import {
   cancelPaymentInvoice,
   getPaymentInvoice,
   initiatePaymentAttempt,
-  verifyPaymentAttempt,
+  reconcilePayment,
   type BreakdownSnapshot,
   type PaymentInvoice,
 } from '../../lib/checkout-remote';
 
-// â”€â”€ Helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// â"€â"€ Helpers â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
 
 function naira(minor: number): string {
   return formatNaira({ amountKobo: minor, currency: 'NGN' });
@@ -55,7 +55,7 @@ function ExpiryCountdown({ expiresAt }: { expiresAt: string }) {
   return <span className="text-xs text-muted-foreground tabular-nums">{remaining}</span>;
 }
 
-// â”€â”€ Status chip â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// â"€â"€ Status chip â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
 
 function StatusChip({ variant }: { variant: StatusVariant }) {
   const cls: Record<StatusVariant, string> = {
@@ -77,7 +77,7 @@ function StatusChip({ variant }: { variant: StatusVariant }) {
   );
 }
 
-// â”€â”€ Line items table â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// â"€â"€ Line items table â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
 
 function LineItems({ breakdown }: { breakdown: BreakdownSnapshot }) {
   const { line_items, vat_enabled, vat_pct, vat_inclusive, vat_minor, staged_fee_minor, total_minor } = breakdown;
@@ -125,7 +125,7 @@ function LineItems({ breakdown }: { breakdown: BreakdownSnapshot }) {
   );
 }
 
-// â”€â”€ Success animation â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// â"€â"€ Success animation â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
 
 function PaidState({ invoice }: { invoice: PaymentInvoice }) {
   const bd = invoice.breakdown;
@@ -159,13 +159,15 @@ function PaidState({ invoice }: { invoice: PaymentInvoice }) {
   );
 }
 
-// â”€â”€ Main page â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// â"€â"€ Main page â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
+
+const FRESH_ATTEMPT_MS = 15 * 60 * 1000; // 15 minutes
 
 function CheckoutBody() {
   const searchParams = useSearchParams();
   const paymentId = searchParams.get('id') ?? '';
   const urlStatus  = searchParams.get('status') ?? '';   // from Flutterwave redirect
-  const urlTxRef   = searchParams.get('tx_ref') ?? '';   // used for server-side verify
+  const urlTxRef   = searchParams.get('tx_ref') ?? '';   // passed to reconcile-payment
 
   const [invoice, setInvoice]       = useState<PaymentInvoice | null>(null);
   const [loading, setLoading]       = useState(true);
@@ -175,13 +177,18 @@ function CheckoutBody() {
   const [payError, setPayError]         = useState<string | null>(null);
   const [payErrorCode, setPayErrorCode] = useState<string | null>(null);
   const [confirming, setConfirming]     = useState(false);
+  // slowPoll: shown after 2 min of Confirming with no resolution
   const [slowPoll, setSlowPoll]         = useState(false);
-  const pollRef    = useRef<ReturnType<typeof setInterval> | null>(null);
-  const slowRef    = useRef<ReturnType<typeof setTimeout>  | null>(null);
+  // staleProcessing: processing with no fresh open attempt — show Pay again
+  const [staleProcessing, setStaleProcessing] = useState(false);
+  // Allow manual override from "Pay again" in slowPoll UI
+  const [forcePayAgain, setForcePayAgain] = useState(false);
+  const pollRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const slowRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const stopPoll = () => {
-    if (pollRef.current)  { clearInterval(pollRef.current);  pollRef.current  = null; }
-    if (slowRef.current)  { clearTimeout(slowRef.current);   slowRef.current  = null; }
+    if (pollRef.current) { clearTimeout(pollRef.current); pollRef.current = null; }
+    if (slowRef.current) { clearTimeout(slowRef.current); slowRef.current = null; }
   };
 
   const loadInvoice = async (quiet = false) => {
@@ -199,8 +206,19 @@ function CheckoutBody() {
       setLoadError(result.error);
       return null;
     }
-    setInvoice(result.invoice);
-    return result.invoice;
+    const inv = result.invoice;
+    setInvoice(inv);
+    // Determine stale-processing state: processing with no open attempt or stale attempt
+    if (inv.status === 'processing') {
+      const attemptAge = inv.attempt_created_at
+        ? Date.now() - new Date(inv.attempt_created_at).getTime()
+        : Infinity;
+      const hasOpenAttempt = inv.attempt_status === 'open';
+      setStaleProcessing(!hasOpenAttempt || attemptAge >= FRESH_ATTEMPT_MS);
+    } else {
+      setStaleProcessing(false);
+    }
+    return inv;
   };
 
   // Initial load
@@ -210,70 +228,99 @@ function CheckoutBody() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paymentId]);
 
-  // After Flutterwave redirect: immediately verify server-side, then poll with backoff.
+  // After Flutterwave redirect: reconcile server-side, then poll with backoff.
   // Never trust the URL status parameter — always confirm from the server.
   useEffect(() => {
     if (!urlStatus || !invoice) return;
-    if (invoice.status === 'paid' || invoice.status === 'failed') return;
+    if (invoice.status === 'paid') return;
     if (urlStatus !== 'successful' && urlStatus !== 'completed' && urlStatus !== 'cancelled') return;
+
+    if (urlStatus === 'cancelled') {
+      // Cancelled — reconcile to close the attempt and return to pending_payment
+      const client = authClient();
+      if (client) void reconcilePayment(client, paymentId, urlTxRef || undefined).then(() => loadInvoice(true));
+      return;
+    }
 
     setConfirming(true);
 
     const BACKOFF_MS = [2_000, 4_000, 8_000, 15_000, 30_000];
-    let backoffIdx  = 0;
-    const deadline  = Date.now() + 120_000; // 2 minutes total
+    let backoffIdx = 0;
+    const deadline = Date.now() + 120_000;
 
     const doPoll = async () => {
       const updated = await loadInvoice(true);
-      if (updated && (updated.status === 'paid' || updated.status === 'failed' || updated.status === 'cancelled')) {
+      if (updated && updated.status !== 'processing') {
         setConfirming(false);
         setSlowPoll(false);
         stopPoll();
         return;
       }
       if (Date.now() >= deadline) {
+        // Timed out — reconcile once more (closes stale attempt, returns to payable)
+        const client = authClient();
+        if (client) {
+          const r = await reconcilePayment(client, paymentId, urlTxRef || undefined);
+          if (r.ok && (r.outcome === 'pending_payment' || r.outcome === 'paid')) {
+            await loadInvoice(true);
+            setConfirming(false);
+            setSlowPoll(false);
+            stopPoll();
+            return;
+          }
+        }
         setSlowPoll(true);
         stopPoll();
         return;
       }
       const delay = BACKOFF_MS[Math.min(backoffIdx++, BACKOFF_MS.length - 1)];
-      pollRef.current = setTimeout(doPoll, delay) as unknown as ReturnType<typeof setInterval>;
+      pollRef.current = setTimeout(doPoll, delay);
     };
 
-    // Immediately trigger server-side verification (don't wait for webhook)
+    // Immediately reconcile (no need to wait for webhook)
     const client = authClient();
-    if (client && urlStatus !== 'cancelled') {
-      void verifyPaymentAttempt(client, paymentId, urlTxRef).then((res) => {
-        if (res.ok && res.status === 'paid') {
-          // Verification confirmed paid — reload once to show Paid state
-          void loadInvoice(true).then(() => {
-            setConfirming(false);
-            setSlowPoll(false);
-          });
+    if (client) {
+      void reconcilePayment(client, paymentId, urlTxRef || undefined).then(async (res) => {
+        if (res.ok && (res.outcome === 'paid' || res.outcome === 'already_paid')) {
+          await loadInvoice(true);
+          setConfirming(false);
+          setSlowPoll(false);
+        } else if (res.ok && res.outcome === 'pending_payment') {
+          // Closed stale attempt — show invoice with Pay button
+          await loadInvoice(true);
+          setConfirming(false);
+          setSlowPoll(false);
         } else {
-          // Not paid yet or verify failed — start backoff poll
-          pollRef.current = setTimeout(doPoll, 2_000) as unknown as ReturnType<typeof setInterval>;
+          // Still processing or error — start backoff poll
+          pollRef.current = setTimeout(doPoll, 2_000);
         }
       });
     } else {
-      pollRef.current = setTimeout(doPoll, 2_000) as unknown as ReturnType<typeof setInterval>;
+      pollRef.current = setTimeout(doPoll, 2_000);
     }
 
-    slowRef.current = setTimeout(() => { setSlowPoll(true); stopPoll(); }, 90_000);
-
+    slowRef.current = setTimeout(() => { setSlowPoll(true); stopPoll(); }, 120_000);
     return stopPoll;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [urlStatus, invoice?.id]);
 
-  // Auto-poll while in processing state (page loaded after redirect, no urlStatus).
-  // Uses backoff; stops after 2 minutes and shows "still checking".
+  // Auto-poll while in processing state (page loaded directly, no urlStatus).
+  // If the attempt is fresh (<15 min): poll with backoff up to 2 min.
+  // If stale: show Pay again immediately (no polling).
   useEffect(() => {
     if (invoice?.status !== 'processing') return;
-    if (urlStatus) return; // redirect effect already handled this
+    if (urlStatus) return; // redirect effect handles this
+
+    if (staleProcessing) {
+      // Don't start polling — the stale UI lets buyer pay again
+      return;
+    }
+
+    setConfirming(true);
 
     const BACKOFF_MS = [3_000, 6_000, 12_000, 20_000, 30_000];
-    let backoffIdx  = 0;
-    const deadline  = Date.now() + 120_000;
+    let backoffIdx = 0;
+    const deadline = Date.now() + 120_000;
 
     const doPoll = async () => {
       const updated = await loadInvoice(true);
@@ -283,20 +330,37 @@ function CheckoutBody() {
         setSlowPoll(false);
         return;
       }
+      if (updated && staleProcessing) {
+        stopPoll();
+        setConfirming(false);
+        return;
+      }
       if (Date.now() >= deadline) {
+        // 2 min timeout — reconcile once to try closing the attempt
+        const client = authClient();
+        if (client) {
+          const r = await reconcilePayment(client, paymentId);
+          if (r.ok && r.outcome !== 'processing') {
+            await loadInvoice(true);
+            setConfirming(false);
+            setSlowPoll(false);
+            stopPoll();
+            return;
+          }
+        }
         setSlowPoll(true);
         stopPoll();
         return;
       }
       const delay = BACKOFF_MS[Math.min(backoffIdx++, BACKOFF_MS.length - 1)];
-      pollRef.current = setTimeout(doPoll, delay) as unknown as ReturnType<typeof setInterval>;
+      pollRef.current = setTimeout(doPoll, delay);
     };
 
-    pollRef.current = setTimeout(doPoll, BACKOFF_MS[0]) as unknown as ReturnType<typeof setInterval>;
-    slowRef.current = setTimeout(() => { setSlowPoll(true); stopPoll(); }, 90_000);
+    pollRef.current = setTimeout(doPoll, BACKOFF_MS[0]);
+    slowRef.current = setTimeout(() => { setSlowPoll(true); stopPoll(); }, 120_000);
     return stopPoll;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [invoice?.status, urlStatus]);
+  }, [invoice?.status, urlStatus, staleProcessing]);
 
   const handlePay = async () => {
     setPayError(null);
@@ -328,7 +392,7 @@ function CheckoutBody() {
     void loadInvoice();
   };
 
-  // â”€â”€ Render: loading â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // â"€â"€ Render: loading â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
   if (loading) {
     return (
       <main className="min-h-screen bg-background px-4 py-8 md:px-8">
@@ -341,7 +405,7 @@ function CheckoutBody() {
     );
   }
 
-  // â”€â”€ Render: not found / error â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // â"€â"€ Render: not found / error â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
   if (!invoice || loadError) {
     return (
       <main className="min-h-screen bg-background flex items-center justify-center px-4">
@@ -360,12 +424,15 @@ function CheckoutBody() {
   const sv  = statusVariant(invoice.status);
   const isUnpaid     = sv === 'unpaid';
   const isPaid       = sv === 'paid';
-  const isProcessing = sv === 'processing' || confirming;
+  // Confirming spinner: processing + fresh attempt (under 15 min) OR explicit redirect confirm
+  const isConfirming = (sv === 'processing' && !staleProcessing) || confirming;
   const isExpired    = sv === 'expired';
   const isCancelled  = sv === 'cancelled';
   const isFailed     = sv === 'failed';
+  // Stale processing: show invoice with Pay button + banner
+  const isStaleProcessing = (sv === 'processing' && staleProcessing && !confirming) || forcePayAgain;
 
-  // â”€â”€ Render: paid â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // â"€â"€ Render: paid â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
   if (isPaid) {
     return (
       <main className="min-h-screen bg-background px-4 py-8 md:px-8">
@@ -379,8 +446,8 @@ function CheckoutBody() {
     );
   }
 
-  // â”€â”€ Render: processing / confirming â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-  if (isProcessing) {
+  // Render: confirming (fresh processing, under 15 min)
+  if (isConfirming) {
     return (
       <main className="min-h-screen bg-background flex items-center justify-center px-4">
         <div className="text-center space-y-5 max-w-sm">
@@ -404,9 +471,12 @@ function CheckoutBody() {
                     setSlowPoll(false);
                     setConfirming(true);
                     const client = authClient();
-                    if (client && urlTxRef) {
-                      void verifyPaymentAttempt(client, paymentId, urlTxRef).then(async (res) => {
-                        if (res.ok && res.status === 'paid') {
+                    if (client) {
+                      void reconcilePayment(client, paymentId, urlTxRef || undefined).then(async (res) => {
+                        if (res.ok && (res.outcome === 'paid' || res.outcome === 'already_paid')) {
+                          await loadInvoice(true);
+                          setConfirming(false);
+                        } else if (res.ok && res.outcome === 'pending_payment') {
                           await loadInvoice(true);
                           setConfirming(false);
                         } else {
@@ -422,6 +492,17 @@ function CheckoutBody() {
                 >
                   Check again
                 </Button>
+                <button
+                  type="button"
+                  className="text-sm font-semibold text-primary underline underline-offset-2"
+                  onClick={() => {
+                    setConfirming(false);
+                    setSlowPoll(false);
+                    setForcePayAgain(true);
+                  }}
+                >
+                  Pay again
+                </button>
                 <a href="/contact/" className="text-xs text-muted-foreground underline underline-offset-2">
                   Contact support
                 </a>
@@ -433,14 +514,14 @@ function CheckoutBody() {
     );
   }
 
-  // â”€â”€ Render: invoice â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // â"€â"€ Render: invoice â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
   return (
     <main className="min-h-screen bg-background">
       {/* Mobile: single column; Desktop: two-column */}
       <div className="mx-auto max-w-5xl px-4 py-8 md:px-8 md:py-12
                       md:grid md:grid-cols-[1fr_320px] md:gap-8 md:items-start">
 
-        {/* â”€â”€ Left: invoice details â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
+        {/* â"€â"€ Left: invoice details â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€ */}
         <div className="space-y-6">
           {/* Logo + header */}
           <div className="mb-2">
@@ -493,6 +574,15 @@ function CheckoutBody() {
             </p>
           )}
 
+          {/* Stale-processing banner */}
+          {isStaleProcessing && (
+            <div className="rounded-xl border border-warning/30 bg-warning/10 px-4 py-3">
+              <p className="text-sm text-warning-foreground">
+                Your last payment was not completed. You can pay again below.
+              </p>
+            </div>
+          )}
+
           {/* Error */}
           {payError && (
             <div className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 space-y-2">
@@ -511,7 +601,7 @@ function CheckoutBody() {
 
           {/* Secondary actions */}
           <div className="flex flex-wrap gap-3 pt-1">
-            {(isUnpaid || isFailed) && (
+            {(isUnpaid || isFailed || isStaleProcessing) && (
               <button
                 type="button"
                 className="text-sm text-muted-foreground underline underline-offset-2 hover:text-foreground disabled:opacity-40"
@@ -531,7 +621,7 @@ function CheckoutBody() {
           </div>
         </div>
 
-        {/* â”€â”€ Right: sticky pay card â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
+        {/* â"€â"€ Right: sticky pay card â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€ */}
         <div className="mt-8 md:mt-0 md:sticky md:top-8 space-y-4">
           <div className="rounded-2xl border border-border bg-card p-6 shadow-sm space-y-5">
             {/* Total */}
@@ -545,7 +635,7 @@ function CheckoutBody() {
             )}
 
             {/* Pay button */}
-            {(isUnpaid || isFailed) && (
+            {(isUnpaid || isFailed || isStaleProcessing) && (
               <>
                 <Button
                   size="lg"
