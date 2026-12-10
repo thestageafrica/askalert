@@ -24,6 +24,7 @@ import {
 } from './whatsapp-outbound-bundle.js';
 import { createWhatsAppMediaRuntime, purgeExpiredMessageMedia } from './media-runtime.ts';
 import { runScanVendorDocumentJob } from './vendor-scan-runtime.ts';
+import { runProcessAvatarJob } from './process-avatar-runtime.ts';
 import { drainBuyerUpdateDeliveries } from './buyer-deliveries.ts';
 import {
   renderAuthEmailHtml,
@@ -1027,21 +1028,16 @@ Deno.serve(async (request) => {
         } else if (jobType === 'process_avatar') {
           const avatarId = String(message.avatar_id ?? '');
           if (!avatarId) throw new Error('process_avatar_missing_id');
-          const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
-          const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
-          const res = await fetch(`${supabaseUrl}/functions/v1/process-avatar`, {
-            method: 'POST',
-            headers: {
-              'content-type': 'application/json',
-              authorization: `Bearer ${serviceKey}`,
-            },
-            body: JSON.stringify({ avatar_id: avatarId }),
-          });
-          if (!res.ok) {
-            const body = (await res.text().catch(() => '')).slice(0, 80);
-            throw new Error(`process_avatar_http_${res.status}:${body}`);
+          const outcome = await runProcessAvatarJob(client, avatarId);
+          if (outcome.state === 'retry') {
+            throw new Error(outcome.reason ?? 'process_avatar_retry');
           }
-          safeLog({ event: 'process_avatar', avatar_id: avatarId.slice(0, 8) });
+          safeLog({
+            event: 'process_avatar',
+            state: outcome.state,
+            reason: outcome.reason,
+            avatar_id: avatarId.slice(0, 8),
+          });
           await client.rpc('ack_askalert_job', { p_msg_id: job.msg_id });
           processed += 1;
         } else if (jobType === 'request_second_wave') {

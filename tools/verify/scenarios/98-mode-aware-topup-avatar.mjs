@@ -161,4 +161,20 @@ export const tests = [
       assert.equal(jobs[0].message.avatar_id, avatarId);
     },
   },
+  {
+    name: '7 service_role can select and update profile_avatars',
+    async run({ admin }) {
+      const { rows: grants } = await admin.query(`
+        select privilege_type
+          from information_schema.role_table_grants
+         where table_schema = 'public'
+           and table_name = 'profile_avatars'
+           and grantee = 'service_role'
+         order by privilege_type
+      `);
+      const privs = new Set(grants.map((g) => g.privilege_type));
+      assert.ok(privs.has('SELECT'), 'service_role needs SELECT on profile_avatars');
+      assert.ok(privs.has('UPDATE'), 'service_role needs UPDATE on profile_avatars');
+    },
+  },
 ];

@@ -84,19 +84,25 @@ Deno.serve(async (req: Request) => {
     auth: { persistSession: false },
   });
 
-  // Fetch avatar row.
+  // Fetch avatar row (requires service_role GRANT on profile_avatars).
   const { data: avatar, error: fetchErr } = await sb
     .from('profile_avatars')
-    .select('*')
+    .select('id, user_id, mode, storage_path, status')
     .eq('id', avatarId)
-    .maybeSingle<AvatarRow>();
+    .maybeSingle();
 
-  if (fetchErr || !avatar) {
+  if (fetchErr) {
+    console.error('avatar_lookup_failed', { code: fetchErr.code });
+    return new Response(`lookup_failed:${fetchErr.code ?? 'err'}`, { status: 500 });
+  }
+  if (!avatar) {
     console.error('avatar_not_found', { avatarId });
     return new Response('not_found', { status: 404 });
   }
 
-  if (avatar.status !== 'pending_scan') {
+  const row = avatar as AvatarRow;
+
+  if (row.status !== 'pending_scan') {
     // Already processed — idempotent.
     return new Response('ok', { status: 200 });
   }
@@ -104,7 +110,7 @@ Deno.serve(async (req: Request) => {
   // --- 1. Download from private bucket ---
   const { data: fileData, error: dlErr } = await sb.storage
     .from('avatars-pending')
-    .download(avatar.storage_path);
+    .download(row.storage_path);
 
   if (dlErr || !fileData) {
     console.error('download_failed', { avatarId });
@@ -128,7 +134,7 @@ Deno.serve(async (req: Request) => {
       scanned_at: new Date().toISOString(),
     }).eq('id', avatarId);
     // Delete from pending bucket.
-    await sb.storage.from('avatars-pending').remove([avatar.storage_path]);
+    await sb.storage.from('avatars-pending').remove([row.storage_path]);
     return new Response('rejected', { status: 200 });
   }
 
@@ -147,14 +153,14 @@ Deno.serve(async (req: Request) => {
   // --- 4. Auto-approve: publish to public avatars bucket ---
   const { error: uploadErr } = await sb.storage
     .from('avatars')
-    .upload(avatar.storage_path, imageBytes, {
+    .upload(row.storage_path, imageBytes, {
       contentType: 'image/webp',
       upsert: true,
     });
 
   const publicUrl = uploadErr
     ? null
-    : sb.storage.from('avatars').getPublicUrl(avatar.storage_path).data.publicUrl;
+    : sb.storage.from('avatars').getPublicUrl(row.storage_path).data.publicUrl;
 
   if (uploadErr || !publicUrl) {
     // Publish failed — send to manual review rather than silently failing.
@@ -175,7 +181,7 @@ Deno.serve(async (req: Request) => {
   }).eq('id', avatarId);
 
   // Update profile.avatar_url with the new approved URL.
-  await sb.from('profiles').update({ avatar_url: publicUrl }).eq('id', avatar.user_id);
+  await sb.from('profiles').update({ avatar_url: publicUrl }).eq('id', row.user_id);
 
   // Clean up pending file (optional — keep for audit trail; remove to save space).
   // await sb.storage.from('avatars-pending').remove([avatar.storage_path]);
