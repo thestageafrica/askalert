@@ -175,9 +175,9 @@ export function PlanView({ mode = 'buyer' }: { mode?: 'buyer' | 'vendor' }) {
       setPaying(false);
       return;
     }
-    // Map PurchaseKind to SQL purpose
+    // Map PurchaseKind to SQL purpose; mode stamps the wallet that receives credits.
     const purpose = purchaseKind === 'starter_pass' ? 'buyer_starter' : 'credit_topup';
-    const invoiceResult = await createPaymentInvoice(client, purpose);
+    const invoiceResult = await createPaymentInvoice(client, purpose, {}, mode);
     setPaying(false);
     if (!invoiceResult.ok) {
       setPurchaseError(invoiceResult.error);

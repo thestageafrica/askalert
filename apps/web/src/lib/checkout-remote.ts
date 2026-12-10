@@ -76,10 +76,12 @@ export async function createPaymentInvoice(
   client: AskAlertSupabase,
   purpose: string,
   refIds: Record<string, string> = {},
+  mode: 'buyer' | 'vendor' = 'buyer',
 ): Promise<{ ok: true; paymentId: string; payNumber: string; totalMinor: number } | { ok: false; error: string }> {
   const { data, error } = await remote(client).rpc('create_payment_invoice', {
     p_purpose: purpose,
     p_ref_ids: refIds,
+    p_mode: mode,
   });
   if (error) {
     if (error.message?.includes('invalid_purpose')) return { ok: false, error: 'This payment type is not available.' };

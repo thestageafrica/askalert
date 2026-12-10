@@ -8,6 +8,7 @@ export type AvatarUploadRequest = {
   avatar_id: string;
   storage_path: string;
   signed_url: string;
+  token: string;
   expires_in: number;
 };
 
@@ -21,18 +22,7 @@ export type AvatarRow = {
   created_at: string;
 };
 
-export type AvatarQueueRow = {
-  id: string;
-  user_id: string;
-  mode: string;
-  status: string;
-  reason_code: string | null;
-  scanned_at: string | null;
-  created_at: string;
-  display_name: string | null;
-};
-
-type UnknownRpc = {
+type RpcClient = {
   rpc: (fn: string, args?: Record<string, unknown>) => Promise<{ data: unknown; error: { message?: string } | null }>;
   from: (table: string) => {
     select: (cols: string) => {
@@ -41,14 +31,28 @@ type UnknownRpc = {
       };
     };
   };
+  storage: {
+    from: (bucket: string) => {
+      createSignedUploadUrl: (
+        path: string,
+      ) => Promise<{ data: { signedUrl: string; token: string; path: string } | null; error: { message?: string } | null }>;
+      uploadToSignedUrl: (
+        path: string,
+        token: string,
+        body: Blob,
+        options?: { contentType?: string; upsert?: boolean },
+      ) => Promise<{ data: { path: string } | null; error: { message?: string } | null }>;
+    };
+  };
 };
 
 /** Request a signed upload URL for a new avatar. Rate-limited to 3/day. */
 export async function requestAvatarUpload(
   mode: 'buyer' | 'vendor',
 ): Promise<{ ok: true; data: AvatarUploadRequest } | { ok: false; error: string }> {
-  const sb = webBrowserClient() as unknown as UnknownRpc | null;
+  const sb = webBrowserClient() as unknown as RpcClient | null;
   if (!sb) return { ok: false, error: 'Supabase not configured.' };
+
   const { data, error } = await sb.rpc('request_avatar_upload', { p_mode: mode });
   if (error) {
     if (error.message?.includes('rate_limit_exceeded')) {
@@ -56,38 +60,83 @@ export async function requestAvatarUpload(
     }
     return { ok: false, error: error.message ?? 'Could not start photo upload.' };
   }
-  const result = data as AvatarUploadRequest;
-  if (!result?.signed_url) {
-    return { ok: false, error: 'Photo upload is not available right now. Please try again shortly.' };
+
+  const result = data as {
+    avatar_id?: string;
+    storage_path?: string;
+    signed_url?: string | null;
+    token?: string | null;
+    expires_in?: number;
+  } | null;
+
+  if (!result?.avatar_id || !result.storage_path) {
+    return { ok: false, error: 'Could not start photo upload.' };
   }
-  return { ok: true, data: result };
+
+  let signedUrl = typeof result.signed_url === 'string' && result.signed_url ? result.signed_url : '';
+  let token = typeof result.token === 'string' && result.token ? result.token : '';
+
+  // SQL helper often returns null or a relative path — rebuild via Storage API.
+  if (!signedUrl || signedUrl.startsWith('/') || !token) {
+    const signed = await sb.storage.from('avatars-pending').createSignedUploadUrl(result.storage_path);
+    if (signed.error || !signed.data?.signedUrl || !signed.data.token) {
+      return { ok: false, error: 'Photo upload is not available right now. Please try again shortly.' };
+    }
+    signedUrl = signed.data.signedUrl;
+    token = signed.data.token;
+  }
+
+  return {
+    ok: true,
+    data: {
+      avatar_id: result.avatar_id,
+      storage_path: result.storage_path,
+      signed_url: signedUrl,
+      token,
+      expires_in: result.expires_in ?? 300,
+    },
+  };
 }
 
-/** Upload the WebP bytes to the signed URL returned by requestAvatarUpload. */
+/** Upload WebP bytes using the signed upload token (preferred Supabase path). */
 export async function uploadAvatarToSignedUrl(
-  signedUrl: string,
+  storagePath: string,
+  token: string,
   webpBlob: Blob,
+  signedUrlFallback?: string,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  try {
-    const res = await fetch(signedUrl, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'image/webp' },
-      body: webpBlob,
+  const sb = webBrowserClient() as unknown as RpcClient | null;
+  if (sb) {
+    const uploaded = await sb.storage.from('avatars-pending').uploadToSignedUrl(storagePath, token, webpBlob, {
+      contentType: 'image/webp',
+      upsert: true,
     });
-    if (!res.ok) {
-      return { ok: false, error: `Upload failed (${res.status}).` };
-    }
-    return { ok: true };
-  } catch (err) {
-    return { ok: false, error: 'Network error during upload.' };
+    if (!uploaded.error) return { ok: true };
   }
+
+  // Fallback for older clients / transient Storage helper gaps.
+  if (signedUrlFallback) {
+    try {
+      const res = await fetch(signedUrlFallback, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'image/webp' },
+        body: webpBlob,
+      });
+      if (res.ok) return { ok: true };
+      return { ok: false, error: `Upload failed (${res.status}).` };
+    } catch {
+      return { ok: false, error: 'Network error during upload.' };
+    }
+  }
+
+  return { ok: false, error: 'Photo upload is not available right now. Please try again shortly.' };
 }
 
 /** Notify the server that the upload finished, triggering the scan pipeline. */
 export async function completeAvatarUpload(
   avatarId: string,
 ): Promise<{ ok: true; status: string } | { ok: false; error: string }> {
-  const sb = webBrowserClient() as unknown as UnknownRpc | null;
+  const sb = webBrowserClient() as unknown as RpcClient | null;
   if (!sb) return { ok: false, error: 'Supabase not configured.' };
   const { data, error } = await sb.rpc('complete_avatar_upload', { p_avatar_id: avatarId });
   if (error) {
@@ -100,7 +149,7 @@ export async function completeAvatarUpload(
 export async function getAvatarStatus(
   avatarId: string,
 ): Promise<{ ok: true; row: AvatarRow } | { ok: false; error: string }> {
-  const sb = webBrowserClient() as unknown as UnknownRpc | null;
+  const sb = webBrowserClient() as unknown as RpcClient | null;
   if (!sb) return { ok: false, error: 'Supabase not configured.' };
   const { data, error } = await sb
     .from('profile_avatars')
@@ -116,7 +165,7 @@ export async function getAvatarStatus(
 export async function getProfileAvatar(
   userId: string,
 ): Promise<string | null> {
-  const sb = webBrowserClient() as unknown as UnknownRpc | null;
+  const sb = webBrowserClient() as unknown as RpcClient | null;
   if (!sb) return null;
   const { data } = await sb.rpc('get_profile_avatar', { p_user_id: userId });
   return typeof data === 'string' ? data : null;
@@ -124,7 +173,7 @@ export async function getProfileAvatar(
 
 /** Fetch a single app setting value (e.g. assistant_avatar_url). */
 export async function getAppSetting(key: string): Promise<string | null> {
-  const sb = webBrowserClient() as unknown as UnknownRpc | null;
+  const sb = webBrowserClient() as unknown as RpcClient | null;
   if (!sb) return null;
   const { data } = await sb.rpc('get_app_setting', { p_key: key });
   return typeof data === 'string' && data ? data : null;

@@ -163,10 +163,10 @@ export function PhotoUpload({ mode, currentUrl, onApproved, className }: PhotoUp
       return;
     }
 
-    const { avatar_id, signed_url } = uploadReq.data;
+    const { avatar_id, storage_path, signed_url, token } = uploadReq.data;
     setAvatarId(avatar_id);
 
-    const uploadResult = await uploadAvatarToSignedUrl(signed_url, blob);
+    const uploadResult = await uploadAvatarToSignedUrl(storage_path, token, blob, signed_url);
     if (!uploadResult.ok) {
       setPhase('error');
       setNotice(uploadResult.error);

@@ -1,0 +1,3 @@
+-- Rollback: 20261210000006_fix_notify_mode_paths
+-- Restoring the dual-overload state is intentionally not done here.
+-- Redeploy 20260406000010 if a full notify() restore is required.

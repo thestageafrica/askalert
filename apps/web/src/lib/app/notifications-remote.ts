@@ -46,13 +46,32 @@ function asEventType(value: string): NotificationEventType {
   }
 }
 
-function toAppNotification(row: z.infer<typeof notificationRowSchema>): RemoteAppNotification {
+function modeHome(mode: 'buyer' | 'vendor'): string {
+  return mode === 'vendor' ? '/vendor/' : '/app/';
+}
+
+/** Keep notification deep links on the correct mode path. */
+function modeAwareUrl(url: string | null | undefined, mode: 'buyer' | 'vendor'): string {
+  const fallback = modeHome(mode);
+  const raw = (url ?? '').trim();
+  if (!raw) return fallback;
+  if (mode === 'vendor') {
+    if (raw === '/app/' || raw === '/app') return '/vendor/';
+    if (raw.startsWith('/app/')) return `/vendor/${raw.slice('/app/'.length)}`;
+  }
+  return raw;
+}
+
+function toAppNotification(
+  row: z.infer<typeof notificationRowSchema>,
+  mode: 'buyer' | 'vendor',
+): RemoteAppNotification {
   return {
     id: row.id,
     eventType: asEventType(row.event_type),
     title: row.title,
     body: row.body,
-    url: row.url || '/app/',
+    url: modeAwareUrl(row.url, mode),
     createdAt: row.created_at,
     readAt: row.read_at ?? undefined,
   };
@@ -80,7 +99,7 @@ export async function listRemoteNotifications(
   }
   return {
     ok: true,
-    items: parsed.data.items.map(toAppNotification),
+    items: parsed.data.items.map((row) => toAppNotification(row, mode)),
     unreadCount: parsed.data.unread_count,
   };
 }

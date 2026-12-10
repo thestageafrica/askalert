@@ -1,0 +1,135 @@
+/**
+ * Scenario 98: mode-aware credit top-up + avatar upload RPC shape
+ *
+ * 1. create_payment_invoice credit_topup with p_mode=vendor stores meta.mode=vendor
+ * 2. buyer mode top-up stays meta.mode=buyer
+ * 3. vendor + buyer_starter rejected
+ * 4. request_avatar_upload returns avatar_id + storage_path for buyer and vendor
+ */
+
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { signedIn } from '../helpers.mjs';
+
+const call = (as, userId, sql, params = []) =>
+  as(signedIn(userId), (c) => c.query(sql, params));
+
+export const title = 'Mode-aware credit top-up and avatar upload paths';
+
+async function newUser(admin) {
+  const uid = randomUUID();
+  await admin.query('insert into auth.users (id, email) values ($1, $2)', [uid, `${uid}@p98.test`]);
+  await admin.query(
+    `insert into public.profiles (id, display_name, phone_e164)
+     values ($1, 'P98 User', $2) on conflict (id) do nothing`,
+    [uid, `+2348${Math.floor(10000000 + Math.random() * 89999999)}`],
+  );
+  return uid;
+}
+
+export const tests = [
+  {
+    name: '1 vendor credit_topup stores meta.mode=vendor',
+    async run({ admin, as }) {
+      const uid = await newUser(admin);
+      const { rows } = await call(as, uid,
+        `select public.create_payment_invoice('credit_topup', '{}'::jsonb, 'vendor') as r`,
+      );
+      const paymentId = rows[0].r.payment_id;
+      assert.equal(rows[0].r.mode, 'vendor');
+
+      const { rows: pay } = await admin.query(
+        `select meta->>'mode' as mode, description from public.payments where id = $1`,
+        [paymentId],
+      );
+      assert.equal(pay[0].mode, 'vendor');
+      assert.match(String(pay[0].description), /Vendor/i);
+    },
+  },
+  {
+    name: '2 buyer credit_topup stores meta.mode=buyer',
+    async run({ admin, as }) {
+      const uid = await newUser(admin);
+      const { rows } = await call(as, uid,
+        `select public.create_payment_invoice('credit_topup', '{}'::jsonb, 'buyer') as r`,
+      );
+      const { rows: pay } = await admin.query(
+        `select meta->>'mode' as mode from public.payments where id = $1`,
+        [rows[0].r.payment_id],
+      );
+      assert.equal(pay[0].mode, 'buyer');
+    },
+  },
+  {
+    name: '3 vendor mode cannot create buyer_starter',
+    async run({ admin, as }) {
+      const uid = await newUser(admin);
+      let raised = false;
+      try {
+        await call(as, uid,
+          `select public.create_payment_invoice('buyer_starter', '{}'::jsonb, 'vendor') as r`,
+        );
+      } catch {
+        raised = true;
+      }
+      assert.ok(raised, 'expected invalid_mode_for_purpose');
+    },
+  },
+  {
+    name: '4 request_avatar_upload returns path for buyer and vendor',
+    async run({ admin, as }) {
+      const uid = await newUser(admin);
+      for (const mode of ['buyer', 'vendor']) {
+        const { rows } = await call(as, uid,
+          `select public.request_avatar_upload($1) as r`,
+          [mode],
+        );
+        const r = rows[0].r;
+        assert.ok(r.avatar_id, `${mode}: avatar_id missing`);
+        assert.ok(String(r.storage_path).startsWith(`${mode}/${uid}/`), `${mode}: bad path ${r.storage_path}`);
+        assert.ok(String(r.storage_path).endsWith('.webp'), `${mode}: path should end with .webp`);
+      }
+    },
+  },
+  {
+    name: '5 notify rewrites vendor deep links away from /app/',
+    async run({ admin, as }) {
+      const uid = await newUser(admin);
+      // Ensure a known template exists for the test event.
+      await admin.query(`
+        insert into public.notification_templates (event_key, title_tmpl, body_tmpl, deep_link, channels)
+        values ('verify.mode_path', 'Title', 'Body', '/app/plan/', '["in_app"]'::jsonb)
+        on conflict (event_key) do update
+          set deep_link = excluded.deep_link
+      `);
+
+      const { rows: vendorRows } = await admin.query(
+        `select public.notify(
+           $1::text, 'vendor'::text, 'verify.mode_path'::text,
+           '{}'::jsonb, '/app/plan/'::text, null::text, null::text, null::text
+         ) as id`,
+        [uid],
+      );
+      const { rows: vendorNotif } = await admin.query(
+        `select mode, url from public.notifications where id = $1`,
+        [vendorRows[0].id],
+      );
+      assert.equal(vendorNotif[0].mode, 'vendor');
+      assert.equal(vendorNotif[0].url, '/vendor/plan/');
+
+      const { rows: buyerRows } = await admin.query(
+        `select public.notify(
+           $1::text, 'buyer'::text, 'verify.mode_path'::text,
+           '{}'::jsonb, '/app/plan/'::text, null::text, null::text, null::text
+         ) as id`,
+        [uid],
+      );
+      const { rows: buyerNotif } = await admin.query(
+        `select mode, url from public.notifications where id = $1`,
+        [buyerRows[0].id],
+      );
+      assert.equal(buyerNotif[0].mode, 'buyer');
+      assert.equal(buyerNotif[0].url, '/app/plan/');
+    },
+  },
+];
