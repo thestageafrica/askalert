@@ -133,6 +133,47 @@ export async function cancelPaymentInvoice(
   return { ok: true };
 }
 
+// ── verifyPaymentAttempt ──────────────────────────────────────────────────────
+// Called on return from Flutterwave redirect. Triggers server-side verification
+// and applies the result idempotently. Never trusts the URL status parameter.
+
+export async function verifyPaymentAttempt(
+  client: AskAlertSupabase,
+  paymentId: string,
+  txRef: string,
+): Promise<{ ok: true; status: string; receiptNumber: string | null; invoiceNumber: string | null; idempotent: boolean } | { ok: false; error: string; code: string }> {
+  const { data, error } = await remote(client).functions.invoke('verify-payment', {
+    method: 'POST',
+    body: { payment_id: paymentId, tx_ref: txRef || undefined },
+  });
+  if (error) {
+    const ctx = (error as unknown as { context?: Response }).context;
+    const httpStatus = ctx?.status ?? 0;
+    if (httpStatus === 401 || httpStatus === 403) {
+      return { ok: false, error: 'Please sign in again.', code: 'not_signed_in' };
+    }
+    return { ok: false, error: 'Could not verify payment. Please try again.', code: 'verify_error' };
+  }
+  const body = data as {
+    ok?: boolean; status?: string; receipt_number?: string | null;
+    invoice_number?: string | null; idempotent?: boolean; code?: string; message?: string;
+  } | null;
+  if (!body?.ok) {
+    const code = body?.code ?? 'verify_rejected';
+    if (code === 'payment_not_verifiable') {
+      return { ok: false, error: 'This invoice is no longer payable.', code };
+    }
+    return { ok: false, error: body?.message ?? 'Payment verification failed.', code };
+  }
+  return {
+    ok:            true,
+    status:        body.status ?? 'paid',
+    receiptNumber: body.receipt_number ?? null,
+    invoiceNumber: body.invoice_number ?? null,
+    idempotent:    Boolean(body.idempotent),
+  };
+}
+
 // ── initiatePaymentAttempt ────────────────────────────────────────────────────
 // Called by the checkout page Pay button. Calls the initiate-payment edge fn.
 

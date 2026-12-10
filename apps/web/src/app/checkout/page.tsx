@@ -11,6 +11,7 @@ import {
   cancelPaymentInvoice,
   getPaymentInvoice,
   initiatePaymentAttempt,
+  verifyPaymentAttempt,
   type BreakdownSnapshot,
   type PaymentInvoice,
 } from '../../lib/checkout-remote';
@@ -164,6 +165,7 @@ function CheckoutBody() {
   const searchParams = useSearchParams();
   const paymentId = searchParams.get('id') ?? '';
   const urlStatus  = searchParams.get('status') ?? '';   // from Flutterwave redirect
+  const urlTxRef   = searchParams.get('tx_ref') ?? '';   // used for server-side verify
 
   const [invoice, setInvoice]       = useState<PaymentInvoice | null>(null);
   const [loading, setLoading]       = useState(true);
@@ -208,42 +210,93 @@ function CheckoutBody() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paymentId]);
 
-  // After Flutterwave redirect: start polling
+  // After Flutterwave redirect: immediately verify server-side, then poll with backoff.
+  // Never trust the URL status parameter — always confirm from the server.
   useEffect(() => {
     if (!urlStatus || !invoice) return;
     if (invoice.status === 'paid' || invoice.status === 'failed') return;
-    // Flutterwave returns 'successful' or 'completed' for a paid attempt
-    if (urlStatus === 'successful' || urlStatus === 'completed' || urlStatus === 'cancelled') {
-      setConfirming(true);
-      pollRef.current = setInterval(async () => {
-        const updated = await loadInvoice(true);
-        if (updated && (updated.status === 'paid' || updated.status === 'failed' || updated.status === 'cancelled')) {
-          stopPoll();
-          setConfirming(false);
+    if (urlStatus !== 'successful' && urlStatus !== 'completed' && urlStatus !== 'cancelled') return;
+
+    setConfirming(true);
+
+    const BACKOFF_MS = [2_000, 4_000, 8_000, 15_000, 30_000];
+    let backoffIdx  = 0;
+    const deadline  = Date.now() + 120_000; // 2 minutes total
+
+    const doPoll = async () => {
+      const updated = await loadInvoice(true);
+      if (updated && (updated.status === 'paid' || updated.status === 'failed' || updated.status === 'cancelled')) {
+        setConfirming(false);
+        setSlowPoll(false);
+        stopPoll();
+        return;
+      }
+      if (Date.now() >= deadline) {
+        setSlowPoll(true);
+        stopPoll();
+        return;
+      }
+      const delay = BACKOFF_MS[Math.min(backoffIdx++, BACKOFF_MS.length - 1)];
+      pollRef.current = setTimeout(doPoll, delay) as unknown as ReturnType<typeof setInterval>;
+    };
+
+    // Immediately trigger server-side verification (don't wait for webhook)
+    const client = authClient();
+    if (client && urlStatus !== 'cancelled') {
+      void verifyPaymentAttempt(client, paymentId, urlTxRef).then((res) => {
+        if (res.ok && res.status === 'paid') {
+          // Verification confirmed paid — reload once to show Paid state
+          void loadInvoice(true).then(() => {
+            setConfirming(false);
+            setSlowPoll(false);
+          });
+        } else {
+          // Not paid yet or verify failed — start backoff poll
+          pollRef.current = setTimeout(doPoll, 2_000) as unknown as ReturnType<typeof setInterval>;
         }
-      }, 3000);
-      // After 90 s show "still checking" copy so the user isn't stuck forever
-      slowRef.current = setTimeout(() => setSlowPoll(true), 90_000);
+      });
+    } else {
+      pollRef.current = setTimeout(doPoll, 2_000) as unknown as ReturnType<typeof setInterval>;
     }
+
+    slowRef.current = setTimeout(() => { setSlowPoll(true); stopPoll(); }, 90_000);
+
     return stopPoll;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [urlStatus, invoice?.id]);
 
-  // Auto-poll while processing; show "still checking" after 90 s
+  // Auto-poll while in processing state (page loaded after redirect, no urlStatus).
+  // Uses backoff; stops after 2 minutes and shows "still checking".
   useEffect(() => {
     if (invoice?.status !== 'processing') return;
-    pollRef.current = setInterval(async () => {
+    if (urlStatus) return; // redirect effect already handled this
+
+    const BACKOFF_MS = [3_000, 6_000, 12_000, 20_000, 30_000];
+    let backoffIdx  = 0;
+    const deadline  = Date.now() + 120_000;
+
+    const doPoll = async () => {
       const updated = await loadInvoice(true);
       if (updated && updated.status !== 'processing') {
         stopPoll();
         setConfirming(false);
         setSlowPoll(false);
+        return;
       }
-    }, 4000);
-    slowRef.current = setTimeout(() => setSlowPoll(true), 90_000);
+      if (Date.now() >= deadline) {
+        setSlowPoll(true);
+        stopPoll();
+        return;
+      }
+      const delay = BACKOFF_MS[Math.min(backoffIdx++, BACKOFF_MS.length - 1)];
+      pollRef.current = setTimeout(doPoll, delay) as unknown as ReturnType<typeof setInterval>;
+    };
+
+    pollRef.current = setTimeout(doPoll, BACKOFF_MS[0]) as unknown as ReturnType<typeof setInterval>;
+    slowRef.current = setTimeout(() => { setSlowPoll(true); stopPoll(); }, 90_000);
     return stopPoll;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [invoice?.status]);
+  }, [invoice?.status, urlStatus]);
 
   const handlePay = async () => {
     setPayError(null);
@@ -338,12 +391,36 @@ function CheckoutBody() {
           ) : (
             <div className="space-y-3">
               <p className="text-xs text-muted-foreground">
-                Still checking — this can take a minute or two.<br />
-                If you paid, your receipt will arrive by email.
+                We have not confirmed this payment yet.<br />
+                If you were charged, it will update automatically.
               </p>
+              {invoice?.pay_number && (
+                <p className="text-xs font-mono text-muted-foreground">Ref: {invoice.pay_number}</p>
+              )}
               <div className="flex flex-col gap-2">
-                <Button size="sm" variant="secondary" onClick={() => void loadInvoice()}>
-                  Refresh now
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setSlowPoll(false);
+                    setConfirming(true);
+                    const client = authClient();
+                    if (client && urlTxRef) {
+                      void verifyPaymentAttempt(client, paymentId, urlTxRef).then(async (res) => {
+                        if (res.ok && res.status === 'paid') {
+                          await loadInvoice(true);
+                          setConfirming(false);
+                        } else {
+                          await loadInvoice(true);
+                          setConfirming(false);
+                          setSlowPoll(true);
+                        }
+                      });
+                    } else {
+                      void loadInvoice().then(() => setConfirming(false));
+                    }
+                  }}
+                >
+                  Check again
                 </Button>
                 <a href="/contact/" className="text-xs text-muted-foreground underline underline-offset-2">
                   Contact support
