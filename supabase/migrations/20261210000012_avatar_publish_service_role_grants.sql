@@ -31,7 +31,13 @@ grant execute on function public.decide_avatar(uuid, text, text, text) to servic
 -- a noisy permission error in the function logs).
 do $$
 begin
-  -- notify may have multiple overloads; grant whichever signatures exist.
-  grant execute on function public.notify(text, text, text, jsonb, text, text) to service_role;
-exception when undefined_function then null;
+  grant execute on function public.notify(text, text, text, jsonb, text, text, text, text) to service_role;
+exception when undefined_function then
+  begin
+    grant execute on function public.notify(text, text, text, jsonb, text, text) to service_role;
+  exception when undefined_function then null;
+  end;
 end $$;
+
+-- user_roles: publish-avatar checks admin role via service_role select.
+grant select on public.user_roles to service_role;
