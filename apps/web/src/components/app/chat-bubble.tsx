@@ -20,12 +20,15 @@ export function ChatBubble({
   group,
   showSender,
   peerName,
+  peerPhotoUrl,
   selfFrom = 'buyer',
 }: {
   message: TimelineMessage;
   group: 'single' | 'start' | 'middle' | 'end';
   showSender: boolean;
   peerName: string;
+  /** Mode-scoped approved photo for the peer side of the thread. */
+  peerPhotoUrl?: string | null;
   /** Role that aligns to the right (buyer app vs vendor chat). */
   selfFrom?: TimelineMessage['from'];
 }) {
@@ -68,6 +71,7 @@ export function ChatBubble({
           <Avatar
             name={peerName}
             kind={agent ? 'assistant' : 'user'}
+            photoUrl={peerPhotoUrl}
             size="sm"
           />
         </div>

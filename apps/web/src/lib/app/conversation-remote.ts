@@ -229,6 +229,8 @@ export type HubConversationItem = {
   categorySlug: string | null;
   requestRef: string | null;
   counterpartName: string;
+  /** Mode-scoped approved avatar URL for the peer (vendor photo / buyer photo / assistant). */
+  counterpartAvatarUrl: string | null;
   vendorProfileId: string | null;
   lastBody: string | null;
   lastAt: string | null;
@@ -539,6 +541,9 @@ export async function hubListConversations(
         categorySlug: item.category_slug ? String(item.category_slug) : null,
         requestRef: item.request_ref ? String(item.request_ref) : null,
         counterpartName: String(item.counterpart_name ?? 'Conversation'),
+        counterpartAvatarUrl: item.counterpart_avatar_url
+          ? String(item.counterpart_avatar_url)
+          : null,
         vendorProfileId: item.vendor_profile_id ? String(item.vendor_profile_id) : null,
         lastBody: item.last_body ? String(item.last_body) : null,
         lastAt: item.last_at ? String(item.last_at) : null,

@@ -6,16 +6,22 @@ import { cn } from '@askalert/ui';
 import { useAuth } from '../../lib/auth/auth-provider';
 import { useMode } from '../../lib/auth/mode-provider';
 import { usePlanStore } from '../../lib/app/plan-store';
+import { useVendorStore } from '../../lib/vendor/vendor-store';
 import { useVendorPlanAllowances } from '../../lib/vendor/use-vendor-plan-allowances';
 
 export function VendorMenuView() {
   const { profile, user, signOut } = useAuth();
+  const { draft } = useVendorStore();
   const { switchTo } = useMode();
   const { planName, fetchError, ready } = usePlanStore();
   const { chatRemaining, chatLimit, chatLabel, leadRemaining, leadLimit, leadLabel } =
     useVendorPlanAllowances();
 
-  const name = profile?.displayName || user?.email || 'Your account';
+  const name =
+    draft.displayName.trim() ||
+    draft.businessName.trim() ||
+    user?.email ||
+    'Your account';
   const phone = profile?.phoneE164 || '';
 
   const sections = [

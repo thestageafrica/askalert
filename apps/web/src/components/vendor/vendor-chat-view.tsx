@@ -203,7 +203,7 @@ export function VendorChatView({ conversationId }: { conversationId: string }) {
                       : 'border-transparent hover:border-border/70 hover:bg-card-muted',
                   )}
                 >
-                  <Avatar name={label} size="md" />
+                  <Avatar name={label} photoUrl={row.counterpartAvatarUrl} size="md" />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                       <p className="truncate text-sm font-bold text-foreground">{label}</p>
@@ -237,6 +237,7 @@ export function VendorChatView({ conversationId }: { conversationId: string }) {
           >
             ←
           </Link>
+          <Avatar name={alias} photoUrl={meta?.counterpartAvatarUrl} size="md" className="shrink-0" />
           <div className="flex min-w-0 flex-1 flex-col">
             {/* Desktop breadcrumb: Chat > Buyer alias */}
             <nav aria-label="Breadcrumb" className="mb-0.5 hidden lg:flex">
@@ -284,6 +285,7 @@ export function VendorChatView({ conversationId }: { conversationId: string }) {
                 group={item.group}
                 showSender={item.showSender}
                 peerName={alias}
+                peerPhotoUrl={meta?.counterpartAvatarUrl}
                 selfFrom="vendor"
               />
             ),

@@ -31,7 +31,7 @@ import type {
 import { webSupabaseEnabled } from '../supabase-browser';
 
 /** Chats and account settings only. Requests live in Supabase (Prompt 81). */
-const STORAGE_KEY = 'askalert.mock.v1';
+const DEFAULT_STORAGE_KEY = 'askalert.mock.v1';
 
 type PersistedMock = {
   chats: ChatThread[];
@@ -39,12 +39,12 @@ type PersistedMock = {
   notifyInterest: string[];
 };
 
-function readPersisted(): PersistedMock | null {
+function readPersisted(storageKey: string): PersistedMock | null {
   if (typeof window === 'undefined') {
     return null;
   }
   try {
-    const raw = window.sessionStorage.getItem(STORAGE_KEY);
+    const raw = window.sessionStorage.getItem(storageKey);
     if (!raw) {
       return null;
     }
@@ -54,12 +54,12 @@ function readPersisted(): PersistedMock | null {
   }
 }
 
-function writePersisted(data: PersistedMock): void {
+function writePersisted(storageKey: string, data: PersistedMock): void {
   if (typeof window === 'undefined') {
     return;
   }
   try {
-    window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    window.sessionStorage.setItem(storageKey, JSON.stringify(data));
   } catch {
     // Ignore quota / private-mode failures.
   }
@@ -133,7 +133,14 @@ const VENDOR_REPLIES = [
   'Thanks — send the booking when you are ready.',
 ];
 
-export function MockStoreProvider({ children }: { children: ReactNode }) {
+export function MockStoreProvider({
+  children,
+  storageKey = DEFAULT_STORAGE_KEY,
+}: {
+  children: ReactNode;
+  /** Mode-scoped session key so buyer/vendor local prefs stay separate. */
+  storageKey?: string;
+}) {
   const [ready, setReady] = useState(false);
   const [requests, setRequests] = useState<AppRequest[]>([]);
   const [chats, setChats] = useState<ChatThread[]>([]);
@@ -147,13 +154,13 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const saved = readPersisted();
+      const saved = readPersisted(storageKey);
       if (supabaseOn) {
         // Live path: hub conversations only — clear seeded mock chats.
         setChats([]);
         setAccount(saved?.account ?? defaultAccount);
         setNotifyInterest(saved?.notifyInterest ?? []);
-        writePersisted({
+        writePersisted(storageKey, {
           chats: [],
           account: saved?.account ?? defaultAccount,
           notifyInterest: saved?.notifyInterest ?? [],
@@ -179,11 +186,11 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
       }
       if (typeof window !== 'undefined') {
         try {
-          const raw = window.sessionStorage.getItem(STORAGE_KEY);
+          const raw = window.sessionStorage.getItem(storageKey);
           if (raw) {
             const parsed = JSON.parse(raw) as { requests?: unknown };
             if (Array.isArray(parsed.requests)) {
-              writePersisted({
+              writePersisted(storageKey, {
                 chats: saved?.chats?.length ? saved.chats : [seed],
                 account: saved?.account ?? defaultAccount,
                 notifyInterest: saved?.notifyInterest ?? [],
@@ -199,7 +206,7 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [supabaseOn]);
+  }, [storageKey, supabaseOn]);
 
   const refreshRequests = useCallback(async () => {
     const client = authClient();
@@ -235,8 +242,8 @@ export function MockStoreProvider({ children }: { children: ReactNode }) {
     if (!ready) {
       return;
     }
-    writePersisted({ chats, account, notifyInterest });
-  }, [ready, chats, account, notifyInterest]);
+    writePersisted(storageKey, { chats, account, notifyInterest });
+  }, [ready, chats, account, notifyInterest, storageKey]);
 
   const getRequest = useCallback(
     (id: string) => requests.find((request) => request.id === id),

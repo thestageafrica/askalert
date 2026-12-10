@@ -99,6 +99,10 @@ export const tests = [
         vendorRows.every((r) => r.my_role === 'vendor'),
         'A: vendor list must only return rows with my_role=vendor',
       );
+      assert.ok(
+        vendorRows.every((r) => Object.prototype.hasOwnProperty.call(r, 'counterpart_avatar_url')),
+        'A: vendor list rows must include counterpart_avatar_url',
+      );
 
       const buyerListAResult = await call(
         as,

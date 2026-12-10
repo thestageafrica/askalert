@@ -7,6 +7,7 @@ import { askSummaryPreview } from '../../lib/format-ask-summary';
 import { useConversations, type HubConversationItem } from '../../lib/app/use-conversations';
 import { vendorChatHref } from '../../lib/app/static-nav';
 import { webSupabaseEnabled } from '../../lib/supabase-browser';
+import { Avatar } from '../app/avatar';
 
 function formatWhen(value: string | null): string {
   if (!value) {
@@ -46,16 +47,6 @@ function statusLabel(row: HubConversationItem): string {
   return row.kind === 'buyer_vendor' ? 'Lead chat' : 'Chat';
 }
 
-function initialsFrom(label: string): string {
-  const parts = label.trim().split(/\s+/).filter(Boolean);
-  const first = parts[0] ?? '';
-  const second = parts[1] ?? '';
-  if (first && second) {
-    return `${first.charAt(0)}${second.charAt(0)}`.toUpperCase();
-  }
-  return label.slice(0, 2).toUpperCase();
-}
-
 function ConversationRow({
   row,
   onSelect,
@@ -68,8 +59,8 @@ function ConversationRow({
   const label = row.counterpartName?.trim() || 'Buyer';
   const content = (
     <>
-      <div className="relative flex size-11 shrink-0 items-center justify-center rounded-xl bg-navy-950 text-xs font-extrabold text-orange-400">
-        {initialsFrom(label)}
+      <div className="relative shrink-0">
+        <Avatar name={label} photoUrl={row.counterpartAvatarUrl} size="lg" />
         {row.unreadCount > 0 ? (
           <span className="absolute -right-0.5 -top-0.5 size-2.5 rounded-full bg-orange-500 ring-2 ring-card" aria-hidden />
         ) : null}

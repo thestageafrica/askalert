@@ -33,6 +33,7 @@ export function ChatsListView() {
     ? hubConversations.map((row) => ({
         id: row.id,
         vendorAlias: row.counterpartName || row.requestRef || 'Conversation',
+        photoUrl: row.counterpartAvatarUrl,
         missionTag:
           row.kind === 'buyer_concierge'
             ? row.requestRef
@@ -51,6 +52,7 @@ export function ChatsListView() {
         return {
           id: chat.id,
           vendorAlias: chat.vendorAlias,
+          photoUrl: null as string | null,
           missionTag: chat.missionTag,
           lastText: chat.typing ? `${chat.vendorAlias} is typing…` : (last?.text ?? ''),
           lastAt: last?.at ?? '',
@@ -97,6 +99,7 @@ export function ChatsListView() {
                   <Avatar
                     name={chat.vendorAlias}
                     kind={isAssistant ? 'assistant' : 'user'}
+                    photoUrl={chat.photoUrl}
                     size="lg"
                   />
                   {chat.unreadCount > 0 ? (

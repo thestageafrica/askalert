@@ -30,13 +30,52 @@ const TABS = [
 
 type AccountTab = (typeof TABS)[number]['id'];
 
-export function AccountView() {
-  const { account, updateAccount } = useMockStore();
+export type AccountViewProps = {
+  /** When vendor, name/links stay on vendor mode paths and vendor_profiles. */
+  audience?: 'buyer' | 'vendor';
+  /** Override display name (vendor_profiles.display_name). */
+  profileName?: string | null;
+  onSaveProfileName?: (name: string) => Promise<{ error?: string }>;
+  notificationsHref?: string;
+  planHref?: string;
+  unreadCount?: number;
+};
+
+/** Buyer entry uses NotificationsStoreProvider; vendor passes unreadCount explicitly. */
+export function AccountView(props: AccountViewProps = {}) {
+  if (props.audience === 'vendor' || props.unreadCount !== undefined) {
+    return <AccountViewInner {...props} unreadCount={props.unreadCount ?? 0} />;
+  }
+  return <BuyerAccountView {...props} />;
+}
+
+function BuyerAccountView(props: AccountViewProps) {
   const { unreadCount } = useNotificationsStore();
+  return <AccountViewInner {...props} unreadCount={unreadCount} />;
+}
+
+function AccountViewInner({
+  audience = 'buyer',
+  profileName,
+  onSaveProfileName,
+  notificationsHref,
+  planHref,
+  unreadCount = 0,
+}: AccountViewProps) {
+  const { account, updateAccount } = useMockStore();
+  const notificationsPath = notificationsHref ?? '/app/notifications/';
+  const planPath = planHref ?? '/app/plan/';
   const { profile, user, roles, refreshAccount, requestDeletion, signOut, supabaseConfigured } = useAuth();
   const { mode, vendorCta, switchTo } = useMode();
-  const photoMode = mode === 'vendor' ? 'vendor' : 'buyer';
+  const photoMode = audience === 'vendor' || mode === 'vendor' ? 'vendor' : 'buyer';
   const { photoUrl: modeAvatarUrl, setPhotoUrl: setModeAvatarUrl } = useModeAvatar(photoMode);
+  const displayName =
+    (profileName !== undefined && profileName !== null && profileName !== ''
+      ? profileName
+      : null) ||
+    (audience === 'vendor' ? null : profile?.displayName) ||
+    user?.email ||
+    'No name set';
   const [tab, setTab] = useState<AccountTab>('profile');
   const [pushState, setPushState] = useState<PushPermissionState>('default');
   const [pushBusy, setPushBusy] = useState(false);
@@ -64,13 +103,27 @@ export function AccountView() {
   const saveName = async () => {
     const trimmed = nameEdit.trim();
     if (!trimmed) return;
+    setNameBusy(true);
+    setNameNotice(null);
+
+    if (onSaveProfileName) {
+      const result = await onSaveProfileName(trimmed);
+      setNameBusy(false);
+      if (result.error) {
+        setNameNotice(result.error);
+        return;
+      }
+      setNameNotice('Name updated.');
+      setNameEditOpen(false);
+      return;
+    }
+
     const client = authClient();
     if (!client || !user?.id) {
+      setNameBusy(false);
       setNameNotice('Sign in to change your name.');
       return;
     }
-    setNameBusy(true);
-    setNameNotice(null);
     const { error } = await (client as unknown as {
       from: (t: string) => { update: (d: Record<string, unknown>) => { eq: (c: string, v: string) => Promise<{ error: { message?: string } | null }> } }
     }).from('profiles').update({ display_name: trimmed }).eq('id', user.id);
@@ -239,11 +292,20 @@ export function AccountView() {
                 ) : (
                   <div className="flex items-center justify-center gap-2">
                     <p className="truncate text-base font-extrabold text-foreground">
-                      {profile?.displayName || user?.email || 'No name set'}
+                      {displayName}
                     </p>
                     <button
                       type="button"
-                      onClick={() => { setNameEdit(profile?.displayName ?? ''); setNameEditOpen(true); setNameNotice(null); setTimeout(() => nameInputRef.current?.focus(), 50); }}
+                      onClick={() => {
+                        setNameEdit(
+                          (profileName !== undefined && profileName !== null
+                            ? profileName
+                            : profile?.displayName) ?? '',
+                        );
+                        setNameEditOpen(true);
+                        setNameNotice(null);
+                        setTimeout(() => nameInputRef.current?.focus(), 50);
+                      }}
                       className="shrink-0 rounded-lg px-2 py-1 text-xs font-semibold text-muted-foreground transition hover:bg-card-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
                       aria-label="Edit display name"
                     >
@@ -433,7 +495,7 @@ export function AccountView() {
                   Permission is on. Tap again to save this phone for closed-app push.
                 </p>
               ) : null}
-              <Button href="/app/notifications" variant="secondary" className="mt-2 w-full min-h-11">
+              <Button href={notificationsPath} variant="secondary" className="mt-2 w-full min-h-11">
                 Notification centre{unreadCount > 0 ? ` (${unreadCount})` : ''}
               </Button>
             </section>
@@ -527,7 +589,7 @@ export function AccountView() {
               See remaining requests, vendors and messages in plain language.
             </p>
             <div className="mt-4">
-              <Button href="/app/plan" className="w-full min-h-11">
+              <Button href={planPath} className="w-full min-h-11">
                 Open plan
               </Button>
             </div>

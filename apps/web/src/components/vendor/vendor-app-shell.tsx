@@ -82,7 +82,12 @@ export function VendorAppShell({ children }: { children: ReactNode }) {
   const showMockBanner = webSupabaseEnabled() && mockSurfaces.length > 0 && !chatThread;
   const moreActive = MORE_NAV.some((item) => item.match(pathname));
 
-  const displayName = profile?.displayName || draft.displayName || user?.email || 'Vendor';
+  const displayName =
+    draft.displayName.trim() ||
+    draft.businessName.trim() ||
+    profile?.displayName ||
+    user?.email ||
+    'Vendor';
 
   useEffect(() => {
     if (!moreOpen && !avatarOpen) return;
@@ -170,7 +175,7 @@ export function VendorAppShell({ children }: { children: ReactNode }) {
                   >
                     <div className="border-b border-border/60 px-4 py-3">
                       <p className="truncate text-sm font-extrabold text-foreground">
-                        {profile?.displayName || draft.displayName || 'Your account'}
+                        {displayName}
                       </p>
                       <p className="text-[11px] text-muted-foreground">Vendor</p>
                     </div>

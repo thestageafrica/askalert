@@ -57,6 +57,7 @@ export function ChatView({ chatId }: { chatId: string }) {
         if (!row) return null;
         return {
           title: row.counterpartName,
+          photoUrl: row.counterpartAvatarUrl,
           missionTag:
             row.kind === 'buyer_concierge'
               ? row.requestRef
@@ -300,6 +301,7 @@ export function ChatView({ chatId }: { chatId: string }) {
             ? hubRows.map((item) => ({
                 id: item.id,
                 vendorAlias: item.counterpartName,
+                photoUrl: item.counterpartAvatarUrl,
                 missionTag:
                   item.kind === 'buyer_concierge'
                     ? item.requestRef
@@ -314,6 +316,7 @@ export function ChatView({ chatId }: { chatId: string }) {
             : chats.map((item) => ({
                 id: item.id,
                 vendorAlias: item.vendorAlias,
+                photoUrl: null as string | null,
                 missionTag: item.missionTag,
                 lastText: null as string | null,
                 unread: item.unreadCount ?? 0,
@@ -335,6 +338,7 @@ export function ChatView({ chatId }: { chatId: string }) {
                 <Avatar
                   name={row.vendorAlias ?? 'AskAlert'}
                   kind={isAssistantRow ? 'assistant' : 'user'}
+                  photoUrl={row.photoUrl}
                   size="md"
                 />
                 <div className="min-w-0 flex-1">
@@ -371,6 +375,7 @@ export function ChatView({ chatId }: { chatId: string }) {
             <Avatar
               name={chat.vendorAlias}
               kind={hubMeta?.missionTag?.startsWith('AskAlert') ? 'assistant' : 'user'}
+              photoUrl={hubMeta?.photoUrl}
               size="md"
               className="shrink-0"
             />
@@ -439,6 +444,7 @@ export function ChatView({ chatId }: { chatId: string }) {
           <Avatar
             name={chat.vendorAlias}
             kind={hubMeta?.missionTag?.startsWith('AskAlert') ? 'assistant' : 'user'}
+            photoUrl={hubMeta?.photoUrl}
             size="md"
           />
           <div className="min-w-0">
@@ -525,6 +531,7 @@ export function ChatView({ chatId }: { chatId: string }) {
               group={item.group === 'start' ? 'start' : item.group === 'middle' ? 'middle' : item.group === 'end' ? 'end' : 'single'}
               showSender={item.showSender}
               peerName={chat.vendorAlias}
+              peerPhotoUrl={hubMeta?.photoUrl}
             />
           ),
         )}
