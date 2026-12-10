@@ -29,25 +29,27 @@ export type AvatarQueueCounts = {
   rejected: number;
 };
 
+type StorageError = { message?: string; statusCode?: string | number; error?: string };
+
 type RpcClient = {
   rpc: (
     fn: string,
     args: Record<string, unknown>,
-  ) => Promise<{ data: unknown; error: { message?: string } | null }>;
+  ) => Promise<{ data: unknown; error: StorageError | null }>;
   storage: {
     from: (bucket: string) => {
       createSignedUrl: (
         path: string,
         expiresIn: number,
-      ) => Promise<{ data: { signedUrl: string } | null; error: { message?: string } | null }>;
+      ) => Promise<{ data: { signedUrl: string } | null; error: StorageError | null }>;
       download: (
         path: string,
-      ) => Promise<{ data: Blob | null; error: { message?: string } | null }>;
+      ) => Promise<{ data: Blob | null; error: StorageError | null }>;
       upload: (
         path: string,
         body: Blob,
         options?: { contentType?: string; upsert?: boolean },
-      ) => Promise<{ data: { path: string } | null; error: { message?: string } | null }>;
+      ) => Promise<{ data: { path: string } | null; error: StorageError | null }>;
       getPublicUrl: (path: string) => { data: { publicUrl: string } };
     };
   };
@@ -91,12 +93,13 @@ export async function listAvatarQueue(
   }
   const rows = ((data as AdminAvatarRow[]) ?? []).map((row) => ({ ...row }));
 
-  // Best-effort signed previews for pending buckets.
+  // Generate preview URLs: public URL for approved, signed URL for all others.
   await Promise.all(
     rows.map(async (row) => {
       if (!row.storage_path) return;
-      if (status === 'approved' && row.storage_path) {
-        // Public bucket — use public URL when available via approved path later.
+      if (status === 'approved') {
+        const path = row.storage_path.replace(/^\/+/, '');
+        row.signed_preview_url = asRpc(client).storage.from('avatars').getPublicUrl(path).data.publicUrl;
         return;
       }
       const signed = await asRpc(client).storage
@@ -111,23 +114,41 @@ export async function listAvatarQueue(
   return { ok: true, rows };
 }
 
+function storageErrMsg(err: StorageError): string {
+  const parts: string[] = [];
+  if (err.statusCode) parts.push(`HTTP ${err.statusCode}`);
+  if (err.error) parts.push(err.error);
+  if (err.message) parts.push(err.message);
+  return parts.join(' — ') || 'Unknown storage error';
+}
+
 async function publishPendingToPublic(
   client: AskAlertSupabase,
   storagePath: string,
 ): Promise<{ ok: true; publicUrl: string } | { ok: false; error: string }> {
   const sb = asRpc(client);
-  const downloaded = await sb.storage.from('avatars-pending').download(storagePath);
+  // Strip any accidental leading slash — Storage paths must not start with /.
+  const cleanPath = storagePath.replace(/^\/+/, '');
+
+  const downloaded = await sb.storage.from('avatars-pending').download(cleanPath);
   if (downloaded.error || !downloaded.data) {
-    return { ok: false, error: 'Could not load the pending photo for publish.' };
+    const detail = downloaded.error ? storageErrMsg(downloaded.error) : 'empty blob';
+    return { ok: false, error: `Could not load the pending photo: ${detail}` };
   }
-  const uploaded = await sb.storage.from('avatars').upload(storagePath, downloaded.data, {
-    contentType: 'image/webp',
+
+  // Use the blob's actual MIME type rather than assuming webp.
+  const contentType = downloaded.data.type || 'image/webp';
+
+  const uploaded = await sb.storage.from('avatars').upload(cleanPath, downloaded.data, {
+    contentType,
     upsert: true,
   });
   if (uploaded.error) {
-    return { ok: false, error: 'Could not publish the photo to the public gallery.' };
+    const detail = storageErrMsg(uploaded.error);
+    return { ok: false, error: `Could not publish photo to gallery: ${detail}` };
   }
-  const publicUrl = sb.storage.from('avatars').getPublicUrl(storagePath).data.publicUrl;
+
+  const publicUrl = sb.storage.from('avatars').getPublicUrl(cleanPath).data.publicUrl;
   if (!publicUrl) {
     return { ok: false, error: 'Published photo but public URL was missing.' };
   }
@@ -147,8 +168,19 @@ export async function decideAvatar(
       return { ok: false, error: 'Missing storage path for publish.' };
     }
     const published = await publishPendingToPublic(client, storagePath);
-    if (!published.ok) return published;
-    approvedUrl = published.publicUrl;
+    // If the object already exists in the public bucket (e.g. double-click),
+    // upsert:true handles it — a "Duplicate" error here means the DB already
+    // recorded the approval, so treat it as success.
+    if (!published.ok) {
+      if (published.error.toLowerCase().includes('duplicate') || published.error.toLowerCase().includes('already')) {
+        const cleanPath = storagePath.replace(/^\/+/, '');
+        approvedUrl = asRpc(client).storage.from('avatars').getPublicUrl(cleanPath).data.publicUrl;
+      } else {
+        return published;
+      }
+    } else {
+      approvedUrl = published.publicUrl;
+    }
   }
 
   const { error } = await asRpc(client).rpc('decide_avatar', {

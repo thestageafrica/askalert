@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { Button, cn } from '@askalert/ui';
 import { adminBrowserClient } from '../../lib/supabase-browser';
 import {
@@ -43,6 +43,21 @@ export default function AvatarsPage() {
   const [rejectId, setRejectId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState('manual_reject');
   const [counts, setCounts] = useState<AvatarQueueCounts>(EMPTY_COUNTS);
+  const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const searchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const handleSearchChange = useCallback((value: string) => {
+    setSearch(value);
+    if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
+    searchDebounceRef.current = setTimeout(() => setDebouncedSearch(value), 250);
+  }, []);
+
+  const filteredRows = debouncedSearch.trim()
+    ? rows.filter((r) =>
+        (r.display_name ?? '').toLowerCase().includes(debouncedSearch.toLowerCase()),
+      )
+    : rows;
 
   const refreshCounts = useCallback(async () => {
     const client = adminBrowserClient();
@@ -102,6 +117,27 @@ export default function AvatarsPage() {
         </p>
       </header>
 
+      {/* Search */}
+      <div className="relative flex items-center">
+        <input
+          type="search"
+          value={search}
+          onChange={(e) => handleSearchChange(e.target.value)}
+          placeholder="Search by name…"
+          className="w-full rounded-2xl border border-border bg-card px-4 py-2.5 pr-10 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-orange-500/40"
+        />
+        {search ? (
+          <button
+            type="button"
+            onClick={() => { setSearch(''); setDebouncedSearch(''); }}
+            className="absolute right-3 text-muted-foreground hover:text-foreground"
+            aria-label="Clear search"
+          >
+            ✕
+          </button>
+        ) : null}
+      </div>
+
       {/* Status tabs */}
       <div className="flex gap-1 overflow-x-auto">
         {STATUS_TABS.map((item) => {
@@ -144,13 +180,13 @@ export default function AvatarsPage() {
 
       {loading ? (
         <div className="h-32 animate-pulse rounded-[1.75rem] bg-card-muted" aria-busy />
-      ) : rows.length === 0 ? (
+      ) : filteredRows.length === 0 ? (
         <div className="rounded-[1.75rem] border border-border/60 bg-card p-8 text-center text-sm text-muted-foreground">
-          No {statusTab.replace('_', ' ')} photos.
+          {debouncedSearch.trim() ? `No results for "${debouncedSearch}".` : `No ${statusTab.replace('_', ' ')} photos.`}
         </div>
       ) : (
         <ul className="space-y-3">
-          {rows.map((row) => (
+          {filteredRows.map((row) => (
             <li
               key={row.id}
               className="overflow-hidden rounded-[1.5rem] border border-border/60 bg-card"
