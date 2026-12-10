@@ -127,7 +127,13 @@ function LineItems({ breakdown }: { breakdown: BreakdownSnapshot }) {
 
 // â"€â"€ Success animation â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
 
-function PaidState({ invoice }: { invoice: PaymentInvoice }) {
+function PaidState({
+  invoice,
+  onViewInvoice,
+}: {
+  invoice: PaymentInvoice;
+  onViewInvoice: () => void;
+}) {
   const bd = invoice.breakdown;
   const cfg = getPurposeConfig(invoice.purpose);
   return (
@@ -135,9 +141,9 @@ function PaidState({ invoice }: { invoice: PaymentInvoice }) {
       <span
         role="img"
         aria-label="Payment confirmed"
-        className="text-5xl animate-[bounce_0.6s_ease-out_1]"
+        className="flex size-14 items-center justify-center rounded-2xl bg-green-500/15 text-3xl animate-[bounce_0.6s_ease-out_1]"
       >
-        ✅
+        ✓
       </span>
       <div>
         <p className="text-xl font-extrabold text-foreground">Payment confirmed</p>
@@ -152,9 +158,14 @@ function PaidState({ invoice }: { invoice: PaymentInvoice }) {
       {bd && (
         <p className="text-2xl font-extrabold text-foreground tabular-nums">{naira(bd.total_minor)}</p>
       )}
-      <Button size="lg" variant="primary" onClick={() => navigateStatic('/app/')}>
-        Back to my requests
-      </Button>
+      <div className="flex w-full max-w-sm flex-col gap-2">
+        <Button size="lg" variant="primary" onClick={onViewInvoice}>
+          View invoice
+        </Button>
+        <Button size="md" variant="secondary" onClick={() => navigateStatic('/app/')}>
+          Back to my requests
+        </Button>
+      </div>
     </div>
   );
 }
@@ -183,8 +194,18 @@ function CheckoutBody() {
   const [staleProcessing, setStaleProcessing] = useState(false);
   // Allow manual override from "Pay again" in slowPoll UI
   const [forcePayAgain, setForcePayAgain] = useState(false);
+  // Success splash only after Flutterwave return — not when reopening a paid invoice
+  const [celebratePaid, setCelebratePaid] = useState(
+    () => urlStatus === 'successful' || urlStatus === 'completed',
+  );
   const pollRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const slowRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const stripReturnParams = () => {
+    if (typeof window === 'undefined') return;
+    if (!urlStatus && !urlTxRef) return;
+    window.history.replaceState({}, '', `/checkout/?id=${encodeURIComponent(paymentId)}`);
+  };
 
   const stopPoll = () => {
     if (pollRef.current) { clearTimeout(pollRef.current); pollRef.current = null; }
@@ -424,23 +445,29 @@ function CheckoutBody() {
   const sv  = statusVariant(invoice.status);
   const isUnpaid     = sv === 'unpaid';
   const isPaid       = sv === 'paid';
-  // Confirming spinner: processing + fresh attempt (under 15 min) OR explicit redirect confirm
-  const isConfirming = (sv === 'processing' && !staleProcessing) || confirming;
+  // Confirming spinner: processing + fresh attempt, never once paid
+  const isConfirming = !isPaid && ((sv === 'processing' && !staleProcessing) || confirming);
   const isExpired    = sv === 'expired';
   const isCancelled  = sv === 'cancelled';
   const isFailed     = sv === 'failed';
   // Stale processing: show invoice with Pay button + banner
   const isStaleProcessing = (sv === 'processing' && staleProcessing && !confirming) || forcePayAgain;
 
-  // â"€â"€ Render: paid â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
-  if (isPaid) {
+  // Success splash only after Flutterwave return. Reopening a paid invoice shows details.
+  if (isPaid && celebratePaid) {
     return (
       <main className="min-h-screen bg-background px-4 py-8 md:px-8">
         <div className="mx-auto max-w-2xl">
           <div className="mb-8 flex justify-center">
             <img src="/brand/AskAlert%20-Logo-1.png" alt="AskAlert" className="h-8 w-auto dark:brightness-200" />
           </div>
-          <PaidState invoice={invoice} />
+          <PaidState
+            invoice={invoice}
+            onViewInvoice={() => {
+              setCelebratePaid(false);
+              stripReturnParams();
+            }}
+          />
         </div>
       </main>
     );
@@ -567,12 +594,25 @@ function CheckoutBody() {
           {/* Line items */}
           {bd && <LineItems breakdown={bd} />}
 
-          {/* Invoice date */}
-          {invoice.created_at && (
-            <p className="text-xs text-muted-foreground">
-              Invoice date: {new Date(invoice.created_at).toLocaleDateString('en-NG', { day: 'numeric', month: 'long', year: 'numeric' })}
-            </p>
-          )}
+          {/* Invoice / receipt meta */}
+          <div className="space-y-1">
+            {invoice.created_at && (
+              <p className="text-xs text-muted-foreground">
+                Invoice date: {new Date(invoice.created_at).toLocaleDateString('en-NG', { day: 'numeric', month: 'long', year: 'numeric' })}
+              </p>
+            )}
+            {isPaid && invoice.paid_at && (
+              <p className="text-xs text-muted-foreground">
+                Paid: {new Date(invoice.paid_at).toLocaleDateString('en-NG', { day: 'numeric', month: 'long', year: 'numeric' })}
+              </p>
+            )}
+            {isPaid && invoice.receipt_number && (
+              <p className="text-xs text-muted-foreground">Receipt #{invoice.receipt_number}</p>
+            )}
+            {isPaid && invoice.invoice_number && (
+              <p className="text-xs text-muted-foreground">Tax invoice #{invoice.invoice_number}</p>
+            )}
+          </div>
 
           {/* Stale-processing banner */}
           {isStaleProcessing && (
@@ -614,20 +654,22 @@ function CheckoutBody() {
             <button
               type="button"
               className="text-sm text-muted-foreground underline underline-offset-2 hover:text-foreground"
-              onClick={() => navigateStatic('/app/')}
+              onClick={() => navigateStatic(isPaid ? '/app/invoices/' : '/app/')}
             >
               Back
             </button>
           </div>
         </div>
 
-        {/* â"€â"€ Right: sticky pay card â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€ */}
+        {/* â"€â"€ Right: sticky pay / paid card â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€ */}
         <div className="mt-8 md:mt-0 md:sticky md:top-8 space-y-4">
           <div className="rounded-2xl border border-border bg-card p-6 shadow-sm space-y-5">
             {/* Total */}
             {bd && (
               <div className="text-center">
-                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Total due</p>
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  {isPaid ? 'Total paid' : 'Total due'}
+                </p>
                 <p className="mt-1 text-4xl font-extrabold text-foreground tabular-nums">
                   {naira(bd.total_minor)}
                 </p>
@@ -650,6 +692,15 @@ function CheckoutBody() {
                   Secured by Flutterwave · Card, bank transfer, USSD
                 </p>
               </>
+            )}
+
+            {isPaid && (
+              <div className="space-y-3 text-center">
+                <p className="text-sm text-muted-foreground">{cfg.receipt}</p>
+                <Button size="md" variant="secondary" className="w-full" onClick={() => navigateStatic('/app/')}>
+                  Back to my requests
+                </Button>
+              </div>
             )}
 
             {isExpired && (
