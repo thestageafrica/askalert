@@ -173,10 +173,13 @@ function CheckoutBody() {
   const [payError, setPayError]         = useState<string | null>(null);
   const [payErrorCode, setPayErrorCode] = useState<string | null>(null);
   const [confirming, setConfirming]     = useState(false);
-  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [slowPoll, setSlowPoll]         = useState(false);
+  const pollRef    = useRef<ReturnType<typeof setInterval> | null>(null);
+  const slowRef    = useRef<ReturnType<typeof setTimeout>  | null>(null);
 
   const stopPoll = () => {
-    if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null; }
+    if (pollRef.current)  { clearInterval(pollRef.current);  pollRef.current  = null; }
+    if (slowRef.current)  { clearTimeout(slowRef.current);   slowRef.current  = null; }
   };
 
   const loadInvoice = async (quiet = false) => {
@@ -209,7 +212,8 @@ function CheckoutBody() {
   useEffect(() => {
     if (!urlStatus || !invoice) return;
     if (invoice.status === 'paid' || invoice.status === 'failed') return;
-    if (urlStatus === 'successful' || urlStatus === 'cancelled') {
+    // Flutterwave returns 'successful' or 'completed' for a paid attempt
+    if (urlStatus === 'successful' || urlStatus === 'completed' || urlStatus === 'cancelled') {
       setConfirming(true);
       pollRef.current = setInterval(async () => {
         const updated = await loadInvoice(true);
@@ -218,12 +222,14 @@ function CheckoutBody() {
           setConfirming(false);
         }
       }, 3000);
+      // After 90 s show "still checking" copy so the user isn't stuck forever
+      slowRef.current = setTimeout(() => setSlowPoll(true), 90_000);
     }
     return stopPoll;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [urlStatus, invoice?.id]);
 
-  // Auto-poll while processing
+  // Auto-poll while processing; show "still checking" after 90 s
   useEffect(() => {
     if (invoice?.status !== 'processing') return;
     pollRef.current = setInterval(async () => {
@@ -231,8 +237,10 @@ function CheckoutBody() {
       if (updated && updated.status !== 'processing') {
         stopPoll();
         setConfirming(false);
+        setSlowPoll(false);
       }
     }, 4000);
+    slowRef.current = setTimeout(() => setSlowPoll(true), 90_000);
     return stopPoll;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [invoice?.status]);
@@ -322,10 +330,27 @@ function CheckoutBody() {
   if (isProcessing) {
     return (
       <main className="min-h-screen bg-background flex items-center justify-center px-4">
-        <div className="text-center space-y-5">
+        <div className="text-center space-y-5 max-w-sm">
           <div className="inline-block h-10 w-10 rounded-full border-4 border-primary border-t-transparent animate-spin" role="status" aria-label="Confirming payment" />
           <p className="text-sm text-muted-foreground">Confirming your payment…</p>
-          <p className="text-xs text-muted-foreground">This usually takes a few seconds.</p>
+          {!slowPoll ? (
+            <p className="text-xs text-muted-foreground">This usually takes a few seconds.</p>
+          ) : (
+            <div className="space-y-3">
+              <p className="text-xs text-muted-foreground">
+                Still checking — this can take a minute or two.<br />
+                If you paid, your receipt will arrive by email.
+              </p>
+              <div className="flex flex-col gap-2">
+                <Button size="sm" variant="secondary" onClick={() => void loadInvoice()}>
+                  Refresh now
+                </Button>
+                <a href="/contact/" className="text-xs text-muted-foreground underline underline-offset-2">
+                  Contact support
+                </a>
+              </div>
+            </div>
+          )}
         </div>
       </main>
     );
