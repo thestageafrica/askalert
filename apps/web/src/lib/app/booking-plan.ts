@@ -25,6 +25,8 @@ export type BookingAction = {
   amount_minor?: number | null;
   disabled?: boolean;
   disabled_reason?: string;
+  change_id?: string;
+  visit_at?: string | null;
   secondary?: BookingAction[];
 };
 
@@ -35,6 +37,8 @@ const actionSchema: z.ZodType<BookingAction> = z.lazy(() =>
     amount_minor: z.number().int().nullable().optional(),
     disabled: z.boolean().optional(),
     disabled_reason: z.string().optional(),
+    change_id: z.string().optional(),
+    visit_at: z.string().nullable().optional(),
     secondary: z.array(actionSchema).optional(),
   }),
 );
@@ -62,6 +66,14 @@ const changeSchema = z.object({
   over_cap: z.boolean().optional(),
 });
 
+const visitChangeSchema = z.object({
+  id: z.string(),
+  proposed_by_role: z.enum(['buyer', 'vendor']),
+  proposed_for: z.string(),
+  previous_at: z.string().nullable().optional(),
+  reason: z.string().nullable().optional(),
+});
+
 const intOrNull = z.number().int().nullable().optional();
 
 export const bookingPlanSchema = z.object({
@@ -80,6 +92,13 @@ export const bookingPlanSchema = z.object({
   extra_total_minor: intOrNull,
   visit_scheduled_at: z.string().nullable().optional(),
   arrival_code: z.string().nullable().optional(),
+  visit_change_count: z.number().int().optional(),
+  visit_changes_left: z.number().int().optional(),
+  visit_change: visitChangeSchema.nullable().optional(),
+  arrived_at: z.string().nullable().optional(),
+  buyer_ready_at: z.string().nullable().optional(),
+  noshow_outcome: z.string().nullable().optional(),
+  checkin_grace_minutes: z.number().int().optional(),
   vendor_marked_done_at: z.string().nullable().optional(),
   caller_role: z.enum(['buyer', 'vendor', 'admin']),
   stages: z.array(stageSchema),
@@ -142,6 +161,10 @@ export type ActionInput = {
   includesMaterials?: boolean;
   includesTransport?: boolean;
   rating?: number;
+  /** A visit time as an ISO string. */
+  visitAt?: string;
+  /** The arrival code the buyer read out. */
+  code?: string;
 };
 
 export type ActionResult =
@@ -149,7 +172,7 @@ export type ActionResult =
   | { ok: false; stale?: boolean; error: string };
 
 /** What each action needs typed in before it can run. */
-export type InputKind = 'none' | 'amount_terms' | 'amount' | 'amount_text' | 'text' | 'rating';
+export type InputKind = 'none' | 'amount_terms' | 'amount' | 'amount_text' | 'text' | 'rating' | 'datetime' | 'datetime_reason' | 'code' | 'reason_optional';
 
 export function inputKindFor(key: string): InputKind {
   switch (key) {
@@ -166,6 +189,14 @@ export function inputKindFor(key: string): InputKind {
       return 'text';
     case 'rate_vendor':
       return 'rating';
+    case 'set_visit_time':
+      return 'datetime';
+    case 'propose_reschedule':
+      return 'datetime_reason';
+    case 'vendor_arrive':
+      return 'code';
+    case 'cancel_visit':
+      return 'reason_optional';
     default:
       return 'none';
   }
@@ -188,11 +219,22 @@ const ERROR_TEXT: Record<string, string> = {
   skip_not_allowed: 'This service needs an inspection.',
   visit_already_happened: 'The visit already happened.',
   reason_required: 'Add a short reason.',
+  visit_time_in_past: 'Pick a time that has not passed yet.',
+  visit_time_too_far: 'Pick a date within the next two weeks.',
+  visit_time_required: 'Pick a date and time.',
+  use_reschedule: 'The buyer has paid, so ask to reschedule instead.',
+  reschedule_limit_reached: 'This visit has already been moved the most times allowed.',
+  reschedule_too_late: 'It is too close to the visit to move it.',
+  change_already_answered: 'That request was already answered.',
+  visit_already_started: 'The visit has already started.',
+  checkin_not_open: 'Check-in opens shortly before the visit time.',
+  arrival_required: 'Check in at the visit first.',
+  stale_state: 'This booking changed. We loaded the latest.',
 };
 
 export function friendlyError(message: string | undefined): { text: string; stale: boolean } {
   const code = Object.keys(ERROR_TEXT).find((c) => message?.includes(c));
-  const stale = code === 'stale_state_version' || code === 'wrong_stage';
+  const stale = code === 'stale_state_version' || code === 'wrong_stage' || code === 'stale_state';
   return { text: code ? ERROR_TEXT[code]! : 'That did not go through. Please try again.', stale };
 }
 
@@ -333,6 +375,36 @@ export async function runBookingAction(
       return c
         ? call(client, 'buyer_respond_change_request', { p_change_id: c.id, p_approve: action.key === 'approve_change' })
         : { ok: false, stale: true, error: 'That request is already answered.' };
+    }
+    case 'set_visit_time':
+      return call(client, 'booking_set_visit_time', { p_booking_id: id, p_visit_at: input.visitAt ?? null, p_note: '' });
+    case 'propose_reschedule':
+      return call(client, 'booking_propose_visit_change', { p_booking_id: id, p_visit_at: input.visitAt ?? null, p_reason: input.text ?? '' });
+    case 'accept_visit_change':
+    case 'decline_visit_change':
+      return action.change_id
+        ? call(client, 'booking_respond_visit_change', { p_change_id: action.change_id, p_accept: action.key === 'accept_visit_change' })
+        : { ok: false, stale: true, error: 'That request is already answered.' };
+    case 'withdraw_visit_change':
+      return action.change_id
+        ? call(client, 'booking_withdraw_visit_change', { p_change_id: action.change_id })
+        : { ok: false, stale: true, error: 'That request is already answered.' };
+    case 'buyer_ready':
+      return call(client, 'booking_buyer_ready', { p_booking_id: id });
+    case 'cancel_visit':
+      return call(client, 'booking_cancel_visit', { p_booking_id: id, p_state_version: v, p_reason: input.text ?? '' });
+    case 'vendor_arrive': {
+      const { data, error } = await remote(client).rpc('booking_vendor_arrive', { p_booking_id: id, p_code: input.code?.trim() || null });
+      if (error) {
+        const f = friendlyError(error.message);
+        return { ok: false, stale: f.stale, error: f.text };
+      }
+      const r = data as { ok?: boolean; status?: string; tries_left?: number } | null;
+      if (r?.ok) return { ok: true };
+      if (r?.status === 'too_early') return { ok: false, error: 'Check-in opens shortly before the visit time.' };
+      if (r?.status === 'locked') return { ok: false, error: 'Too many wrong codes. Check in without the code, or ask the buyer to contact support.' };
+      if (r?.status === 'wrong_code') return { ok: false, error: `That code is not right. ${r.tries_left ?? 0} tries left.` };
+      return { ok: false, error: 'That did not go through. Please try again.' };
     }
     case 'confirm_job_done':
       return call(client, 'booking_buyer_confirm_job_done', { p_booking_id: id, p_state_version: v });

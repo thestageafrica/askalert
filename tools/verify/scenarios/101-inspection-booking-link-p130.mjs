@@ -194,7 +194,7 @@ export const tests = [
       assert.ok(r.state_version > versionAfterSchedule);
       let p = await plan(as, buyer, b.id);
       assert.equal(p.next_action.key, 'waiting_for_visit');
-      assert.equal((await plan(as, vendor, b.id)).next_action.key, 'vendor_confirm_visit');
+      assert.equal((await plan(as, vendor, b.id)).next_action.key, 'vendor_arrive');
 
       const code = (await admin.query('select check_in_code from public.inspection_bookings where id = $1', [inspId])).rows[0].check_in_code;
       await call(as, vendor, 'select public.inspection_apply_event($1,$2,$3,$4::jsonb)', [inspId, 'arrive', `arrive:${randomUUID()}`, JSON.stringify({ code })]);

@@ -58,6 +58,17 @@ Scope:
 
 Tests: past date refused, only the vendor sets the first time, both sides propose, cap and 2-hour rule enforced, reminders move, decline keeps the old time, visit time unlocks "arrived", no-show outcomes, a stale or repeated button changes nothing.
 
+**R2 status: built, awaiting your go to commit.** Migration `20261211000008_visit_schedule_noshow.sql` (rollback included). New admin-tunable settings on `booking_policy_settings` (change with `admin_update_booking_policy`): check-in grace 20 min, check-in opens 30 min, reschedule limit 2, cut-off 2 h, max days ahead 14, strike limit 3, no-show review 7 days, arrival code tries 5, late-cancel refund 100%, plus two switches that default off: `require_arrival_before_visit_done` and `require_visit_time_on_offer`.
+
+Known gaps in R2, to be decided or built later:
+- Location-based check-in is not built; arrival is proved by the code and timestamps only.
+- The two switches above default off because the WhatsApp quote flow has no date step and the vendor arrival screen is new. Turn them on in settings once vendors are used to it.
+- The admin review of a no-show supports "confirm" and "refund buyer"; paying the vendor after a refund is not built.
+- Late buyer cancellation refunds the fee less the AskAlert commission (times the percentage setting). Please confirm this reading of your rule.
+- Refund reversals are proportional across vendor, VAT and commission lines, so the commission is not retained to the kobo.
+- The admin settings screen for the new fields is not built yet; set them through the SQL function until R4.
+- The visit time is not yet shown in the buyer requests list, vendor bookings list or admin view (R4).
+
 Deploy: `pnpm whatsapp:bundle-edge`, `pnpm whatsapp:bundle-outbound`, `pnpm verify:db`, `pnpm db:push`, deploy `process-jobs`, push to git.
 
 ## R3. Filters (app and admin)

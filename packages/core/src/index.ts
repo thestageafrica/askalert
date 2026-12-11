@@ -225,6 +225,7 @@ export {
   serviceHeadline,
   stageLabel,
   timelineLines,
+  visitWhen,
   type ActionCopy,
   type BookingAction,
   type BookingChange,
@@ -232,4 +233,5 @@ export {
   type BookingPlan as BookingPlanView,
   type BookingStage,
   type PhoneSegment,
+  type VisitChange,
 } from './booking-copy';

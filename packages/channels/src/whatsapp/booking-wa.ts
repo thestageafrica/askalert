@@ -189,6 +189,17 @@ export const BOOKING_WA_RULES: Record<string, Rule[]> = {
   vendor_marked_done: [{ to: 'buyer', kind: 'job_done_confirm' }],
   job_marked_done: [{ to: 'buyer', kind: 'job_done_confirm' }],
   job_auto_confirm_reminder: [{ to: 'buyer', kind: 'job_done_confirm' }],
+  visit_time_set: [{ to: 'buyer', kind: 'inspection_reminder' }],
+  visit_rescheduled: [{ to: 'buyer', kind: 'inspection_reminder' }, { to: 'vendor', kind: 'inspection_reminder' }],
+  visit_change_requested: [{ to: 'buyer', kind: 'info' }, { to: 'vendor', kind: 'info' }],
+  visit_change_declined: [{ to: 'buyer', kind: 'info' }, { to: 'vendor', kind: 'info' }],
+  buyer_ready: [{ to: 'vendor', kind: 'info' }],
+  vendor_arrived: [{ to: 'buyer', kind: 'info' }],
+  visit_vendor_no_show: [{ to: 'buyer', kind: 'info', urgent: true }, { to: 'vendor', kind: 'info' }],
+  visit_buyer_no_show: [{ to: 'buyer', kind: 'info' }, { to: 'vendor', kind: 'info' }],
+  visit_no_evidence: [{ to: 'buyer', kind: 'info', urgent: true }, { to: 'vendor', kind: 'info' }],
+  visit_conflict: [{ to: 'buyer', kind: 'info', urgent: true }, { to: 'vendor', kind: 'info' }],
+  priority_rebook_offered: [{ to: 'buyer', kind: 'info' }],
   visit_reminder_24h: [{ to: 'buyer', kind: 'inspection_reminder' }, { to: 'vendor', kind: 'inspection_reminder' }],
   visit_reminder_2h: [{ to: 'buyer', kind: 'inspection_reminder' }, { to: 'vendor', kind: 'inspection_reminder' }],
   payment_refunded: [{ to: 'buyer', kind: 'info', urgent: true }],
@@ -246,6 +257,9 @@ const BUTTON_TITLE: Record<string, string> = {
   mark_job_done: 'Mark done',
   raise_extra_work: 'Extra work',
   reschedule: 'Reschedule',
+  accept_visit_change: 'Accept new time',
+  decline_visit_change: 'Keep current time',
+  buyer_ready: 'I am ready',
   rate_vendor: 'Rate vendor',
 };
 
@@ -265,10 +279,12 @@ export function waActions(plan: BookingPlanView): BookingAction[] {
   const out: BookingAction[] = [];
   const actionable = (a: BookingAction) =>
     !a.disabled && !a.key.startsWith('waiting_') && a.key !== 'vendor_in_service' && a.key !== 'payout_status'
-    && !a.key.startsWith('booking_') && a.key !== 'extra_work_pending' && a.key !== 'confirm_or_dispute';
+    && !a.key.startsWith('booking_') && a.key !== 'extra_work_pending' && a.key !== 'confirm_or_dispute'
+    // These need a date or a code typed in, or are destructive: they are done in the app.
+    && !['set_visit_time', 'vendor_arrive', 'propose_reschedule', 'cancel_visit', 'withdraw_visit_change', 'vendor_confirm_visit'].includes(a.key);
   const containers = new Set([
     'respond_skip_request', 'respond_fixed_price', 'respond_to_job_counter', 'respond_change_request',
-    'confirm_or_dispute', 'vendor_in_service',
+    'confirm_or_dispute', 'vendor_in_service', 'respond_visit_change',
   ]);
   if (actionable(next) && !containers.has(next.key)) out.push(next);
   for (const s of next.secondary ?? []) if (actionable(s)) out.push(s);

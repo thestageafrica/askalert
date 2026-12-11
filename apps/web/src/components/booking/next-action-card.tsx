@@ -24,6 +24,9 @@ type Props = {
 
 /** Actions whose own title is a button (the rest are sentences with buttons under them). */
 const PRIMARY_BUTTON_KEYS = new Set([
+  'set_visit_time',
+  'vendor_arrive',
+  'buyer_ready',
   'pay_inspection_fee',
   'pay_balance',
   'pay_service',
@@ -40,6 +43,18 @@ const PRIMARY_BUTTON_KEYS = new Set([
   'rate_vendor',
 ]);
 
+/** The browser gives a local date and time; the visit is always in Lagos time (UTC+1, no daylight saving). */
+function lagosToIso(value: string): string | null {
+  if (!value) return null;
+  const d = new Date(`${value}:00+01:00`);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
+
+function nowLocalInput(): string {
+  const d = new Date(Date.now() + 3600_000);
+  return d.toISOString().slice(0, 16);
+}
+
 /**
  * The one thing to do now. Everything on this card comes from plan.next_action; a button that
  * the server marked disabled shows why. Forms open in place for actions that need typing.
@@ -52,13 +67,15 @@ export function NextActionCard({ plan, busy, error, notice, onRun }: Props) {
   const [mats, setMats] = useState(false);
   const [transport, setTransport] = useState(false);
   const [rating, setRating] = useState(5);
+  const [when, setWhen] = useState('');
+  const [code, setCode] = useState('');
 
   if (!action) {
     return null;
   }
 
   const copy = actionCopy(plan, action);
-  // Reschedule has no server function yet, so it is not shown rather than shown and failing.
+  // The old Reschedule key is replaced by 'propose_reschedule', which has a server function.
   const secondary = (action.secondary ?? []).filter((s) => s.key !== 'reschedule');
   const terminal = Boolean(plan.terminal);
 
@@ -80,6 +97,14 @@ export function NextActionCard({ plan, busy, error, notice, onRun }: Props) {
       input.text = text.trim();
     }
     if (kind === 'rating') input.rating = rating;
+    if (kind === 'datetime' || kind === 'datetime_reason') {
+      const iso = lagosToIso(when);
+      if (!iso) return;
+      input.visitAt = iso;
+      if (kind === 'datetime_reason') input.text = text.trim();
+    }
+    if (kind === 'code') input.code = code.trim();
+    if (kind === 'reason_optional') input.text = text.trim();
     onRun(a, input);
   };
 
@@ -115,7 +140,29 @@ export function NextActionCard({ plan, busy, error, notice, onRun }: Props) {
     const kind = inputKindFor(a.key);
     return (
       <div className="mt-2 space-y-2 rounded-2xl border border-border/60 bg-card-muted p-3">
-        {kind !== 'text' && kind !== 'rating' ? (
+        {kind === 'datetime' || kind === 'datetime_reason' ? (
+          <>
+            <Input label="Date and time (Lagos time)" type="datetime-local" value={when} min={nowLocalInput()} onChange={(e) => setWhen(e.target.value)} />
+            {kind === 'datetime_reason' ? <Input label="Reason (optional)" value={text} onChange={(e) => setText(e.target.value)} /> : null}
+          </>
+        ) : null}
+        {kind === 'code' ? (
+          <Input
+            label="Arrival code from the buyer (4 digits)"
+            inputMode="numeric"
+            maxLength={4}
+            value={code}
+            onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+          />
+        ) : null}
+        {kind === 'code' ? <p className="text-xs text-muted-foreground">If the buyer is not there, leave the code empty to check in and wait.</p> : null}
+        {kind === 'reason_optional' ? (
+          <>
+            <Input label="Reason (optional)" value={text} onChange={(e) => setText(e.target.value)} />
+            <p className="text-xs text-muted-foreground">Refunds follow the cancellation rules for how close the visit is.</p>
+          </>
+        ) : null}
+        {kind !== 'text' && kind !== 'rating' && kind !== 'datetime' && kind !== 'datetime_reason' && kind !== 'code' && kind !== 'reason_optional' ? (
           <Input
             label={a.key === 'negotiate_job_price' ? 'Your offer (₦)' : kind === 'amount_text' ? 'Extra amount (₦)' : 'Price (₦)'}
             inputMode="numeric"
@@ -158,7 +205,7 @@ export function NextActionCard({ plan, busy, error, notice, onRun }: Props) {
           </div>
         ) : null}
         <Button type="button" className="min-h-11 w-full" disabled={busy} loading={busy} onClick={() => submit(a)}>
-          Send
+          {a.key === 'cancel_visit' ? 'Cancel the visit' : a.key === 'vendor_arrive' ? 'Check in' : 'Send'}
         </Button>
       </div>
     );
@@ -186,7 +233,7 @@ export function NextActionCard({ plan, busy, error, notice, onRun }: Props) {
           {secondary.map((s) =>
             PRIMARY_BUTTON_KEYS.has(s.key) && s.key !== 'accept_job_price'
               ? renderButton(s, actionCopy(plan, s).button ?? secondaryLabel(s), 'primary')
-              : renderButton(s, secondaryLabel(s), s.key === 'accept_fixed_price' || s.key === 'agree_skip_inspection' ? 'primary' : 'ghost'),
+              : renderButton(s, secondaryLabel(s), s.key === 'accept_fixed_price' || s.key === 'agree_skip_inspection' || s.key === 'accept_visit_change' ? 'primary' : 'ghost'),
           )}
         </div>
       ) : null}

@@ -12,7 +12,19 @@ export type BookingAction = {
   amount_minor?: number | null;
   disabled?: boolean;
   disabled_reason?: string;
+  /** For answering a reschedule request. */
+  change_id?: string;
+  /** The visit time an action refers to. */
+  visit_at?: string | null;
   secondary?: BookingAction[];
+};
+
+export type VisitChange = {
+  id: string;
+  proposed_by_role: 'buyer' | 'vendor';
+  proposed_for: string;
+  previous_at?: string | null;
+  reason?: string | null;
 };
 
 export type BookingStage = {
@@ -56,6 +68,13 @@ export type BookingPlan = {
   visit_scheduled_at?: string | null;
   /** The buyer's arrival code. Only ever returned to the buyer. */
   arrival_code?: string | null;
+  visit_change_count?: number;
+  visit_changes_left?: number;
+  visit_change?: VisitChange | null;
+  arrived_at?: string | null;
+  buyer_ready_at?: string | null;
+  noshow_outcome?: string | null;
+  checkin_grace_minutes?: number;
   vendor_marked_done_at?: string | null;
   caller_role: 'buyer' | 'vendor' | 'admin';
   stages: BookingStage[];
@@ -186,7 +205,18 @@ export function phoneSegments(stages: BookingStage[]): PhoneSegment[] {
   return out;
 }
 
+/** A visit time such as 'Thu 12 Dec, 10:00', always in Lagos time. */
+export function visitWhen(iso: string | null | undefined): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleString('en-NG', {
+    weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Africa/Lagos',
+  });
+}
+
 const REASON_COPY: Record<string, string> = {
+  visit_not_open: 'Check-in opens shortly before the visit time.',
   counter_round_used: 'You already used your one counter offer.',
   extra_work_unresolved: 'Answer the extra work request first.',
 };
@@ -296,6 +326,26 @@ export function actionCopy(plan: BookingPlan, action: BookingAction): ActionCopy
       return { title: 'Rate the vendor', body: 'Your rating helps other buyers.', button: 'Rate' };
     case 'payout_status':
       return { title: 'Job complete', body: 'Your payout and receipt are on the way.' };
+    case 'set_visit_time':
+      return { title: 'Set the visit time', body: 'Pick the date and time you will be there. The buyer is told, and reminders follow it.', button: 'Set visit time' };
+    case 'waiting_for_visit':
+      return {
+        title: action.visit_at ? `Visit: ${visitWhen(action.visit_at)}` : 'Waiting for the vendor to set the visit time',
+        body: action.visit_at ? 'Give the vendor your arrival code when they arrive.' : 'You get a message as soon as a time is set.',
+      };
+    case 'buyer_ready':
+      return { title: `Visit: ${visitWhen(action.visit_at)}`, body: 'Tell the vendor you are there and ready. Give them your arrival code when they arrive.', button: 'I am ready' };
+    case 'vendor_arrive':
+      return { title: `Visit: ${visitWhen(action.visit_at)}`, body: 'When you arrive, ask the buyer for their arrival code and enter it. If the buyer is not there, check in without it and wait.', button: 'I have arrived' };
+    case 'vendor_confirm_visit':
+      return { title: 'Visit in progress', body: 'Mark the visit done when you have finished the inspection.' };
+    case 'respond_visit_change':
+      return {
+        title: `New visit time asked: ${visitWhen(action.visit_at)}`,
+        body: plan.visit_change?.reason ? `Reason: ${plan.visit_change.reason}` : 'Accept the new time, or keep the current one.',
+      };
+    case 'waiting_for_visit_change':
+      return { title: `You asked for ${visitWhen(action.visit_at)}`, body: 'The other side answers next. The current time stands until they accept.' };
     case 'booking_cancelled':
       return { title: 'Booking cancelled', body: 'Nothing more to do here.' };
     case 'booking_expired':
@@ -315,6 +365,11 @@ const ACTION_LABELS: Record<string, string> = {
   accept_fixed_price: 'Accept fixed price',
   send_fixed_price: 'Send fixed price',
   reschedule: 'Reschedule',
+  propose_reschedule: 'Ask to reschedule',
+  cancel_visit: 'Cancel visit',
+  accept_visit_change: 'Accept new time',
+  decline_visit_change: 'Keep current time',
+  withdraw_visit_change: 'Withdraw request',
   negotiate_job_price: 'Negotiate',
   decline_job_price: 'Decline',
   accept_job_counter: 'Accept offer',
@@ -366,6 +421,31 @@ export function eventLine(event: BookingEvent, viewer: BookingPlan['caller_role'
         : 'Inspection scheduled';
     case 'visit_done':
       return `${v} completed the visit`;
+    case 'visit_time_set':
+      return typeof meta.visit_at === 'string' ? `${event.actor_role === 'vendor' ? v : 'The visit'} set the visit for ${visitWhen(meta.visit_at)}` : 'Visit time set';
+    case 'visit_change_requested':
+      return `${event.actor_role === 'buyer' ? byBuyer : v} asked to move the visit to ${visitWhen(typeof meta.to === 'string' ? meta.to : null)}`;
+    case 'visit_rescheduled':
+      return `Visit moved to ${visitWhen(typeof meta.to === 'string' ? meta.to : null)}`;
+    case 'visit_change_declined':
+      return 'The visit time stays the same';
+    case 'visit_change_withdrawn':
+      return 'The request to move the visit was withdrawn';
+    case 'buyer_ready':
+      return viewer === 'buyer' ? 'You said you are ready' : 'The buyer is ready';
+    case 'vendor_arrived':
+      return meta.proof === 'code' ? `${v} arrived and the code matched` : `${v} checked in`;
+    case 'visit_vendor_no_show':
+      return `${v} did not check in. The fee is refunded`;
+    case 'visit_buyer_no_show':
+      return 'The buyer was not there when the vendor arrived';
+    case 'visit_no_evidence':
+    case 'visit_conflict':
+      return 'We could not confirm the visit. The fee is refunded and our team will review it';
+    case 'priority_rebook_offered':
+      return 'You can rebook with priority';
+    case 'noshow_reviewed':
+      return 'Our team reviewed the missed visit';
     case 'job_price_sent':
       return `${v} sent a job price${amount}`;
     case 'job_price_accepted':

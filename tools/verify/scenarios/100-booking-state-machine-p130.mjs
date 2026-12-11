@@ -290,7 +290,7 @@ export const tests = [
       assert.equal(statusOf(buyerPlan, 'inspection_fee'), 'done');
       assert.equal(statusOf(buyerPlan, 'visit'), 'current');
       assert.equal(buyerPlan.next_action.key, 'waiting_for_visit');
-      assert.equal(vendorPlan.next_action.key, 'vendor_confirm_visit');
+      assert.equal(vendorPlan.next_action.key, 'set_visit_time');
 
       // The buyer cannot mark the visit done; the vendor can.
       await assert.rejects(

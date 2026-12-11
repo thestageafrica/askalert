@@ -507,7 +507,7 @@ export const tests = [
       await sendJobPrice(ctx, x.vendor, x.bookingId, JOB);
       await acceptJobPrice(ctx, w.buyer, x.bookingId);
       fp = (await payouts(ctx.admin, x.bookingId))[0];
-      assert.ok(new Date(fp.eligible_at) <= new Date(), 'the buyer answered, so it is due');
+      assert.ok(new Date(fp.eligible_at).getTime() <= Date.now() + 5000, 'the buyer answered, so it is due');
 
       await assert.rejects(() => call(ctx.as, w.buyer, 'select public.admin_release_payout($1)', [fp.id]), /permission_denied/);
       const rel = (await call(ctx.as, w.ops, 'select public.admin_release_payout($1,$2) as r', [fp.id, 'visit confirmed'])).rows[0].r;

@@ -21,6 +21,7 @@ import { NextActionCard } from './next-action-card';
 import { BookingTimeline } from './booking-timeline';
 import { VendorJobCardView } from './vendor-job-card';
 import { ArrivalCodeCard } from './arrival-code-card';
+import { VisitCard } from './visit-card';
 
 type Props = {
   requestId: string;
@@ -172,6 +173,7 @@ export function BookingPanel({ requestId, vendorName, onBooking }: Props) {
   return (
     <div className="space-y-4">
       <StageBar plan={plan} />
+      <VisitCard plan={plan} />
       <ArrivalCodeCard plan={plan} />
       <NextActionCard plan={plan} busy={busy} error={error} notice={notice} onRun={(a, i) => void run(a, i)} />
       {plan.caller_role === 'vendor' && card ? <VendorJobCardView plan={plan} card={card} /> : null}

@@ -220,3 +220,26 @@ describe('the arrival code', () => {
     expect(composeBookingMessage({ ...base, plan: plan({ current_stage: 'job_price', arrival_code: '4821' }), role: 'buyer' }).body).not.toContain('4821');
   });
 });
+
+describe('visit scheduling', () => {
+  it('has a rule for every visit event, and the vendor no-show alert is urgent', () => {
+    for (const key of ['visit_time_set', 'visit_rescheduled', 'visit_change_requested', 'visit_change_declined', 'visit_vendor_no_show', 'visit_buyer_no_show', 'visit_no_evidence', 'visit_conflict']) {
+      expect(BOOKING_WA_RULES[key]?.length, key).toBeGreaterThan(0);
+    }
+    expect(BOOKING_WA_RULES.visit_vendor_no_show!.find((r) => r.to === 'buyer')?.urgent).toBe(true);
+  });
+  it('a reschedule request offers accept and keep, never a typed date', () => {
+    const p = plan({ next_action: { key: 'respond_visit_change', secondary: [{ key: 'accept_visit_change' }, { key: 'decline_visit_change' }] } });
+    expect(waActions(p).map((a) => a.key)).toEqual(['accept_visit_change', 'decline_visit_change']);
+    expect(waActions(p).map(buttonTitle)).toEqual(['Accept new time', 'Keep current time']);
+  });
+  it('actions that need a date or a code are left to the app', () => {
+    const p = plan({ next_action: { key: 'set_visit_time', secondary: [{ key: 'propose_reschedule' }, { key: 'cancel_visit' }] } });
+    expect(waActions(p)).toEqual([]);
+    expect(waActions(plan({ next_action: { key: 'vendor_arrive' } }))).toEqual([]);
+  });
+  it('the buyer can tap Ready from WhatsApp', () => {
+    const p = plan({ next_action: { key: 'buyer_ready' } });
+    expect(waActions(p).map(buttonTitle)).toEqual(['I am ready']);
+  });
+});
