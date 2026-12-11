@@ -13,8 +13,8 @@ export const title = 'Booking invoice: pay number, expiry, line items and VAT on
 async function setVat(admin, on) {
   await admin.query("delete from public.rate_settings where note = 'p106'");
   await admin.query(
-    `insert into public.rate_settings (effective_from, commission_pct, vat_enabled, vat_pct, note)
-     values (timezone('utc', now()) - interval '1 millisecond', 10, $1, 7.5, 'p106')`,
+    `insert into public.rate_settings (effective_from, commission_pct, vat_enabled, vat_pct, buyer_pays_booking_vat, note)
+     values (timezone('utc', now()) - interval '1 millisecond', 10, $1, 7.5, false, 'p106')`,
     [on],
   );
 }

@@ -12,6 +12,7 @@ interface RateSettings {
   vat_enabled: boolean;
   vat_pct: number;
   prices_include_vat: boolean;
+  buyer_pays_booking_vat: boolean;
   processor_fee_bearer: string;
   payout_fee_bearer: string;
   staged_fee_pct: number;
@@ -142,6 +143,25 @@ export function RatesFeesPanel({ locked }: { locked: boolean }) {
             onChange={(e) => setSettings((s) => ({ ...s, prices_include_vat: e.target.checked }))}
           />
           <label htmlFor="prices_include_vat" className="text-xs">Prices include VAT (plans/credits)</label>
+        </div>
+        <div className="col-span-2 rounded-lg border border-border/60 p-3">
+          <div className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              id="buyer_pays_booking_vat"
+              defaultChecked={c.buyer_pays_booking_vat ?? true}
+              disabled={locked}
+              onChange={(e) => setSettings((s) => ({ ...s, buyer_pays_booking_vat: e.target.checked }))}
+            />
+            <label htmlFor="buyer_pays_booking_vat" className="text-xs font-semibold">
+              Buyer pays VAT on the AskAlert service fee (bookings)
+            </label>
+          </div>
+          <p className="mt-1 text-xs text-muted-foreground">
+            On: the VAT on AskAlert&apos;s commission is added to the buyer&apos;s total for inspection fees,
+            balances, service payments and extra work. Off: the VAT is taken from the vendor&apos;s share and the
+            buyer pays the stage amount only. Needs &quot;VAT enabled&quot; to have any effect. Applies to new invoices.
+          </p>
         </div>
       </div>
 
