@@ -284,6 +284,10 @@ export type VendorBooking = {
   visitAt?: string | null;
   /** Who asked to move the visit, while the answer is still waiting. */
   visitChangeBy?: 'buyer' | 'vendor' | null;
+  currentStage?: string | null;
+  nextActionKey?: string | null;
+  paidOutMinor?: number;
+  owedMinor?: number;
 };
 
 export type VendorDashboardStats = {

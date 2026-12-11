@@ -117,6 +117,10 @@ const remoteBookingRowSchema = z.object({
   service_name: z.string().nullable().optional(),
   visit_at: z.string().nullable().optional(),
   visit_change_by: z.enum(['buyer', 'vendor']).nullable().optional(),
+  current_stage: z.string().nullable().optional(),
+  next_action_key: z.string().nullable().optional(),
+  paid_out_minor: z.number().int().optional(),
+  owed_minor: z.number().int().optional(),
 });
 
 const dashboardStatsSchema = z.object({
@@ -445,6 +449,10 @@ export async function listRemoteVendorBookings(
       serviceName: row.service_name,
       visitAt: row.visit_at,
       visitChangeBy: row.visit_change_by,
+      currentStage: row.current_stage,
+      nextActionKey: row.next_action_key,
+      paidOutMinor: row.paid_out_minor ?? 0,
+      owedMinor: row.owed_minor ?? 0,
     };
   });
   return { ok: true, bookings };

@@ -33,7 +33,7 @@ export function useListFilters(): { filters: ListFilters; setFilter: (key: keyof
   return {
     filters,
     setFilter: (key, value) => go({ ...filters, [key]: value }),
-    clear: () => go({ q: '', service: '', status: '', range: '' }),
+    clear: () => go({ q: '', service: '', status: '', range: '', tab: filters.tab }),
   };
 }
 
@@ -91,6 +91,7 @@ export function ListFilterBar({
             ))}
           </select>
         </label>
+        {statusOptions.length > 0 ? (
         <label className="flex flex-col gap-1 text-xs font-semibold text-muted-foreground">
           Status
           <select value={filters.status} onChange={(event) => onChange('status', event.target.value)} className={fieldClass}>
@@ -102,6 +103,7 @@ export function ListFilterBar({
             ))}
           </select>
         </label>
+        ) : null}
         <label className="flex flex-col gap-1 text-xs font-semibold text-muted-foreground">
           Date
           <select value={filters.range} onChange={(event) => onChange('range', event.target.value)} className={fieldClass}>

@@ -34,7 +34,7 @@ function booking(over: Partial<VendorBooking>): VendorBooking {
 describe('filters in the address bar', () => {
   it('reads and writes the same choices, leaving out empty ones', () => {
     const f = readFilters(new URLSearchParams('service=ac-repair&status=booked&q=lekki'));
-    expect(f).toEqual({ q: 'lekki', service: 'ac-repair', status: 'booked', range: '' });
+    expect(f).toEqual({ q: 'lekki', service: 'ac-repair', status: 'booked', range: '', tab: '' });
     expect(filtersToQuery(f)).toBe('q=lekki&service=ac-repair&status=booked');
     expect(filtersToQuery(EMPTY_FILTERS)).toBe('');
     expect(hasActiveFilters(EMPTY_FILTERS)).toBe(false);
@@ -85,5 +85,27 @@ describe('vendor bookings', () => {
   });
   it('skips bookings with no service when listing options', () => {
     expect(bookingServiceOptions(list).map((o) => o.value)).toEqual(['ac-repair', 'cleaning']);
+  });
+});
+
+describe('vendor tabs and earnings', () => {
+  const later = new Date(NOW + 2 * DAY).toISOString();
+  it('puts each booking on exactly one tab', async () => {
+    const { vendorBookingTab, vendorTabCounts, vendorEarnings } = await import('./list-filters');
+    expect(vendorBookingTab(booking({ currentStage: 'visit', nextActionKey: 'set_visit_time' }), NOW)).toBe('needs_action');
+    expect(vendorBookingTab(booking({ currentStage: 'visit', nextActionKey: 'waiting_for_visit', visitAt: later }), NOW)).toBe('upcoming');
+    expect(vendorBookingTab(booking({ currentStage: 'service', nextActionKey: 'waiting_for_buyer' }), NOW)).toBe('in_progress');
+    expect(vendorBookingTab(booking({ currentStage: 'done' }), NOW)).toBe('completed');
+    expect(vendorBookingTab(booking({ currentStage: 'disputed', nextActionKey: 'set_visit_time' }), NOW)).toBe('disputed');
+    const all = [booking({ id: '1', nextActionKey: 'vendor_arrive' }), booking({ id: '2', currentStage: 'done' })];
+    const counts = vendorTabCounts(all, NOW);
+    expect(Object.values(counts).reduce((a, b) => a + b, 0)).toBe(2);
+    expect(vendorEarnings([booking({ owedMinor: 500, paidOutMinor: 100 }), booking({ owedMinor: 250 })])).toEqual({ owedMinor: 750, paidOutMinor: 100 });
+  });
+  it('the tab filter narrows the list and is not counted as an active filter', async () => {
+    const { hasActiveFilters } = await import('./list-filters');
+    const list = [booking({ id: '1', nextActionKey: 'vendor_arrive' }), booking({ id: '2', currentStage: 'done' })];
+    expect(filterVendorBookings(list, { ...EMPTY_FILTERS, tab: 'completed' }, NOW).map((b) => b.id)).toEqual(['2']);
+    expect(hasActiveFilters({ ...EMPTY_FILTERS, tab: 'completed' })).toBe(false);
   });
 });

@@ -7,11 +7,13 @@ export type ListFilters = {
   service: string;
   status: string;
   range: string;
+  /** The vendor bookings tab. */
+  tab: string;
 };
 
-export const EMPTY_FILTERS: ListFilters = { q: '', service: '', status: '', range: '' };
+export const EMPTY_FILTERS: ListFilters = { q: '', service: '', status: '', range: '', tab: '' };
 
-export const FILTER_KEYS = ['q', 'service', 'status', 'range'] as const;
+export const FILTER_KEYS = ['q', 'service', 'status', 'range', 'tab'] as const;
 
 export const RANGE_OPTIONS = [
   { value: '7d', label: 'Last 7 days', days: 7 },
@@ -25,6 +27,7 @@ export function readFilters(params: { get(name: string): string | null }): ListF
     service: params.get('service') ?? '',
     status: params.get('status') ?? '',
     range: params.get('range') ?? '',
+    tab: params.get('tab') ?? '',
   };
 }
 
@@ -39,7 +42,7 @@ export function filtersToQuery(filters: ListFilters): string {
 }
 
 export function hasActiveFilters(filters: ListFilters): boolean {
-  return FILTER_KEYS.some((key) => filters[key].trim() !== '');
+  return FILTER_KEYS.some((key) => key !== 'tab' && filters[key].trim() !== '');
 }
 
 export function inRange(iso: string | null | undefined, range: string, now: number): boolean {
@@ -85,14 +88,6 @@ export function filterRequests(requests: AppRequest[], f: ListFilters, now: numb
   });
 }
 
-/** What a vendor sees in the status filter, in plain words. */
-export const VENDOR_BOOKING_STATUS_OPTIONS: Option[] = [
-  { value: 'upcoming', label: 'Upcoming' },
-  { value: 'paid', label: 'Paid' },
-  { value: 'done', label: 'Completed' },
-  { value: 'cancelled', label: 'Cancelled' },
-];
-
 export function bookingServiceOptions(bookings: VendorBooking[]): Option[] {
   return distinctOptions(bookings.map((b) => [b.serviceSlug, b.serviceName]));
 }
@@ -106,6 +101,64 @@ export function filterVendorBookings(
     if (f.service && b.serviceSlug !== f.service) return false;
     if (f.status && b.status !== f.status) return false;
     if (!inRange(b.when, f.range, now)) return false;
+    if (f.tab && vendorBookingTab(b, now) !== f.tab) return false;
     return matchesSearch(f.q, [b.title, b.serviceName, b.slotLabel]);
   });
+}
+
+export const VENDOR_TABS = [
+  { value: 'needs_action', label: 'Needs action' },
+  { value: 'upcoming', label: 'Upcoming' },
+  { value: 'in_progress', label: 'In progress' },
+  { value: 'completed', label: 'Completed' },
+  { value: 'disputed', label: 'Disputed' },
+] as const;
+
+export type VendorTab = (typeof VENDOR_TABS)[number]['value'];
+
+/** Next actions that are only a wait or a status, so there is nothing for the vendor to do. */
+function isWaitOnly(key: string): boolean {
+  return key.startsWith('waiting_') || key.startsWith('booking_') || ['payout_status', 'extra_work_pending', 'confirm_or_dispute'].includes(key);
+}
+
+/** The one tab a booking belongs to. */
+export function vendorBookingTab(b: VendorBooking, now: number): VendorTab {
+  const stage = b.currentStage ?? '';
+  if (stage === 'disputed') return 'disputed';
+  if (b.status === 'done' || b.status === 'cancelled' || ['done', 'cancelled', 'expired'].includes(stage)) return 'completed';
+  if (b.nextActionKey && !isWaitOnly(b.nextActionKey)) return 'needs_action';
+  if (b.visitAt && Date.parse(b.visitAt) > now && (stage === 'visit' || stage === 'inspection_fee' || stage === 'vendor_chosen')) return 'upcoming';
+  return 'in_progress';
+}
+
+export function vendorTabCounts(bookings: VendorBooking[], now: number): Record<VendorTab, number> {
+  const out: Record<VendorTab, number> = { needs_action: 0, upcoming: 0, in_progress: 0, completed: 0, disputed: 0 };
+  for (const b of bookings) out[vendorBookingTab(b, now)] += 1;
+  return out;
+}
+
+export function vendorEarnings(bookings: VendorBooking[]): { owedMinor: number; paidOutMinor: number } {
+  return bookings.reduce(
+    (sum, b) => ({ owedMinor: sum.owedMinor + (b.owedMinor ?? 0), paidOutMinor: sum.paidOutMinor + (b.paidOutMinor ?? 0) }),
+    { owedMinor: 0, paidOutMinor: 0 },
+  );
+}
+
+const NEXT_LABELS: Record<string, string> = {
+  set_visit_time: 'Set the visit time',
+  vendor_arrive: 'Check in at the visit',
+  vendor_confirm_visit: 'Confirm the visit is done',
+  respond_visit_change: 'Answer a reschedule request',
+  send_job_price: 'Send the job price',
+  respond_skip_request: 'Answer a skip request',
+  respond_to_job_counter: 'Answer the price counter',
+  respond_change_request: 'Answer the change request',
+  mark_job_done: 'Mark the job done',
+};
+
+/** The vendor's next step in plain words. */
+export function vendorNextLabel(key: string | null | undefined): string | null {
+  if (!key) return null;
+  if (isWaitOnly(key)) return null;
+  return NEXT_LABELS[key] ?? key.replaceAll('_', ' ').replace(/^./, (c) => c.toUpperCase());
 }

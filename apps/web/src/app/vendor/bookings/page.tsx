@@ -6,8 +6,14 @@ import { visitWhen } from '@askalert/core';
 import { createMoney, formatNaira, parseNairaInput } from '@askalert/payments/browser';
 import { EmptyState } from '../../../components/app/empty-state';
 import { ListFilterBar, useListFilters } from '../../../components/app/list-filter-bar';
-import { VENDOR_BOOKING_STATUS_OPTIONS, bookingServiceOptions, filterVendorBookings } from '../../../lib/app/list-filters';
-import { BookingPanel } from '../../../components/booking/booking-panel';
+import {
+  VENDOR_TABS,
+  bookingServiceOptions,
+  filterVendorBookings,
+  vendorEarnings,
+  vendorNextLabel,
+  vendorTabCounts,
+} from '../../../lib/app/list-filters';
 import { authClient } from '../../../lib/auth/supabase-auth';
 import { webSupabaseEnabled } from '../../../lib/supabase-browser';
 import {
@@ -23,12 +29,18 @@ function eventId(prefix: string): string {
   return `${prefix}:${typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : Date.now()}`;
 }
 
+function nextLabel(booking: VendorBooking): string | null {
+  return booking.visitChangeBy === 'buyer' ? 'Answer a reschedule request' : vendorNextLabel(booking.nextActionKey);
+}
+
 function VendorBookingsBody() {
   const { bookings: allBookings, leads, refreshDesk } = useVendorStore();
   const { filters, setFilter, clear } = useListFilters();
-  const bookings = filterVendorBookings(allBookings, filters, Date.now());
+  const now = Date.now();
+  const bookings = filterVendorBookings(allBookings, filters, now);
+  const counts = vendorTabCounts(allBookings, now);
+  const earnings = vendorEarnings(allBookings);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [openId, setOpenId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [checkInById, setCheckInById] = useState<Record<string, string>>({});
   const [partsById, setPartsById] = useState<Record<string, string>>({});
@@ -36,10 +48,6 @@ function VendorBookingsBody() {
   const acceptedLeads = leads.filter(
     (lead) => lead.status === 'accepted' || lead.activeQuote?.status === 'accepted',
   );
-
-  // A booking with a reschedule waiting for the vendor opens by itself, so it is not missed.
-  const isOpen = (booking: VendorBooking) =>
-    openId === booking.id || (openId === null && booking.visitChangeBy === 'buyer');
 
   const run = async (booking: VendorBooking, action: () => Promise<{ ok: true } | { ok: false; error: string }>) => {
     setBusyId(booking.id);
@@ -63,12 +71,47 @@ function VendorBookingsBody() {
       {error ? <p className="mt-3 text-sm font-medium text-danger">{error}</p> : null}
       <div className="mt-6 space-y-4">
         {allBookings.length > 0 ? (
+          <section aria-label="Earnings" className="grid grid-cols-2 gap-3">
+            <div className="rounded-[1.25rem] border border-border/60 bg-card px-4 py-3">
+              <p className="text-xs font-semibold text-muted-foreground">Waiting to be paid out</p>
+              <p className="mt-1 text-lg font-extrabold">{formatNaira(createMoney(earnings.owedMinor))}</p>
+            </div>
+            <div className="rounded-[1.25rem] border border-border/60 bg-card px-4 py-3">
+              <p className="text-xs font-semibold text-muted-foreground">Paid out</p>
+              <p className="mt-1 text-lg font-extrabold">{formatNaira(createMoney(earnings.paidOutMinor))}</p>
+            </div>
+          </section>
+        ) : null}
+        {allBookings.length > 0 ? (
+          <div role="tablist" aria-label="Booking groups" className="flex gap-2 overflow-x-auto pb-1">
+            {[{ value: '', label: 'All' }, ...VENDOR_TABS].map((tab) => {
+              const active = filters.tab === tab.value;
+              const n = tab.value ? counts[tab.value as keyof typeof counts] : allBookings.length;
+              return (
+                <button
+                  key={tab.value || 'all'}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setFilter('tab', tab.value)}
+                  className={
+                    'min-h-11 shrink-0 rounded-full border px-4 text-sm font-semibold ' +
+                    (active ? 'border-orange-400/40 bg-orange-500 text-navy-900' : 'border-border bg-card text-foreground')
+                  }
+                >
+                  {tab.label} ({n})
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
+        {allBookings.length > 0 ? (
           <ListFilterBar
             filters={filters}
             onChange={setFilter}
             onClear={clear}
             serviceOptions={bookingServiceOptions(allBookings)}
-            statusOptions={VENDOR_BOOKING_STATUS_OPTIONS}
+            statusOptions={[]}
             searchLabel="Job or buyer request"
             resultCount={bookings.length}
             totalCount={allBookings.length}
@@ -127,9 +170,9 @@ function VendorBookingsBody() {
                       className="rounded-[1.25rem] border border-border/60 bg-card px-4 py-3"
                     >
                       <p className="font-extrabold">{booking.title}</p>
-                      {booking.visitChangeBy === 'buyer' ? (
+                      {nextLabel(booking) ? (
                         <p className="mt-1 inline-flex min-h-8 items-center rounded-full bg-orange-500/15 px-3 text-xs font-bold text-orange-text">
-                          Reschedule request waiting for you
+                          {booking.visitChangeBy === 'buyer' ? 'Reschedule request waiting for you' : 'Next: ' + nextLabel(booking)}
                         </p>
                       ) : null}
                       {booking.visitAt ? (
@@ -144,21 +187,15 @@ function VendorBookingsBody() {
 
                       {webSupabaseEnabled() ? (
                         <Button
-                          type="button"
+                          href={'/vendor/bookings/detail/?id=' + encodeURIComponent(booking.leadId)}
                           variant="secondary"
                           className="mt-3 min-h-11 w-full"
-                          onClick={() => setOpenId(isOpen(booking) ? 'closed' : booking.id)}
                         >
-                          {isOpen(booking) ? 'Hide booking steps' : 'Open booking steps'}
+                          Open booking
                         </Button>
                       ) : null}
-                      {isOpen(booking) ? (
-                        <div className="mt-3">
-                          <BookingPanel requestId={booking.leadId} />
-                        </div>
-                      ) : null}
 
-                      {!isOpen(booking) && webSupabaseEnabled() && booking.kind !== 'inspection' && booking.status !== 'done' ? (
+                      {webSupabaseEnabled() && booking.kind !== 'inspection' && booking.status !== 'done' ? (
                         <div className="mt-3 flex flex-wrap gap-2">
                           {!booking.scheduledAt ? (
                             <Button
@@ -207,7 +244,7 @@ function VendorBookingsBody() {
                         </div>
                       ) : null}
 
-                      {openId !== booking.id && webSupabaseEnabled() && booking.kind === 'inspection' ? (
+                      {webSupabaseEnabled() && booking.kind === 'inspection' ? (
                         <div className="mt-3 space-y-2">
                           {booking.rawStatus === 'FEE_PAID' ? (
                             <>
