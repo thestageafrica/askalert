@@ -9,6 +9,7 @@ import {
   type AdminClaimRow,
 } from '../../lib/payments-admin';
 import { adminBrowserClient } from '../../lib/supabase-browser';
+import { ListToolbar, textMatches, useUrlFilter, withinRange } from '../url-filters';
 
 function rpcClient(): AdminRpcClient | null {
   return adminBrowserClient() as unknown as AdminRpcClient | null;
@@ -17,7 +18,12 @@ function rpcClient(): AdminRpcClient | null {
 export function ClaimsDesk() {
   const [rows, setRows] = useState<AdminClaimRow[]>([]);
   const [total, setTotal] = useState(0);
-  const [filter, setFilter] = useState<string | null>('open');
+  const [statusParam, setStatusParam] = useUrlFilter('status');
+  const [q, setQ] = useUrlFilter('q');
+  const [range, setRange] = useUrlFilter('range');
+  // No choice in the address bar means the open claims; "all" is chosen explicitly.
+  const filter: string | null = statusParam === 'all' ? null : statusParam || 'open';
+  const setFilter = (value: string | null) => setStatusParam(value ?? 'all');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -53,6 +59,8 @@ export function ClaimsDesk() {
     reload();
   };
 
+  const shown = rows.filter((row) => withinRange(row.created_at, range) && textMatches(q, [row.kind, row.summary, row.outcome]));
+
   return (
     <div className="space-y-6">
       <header className="rounded-[1.75rem] border border-border/60 bg-card p-6">
@@ -76,11 +84,12 @@ export function ClaimsDesk() {
           </Button>
         ))}
       </div>
-      {rows.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No claims in this filter.</p>
+      <ListToolbar q={q} onQ={setQ} range={range} onRange={setRange} searchHint="Type, outcome or summary" shown={shown.length} total={rows.length} />
+      {shown.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No claims match these filters.</p>
       ) : (
         <ul className="space-y-3">
-          {rows.map((row) => (
+          {shown.map((row) => (
             <li key={row.id} className="rounded-xl border border-border bg-card p-4 text-sm">
               <p className="font-semibold">
                 {row.kind} · {row.status}

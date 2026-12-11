@@ -60,6 +60,8 @@ Tests: past date refused, only the vendor sets the first time, both sides propos
 
 **R2 status: built, awaiting your go to commit.** Migration `20261211000008_visit_schedule_noshow.sql` (rollback included). New admin-tunable settings on `booking_policy_settings` (change with `admin_update_booking_policy`): check-in grace 20 min, check-in opens 30 min, reschedule limit 2, cut-off 2 h, max days ahead 14, strike limit 3, no-show review 7 days, arrival code tries 5, late-cancel refund 100%, plus two switches that default off: `require_arrival_before_visit_done` and `require_visit_time_on_offer`.
 
+**R2 fix (migration `…10`):** the visit events had no notification templates, so nobody was notified in the app of a reschedule request, a new time, a check-in or a missed visit. Templates added for all ten visit events; each person is sent to the right screen (buyer: requests, vendor: bookings). Push goes with the in-app notification. WhatsApp for the same events was already built (it needs the templates approved and the send gate open).
+
 Known gaps in R2, to be decided or built later:
 - Location-based check-in is not built; arrival is proved by the code and timestamps only.
 - The two switches above default off because the WhatsApp quote flow has no date step and the vendor arrival screen is new. Turn them on in settings once vendors are used to it.
@@ -81,7 +83,9 @@ One shared filter bar component that keeps its choices in the URL query string (
 
 Tests: filters apply and persist across reload, a service with no results shows the empty state, and the filter bar works in dark mode and at phone width.
 
-Deploy: push to git only.
+**R3 status: built.** Migration `20261211000009_vendor_bookings_service.sql` (small: the vendor bookings list also returns the service). Shared filter bar keeps its choices in the address bar. Done: buyer requests (search, service, status, date), vendor bookings (search, service, status, date), admin disputes and payouts (status, search, date). Admin requests already had service, status, date and search. Also: the vendor bookings list shows the visit time and a "Reschedule request waiting for you" chip, and opens that booking automatically. Not done: admin inspections is a catalog settings table (no bookings in it; the admin bookings view comes in R4); URL persistence for the admin requests queue; the vendor "needs my action" filter and sort by visit time (R4, with the redesign).
+
+Deploy: `pnpm db:push` (migrations 09 and 10), push to git.
 
 ## R4. UI improvements
 

@@ -1,15 +1,27 @@
 'use client';
 
 import Link from 'next/link';
+import { Suspense } from 'react';
 import { Button } from '@askalert/ui';
 import { AppHeader } from './app-header';
 import { EmptyState } from './empty-state';
+import { ListFilterBar, useListFilters } from './list-filter-bar';
 import { StatusPill } from './status-pill';
+import { filterRequests, requestServiceOptions, type Option } from '../../lib/app/list-filters';
 import { useMockStore } from '../../lib/app/mock-store';
 import { requestHref } from '../../lib/app/static-nav';
 
-export function RequestsListView() {
-  const { requests } = useMockStore();
+const REQUEST_STATUS_OPTIONS: Option[] = [
+  { value: 'searching', label: 'Searching' },
+  { value: 'asking', label: 'Asking vendors' },
+  { value: 'quotes_ready', label: 'Quotes ready' },
+  { value: 'booked', label: 'Booked' },
+];
+
+function RequestsListBody() {
+  const { requests: allRequests } = useMockStore();
+  const { filters, setFilter, clear } = useListFilters();
+  const requests = filterRequests(allRequests, filters, Date.now());
 
   return (
     <div>
@@ -22,12 +34,34 @@ export function RequestsListView() {
         <p className="mt-1 text-sm text-muted-foreground">Everything AskAlert is chasing for you.</p>
       </div>
       <div className="space-y-3 pt-2 lg:px-0">
-        {requests.length === 0 ? (
+        {allRequests.length > 0 ? (
+          <ListFilterBar
+            filters={filters}
+            onChange={setFilter}
+            onClear={clear}
+            serviceOptions={requestServiceOptions(allRequests)}
+            statusOptions={REQUEST_STATUS_OPTIONS}
+            searchLabel="Title or service"
+            resultCount={requests.length}
+            totalCount={allRequests.length}
+          />
+        ) : null}
+        {allRequests.length === 0 ? (
           <EmptyState
             title="No asks yet"
             description="Start with shortlets, events or home care."
             action={
               <Button href="/app">Go home</Button>
+            }
+          />
+        ) : requests.length === 0 ? (
+          <EmptyState
+            title="No requests match"
+            description="Try another service or status, or clear the filters."
+            action={
+              <Button type="button" variant="secondary" onClick={clear}>
+                Clear filters
+              </Button>
             }
           />
         ) : (
@@ -59,5 +93,13 @@ export function RequestsListView() {
         )}
       </div>
     </div>
+  );
+}
+
+export function RequestsListView() {
+  return (
+    <Suspense fallback={<div className="h-40 animate-pulse rounded-2xl bg-card-muted" aria-busy="true" />}>
+      <RequestsListBody />
+    </Suspense>
   );
 }

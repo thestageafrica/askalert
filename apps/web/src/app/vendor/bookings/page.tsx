@@ -1,9 +1,12 @@
 'use client';
 
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
 import { Button, Input } from '@askalert/ui';
+import { visitWhen } from '@askalert/core';
 import { createMoney, formatNaira, parseNairaInput } from '@askalert/payments/browser';
 import { EmptyState } from '../../../components/app/empty-state';
+import { ListFilterBar, useListFilters } from '../../../components/app/list-filter-bar';
+import { VENDOR_BOOKING_STATUS_OPTIONS, bookingServiceOptions, filterVendorBookings } from '../../../lib/app/list-filters';
 import { BookingPanel } from '../../../components/booking/booking-panel';
 import { authClient } from '../../../lib/auth/supabase-auth';
 import { webSupabaseEnabled } from '../../../lib/supabase-browser';
@@ -20,8 +23,10 @@ function eventId(prefix: string): string {
   return `${prefix}:${typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : Date.now()}`;
 }
 
-export default function VendorBookingsPage() {
-  const { bookings, leads, refreshDesk } = useVendorStore();
+function VendorBookingsBody() {
+  const { bookings: allBookings, leads, refreshDesk } = useVendorStore();
+  const { filters, setFilter, clear } = useListFilters();
+  const bookings = filterVendorBookings(allBookings, filters, Date.now());
   const [busyId, setBusyId] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -31,6 +36,10 @@ export default function VendorBookingsPage() {
   const acceptedLeads = leads.filter(
     (lead) => lead.status === 'accepted' || lead.activeQuote?.status === 'accepted',
   );
+
+  // A booking with a reschedule waiting for the vendor opens by itself, so it is not missed.
+  const isOpen = (booking: VendorBooking) =>
+    openId === booking.id || (openId === null && booking.visitChangeBy === 'buyer');
 
   const run = async (booking: VendorBooking, action: () => Promise<{ ok: true } | { ok: false; error: string }>) => {
     setBusyId(booking.id);
@@ -53,7 +62,26 @@ export default function VendorBookingsPage() {
       </p>
       {error ? <p className="mt-3 text-sm font-medium text-danger">{error}</p> : null}
       <div className="mt-6 space-y-4">
-        {bookings.length === 0 && acceptedLeads.length === 0 ? (
+        {allBookings.length > 0 ? (
+          <ListFilterBar
+            filters={filters}
+            onChange={setFilter}
+            onClear={clear}
+            serviceOptions={bookingServiceOptions(allBookings)}
+            statusOptions={VENDOR_BOOKING_STATUS_OPTIONS}
+            searchLabel="Job or buyer request"
+            resultCount={bookings.length}
+            totalCount={allBookings.length}
+          />
+        ) : null}
+        {allBookings.length > 0 && bookings.length === 0 ? (
+          <EmptyState
+            title="No bookings match"
+            description="Try another service or status, or clear the filters."
+            action={<Button type="button" variant="secondary" onClick={clear}>Clear filters</Button>}
+          />
+        ) : null}
+        {allBookings.length === 0 && acceptedLeads.length === 0 ? (
           <EmptyState
             title="No bookings yet"
             description="When a buyer accepts your quote and checks out, the job will show up here."
@@ -99,6 +127,14 @@ export default function VendorBookingsPage() {
                       className="rounded-[1.25rem] border border-border/60 bg-card px-4 py-3"
                     >
                       <p className="font-extrabold">{booking.title}</p>
+                      {booking.visitChangeBy === 'buyer' ? (
+                        <p className="mt-1 inline-flex min-h-8 items-center rounded-full bg-orange-500/15 px-3 text-xs font-bold text-orange-text">
+                          Reschedule request waiting for you
+                        </p>
+                      ) : null}
+                      {booking.visitAt ? (
+                        <p className="mt-1 text-sm font-semibold">Visit: {visitWhen(booking.visitAt)}</p>
+                      ) : null}
                       <p className="mt-1 text-sm text-muted-foreground">
                         {formatNaira(createMoney(booking.amountMinor))} ·{' '}
                         {new Date(booking.when).toLocaleString('en-NG')} ·{' '}
@@ -111,18 +147,18 @@ export default function VendorBookingsPage() {
                           type="button"
                           variant="secondary"
                           className="mt-3 min-h-11 w-full"
-                          onClick={() => setOpenId(openId === booking.id ? null : booking.id)}
+                          onClick={() => setOpenId(isOpen(booking) ? 'closed' : booking.id)}
                         >
-                          {openId === booking.id ? 'Hide booking steps' : 'Open booking steps'}
+                          {isOpen(booking) ? 'Hide booking steps' : 'Open booking steps'}
                         </Button>
                       ) : null}
-                      {openId === booking.id ? (
+                      {isOpen(booking) ? (
                         <div className="mt-3">
                           <BookingPanel requestId={booking.leadId} />
                         </div>
                       ) : null}
 
-                      {openId !== booking.id && webSupabaseEnabled() && booking.kind !== 'inspection' && booking.status !== 'done' ? (
+                      {!isOpen(booking) && webSupabaseEnabled() && booking.kind !== 'inspection' && booking.status !== 'done' ? (
                         <div className="mt-3 flex flex-wrap gap-2">
                           {!booking.scheduledAt ? (
                             <Button
@@ -308,5 +344,13 @@ export default function VendorBookingsPage() {
         )}
       </div>
     </div>
+  );
+}
+
+export default function VendorBookingsPage() {
+  return (
+    <Suspense fallback={<div className="h-40 animate-pulse rounded-2xl bg-card-muted" aria-busy="true" />}>
+      <VendorBookingsBody />
+    </Suspense>
   );
 }

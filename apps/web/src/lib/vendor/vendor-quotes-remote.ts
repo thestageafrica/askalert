@@ -113,6 +113,10 @@ const remoteBookingRowSchema = z.object({
   check_in_code: z.string().nullable().optional(),
   slot_label: z.string().nullable().optional(),
   summary: z.string().default('Booking'),
+  service_slug: z.string().nullable().optional(),
+  service_name: z.string().nullable().optional(),
+  visit_at: z.string().nullable().optional(),
+  visit_change_by: z.enum(['buyer', 'vendor']).nullable().optional(),
 });
 
 const dashboardStatsSchema = z.object({
@@ -436,6 +440,11 @@ export async function listRemoteVendorBookings(
       checkInCode: row.check_in_code,
       startedAt: row.started_at,
       buyerConfirmedAt: row.buyer_confirmed_at,
+      slotLabel: row.slot_label,
+      serviceSlug: row.service_slug,
+      serviceName: row.service_name,
+      visitAt: row.visit_at,
+      visitChangeBy: row.visit_change_by,
     };
   });
   return { ok: true, bookings };

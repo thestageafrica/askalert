@@ -278,6 +278,12 @@ export type VendorBooking = {
   checkInCode?: string | null;
   startedAt?: string | null;
   buyerConfirmedAt?: string | null;
+  slotLabel?: string | null;
+  serviceSlug?: string | null;
+  serviceName?: string | null;
+  visitAt?: string | null;
+  /** Who asked to move the visit, while the answer is still waiting. */
+  visitChangeBy?: 'buyer' | 'vendor' | null;
 };
 
 export type VendorDashboardStats = {
