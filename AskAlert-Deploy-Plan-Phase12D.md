@@ -127,6 +127,9 @@ Deploy: `pnpm db:push` (migrations 12, 13, 14), deploy `process-jobs`, push to g
 
 ## R6. Prompt 135, split into three releases
 
+**135a status: built (migration `20261211000016_booking_disputes.sql`).** Reporting an issue (app or WhatsApp) opens a case in `claims` with the stage it was at, freezes the payout (the freeze and the timers' skip already existed), tells the other side and the admins. Admin desk: Disputes page, "Booking issues" section: refund in full, refund part, or release to the vendor, each needing a reason, audited, both sides told. Not done: evidence photos (needs a storage bucket, an upload screen and the scanner); the vendor's reply to the issue.
+
+
 - 135a: disputes (case, reason, photos, admin refund or release with audit, notifications).
 - 135b: vendor bank account (name resolution, fuzzy match, confirm in app and WhatsApp, 48-hour payout pause after a change, worded without the word "hold").
 - 135c: admin release screen with ledger lines, Flutterwave sandbox transfers with retry, reconciliation, notifications 14 to 19.
@@ -141,7 +144,7 @@ Deploy: `pnpm db:push` (migrations 12, 13, 14), deploy `process-jobs`, push to g
    - Neither checked in, or the evidence conflicts: full refund, no payout, flagged for admin review. Admin can overturn either way within the review window.
    - Buyer cancels 24h or more before the slot: full refund. Under 24h: fee less AskAlert commission refunded, the vendor keeps the rest. Vendor cancels any time: full refund, strike if under 24h.
    - Every outcome is decided on the server from check-in timestamps and location, never from a button the other party can press. Each writes a ledger entry, a credit note where VAT applies, and a notification to both sides. No personal data in logs.
-4. VAT is charged only on the AskAlert commission and comes out of the vendor share. The buyer total never changes (already built in R0).
+4. VAT is charged only on the AskAlert commission. **Changed by the owner:** the buyer pays it, added on top of the stage amount (migration `…15`). Admin Settings, Rates & Fees has a switch "Buyer pays VAT on the AskAlert service fee (bookings)"; off, the VAT comes out of the vendor share as before. It needs "VAT enabled" to have any effect. `payments.amount_minor` is the amount charged; `payments.base_minor` is the stage amount.
 
 ## Admin settings (no code change needed to tune these)
 
