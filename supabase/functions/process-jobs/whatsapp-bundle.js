@@ -11085,7 +11085,7 @@ async function bookingButtonHash(token) {
   return b64url(digest);
 }
 function paymentCheckoutUrl(siteUrl, paymentId) {
-  return `${siteUrl.replace(/\/$/, "")}/checkout/?payment=${encodeURIComponent(paymentId)}`;
+  return `${siteUrl.replace(/\/$/, "")}/checkout/?id=${encodeURIComponent(paymentId)}`;
 }
 function staleReplyBody(latestUrl) {
   return `This offer has changed. See the latest here: ${latestUrl}`;

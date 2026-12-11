@@ -176,7 +176,7 @@ const FRESH_ATTEMPT_MS = 15 * 60 * 1000; // 15 minutes
 
 function CheckoutBody() {
   const searchParams = useSearchParams();
-  const paymentId = searchParams.get('id') ?? '';
+  const paymentId = (searchParams.get('id') ?? searchParams.get('payment')) ?? '';
   const urlStatus  = searchParams.get('status') ?? '';   // from Flutterwave redirect
   const urlTxRef   = searchParams.get('tx_ref') ?? '';   // passed to reconcile-payment
 

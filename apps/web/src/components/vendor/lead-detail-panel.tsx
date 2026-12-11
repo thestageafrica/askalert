@@ -37,6 +37,7 @@ export function LeadDetailPanel({
   const [mode, setMode] = useState<QuoteMode>(null);
   const [quoteMinor, setQuoteMinor] = useState(0);
   const [note, setNote] = useState('');
+  const [visitLocal, setVisitLocal] = useState('');
   const [declineReason, setDeclineReason] = useState('');
   const [showDecline, setShowDecline] = useState(false);
   const [showAsk, setShowAsk] = useState(false);
@@ -395,6 +396,14 @@ export function LeadDetailPanel({
             value={formatNairaInput(quoteMinor)}
             onChange={(event) => setQuoteMinor(parseNairaInput(event.target.value) || 0)}
           />
+          {mode === 'inspection_offer' ? (
+            <Input
+              label="Inspection date and time"
+              type="datetime-local"
+              value={visitLocal}
+              onChange={(event) => setVisitLocal(event.target.value)}
+            />
+          ) : null}
           <Input
             label="Note to buyer"
             value={note}
@@ -407,6 +416,19 @@ export function LeadDetailPanel({
               onClick={() => {
                 if (mode === 'revise') {
                   void onRevise();
+                  return;
+                }
+                if (mode === 'inspection_offer') {
+                  const at = visitLocal ? new Date(visitLocal) : null;
+                  if (!at || Number.isNaN(at.getTime())) {
+                    setMessage('Choose the date and time of the inspection visit.');
+                    return;
+                  }
+                  if (at.getTime() <= Date.now()) {
+                    setMessage('The visit time must be in the future.');
+                    return;
+                  }
+                  void sendQuote(mode, quoteMinor, { visitAt: at.toISOString() });
                   return;
                 }
                 void sendQuote(mode, quoteMinor, {});

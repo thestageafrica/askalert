@@ -76,7 +76,7 @@ describe('a button tap', () => {
   it('a payment becomes a pay link for that one payment, with the amount and no phone number', async () => {
     const { deps } = makeDeps({ status: 'payment', payment: { payment_id: 'pay-1', amount_minor: 4000000, label: 'Job balance' } });
     const replies = await handleBookingButton(deps, { userId: BUYER, identityId: 'i1', replyId: await token(BUYER, 'accept_job_price') });
-    expect(replies?.[0]).toMatchObject({ kind: 'cta_url', url: 'https://www.askalert.com/checkout/?payment=pay-1', displayText: 'Pay now' });
+    expect(replies?.[0]).toMatchObject({ kind: 'cta_url', url: 'https://www.askalert.com/checkout/?id=pay-1', displayText: 'Pay now' });
     expect((replies?.[0] as { body: string }).body).toMatch(/₦40,000/);
     expect(JSON.stringify(replies)).not.toMatch(/\+234/);
   });

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { Badge, Button, cn } from '@askalert/ui';
+import { visitWhen } from '@askalert/core';
 import { authClient } from '../../lib/auth/supabase-auth';
 import { webSupabaseEnabled } from '../../lib/supabase-browser';
 import { fetchQuoteCard, localQuoteCard, type QuoteCardData } from '../../lib/app/quote-card';
@@ -37,6 +38,7 @@ export function QuoteCard({
   }, [quote.id]);
 
   const inspection = card.quote_type === 'inspection_first';
+  const offeredVisit = inspection && typeof quote.breakdown?.visitAt === 'string' ? visitWhen(quote.breakdown.visitAt) : null;
   return (
     <article
       className={cn(
@@ -57,6 +59,7 @@ export function QuoteCard({
           <>
             <p className="text-base font-extrabold text-foreground">{card.inspection_text}</p>
             <p className="text-sm text-muted-foreground">{card.job_price_text}</p>
+            {offeredVisit ? <p className="mt-1 text-sm font-semibold text-foreground">Visit: {offeredVisit}</p> : null}
           </>
         ) : (
           <p className="text-base font-extrabold text-foreground">{card.price_text}</p>

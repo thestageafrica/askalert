@@ -484,7 +484,7 @@ export function paymentLinkPayload(input: {
 }
 
 export function paymentCheckoutUrl(siteUrl: string, paymentId: string): string {
-  return `${siteUrl.replace(/\/$/, '')}/checkout/?payment=${encodeURIComponent(paymentId)}`;
+  return `${siteUrl.replace(/\/$/, '')}/checkout/?id=${encodeURIComponent(paymentId)}`;
 }
 
 /** What a tap on a stale or repeated button answers. */
