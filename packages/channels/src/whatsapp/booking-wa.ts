@@ -1,0 +1,562 @@
+/**
+ * Prompt 134: the WhatsApp side of a booking.
+ *
+ * There is no separate logic for prices, stages or payments here. Each message is written from
+ * the recipient's own get_booking_plan (through the same shared words the app uses), and every
+ * button carries a signed token that the server checks before it presses the same function the
+ * app presses. This file only
+ *   - signs and checks button tokens,
+ *   - decides who is told about which event, and how (buttons, template, or not at all),
+ *   - writes the message and the outbox row,
+ *   - reads the amount a vendor or buyer typed back.
+ * It never logs names, phone numbers or message text.
+ */
+import {
+  actionCopy,
+  eventLine,
+  money,
+  secondaryLabel,
+  serviceHeadline,
+  type BookingAction,
+  type BookingPlanView,
+} from '@askalert/core';
+import { isWithinCustomerCareWindow } from './send-gate';
+
+// ── Button tokens ───────────────────────────────────────────────────────────
+
+export const BOOKING_BUTTON_PREFIX = 'bk1.';
+/** A button stays valid for a week; a changed booking refuses it sooner (state version). */
+export const BOOKING_BUTTON_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+/** WhatsApp allows 256 characters in a button id. */
+const MAX_BUTTON_ID = 256;
+
+export type BookingButtonClaims = {
+  bookingId: string;
+  action: string;
+  stateVersion: number;
+  expiresAtMs: number;
+};
+
+const encoder = new TextEncoder();
+
+function b64url(bytes: Uint8Array): string {
+  let bin = '';
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function fromB64url(text: string): Uint8Array {
+  const padded = text.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((text.length + 3) % 4);
+  const bin = atob(padded);
+  return Uint8Array.from(bin, (c) => c.charCodeAt(0));
+}
+
+async function hmac(secret: string, message: string): Promise<Uint8Array> {
+  const key = await crypto.subtle.importKey('raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return new Uint8Array(await crypto.subtle.sign('HMAC', key, encoder.encode(message)));
+}
+
+/**
+ * The signature covers the person it was sent to, so a forwarded button does nothing for anyone else.
+ * The person is not in the token itself.
+ */
+export async function signBookingButton(
+  secret: string,
+  userId: string,
+  claims: BookingButtonClaims,
+): Promise<string> {
+  if (!secret) throw new Error('booking_button_secret_missing');
+  const payload = b64url(
+    encoder.encode(
+      JSON.stringify({ b: claims.bookingId.replace(/-/g, ''), a: claims.action, v: claims.stateVersion, e: Math.floor(claims.expiresAtMs / 1000) }),
+    ),
+  );
+  const sig = b64url((await hmac(secret, `${payload}|${userId}`)).slice(0, 16));
+  const token = `${BOOKING_BUTTON_PREFIX}${payload}.${sig}`;
+  if (token.length > MAX_BUTTON_ID) throw new Error('booking_button_too_long');
+  return token;
+}
+
+export type VerifiedButton =
+  | { ok: true; claims: BookingButtonClaims }
+  | { ok: false; reason: 'not_booking_button' | 'malformed' | 'bad_signature' | 'expired' };
+
+function dashed(hex: string): string {
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+export function isBookingButtonId(id: string | undefined | null): boolean {
+  return typeof id === 'string' && id.startsWith(BOOKING_BUTTON_PREFIX);
+}
+
+export async function verifyBookingButton(
+  secret: string,
+  userId: string,
+  token: string,
+  nowMs = Date.now(),
+): Promise<VerifiedButton> {
+  if (!isBookingButtonId(token)) return { ok: false, reason: 'not_booking_button' };
+  const body = token.slice(BOOKING_BUTTON_PREFIX.length);
+  const dot = body.lastIndexOf('.');
+  if (dot < 0) return { ok: false, reason: 'malformed' };
+  const payload = body.slice(0, dot);
+  const sig = body.slice(dot + 1);
+  let parsed: { b?: unknown; a?: unknown; v?: unknown; e?: unknown };
+  try {
+    parsed = JSON.parse(new TextDecoder().decode(fromB64url(payload)));
+  } catch {
+    return { ok: false, reason: 'malformed' };
+  }
+  if (
+    typeof parsed.b !== 'string' || !/^[0-9a-f]{32}$/.test(parsed.b) ||
+    typeof parsed.a !== 'string' || !/^[a-z_]{3,40}$/.test(parsed.a) ||
+    typeof parsed.v !== 'number' || !Number.isInteger(parsed.v) ||
+    typeof parsed.e !== 'number'
+  ) {
+    return { ok: false, reason: 'malformed' };
+  }
+  const expected = b64url((await hmac(secret, `${payload}|${userId}`)).slice(0, 16));
+  if (expected.length !== sig.length || !timingSafeEqual(expected, sig)) {
+    return { ok: false, reason: 'bad_signature' };
+  }
+  if (parsed.e * 1000 < nowMs) return { ok: false, reason: 'expired' };
+  return {
+    ok: true,
+    claims: { bookingId: dashed(parsed.b), action: parsed.a, stateVersion: parsed.v, expiresAtMs: parsed.e * 1000 },
+  };
+}
+
+function timingSafeEqual(a: string, b: string): boolean {
+  let diff = 0;
+  for (let i = 0; i < a.length; i += 1) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+/** A short, stable id for "this exact button was pressed", used to apply a tap once. */
+export async function bookingButtonHash(token: string): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(token)));
+  return b64url(digest);
+}
+
+// ── Who is told, about what ─────────────────────────────────────────────────
+
+export type BookingWaKind =
+  | 'payment_due'
+  | 'inspection_choice'
+  | 'job_price_ready'
+  | 'booking_paid'
+  | 'payment_received'
+  | 'change_request'
+  | 'job_done_confirm'
+  | 'inspection_reminder'
+  | 'info';
+
+type Rule = { to: 'buyer' | 'vendor'; kind: BookingWaKind; urgent?: boolean };
+
+/** The WhatsApp table in the Phase 12 doc, by booking event. */
+export const BOOKING_WA_RULES: Record<string, Rule[]> = {
+  booking_initialized: [{ to: 'buyer', kind: 'payment_due' }],
+  inspection_fee_reminder: [{ to: 'buyer', kind: 'payment_due' }],
+  skip_inspection_requested: [
+    { to: 'vendor', kind: 'inspection_choice' },
+    { to: 'buyer', kind: 'inspection_choice' },
+  ],
+  skip_inspection_agreed: [{ to: 'vendor', kind: 'inspection_choice' }],
+  skip_inspection_declined: [{ to: 'buyer', kind: 'payment_due' }, { to: 'vendor', kind: 'info' }],
+  skip_fixed_price_sent: [{ to: 'buyer', kind: 'job_price_ready' }],
+  inspection_fee_paid: [
+    { to: 'vendor', kind: 'booking_paid', urgent: true },
+    { to: 'buyer', kind: 'payment_received', urgent: true },
+  ],
+  visit_done: [{ to: 'vendor', kind: 'info' }],
+  job_price_sent: [{ to: 'buyer', kind: 'job_price_ready' }],
+  job_counter_proposed: [{ to: 'vendor', kind: 'job_price_ready' }],
+  job_counter_accepted: [{ to: 'buyer', kind: 'payment_due' }],
+  job_counter_declined: [{ to: 'buyer', kind: 'job_price_ready' }],
+  job_price_accepted: [{ to: 'buyer', kind: 'payment_due' }],
+  balance_payment_applied: [
+    { to: 'vendor', kind: 'booking_paid', urgent: true },
+    { to: 'buyer', kind: 'payment_received', urgent: true },
+  ],
+  service_payment_applied: [
+    { to: 'vendor', kind: 'booking_paid', urgent: true },
+    { to: 'buyer', kind: 'payment_received', urgent: true },
+  ],
+  change_requested: [{ to: 'buyer', kind: 'change_request' }],
+  change_approved: [{ to: 'vendor', kind: 'info' }],
+  change_declined: [{ to: 'vendor', kind: 'info' }],
+  change_paid: [{ to: 'vendor', kind: 'booking_paid', urgent: true }],
+  vendor_marked_done: [{ to: 'buyer', kind: 'job_done_confirm' }],
+  job_marked_done: [{ to: 'buyer', kind: 'job_done_confirm' }],
+  job_auto_confirm_reminder: [{ to: 'buyer', kind: 'job_done_confirm' }],
+  visit_reminder_24h: [{ to: 'buyer', kind: 'inspection_reminder' }, { to: 'vendor', kind: 'inspection_reminder' }],
+  visit_reminder_2h: [{ to: 'buyer', kind: 'inspection_reminder' }, { to: 'vendor', kind: 'inspection_reminder' }],
+  payment_refunded: [{ to: 'buyer', kind: 'info', urgent: true }],
+  booking_cancelled: [{ to: 'buyer', kind: 'info' }, { to: 'vendor', kind: 'info' }],
+};
+
+/** The approved-template event behind each kind (askalert_*), as in the template event map. */
+export const BOOKING_WA_TEMPLATE: Partial<Record<string, { event: string; name: string }>> = {
+  'payment_due:buyer': { event: 'payment_due', name: 'askalert_payment_due' },
+  'inspection_choice:buyer': { event: 'inspection_choice', name: 'askalert_inspection_choice' },
+  'inspection_choice:vendor': { event: 'inspection_choice', name: 'askalert_inspection_choice' },
+  'job_price_ready:buyer': { event: 'job_price_ready', name: 'askalert_job_price_ready' },
+  'job_price_ready:vendor': { event: 'job_price_ready', name: 'askalert_job_price_ready' },
+  // The vendor's "booking paid" and the buyer's "payment received" reuse the approved pack.
+  'booking_paid:vendor': { event: 'payment_received_vendor', name: 'askalert_payment_received_vendor' },
+  'payment_received:buyer': { event: 'booking_confirmed', name: 'askalert_booking_confirmed' },
+  'change_request:buyer': { event: 'change_request', name: 'askalert_change_request' },
+  'job_done_confirm:buyer': { event: 'job_done_confirm', name: 'askalert_job_done_confirm' },
+  'inspection_reminder:buyer': { event: 'inspection_reminder', name: 'askalert_inspection_reminder' },
+  'inspection_reminder:vendor': { event: 'inspection_reminder', name: 'askalert_inspection_reminder' },
+};
+
+export function bookingTemplateFor(kind: BookingWaKind, role: 'buyer' | 'vendor') {
+  return BOOKING_WA_TEMPLATE[`${kind}:${role}`] ?? null;
+}
+
+export function bookingRulesFor(eventKey: string, role: 'buyer' | 'vendor'): Rule | null {
+  return BOOKING_WA_RULES[eventKey]?.find((r) => r.to === role) ?? null;
+}
+
+// ── The message ─────────────────────────────────────────────────────────────
+
+/** Reply buttons are limited to 20 characters; amounts are in the message, not on the button. */
+const BUTTON_TITLE: Record<string, string> = {
+  accept_job_price: 'Accept and pay',
+  accept_fixed_price: 'Accept and pay',
+  negotiate_job_price: 'Negotiate',
+  decline_job_price: 'Decline',
+  skip_inspection: 'Skip inspection',
+  no_inspection_needed: 'Skip inspection',
+  keep_inspection: 'Keep inspection',
+  agree_skip_inspection: 'Agree, ask price',
+  send_fixed_price: 'Send fixed price',
+  mark_visit_done: 'Mark visit done',
+  send_job_price: 'Send job price',
+  send_job_price_form: 'Send job price',
+  accept_job_counter: 'Accept offer',
+  keep_job_price: 'Keep my price',
+  approve_change: 'Approve',
+  decline_change: 'Decline',
+  cancel_change_request: 'Cancel request',
+  confirm_job_done: 'Confirm done',
+  report_issue: 'Report issue',
+  start_job: 'Start job',
+  mark_job_done: 'Mark done',
+  raise_extra_work: 'Extra work',
+  reschedule: 'Reschedule',
+  rate_vendor: 'Rate vendor',
+};
+
+const PAY_KEYS = new Set(['pay_inspection_fee', 'pay_balance', 'pay_service', 'pay_change_order']);
+
+export function buttonTitle(action: BookingAction): string {
+  if (PAY_KEYS.has(action.key)) {
+    return `Pay ${money(action.amount_minor)}`.slice(0, 20);
+  }
+  return (BUTTON_TITLE[action.key] ?? secondaryLabel(action)).slice(0, 20);
+}
+
+/** Up to three buttons for the plan's next action: the action itself first, then its choices. */
+export function waActions(plan: BookingPlanView): BookingAction[] {
+  const next = plan.next_action;
+  if (!next) return [];
+  const out: BookingAction[] = [];
+  const actionable = (a: BookingAction) =>
+    !a.disabled && !a.key.startsWith('waiting_') && a.key !== 'vendor_in_service' && a.key !== 'payout_status'
+    && !a.key.startsWith('booking_') && a.key !== 'extra_work_pending' && a.key !== 'confirm_or_dispute';
+  const containers = new Set([
+    'respond_skip_request', 'respond_fixed_price', 'respond_to_job_counter', 'respond_change_request',
+    'confirm_or_dispute', 'vendor_in_service',
+  ]);
+  if (actionable(next) && !containers.has(next.key)) out.push(next);
+  for (const s of next.secondary ?? []) if (actionable(s)) out.push(s);
+  return out.slice(0, 3);
+}
+
+export type BookingMessageInput = {
+  plan: BookingPlanView;
+  role: 'buyer' | 'vendor';
+  eventKey: string;
+  event: { id: string; actor_role?: string | null; amount_minor?: number | null; meta?: Record<string, unknown> | null; at: string };
+  vendorName?: string | null;
+  firstName?: string | null;
+  serviceName?: string | null;
+  appUrl: string;
+};
+
+export type BookingMessage = {
+  body: string;
+  actions: BookingAction[];
+  /** True when the plan has nothing for this person to do: send a plain note, no buttons. */
+  infoOnly: boolean;
+};
+
+/** The price lines, taken straight from the plan; nothing is added up here. */
+function breakdownLines(plan: BookingPlanView, next: BookingAction | null): string[] {
+  const out: string[] = [];
+  if (!next) return out;
+  if (['accept_job_price', 'pay_balance'].includes(next.key) && plan.job_price_minor) {
+    out.push(`Job price: ${money(plan.job_price_minor)}`);
+    if ((plan.credited_fee_minor ?? 0) > 0) out.push(`Your inspection fee, credited: -${money(plan.credited_fee_minor)}`);
+    out.push(`You pay: ${money(next.amount_minor ?? plan.balance_minor)}`);
+  }
+  return out;
+}
+
+export function composeBookingMessage(input: BookingMessageInput): BookingMessage {
+  const { plan, role, event, vendorName } = input;
+  const headline = eventLine({ ...event, event_key: input.eventKey }, role, vendorName ?? undefined);
+  const next = plan.next_action;
+  const copy = next ? actionCopy(plan, next) : null;
+  const actions = waActions(plan);
+  const lines: string[] = [];
+  if (input.serviceName) lines.push(serviceHeadline([{ name: input.serviceName, quantity: 1 }], input.serviceName));
+  lines.push(headline);
+  if (copy && next) {
+    const breakdown = breakdownLines(plan, next);
+    if (breakdown.length > 0) lines.push('', ...breakdown);
+    else if (copy.title && !headline.includes(copy.title)) lines.push('', copy.title);
+    if (copy.body) lines.push(copy.body);
+  }
+  return { body: lines.join('\n'), actions, infoOnly: actions.length === 0 };
+}
+
+// ── Delivery: interactive, template, or nothing ─────────────────────────────
+
+export type BookingDeliveryInput = {
+  lastInboundAt: string | null;
+  optedOutAt: string | null;
+  quietHours: boolean;
+  urgent: boolean;
+  kind: BookingWaKind;
+  role: 'buyer' | 'vendor';
+  nowMs?: number;
+};
+
+export type BookingDeliveryDecision =
+  | { action: 'interactive' }
+  | { action: 'template'; event: string; name: string }
+  | { action: 'skip'; reason: 'opted_out' | 'quiet_hours' | 'no_template_for_info' };
+
+/**
+ * Inside the 24-hour window the message is free text with buttons; outside it only the approved
+ * template can go. Payment confirmations go out even in quiet hours; nothing else does.
+ */
+export function decideBookingDelivery(input: BookingDeliveryInput): BookingDeliveryDecision {
+  if (input.optedOutAt) return { action: 'skip', reason: 'opted_out' };
+  if (input.quietHours && !input.urgent) return { action: 'skip', reason: 'quiet_hours' };
+  if (isWithinCustomerCareWindow(input.lastInboundAt, new Date(input.nowMs ?? Date.now()))) {
+    return { action: 'interactive' };
+  }
+  const template = bookingTemplateFor(input.kind, input.role);
+  if (!template) return { action: 'skip', reason: 'no_template_for_info' };
+  return { action: 'template', ...template };
+}
+
+/** Values for the approved template: short, display-safe, no phone numbers or addresses. */
+export function bookingTemplateValues(input: {
+  kind: BookingWaKind;
+  plan: BookingPlanView;
+  firstName?: string | null;
+  vendorName?: string | null;
+  serviceName?: string | null;
+  amountMinor?: number | null;
+  visitAt?: string | null;
+}): Record<string, string> {
+  const vendorFirst = (input.vendorName ?? 'Your vendor').split(' ')[0] ?? 'Your vendor';
+  const amount = money(input.amountMinor ?? input.plan.next_action?.amount_minor ?? input.plan.job_price_minor ?? 0);
+  const base = {
+    name: (input.firstName ?? 'there').slice(0, 40),
+    service: (input.serviceName ?? 'your job').slice(0, 40),
+    vendor_first_name: vendorFirst.slice(0, 40),
+    amount: amount.slice(0, 40),
+  };
+  const ref = `BK-${input.plan.booking_id.replace(/-/g, '').slice(0, 6).toUpperCase()}`;
+  if (input.kind === 'booking_paid') return { booking_ref: ref, amount: base.amount };
+  if (input.kind === 'inspection_reminder' || input.kind === 'payment_received') {
+    const when = input.visitAt ? new Date(input.visitAt) : null;
+    if (input.kind === 'payment_received') {
+      return {
+        booking_ref: ref,
+        service: base.service,
+        date: when ? when.toLocaleDateString('en-NG', { day: 'numeric', month: 'short', timeZone: 'Africa/Lagos' }) : 'to be agreed',
+        location: 'Lagos',
+      };
+    }
+    return {
+      ...base,
+      visit_date: when ? when.toLocaleDateString('en-NG', { day: 'numeric', month: 'short', timeZone: 'Africa/Lagos' }) : 'soon',
+      visit_time: when ? when.toLocaleTimeString('en-NG', { hour: 'numeric', minute: '2-digit', timeZone: 'Africa/Lagos' }) : 'the agreed time',
+    };
+  }
+  return base;
+}
+
+// ── Outbox rows ─────────────────────────────────────────────────────────────
+
+export type SignedButton = { id: string; title: string };
+
+export function bookingInteractivePayload(input: {
+  body: string;
+  buttons: SignedButton[];
+  bookingId: string;
+  eventId: string;
+  kind: BookingWaKind;
+  templateName?: string;
+  templateEvent?: string;
+  templateValues?: Record<string, string>;
+}): Record<string, unknown> {
+  const common = {
+    channel: 'whatsapp',
+    bookingId: input.bookingId,
+    bookingEventId: input.eventId,
+    ...(input.templateName
+      ? {
+          // Used by the worker only if the 24-hour window has closed by send time.
+          templateName: input.templateName,
+          notificationEvent: input.templateEvent,
+          templateValues: input.templateValues ?? {},
+        }
+      : {}),
+  };
+  if (input.buttons.length === 0) {
+    return { ...common, kind: 'text', body: input.body };
+  }
+  return { ...common, kind: 'buttons', body: input.body, buttons: input.buttons.slice(0, 3) };
+}
+
+export function bookingTemplatePayload(input: {
+  bookingId: string;
+  eventId: string;
+  name: string;
+  event: string;
+  values: Record<string, string>;
+}): Record<string, unknown> {
+  return {
+    channel: 'whatsapp',
+    kind: 'template',
+    templateName: input.name,
+    notificationEvent: input.event,
+    templateValues: input.values,
+    bookingId: input.bookingId,
+    bookingEventId: input.eventId,
+  };
+}
+
+/** The payment link: opens the app's checkout for this one payment. Never contains a phone number. */
+export function paymentLinkPayload(input: {
+  body: string;
+  url: string;
+  paymentId: string;
+}): Record<string, unknown> {
+  return {
+    channel: 'whatsapp',
+    kind: 'cta_url',
+    body: input.body,
+    displayText: 'Pay now',
+    url: input.url,
+    paymentId: input.paymentId,
+  };
+}
+
+export function paymentCheckoutUrl(siteUrl: string, paymentId: string): string {
+  return `${siteUrl.replace(/\/$/, '')}/checkout/?payment=${encodeURIComponent(paymentId)}`;
+}
+
+/** What a tap on a stale or repeated button answers. */
+export function staleReplyBody(latestUrl: string): string {
+  return `This offer has changed. See the latest here: ${latestUrl}`;
+}
+
+export function bookingLatestUrl(siteUrl: string): string {
+  return `${siteUrl.replace(/\/$/, '')}/app/requests/`;
+}
+
+// ── Reading what a person typed back ────────────────────────────────────────
+
+export type BookingInputKind = 'price' | 'counter_amount' | 'extra_work' | 'issue';
+
+export type BookingInputParse =
+  | {
+      ok: true;
+      amountMinor?: number;
+      includesMaterials: boolean | null;
+      includesTransport: boolean | null;
+      conditions: string;
+      /** 'high' when everything the screen asks for was said; 'low' means ask one question. */
+      confidence: 'high' | 'low';
+      question?: string;
+    }
+  | { ok: false; reason: 'no_amount' | 'too_short' };
+
+const AMOUNT = /(?:₦|ngn|n)?\s*(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*(k|m)?\b/i;
+
+function amountMinorFrom(text: string): number | null {
+  const m = AMOUNT.exec(text);
+  if (!m) return null;
+  const base = Number((m[1] ?? '').replace(/,/g, ''));
+  if (!Number.isFinite(base) || base <= 0) return null;
+  const mult = (m[2] ?? '').toLowerCase() === 'k' ? 1_000 : (m[2] ?? '').toLowerCase() === 'm' ? 1_000_000 : 1;
+  return Math.round(base * mult * 100);
+}
+
+function flag(text: string, topicRe: RegExp): boolean | null {
+  const topic = { source: `(?:${topicRe.source})` };
+  const t = text.toLowerCase();
+  const re = new RegExp(`(?:no|not|without|excluding|exclude|plus|extra)\\s+(?:\\w+\\s+){0,2}${topic.source}|${topic.source}\\s+(?:not\\s+included|excluded|extra)`);
+  if (re.test(t)) return false;
+  const inc = new RegExp(`(?:include[sd]?|with|inclusive of|incl\\.?)\\s+(?:\\w+\\s+){0,2}${topic.source}|${topic.source}\\s+(?:is\\s+|are\\s+)?included`);
+  if (inc.test(t)) return true;
+  return null;
+}
+
+/**
+ * Strict, no model: an amount (₦45,000, 45k, 45000), whether materials and transport are
+ * included, and any conditions. If either "included" answer is missing the vendor is asked one
+ * question instead of the booking guessing. The buyer's ceiling and target are never seen here.
+ */
+export function parseBookingInput(kind: BookingInputKind, text: string): BookingInputParse {
+  const trimmed = text.trim();
+  if (kind === 'issue') {
+    return trimmed.length >= 5
+      ? { ok: true, includesMaterials: null, includesTransport: null, conditions: trimmed.slice(0, 500), confidence: 'high' }
+      : { ok: false, reason: 'too_short' };
+  }
+  const amountMinor = amountMinorFrom(trimmed);
+  if (amountMinor == null) return { ok: false, reason: 'no_amount' };
+  if (kind === 'counter_amount') {
+    return { ok: true, amountMinor, includesMaterials: null, includesTransport: null, conditions: '', confidence: 'high' };
+  }
+  if (kind === 'extra_work') {
+    const reason = trimmed.replace(AMOUNT, '').replace(/^[\s,.:;-]+/, '').trim();
+    return reason.length >= 5
+      ? { ok: true, amountMinor, includesMaterials: null, includesTransport: null, conditions: reason.slice(0, 500), confidence: 'high' }
+      : { ok: true, amountMinor, includesMaterials: null, includesTransport: null, conditions: '', confidence: 'low', question: 'What is the extra work for? Reply with a short reason.' };
+  }
+  const materials = flag(trimmed, /materials?|parts/);
+  const transport = flag(trimmed, /transport|logistics|delivery/);
+  const conditions = trimmed.replace(AMOUNT, '').replace(/^[\s,.:;-]+/, '').trim().slice(0, 500);
+  if (materials == null) {
+    return { ok: true, amountMinor, includesMaterials: null, includesTransport: transport, conditions, confidence: 'low', question: 'Does that price include materials? Reply yes or no.' };
+  }
+  if (transport == null) {
+    return { ok: true, amountMinor, includesMaterials: materials, includesTransport: null, conditions, confidence: 'low', question: 'Does that price include transport? Reply yes or no.' };
+  }
+  return { ok: true, amountMinor, includesMaterials: materials, includesTransport: transport, conditions, confidence: 'high' };
+}
+
+export function yesNo(text: string): boolean | null {
+  const t = text.trim().toLowerCase();
+  if (/^(y|yes|yeah|yep|included|e dey|dey included|sure)\b/.test(t)) return true;
+  if (/^(n|no|nope|not included|e no dey|excluded)\b/.test(t)) return false;
+  return null;
+}
+
+export const BOOKING_PROMPT: Record<BookingInputKind, string> = {
+  price: 'Reply with the price, and say if materials and transport are included. A voice note is fine. Example: ₦45,000, materials included, transport not.',
+  counter_amount: 'Reply with the amount you can pay for this job, for example ₦38,000.',
+  extra_work: 'Reply with the extra amount and the reason, for example ₦8,000 for a new pipe fitting.',
+  issue: 'Tell us briefly what is wrong with the job.',
+};

@@ -26,11 +26,15 @@ import { createWhatsAppMediaRuntime, purgeExpiredMessageMedia } from './media-ru
 import { runScanVendorDocumentJob } from './vendor-scan-runtime.ts';
 import { runProcessAvatarJob } from './process-avatar-runtime.ts';
 import { drainBuyerUpdateDeliveries } from './buyer-deliveries.ts';
+import { drainBookingWhatsApp } from './booking-deliveries.ts';
 import {
   renderAuthEmailHtml,
   renderAuthEmailText,
 } from '../_shared/auth-email/layout.ts';
 
+const SITE_URL = (
+  Deno.env.get('EMAIL_SITE_URL') ?? Deno.env.get('NEXT_PUBLIC_SITE_URL') ?? 'https://www.askalert.com'
+).replace(/\/$/, '');
 const BATCH_SIZE = 10;
 const MAX_ATTEMPTS = 5;
 const ADMIN_DESK_URL = (
@@ -924,6 +928,48 @@ Deno.serve(async (request) => {
     if (jobs.length > 0) await syncCatalogForWhatsApp(client);
     const config = loadWhatsAppConfig();
     const store = createSupabaseWhatsAppStore(client, safeLog);
+    // Prompt 134: booking buttons. Without the signing secret no booking button is ever accepted.
+    const bookingSecret = Deno.env.get('BOOKING_BUTTON_SECRET') ?? '';
+    if (bookingSecret) {
+      store.booking = {
+        secret: bookingSecret,
+        siteUrl: config.siteUrl,
+        apply: async (input: {
+          userId: string; bookingId: string; action: string; stateVersion: number; tokenHash: string;
+          input?: Record<string, unknown>;
+        }) => {
+          const { data, error } = await client.rpc('booking_wa_apply', {
+            p_user_id: input.userId,
+            p_booking_id: input.bookingId,
+            p_action: input.action,
+            p_state_version: input.stateVersion,
+            p_token_hash: input.tokenHash,
+            p_input: input.input ?? {},
+          });
+          if (error || !data) return { status: 'error', code: 'failed' };
+          return data;
+        },
+        quote: {
+          options: async (userId: string, leadId: string) => {
+            const { data, error } = await client.rpc('booking_wa_quote_options', { p_user_id: userId, p_lead_id: leadId });
+            if (error || !data) return { status: 'error', code: 'failed' };
+            return data;
+          },
+          send: async (input: { userId: string; leadId: string; type: string; amountMinor: number; breakdown: Record<string, unknown>; tokenHash: string }) => {
+            const { data, error } = await client.rpc('booking_wa_send_quote', {
+              p_user_id: input.userId,
+              p_lead_id: input.leadId,
+              p_type: input.type,
+              p_amount_minor: input.amountMinor,
+              p_breakdown: input.breakdown,
+              p_token_hash: input.tokenHash,
+            });
+            if (error || !data) return { status: 'error', code: 'failed' };
+            return data;
+          },
+        },
+      };
+    }
     const claude = createClaudeFreeTextClient(Deno.env.get('ANTHROPIC_API_KEY'));
     const gateForMedia = loadSendGateAndGraph();
     const mediaRuntime =
@@ -1109,6 +1155,16 @@ Deno.serve(async (request) => {
     buyerDeliveries = { ok: false, error: code.slice(0, 120) };
   }
 
+  // Prompt 134: booking events to WhatsApp (buttons inside the window, template outside).
+  let bookingWhatsApp: unknown = null;
+  try {
+    bookingWhatsApp = await drainBookingWhatsApp(client, safeLog, SITE_URL);
+  } catch (err) {
+    const code = err instanceof Error ? err.message : 'booking_wa_error';
+    safeLog({ event: 'booking_wa_drain_error', code: code.slice(0, 80) });
+    bookingWhatsApp = { ok: false, error: code.slice(0, 120) };
+  }
+
   const desk = await runDeskMaintenance(client);
 
   return json({
@@ -1119,6 +1175,7 @@ Deno.serve(async (request) => {
     claimed,
     outbox,
     buyerDeliveries,
+    bookingWhatsApp,
     desk,
   });
 });

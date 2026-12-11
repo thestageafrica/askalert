@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Button, Input } from '@askalert/ui';
 import { createMoney, formatNaira, parseNairaInput } from '@askalert/payments/browser';
 import { EmptyState } from '../../../components/app/empty-state';
+import { BookingPanel } from '../../../components/booking/booking-panel';
 import { authClient } from '../../../lib/auth/supabase-auth';
 import { webSupabaseEnabled } from '../../../lib/supabase-browser';
 import {
@@ -22,6 +23,7 @@ function eventId(prefix: string): string {
 export default function VendorBookingsPage() {
   const { bookings, leads, refreshDesk } = useVendorStore();
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [checkInById, setCheckInById] = useState<Record<string, string>>({});
   const [partsById, setPartsById] = useState<Record<string, string>>({});
@@ -104,7 +106,23 @@ export default function VendorBookingsPage() {
                         {booking.kind === 'inspection' ? ' · inspection' : ''}
                       </p>
 
-                      {webSupabaseEnabled() && booking.kind !== 'inspection' && booking.status !== 'done' ? (
+                      {webSupabaseEnabled() ? (
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          className="mt-3 min-h-11 w-full"
+                          onClick={() => setOpenId(openId === booking.id ? null : booking.id)}
+                        >
+                          {openId === booking.id ? 'Hide booking steps' : 'Open booking steps'}
+                        </Button>
+                      ) : null}
+                      {openId === booking.id ? (
+                        <div className="mt-3">
+                          <BookingPanel requestId={booking.leadId} />
+                        </div>
+                      ) : null}
+
+                      {openId !== booking.id && webSupabaseEnabled() && booking.kind !== 'inspection' && booking.status !== 'done' ? (
                         <div className="mt-3 flex flex-wrap gap-2">
                           {!booking.scheduledAt ? (
                             <Button
@@ -153,7 +171,7 @@ export default function VendorBookingsPage() {
                         </div>
                       ) : null}
 
-                      {webSupabaseEnabled() && booking.kind === 'inspection' ? (
+                      {openId !== booking.id && webSupabaseEnabled() && booking.kind === 'inspection' ? (
                         <div className="mt-3 space-y-2">
                           {booking.rawStatus === 'FEE_PAID' ? (
                             <>

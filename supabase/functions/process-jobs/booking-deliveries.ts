@@ -1,0 +1,170 @@
+/**
+ * Prompt 134: tell people about booking events on WhatsApp.
+ *
+ * Reads booking_wa_claim (each person's own get_booking_plan, taken for that person), writes
+ * the message with the shared words, signs the buttons, and queues one whatsapp_outbox row per
+ * person. The outbox worker applies the send gate (opt-out, allowlist, window, template registry,
+ * masking, usage), so nothing here sends directly. If WhatsApp cannot take it, the in-app
+ * notification and push already exist for the same event, so nothing is lost.
+ */
+import {
+  BOOKING_BUTTON_TTL_MS,
+  bookingInteractivePayload,
+  bookingRulesFor,
+  bookingTemplateFor,
+  bookingTemplateValues,
+  buttonTitle,
+  composeBookingMessage,
+  decideBookingDelivery,
+  isInQuietHours,
+  signBookingButton,
+} from './whatsapp-outbound-bundle.js';
+
+// deno-lint-ignore no-explicit-any
+type JobClient = any;
+type SafeLog = (fields: Record<string, unknown>) => void;
+
+export type BookingDrainResult = { claimed: number; queued: number; skipped: number; failed: number };
+
+type Recipient = {
+  role: 'buyer' | 'vendor';
+  user_id: string;
+  identity_id: string;
+  last_inbound_at: string | null;
+  opted_out_at: string | null;
+  first_name: string | null;
+  // deno-lint-ignore no-explicit-any
+  plan: any | null;
+};
+
+type Claimed = {
+  queue_id: string;
+  booking_id: string;
+  event_key: string;
+  event: { id: string; actor_role?: string | null; amount_minor?: number | null; meta?: Record<string, unknown> | null; at: string };
+  vendor_name: string | null;
+  recipients: Recipient[];
+};
+
+export async function drainBookingWhatsApp(
+  client: JobClient,
+  log: SafeLog,
+  siteUrl: string,
+): Promise<BookingDrainResult> {
+  const result: BookingDrainResult = { claimed: 0, queued: 0, skipped: 0, failed: 0 };
+  const secret = Deno.env.get('BOOKING_BUTTON_SECRET') ?? '';
+  if (!secret) {
+    // Without the signing secret no button can be made safely; leave the queue untouched.
+    return result;
+  }
+
+  const claimed = await client.rpc('booking_wa_claim', { p_limit: 20, p_lease_seconds: 120 });
+  if (claimed.error) {
+    log({ event: 'booking_wa_claim_failed', code: String(claimed.error.message ?? '').slice(0, 80) });
+    return result;
+  }
+  const rows = (Array.isArray(claimed.data) ? claimed.data : []) as Claimed[];
+  result.claimed = rows.length;
+
+  for (const row of rows) {
+    let ok = true;
+    for (const r of row.recipients ?? []) {
+      const rule = bookingRulesFor(row.event_key, r.role);
+      if (!rule || !r.plan) {
+        result.skipped += 1;
+        continue;
+      }
+      try {
+        const quiet = isInQuietHours(new Date(), { startHour: 21, endHour: 7 });
+        const decision = decideBookingDelivery({
+          lastInboundAt: r.last_inbound_at,
+          optedOutAt: r.opted_out_at,
+          quietHours: quiet,
+          urgent: Boolean(rule.urgent),
+          kind: rule.kind,
+          role: r.role,
+        });
+        if (decision.action === 'skip') {
+          result.skipped += 1;
+          continue;
+        }
+
+        const message = composeBookingMessage({
+          plan: r.plan,
+          role: r.role,
+          eventKey: row.event_key,
+          event: row.event,
+          vendorName: row.vendor_name,
+          firstName: r.first_name,
+          appUrl: siteUrl,
+        });
+        // An info note outside the window has no template, and a change for someone with nothing
+        // to do is not worth a message.
+        if (message.infoOnly && rule.kind !== 'info' && rule.kind !== 'payment_received' && rule.kind !== 'booking_paid') {
+          result.skipped += 1;
+          continue;
+        }
+
+        const expiresAtMs = Date.now() + BOOKING_BUTTON_TTL_MS;
+        const buttons: Array<{ id: string; title: string }> = [];
+        for (const action of message.actions) {
+          buttons.push({
+            id: await signBookingButton(secret, r.user_id, {
+              bookingId: row.booking_id,
+              action: action.key,
+              stateVersion: r.plan.state_version,
+              expiresAtMs,
+            }),
+            title: buttonTitle(action),
+          });
+        }
+
+        const template = bookingTemplateFor(rule.kind, r.role);
+        const values = template
+          ? bookingTemplateValues({
+              kind: rule.kind,
+              plan: r.plan,
+              firstName: r.first_name,
+              vendorName: row.vendor_name,
+              amountMinor: row.event.amount_minor ?? null,
+              visitAt: r.plan.visit_scheduled_at ?? null,
+            })
+          : undefined;
+
+        const payload = bookingInteractivePayload({
+          body: message.body,
+          buttons,
+          bookingId: row.booking_id,
+          eventId: row.event.id,
+          kind: rule.kind,
+          templateName: template?.name,
+          templateEvent: template?.event,
+          templateValues: values,
+        });
+
+        const inserted = await client.from('whatsapp_outbox').upsert(
+          {
+            identity_id: r.identity_id,
+            idempotency_key: `booking:${row.event.id}:${r.role}`,
+            payload,
+            status: 'queued',
+          },
+          { onConflict: 'idempotency_key', ignoreDuplicates: true },
+        );
+        if (inserted.error) throw new Error(String(inserted.error.message));
+        result.queued += 1;
+      } catch (err) {
+        ok = false;
+        result.failed += 1;
+        log({
+          event: 'booking_wa_compose_failed',
+          queueId: row.queue_id,
+          role: r.role,
+          code: (err instanceof Error ? err.message : 'failed').slice(0, 80),
+        });
+      }
+    }
+    await client.rpc('booking_wa_complete', { p_queue_id: row.queue_id, p_ok: ok });
+  }
+  return result;
+}

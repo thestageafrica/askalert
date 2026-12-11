@@ -4351,11 +4351,11 @@ function phoneLogToken(phoneE164) {
 }
 
 // packages/whatsapp-inbound/src/keywords.ts
-function detectCommandKeyword(text) {
-  if (!text) {
+function detectCommandKeyword(text2) {
+  if (!text2) {
     return null;
   }
-  const normalized = text.trim().toUpperCase().replace(/\s+/g, " ");
+  const normalized = text2.trim().toUpperCase().replace(/\s+/g, " ");
   if (normalized === "STOP" || normalized === "UNSUBSCRIBE") {
     return "stop";
   }
@@ -4398,9 +4398,9 @@ function menuBody() {
 function humanAckBody() {
   return "A person from AskAlert will take over this chat. The bot is paused here. Reply START if you opted out earlier, or wait for our reply.";
 }
-function detectPhoneVerifyCode(text) {
-  if (!text) return null;
-  const match = /\bVERIFY\b[\s:]*AA[\s-]?([A-Z0-9]{6})\b/i.exec(text);
+function detectPhoneVerifyCode(text2) {
+  if (!text2) return null;
+  const match = /\bVERIFY\b[\s:]*AA[\s-]?([A-Z0-9]{6})\b/i.exec(text2);
   if (!match?.[1]) return null;
   return `AA-${match[1].toUpperCase()}`;
 }
@@ -4817,8 +4817,8 @@ function jaccard(a, b) {
   const union = a.size + b.size - intersection;
   return union === 0 ? 0 : intersection / union;
 }
-function matchAlias(text, aliases) {
-  const normalized = normalizeText(text);
+function matchAlias(text2, aliases) {
+  const normalized = normalizeText(text2);
   if (!normalized) {
     return void 0;
   }
@@ -7724,8 +7724,8 @@ function ensureStatewideNodes(nodes) {
 function normalize(input) {
   return input.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
 }
-function matchGeoAlias(text, nodes, options) {
-  const query = normalize(text);
+function matchGeoAlias(text2, nodes, options) {
+  const query = normalize(text2);
   if (!query) {
     return [];
   }
@@ -8438,12 +8438,12 @@ var MONTHS = {
   december: 12,
   dec: 12
 };
-function parseLooseDate(text, now = /* @__PURE__ */ new Date()) {
-  const iso = text.match(/\b(20\d{2})-(\d{2})-(\d{2})\b/);
+function parseLooseDate(text2, now = /* @__PURE__ */ new Date()) {
+  const iso = text2.match(/\b(20\d{2})-(\d{2})-(\d{2})\b/);
   if (iso) {
     return `${iso[1]}-${iso[2]}-${iso[3]}`;
   }
-  const dayMonth = text.match(/\b(\d{1,2})\s+([A-Za-z]+)\b/);
+  const dayMonth = text2.match(/\b(\d{1,2})\s+([A-Za-z]+)\b/);
   if (dayMonth) {
     const month = MONTHS[dayMonth[2].toLowerCase()];
     if (month) {
@@ -8454,16 +8454,16 @@ function parseLooseDate(text, now = /* @__PURE__ */ new Date()) {
   }
   return null;
 }
-function parseGuests(text) {
-  const match = text.match(/\b(\d{2,4})\s*(guests?|pax|people|persons?)\b/i) ?? text.match(/\bfor\s+(\d{2,4})\b/i);
+function parseGuests(text2) {
+  const match = text2.match(/\b(\d{2,4})\s*(guests?|pax|people|persons?)\b/i) ?? text2.match(/\bfor\s+(\d{2,4})\b/i);
   if (!match) {
     return null;
   }
   const value = Number(match[1]);
   return Number.isFinite(value) ? value : null;
 }
-function parseBudgetNaira(text) {
-  const match = text.match(/\b(?:budget|max|under)\s*(?:of|is|:)?\s*₦?\s*([\d,]+(?:\.\d+)?)\s*(k|m)?\b/i) ?? text.match(/\b([\d,]+)\s*(k)\s*(?:naira|₦)?\b/i);
+function parseBudgetNaira(text2) {
+  const match = text2.match(/\b(?:budget|max|under)\s*(?:of|is|:)?\s*₦?\s*([\d,]+(?:\.\d+)?)\s*(k|m)?\b/i) ?? text2.match(/\b([\d,]+)\s*(k)\s*(?:naira|₦)?\b/i);
   if (!match) {
     return null;
   }
@@ -8475,7 +8475,7 @@ function parseBudgetNaira(text) {
   const naira = unit === "m" ? raw * 1e6 : unit === "k" ? raw * 1e3 : raw;
   return Math.round(naira * 100);
 }
-function parseFreeTextRequest(text, options) {
+function parseFreeTextRequest(text2, options) {
   const seeds = options?.seeds ?? listCatalogSeeds().filter((seed) => categoryAvailability(seed.status) === "full" || seed.status === "archived" && Boolean(seed.redirect_slug));
   const nodes = listGeoSeedNodes();
   const notes = [];
@@ -8487,7 +8487,7 @@ function parseFreeTextRequest(text, options) {
   for (const seed of seeds) {
     const snapshot = buildSnapshotFromSeed(seed);
     const aliases = flattenSnapshotAliases(snapshot.aliases, seed.category_slug);
-    const hit = matchAlias(text, aliases);
+    const hit = matchAlias(text2, aliases);
     if (!hit) {
       continue;
     }
@@ -8505,7 +8505,7 @@ function parseFreeTextRequest(text, options) {
       notes.push(`Matched service via \u201C${hit.alias}\u201D.`);
     }
   }
-  const lower = text.toLowerCase();
+  const lower = text2.toLowerCase();
   for (const seed of seeds) {
     if (!categorySlug && lower.includes(seed.category_name.toLowerCase())) {
       categorySlug = seed.category_slug;
@@ -8542,14 +8542,14 @@ function parseFreeTextRequest(text, options) {
   } else if (/shortlet|apartment|airbnb/.test(lower)) {
     categorySlug = categorySlug === "events" ? categorySlug : "shortlets";
   }
-  const geoHits = matchGeoAlias(text, [...nodes], { limit: 8 }).filter((hit) => hit.node.level !== "country" && hit.node.status === "active");
+  const geoHits = matchGeoAlias(text2, [...nodes], { limit: 8 }).filter((hit) => hit.node.level !== "country" && hit.node.status === "active");
   const rankedGeo = [...geoHits].sort((a, b) => {
     const rank = (level) => level === "neighbourhood" ? 3 : level === "area" ? 2 : level === "state" ? 1 : 0;
     const lengthScore = (name) => name.length;
     return rank(b.node.level) - rank(a.node.level) || lengthScore(b.node.name) - lengthScore(a.node.name);
   });
-  const phase1 = nodes.find((node) => node.slug === "lekki-phase-1" && /lekki\s*phase\s*1|lekky\s*phase\s*1/i.test(text));
-  const vi = nodes.find((node) => node.slug === "victoria-island" && /\b(vi|victoria\s*island)\b/i.test(text));
+  const phase1 = nodes.find((node) => node.slug === "lekki-phase-1" && /lekki\s*phase\s*1|lekky\s*phase\s*1/i.test(text2));
+  const vi = nodes.find((node) => node.slug === "victoria-island" && /\b(vi|victoria\s*island)\b/i.test(text2));
   const bestGeo = phase1 ?? vi ?? rankedGeo[0]?.node;
   if (bestGeo) {
     draftPatch.locationSlug = bestGeo.slug;
@@ -8568,9 +8568,9 @@ function parseFreeTextRequest(text, options) {
     }
     notes.push(`Matched location \u201C${bestGeo.name}\u201D.`);
   }
-  const guests = parseGuests(text);
-  const date = parseLooseDate(text, options?.now);
-  const budget = parseBudgetNaira(text);
+  const guests = parseGuests(text2);
+  const date = parseLooseDate(text2, options?.now);
+  const budget = parseBudgetNaira(text2);
   const redirected = redirectArchivedCatalogMatch({
     categorySlug,
     typeSlug,
@@ -8609,7 +8609,7 @@ function parseFreeTextRequest(text, options) {
   if (budget != null) {
     draftPatch.budgetMaxMinor = budget;
   }
-  const unknownish = text.match(/\b(?:need|want|find)\s+([a-zA-Z][a-zA-Z\s-]{2,40})\b/i);
+  const unknownish = text2.match(/\b(?:need|want|find)\s+([a-zA-Z][a-zA-Z\s-]{2,40})\b/i);
   if (unknownish && serviceSlugs.size === 0 && !matchAlias(unknownish[1], [])) {
     const term = unknownish[1].trim();
     const anyHit = seeds.some((seed) => {
@@ -8661,8 +8661,8 @@ var WHATSAPP_CAPTURE_LIMITS = {
   listRowTitleMaxChars: 24,
   bodyMaxChars: 1024
 };
-function truncateLabel(text, max) {
-  const trimmed = text.trim();
+function truncateLabel(text2, max) {
+  const trimmed = text2.trim();
   if (trimmed.length <= max) {
     return trimmed;
   }
@@ -8727,8 +8727,8 @@ function buildListMessage(body, rows, options) {
 // packages/conversation/dist/off-topic.js
 var ON_TOPIC = /\b(need|want|book|quote|price|cost|cater|wedding|event|plumb|clean|photogra|vendor|service|request|help|budget|guests?|lekki|lagos|hire|find)\b/i;
 var OFF_TOPIC = /\b(crypto|bitcoin|lottery|dating|nude|porn|hack|password|politics|election|joke|meme|weather only)\b/i;
-function isLikelyOffTopic(text) {
-  const trimmed = text.trim();
+function isLikelyOffTopic(text2) {
+  const trimmed = text2.trim();
   if (trimmed.length < 2) {
     return false;
   }
@@ -8770,12 +8770,12 @@ function bumpAndPrompt(session, page = 0) {
     message
   };
 }
-function stamp(session, role, text) {
+function stamp(session, role, text2) {
   return {
     ...session,
     history: [
       ...session.history,
-      { role, text, at: (/* @__PURE__ */ new Date()).toISOString() }
+      { role, text: text2, at: (/* @__PURE__ */ new Date()).toISOString() }
     ].slice(-80),
     updatedAt: (/* @__PURE__ */ new Date()).toISOString()
   };
@@ -8957,8 +8957,8 @@ function applyTap(session, id) {
   }
   return session;
 }
-function applyText(session, text) {
-  const trimmed = text.trim();
+function applyText(session, text2) {
+  const trimmed = text2.trim();
   if (!trimmed) {
     return session;
   }
@@ -9366,8 +9366,8 @@ function allowed(value, list) {
     return null;
   return list.includes(value) ? value : null;
 }
-async function normaliseTranscript(text, catalogContext, client) {
-  const original = text.trim().slice(0, 4e3);
+async function normaliseTranscript(text2, catalogContext, client) {
+  const original = text2.trim().slice(0, 4e3);
   const empty = {
     text: original,
     categorySlug: null,
@@ -9412,8 +9412,8 @@ async function normaliseTranscript(text, catalogContext, client) {
 }
 
 // packages/whatsapp-inbound/src/claude-freetext.ts
-async function parseFreeTextWithOptionalClaude(text, client) {
-  const heuristic = parseFreeTextRequest(text);
+async function parseFreeTextWithOptionalClaude(text2, client) {
+  const heuristic = parseFreeTextRequest(text2);
   if (!client || heuristic.confidence === "high") {
     return heuristic;
   }
@@ -9429,7 +9429,7 @@ async function parseFreeTextWithOptionalClaude(text, client) {
     `Locations: ${JSON.stringify(options.locations.slice(0, 80))}`
   ].join("\n");
   try {
-    const patch = await client.completeJson({ system, user: text });
+    const patch = await client.completeJson({ system, user: text2 });
     if (!patch) {
       return heuristic;
     }
@@ -9453,15 +9453,15 @@ function inboundEventToCapture(event) {
     return { kind: "tap", id: event.replyId, title: event.text };
   }
   if (event.kind === "text") {
-    const text = (event.text ?? "").trim();
-    if (!text) {
+    const text2 = (event.text ?? "").trim();
+    if (!text2) {
       return null;
     }
-    const lower = text.toLowerCase();
+    const lower = text2.toLowerCase();
     if (lower === "cancel" || lower === "stop capture") {
       return { kind: "cancel" };
     }
-    return { kind: "text", text };
+    return { kind: "text", text: text2 };
   }
   if (event.kind === "flow_reply" && event.text) {
     return { kind: "text", text: event.text };
@@ -9991,6 +9991,17 @@ var simulatedVendorsInputSchema = external_exports.object({
   now: external_exports.date().optional()
 }).strict();
 
+// packages/core/dist/booking-copy.js
+var money = (minor) => {
+  const value = minor ?? 0;
+  return new Intl.NumberFormat("en-NG", {
+    style: "currency",
+    currency: "NGN",
+    minimumFractionDigits: value % 100 === 0 ? 0 : 2,
+    maximumFractionDigits: 2
+  }).format(value / 100);
+};
+
 // packages/whatsapp-inbound/src/entitlement-gate.ts
 var LINK_OUT_COOLDOWN_MS = 24 * 60 * 60 * 1e3;
 function linkOutBody(options) {
@@ -10130,7 +10141,7 @@ function expandSpelledDigits(input) {
 function normalizeForPhoneScan(input) {
   return replaceDigitLookalikes(expandSpelledDigits(input));
 }
-function collectPhoneMatches(text) {
+function collectPhoneMatches(text2) {
   const patterns = [
     /\+?\s*234[\s.\-]*\(?(?:0)?[\s.\-]*[789](?:[\s.\-]*\d){9}\b/gi,
     /(?<!\d)0[\s.\-]*[789][\s.\-]*[01](?:[\s.\-]*\d){8}\b/gi,
@@ -10138,7 +10149,7 @@ function collectPhoneMatches(text) {
   ];
   const found = /* @__PURE__ */ new Set();
   for (const pattern of patterns) {
-    for (const match of text.matchAll(pattern)) {
+    for (const match of text2.matchAll(pattern)) {
       if (match[0]) {
         found.add(match[0]);
       }
@@ -10164,8 +10175,8 @@ function phoneWindowPattern(compactDigits) {
   }).join("[\\s.\\-()]*");
   return new RegExp(body, "i");
 }
-function maskContactDetails(text) {
-  let next = text;
+function maskContactDetails(text2) {
+  let next = text2;
   const reasons = /* @__PURE__ */ new Set();
   const emailRe = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi;
   if (emailRe.test(next)) {
@@ -10737,8 +10748,8 @@ function createHttpTranscriptionProvider(options) {
             retryable: true
           };
         }
-        const text = parsed.data.text.trim();
-        if (!text) {
+        const text2 = parsed.data.text.trim();
+        if (!text2) {
           return {
             text: "",
             confidence: null,
@@ -10749,7 +10760,7 @@ function createHttpTranscriptionProvider(options) {
         }
         const confidence = parsed.data.confidence ?? null;
         return {
-          text,
+          text: text2,
           confidence,
           quality: qualityFromConfidence(parsed.data.quality, confidence),
           language: parsed.data.language ?? null,
@@ -11009,6 +11020,142 @@ async function maybeTranscribe(runtime, input, bytes, mimeType, now) {
   };
 }
 
+// packages/channels/dist/whatsapp/booking-wa.js
+var BOOKING_BUTTON_PREFIX = "bk1.";
+var BOOKING_BUTTON_TTL_MS = 7 * 24 * 60 * 60 * 1e3;
+var encoder = new TextEncoder();
+function b64url(bytes) {
+  let bin = "";
+  for (const b of bytes)
+    bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+function fromB64url(text2) {
+  const padded = text2.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((text2.length + 3) % 4);
+  const bin = atob(padded);
+  return Uint8Array.from(bin, (c) => c.charCodeAt(0));
+}
+async function hmac(secret, message) {
+  const key = await crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(message)));
+}
+function dashed(hex) {
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+function isBookingButtonId(id) {
+  return typeof id === "string" && id.startsWith(BOOKING_BUTTON_PREFIX);
+}
+async function verifyBookingButton(secret, userId, token, nowMs = Date.now()) {
+  if (!isBookingButtonId(token))
+    return { ok: false, reason: "not_booking_button" };
+  const body = token.slice(BOOKING_BUTTON_PREFIX.length);
+  const dot = body.lastIndexOf(".");
+  if (dot < 0)
+    return { ok: false, reason: "malformed" };
+  const payload = body.slice(0, dot);
+  const sig = body.slice(dot + 1);
+  let parsed;
+  try {
+    parsed = JSON.parse(new TextDecoder().decode(fromB64url(payload)));
+  } catch {
+    return { ok: false, reason: "malformed" };
+  }
+  if (typeof parsed.b !== "string" || !/^[0-9a-f]{32}$/.test(parsed.b) || typeof parsed.a !== "string" || !/^[a-z_]{3,40}$/.test(parsed.a) || typeof parsed.v !== "number" || !Number.isInteger(parsed.v) || typeof parsed.e !== "number") {
+    return { ok: false, reason: "malformed" };
+  }
+  const expected = b64url((await hmac(secret, `${payload}|${userId}`)).slice(0, 16));
+  if (expected.length !== sig.length || !timingSafeEqual(expected, sig)) {
+    return { ok: false, reason: "bad_signature" };
+  }
+  if (parsed.e * 1e3 < nowMs)
+    return { ok: false, reason: "expired" };
+  return {
+    ok: true,
+    claims: { bookingId: dashed(parsed.b), action: parsed.a, stateVersion: parsed.v, expiresAtMs: parsed.e * 1e3 }
+  };
+}
+function timingSafeEqual(a, b) {
+  let diff = 0;
+  for (let i = 0; i < a.length; i += 1)
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+async function bookingButtonHash(token) {
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(token)));
+  return b64url(digest);
+}
+function paymentCheckoutUrl(siteUrl, paymentId) {
+  return `${siteUrl.replace(/\/$/, "")}/checkout/?payment=${encodeURIComponent(paymentId)}`;
+}
+function staleReplyBody(latestUrl) {
+  return `This offer has changed. See the latest here: ${latestUrl}`;
+}
+function bookingLatestUrl(siteUrl) {
+  return `${siteUrl.replace(/\/$/, "")}/app/requests/`;
+}
+var AMOUNT = /(?:₦|ngn|n)?\s*(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*(k|m)?\b/i;
+function amountMinorFrom(text2) {
+  const m = AMOUNT.exec(text2);
+  if (!m)
+    return null;
+  const base = Number((m[1] ?? "").replace(/,/g, ""));
+  if (!Number.isFinite(base) || base <= 0)
+    return null;
+  const mult = (m[2] ?? "").toLowerCase() === "k" ? 1e3 : (m[2] ?? "").toLowerCase() === "m" ? 1e6 : 1;
+  return Math.round(base * mult * 100);
+}
+function flag(text2, topicRe) {
+  const topic = { source: `(?:${topicRe.source})` };
+  const t = text2.toLowerCase();
+  const re = new RegExp(`(?:no|not|without|excluding|exclude|plus|extra)\\s+(?:\\w+\\s+){0,2}${topic.source}|${topic.source}\\s+(?:not\\s+included|excluded|extra)`);
+  if (re.test(t))
+    return false;
+  const inc = new RegExp(`(?:include[sd]?|with|inclusive of|incl\\.?)\\s+(?:\\w+\\s+){0,2}${topic.source}|${topic.source}\\s+(?:is\\s+|are\\s+)?included`);
+  if (inc.test(t))
+    return true;
+  return null;
+}
+function parseBookingInput(kind, text2) {
+  const trimmed = text2.trim();
+  if (kind === "issue") {
+    return trimmed.length >= 5 ? { ok: true, includesMaterials: null, includesTransport: null, conditions: trimmed.slice(0, 500), confidence: "high" } : { ok: false, reason: "too_short" };
+  }
+  const amountMinor = amountMinorFrom(trimmed);
+  if (amountMinor == null)
+    return { ok: false, reason: "no_amount" };
+  if (kind === "counter_amount") {
+    return { ok: true, amountMinor, includesMaterials: null, includesTransport: null, conditions: "", confidence: "high" };
+  }
+  if (kind === "extra_work") {
+    const reason = trimmed.replace(AMOUNT, "").replace(/^[\s,.:;-]+/, "").trim();
+    return reason.length >= 5 ? { ok: true, amountMinor, includesMaterials: null, includesTransport: null, conditions: reason.slice(0, 500), confidence: "high" } : { ok: true, amountMinor, includesMaterials: null, includesTransport: null, conditions: "", confidence: "low", question: "What is the extra work for? Reply with a short reason." };
+  }
+  const materials = flag(trimmed, /materials?|parts/);
+  const transport = flag(trimmed, /transport|logistics|delivery/);
+  const conditions = trimmed.replace(AMOUNT, "").replace(/^[\s,.:;-]+/, "").trim().slice(0, 500);
+  if (materials == null) {
+    return { ok: true, amountMinor, includesMaterials: null, includesTransport: transport, conditions, confidence: "low", question: "Does that price include materials? Reply yes or no." };
+  }
+  if (transport == null) {
+    return { ok: true, amountMinor, includesMaterials: materials, includesTransport: null, conditions, confidence: "low", question: "Does that price include transport? Reply yes or no." };
+  }
+  return { ok: true, amountMinor, includesMaterials: materials, includesTransport: transport, conditions, confidence: "high" };
+}
+function yesNo(text2) {
+  const t = text2.trim().toLowerCase();
+  if (/^(y|yes|yeah|yep|included|e dey|dey included|sure)\b/.test(t))
+    return true;
+  if (/^(n|no|nope|not included|e no dey|excluded)\b/.test(t))
+    return false;
+  return null;
+}
+var BOOKING_PROMPT = {
+  price: "Reply with the price, and say if materials and transport are included. A voice note is fine. Example: \u20A645,000, materials included, transport not.",
+  counter_amount: "Reply with the amount you can pay for this job, for example \u20A638,000.",
+  extra_work: "Reply with the extra amount and the reason, for example \u20A68,000 for a new pipe fitting.",
+  issue: "Tell us briefly what is wrong with the job."
+};
+
 // packages/channels/dist/push-types.js
 var notificationEventTypeSchema2 = external_exports.enum([
   "quotes_ready",
@@ -11058,20 +11205,20 @@ var DEFAULT_FIRST_CONTACT_CONFIG = {
 function interpolateTemplate(template, vars) {
   return template.replace(/\{\{(\w+)\}\}/g, (_match, key) => vars[key] ?? "");
 }
-function detectReferralCode(text) {
-  if (!text) return null;
-  const match = /\b(?:PLUG|REF|CODE)\b[\s:=-]*([A-Z0-9]{4,16})\b/i.exec(text);
+function detectReferralCode(text2) {
+  if (!text2) return null;
+  const match = /\b(?:PLUG|REF|CODE)\b[\s:=-]*([A-Z0-9]{4,16})\b/i.exec(text2);
   if (!match?.[1]) return null;
   return match[1].toUpperCase();
 }
-function detectStatusIntent(text) {
-  if (!text) return false;
-  const normalized = text.trim().toLowerCase().replace(/\s+/g, " ");
+function detectStatusIntent(text2) {
+  if (!text2) return false;
+  const normalized = text2.trim().toLowerCase().replace(/\s+/g, " ");
   return normalized === "status" || normalized === "my requests" || normalized === "my request" || normalized === "check status" || normalized === "track" || normalized === "track request" || normalized === "open requests";
 }
-function isSimpleGreeting(text) {
-  if (!text) return false;
-  const normalized = text.trim().toLowerCase().replace(/[!.,?]+$/g, "").replace(/\s+/g, " ");
+function isSimpleGreeting(text2) {
+  if (!text2) return false;
+  const normalized = text2.trim().toLowerCase().replace(/[!.,?]+$/g, "").replace(/\s+/g, " ");
   return normalized === "hi" || normalized === "hello" || normalized === "hey" || normalized === "hola" || normalized === "good morning" || normalized === "good afternoon" || normalized === "good evening" || normalized === "how far" || normalized === "start";
 }
 var FIRST_CONTACT_BUTTONS = {
@@ -11197,12 +11344,12 @@ function startVendorIntake(config) {
 }
 function advanceVendorIntake(current, input) {
   const replyId = input.replyId?.trim() ?? "";
-  const text = input.text?.trim() ?? "";
+  const text2 = input.text?.trim() ?? "";
   if (current.step === "category") {
     const matched = VENDOR_CATEGORIES.find(
-      (c) => c.id === replyId || c.slug === text.toLowerCase() || c.title.toLowerCase() === text.toLowerCase()
+      (c) => c.id === replyId || c.slug === text2.toLowerCase() || c.title.toLowerCase() === text2.toLowerCase()
     );
-    const categorySlug = matched?.slug ?? (text.length >= 2 ? text.toLowerCase().replace(/\s+/g, "-") : null);
+    const categorySlug = matched?.slug ?? (text2.length >= 2 ? text2.toLowerCase().replace(/\s+/g, "-") : null);
     if (!categorySlug) {
       return {
         draft: current,
@@ -11228,7 +11375,7 @@ function advanceVendorIntake(current, input) {
   }
   if (current.step === "state") {
     const matched = VENDOR_STATES.find(
-      (s) => s.id === replyId || s.slug === text.toLowerCase() || s.title.toLowerCase().includes(text.toLowerCase())
+      (s) => s.id === replyId || s.slug === text2.toLowerCase() || s.title.toLowerCase().includes(text2.toLowerCase())
     );
     const stateSlug = matched?.slug ?? "lagos";
     const areas = VENDOR_AREAS_BY_STATE[stateSlug] ?? LAGOS_AREAS;
@@ -11246,9 +11393,9 @@ function advanceVendorIntake(current, input) {
   if (current.step === "area") {
     const areas = VENDOR_AREAS_BY_STATE[current.stateSlug ?? "lagos"] ?? LAGOS_AREAS;
     const matched = areas.find(
-      (a) => a.id === replyId || a.slug === text.toLowerCase() || a.title.toLowerCase() === text.toLowerCase()
+      (a) => a.id === replyId || a.slug === text2.toLowerCase() || a.title.toLowerCase() === text2.toLowerCase()
     );
-    const areaSlug = matched?.slug ?? (text.length >= 2 ? text.toLowerCase().replace(/\s+/g, "-") : "lekki");
+    const areaSlug = matched?.slug ?? (text2.length >= 2 ? text2.toLowerCase().replace(/\s+/g, "-") : "lekki");
     return {
       draft: { ...current, areaSlug, step: "business_name" },
       completed: false,
@@ -11260,7 +11407,7 @@ function advanceVendorIntake(current, input) {
     };
   }
   if (current.step === "business_name") {
-    if (text.length < 2) {
+    if (text2.length < 2) {
       return {
         draft: current,
         completed: false,
@@ -11274,13 +11421,282 @@ function advanceVendorIntake(current, input) {
     return {
       draft: {
         ...current,
-        businessName: text.slice(0, 120),
+        businessName: text2.slice(0, 120),
         step: "completed"
       },
       completed: true
     };
   }
   return { draft: current, completed: true };
+}
+
+// packages/whatsapp-inbound/src/booking-inbound.ts
+var BOOKING_PENDING_KIND = "booking_input";
+var PENDING_TTL_MS = 30 * 60 * 1e3;
+var MAX_TRIES = 3;
+var text = (body) => ({ kind: "text", body });
+function outcomeReplies(result, deps) {
+  switch (result.status) {
+    case "ok":
+      return [text("Done. We have told the other side.")];
+    case "payment": {
+      const url = paymentCheckoutUrl(deps.siteUrl, result.payment.payment_id);
+      return [
+        {
+          kind: "cta_url",
+          body: `Pay ${money(result.payment.amount_minor)}${result.payment.label ? ` for ${result.payment.label.toLowerCase()}` : ""}. This link is for this payment only and stops working once it is paid or replaced.`,
+          displayText: "Pay now",
+          url
+        }
+      ];
+    }
+    case "duplicate":
+    case "stale":
+      return [text(staleReplyBody(bookingLatestUrl(deps.siteUrl)))];
+    case "app_only":
+      return [text(`Please do this in the app: ${bookingLatestUrl(deps.siteUrl)}`)];
+    case "needs_input":
+      return [text(BOOKING_PROMPT[result.prompt])];
+    case "error":
+    default:
+      return [text(`That did not go through. You can try again in the app: ${bookingLatestUrl(deps.siteUrl)}`)];
+  }
+}
+async function handleBookingButton(deps, input) {
+  if (!isBookingButtonId(input.replyId)) return null;
+  const now = deps.nowMs?.() ?? Date.now();
+  const verified = await verifyBookingButton(deps.secret, input.userId, input.replyId, now);
+  if (!verified.ok) {
+    return [text(staleReplyBody(bookingLatestUrl(deps.siteUrl)))];
+  }
+  const { claims } = verified;
+  const tokenHash = await bookingButtonHash(input.replyId);
+  const result = await deps.apply({
+    userId: input.userId,
+    bookingId: claims.bookingId,
+    action: claims.action,
+    stateVersion: claims.stateVersion,
+    tokenHash
+  });
+  if (result.status === "needs_input") {
+    const pending = {
+      bookingId: claims.bookingId,
+      action: claims.action,
+      stateVersion: claims.stateVersion,
+      tokenHash,
+      prompt: result.prompt,
+      expiresAtMs: now + PENDING_TTL_MS
+    };
+    await deps.setPending(input.identityId, BOOKING_PENDING_KIND, { ...pending, tries: 0 });
+  }
+  return outcomeReplies(result, deps);
+}
+async function handleBookingText(deps, input) {
+  const row = await deps.getPending(input.identityId);
+  if (!row || row.kind !== BOOKING_PENDING_KIND) return null;
+  const now = deps.nowMs?.() ?? Date.now();
+  const p = row.payload;
+  if (!p.bookingId || !p.action || typeof p.expiresAtMs !== "number" || p.expiresAtMs < now) {
+    await deps.clearPending(input.identityId);
+    return null;
+  }
+  const tries = (p.tries ?? 0) + 1;
+  if (p.partial) {
+    const answer = yesNo(input.text);
+    if (answer == null) {
+      return retry(deps, input.identityId, p, tries, "Please reply yes or no.");
+    }
+    const partial = { ...p.partial };
+    if (partial.ask === "materials") partial.includesMaterials = answer;
+    else partial.includesTransport = answer;
+    if (partial.includesMaterials == null) partial.ask = "materials";
+    else if (partial.includesTransport == null) partial.ask = "transport";
+    if (partial.includesMaterials == null || partial.includesTransport == null) {
+      await deps.setPending(input.identityId, BOOKING_PENDING_KIND, { ...p, partial, tries });
+      return [text(partial.ask === "materials" ? "Does that price include materials? Reply yes or no." : "Does that price include transport? Reply yes or no.")];
+    }
+    return finish(deps, input, p, {
+      amount_minor: partial.amountMinor,
+      includes_materials: partial.includesMaterials,
+      includes_transport: partial.includesTransport,
+      text: partial.conditions
+    });
+  }
+  const parsed = parseBookingInput(p.prompt, input.text);
+  if (!parsed.ok) {
+    return retry(deps, input.identityId, p, tries, BOOKING_PROMPT[p.prompt]);
+  }
+  if (parsed.confidence === "low" && parsed.question) {
+    if (p.prompt === "price") {
+      const ask = parsed.includesMaterials == null ? "materials" : "transport";
+      await deps.setPending(input.identityId, BOOKING_PENDING_KIND, {
+        ...p,
+        tries,
+        partial: {
+          amountMinor: parsed.amountMinor,
+          includesMaterials: parsed.includesMaterials,
+          includesTransport: parsed.includesTransport,
+          conditions: parsed.conditions,
+          ask
+        }
+      });
+    } else {
+      await deps.setPending(input.identityId, BOOKING_PENDING_KIND, { ...p, tries });
+    }
+    return [text(parsed.question)];
+  }
+  return finish(deps, input, p, {
+    amount_minor: parsed.amountMinor,
+    includes_materials: parsed.includesMaterials ?? false,
+    includes_transport: parsed.includesTransport ?? false,
+    text: parsed.conditions
+  });
+}
+async function retry(deps, identityId, p, tries, message) {
+  if (tries >= MAX_TRIES) {
+    await deps.clearPending(identityId);
+    return [text(`We could not read that. You can finish in the app: ${bookingLatestUrl(deps.siteUrl)}`)];
+  }
+  await deps.setPending(identityId, BOOKING_PENDING_KIND, { ...p, tries });
+  return [text(message)];
+}
+async function finish(deps, input, p, fields) {
+  await deps.clearPending(input.identityId);
+  const result = await deps.apply({
+    userId: input.userId,
+    bookingId: p.bookingId,
+    action: p.action,
+    stateVersion: p.stateVersion,
+    // One message applies once, even if the webhook is delivered twice.
+    tokenHash: `${p.tokenHash}:in:${input.wamid}`,
+    input: fields
+  });
+  return outcomeReplies(result, deps);
+}
+var QUOTE_PENDING_KIND = "vendor_quote_input";
+var QUOTE_ID = /^lead:(quote|qtype:(fixed|inspection)):([0-9a-f-]{36})$/i;
+var money0 = (minor) => money(minor);
+function quotePrompt(type, opts) {
+  return type === "fixed" ? "Reply with your price, and say if materials and transport are included, and when you can start. A voice note is fine. Example: \u20A645,000, materials included, transport not, can start tomorrow." : `Reply with your inspection fee (between ${money0(opts.fee_min_minor)} and ${money0(opts.fee_max_minor)}) and when you can visit. Example: ${money0(opts.fee_default_minor)}, can visit tomorrow.`;
+}
+var EARLIEST = /\b(today|tonight|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day|(?:in|within)\s+\d+\s+(?:hour|day|week)s?|next week|this week|this weekend)\b/i;
+async function handleQuoteButton(deps, input) {
+  if (!deps.quote) return null;
+  const m = QUOTE_ID.exec(input.replyId.trim());
+  if (!m) return null;
+  const leadId = m[3];
+  const opts = await deps.quote.options(input.userId, leadId);
+  if (opts.status !== "ok") {
+    return [text(`That request is no longer open. See it here: ${bookingLatestUrl(deps.siteUrl)}`)];
+  }
+  const now = deps.nowMs?.() ?? Date.now();
+  let type = null;
+  if (m[2]) type = m[2].toLowerCase();
+  else if (opts.allow_fixed && !opts.allow_inspection) type = "fixed";
+  else if (opts.allow_inspection && !opts.allow_fixed) type = "inspection";
+  if (!type) {
+    return [
+      {
+        kind: "buttons",
+        body: "How do you want to quote this job?",
+        buttons: [
+          { id: `lead:qtype:fixed:${leadId}`, title: "Fixed price" },
+          { id: `lead:qtype:inspection:${leadId}`, title: "Inspection first" }
+        ]
+      }
+    ];
+  }
+  if (type === "fixed" && !opts.allow_fixed || type === "inspection" && !opts.allow_inspection) {
+    return [text("That quote type is not available for this service.")];
+  }
+  const pending = { leadId, type, expiresAtMs: now + PENDING_TTL_MS, tries: 0 };
+  await deps.setPending(input.identityId, QUOTE_PENDING_KIND, pending);
+  return [text(quotePrompt(type, opts))];
+}
+async function handleQuoteText(deps, input) {
+  if (!deps.quote) return null;
+  const row = await deps.getPending(input.identityId);
+  if (!row || row.kind !== QUOTE_PENDING_KIND) return null;
+  const now = deps.nowMs?.() ?? Date.now();
+  const p = row.payload;
+  if (!p.leadId || typeof p.expiresAtMs !== "number" || p.expiresAtMs < now) {
+    await deps.clearPending(input.identityId);
+    return null;
+  }
+  const tries = (p.tries ?? 0) + 1;
+  const again = async (message) => {
+    if (tries >= MAX_TRIES) {
+      await deps.clearPending(input.identityId);
+      return [text(`We could not read that. You can send your quote in the app: ${bookingLatestUrl(deps.siteUrl)}`)];
+    }
+    await deps.setPending(input.identityId, QUOTE_PENDING_KIND, { ...p, tries });
+    return [text(message)];
+  };
+  if (p.partial) {
+    const t = input.text.toLowerCase();
+    const both = /\bboth\b/.test(t);
+    const neither = /\b(neither|none)\b/.test(t);
+    const materials = both || /\bmaterials?\b/.test(t) || yesNo(input.text) === true;
+    const transport = both || /\btransport\b/.test(t) || yesNo(input.text) === true;
+    if (!both && !neither && !materials && !transport && yesNo(input.text) == null) {
+      return again("Reply: both, materials, transport, or neither.");
+    }
+    return sendQuote(deps, input, p, {
+      amountMinor: p.partial.amountMinor,
+      includesMaterials: materials,
+      includesTransport: transport,
+      conditions: p.partial.conditions,
+      earliest: p.partial.earliest
+    });
+  }
+  const parsed = parseBookingInput(p.type === "fixed" ? "price" : "counter_amount", input.text);
+  if (!parsed.ok || parsed.amountMinor == null) {
+    return again(p.type === "fixed" ? BOOKING_PROMPT.price : BOOKING_PROMPT.counter_amount);
+  }
+  const earliest = EARLIEST.exec(input.text)?.[1]?.toLowerCase() ?? "";
+  if (p.type === "fixed" && parsed.includesMaterials == null && parsed.includesTransport == null) {
+    await deps.setPending(input.identityId, QUOTE_PENDING_KIND, {
+      ...p,
+      tries,
+      partial: { amountMinor: parsed.amountMinor, conditions: parsed.conditions, earliest }
+    });
+    return [text("Does that price include materials and transport? Reply: both, materials, transport, or neither.")];
+  }
+  return sendQuote(deps, input, p, {
+    amountMinor: parsed.amountMinor,
+    includesMaterials: parsed.includesMaterials ?? false,
+    includesTransport: parsed.includesTransport ?? false,
+    conditions: parsed.conditions,
+    earliest
+  });
+}
+async function sendQuote(deps, input, p, f) {
+  const result = await deps.quote.send({
+    userId: input.userId,
+    leadId: p.leadId,
+    type: p.type,
+    amountMinor: f.amountMinor,
+    breakdown: {
+      includesMaterials: f.includesMaterials,
+      includesTransport: f.includesTransport,
+      earliestAvailability: f.earliest,
+      conditions: f.conditions
+    },
+    // One message sends one quote, even if the webhook arrives twice.
+    tokenHash: `quote:${p.leadId}:${input.wamid}`
+  });
+  if (result.status === "error" && result.code === "fee_out_of_range") {
+    return [
+      text(
+        `The inspection fee must be between ${money0(result.min_minor ?? 0)} and ${money0(result.max_minor ?? 0)}. Reply with a fee in that range.`
+      )
+    ];
+  }
+  await deps.clearPending(input.identityId);
+  if (result.status === "ok" || result.status === "duplicate") {
+    return [text(`Quote sent: ${money0(f.amountMinor)}. We will tell you when the buyer replies.`)];
+  }
+  return [text(`That quote did not go through. You can send it in the app: ${bookingLatestUrl(deps.siteUrl)}`)];
 }
 
 // packages/whatsapp-inbound/src/process-job.ts
@@ -11582,6 +11998,49 @@ async function processInboundEvent(event, config, store, claude, media) {
       );
       if (inserted) outbox += 1;
       return { outbox };
+    }
+    if (store.booking && identity.userId && store.getPendingAction && store.setPendingAction && store.clearPendingAction) {
+      const deps = {
+        ...store.booking,
+        getPending: store.getPendingAction,
+        setPending: store.setPendingAction,
+        clearPending: store.clearPendingAction
+      };
+      const typed = (captureEvent.text ?? event.text ?? "").trim();
+      let replies = null;
+      if (event.replyId) {
+        replies = await handleQuoteButton(deps, { userId: identity.userId, identityId: identity.id, replyId: event.replyId }) ?? await handleBookingButton(deps, { userId: identity.userId, identityId: identity.id, replyId: event.replyId });
+      } else if (typed) {
+        replies = await handleQuoteText(deps, { userId: identity.userId, identityId: identity.id, text: typed, wamid: event.wamid }) ?? await handleBookingText(deps, { userId: identity.userId, identityId: identity.id, text: typed, wamid: event.wamid });
+      }
+      if (replies) {
+        for (const [index, reply] of replies.entries()) {
+          const key = `booking:${event.wamid}:${index}`;
+          if (reply.kind === "text") {
+            if (await writeOutbox(store, config, identity, thread.id, key, reply.body)) outbox += 1;
+          } else if (reply.kind === "buttons") {
+            const inserted = await store.enqueueOutbox({
+              identityId: identity.id,
+              threadId: thread.id,
+              idempotencyKey: key,
+              payload: { channel: "whatsapp", kind: "buttons", body: reply.body, buttons: reply.buttons },
+              status: initialOutboxStatus(config, identity.phoneE164)
+            });
+            if (inserted.inserted) outbox += 1;
+          } else {
+            const inserted = await store.enqueueOutbox({
+              identityId: identity.id,
+              threadId: thread.id,
+              idempotencyKey: key,
+              payload: { channel: "whatsapp", kind: "cta_url", body: reply.body, displayText: reply.displayText, url: reply.url },
+              status: initialOutboxStatus(config, identity.phoneE164)
+            });
+            if (inserted.inserted) outbox += 1;
+          }
+        }
+        store.log(assertLogSafe({ event: "booking_inbound", wamid: event.wamid, replies: replies.length }));
+        return { outbox };
+      }
     }
     const choose = event.replyId ? parseChooseButtonReply(event.replyId) : null;
     if (choose) {
@@ -12274,6 +12733,20 @@ async function processInboundEvent(event, config, store, claude, media) {
           body = "I still need a few details before I can save this. Type Edit to review.";
         }
         outbound = [{ channel: "whatsapp", kind: "text", body }];
+      } else if (created2.needsClarification) {
+        const request = created2.request;
+        if (media?.linkPhotos) {
+          await media.linkPhotos(thread.id, request.id);
+        }
+        const categoryLabel = draft.categorySlug ? draft.categorySlug.replace(/-/g, " ") : "your request";
+        outbound = [
+          {
+            channel: "whatsapp",
+            kind: "text",
+            body: `Your request is saved (ref: ${request.requestRef}). To find the right vendors, I need one more detail: what specific ${categoryLabel} service do you need? For example: laundry, dry cleaning, or ironing.`
+          }
+        ];
+        session = { ...session, step: "confirm", draft };
       } else {
         const request = created2.request;
         if (media?.linkPhotos) {

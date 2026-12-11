@@ -1,0 +1,223 @@
+import { describe, expect, it } from 'vitest';
+import { signBookingButton } from '@askalert/channels';
+import {
+  handleBookingButton,
+  handleBookingText,
+  handleQuoteButton,
+  handleQuoteText,
+  type BookingApplyInput,
+  type BookingApplyResult,
+  type BookingInboundDeps,
+} from './booking-inbound';
+
+const SECRET = 'test-secret-not-real';
+const BUYER = '11111111-1111-4111-8111-111111111111';
+const VENDOR = '22222222-2222-4222-8222-222222222222';
+const BOOKING = '33333333-3333-4333-8333-333333333333';
+const NOW = Date.parse('2026-12-10T10:00:00Z');
+
+function makeDeps(result: BookingApplyResult | ((i: BookingApplyInput) => BookingApplyResult)) {
+  const applied: BookingApplyInput[] = [];
+  const pending = new Map<string, { kind: string; payload: Record<string, unknown> }>();
+  const deps: BookingInboundDeps = {
+    secret: SECRET,
+    siteUrl: 'https://www.askalert.com',
+    nowMs: () => NOW,
+    apply: async (i) => {
+      applied.push(i);
+      return typeof result === 'function' ? result(i) : result;
+    },
+    getPending: async (id) => pending.get(id) ?? null,
+    setPending: async (id, kind, payload) => void pending.set(id, { kind, payload }),
+    clearPending: async (id) => void pending.delete(id),
+  };
+  return { deps, applied, pending };
+}
+
+const token = (userId: string, action: string, version = 7) =>
+  signBookingButton(SECRET, userId, { bookingId: BOOKING, action, stateVersion: version, expiresAtMs: NOW + 3600_000 });
+
+describe('a button tap', () => {
+  it('applies a good token once with the booking, action and version it carries', async () => {
+    const { deps, applied } = makeDeps({ status: 'ok' });
+    const replies = await handleBookingButton(deps, { userId: BUYER, identityId: 'i1', replyId: await token(BUYER, 'confirm_job_done') });
+    expect(applied).toHaveLength(1);
+    expect(applied[0]).toMatchObject({ userId: BUYER, bookingId: BOOKING, action: 'confirm_job_done', stateVersion: 7 });
+    expect(replies?.[0]).toMatchObject({ kind: 'text' });
+  });
+
+  it('answers "This offer has changed" with a link, and changes nothing, for a stale button', async () => {
+    const { deps } = makeDeps({ status: 'stale' });
+    const replies = await handleBookingButton(deps, { userId: BUYER, identityId: 'i1', replyId: await token(BUYER, 'accept_job_price') });
+    expect(replies?.[0]).toMatchObject({ kind: 'text' });
+    expect((replies?.[0] as { body: string }).body).toMatch(/This offer has changed.*https:\/\/www\.askalert\.com/);
+  });
+
+  it('answers the same for a repeated tap', async () => {
+    const { deps } = makeDeps({ status: 'duplicate' });
+    const r = await handleBookingButton(deps, { userId: BUYER, identityId: 'i1', replyId: await token(BUYER, 'accept_job_price') });
+    expect((r?.[0] as { body: string }).body).toMatch(/This offer has changed/);
+  });
+
+  it('never calls the server for a forged, forwarded or expired button', async () => {
+    const { deps, applied } = makeDeps({ status: 'ok' });
+    const forwarded = await handleBookingButton(deps, { userId: VENDOR, identityId: 'i2', replyId: await token(BUYER, 'accept_job_price') });
+    const forged = await handleBookingButton(deps, { userId: BUYER, identityId: 'i1', replyId: 'bk1.abc.def' });
+    const expired = await handleBookingButton({ ...deps, nowMs: () => NOW + 8 * 24 * 3600_000 }, { userId: BUYER, identityId: 'i1', replyId: await token(BUYER, 'accept_job_price') });
+    expect(applied).toHaveLength(0);
+    for (const r of [forwarded, forged, expired]) expect((r?.[0] as { body: string }).body).toMatch(/This offer has changed/);
+  });
+
+  it('ignores ids that are not booking buttons', async () => {
+    const { deps } = makeDeps({ status: 'ok' });
+    expect(await handleBookingButton(deps, { userId: BUYER, identityId: 'i1', replyId: 'choose:abc' })).toBeNull();
+  });
+
+  it('a payment becomes a pay link for that one payment, with the amount and no phone number', async () => {
+    const { deps } = makeDeps({ status: 'payment', payment: { payment_id: 'pay-1', amount_minor: 4000000, label: 'Job balance' } });
+    const replies = await handleBookingButton(deps, { userId: BUYER, identityId: 'i1', replyId: await token(BUYER, 'accept_job_price') });
+    expect(replies?.[0]).toMatchObject({ kind: 'cta_url', url: 'https://www.askalert.com/checkout/?payment=pay-1', displayText: 'Pay now' });
+    expect((replies?.[0] as { body: string }).body).toMatch(/₦40,000/);
+    expect(JSON.stringify(replies)).not.toMatch(/\+234/);
+  });
+});
+
+describe('answering a question a button asked', () => {
+  it('asks for the price, reads a complete answer and applies it once', async () => {
+    const { deps, applied, pending } = makeDeps((i) => (i.input ? { status: 'ok' } : { status: 'needs_input', prompt: 'price' }));
+    const first = await handleBookingButton(deps, { userId: VENDOR, identityId: 'v1', replyId: await token(VENDOR, 'send_job_price') });
+    expect((first?.[0] as { body: string }).body).toMatch(/Reply with the price/);
+    expect(pending.get('v1')?.kind).toBe('booking_input');
+
+    const done = await handleBookingText(deps, { userId: VENDOR, identityId: 'v1', text: '₦45,000, materials included, no transport', wamid: 'wamid.1' });
+    expect(done?.[0]).toMatchObject({ kind: 'text' });
+    const last = applied.at(-1)!;
+    expect(last.input).toMatchObject({ amount_minor: 4500000, includes_materials: true, includes_transport: false });
+    expect(last.tokenHash).toMatch(/:in:wamid\.1$/);
+    expect(pending.has('v1')).toBe(false);
+  });
+
+  it('asks exactly one clarifying question when materials were not mentioned', async () => {
+    const { deps, applied } = makeDeps((i) => (i.input ? { status: 'ok' } : { status: 'needs_input', prompt: 'price' }));
+    await handleBookingButton(deps, { userId: VENDOR, identityId: 'v1', replyId: await token(VENDOR, 'send_job_price') });
+    const q = await handleBookingText(deps, { userId: VENDOR, identityId: 'v1', text: '45k', wamid: 'w1' });
+    expect((q?.[0] as { body: string }).body).toMatch(/include materials/);
+    expect(applied.filter((a) => a.input)).toHaveLength(0);
+    const q2 = await handleBookingText(deps, { userId: VENDOR, identityId: 'v1', text: 'yes', wamid: 'w2' });
+    expect((q2?.[0] as { body: string }).body).toMatch(/include transport/);
+    await handleBookingText(deps, { userId: VENDOR, identityId: 'v1', text: 'no', wamid: 'w3' });
+    expect(applied.at(-1)!.input).toMatchObject({ amount_minor: 4500000, includes_materials: true, includes_transport: false });
+  });
+
+  it('gives up politely after three unreadable answers', async () => {
+    const { deps, pending } = makeDeps({ status: 'needs_input', prompt: 'price' });
+    await handleBookingButton(deps, { userId: VENDOR, identityId: 'v1', replyId: await token(VENDOR, 'send_job_price') });
+    await handleBookingText(deps, { userId: VENDOR, identityId: 'v1', text: 'hmm', wamid: 'a' });
+    await handleBookingText(deps, { userId: VENDOR, identityId: 'v1', text: 'hmm', wamid: 'b' });
+    const last = await handleBookingText(deps, { userId: VENDOR, identityId: 'v1', text: 'hmm', wamid: 'c' });
+    expect((last?.[0] as { body: string }).body).toMatch(/finish in the app/);
+    expect(pending.has('v1')).toBe(false);
+  });
+
+  it('free text with no open question is left alone (it goes to chat or the agent)', async () => {
+    const { deps, applied } = makeDeps({ status: 'ok' });
+    expect(await handleBookingText(deps, { userId: BUYER, identityId: 'i1', text: '₦30,000 please', wamid: 'x' })).toBeNull();
+    expect(applied).toHaveLength(0);
+  });
+
+  it('an old open question expires and the text goes elsewhere', async () => {
+    const { deps, applied } = makeDeps({ status: 'needs_input', prompt: 'price' });
+    await handleBookingButton(deps, { userId: VENDOR, identityId: 'v1', replyId: await token(VENDOR, 'send_job_price') });
+    const later = { ...deps, nowMs: () => NOW + 60 * 60 * 1000 };
+    expect(await handleBookingText(later, { userId: VENDOR, identityId: 'v1', text: '₦45,000', wamid: 'x' })).toBeNull();
+    expect(applied.filter((a) => a.input)).toHaveLength(0);
+  });
+});
+
+describe('vendor quoting on WhatsApp', () => {
+  const LEAD = '44444444-4444-4444-8444-444444444444';
+  const both = { status: 'ok' as const, allow_fixed: true, allow_inspection: true, fee_min_minor: 300000, fee_max_minor: 1000000, fee_default_minor: 500000 };
+
+  function quoteDeps(options: typeof both | { status: 'error'; code: string }, sendResult: { status: string; code?: string; min_minor?: number; max_minor?: number } = { status: 'ok' }) {
+    const base = makeDeps({ status: 'ok' });
+    const sent: Array<Record<string, unknown>> = [];
+    base.deps.quote = {
+      options: async () => options,
+      send: async (i) => {
+        sent.push(i as unknown as Record<string, unknown>);
+        return sendResult;
+      },
+    };
+    return { ...base, sent };
+  }
+
+  it('asks Fixed price or Inspection first by buttons when both are allowed', async () => {
+    const { deps } = quoteDeps(both);
+    const r = await handleQuoteButton(deps, { userId: VENDOR, identityId: 'v1', replyId: `lead:quote:${LEAD}` });
+    expect(r?.[0]).toMatchObject({ kind: 'buttons' });
+    const buttons = (r?.[0] as { buttons: { id: string; title: string }[] }).buttons;
+    expect(buttons.map((b) => b.title)).toEqual(['Fixed price', 'Inspection first']);
+    expect(buttons.every((b) => b.title.length <= 20)).toBe(true);
+  });
+
+  it('skips the choice when the service allows only one type', async () => {
+    const { deps, pending } = quoteDeps({ ...both, allow_fixed: false });
+    const r = await handleQuoteButton(deps, { userId: VENDOR, identityId: 'v1', replyId: `lead:quote:${LEAD}` });
+    expect(r?.[0]).toMatchObject({ kind: 'text' });
+    expect(pending.get('v1')?.payload).toMatchObject({ type: 'inspection', leadId: LEAD });
+  });
+
+  it('refuses a type the service does not allow', async () => {
+    const { deps, pending } = quoteDeps({ ...both, allow_fixed: false });
+    const r = await handleQuoteButton(deps, { userId: VENDOR, identityId: 'v1', replyId: `lead:qtype:fixed:${LEAD}` });
+    expect((r?.[0] as { body: string }).body).toMatch(/not available/);
+    expect(pending.size).toBe(0);
+  });
+
+  it('sends a fixed-price quote parsed from one message, with the breakdown the booking reads', async () => {
+    const { deps, sent } = quoteDeps(both);
+    await handleQuoteButton(deps, { userId: VENDOR, identityId: 'v1', replyId: `lead:qtype:fixed:${LEAD}` });
+    const r = await handleQuoteText(deps, {
+      userId: VENDOR, identityId: 'v1', wamid: 'w1',
+      text: '₦45,000, materials included, transport included, can start tomorrow',
+    });
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ type: 'fixed', amountMinor: 4500000, leadId: LEAD, tokenHash: `quote:${LEAD}:w1` });
+    expect(sent[0]!.breakdown).toMatchObject({ includesMaterials: true, includesTransport: true, earliestAvailability: 'tomorrow' });
+    expect((r?.[0] as { body: string }).body).toMatch(/Quote sent/);
+  });
+
+  it('asks one clarifying question when materials and transport are not said, then sends', async () => {
+    const { deps, sent } = quoteDeps(both);
+    await handleQuoteButton(deps, { userId: VENDOR, identityId: 'v1', replyId: `lead:qtype:fixed:${LEAD}` });
+    const q = await handleQuoteText(deps, { userId: VENDOR, identityId: 'v1', wamid: 'w1', text: '45k' });
+    expect(sent).toHaveLength(0);
+    expect((q?.[0] as { body: string }).body).toMatch(/materials and transport/);
+    await handleQuoteText(deps, { userId: VENDOR, identityId: 'v1', wamid: 'w2', text: 'both' });
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.breakdown).toMatchObject({ includesMaterials: true, includesTransport: true });
+  });
+
+  it('keeps the question open when the inspection fee is out of range', async () => {
+    const { deps, pending } = quoteDeps(both, { status: 'error', code: 'fee_out_of_range', min_minor: 300000, max_minor: 1000000 });
+    await handleQuoteButton(deps, { userId: VENDOR, identityId: 'v1', replyId: `lead:qtype:inspection:${LEAD}` });
+    const r = await handleQuoteText(deps, { userId: VENDOR, identityId: 'v1', wamid: 'w1', text: '₦50,000' });
+    expect((r?.[0] as { body: string }).body).toMatch(/between ₦3,000 and ₦10,000/);
+    expect(pending.has('v1')).toBe(true);
+  });
+
+  it('ignores free text when no quote question is open', async () => {
+    const { deps, sent } = quoteDeps(both);
+    const r = await handleQuoteText(deps, { userId: VENDOR, identityId: 'v1', wamid: 'w1', text: '₦45,000' });
+    expect(r).toBeNull();
+    expect(sent).toHaveLength(0);
+  });
+
+  it('gives up after three unreadable answers', async () => {
+    const { deps, sent, pending } = quoteDeps(both);
+    await handleQuoteButton(deps, { userId: VENDOR, identityId: 'v1', replyId: `lead:qtype:fixed:${LEAD}` });
+    for (const w of ['a', 'b', 'c']) await handleQuoteText(deps, { userId: VENDOR, identityId: 'v1', wamid: w, text: 'hello there' });
+    expect(sent).toHaveLength(0);
+    expect(pending.size).toBe(0);
+  });
+});

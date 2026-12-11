@@ -47,6 +47,7 @@ import {
   type VendorIntakeDraft,
 } from './first-contact';
 import { decideEntitlementGate } from './entitlement-gate';
+import { handleBookingButton, handleBookingText, handleQuoteButton, handleQuoteText, type BookingInboundDeps, type BookingReply } from './booking-inbound';
 import { assertLogSafe } from './log-safe';
 import { inboundEventToCapture } from './map-capture';
 import { initialOutboxStatus } from './outbox-status';
@@ -177,6 +178,8 @@ export type WhatsAppStore = {
     choice: number;
     buyerUserId: string;
   }) => Promise<{ ok: true; bookingId?: string | null } | { ok: false; error: string }>;
+  /** Prompt 134: booking buttons and the typed answers to the questions they ask. */
+  booking?: Omit<BookingInboundDeps, 'getPending' | 'setPending' | 'clearPending'>;
   /** Prompt 101: pending Ask / lead-pick state on the identity. */
   getPendingAction?: (identityId: string) => Promise<{
     kind: string;
@@ -686,6 +689,55 @@ async function processInboundEvent(
       );
       if (inserted) outbox += 1;
       return { outbox };
+    }
+
+    // Prompt 134: booking buttons (signed tokens) and the answer to a question a button asked.
+    if (store.booking && identity.userId && store.getPendingAction && store.setPendingAction && store.clearPendingAction) {
+      const deps: BookingInboundDeps = {
+        ...store.booking,
+        getPending: store.getPendingAction,
+        setPending: store.setPendingAction,
+        clearPending: store.clearPendingAction,
+      };
+      const typed = (captureEvent.text ?? event.text ?? '').trim();
+      let replies: BookingReply[] | null = null;
+      if (event.replyId) {
+        replies =
+          (await handleQuoteButton(deps, { userId: identity.userId, identityId: identity.id, replyId: event.replyId })) ??
+          (await handleBookingButton(deps, { userId: identity.userId, identityId: identity.id, replyId: event.replyId }));
+      } else if (typed) {
+        replies =
+          (await handleQuoteText(deps, { userId: identity.userId, identityId: identity.id, text: typed, wamid: event.wamid })) ??
+          (await handleBookingText(deps, { userId: identity.userId, identityId: identity.id, text: typed, wamid: event.wamid }));
+      }
+      if (replies) {
+        for (const [index, reply] of replies.entries()) {
+          const key = `booking:${event.wamid}:${index}`;
+          if (reply.kind === 'text') {
+            if (await writeOutbox(store, config, identity, thread.id, key, reply.body)) outbox += 1;
+          } else if (reply.kind === 'buttons') {
+            const inserted = await store.enqueueOutbox({
+              identityId: identity.id,
+              threadId: thread.id,
+              idempotencyKey: key,
+              payload: { channel: 'whatsapp', kind: 'buttons', body: reply.body, buttons: reply.buttons },
+              status: initialOutboxStatus(config, identity.phoneE164),
+            });
+            if (inserted.inserted) outbox += 1;
+          } else {
+            const inserted = await store.enqueueOutbox({
+              identityId: identity.id,
+              threadId: thread.id,
+              idempotencyKey: key,
+              payload: { channel: 'whatsapp', kind: 'cta_url', body: reply.body, displayText: reply.displayText, url: reply.url },
+              status: initialOutboxStatus(config, identity.phoneE164),
+            });
+            if (inserted.inserted) outbox += 1;
+          }
+        }
+        store.log(assertLogSafe({ event: 'booking_inbound', wamid: event.wamid, replies: replies.length }));
+        return { outbox };
+      }
     }
 
     // Prompt 87: Choose 1 / Choose 2 / Choose 3 on a shortlist card.

@@ -74,7 +74,7 @@ async function newBooking({ admin, as }, totalMinor = JOB) {
 async function newInspectionBooking(ctx, fee = FEE) {
   const b = await newBooking(ctx);
   await ctx.admin.query('select public.booking_initialize($1, $2, $3, $4, $5)', [
-    b.bookingId, 'inspection_first', 'required', null, fee,
+    b.bookingId, 'inspection_first', 'optional', null, fee,
   ]);
   return b;
 }

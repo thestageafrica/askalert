@@ -1,0 +1,378 @@
+/**
+ * Booking plan: the one place the screens learn what a booking looks like.
+ *
+ * Everything shown (stages, the next action, the timeline) comes from the server function
+ * get_booking_plan. This file only
+ *   - validates what the server returns,
+ *   - turns codes into plain words (no raw keys ever reach a screen),
+ *   - runs the server function behind each button.
+ * It never works out a price, a stage or who acts next.
+ */
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { AskAlertSupabase } from '@askalert/db';
+import { z } from 'zod';
+import { initiatePaymentAttempt } from '../checkout-remote';
+
+function remote(client: AskAlertSupabase): SupabaseClient {
+  return client as unknown as SupabaseClient;
+}
+
+// ── Contract ────────────────────────────────────────────────────────────────
+
+export type BookingAction = {
+  key: string;
+  purpose?: string;
+  amount_minor?: number | null;
+  disabled?: boolean;
+  disabled_reason?: string;
+  secondary?: BookingAction[];
+};
+
+const actionSchema: z.ZodType<BookingAction> = z.lazy(() =>
+  z.object({
+    key: z.string(),
+    purpose: z.string().optional(),
+    amount_minor: z.number().int().nullable().optional(),
+    disabled: z.boolean().optional(),
+    disabled_reason: z.string().optional(),
+    secondary: z.array(actionSchema).optional(),
+  }),
+);
+
+const stageSchema = z.object({
+  key: z.string(),
+  status: z.enum(['done', 'current', 'upcoming', 'skipped']),
+  at: z.string().nullable().optional(),
+});
+
+const eventSchema = z.object({
+  id: z.string(),
+  event_key: z.string(),
+  actor_role: z.string().nullable().optional(),
+  amount_minor: z.number().int().nullable().optional(),
+  meta: z.record(z.string(), z.unknown()).nullable().optional(),
+  at: z.string(),
+});
+
+const changeSchema = z.object({
+  id: z.string(),
+  status: z.string(),
+  amount_minor: z.number().int(),
+  reason: z.string().nullable().optional(),
+  over_cap: z.boolean().optional(),
+});
+
+const intOrNull = z.number().int().nullable().optional();
+
+export const bookingPlanSchema = z.object({
+  booking_id: z.string(),
+  quote_type: z.string().nullable().optional(),
+  current_stage: z.string(),
+  terminal: z.string().nullable().optional(),
+  state_version: z.number().int(),
+  inspection_skipped: z.boolean().optional(),
+  skip_status: z.string().nullable().optional(),
+  inspection_fee_minor: intOrNull,
+  credited_fee_minor: intOrNull,
+  job_price_minor: intOrNull,
+  job_counter_minor: intOrNull,
+  balance_minor: intOrNull,
+  extra_total_minor: intOrNull,
+  visit_scheduled_at: z.string().nullable().optional(),
+  vendor_marked_done_at: z.string().nullable().optional(),
+  caller_role: z.enum(['buyer', 'vendor', 'admin']),
+  stages: z.array(stageSchema),
+  next_action: actionSchema.nullable(),
+  change_requests: z.array(changeSchema).default([]),
+  timeline: z.array(eventSchema).default([]),
+});
+
+export type BookingPlan = z.infer<typeof bookingPlanSchema>;
+export type BookingStage = z.infer<typeof stageSchema>;
+export type BookingEvent = z.infer<typeof eventSchema>;
+
+export type PlanResult = { ok: true; plan: BookingPlan } | { ok: false; error: string; code: string };
+
+export async function fetchBookingIdForRequest(
+  client: AskAlertSupabase,
+  requestId: string,
+): Promise<{ ok: true; bookingId: string | null } | { ok: false; error: string }> {
+  const { data, error } = await remote(client).rpc('get_request_booking_id', { p_request_id: requestId });
+  if (error) return { ok: false, error: 'Could not load this booking.' };
+  return { ok: true, bookingId: typeof data === 'string' ? data : null };
+}
+
+export async function fetchBookingPlan(client: AskAlertSupabase, bookingId: string): Promise<PlanResult> {
+  const { data, error } = await remote(client).rpc('get_booking_plan', { p_booking_id: bookingId });
+  if (error) {
+    return { ok: false, code: 'load_failed', error: 'Could not load this booking. Try again in a moment.' };
+  }
+  const parsed = bookingPlanSchema.safeParse(data);
+  if (!parsed.success) {
+    return { ok: false, code: 'bad_shape', error: 'This booking came back in an unexpected format.' };
+  }
+  return { ok: true, plan: parsed.data };
+}
+
+// ── Words ── (shared with WhatsApp, see @askalert/core)
+export {
+  money,
+  STAGE_COPY,
+  stageLabel,
+  PHONE_GROUPS,
+  phoneSegments,
+  disabledReasonText,
+  actionCopy,
+  secondaryLabel,
+  eventLine,
+  timelineLines,
+  serviceHeadline,
+  cleanTitle,
+  INVOLVEMENT_LABEL,
+  involvementLabel,
+} from '@askalert/core';
+export type { PhoneSegment, ActionCopy } from '@askalert/core';
+
+// ── Doing things ────────────────────────────────────────────────────────────
+
+export type ActionInput = {
+  amountMinor?: number;
+  text?: string;
+  includesMaterials?: boolean;
+  includesTransport?: boolean;
+  rating?: number;
+};
+
+export type ActionResult =
+  | { ok: true; stale?: false; redirectUrl?: string; message?: string }
+  | { ok: false; stale?: boolean; error: string };
+
+/** What each action needs typed in before it can run. */
+export type InputKind = 'none' | 'amount_terms' | 'amount' | 'amount_text' | 'text' | 'rating';
+
+export function inputKindFor(key: string): InputKind {
+  switch (key) {
+    case 'send_job_price':
+    case 'send_job_price_form':
+      return 'amount_terms';
+    case 'send_fixed_price':
+      return 'amount_terms';
+    case 'negotiate_job_price':
+      return 'amount';
+    case 'raise_extra_work':
+      return 'amount_text';
+    case 'report_issue':
+      return 'text';
+    case 'rate_vendor':
+      return 'rating';
+    default:
+      return 'none';
+  }
+}
+
+const ERROR_TEXT: Record<string, string> = {
+  stale_state_version: 'This booking changed. We loaded the latest.',
+  wrong_stage: 'This booking has moved on. We loaded the latest.',
+  terminal_stage: 'This booking is closed.',
+  not_authorised: 'You cannot do this on this booking.',
+  counter_round_used: 'You already used your one counter offer.',
+  counter_not_lower: 'Your offer must be lower than the vendor’s price.',
+  above_ceiling: 'That is above the most you set for this request.',
+  invalid_counter: 'Enter an amount below the vendor’s price.',
+  invalid_amount: 'Enter an amount greater than zero.',
+  invalid_job_price: 'Enter a job price greater than zero.',
+  extra_work_unresolved: 'Answer the extra work request first.',
+  change_request_open: 'There is already an open extra work request.',
+  awaiting_admin_review: 'Our team is checking this extra work. You will be told when it is ready.',
+  skip_not_allowed: 'This service needs an inspection.',
+  visit_already_happened: 'The visit already happened.',
+  reason_required: 'Add a short reason.',
+};
+
+export function friendlyError(message: string | undefined): { text: string; stale: boolean } {
+  const code = Object.keys(ERROR_TEXT).find((c) => message?.includes(c));
+  const stale = code === 'stale_state_version' || code === 'wrong_stage';
+  return { text: code ? ERROR_TEXT[code]! : 'That did not go through. Please try again.', stale };
+}
+
+function activeChange(plan: BookingPlan, statuses: string[]) {
+  return plan.change_requests.find((c) => statuses.includes(c.status));
+}
+
+async function call(
+  client: AskAlertSupabase,
+  fn: string,
+  args: Record<string, unknown>,
+): Promise<ActionResult> {
+  const { error } = await remote(client).rpc(fn, args);
+  if (error) {
+    const f = friendlyError(error.message);
+    return { ok: false, stale: f.stale, error: f.text };
+  }
+  return { ok: true };
+}
+
+async function startPayment(
+  client: AskAlertSupabase,
+  plan: BookingPlan,
+  purpose: string,
+): Promise<ActionResult> {
+  const created = await remote(client).rpc('create_booking_payment', {
+    p_booking_id: plan.booking_id,
+    p_purpose: purpose,
+    p_idempotency_key: null,
+  });
+  if (created.error) {
+    const f = friendlyError(created.error.message);
+    return { ok: false, stale: f.stale, error: f.text };
+  }
+  const row = created.data as { payment_id?: string } | null;
+  if (!row?.payment_id) return { ok: false, error: 'Could not start the payment. Please try again.' };
+  const started = await initiatePaymentAttempt(client, row.payment_id);
+  if (!started.ok) return { ok: false, error: started.error };
+  return { ok: true, redirectUrl: started.checkoutUrl };
+}
+
+/**
+ * Runs the server function behind one button. The state version always comes from the plan the
+ * screen is showing, so a button from an old screen is refused by the server and nothing changes.
+ */
+export async function runBookingAction(
+  client: AskAlertSupabase,
+  plan: BookingPlan,
+  action: BookingAction,
+  input: ActionInput = {},
+): Promise<ActionResult> {
+  const id = plan.booking_id;
+  const v = plan.state_version;
+  switch (action.key) {
+    case 'pay_inspection_fee':
+      return startPayment(client, plan, 'inspection_fee');
+    case 'pay_balance':
+    case 'pay_service':
+    case 'pay_change_order':
+      return startPayment(client, plan, action.purpose ?? (action.key === 'pay_change_order' ? 'change_order' : action.key === 'pay_balance' ? 'inspection_balance' : 'service_payment'));
+    case 'accept_job_price': {
+      const r = await call(client, 'booking_buyer_accept_job_price', { p_booking_id: id, p_state_version: v });
+      if (!r.ok) return r;
+      // Accepting leads straight to paying the balance.
+      const next = await fetchBookingPlan(client, id);
+      if (next.ok && next.plan.next_action && ['pay_balance', 'pay_service'].includes(next.plan.next_action.key)) {
+        return startPayment(client, next.plan, next.plan.next_action.purpose ?? 'inspection_balance');
+      }
+      return r;
+    }
+    case 'accept_fixed_price': {
+      const r = await call(client, 'buyer_accept_fixed_price', { p_booking_id: id });
+      if (!r.ok) return r;
+      const next = await fetchBookingPlan(client, id);
+      if (next.ok && next.plan.next_action && ['pay_balance', 'pay_service'].includes(next.plan.next_action.key)) {
+        return startPayment(client, next.plan, next.plan.next_action.purpose ?? 'service_payment');
+      }
+      return r;
+    }
+    case 'decline_job_price':
+      return call(client, 'booking_buyer_decline_job_price', { p_booking_id: id, p_state_version: v, p_reason: '' });
+    case 'negotiate_job_price':
+      return call(client, 'booking_buyer_counter_job_price', { p_booking_id: id, p_state_version: v, p_counter_minor: input.amountMinor ?? 0 });
+    case 'accept_job_counter':
+      return call(client, 'booking_vendor_respond_job_counter', { p_booking_id: id, p_state_version: v, p_accept: true });
+    case 'keep_job_price':
+      return call(client, 'booking_vendor_respond_job_counter', { p_booking_id: id, p_state_version: v, p_accept: false });
+    case 'skip_inspection':
+      return call(client, 'request_skip_inspection', { p_booking_id: id, p_by_role: 'buyer' });
+    case 'no_inspection_needed':
+      return call(client, 'request_skip_inspection', { p_booking_id: id, p_by_role: 'vendor' });
+    case 'agree_skip_inspection':
+      return call(client, 'respond_skip_inspection', { p_booking_id: id, p_accept: true });
+    case 'keep_inspection':
+      return plan.skip_status === 'price_sent' && plan.caller_role === 'buyer'
+        ? call(client, 'buyer_decline_fixed_price', { p_booking_id: id })
+        : call(client, 'respond_skip_inspection', { p_booking_id: id, p_accept: false });
+    case 'send_fixed_price':
+      return call(client, 'vendor_send_fixed_price', {
+        p_booking_id: id,
+        p_amount_minor: input.amountMinor ?? 0,
+        p_inclusions: {
+          includesMaterials: Boolean(input.includesMaterials),
+          includesTransport: Boolean(input.includesTransport),
+          conditions: input.text ?? '',
+        },
+      });
+    case 'mark_visit_done':
+      return call(client, 'booking_vendor_mark_visit_done', { p_booking_id: id, p_state_version: v });
+    case 'send_job_price':
+    case 'send_job_price_form':
+      return call(client, 'booking_vendor_send_job_price', {
+        p_booking_id: id,
+        p_state_version: v,
+        p_job_price_minor: input.amountMinor ?? 0,
+        p_includes_mats: Boolean(input.includesMaterials),
+        p_includes_transport: Boolean(input.includesTransport),
+        p_conditions: input.text ?? '',
+      });
+    case 'start_job':
+      return call(client, 'vendor_start_booking', { p_booking_id: id });
+    case 'mark_job_done':
+      return call(client, 'booking_vendor_mark_job_done', { p_booking_id: id, p_state_version: v });
+    case 'raise_extra_work':
+      return call(client, 'vendor_request_change', {
+        p_booking_id: id,
+        p_amount_minor: input.amountMinor ?? 0,
+        p_reason: input.text ?? '',
+        p_photo_path: null,
+      });
+    case 'cancel_change_request': {
+      const c = activeChange(plan, ['pending_admin', 'requested']);
+      return c ? call(client, 'vendor_cancel_change_request', { p_change_id: c.id }) : { ok: false, stale: true, error: 'That request is already answered.' };
+    }
+    case 'approve_change':
+    case 'decline_change': {
+      const c = activeChange(plan, ['requested']);
+      return c
+        ? call(client, 'buyer_respond_change_request', { p_change_id: c.id, p_approve: action.key === 'approve_change' })
+        : { ok: false, stale: true, error: 'That request is already answered.' };
+    }
+    case 'confirm_job_done':
+      return call(client, 'booking_buyer_confirm_job_done', { p_booking_id: id, p_state_version: v });
+    case 'report_issue':
+      return call(client, 'booking_dispute', { p_booking_id: id, p_state_version: v, p_reason: input.text ?? '' });
+    default:
+      return { ok: false, error: 'This action is not available here.' };
+  }
+}
+
+/** An action can be pressed only when the server did not mark it disabled. */
+export function isUsable(action: BookingAction): boolean {
+  return !action.disabled;
+}
+
+// ── Vendor job card ─────────────────────────────────────────────────────────
+
+const vendorCardSchema = z.object({
+  buyer_first_name: z.string().nullable().optional(),
+  area_slug: z.string().nullable().optional(),
+  visit_at: z.string().nullable().optional(),
+  address_unlocked: z.boolean().default(false),
+  address: z.string().nullable().optional(),
+  preview_purpose: z.string().nullable().optional(),
+  preview_receive_minor: z.number().int().nullable().optional(),
+  received_minor: z.number().int().default(0),
+});
+export type VendorJobCard = z.infer<typeof vendorCardSchema>;
+
+export async function fetchVendorJobCard(
+  client: AskAlertSupabase,
+  bookingId: string,
+): Promise<{ ok: true; card: VendorJobCard } | { ok: false }> {
+  const { data, error } = await remote(client).rpc('get_booking_vendor_card', { p_booking_id: bookingId });
+  if (error) return { ok: false };
+  const parsed = vendorCardSchema.safeParse(data);
+  return parsed.success ? { ok: true, card: parsed.data } : { ok: false };
+}
+
+export function areaName(slug: string | null | undefined): string {
+  if (!slug) return '';
+  const last = slug.includes(':') ? slug.split(':').pop()! : slug;
+  return last.replace(/[-_]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+}

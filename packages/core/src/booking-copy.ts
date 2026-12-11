@@ -1,0 +1,480 @@
+/**
+ * Booking words: the plain text for stages, actions and timeline lines.
+ *
+ * Shared by the app screens and the WhatsApp messages so the two channels can never use
+ * different wording or different amounts. It only formats what get_booking_plan returned;
+ * it never works out a price, a stage or who acts next.
+ */
+
+export type BookingAction = {
+  key: string;
+  purpose?: string;
+  amount_minor?: number | null;
+  disabled?: boolean;
+  disabled_reason?: string;
+  secondary?: BookingAction[];
+};
+
+export type BookingStage = {
+  key: string;
+  status: 'done' | 'current' | 'upcoming' | 'skipped';
+  at?: string | null;
+};
+
+export type BookingEvent = {
+  id: string;
+  event_key: string;
+  actor_role?: string | null;
+  amount_minor?: number | null;
+  meta?: Record<string, unknown> | null;
+  at: string;
+};
+
+export type BookingChange = {
+  id: string;
+  status: string;
+  amount_minor: number;
+  reason?: string | null;
+  over_cap?: boolean;
+};
+
+/** The part of get_booking_plan the words need. */
+export type BookingPlan = {
+  booking_id: string;
+  quote_type?: string | null;
+  current_stage: string;
+  terminal?: string | null;
+  state_version: number;
+  inspection_skipped?: boolean;
+  skip_status?: string | null;
+  inspection_fee_minor?: number | null;
+  credited_fee_minor?: number | null;
+  job_price_minor?: number | null;
+  job_counter_minor?: number | null;
+  balance_minor?: number | null;
+  extra_total_minor?: number | null;
+  visit_scheduled_at?: string | null;
+  vendor_marked_done_at?: string | null;
+  caller_role: 'buyer' | 'vendor' | 'admin';
+  stages: BookingStage[];
+  next_action: BookingAction | null;
+  change_requests: BookingChange[];
+  timeline: BookingEvent[];
+};
+
+// ── Words ───────────────────────────────────────────────────────────────────
+
+/** ₦5,000 (whole naira) or ₦5,000.50; integer kobo in, never a float stored. */
+export const money = (minor: number | null | undefined): string => {
+  const value = minor ?? 0;
+  return new Intl.NumberFormat('en-NG', {
+    style: 'currency',
+    currency: 'NGN',
+    minimumFractionDigits: value % 100 === 0 ? 0 : 2,
+    maximumFractionDigits: 2,
+  }).format(value / 100);
+};
+
+type StageCopy = { label: string; short: string; explain: (plan: BookingPlan) => string };
+
+const who = (plan: BookingPlan, buyerText: string, vendorText: string): string =>
+  plan.caller_role === 'vendor' ? vendorText : buyerText;
+
+export const STAGE_COPY: Record<string, StageCopy> = {
+  request_sent: {
+    label: 'Request sent',
+    short: 'Request',
+    explain: () => 'Your request went out to verified vendors. Next, vendors send quotes.',
+  },
+  quotes: {
+    label: 'Quotes',
+    short: 'Quotes',
+    explain: (p) => who(p, 'Vendors are sending quotes. You compare and choose one.', 'The buyer is comparing quotes.'),
+  },
+  vendor_chosen: {
+    label: 'Vendor chosen',
+    short: 'Chosen',
+    explain: () => 'A vendor was chosen. The next step is paid on AskAlert.',
+  },
+  inspection_fee: {
+    label: 'Inspection fee',
+    short: 'Inspection',
+    explain: (p) =>
+      who(
+        p,
+        `You pay the inspection fee${p.inspection_fee_minor ? ` (${money(p.inspection_fee_minor)})` : ''}. It is credited to the job if you hire this vendor.`,
+        'The buyer pays the inspection fee to confirm the visit.',
+      ),
+  },
+  visit: {
+    label: 'Visit',
+    short: 'Inspection',
+    explain: (p) => who(p, 'The vendor visits to see the work. They act next.', 'You visit and see the work, then mark the visit done.'),
+  },
+  job_price: {
+    label: 'Job price',
+    short: 'Inspection',
+    explain: (p) => who(p, 'The vendor sends a price for the job after the visit. They act next.', 'You send the price for the job.'),
+  },
+  pay_balance: {
+    label: 'Pay balance',
+    short: 'Pay',
+    explain: (p) => who(p, 'You pay the job price less your inspection fee.', 'The buyer pays the balance of the job.'),
+  },
+  pay: {
+    label: 'Pay',
+    short: 'Pay',
+    explain: (p) => who(p, 'You pay for the job. You act next.', 'The buyer pays for the job.'),
+  },
+  service: {
+    label: 'Service',
+    short: 'Service',
+    explain: (p) => who(p, 'The vendor does the job. They act next.', 'You do the job, then mark it done.'),
+  },
+  done: {
+    label: 'Done',
+    short: 'Done',
+    explain: (p) => who(p, 'The job is complete. You can rate the vendor.', 'The job is complete and your payout follows.'),
+  },
+  cancelled: { label: 'Cancelled', short: 'Cancelled', explain: () => 'This booking was cancelled.' },
+  expired: { label: 'Expired', short: 'Expired', explain: () => 'This booking ran out of time.' },
+  disputed: { label: 'In review', short: 'In review', explain: () => 'An issue was raised. Our team is reviewing it.' },
+};
+
+export function stageLabel(key: string): string {
+  return STAGE_COPY[key]?.label ?? 'Step';
+}
+
+/** Six segments on a phone: the stages grouped, the status taken from the stages inside. */
+export const PHONE_GROUPS: Array<{ id: string; label: string; keys: string[] }> = [
+  { id: 'request', label: 'Request', keys: ['request_sent'] },
+  { id: 'quotes', label: 'Quotes', keys: ['quotes', 'vendor_chosen'] },
+  { id: 'inspection', label: 'Inspection', keys: ['inspection_fee', 'visit', 'job_price'] },
+  { id: 'pay', label: 'Pay', keys: ['pay_balance', 'pay'] },
+  { id: 'service', label: 'Service', keys: ['service'] },
+  { id: 'done', label: 'Done', keys: ['done'] },
+];
+
+export type PhoneSegment = {
+  id: string;
+  label: string;
+  status: BookingStage['status'];
+  /** The stage that is tapped for the explanation: the current one inside the group, else the first. */
+  stageKey: string;
+};
+
+export function phoneSegments(stages: BookingStage[]): PhoneSegment[] {
+  const byKey = new Map(stages.map((s) => [s.key, s]));
+  const out: PhoneSegment[] = [];
+  for (const group of PHONE_GROUPS) {
+    const inside = group.keys.map((k) => byKey.get(k)).filter((s): s is BookingStage => Boolean(s));
+    if (inside.length === 0) continue; // a fixed-price booking has no Inspection group
+    const current = inside.find((s) => s.status === 'current');
+    const status: BookingStage['status'] = current
+      ? 'current'
+      : inside.every((s) => s.status === 'done')
+        ? 'done'
+        : inside.every((s) => s.status === 'skipped')
+          ? 'skipped'
+          : inside.some((s) => s.status === 'done')
+            ? 'current'
+            : 'upcoming';
+    out.push({ id: group.id, label: group.label, status, stageKey: (current ?? inside[0]!).key });
+  }
+  return out;
+}
+
+const REASON_COPY: Record<string, string> = {
+  counter_round_used: 'You already used your one counter offer.',
+  extra_work_unresolved: 'Answer the extra work request first.',
+};
+
+export function disabledReasonText(reason: string | undefined): string {
+  return (reason && REASON_COPY[reason]) || 'Not available yet.';
+}
+
+export type ActionCopy = { title: string; body: string; button?: string };
+
+/** Title, one plain sentence and the button text for the primary action. */
+export function actionCopy(plan: BookingPlan, action: BookingAction): ActionCopy {
+  const amount = action.amount_minor;
+  const fee = money(plan.inspection_fee_minor);
+  const credit = plan.credited_fee_minor ?? 0;
+  switch (action.key) {
+    case 'pay_inspection_fee':
+      return {
+        title: `Pay inspection fee ${money(amount ?? plan.inspection_fee_minor)}`,
+        body: 'Credited to the job if you hire this vendor. If the vendor does not show up or send a job price, you get it back.',
+        button: `Pay inspection fee ${money(amount ?? plan.inspection_fee_minor)}`,
+      };
+    case 'pay_balance':
+      return {
+        title: `Pay job balance ${money(amount)}`,
+        body: credit > 0 ? `Your ${money(credit)} inspection fee is already credited.` : 'This is the rest of the job price.',
+        button: `Pay ${money(amount)}`,
+      };
+    case 'pay_service':
+      return {
+        title: `Pay ${money(amount)}`,
+        body: credit > 0 ? `Your ${money(credit)} inspection fee is already credited.` : 'Paid on AskAlert, in stages.',
+        button: `Pay ${money(amount)}`,
+      };
+    case 'pay_change_order':
+      return { title: `Pay for extra work ${money(amount)}`, body: 'You approved this extra work.', button: `Pay ${money(amount)}` };
+    case 'waiting_for_inspection_fee':
+      return { title: 'Waiting for the inspection fee', body: 'The visit is confirmed once the buyer pays the fee.' };
+    case 'waiting_for_payment':
+    case 'waiting_for_balance_payment':
+      return { title: 'Waiting for payment', body: 'You start once the buyer has paid.' };
+    case 'waiting_for_job_price':
+      return { title: 'Waiting for the vendor’s job price', body: 'You get a message as soon as the price is ready.' };
+    case 'waiting_for_buyer_job_price_response':
+      return { title: 'Waiting for the buyer', body: 'The buyer is looking at your job price.' };
+    case 'waiting_for_service':
+      return { title: 'The vendor is on it', body: 'Your service date and chat are below.' };
+    case 'waiting_for_buyer_confirmation':
+      return { title: 'Waiting for the buyer to confirm', body: 'Your payout follows once the job is confirmed.' };
+    case 'waiting_for_counter_response':
+      return { title: 'Waiting for the vendor to answer your offer', body: 'You will be told as soon as they answer.' };
+    case 'waiting_for_skip_response':
+      return { title: 'Waiting for the other side', body: 'You asked to skip the inspection. They answer next.' };
+    case 'waiting_for_fixed_price':
+      return { title: 'Waiting for a fixed price', body: 'Both sides agreed to skip the inspection. The vendor sends a fixed price next.' };
+    case 'waiting_for_fixed_price_response':
+      return { title: 'Waiting for the buyer', body: 'The buyer is looking at your fixed price.' };
+    case 'respond_skip_request':
+      return plan.caller_role === 'vendor'
+        ? { title: 'The buyer would like to skip the inspection', body: 'Send a fixed price, or keep the inspection.' }
+        : { title: 'The vendor can quote without a visit', body: 'Agree and ask for a fixed price, or keep the inspection.' };
+    case 'respond_fixed_price':
+      return { title: `Fixed price: pay ${money(amount)}`, body: credit > 0 ? `Your ${money(credit)} fee is credited.` : 'No inspection needed.' };
+    case 'send_fixed_price':
+      return { title: 'Send a fixed price', body: 'The buyer agreed to skip the inspection. Say what the price includes.', button: 'Send fixed price' };
+    case 'mark_visit_done':
+      return { title: 'Mark the visit done', body: 'The buyer pays the fee; the address is visible to you now.', button: 'Mark visit done' };
+    case 'send_job_price':
+    case 'send_job_price_form':
+      return { title: 'Send the job price', body: 'Say what is included. The buyer sees their fee credit.', button: 'Send job price' };
+    case 'accept_job_price':
+      return {
+        title: `Accept and pay ${money(amount ?? plan.balance_minor)}`,
+        body:
+          credit > 0
+            ? `The vendor quotes ${money(plan.job_price_minor)}. Your ${money(credit)} inspection fee is credited, so you pay ${money(plan.balance_minor)}.`
+            : `The vendor quotes ${money(plan.job_price_minor)}.`,
+        button: `Accept and pay ${money(amount ?? plan.balance_minor)}`,
+      };
+    case 'respond_to_job_counter':
+      return {
+        title: `The buyer offers ${money(plan.job_counter_minor)}`,
+        body: `Your job price was ${money(plan.job_price_minor)}. Accept the offer or keep your price.`,
+      };
+    case 'start_job':
+      return { title: 'Start the job', body: 'The buyer has paid.', button: 'Start job' };
+    case 'vendor_in_service':
+      return { title: 'Job in progress', body: 'Mark it done when the work is finished.' };
+    case 'mark_job_done':
+      return { title: 'Mark the job done', body: 'The buyer confirms, then your payout follows.', button: 'Mark done' };
+    case 'raise_extra_work':
+      return { title: 'Raise extra work', body: 'Ask for more money only for work that was not in the price.', button: 'Raise extra work' };
+    case 'extra_work_pending':
+      return { title: 'Extra work is waiting for an answer', body: 'You can mark the job done after it is answered.' };
+    case 'respond_change_request': {
+      const open = plan.change_requests.find((c) => c.status === 'requested');
+      return {
+        title: `Extra work ${money(open?.amount_minor)}`,
+        body: open?.reason ? `Reason: ${open.reason}` : 'The vendor asks for more for work that was not in the price.',
+      };
+    }
+    case 'confirm_or_dispute':
+      return { title: 'Is the job done?', body: 'We confirm for you automatically unless you report an issue.' };
+    case 'confirm_job_done':
+      return { title: 'Confirm job done', body: 'Only confirm when you are happy with the work.', button: 'Confirm job done' };
+    case 'rate_vendor':
+      return { title: 'Rate the vendor', body: 'Your rating helps other buyers.', button: 'Rate' };
+    case 'payout_status':
+      return { title: 'Job complete', body: 'Your payout and receipt are on the way.' };
+    case 'booking_cancelled':
+      return { title: 'Booking cancelled', body: 'Nothing more to do here.' };
+    case 'booking_expired':
+      return { title: 'Booking expired', body: 'Nothing more to do here.' };
+    case 'booking_disputed':
+      return { title: 'Issue under review', body: 'Our team will contact both sides.' };
+    default:
+      return { title: 'Next step', body: '' };
+  }
+}
+
+const ACTION_LABELS: Record<string, string> = {
+  skip_inspection: 'Skip inspection',
+  no_inspection_needed: 'No inspection needed',
+  agree_skip_inspection: 'Agree and ask for price',
+  keep_inspection: 'Keep inspection',
+  accept_fixed_price: 'Accept fixed price',
+  send_fixed_price: 'Send fixed price',
+  reschedule: 'Reschedule',
+  negotiate_job_price: 'Negotiate',
+  decline_job_price: 'Decline',
+  accept_job_counter: 'Accept offer',
+  keep_job_price: 'Keep my price',
+  approve_change: 'Approve',
+  decline_change: 'Decline',
+  cancel_change_request: 'Cancel request',
+  report_issue: 'Report issue',
+  confirm_job_done: 'Confirm job done',
+  start_job: 'Start job',
+  mark_job_done: 'Mark done',
+  raise_extra_work: 'Raise extra work',
+  rate_vendor: 'Rate',
+  mark_visit_done: 'Mark visit done',
+  pay_inspection_fee: 'Pay inspection fee',
+};
+
+export function secondaryLabel(action: BookingAction): string {
+  if (action.key === 'accept_fixed_price') return `Accept and pay ${money(action.amount_minor)}`;
+  return ACTION_LABELS[action.key] ?? 'Continue';
+}
+
+// ── Timeline ────────────────────────────────────────────────────────────────
+
+const VENDOR_NAME = 'The vendor';
+
+/** One plain line per event. An unknown event gets a neutral line, never a code. */
+export function eventLine(event: BookingEvent, viewer: BookingPlan['caller_role'], vendorName?: string): string {
+  const v = vendorName?.trim() || VENDOR_NAME;
+  const amount = event.amount_minor != null && event.amount_minor > 0 ? ` ${money(event.amount_minor)}` : '';
+  const byBuyer = viewer === 'buyer' ? 'You' : 'The buyer';
+  const meta = event.meta ?? {};
+  switch (event.event_key) {
+    case 'booking_initialized':
+      return 'Booking created';
+    case 'vendor_chosen':
+      return viewer === 'buyer' ? `You chose ${v}` : 'The buyer chose you';
+    case 'inspection_fee_due':
+      return `Inspection fee due${amount}`;
+    case 'inspection_fee_paid':
+      return `Inspection fee paid${amount}`;
+    case 'inspection_fee_expired':
+      return 'Inspection fee was not paid in time';
+    case 'inspection_fee_credited':
+      return `Inspection fee${amount} credited to the job`;
+    case 'visit_scheduled':
+      return typeof meta.scheduled_at === 'string'
+        ? `Inspection scheduled for ${new Date(meta.scheduled_at).toLocaleString('en-NG', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`
+        : 'Inspection scheduled';
+    case 'visit_done':
+      return `${v} completed the visit`;
+    case 'job_price_sent':
+      return `${v} sent a job price${amount}`;
+    case 'job_price_accepted':
+      return `${viewer === 'buyer' ? 'You' : 'The buyer'} accepted the job price${amount}`;
+    case 'job_price_declined':
+      return `${viewer === 'buyer' ? 'You' : 'The buyer'} declined the job price`;
+    case 'job_counter_proposed':
+      return `${byBuyer} offered${amount}`;
+    case 'job_counter_accepted':
+      return `${v} accepted the offer${amount}`;
+    case 'job_counter_declined':
+      return `${v} kept the original price`;
+    case 'balance_payment_due':
+      return `Job balance due${amount}`;
+    case 'balance_payment_applied':
+      return `Job balance paid${amount}`;
+    case 'service_payment_due':
+      return `Payment due${amount}`;
+    case 'service_payment_applied':
+      return `Payment received${amount}`;
+    case 'inspection_skipped':
+      return 'Inspection skipped';
+    case 'skip_inspection_requested':
+      return event.actor_role === 'buyer' ? `${byBuyer} asked to skip the inspection` : `${v} offered to skip the inspection`;
+    case 'skip_inspection_agreed':
+      return 'Both sides agreed to skip the inspection';
+    case 'skip_inspection_declined':
+      return 'The inspection stays';
+    case 'skip_inspection_override':
+      return 'Our team allowed skipping the inspection';
+    case 'skip_fixed_price_sent':
+      return `${v} sent a fixed price${amount}`;
+    case 'job_marked_done':
+    case 'vendor_marked_done':
+      return `${v} marked the job done`;
+    case 'job_confirmed':
+    case 'buyer_confirmed':
+      return `${viewer === 'buyer' ? 'You' : 'The buyer'} confirmed the job`;
+    case 'job_auto_confirmed':
+      return 'Job confirmed automatically';
+    case 'change_requested':
+      return `${v} asked for extra work${amount}`;
+    case 'change_approved':
+      return `${byBuyer} approved the extra work${amount}`;
+    case 'change_declined':
+      return `${byBuyer} declined the extra work`;
+    case 'change_cancelled':
+      return `${v} cancelled the extra work request`;
+    case 'change_work_started':
+      return 'Extra work started';
+    case 'change_paid':
+    case 'change_order_applied':
+      return `Extra work paid${amount}`;
+    case 'payment_refunded':
+      return `Refund${amount}`;
+    case 'payout_released':
+      return `Payout released${amount}`;
+    case 'booking_cancelled':
+      return 'Booking cancelled';
+    case 'booking_disputed':
+      return 'An issue was raised';
+    default:
+      return 'Booking updated';
+  }
+}
+
+/** Removes repeats: the same event twice in a row, or the same line with the same amount at the same minute. */
+export function timelineLines(
+  plan: BookingPlan,
+  vendorName?: string,
+): Array<{ id: string; text: string; at: string }> {
+  const seen = new Set<string>();
+  const out: Array<{ id: string; text: string; at: string }> = [];
+  for (const e of plan.timeline) {
+    const text = eventLine(e, plan.caller_role, vendorName);
+    const key = `${text}|${e.at.slice(0, 16)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (out.length > 0 && out[out.length - 1]!.text === text && e.event_key === 'booking_updated') continue;
+    out.push({ id: e.id, text, at: e.at });
+  }
+  return out;
+}
+
+// ── Header ──────────────────────────────────────────────────────────────────
+
+/** 'AC servicing, 10 items': the service and the number of things, never a slug. */
+export function serviceHeadline(
+  services: Array<{ name: string; quantity: number }> | undefined,
+  fallbackTitle: string,
+): string {
+  if (!services || services.length === 0) return cleanTitle(fallbackTitle);
+  const first = services[0]!;
+  const total = services.reduce((n, s) => n + Math.max(1, s.quantity), 0);
+  const extra = services.length > 1 ? ` +${services.length - 1} more` : '';
+  return total > 1 ? `${first.name}${extra}, ${total} items` : `${first.name}${extra}`;
+}
+
+/** A title that is still a slug ('home-care') becomes words. */
+export function cleanTitle(title: string): string {
+  if (!/^[a-z0-9]+(?:[-_][a-z0-9]+)+$/.test(title)) return title;
+  const words = title.replace(/[-_]/g, ' ');
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+export const INVOLVEMENT_LABEL: Record<string, string> = {
+  assist: 'We help you choose',
+  autopilot: 'AskAlert handles it',
+  manual: 'You choose',
+};
+
+export function involvementLabel(value: string | undefined): string {
+  return (value && INVOLVEMENT_LABEL[value]) || '';
+}

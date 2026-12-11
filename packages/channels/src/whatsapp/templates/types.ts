@@ -77,7 +77,14 @@ export type NotificationTemplateEvent =
   | 'payout_sent'
   | 'vendor_lead_digest'
   | 'vendor_document_expiring'
-  | 'plug_reward_earned';
+  | 'plug_reward_earned'
+  // Pack 3 (Prompt 134): booking flow
+  | 'inspection_choice'
+  | 'payment_due'
+  | 'job_price_ready'
+  | 'inspection_reminder'
+  | 'change_request'
+  | 'job_done_confirm';
 
 export const EVENT_TO_TEMPLATE: Record<NotificationTemplateEvent, string> = {
   // Pack 1
@@ -105,4 +112,11 @@ export const EVENT_TO_TEMPLATE: Record<NotificationTemplateEvent, string> = {
   vendor_lead_digest: 'askalert_vendor_lead_digest',
   vendor_document_expiring: 'askalert_vendor_document_expiring',
   plug_reward_earned: 'askalert_plug_reward_earned',
+  // Pack 3 (Prompt 134)
+  inspection_choice: 'askalert_inspection_choice',
+  payment_due: 'askalert_payment_due',
+  job_price_ready: 'askalert_job_price_ready',
+  inspection_reminder: 'askalert_inspection_reminder',
+  change_request: 'askalert_change_request',
+  job_done_confirm: 'askalert_job_done_confirm',
 };

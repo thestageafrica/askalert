@@ -8,6 +8,9 @@ import { AppHeader } from './app-header';
 import { AutopilotControls } from './autopilot-controls';
 import { CheckoutSheet } from './checkout-sheet';
 import { InspectionJourney } from './inspection-journey';
+import { BookingPanel } from '../booking/booking-panel';
+import { QuoteCard } from '../booking/quote-card';
+import { involvementLabel, serviceHeadline } from '../../lib/app/booking-plan';
 import {
   confirmRemoteBuyerJobDone,
   getRemoteBuyerRequest,
@@ -91,6 +94,7 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewComment, setReviewComment] = useState('');
   const [fulfilmentBusy, setFulfilmentBusy] = useState(false);
+  const [bookingState, setBookingState] = useState<'unknown' | 'none' | 'booking'>('unknown');
 
   const sortedQuotes = useMemo(() => {
     if (!request) {
@@ -149,12 +153,15 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
     );
   }
 
+  const headline = serviceHeadline(requestDetail?.services, request.title);
+  const booked = bookingState === 'booking' || request.status === 'booked';
+
   return (
     <div>
       <div className="lg:hidden">
         <AppHeader
-          title={request.title}
-          subtitle={`${request.categoryName} · ${request.involvement}`}
+          title={headline}
+          subtitle={[request.categoryName, involvementLabel(request.involvement)].filter(Boolean).join(' · ')}
           action={
             <a
               href={`/app/chat/open/?id=${encodeURIComponent(request.chatId)}`}
@@ -168,20 +175,26 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
 
       <div className="hidden px-0 pb-4 pt-2 lg:block">
         <p className="text-xs font-bold uppercase tracking-[0.16em] text-orange-text">{request.categoryName}</p>
-        <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-foreground">{request.title}</h1>
-        <p className="mt-1 text-sm text-muted-foreground">{request.involvement}</p>
+        <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-foreground">{headline}</h1>
+        <p className="mt-1 text-sm text-muted-foreground">{involvementLabel(request.involvement)}</p>
       </div>
 
       <div className="space-y-5 px-4 pt-5 lg:grid lg:grid-cols-[minmax(0,1.4fr)_minmax(17rem,0.7fr)] lg:items-start lg:gap-8 lg:space-y-0 lg:px-0">
         <div className="space-y-5">
         <RequestSummaryCard request={request} detail={requestDetail} />
-        <div className="lg:hidden">
-          <Timeline status={request.status} />
-        </div>
+        {!booked ? (
+          <div className="lg:hidden">
+            <Timeline status={request.status} />
+          </div>
+        ) : null}
 
-        {webSupabaseEnabled() ? <AutopilotControls requestId={requestId} /> : null}
+        {webSupabaseEnabled() ? (
+          <BookingPanel requestId={requestId} vendorName={request.booking?.vendorName} onBooking={setBookingState} />
+        ) : null}
 
-        {webSupabaseEnabled() && request.booking ? (
+        {webSupabaseEnabled() && !booked ? <AutopilotControls requestId={requestId} /> : null}
+
+        {webSupabaseEnabled() && request.booking && bookingState === 'none' ? (
           <JobFulfilmentCard
             booking={request.booking}
             busy={fulfilmentBusy}
@@ -247,7 +260,7 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
           />
         ) : null}
 
-        {liveTimeline ? (
+        {liveTimeline && !booked ? (
           <div className="space-y-3 rounded-[1.5rem] border border-border/70 bg-card p-4 shadow-sm">
             <div>
               <p className="text-xs font-bold uppercase tracking-wide text-orange-text">
@@ -387,14 +400,14 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
           </Button>
         </div>
 
-        <div className="flex items-center justify-between gap-3">
+        {!booked ? <div className="flex items-center justify-between gap-3">
           <h2 className="text-sm font-bold text-foreground">Quotes</h2>
           <Button variant="ghost" onClick={() => setCompare((value) => !value)}>
             {compare ? 'Hide compare' : 'Compare'}
           </Button>
-        </div>
+        </div> : null}
 
-        {compare ? (
+        {compare && !booked ? (
           <div className="overflow-x-auto rounded-2xl border border-border bg-card">
             <table className="w-full min-w-[28rem] text-left text-sm">
               <thead className="bg-card-muted text-xs uppercase tracking-wide text-muted-foreground">
@@ -434,85 +447,37 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
           </div>
         ) : null}
 
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-2">
-          {sortedQuotes.map((quote) => (
-            <article
-              key={quote.id}
-              className={cn(
-                'rounded-[1.5rem] border bg-card p-4 shadow-sm',
-                quote.recommended
-                  ? 'border-orange-500/40 bg-gradient-to-br from-orange-500/10 to-card'
-                  : 'border-border/70',
-              )}
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="text-base font-extrabold text-foreground">{quote.vendorAlias}</p>
-                  <p className="mt-1 text-sm text-muted-foreground">{quote.availability}</p>
-                </div>
-                <p className="text-base font-extrabold text-foreground">
-                  {formatNaira(createMoney(quote.priceMinor))}
-                </p>
-              </div>
-              <div className="mt-3 flex flex-wrap items-center gap-2">
-                {quote.verified ? <Badge variant="verified" /> : null}
-                {(quote.badges ?? []).map((badge) => (
-                  <span
-                    key={badge}
-                    className="rounded-full bg-card-muted px-3 py-1 text-xs font-semibold capitalize"
-                  >
-                    {badge.replace(/_/g, ' ')}
-                  </span>
-                ))}
-                <span className="rounded-full bg-card-muted px-3 py-1 text-xs font-semibold">
-                  {quote.rating != null
-                    ? `${quote.rating.toFixed(1)} rating`
-                    : 'No ratings yet'}
-                </span>
-                {quote.responseTimeMinutes != null ? (
-                  <span className="rounded-full bg-card-muted px-3 py-1 text-xs font-semibold">
-                    {quote.responseTimeMinutes < 60
-                      ? `${quote.responseTimeMinutes} min reply`
-                      : `${Math.round(quote.responseTimeMinutes / 60)} hr reply`}
-                  </span>
-                ) : null}
-                {quote.recommended ? (
-                  <span className="rounded-full bg-orange-500 px-3 py-1 text-xs font-bold text-navy-900">
-                    Recommended
-                  </span>
-                ) : null}
-              </div>
-              <p className="mt-3 text-sm text-muted-foreground">{quote.reason}</p>
-              {quote.kind === 'inspection' ? (
-                <p className="mt-2 text-xs text-muted-foreground">
-                  {quote.distanceKm != null ? `${quote.distanceKm} km · ` : ''}
-                  {quote.earliestSlot ? `${quote.earliestSlot} · ` : ''}
-                  {quote.fromPriceMinor
-                    ? `Jobs from ${formatNaira(createMoney(quote.fromPriceMinor))}`
-                    : 'Price after the visit'}
-                </p>
-              ) : null}
-              <Button
-                className="mt-4 w-full"
-                disabled={request.status === 'booked'}
-                onClick={() => {
-                  setSelected(quote);
+        {booked ? (
+          <details className="rounded-[1.5rem] border border-border/70 bg-card p-4">
+            <summary className="min-h-11 cursor-pointer text-sm font-bold text-foreground">
+              Other quotes ({Math.max(sortedQuotes.length - 1, 0)})
+            </summary>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              {sortedQuotes.map((quote) => (
+                <QuoteCard key={quote.id} quote={quote} disabled onBook={() => undefined} />
+              ))}
+            </div>
+          </details>
+        ) : (
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-2">
+            {sortedQuotes.map((quote) => (
+              <QuoteCard
+                key={quote.id}
+                quote={quote}
+                disabled={false}
+                onBook={(q) => {
+                  setSelected(q);
                   setCheckoutOpen(true);
                 }}
-              >
-                {request.status === 'booked'
-                  ? 'Already booked'
-                  : quote.kind === 'inspection'
-                    ? 'Book inspection'
-                    : 'Book'}
-              </Button>
-            </article>
-          ))}
-        </div>
+              />
+            ))}
+          </div>
+        )}
         </div>
 
         <aside className="hidden space-y-4 lg:sticky lg:top-24 lg:block">
-          <Timeline status={request.status} />
+          {!booked ? <Timeline status={request.status} /> : null}
+          {!booked ? (
           <div className="rounded-[1.5rem] border border-border/60 bg-card p-5 shadow-sm">
             <p className="text-xs font-bold uppercase tracking-wide text-orange-text">Checkout summary</p>
             <p className="mt-2 text-sm text-muted-foreground">
@@ -529,6 +494,7 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
               {request.status === 'booked' ? 'Already booked' : 'Book best price'}
             </Button>
           </div>
+          ) : null}
         </aside>
       </div>
 

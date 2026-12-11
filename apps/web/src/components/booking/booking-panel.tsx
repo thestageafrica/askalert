@@ -1,0 +1,179 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { Button, Skeleton } from '@askalert/ui';
+import { authClient } from '../../lib/auth/supabase-auth';
+import { webSupabaseEnabled } from '../../lib/supabase-browser';
+import { submitRemoteBuyerReview } from '../../lib/app/buyer-remote';
+import {
+  fetchBookingIdForRequest,
+  fetchBookingPlan,
+  fetchVendorJobCard,
+  runBookingAction,
+  type ActionInput,
+  type BookingAction,
+  type BookingPlan,
+  type VendorJobCard,
+} from '../../lib/app/booking-plan';
+import { StageBar } from './stage-bar';
+import { NextActionCard } from './next-action-card';
+import { BookingTimeline } from './booking-timeline';
+import { VendorJobCardView } from './vendor-job-card';
+
+type Props = {
+  requestId: string;
+  vendorName?: string;
+  /** Tells the page whether a booking exists, so it can hide the quote list and the autopilot card. */
+  onBooking?: (state: 'none' | 'booking') => void;
+};
+
+type Load =
+  | { status: 'loading' }
+  | { status: 'none' }
+  | { status: 'error'; message: string }
+  | { status: 'ready'; plan: BookingPlan };
+
+/**
+ * Stage bar, next action, vendor job card and timeline for one booking. Reads only
+ * get_booking_plan (and the vendor card). It refetches whenever the booking's state version
+ * changes (realtime) and on a slow timer, so a screen left open never shows an old state.
+ */
+export function BookingPanel({ requestId, vendorName, onBooking }: Props) {
+  const [load, setLoad] = useState<Load>({ status: 'loading' });
+  const [card, setCard] = useState<VendorJobCard | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const bookingIdRef = useRef<string | null>(null);
+  const versionRef = useRef<number | null>(null);
+
+  const refresh = useCallback(async () => {
+    const client = authClient();
+    if (!client || !webSupabaseEnabled()) {
+      setLoad({ status: 'none' });
+      return;
+    }
+    let id = bookingIdRef.current;
+    if (!id) {
+      const found = await fetchBookingIdForRequest(client, requestId);
+      if (!found.ok) {
+        setLoad((cur) => (cur.status === 'ready' ? cur : { status: 'error', message: found.error }));
+        return;
+      }
+      id = found.bookingId;
+      bookingIdRef.current = id;
+    }
+    if (!id) {
+      setLoad({ status: 'none' });
+      return;
+    }
+    const result = await fetchBookingPlan(client, id);
+    if (!result.ok) {
+      // Keep showing the last good screen if a refresh fails.
+      setLoad((cur) => (cur.status === 'ready' ? cur : { status: 'error', message: result.error }));
+      return;
+    }
+    versionRef.current = result.plan.state_version;
+    setLoad({ status: 'ready', plan: result.plan });
+    if (result.plan.caller_role === 'vendor') {
+      const c = await fetchVendorJobCard(client, id);
+      setCard(c.ok ? c.card : null);
+    }
+  }, [requestId]);
+
+  useEffect(() => {
+    void refresh();
+    const client = authClient() as unknown as SupabaseClient | null;
+    const timer = window.setInterval(() => void refresh(), 20_000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void refresh();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    let channel: ReturnType<SupabaseClient['channel']> | null = null;
+    if (client && webSupabaseEnabled()) {
+      channel = client
+        .channel(`booking-plan:${requestId}`)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'bookings' }, (payload) => {
+          const row = payload.new as { id?: string; state_version?: number } | undefined;
+          if (row?.id && row.id === bookingIdRef.current && row.state_version !== versionRef.current) {
+            void refresh();
+          }
+        })
+        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'booking_events' }, () => void refresh())
+        .subscribe();
+    }
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+      if (client && channel) void client.removeChannel(channel);
+    };
+  }, [refresh, requestId]);
+
+  useEffect(() => {
+    if (load.status === 'ready') onBooking?.('booking');
+    else if (load.status === 'none') onBooking?.('none');
+  }, [load.status, onBooking]);
+
+  const run = useCallback(
+    async (action: BookingAction, input: ActionInput) => {
+      const client = authClient();
+      if (!client || load.status !== 'ready') return;
+      const plan = load.plan;
+      setBusy(true);
+      setError(null);
+      setNotice(null);
+      let result;
+      if (action.key === 'rate_vendor') {
+        const r = await submitRemoteBuyerReview(client, { bookingId: plan.booking_id, rating: input.rating ?? 5, comment: '' });
+        result = r.ok ? ({ ok: true, message: 'Thank you. Your rating is saved.' } as const) : ({ ok: false, error: r.error } as const);
+      } else {
+        result = await runBookingAction(client, plan, action, input);
+      }
+      setBusy(false);
+      if (result.ok) {
+        if ('redirectUrl' in result && result.redirectUrl) {
+          window.location.assign(result.redirectUrl);
+          return;
+        }
+        if ('message' in result && result.message) setNotice(result.message);
+        await refresh();
+        return;
+      }
+      setError(result.error);
+      // An old screen: show the latest state, change nothing.
+      if (result.stale) await refresh();
+    },
+    [load, refresh],
+  );
+
+  if (load.status === 'loading') {
+    return (
+      <div aria-busy="true" aria-label="Loading booking" className="space-y-3">
+        <Skeleton className="h-16 w-full rounded-[1.35rem]" />
+        <Skeleton className="h-28 w-full rounded-[1.5rem]" />
+      </div>
+    );
+  }
+  if (load.status === 'none') return null;
+  if (load.status === 'error') {
+    return (
+      <div role="alert" className="rounded-[1.5rem] border border-border bg-card p-4 text-sm">
+        <p className="font-semibold text-foreground">{load.message}</p>
+        <Button type="button" variant="secondary" className="mt-3 min-h-11" onClick={() => void refresh()}>
+          Try again
+        </Button>
+      </div>
+    );
+  }
+
+  const { plan } = load;
+  return (
+    <div className="space-y-4">
+      <StageBar plan={plan} />
+      <NextActionCard plan={plan} busy={busy} error={error} notice={notice} onRun={(a, i) => void run(a, i)} />
+      {plan.caller_role === 'vendor' && card ? <VendorJobCardView plan={plan} card={card} /> : null}
+      <BookingTimeline plan={plan} vendorName={vendorName} />
+    </div>
+  );
+}

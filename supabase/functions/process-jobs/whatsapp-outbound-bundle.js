@@ -5047,6 +5047,251 @@ var simulatedVendorsInputSchema = external_exports.object({
   now: external_exports.date().optional()
 }).strict();
 
+// packages/core/dist/booking-copy.js
+var money = (minor) => {
+  const value = minor ?? 0;
+  return new Intl.NumberFormat("en-NG", {
+    style: "currency",
+    currency: "NGN",
+    minimumFractionDigits: value % 100 === 0 ? 0 : 2,
+    maximumFractionDigits: 2
+  }).format(value / 100);
+};
+function actionCopy(plan, action) {
+  const amount = action.amount_minor;
+  const fee = money(plan.inspection_fee_minor);
+  const credit = plan.credited_fee_minor ?? 0;
+  switch (action.key) {
+    case "pay_inspection_fee":
+      return {
+        title: `Pay inspection fee ${money(amount ?? plan.inspection_fee_minor)}`,
+        body: "Credited to the job if you hire this vendor. If the vendor does not show up or send a job price, you get it back.",
+        button: `Pay inspection fee ${money(amount ?? plan.inspection_fee_minor)}`
+      };
+    case "pay_balance":
+      return {
+        title: `Pay job balance ${money(amount)}`,
+        body: credit > 0 ? `Your ${money(credit)} inspection fee is already credited.` : "This is the rest of the job price.",
+        button: `Pay ${money(amount)}`
+      };
+    case "pay_service":
+      return {
+        title: `Pay ${money(amount)}`,
+        body: credit > 0 ? `Your ${money(credit)} inspection fee is already credited.` : "Paid on AskAlert, in stages.",
+        button: `Pay ${money(amount)}`
+      };
+    case "pay_change_order":
+      return { title: `Pay for extra work ${money(amount)}`, body: "You approved this extra work.", button: `Pay ${money(amount)}` };
+    case "waiting_for_inspection_fee":
+      return { title: "Waiting for the inspection fee", body: "The visit is confirmed once the buyer pays the fee." };
+    case "waiting_for_payment":
+    case "waiting_for_balance_payment":
+      return { title: "Waiting for payment", body: "You start once the buyer has paid." };
+    case "waiting_for_job_price":
+      return { title: "Waiting for the vendor\u2019s job price", body: "You get a message as soon as the price is ready." };
+    case "waiting_for_buyer_job_price_response":
+      return { title: "Waiting for the buyer", body: "The buyer is looking at your job price." };
+    case "waiting_for_service":
+      return { title: "The vendor is on it", body: "Your service date and chat are below." };
+    case "waiting_for_buyer_confirmation":
+      return { title: "Waiting for the buyer to confirm", body: "Your payout follows once the job is confirmed." };
+    case "waiting_for_counter_response":
+      return { title: "Waiting for the vendor to answer your offer", body: "You will be told as soon as they answer." };
+    case "waiting_for_skip_response":
+      return { title: "Waiting for the other side", body: "You asked to skip the inspection. They answer next." };
+    case "waiting_for_fixed_price":
+      return { title: "Waiting for a fixed price", body: "Both sides agreed to skip the inspection. The vendor sends a fixed price next." };
+    case "waiting_for_fixed_price_response":
+      return { title: "Waiting for the buyer", body: "The buyer is looking at your fixed price." };
+    case "respond_skip_request":
+      return plan.caller_role === "vendor" ? { title: "The buyer would like to skip the inspection", body: "Send a fixed price, or keep the inspection." } : { title: "The vendor can quote without a visit", body: "Agree and ask for a fixed price, or keep the inspection." };
+    case "respond_fixed_price":
+      return { title: `Fixed price: pay ${money(amount)}`, body: credit > 0 ? `Your ${money(credit)} fee is credited.` : "No inspection needed." };
+    case "send_fixed_price":
+      return { title: "Send a fixed price", body: "The buyer agreed to skip the inspection. Say what the price includes.", button: "Send fixed price" };
+    case "mark_visit_done":
+      return { title: "Mark the visit done", body: "The buyer pays the fee; the address is visible to you now.", button: "Mark visit done" };
+    case "send_job_price":
+    case "send_job_price_form":
+      return { title: "Send the job price", body: "Say what is included. The buyer sees their fee credit.", button: "Send job price" };
+    case "accept_job_price":
+      return {
+        title: `Accept and pay ${money(amount ?? plan.balance_minor)}`,
+        body: credit > 0 ? `The vendor quotes ${money(plan.job_price_minor)}. Your ${money(credit)} inspection fee is credited, so you pay ${money(plan.balance_minor)}.` : `The vendor quotes ${money(plan.job_price_minor)}.`,
+        button: `Accept and pay ${money(amount ?? plan.balance_minor)}`
+      };
+    case "respond_to_job_counter":
+      return {
+        title: `The buyer offers ${money(plan.job_counter_minor)}`,
+        body: `Your job price was ${money(plan.job_price_minor)}. Accept the offer or keep your price.`
+      };
+    case "start_job":
+      return { title: "Start the job", body: "The buyer has paid.", button: "Start job" };
+    case "vendor_in_service":
+      return { title: "Job in progress", body: "Mark it done when the work is finished." };
+    case "mark_job_done":
+      return { title: "Mark the job done", body: "The buyer confirms, then your payout follows.", button: "Mark done" };
+    case "raise_extra_work":
+      return { title: "Raise extra work", body: "Ask for more money only for work that was not in the price.", button: "Raise extra work" };
+    case "extra_work_pending":
+      return { title: "Extra work is waiting for an answer", body: "You can mark the job done after it is answered." };
+    case "respond_change_request": {
+      const open = plan.change_requests.find((c) => c.status === "requested");
+      return {
+        title: `Extra work ${money(open?.amount_minor)}`,
+        body: open?.reason ? `Reason: ${open.reason}` : "The vendor asks for more for work that was not in the price."
+      };
+    }
+    case "confirm_or_dispute":
+      return { title: "Is the job done?", body: "We confirm for you automatically unless you report an issue." };
+    case "confirm_job_done":
+      return { title: "Confirm job done", body: "Only confirm when you are happy with the work.", button: "Confirm job done" };
+    case "rate_vendor":
+      return { title: "Rate the vendor", body: "Your rating helps other buyers.", button: "Rate" };
+    case "payout_status":
+      return { title: "Job complete", body: "Your payout and receipt are on the way." };
+    case "booking_cancelled":
+      return { title: "Booking cancelled", body: "Nothing more to do here." };
+    case "booking_expired":
+      return { title: "Booking expired", body: "Nothing more to do here." };
+    case "booking_disputed":
+      return { title: "Issue under review", body: "Our team will contact both sides." };
+    default:
+      return { title: "Next step", body: "" };
+  }
+}
+var ACTION_LABELS = {
+  skip_inspection: "Skip inspection",
+  no_inspection_needed: "No inspection needed",
+  agree_skip_inspection: "Agree and ask for price",
+  keep_inspection: "Keep inspection",
+  accept_fixed_price: "Accept fixed price",
+  send_fixed_price: "Send fixed price",
+  reschedule: "Reschedule",
+  negotiate_job_price: "Negotiate",
+  decline_job_price: "Decline",
+  accept_job_counter: "Accept offer",
+  keep_job_price: "Keep my price",
+  approve_change: "Approve",
+  decline_change: "Decline",
+  cancel_change_request: "Cancel request",
+  report_issue: "Report issue",
+  confirm_job_done: "Confirm job done",
+  start_job: "Start job",
+  mark_job_done: "Mark done",
+  raise_extra_work: "Raise extra work",
+  rate_vendor: "Rate",
+  mark_visit_done: "Mark visit done",
+  pay_inspection_fee: "Pay inspection fee"
+};
+function secondaryLabel(action) {
+  if (action.key === "accept_fixed_price")
+    return `Accept and pay ${money(action.amount_minor)}`;
+  return ACTION_LABELS[action.key] ?? "Continue";
+}
+var VENDOR_NAME = "The vendor";
+function eventLine(event, viewer, vendorName) {
+  const v = vendorName?.trim() || VENDOR_NAME;
+  const amount = event.amount_minor != null && event.amount_minor > 0 ? ` ${money(event.amount_minor)}` : "";
+  const byBuyer = viewer === "buyer" ? "You" : "The buyer";
+  const meta = event.meta ?? {};
+  switch (event.event_key) {
+    case "booking_initialized":
+      return "Booking created";
+    case "vendor_chosen":
+      return viewer === "buyer" ? `You chose ${v}` : "The buyer chose you";
+    case "inspection_fee_due":
+      return `Inspection fee due${amount}`;
+    case "inspection_fee_paid":
+      return `Inspection fee paid${amount}`;
+    case "inspection_fee_expired":
+      return "Inspection fee was not paid in time";
+    case "inspection_fee_credited":
+      return `Inspection fee${amount} credited to the job`;
+    case "visit_scheduled":
+      return typeof meta.scheduled_at === "string" ? `Inspection scheduled for ${new Date(meta.scheduled_at).toLocaleString("en-NG", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : "Inspection scheduled";
+    case "visit_done":
+      return `${v} completed the visit`;
+    case "job_price_sent":
+      return `${v} sent a job price${amount}`;
+    case "job_price_accepted":
+      return `${viewer === "buyer" ? "You" : "The buyer"} accepted the job price${amount}`;
+    case "job_price_declined":
+      return `${viewer === "buyer" ? "You" : "The buyer"} declined the job price`;
+    case "job_counter_proposed":
+      return `${byBuyer} offered${amount}`;
+    case "job_counter_accepted":
+      return `${v} accepted the offer${amount}`;
+    case "job_counter_declined":
+      return `${v} kept the original price`;
+    case "balance_payment_due":
+      return `Job balance due${amount}`;
+    case "balance_payment_applied":
+      return `Job balance paid${amount}`;
+    case "service_payment_due":
+      return `Payment due${amount}`;
+    case "service_payment_applied":
+      return `Payment received${amount}`;
+    case "inspection_skipped":
+      return "Inspection skipped";
+    case "skip_inspection_requested":
+      return event.actor_role === "buyer" ? `${byBuyer} asked to skip the inspection` : `${v} offered to skip the inspection`;
+    case "skip_inspection_agreed":
+      return "Both sides agreed to skip the inspection";
+    case "skip_inspection_declined":
+      return "The inspection stays";
+    case "skip_inspection_override":
+      return "Our team allowed skipping the inspection";
+    case "skip_fixed_price_sent":
+      return `${v} sent a fixed price${amount}`;
+    case "job_marked_done":
+    case "vendor_marked_done":
+      return `${v} marked the job done`;
+    case "job_confirmed":
+    case "buyer_confirmed":
+      return `${viewer === "buyer" ? "You" : "The buyer"} confirmed the job`;
+    case "job_auto_confirmed":
+      return "Job confirmed automatically";
+    case "change_requested":
+      return `${v} asked for extra work${amount}`;
+    case "change_approved":
+      return `${byBuyer} approved the extra work${amount}`;
+    case "change_declined":
+      return `${byBuyer} declined the extra work`;
+    case "change_cancelled":
+      return `${v} cancelled the extra work request`;
+    case "change_work_started":
+      return "Extra work started";
+    case "change_paid":
+    case "change_order_applied":
+      return `Extra work paid${amount}`;
+    case "payment_refunded":
+      return `Refund${amount}`;
+    case "payout_released":
+      return `Payout released${amount}`;
+    case "booking_cancelled":
+      return "Booking cancelled";
+    case "booking_disputed":
+      return "An issue was raised";
+    default:
+      return "Booking updated";
+  }
+}
+function serviceHeadline(services, fallbackTitle) {
+  if (!services || services.length === 0)
+    return cleanTitle(fallbackTitle);
+  const first = services[0];
+  const total = services.reduce((n, s) => n + Math.max(1, s.quantity), 0);
+  const extra = services.length > 1 ? ` +${services.length - 1} more` : "";
+  return total > 1 ? `${first.name}${extra}, ${total} items` : `${first.name}${extra}`;
+}
+function cleanTitle(title) {
+  if (!/^[a-z0-9]+(?:[-_][a-z0-9]+)+$/.test(title))
+    return title;
+  const words = title.replace(/[-_]/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 // packages/channels/src/mask-contact.ts
 var DIGIT_WORDS = {
   zero: "0",
@@ -5523,7 +5768,14 @@ var EVENT_TO_TEMPLATE = {
   payout_sent: "askalert_payout_sent",
   vendor_lead_digest: "askalert_vendor_lead_digest",
   vendor_document_expiring: "askalert_vendor_document_expiring",
-  plug_reward_earned: "askalert_plug_reward_earned"
+  plug_reward_earned: "askalert_plug_reward_earned",
+  // Pack 3 (Prompt 134)
+  inspection_choice: "askalert_inspection_choice",
+  payment_due: "askalert_payment_due",
+  job_price_ready: "askalert_job_price_ready",
+  inspection_reminder: "askalert_inspection_reminder",
+  change_request: "askalert_change_request",
+  job_done_confirm: "askalert_job_done_confirm"
 };
 
 // packages/channels/src/whatsapp/templates/lint.ts
@@ -6553,13 +6805,241 @@ async function maybeTranscribe(runtime, input, bytes, mimeType, now) {
     blocked: false
   };
 }
+
+// packages/channels/src/whatsapp/booking-wa.ts
+var BOOKING_BUTTON_PREFIX = "bk1.";
+var BOOKING_BUTTON_TTL_MS = 7 * 24 * 60 * 60 * 1e3;
+var MAX_BUTTON_ID = 256;
+var encoder = new TextEncoder();
+function b64url(bytes) {
+  let bin = "";
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+async function hmac(secret, message) {
+  const key = await crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(message)));
+}
+async function signBookingButton(secret, userId, claims) {
+  if (!secret) throw new Error("booking_button_secret_missing");
+  const payload = b64url(
+    encoder.encode(
+      JSON.stringify({ b: claims.bookingId.replace(/-/g, ""), a: claims.action, v: claims.stateVersion, e: Math.floor(claims.expiresAtMs / 1e3) })
+    )
+  );
+  const sig = b64url((await hmac(secret, `${payload}|${userId}`)).slice(0, 16));
+  const token = `${BOOKING_BUTTON_PREFIX}${payload}.${sig}`;
+  if (token.length > MAX_BUTTON_ID) throw new Error("booking_button_too_long");
+  return token;
+}
+var BOOKING_WA_RULES = {
+  booking_initialized: [{ to: "buyer", kind: "payment_due" }],
+  inspection_fee_reminder: [{ to: "buyer", kind: "payment_due" }],
+  skip_inspection_requested: [
+    { to: "vendor", kind: "inspection_choice" },
+    { to: "buyer", kind: "inspection_choice" }
+  ],
+  skip_inspection_agreed: [{ to: "vendor", kind: "inspection_choice" }],
+  skip_inspection_declined: [{ to: "buyer", kind: "payment_due" }, { to: "vendor", kind: "info" }],
+  skip_fixed_price_sent: [{ to: "buyer", kind: "job_price_ready" }],
+  inspection_fee_paid: [
+    { to: "vendor", kind: "booking_paid", urgent: true },
+    { to: "buyer", kind: "payment_received", urgent: true }
+  ],
+  visit_done: [{ to: "vendor", kind: "info" }],
+  job_price_sent: [{ to: "buyer", kind: "job_price_ready" }],
+  job_counter_proposed: [{ to: "vendor", kind: "job_price_ready" }],
+  job_counter_accepted: [{ to: "buyer", kind: "payment_due" }],
+  job_counter_declined: [{ to: "buyer", kind: "job_price_ready" }],
+  job_price_accepted: [{ to: "buyer", kind: "payment_due" }],
+  balance_payment_applied: [
+    { to: "vendor", kind: "booking_paid", urgent: true },
+    { to: "buyer", kind: "payment_received", urgent: true }
+  ],
+  service_payment_applied: [
+    { to: "vendor", kind: "booking_paid", urgent: true },
+    { to: "buyer", kind: "payment_received", urgent: true }
+  ],
+  change_requested: [{ to: "buyer", kind: "change_request" }],
+  change_approved: [{ to: "vendor", kind: "info" }],
+  change_declined: [{ to: "vendor", kind: "info" }],
+  change_paid: [{ to: "vendor", kind: "booking_paid", urgent: true }],
+  vendor_marked_done: [{ to: "buyer", kind: "job_done_confirm" }],
+  job_marked_done: [{ to: "buyer", kind: "job_done_confirm" }],
+  job_auto_confirm_reminder: [{ to: "buyer", kind: "job_done_confirm" }],
+  visit_reminder_24h: [{ to: "buyer", kind: "inspection_reminder" }, { to: "vendor", kind: "inspection_reminder" }],
+  visit_reminder_2h: [{ to: "buyer", kind: "inspection_reminder" }, { to: "vendor", kind: "inspection_reminder" }],
+  payment_refunded: [{ to: "buyer", kind: "info", urgent: true }],
+  booking_cancelled: [{ to: "buyer", kind: "info" }, { to: "vendor", kind: "info" }]
+};
+var BOOKING_WA_TEMPLATE = {
+  "payment_due:buyer": { event: "payment_due", name: "askalert_payment_due" },
+  "inspection_choice:buyer": { event: "inspection_choice", name: "askalert_inspection_choice" },
+  "inspection_choice:vendor": { event: "inspection_choice", name: "askalert_inspection_choice" },
+  "job_price_ready:buyer": { event: "job_price_ready", name: "askalert_job_price_ready" },
+  "job_price_ready:vendor": { event: "job_price_ready", name: "askalert_job_price_ready" },
+  // The vendor's "booking paid" and the buyer's "payment received" reuse the approved pack.
+  "booking_paid:vendor": { event: "payment_received_vendor", name: "askalert_payment_received_vendor" },
+  "payment_received:buyer": { event: "booking_confirmed", name: "askalert_booking_confirmed" },
+  "change_request:buyer": { event: "change_request", name: "askalert_change_request" },
+  "job_done_confirm:buyer": { event: "job_done_confirm", name: "askalert_job_done_confirm" },
+  "inspection_reminder:buyer": { event: "inspection_reminder", name: "askalert_inspection_reminder" },
+  "inspection_reminder:vendor": { event: "inspection_reminder", name: "askalert_inspection_reminder" }
+};
+function bookingTemplateFor(kind, role) {
+  return BOOKING_WA_TEMPLATE[`${kind}:${role}`] ?? null;
+}
+function bookingRulesFor(eventKey, role) {
+  return BOOKING_WA_RULES[eventKey]?.find((r) => r.to === role) ?? null;
+}
+var BUTTON_TITLE = {
+  accept_job_price: "Accept and pay",
+  accept_fixed_price: "Accept and pay",
+  negotiate_job_price: "Negotiate",
+  decline_job_price: "Decline",
+  skip_inspection: "Skip inspection",
+  no_inspection_needed: "Skip inspection",
+  keep_inspection: "Keep inspection",
+  agree_skip_inspection: "Agree, ask price",
+  send_fixed_price: "Send fixed price",
+  mark_visit_done: "Mark visit done",
+  send_job_price: "Send job price",
+  send_job_price_form: "Send job price",
+  accept_job_counter: "Accept offer",
+  keep_job_price: "Keep my price",
+  approve_change: "Approve",
+  decline_change: "Decline",
+  cancel_change_request: "Cancel request",
+  confirm_job_done: "Confirm done",
+  report_issue: "Report issue",
+  start_job: "Start job",
+  mark_job_done: "Mark done",
+  raise_extra_work: "Extra work",
+  reschedule: "Reschedule",
+  rate_vendor: "Rate vendor"
+};
+var PAY_KEYS = /* @__PURE__ */ new Set(["pay_inspection_fee", "pay_balance", "pay_service", "pay_change_order"]);
+function buttonTitle(action) {
+  if (PAY_KEYS.has(action.key)) {
+    return `Pay ${money(action.amount_minor)}`.slice(0, 20);
+  }
+  return (BUTTON_TITLE[action.key] ?? secondaryLabel(action)).slice(0, 20);
+}
+function waActions(plan) {
+  const next = plan.next_action;
+  if (!next) return [];
+  const out = [];
+  const actionable = (a) => !a.disabled && !a.key.startsWith("waiting_") && a.key !== "vendor_in_service" && a.key !== "payout_status" && !a.key.startsWith("booking_") && a.key !== "extra_work_pending" && a.key !== "confirm_or_dispute";
+  const containers = /* @__PURE__ */ new Set([
+    "respond_skip_request",
+    "respond_fixed_price",
+    "respond_to_job_counter",
+    "respond_change_request",
+    "confirm_or_dispute",
+    "vendor_in_service"
+  ]);
+  if (actionable(next) && !containers.has(next.key)) out.push(next);
+  for (const s of next.secondary ?? []) if (actionable(s)) out.push(s);
+  return out.slice(0, 3);
+}
+function breakdownLines(plan, next) {
+  const out = [];
+  if (!next) return out;
+  if (["accept_job_price", "pay_balance"].includes(next.key) && plan.job_price_minor) {
+    out.push(`Job price: ${money(plan.job_price_minor)}`);
+    if ((plan.credited_fee_minor ?? 0) > 0) out.push(`Your inspection fee, credited: -${money(plan.credited_fee_minor)}`);
+    out.push(`You pay: ${money(next.amount_minor ?? plan.balance_minor)}`);
+  }
+  return out;
+}
+function composeBookingMessage(input) {
+  const { plan, role, event, vendorName } = input;
+  const headline = eventLine({ ...event, event_key: input.eventKey }, role, vendorName ?? void 0);
+  const next = plan.next_action;
+  const copy = next ? actionCopy(plan, next) : null;
+  const actions = waActions(plan);
+  const lines = [];
+  if (input.serviceName) lines.push(serviceHeadline([{ name: input.serviceName, quantity: 1 }], input.serviceName));
+  lines.push(headline);
+  if (copy && next) {
+    const breakdown = breakdownLines(plan, next);
+    if (breakdown.length > 0) lines.push("", ...breakdown);
+    else if (copy.title && !headline.includes(copy.title)) lines.push("", copy.title);
+    if (copy.body) lines.push(copy.body);
+  }
+  return { body: lines.join("\n"), actions, infoOnly: actions.length === 0 };
+}
+function decideBookingDelivery(input) {
+  if (input.optedOutAt) return { action: "skip", reason: "opted_out" };
+  if (input.quietHours && !input.urgent) return { action: "skip", reason: "quiet_hours" };
+  if (isWithinCustomerCareWindow(input.lastInboundAt, new Date(input.nowMs ?? Date.now()))) {
+    return { action: "interactive" };
+  }
+  const template = bookingTemplateFor(input.kind, input.role);
+  if (!template) return { action: "skip", reason: "no_template_for_info" };
+  return { action: "template", ...template };
+}
+function bookingTemplateValues(input) {
+  const vendorFirst = (input.vendorName ?? "Your vendor").split(" ")[0] ?? "Your vendor";
+  const amount = money(input.amountMinor ?? input.plan.next_action?.amount_minor ?? input.plan.job_price_minor ?? 0);
+  const base2 = {
+    name: (input.firstName ?? "there").slice(0, 40),
+    service: (input.serviceName ?? "your job").slice(0, 40),
+    vendor_first_name: vendorFirst.slice(0, 40),
+    amount: amount.slice(0, 40)
+  };
+  const ref = `BK-${input.plan.booking_id.replace(/-/g, "").slice(0, 6).toUpperCase()}`;
+  if (input.kind === "booking_paid") return { booking_ref: ref, amount: base2.amount };
+  if (input.kind === "inspection_reminder" || input.kind === "payment_received") {
+    const when = input.visitAt ? new Date(input.visitAt) : null;
+    if (input.kind === "payment_received") {
+      return {
+        booking_ref: ref,
+        service: base2.service,
+        date: when ? when.toLocaleDateString("en-NG", { day: "numeric", month: "short", timeZone: "Africa/Lagos" }) : "to be agreed",
+        location: "Lagos"
+      };
+    }
+    return {
+      ...base2,
+      visit_date: when ? when.toLocaleDateString("en-NG", { day: "numeric", month: "short", timeZone: "Africa/Lagos" }) : "soon",
+      visit_time: when ? when.toLocaleTimeString("en-NG", { hour: "numeric", minute: "2-digit", timeZone: "Africa/Lagos" }) : "the agreed time"
+    };
+  }
+  return base2;
+}
+function bookingInteractivePayload(input) {
+  const common = {
+    channel: "whatsapp",
+    bookingId: input.bookingId,
+    bookingEventId: input.eventId,
+    ...input.templateName ? {
+      // Used by the worker only if the 24-hour window has closed by send time.
+      templateName: input.templateName,
+      notificationEvent: input.templateEvent,
+      templateValues: input.templateValues ?? {}
+    } : {}
+  };
+  if (input.buttons.length === 0) {
+    return { ...common, kind: "text", body: input.body };
+  }
+  return { ...common, kind: "buttons", body: input.body, buttons: input.buttons.slice(0, 3) };
+}
 export {
+  BOOKING_BUTTON_TTL_MS,
+  bookingInteractivePayload,
+  bookingRulesFor,
+  bookingTemplateFor,
+  bookingTemplateValues,
   buildBuyerQuoteCardPayload,
   buildCtaUrlMessage,
   buildTemplateComponents,
   buildTemplateMessage,
   buildTextMessage,
+  buttonTitle,
   buyerQuoteOutboxPayload,
+  composeBookingMessage,
+  decideBookingDelivery,
   decideBuyerQuoteDelivery,
   decideSendGate,
   getPhoneNumberHealth,
@@ -6582,5 +7062,6 @@ export {
   routeWhatsAppNotification,
   safeOutboundFilename,
   sanitizeTemplateVariable,
+  signBookingButton,
   uploadWhatsAppMedia
 };

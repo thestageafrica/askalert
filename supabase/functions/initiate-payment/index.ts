@@ -310,10 +310,11 @@ function descriptionForPurpose(purpose: string): string {
   switch (purpose) {
     case 'booking':
     case 'booking_fee':        return 'Service booking';
-    case 'inspection_fee':
-    case 'inspection_balance': return 'Inspection fee';
-    case 'job_balance':
-    case 'service_payment':    return 'Job balance';
+    case 'inspection_fee':     return 'Inspection fee';
+    case 'inspection_balance':
+    case 'job_balance':        return 'Job balance';
+    case 'service_payment':    return 'Service payment';
+    case 'change_order':       return 'Extra work';
     case 'milestone':          return 'Milestone payment';
     case 'buyer_starter':      return 'Starter pass — 30 days';
     case 'vendor_pro':         return 'Vendor Pro — 30 days';
