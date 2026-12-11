@@ -6967,8 +6967,12 @@ function composeBookingMessage(input) {
     else if (copy.title && !headline.includes(copy.title)) lines.push("", copy.title);
     if (copy.body) lines.push(copy.body);
   }
+  if (role === "buyer" && plan.arrival_code && plan.current_stage === "visit" && ARRIVAL_CODE_EVENTS.has(input.eventKey)) {
+    lines.push("", `Arrival code: ${plan.arrival_code}. Give it to the vendor when they arrive.`);
+  }
   return { body: lines.join("\n"), actions, infoOnly: actions.length === 0 };
 }
+var ARRIVAL_CODE_EVENTS = /* @__PURE__ */ new Set(["inspection_fee_paid", "visit_reminder_24h", "visit_reminder_2h"]);
 function decideBookingDelivery(input) {
   if (input.optedOutAt) return { action: "skip", reason: "opted_out" };
   if (input.quietHours && !input.urgent) return { action: "skip", reason: "quiet_hours" };

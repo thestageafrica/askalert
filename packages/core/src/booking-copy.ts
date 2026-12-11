@@ -54,6 +54,8 @@ export type BookingPlan = {
   balance_minor?: number | null;
   extra_total_minor?: number | null;
   visit_scheduled_at?: string | null;
+  /** The buyer's arrival code. Only ever returned to the buyer. */
+  arrival_code?: string | null;
   vendor_marked_done_at?: string | null;
   caller_role: 'buyer' | 'vendor' | 'admin';
   stages: BookingStage[];

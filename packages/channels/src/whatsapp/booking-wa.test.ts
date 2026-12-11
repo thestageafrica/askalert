@@ -199,3 +199,24 @@ describe('what a person types back', () => {
     expect(yesNo('maybe')).toBeNull();
   });
 });
+
+describe('the arrival code', () => {
+  const base = { eventKey: 'inspection_fee_paid', event: { id: 'e2', amount_minor: 500000, at: '2026-12-10T09:00:00Z' }, vendorName: 'Iconberg', serviceName: 'AC servicing', appUrl: 'https://www.askalert.com' };
+
+  it('goes to the buyer in the payment confirmation and the reminders', () => {
+    const p = plan({ current_stage: 'visit', arrival_code: '4821', next_action: { key: 'waiting_for_visit' } });
+    expect(composeBookingMessage({ ...base, plan: p, role: 'buyer' }).body).toContain('Arrival code: 4821');
+    expect(composeBookingMessage({ ...base, eventKey: 'visit_reminder_2h', plan: p, role: 'buyer' }).body).toContain('4821');
+  });
+
+  it('is never written into a message for the vendor, even if a plan carried it', () => {
+    const p = plan({ current_stage: 'visit', caller_role: 'vendor', arrival_code: '4821', next_action: { key: 'waiting_for_visit' } });
+    expect(composeBookingMessage({ ...base, plan: p, role: 'vendor' }).body).not.toContain('4821');
+  });
+
+  it('is not repeated in unrelated messages or after the visit stage', () => {
+    const p = plan({ current_stage: 'visit', arrival_code: '4821', next_action: { key: 'waiting_for_visit' } });
+    expect(composeBookingMessage({ ...base, eventKey: 'job_price_sent', plan: p, role: 'buyer' }).body).not.toContain('4821');
+    expect(composeBookingMessage({ ...base, plan: plan({ current_stage: 'job_price', arrival_code: '4821' }), role: 'buyer' }).body).not.toContain('4821');
+  });
+});

@@ -79,6 +79,7 @@ export const bookingPlanSchema = z.object({
   balance_minor: intOrNull,
   extra_total_minor: intOrNull,
   visit_scheduled_at: z.string().nullable().optional(),
+  arrival_code: z.string().nullable().optional(),
   vendor_marked_done_at: z.string().nullable().optional(),
   caller_role: z.enum(['buyer', 'vendor', 'admin']),
   stages: z.array(stageSchema),
