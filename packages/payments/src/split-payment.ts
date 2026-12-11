@@ -113,10 +113,10 @@ export function splitPayment(input: SplitInput): SplitResult {
   let vendorAmountMinor: number;
 
   if (purpose === 'inspection_fee') {
-    // Platform takes inspFeePlatformSharePct of the fee; no VAT on the fee itself.
+    // Platform takes inspFeePlatformSharePct of the fee. VAT is charged on that commission only.
     commissionMinor = roundHalfUp((amountMinor * inspFeePlatformSharePct) / 100);
-    vatMinor = 0;
-    vendorAmountMinor = amountMinor - commissionMinor - processorBornByVendor;
+    vatMinor = vatEnabled ? roundHalfUp((commissionMinor * vatPct) / 100) : 0;
+    vendorAmountMinor = amountMinor - commissionMinor - vatMinor - processorBornByVendor;
   } else if (purpose === 'inspection_balance') {
     // Commission is on the full job price, minus what was already collected from the fee.
     if (fullJobPriceMinor == null) {

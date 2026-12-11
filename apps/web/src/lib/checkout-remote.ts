@@ -39,6 +39,7 @@ const breakdownSchema = z.object({
   vat_pct:          z.number(),
   vat_inclusive:    z.boolean().default(false),
   vat_minor:        z.number().int().nonnegative().default(0),
+  vat_label:        z.string().optional(),
   net_minor:        z.number().int().nonnegative(),
   staged_fee_minor: z.number().int().nonnegative().default(0),
   total_minor:      z.number().int().nonnegative(),

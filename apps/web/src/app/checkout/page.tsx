@@ -80,7 +80,7 @@ function StatusChip({ variant }: { variant: StatusVariant }) {
 // â"€â"€ Line items table â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
 
 function LineItems({ breakdown }: { breakdown: BreakdownSnapshot }) {
-  const { line_items, vat_enabled, vat_pct, vat_inclusive, vat_minor, staged_fee_minor, total_minor } = breakdown;
+  const { line_items, vat_enabled, vat_pct, vat_inclusive, vat_minor, vat_label, staged_fee_minor, total_minor } = breakdown;
   return (
     <div className="rounded-xl border border-border overflow-hidden">
       <table className="w-full text-sm">
@@ -110,7 +110,7 @@ function LineItems({ breakdown }: { breakdown: BreakdownSnapshot }) {
           {vat_enabled && vat_minor > 0 && (
             <tr>
               <td className="px-4 py-2 text-muted-foreground text-xs">
-                VAT ({vat_pct}%{vat_inclusive ? ' — included' : ' — added'})
+                {vat_label ?? 'VAT'} ({vat_pct}%{vat_inclusive ? ', included in the total' : ', added'})
               </td>
               <td className="px-4 py-2 text-right tabular-nums text-muted-foreground text-xs">{naira(vat_minor)}</td>
             </tr>

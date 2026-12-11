@@ -58,7 +58,8 @@ export function NextActionCard({ plan, busy, error, notice, onRun }: Props) {
   }
 
   const copy = actionCopy(plan, action);
-  const secondary = action.secondary ?? [];
+  // Reschedule has no server function yet, so it is not shown rather than shown and failing.
+  const secondary = (action.secondary ?? []).filter((s) => s.key !== 'reschedule');
   const terminal = Boolean(plan.terminal);
 
   const submit = (a: BookingAction) => {

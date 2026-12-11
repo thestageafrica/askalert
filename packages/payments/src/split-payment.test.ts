@@ -66,6 +66,16 @@ describe('splitPayment — inspection first (₦5,000 fee + ₦45,000 job, 10%)'
   });
 });
 
+describe('splitPayment — VAT on the inspection fee commission', () => {
+  it('inspection_fee: VAT is 7.5% of the platform share only, taken from the vendor share', () => {
+    const r = splitPayment({ amountMinor: F, purpose: 'inspection_fee', settings: { ...baseSettings, vatEnabled: true, vatPct: 7.5 } });
+    expect(r.commissionMinor).toBe(250_000);
+    expect(r.vatMinor).toBe(18_750); // 7.5% of 250_000
+    expect(r.vendorAmountMinor).toBe(231_250);
+    expect(r.vendorAmountMinor + r.commissionMinor + r.vatMinor).toBe(F);
+  });
+});
+
 describe('splitPayment — fixed price ₦18,000 service_payment at 10%', () => {
   const AMT = 1_800_000; // ₦18,000 in kobo
 

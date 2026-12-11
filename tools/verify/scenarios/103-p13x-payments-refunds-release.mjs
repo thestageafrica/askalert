@@ -146,7 +146,8 @@ export const tests = [
         const bal = await pay(ctx, w.buyer, x.bookingId, 'inspection_balance');
         const f = await payment(ctx.admin, x.feePayment.payment_id);
         const b = await payment(ctx.admin, bal.payment_id);
-        assert.equal(f.vat_minor, 0, 'no VAT on the platform share of the inspection fee');
+        assert.equal(f.vat_minor, Math.floor((f.commission_minor * 7.5) / 100 + 0.5), 'VAT on the platform share of the inspection fee');
+        assert.ok(f.vat_minor > 0);
         assert.equal(b.vat_minor, Math.floor((b.commission_minor * 7.5) / 100 + 0.5), 'VAT on the balance commission');
         assert.ok(b.vat_minor > 0);
         await balanced(ctx.admin, bal.payment_id);
