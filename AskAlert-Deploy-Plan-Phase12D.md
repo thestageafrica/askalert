@@ -93,7 +93,9 @@ Deploy: `pnpm db:push` (migrations 09 and 10), push to git.
 - **Buyer:** stage bar, next-action card and a "paid and still owed" panel at the top; one "Other quotes (n)" fold; the code card, visit time and vendor card in the Visit stage; friendly error and empty states with a retry.
 - **Admin:** a bookings list (stage, state version, dispute and payout status) and a booking detail with timeline, ledger lines and payments; every override needs a reason and is audited.
 
-Deploy: push to git. A small migration only if a list function is needed.
+**R4 status: built (partly).** Migration `20261211000011_booking_screens.sql` (vendor list also returns stage, next action, paid out and owed; admin_list_bookings and admin_get_booking, read-only, no names or phone numbers). Vendor bookings: tabs (Needs action, Upcoming, In progress, Completed, Disputed), earnings summary (waiting versus paid out), next-step chip, and a full-screen booking page at /vendor/bookings/detail/?id=. Admin: Bookings list and detail (stage, search, date filters kept in the address bar; timeline, payments, payouts, refunds, ledger; missed-visit review with a required reason), and a Booking rules panel in Settings that edits every timing and figure through the audited function. Not done: sticky next-action bar on phones; the buyer polish items (stage bar, "paid and still owed" panel, "Other quotes" fold); admin stage overrides (view only); buyer-side chip for a reschedule waiting in the requests list.
+
+Deploy: `pnpm db:push` (migration 11), push to git.
 
 ## R5. Smaller gaps
 
@@ -103,7 +105,9 @@ Deploy: push to git. A small migration only if a list function is needed.
 - Money display: the buyer sees fee, credit toward the job and balance before paying; the vendor sees receive amount with commission and VAT as separate lines.
 - Extra work shows who approved it and the new total, and is visible on the invoice.
 
-Deploy: `pnpm db:push`, deploy `process-jobs`, push to git.
+**R5 status: built, except the admin plan setting and the sticky bar.** Migration `20261211000014_r5_smaller_gaps.sql` wraps `get_booking_plan` (adds auto_confirm_at, auto_confirm_hours_left; the buyer and vendor cards say "auto-confirms in Nh"), `process_booking_timers` (writes `job_auto_confirm_reminder` once, 24h before auto-confirm, which the WhatsApp rule already maps) and `get_payment_invoice` (expired flag, booking id, credit toward the job, extra work with who approved and the new total, vendor receive lines with commission and VAT). New `renew_expired_payment`: the expired invoice shows "Get a fresh invoice". The auto-confirm hours are still edited in Booking rules in admin Settings. Also shipped between R4 and R5: migration `…12` (vendor cannot read inspection_bookings, so not the arrival code) and `…13` (the app's inspection pay buttons make a full invoice).
+
+Deploy: `pnpm db:push` (migrations 12, 13, 14), deploy `process-jobs`, push to git.
 
 ## Gate checklist for every release
 

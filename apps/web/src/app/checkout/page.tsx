@@ -12,6 +12,7 @@ import {
   getPaymentInvoice,
   initiatePaymentAttempt,
   reconcilePayment,
+  renewExpiredPayment,
   type BreakdownSnapshot,
   type PaymentInvoice,
 } from '../../lib/checkout-remote';
@@ -125,6 +126,49 @@ function LineItems({ breakdown }: { breakdown: BreakdownSnapshot }) {
   );
 }
 
+/** Money notes for booking payments: credit toward the job, what the vendor receives, extra work. */
+function BookingNotes({ invoice }: { invoice: PaymentInvoice }) {
+  const bd = invoice.breakdown;
+  const vr = invoice.vendor_receive;
+  const credit = invoice.credited_fee_minor ?? 0;
+  const extras = invoice.extra_work ?? [];
+  const showBalance = invoice.purpose === 'inspection_balance' && invoice.job_price_minor != null && credit > 0;
+  if (!showBalance && !vr && extras.length === 0 && invoice.purpose !== 'inspection_fee') return null;
+  return (
+    <div className="space-y-3 rounded-xl border border-border bg-muted/20 px-4 py-3 text-sm">
+      {invoice.purpose === 'inspection_fee' && (
+        <p className="text-muted-foreground">If you go ahead with this vendor, this fee is credited toward the job price.</p>
+      )}
+      {showBalance && bd && (
+        <dl className="space-y-1">
+          <div className="flex justify-between"><dt className="text-muted-foreground">Job price</dt><dd className="tabular-nums">{naira(invoice.job_price_minor ?? 0)}</dd></div>
+          <div className="flex justify-between"><dt className="text-muted-foreground">Inspection fee already paid</dt><dd className="tabular-nums">−{naira(credit)}</dd></div>
+          <div className="flex justify-between font-bold"><dt>Balance now</dt><dd className="tabular-nums">{naira(bd.total_minor)}</dd></div>
+        </dl>
+      )}
+      {extras.length > 0 && (
+        <div className="space-y-1">
+          <p className="font-semibold text-foreground">Extra work</p>
+          {extras.map((x) => (
+            <p key={x.id} className="text-muted-foreground">
+              {naira(x.amount_minor)}: {x.reason}. Approved by {x.approved_by === 'admin' ? 'AskAlert' : x.approved_by === 'buyer' ? 'the buyer' : 'no one yet'}. New job total {naira(x.new_total_minor)}.
+            </p>
+          ))}
+        </div>
+      )}
+      {vr && (
+        <dl className="space-y-1">
+          <p className="font-semibold text-foreground">What you receive</p>
+          <div className="flex justify-between"><dt className="text-muted-foreground">Payment</dt><dd className="tabular-nums">{naira(vr.amount_minor)}</dd></div>
+          <div className="flex justify-between"><dt className="text-muted-foreground">AskAlert commission</dt><dd className="tabular-nums">−{naira(vr.commission_minor)}</dd></div>
+          <div className="flex justify-between"><dt className="text-muted-foreground">VAT on commission</dt><dd className="tabular-nums">−{naira(vr.vat_minor)}</dd></div>
+          <div className="flex justify-between font-bold"><dt>You receive</dt><dd className="tabular-nums">{naira(vr.vendor_amount_minor)}</dd></div>
+        </dl>
+      )}
+    </div>
+  );
+}
+
 // â"€â"€ Success animation â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
 
 function PaidState({
@@ -194,6 +238,8 @@ function CheckoutBody() {
   const [staleProcessing, setStaleProcessing] = useState(false);
   // Allow manual override from "Pay again" in slowPoll UI
   const [forcePayAgain, setForcePayAgain] = useState(false);
+  const [renewing, setRenewing] = useState(false);
+  const [renewError, setRenewError] = useState<string | null>(null);
   // Success splash only after Flutterwave return — not when reopening a paid invoice
   const [celebratePaid, setCelebratePaid] = useState(
     () => urlStatus === 'successful' || urlStatus === 'completed',
@@ -403,6 +449,17 @@ function CheckoutBody() {
     window.location.assign(result.checkoutUrl);
   };
 
+  const renewInvoice = async () => {
+    const client = authClient();
+    if (!client) return;
+    setRenewing(true);
+    setRenewError(null);
+    const result = await renewExpiredPayment(client, paymentId);
+    setRenewing(false);
+    if (!result.ok) { setRenewError(result.error); return; }
+    navigateStatic('/checkout/?id=' + encodeURIComponent(result.paymentId));
+  };
+
   const handleCancel = async () => {
     if (!confirm('Cancel this invoice? You can create a new one later.')) return;
     setCancelling(true);
@@ -443,11 +500,11 @@ function CheckoutBody() {
   const bd  = invoice.breakdown;
   const cfg = getPurposeConfig(invoice.purpose);
   const sv  = statusVariant(invoice.status);
-  const isUnpaid     = sv === 'unpaid';
+  const isExpired    = !(sv === 'paid') && (sv === 'expired' || invoice.is_expired === true);
+  const isUnpaid     = sv === 'unpaid' && !isExpired;
   const isPaid       = sv === 'paid';
   // Confirming spinner: processing + fresh attempt, never once paid
   const isConfirming = !isPaid && ((sv === 'processing' && !staleProcessing) || confirming);
-  const isExpired    = sv === 'expired';
   const isCancelled  = sv === 'cancelled';
   const isFailed     = sv === 'failed';
   // Stale processing: show invoice with Pay button + banner
@@ -593,6 +650,7 @@ function CheckoutBody() {
 
           {/* Line items */}
           {bd && <LineItems breakdown={bd} />}
+          <BookingNotes invoice={invoice} />
 
           {/* Invoice / receipt meta */}
           <div className="space-y-1">
@@ -706,9 +764,16 @@ function CheckoutBody() {
             {isExpired && (
               <div className="text-center space-y-3">
                 <p className="text-sm text-muted-foreground">This invoice has expired.</p>
-                <Button size="md" variant="secondary" className="w-full" onClick={() => navigateStatic('/app/')}>
-                  Go back and try again
-                </Button>
+                {renewError && <p className="text-sm text-destructive" role="alert">{renewError}</p>}
+                {invoice.booking_id ? (
+                  <Button size="md" className="w-full" disabled={renewing} onClick={() => void renewInvoice()}>
+                    {renewing ? 'Making a new invoice…' : 'Get a fresh invoice'}
+                  </Button>
+                ) : (
+                  <Button size="md" variant="secondary" className="w-full" onClick={() => navigateStatic('/app/')}>
+                    Go back and try again
+                  </Button>
+                )}
               </div>
             )}
 

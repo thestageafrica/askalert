@@ -67,6 +67,25 @@ const invoiceSchema = z.object({
   attempt_status:       z.string().nullable().optional(),
   attempt_created_at:   z.string().nullable().optional(),
   checkout_url:         z.string().nullable().optional(),
+  is_expired:           z.boolean().optional(),
+  booking_id:           z.string().uuid().optional(),
+  job_price_minor:      z.number().int().nullable().optional(),
+  credited_fee_minor:   z.number().int().nullable().optional(),
+  extra_total_minor:    z.number().int().nullable().optional(),
+  extra_work:           z.array(z.object({
+    id:              z.string(),
+    amount_minor:    z.number().int(),
+    reason:          z.string(),
+    status:          z.string(),
+    approved_by:     z.enum(['buyer', 'admin']).nullable().optional(),
+    new_total_minor: z.number().int(),
+  })).optional(),
+  vendor_receive:       z.object({
+    amount_minor:        z.number().int(),
+    commission_minor:    z.number().int(),
+    vat_minor:           z.number().int(),
+    vendor_amount_minor: z.number().int(),
+  }).optional(),
 });
 
 export type PaymentInvoice = z.infer<typeof invoiceSchema>;
@@ -119,6 +138,23 @@ export async function getPaymentInvoice(
   const parsed = invoiceSchema.safeParse(data);
   if (!parsed.success) return { ok: false, error: 'Invoice data unreadable.', code: 'parse_error' };
   return { ok: true, invoice: parsed.data };
+}
+
+// ── renewExpiredPayment ───────────────────────────────────────────────────────
+// A fresh invoice for the same stage after one expired.
+
+export async function renewExpiredPayment(
+  client: AskAlertSupabase,
+  paymentId: string,
+): Promise<{ ok: true; paymentId: string } | { ok: false; error: string }> {
+  const { data, error } = await remote(client).rpc('renew_expired_payment', { p_payment_id: paymentId });
+  if (error) {
+    if (error.message?.includes('already_paid')) return { ok: false, error: 'This was already paid.' };
+    if (error.message?.includes('payment_not_allowed_now')) return { ok: false, error: 'This payment is not due any more.' };
+    return { ok: false, error: 'Could not make a new invoice. Please try again.' };
+  }
+  const parsed = z.object({ payment_id: z.string().uuid() }).safeParse(data);
+  return parsed.success ? { ok: true, paymentId: parsed.data.payment_id } : { ok: false, error: 'Could not make a new invoice. Please try again.' };
 }
 
 // ── cancelPaymentInvoice ──────────────────────────────────────────────────────

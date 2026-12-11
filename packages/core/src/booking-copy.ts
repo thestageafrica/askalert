@@ -76,6 +76,9 @@ export type BookingPlan = {
   noshow_outcome?: string | null;
   checkin_grace_minutes?: number;
   vendor_marked_done_at?: string | null;
+  auto_confirm_hours?: number | null;
+  auto_confirm_at?: string | null;
+  auto_confirm_hours_left?: number | null;
   caller_role: 'buyer' | 'vendor' | 'admin';
   stages: BookingStage[];
   next_action: BookingAction | null;
@@ -228,6 +231,13 @@ export function disabledReasonText(reason: string | undefined): string {
 export type ActionCopy = { title: string; body: string; button?: string };
 
 /** Title, one plain sentence and the button text for the primary action. */
+/** " in 31h" / " in 40 minutes" style tail for the auto-confirm countdown; empty when there is none. */
+function autoConfirmIn(plan: Pick<BookingPlan, 'auto_confirm_at' | 'auto_confirm_hours_left'>): string {
+  if (!plan.auto_confirm_at || plan.auto_confirm_hours_left == null) return '';
+  const hours = plan.auto_confirm_hours_left;
+  return hours <= 0 ? ' very soon' : ` (auto-confirms in ${hours}h)`;
+}
+
 export function actionCopy(plan: BookingPlan, action: BookingAction): ActionCopy {
   const amount = action.amount_minor;
   const fee = money(plan.inspection_fee_minor);
@@ -265,7 +275,7 @@ export function actionCopy(plan: BookingPlan, action: BookingAction): ActionCopy
     case 'waiting_for_service':
       return { title: 'The vendor is on it', body: 'Your service date and chat are below.' };
     case 'waiting_for_buyer_confirmation':
-      return { title: 'Waiting for the buyer to confirm', body: 'Your payout follows once the job is confirmed.' };
+      return { title: 'Waiting for the buyer to confirm', body: `Your payout follows once the job is confirmed${autoConfirmIn(plan)}.` };
     case 'waiting_for_counter_response':
       return { title: 'Waiting for the vendor to answer your offer', body: 'You will be told as soon as they answer.' };
     case 'waiting_for_skip_response':
@@ -319,7 +329,7 @@ export function actionCopy(plan: BookingPlan, action: BookingAction): ActionCopy
       };
     }
     case 'confirm_or_dispute':
-      return { title: 'Is the job done?', body: 'We confirm for you automatically unless you report an issue.' };
+      return { title: 'Is the job done?', body: `We confirm for you automatically unless you report an issue${autoConfirmIn(plan)}.` };
     case 'confirm_job_done':
       return { title: 'Confirm job done', body: 'Only confirm when you are happy with the work.', button: 'Confirm job done' };
     case 'rate_vendor':

@@ -5073,6 +5073,12 @@ function visitWhen(iso) {
     timeZone: "Africa/Lagos"
   });
 }
+function autoConfirmIn(plan) {
+  if (!plan.auto_confirm_at || plan.auto_confirm_hours_left == null)
+    return "";
+  const hours = plan.auto_confirm_hours_left;
+  return hours <= 0 ? " very soon" : ` (auto-confirms in ${hours}h)`;
+}
 function actionCopy(plan, action) {
   const amount = action.amount_minor;
   const fee = money(plan.inspection_fee_minor);
@@ -5110,7 +5116,7 @@ function actionCopy(plan, action) {
     case "waiting_for_service":
       return { title: "The vendor is on it", body: "Your service date and chat are below." };
     case "waiting_for_buyer_confirmation":
-      return { title: "Waiting for the buyer to confirm", body: "Your payout follows once the job is confirmed." };
+      return { title: "Waiting for the buyer to confirm", body: `Your payout follows once the job is confirmed${autoConfirmIn(plan)}.` };
     case "waiting_for_counter_response":
       return { title: "Waiting for the vendor to answer your offer", body: "You will be told as soon as they answer." };
     case "waiting_for_skip_response":
@@ -5159,7 +5165,7 @@ function actionCopy(plan, action) {
       };
     }
     case "confirm_or_dispute":
-      return { title: "Is the job done?", body: "We confirm for you automatically unless you report an issue." };
+      return { title: "Is the job done?", body: `We confirm for you automatically unless you report an issue${autoConfirmIn(plan)}.` };
     case "confirm_job_done":
       return { title: "Confirm job done", body: "Only confirm when you are happy with the work.", button: "Confirm job done" };
     case "rate_vendor":
