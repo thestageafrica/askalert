@@ -16,7 +16,6 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createAdmin } from '../helpers.mjs';
 
 export const title = 'No ambiguous overloads + all job types handled';
 
@@ -44,8 +43,7 @@ const KNOWN_JOB_TYPES = [
 export const tests = [
   {
     name: 'no public function has more than one signature (overload check)',
-    async run({ as }) {
-      const admin = await createAdmin(as);
+    async run({ admin, as }) {
       const { rows } = await admin.query(`
         select p.proname as function_name, count(*) as overload_count
         from pg_proc p
@@ -86,8 +84,7 @@ export const tests = [
 
   {
     name: 'service_replay_dead_letter_job exists and is callable by service_role',
-    async run({ as }) {
-      const admin = await createAdmin(as);
+    async run({ admin, as }) {
       const { rows } = await admin.query(`
         select p.proname
         from pg_proc p

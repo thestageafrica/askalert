@@ -15,7 +15,6 @@
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { createAdmin } from '../helpers.mjs';
 
 export const title = 'P121fix: initiate-payment — service_role grant + schema column check';
 
@@ -41,7 +40,7 @@ async function newBuyer(admin, tag) {
 export const tests = [
   {
     name: 'service_role: payments table is selectable (GRANT check)',
-    async run({ as }) {
+    async run({ admin, as }) {
       const { rows } = await as({ role: 'service_role' }, (c) =>
         c.query(`select count(*) from public.payments`),
       );
@@ -52,7 +51,7 @@ export const tests = [
 
   {
     name: 'service_role: all required columns exist on public.payments',
-    async run({ as }) {
+    async run({ admin, as }) {
       const { rows } = await as({ role: 'service_role' }, (c) =>
         c.query(`
           select column_name
@@ -69,16 +68,15 @@ export const tests = [
 
   {
     name: 'buyer_initiate_plan_payment: buyer_starter row readable by service_role',
-    async run({ as }) {
-      const admin = await createAdmin(as);
+    async run({ admin, as }) {
       const buyerId = await newBuyer(admin, 'starter');
 
       // Create a plan payment via the same RPC the UI calls.
       const { rows: rpc } = await as({ role: 'authenticated', sub: buyerId }, (c) =>
-        c.query(`select * from buyer_initiate_plan_payment('buyer_starter', 'NGN')`),
+        c.query(`select public.buyer_initiate_plan_payment('buyer_starter') as r`),
       );
       assert.ok(rpc.length > 0, 'buyer_initiate_plan_payment must return a row');
-      const paymentId = rpc[0].payment_id ?? rpc[0].id;
+      const paymentId = rpc[0]?.r?.payment_id;
       assert.ok(paymentId, 'RPC must return payment_id');
 
       // Service role SELECT * — this is exactly what initiate-payment does.
@@ -104,14 +102,13 @@ export const tests = [
 
   {
     name: 'buyer_initiate_plan_payment: vendor_pro row readable by service_role',
-    async run({ as }) {
-      const admin = await createAdmin(as);
+    async run({ admin, as }) {
       const buyerId = await newBuyer(admin, 'vendor-pro');
 
       const { rows: rpc } = await as({ role: 'authenticated', sub: buyerId }, (c) =>
-        c.query(`select * from buyer_initiate_plan_payment('vendor_pro', 'NGN')`),
+        c.query(`select public.buyer_initiate_plan_payment('vendor_pro') as r`),
       );
-      const paymentId = rpc[0]?.payment_id ?? rpc[0]?.id;
+      const paymentId = rpc[0]?.r?.payment_id;
       assert.ok(paymentId, 'buyer_initiate_plan_payment(vendor_pro) must return payment_id');
 
       const { rows } = await as({ role: 'service_role' }, (c) =>
@@ -124,15 +121,14 @@ export const tests = [
 
   {
     name: 'ownership mismatch: different buyer cannot read payment via RLS',
-    async run({ as }) {
-      const admin = await createAdmin(as);
+    async run({ admin, as }) {
       const owner = await newBuyer(admin, 'owner');
       const other = await newBuyer(admin, 'other');
 
       const { rows: rpc } = await as({ role: 'authenticated', sub: owner }, (c) =>
-        c.query(`select * from buyer_initiate_plan_payment('buyer_starter', 'NGN')`),
+        c.query(`select public.buyer_initiate_plan_payment('buyer_starter') as r`),
       );
-      const paymentId = rpc[0]?.payment_id ?? rpc[0]?.id;
+      const paymentId = rpc[0]?.r?.payment_id;
 
       // The other buyer reads with their authenticated role — RLS must block it.
       const { rows } = await as({ role: 'authenticated', sub: other }, (c) =>
@@ -144,14 +140,13 @@ export const tests = [
 
   {
     name: 'service_set_payment_checkout_url: updates provider and checkout_url',
-    async run({ as }) {
-      const admin = await createAdmin(as);
+    async run({ admin, as }) {
       const buyerId = await newBuyer(admin, 'checkout-url');
 
       const { rows: rpc } = await as({ role: 'authenticated', sub: buyerId }, (c) =>
-        c.query(`select * from buyer_initiate_plan_payment('buyer_starter', 'NGN')`),
+        c.query(`select public.buyer_initiate_plan_payment('buyer_starter') as r`),
       );
-      const paymentId = rpc[0]?.payment_id ?? rpc[0]?.id;
+      const paymentId = rpc[0]?.r?.payment_id;
 
       const fakeUrl = `https://checkout.flutterwave.com/v3/hosted/pay/test-${Date.now()}`;
       await as({ role: 'service_role' }, (c) =>

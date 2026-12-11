@@ -85,7 +85,8 @@ export const tests = [
 
       const { rows: check } = await admin.query(
         `select payout_fee_bearer, staged_fee_pct
-         from public.rate_settings order by effective_from desc limit 1`,
+         from public.rate_settings where id = $1`,
+        [rows[0].r.id],
       );
       assert.equal(check[0].payout_fee_bearer, 'platform');
       assert.equal(Number(check[0].staged_fee_pct), 2.0);
