@@ -2,11 +2,17 @@
 
 import { Suspense } from 'react';
 import { PayoutsView } from '../../components/payments/payouts-view';
+import { ReleaseQueue } from '../../components/payments/release-queue';
 
 export default function PayoutsPage() {
   return (
-    <Suspense fallback={<div className="h-40 animate-pulse rounded-2xl bg-card-muted" aria-busy="true" />}>
-      <PayoutsView />
-    </Suspense>
+    <div className="space-y-10">
+      <Suspense fallback={<div className="h-40 animate-pulse rounded-2xl bg-card-muted" aria-busy="true" />}>
+        <ReleaseQueue />
+      </Suspense>
+      <Suspense fallback={<div className="h-40 animate-pulse rounded-2xl bg-card-muted" aria-busy="true" />}>
+        <PayoutsView />
+      </Suspense>
+    </div>
   );
 }

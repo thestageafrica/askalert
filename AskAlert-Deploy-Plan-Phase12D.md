@@ -129,6 +129,10 @@ Deploy: `pnpm db:push` (migrations 12, 13, 14), deploy `process-jobs`, push to g
 
 **135a status: built (migration `20261211000016_booking_disputes.sql`).** Reporting an issue (app or WhatsApp) opens a case in `claims` with the stage it was at, freezes the payout (the freeze and the timers' skip already existed), tells the other side and the admins. Admin desk: Disputes page, "Booking issues" section: refund in full, refund part, or release to the vendor, each needing a reason, audited, both sides told. Not done: evidence photos (needs a storage bucket, an upload screen and the scanner); the vendor's reply to the issue.
 
+**135c status: release screen built (migration `20261211000017_payout_release_queue.sql`).** Admin Payouts page, "Payouts to release": each payout with its ledger lines and a balance check shown before the Release button; stopped, waiting, ready and failed states; Try again keeps the same reference, so a payout cannot go out twice. Not done: Flutterwave sandbox transfers with retry and backoff, DIRECT_SPLIT reconciliation (expected versus settled), notifications 14 to 19 review.
+
+**135b status: not started** (vendor bank account: Flutterwave name resolution, fuzzy match, confirm in app and WhatsApp, bank alias map, subaccount after identity check, 48-hour payout pause after a change).
+
 
 - 135a: disputes (case, reason, photos, admin refund or release with audit, notifications).
 - 135b: vendor bank account (name resolution, fuzzy match, confirm in app and WhatsApp, 48-hour payout pause after a change, worded without the word "hold").
