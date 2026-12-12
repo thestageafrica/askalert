@@ -101,16 +101,25 @@ export async function sendConversationMessage(
   if (error) {
     const message = error.message ?? 'send_failed';
     const planBlocked = /plan_limit|entitlement|rate_limited/i.test(message);
+    const closedMessage = closedChatMessage(message);
     return {
       ok: false,
-      error: planBlocked
-        ? planBlockedMessage(message)
-        : message,
+      error: closedMessage ?? (planBlocked ? planBlockedMessage(message) : message),
       planBlocked,
     };
   }
   const payload = data as { ok?: boolean; filtered?: boolean } | null;
   return { ok: Boolean(payload?.ok ?? true), filtered: Boolean(payload?.filtered) };
+}
+
+/** The chat of a closed booking can be locked, read-only or limited; say which in plain words. */
+function closedChatMessage(raw: string): string | null {
+  if (/chat_locked/i.test(raw)) return 'This chat is paused while an issue on the booking is being reviewed. You can still read it.';
+  if (/chat_closed/i.test(raw)) return 'This chat is now read-only because the booking was closed more than 7 days ago.';
+  if (/chat_restricted/i.test(raw)) {
+    return 'This booking is closed. You can send the ready-made message from the booking page, or wait for the buyer to open the chat.';
+  }
+  return null;
 }
 
 function planBlockedMessage(raw: string): string {

@@ -24,6 +24,8 @@ import { ArrivalCodeCard } from './arrival-code-card';
 import { VisitCard } from './visit-card';
 import { VendorCheckInCard, showsCheckIn } from './vendor-checkin-card';
 import { BookingLinksCard } from './booking-links-card';
+import { ClosedBookingCard } from './closed-booking-card';
+import { fetchClosedBooking, type ClosedBooking } from '../../lib/app/closed-booking-remote';
 
 type Props = {
   requestId: string;
@@ -46,6 +48,7 @@ type Load =
 export function BookingPanel({ requestId, vendorName, onBooking }: Props) {
   const [load, setLoad] = useState<Load>({ status: 'loading' });
   const [card, setCard] = useState<VendorJobCard | null>(null);
+  const [closed, setClosed] = useState<ClosedBooking | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -80,7 +83,14 @@ export function BookingPanel({ requestId, vendorName, onBooking }: Props) {
     }
     versionRef.current = result.plan.state_version;
     setLoad({ status: 'ready', plan: result.plan });
-    if (result.plan.caller_role === 'vendor') {
+    const isClosed = result.plan.current_stage === 'cancelled' || result.plan.current_stage === 'expired';
+    if (isClosed && result.plan.caller_role !== 'admin') {
+      const summary = await fetchClosedBooking(client, id);
+      if (summary !== undefined) setClosed(summary);
+    } else {
+      setClosed(null);
+    }
+    if (result.plan.caller_role === 'vendor' && !isClosed) {
       const c = await fetchVendorJobCard(client, id);
       setCard(c.ok ? c.card : null);
     }
@@ -172,6 +182,15 @@ export function BookingPanel({ requestId, vendorName, onBooking }: Props) {
   }
 
   const { plan } = load;
+  if (closed) {
+    return (
+      <div className="space-y-4">
+        <ClosedBookingCard bookingId={plan.booking_id} closed={closed} onChanged={() => void refresh()} />
+        {webSupabaseEnabled() ? <BookingLinksCard plan={plan} /> : null}
+        <BookingTimeline plan={plan} vendorName={vendorName} />
+      </div>
+    );
+  }
   return (
     <div className="space-y-4">
       <StageBar plan={plan} />
