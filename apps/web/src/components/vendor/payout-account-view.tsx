@@ -9,6 +9,7 @@ import {
   confirmBankAccount,
   getVendorBankState,
   listBanks,
+  reportBankNotMe,
   resolveBankAccount,
   type BankResolve,
   type VendorBankState,
@@ -30,6 +31,7 @@ export function PayoutAccountView() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [askNotMe, setAskNotMe] = useState(false);
 
   const reload = async () => {
     const client = authClient();
@@ -50,6 +52,22 @@ export function PayoutAccountView() {
 
   const matches = useMemo(() => (bank ? [] : findBanks(banks, query, 6)), [banks, query, bank]);
   const numberOk = /^[0-9]{10}$/.test(number);
+
+  const notMe = async () => {
+    const client = authClient();
+    if (!client) return;
+    setBusy(true);
+    setMessage(null);
+    const r = await reportBankNotMe(client);
+    setBusy(false);
+    setAskNotMe(false);
+    if (!r.ok) {
+      setMessage(bankErrorText(r.code));
+      return;
+    }
+    setNotice('Thank you. Payouts are paused for 7 days and our team will contact you.');
+    await reload();
+  };
 
   const check = async () => {
     const client = authClient();
@@ -119,8 +137,24 @@ export function PayoutAccountView() {
           {pausedUntil ? (
             <p className="mt-2 rounded-lg bg-surface-muted p-2">
               Payouts are paused until {when(pausedUntil)} because this account was changed. If this was not you,
-              contact support now.
+              tell us now.
             </p>
+          ) : null}
+          {pausedUntil ? (
+            askNotMe ? (
+              <div className="mt-2 flex flex-wrap gap-2">
+                <Button type="button" className="min-h-11" loading={busy} onClick={() => void notMe()}>
+                  Yes, this was not me
+                </Button>
+                <Button type="button" variant="ghost" className="min-h-11" disabled={busy} onClick={() => setAskNotMe(false)}>
+                  Cancel
+                </Button>
+              </div>
+            ) : (
+              <Button type="button" variant="secondary" className="mt-2 min-h-11" onClick={() => setAskNotMe(true)}>
+                This was not me
+              </Button>
+            )
           ) : null}
         </section>
       ) : null}

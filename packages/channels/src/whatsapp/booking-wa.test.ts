@@ -278,3 +278,26 @@ describe('later visit reminders on WhatsApp', () => {
     expect(composeBookingMessage({ ...base, eventKey: 'visit_reminder_1h', plan: p, role: 'buyer' }).body).not.toContain('Booking updated');
   });
 });
+
+describe('the inspection fee note and the job payment note', () => {
+  it('sends the buyer a note about the inspection fee, with the service and the visit time', () => {
+    expect(bookingRulesFor('inspection_fee_paid', 'buyer')?.kind).toBe('inspection_paid');
+    expect(bookingTemplateFor('inspection_paid', 'buyer')?.name).toBe('askalert_inspection_booked');
+    const v = bookingTemplateValues({ kind: 'inspection_paid', plan: plan(), firstName: 'Ada', vendorName: 'Iconberg Ltd', serviceName: 'AC servicing', amountMinor: 500000, visitAt: '2026-12-13T09:00:00Z' });
+    expect(Object.keys(v).sort()).toEqual(['amount', 'name', 'service', 'vendor_first_name', 'visit_when']);
+    expect(v.service).toBe('AC servicing');
+    expect(v.visit_when).toMatch(/^on 13 Dec at /);
+    expect(JSON.stringify(v)).not.toContain('Booking');
+  });
+
+  it('says so plainly when the visit time is not set yet', () => {
+    const v = bookingTemplateValues({ kind: 'inspection_paid', plan: plan(), firstName: 'Ada', vendorName: 'Iconberg', serviceName: 'AC servicing', amountMinor: 500000 });
+    expect(v.visit_when).toBe('at a time you will agree together');
+  });
+
+  it('never shows the visit date as the date of a paid job', () => {
+    const v = bookingTemplateValues({ kind: 'payment_received', plan: plan(), firstName: 'Ada', serviceName: 'AC servicing', visitAt: '2026-12-13T09:00:00Z' });
+    expect(v.service).toBe('AC servicing');
+    expect(v.date).not.toMatch(/Dec/);
+  });
+});

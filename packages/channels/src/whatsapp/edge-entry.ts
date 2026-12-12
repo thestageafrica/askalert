@@ -38,3 +38,4 @@ export {
   decideBookingDelivery,
   signBookingButton,
 } from './index';
+export { decideVendorAlertDelivery, vendorAlertTemplatePayload, vendorAlertValues } from './vendor-alert-wa';

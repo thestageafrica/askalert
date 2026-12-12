@@ -89,6 +89,14 @@ export async function getVendorBankState(client: AskAlertSupabase): Promise<Bank
   return { ok: true, data: parsed.data };
 }
 
+/** "This was not me": payouts stay paused for a week and the team is told. */
+export async function reportBankNotMe(client: AskAlertSupabase): Promise<BankResult<{ paused_until: string }>> {
+  const { data, error } = await remote(client).rpc('vendor_bank_report_not_me');
+  const parsed = z.object({ paused_until: z.string() }).safeParse(data);
+  if (error || !parsed.success) return { ok: false, code: 'request_failed' };
+  return { ok: true, data: parsed.data };
+}
+
 export async function listBanks(client: AskAlertSupabase): Promise<BankResult<{ code: string; name: string }[]>> {
   const r = await invoke(client, { action: 'banks' });
   if (!r.ok) return r;

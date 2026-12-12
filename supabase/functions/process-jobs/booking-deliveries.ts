@@ -43,6 +43,7 @@ type Claimed = {
   event_key: string;
   event: { id: string; actor_role?: string | null; amount_minor?: number | null; meta?: Record<string, unknown> | null; at: string };
   vendor_name: string | null;
+  service_name?: string | null;
   recipients: Recipient[];
 };
 
@@ -96,11 +97,12 @@ export async function drainBookingWhatsApp(
           event: row.event,
           vendorName: row.vendor_name,
           firstName: r.first_name,
+          serviceName: row.service_name ?? null,
           appUrl: siteUrl,
         });
         // An info note outside the window has no template, and a change for someone with nothing
         // to do is not worth a message.
-        if (message.infoOnly && rule.kind !== 'info' && rule.kind !== 'payment_received' && rule.kind !== 'booking_paid') {
+        if (message.infoOnly && rule.kind !== 'info' && rule.kind !== 'payment_received' && rule.kind !== 'booking_paid' && rule.kind !== 'inspection_paid') {
           result.skipped += 1;
           continue;
         }
@@ -126,6 +128,7 @@ export async function drainBookingWhatsApp(
               plan: r.plan,
               firstName: r.first_name,
               vendorName: row.vendor_name,
+              serviceName: row.service_name ?? null,
               amountMinor: row.event.amount_minor ?? null,
               visitAt: r.plan.visit_scheduled_at ?? null,
             })

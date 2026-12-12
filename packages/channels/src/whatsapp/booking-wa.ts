@@ -150,6 +150,7 @@ export type BookingWaKind =
   | 'job_done_confirm'
   | 'inspection_reminder'
   | 'visit_late'
+  | 'inspection_paid'
   | 'info';
 
 type Rule = { to: 'buyer' | 'vendor'; kind: BookingWaKind; urgent?: boolean };
@@ -167,7 +168,7 @@ export const BOOKING_WA_RULES: Record<string, Rule[]> = {
   skip_fixed_price_sent: [{ to: 'buyer', kind: 'job_price_ready' }],
   inspection_fee_paid: [
     { to: 'vendor', kind: 'booking_paid', urgent: true },
-    { to: 'buyer', kind: 'payment_received', urgent: true },
+    { to: 'buyer', kind: 'inspection_paid', urgent: true },
   ],
   visit_done: [{ to: 'vendor', kind: 'info' }],
   job_price_sent: [{ to: 'buyer', kind: 'job_price_ready' }],
@@ -224,6 +225,7 @@ export const BOOKING_WA_TEMPLATE: Partial<Record<string, { event: string; name: 
   'job_done_confirm:buyer': { event: 'job_done_confirm', name: 'askalert_job_done_confirm' },
   'inspection_reminder:buyer': { event: 'inspection_reminder', name: 'askalert_inspection_reminder' },
   'inspection_reminder:vendor': { event: 'inspection_reminder', name: 'askalert_inspection_reminder' },
+  'inspection_paid:buyer': { event: 'inspection_booked', name: 'askalert_inspection_booked' },
   'visit_late:buyer': { event: 'visit_late_buyer', name: 'askalert_visit_late_buyer' },
   'visit_late:vendor': { event: 'visit_late_vendor', name: 'askalert_visit_late_vendor' },
 };
@@ -403,6 +405,18 @@ export function bookingTemplateValues(input: {
   };
   const ref = `BK-${input.plan.booking_id.replace(/-/g, '').slice(0, 6).toUpperCase()}`;
   if (input.kind === 'booking_paid') return { booking_ref: ref, amount: base.amount };
+  if (input.kind === 'inspection_paid') {
+    const at = input.visitAt ? new Date(input.visitAt) : null;
+    const day = at ? at.toLocaleDateString('en-NG', { day: 'numeric', month: 'short', timeZone: 'Africa/Lagos' }) : '';
+    const time = at ? at.toLocaleTimeString('en-NG', { hour: 'numeric', minute: '2-digit', timeZone: 'Africa/Lagos' }) : '';
+    return {
+      name: base.name,
+      amount: base.amount,
+      service: base.service,
+      vendor_first_name: base.vendor_first_name,
+      visit_when: at ? `on ${day} at ${time}` : 'at a time you will agree together',
+    };
+  }
   if (input.kind === 'visit_late') {
     const at = input.visitAt ? new Date(input.visitAt) : null;
     return {
@@ -418,7 +432,8 @@ export function bookingTemplateValues(input: {
       return {
         booking_ref: ref,
         service: base.service,
-        date: when ? when.toLocaleDateString('en-NG', { day: 'numeric', month: 'short', timeZone: 'Africa/Lagos' }) : 'to be agreed',
+        // This is the payment for the job, not the visit: the visit date is never shown as the job date.
+        date: 'the date you agree with the vendor',
         location: 'Lagos',
       };
     }

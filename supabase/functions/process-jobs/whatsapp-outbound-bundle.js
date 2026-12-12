@@ -5862,6 +5862,8 @@ var EVENT_TO_TEMPLATE = {
   payment_due: "askalert_payment_due",
   job_price_ready: "askalert_job_price_ready",
   inspection_reminder: "askalert_inspection_reminder",
+  inspection_booked: "askalert_inspection_booked",
+  bank_changed: "askalert_bank_changed",
   visit_late_buyer: "askalert_visit_late_buyer",
   visit_late_vendor: "askalert_visit_late_vendor",
   change_request: "askalert_change_request",
@@ -6934,7 +6936,7 @@ var BOOKING_WA_RULES = {
   skip_fixed_price_sent: [{ to: "buyer", kind: "job_price_ready" }],
   inspection_fee_paid: [
     { to: "vendor", kind: "booking_paid", urgent: true },
-    { to: "buyer", kind: "payment_received", urgent: true }
+    { to: "buyer", kind: "inspection_paid", urgent: true }
   ],
   visit_done: [{ to: "vendor", kind: "info" }],
   job_price_sent: [{ to: "buyer", kind: "job_price_ready" }],
@@ -6989,6 +6991,7 @@ var BOOKING_WA_TEMPLATE = {
   "job_done_confirm:buyer": { event: "job_done_confirm", name: "askalert_job_done_confirm" },
   "inspection_reminder:buyer": { event: "inspection_reminder", name: "askalert_inspection_reminder" },
   "inspection_reminder:vendor": { event: "inspection_reminder", name: "askalert_inspection_reminder" },
+  "inspection_paid:buyer": { event: "inspection_booked", name: "askalert_inspection_booked" },
   "visit_late:buyer": { event: "visit_late_buyer", name: "askalert_visit_late_buyer" },
   "visit_late:vendor": { event: "visit_late_vendor", name: "askalert_visit_late_vendor" }
 };
@@ -7104,6 +7107,18 @@ function bookingTemplateValues(input) {
   };
   const ref = `BK-${input.plan.booking_id.replace(/-/g, "").slice(0, 6).toUpperCase()}`;
   if (input.kind === "booking_paid") return { booking_ref: ref, amount: base2.amount };
+  if (input.kind === "inspection_paid") {
+    const at = input.visitAt ? new Date(input.visitAt) : null;
+    const day = at ? at.toLocaleDateString("en-NG", { day: "numeric", month: "short", timeZone: "Africa/Lagos" }) : "";
+    const time = at ? at.toLocaleTimeString("en-NG", { hour: "numeric", minute: "2-digit", timeZone: "Africa/Lagos" }) : "";
+    return {
+      name: base2.name,
+      amount: base2.amount,
+      service: base2.service,
+      vendor_first_name: base2.vendor_first_name,
+      visit_when: at ? `on ${day} at ${time}` : "at a time you will agree together"
+    };
+  }
   if (input.kind === "visit_late") {
     const at = input.visitAt ? new Date(input.visitAt) : null;
     return {
@@ -7119,7 +7134,8 @@ function bookingTemplateValues(input) {
       return {
         booking_ref: ref,
         service: base2.service,
-        date: when ? when.toLocaleDateString("en-NG", { day: "numeric", month: "short", timeZone: "Africa/Lagos" }) : "to be agreed",
+        // This is the payment for the job, not the visit: the visit date is never shown as the job date.
+        date: "the date you agree with the vendor",
         location: "Lagos"
       };
     }
@@ -7148,6 +7164,35 @@ function bookingInteractivePayload(input) {
   }
   return { ...common, kind: "buttons", body: input.body, buttons: input.buttons.slice(0, 3) };
 }
+
+// packages/channels/src/whatsapp/vendor-alert-wa.ts
+var TEMPLATE = {
+  bank_changed: { event: "bank_changed", name: "askalert_bank_changed" }
+};
+function decideVendorAlertDelivery(input) {
+  if (!input.identityId) return { action: "skip", reason: "no_whatsapp" };
+  if (input.optedOutAt) return { action: "skip", reason: "opted_out" };
+  return { action: "send" };
+}
+function vendorAlertValues(kind, input) {
+  const name = (input.firstName ?? "there").slice(0, 40);
+  if (kind === "bank_changed") {
+    const digits2 = (input.last4 ?? "").replace(/\D/g, "").slice(-4);
+    return { name, last4: digits2 || "----", until: (input.until ?? "further notice").slice(0, 40) };
+  }
+  return { name };
+}
+function vendorAlertTemplatePayload(input) {
+  const t = TEMPLATE[input.kind];
+  return {
+    channel: "whatsapp",
+    kind: "template",
+    templateName: t.name,
+    notificationEvent: t.event,
+    templateValues: input.values,
+    vendorAlertId: input.alertId
+  };
+}
 export {
   BOOKING_BUTTON_TTL_MS,
   bookingInteractivePayload,
@@ -7165,6 +7210,7 @@ export {
   decideBookingDelivery,
   decideBuyerQuoteDelivery,
   decideSendGate,
+  decideVendorAlertDelivery,
   getPhoneNumberHealth,
   ingestInboundMedia,
   isInQuietHours,
@@ -7186,5 +7232,7 @@ export {
   safeOutboundFilename,
   sanitizeTemplateVariable,
   signBookingButton,
-  uploadWhatsAppMedia
+  uploadWhatsAppMedia,
+  vendorAlertTemplatePayload,
+  vendorAlertValues
 };

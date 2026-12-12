@@ -176,3 +176,4 @@ export {
   type NotificationEventKeyType,
 } from './notification-event-keys';
 export * from './whatsapp/booking-wa';
+export * from './whatsapp/vendor-alert-wa';

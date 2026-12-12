@@ -1,6 +1,6 @@
 # WhatsApp templates to submit to Meta (Phase 12E)
 
-Three new message templates. All are **Utility**, language **English (en)**, with no emojis, no marketing wording and no links inside the text. Each has one fixed link button. They are already in the database as `draft`; after Meta approves one, set its status to `approved` in the admin templates desk.
+Four new message templates. All are **Utility**, language **English (en)**, with no emojis, no marketing wording and no links inside the text. Each has one fixed link button. They are already in the database as `draft`; after Meta approves one, set its status to `approved` in the admin templates desk.
 
 Meta rules we followed: every `{{n}}` variable is in the body and none sits at the very start or end; each variable has a sample; the text is a service notice about something the person already has with AskAlert; nothing is promotional.
 
@@ -54,7 +54,7 @@ Hi {{1}}, the buyer is waiting for your {{2}} inspection that was set for {{3}}.
 ---
 
 ## 3. `askalert_bank_changed`
-A safety notice to the **vendor** when the payout account on their profile is changed. **Submit it now so it is approved when we turn it on. Nothing sends it yet.** It is not connected to anything in this release.
+A safety notice to the **vendor** when the payout account on their profile is changed. It is sent right after the change, at any hour, unless the vendor has opted out of WhatsApp. The button opens the payout page, where the vendor can press "This was not me".
 
 | | |
 |---|---|
@@ -77,6 +77,36 @@ Only the last 4 digits are ever sent. The full account number is never stored or
 
 ---
 
+## 4. `askalert_inspection_booked`
+Sent to the **buyer** after the **inspection fee** is paid. It replaces `askalert_booking_confirmed` for this one moment: that template says "Booking is confirmed: {service} on {date} in {location}", which reads like the payment for the whole job.
+
+| | |
+|---|---|
+| Category | Utility |
+| Language | English |
+| Button | Call to action, **Visit website**, text `Open request`, URL `https://www.askalert.com/app/requests` |
+
+**Body**
+```
+Hi {{1}}, your inspection fee of {{2}} for {{3}} is paid. {{4}} will visit {{5}}. Open AskAlert to see the details and your arrival code.
+```
+
+| Variable | Meaning | Sample |
+|---|---|---|
+| {{1}} | Buyer first name | Ada |
+| {{2}} | Inspection fee | NGN 5,000 |
+| {{3}} | Service | AC servicing |
+| {{4}} | Vendor first name | Chidi |
+| {{5}} | When the visit is | on 13 Dec at 10:00 AM (or "at a time you will agree together" when no time is set yet) |
+
+The arrival code is never in the template. The buyer sees it in the app.
+
+---
+
+## Already registered template that stays as it is
+
+`askalert_booking_confirmed` ("Booking {{booking_ref}} is confirmed: {{service}} on {{date}} in {{location}}. Open your booking for details.") is **not changed and needs no new approval**. It is now used only when the **job** is paid. The service name is filled in properly, and {{date}} says "the date you agree with the vendor" instead of showing the visit date.
+
 ## Already registered templates the new reminders reuse
 
 The 1-hour and at-the-visit reminders use the template that is already registered, `askalert_inspection_reminder` (body: "Hi {{name}}, a reminder: your inspection for {{service}} is on {{visit_date}} at {{visit_time}}."). If it is not yet approved, the 1-hour, at-the-visit, 2-hour and 24-hour reminders can only go out inside the 24-hour chat window until it is.
@@ -86,6 +116,7 @@ The 1-hour and at-the-visit reminders use the template that is already registere
 | Template | Until approved | After approval |
 |---|---|---|
 | `askalert_visit_late_buyer` / `_vendor` | Late note goes in-app and as a push; on WhatsApp only inside the 24-hour window | Also reaches people outside the window |
-| `askalert_bank_changed` | Nothing | Nothing yet. A later release sends it after a bank change |
+| `askalert_bank_changed` | The vendor gets the in-app and push notice only | Also gets the WhatsApp safety alert |
+| `askalert_inspection_booked` | The buyer gets the in-app and push notice only; nothing wrong is sent on WhatsApp | The buyer also gets this WhatsApp note after paying the inspection fee |
 
 Who actually gets a WhatsApp reminder is still decided on the server at send time: buyers need a plan with WhatsApp (or the optional free allowance an admin can switch on), vendors use their monthly alert allowance, and reminders for paid visits are never limited. Keep `WHATSAPP_REPLY_MODE` at `allowlist` until the booking-flow check passes.

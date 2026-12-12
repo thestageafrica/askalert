@@ -65,7 +65,7 @@ export function VendorCheckInCard({
         <>
           <p className="mt-2 text-sm text-foreground">
             {!open
-              ? `Check-in opens at ${clock(new Date(opensAt).toISOString())} (${visitWhen(new Date(opensAt).toISOString())}). You will enter the buyer's 4-digit code here.`
+              ? `The check-in box is switched off until ${opensMinutes >= 60 ? `${Math.round(opensMinutes / 60)} hour${Math.round(opensMinutes / 60) === 1 ? '' : 's'}` : `${opensMinutes} minutes`} before the visit. It opens at ${clock(new Date(opensAt).toISOString())} (${visitWhen(new Date(opensAt).toISOString())}). You will enter the buyer's 4-digit code here.`
               : arrived
                 ? `You checked in at ${clock(plan.arrived_at as string)} without the code. Ask the buyer for their 4-digit code and add it so both sides are confirmed.`
                 : late

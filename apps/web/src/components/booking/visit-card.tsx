@@ -30,8 +30,13 @@ function statusOf(plan: BookingPlan): { label: string; tone: 'ok' | 'wait' | 'ba
   if (plan.noshow_outcome) return { label: 'Missed', tone: 'bad' };
   if (plan.visit_change) return { label: 'Reschedule requested', tone: 'wait' };
   if (plan.arrived_at) return { label: 'Vendor checked in', tone: 'ok' };
-  if ((plan.visit_change_count ?? 0) > 0) return { label: 'Changed', tone: 'ok' };
-  return { label: 'Confirmed', tone: 'ok' };
+  const grace = (plan.checkin_grace_minutes ?? 20) * 60_000;
+  if (plan.visit_scheduled_at && Date.now() > new Date(plan.visit_scheduled_at).getTime() + grace) {
+    return { label: 'Not checked in yet', tone: 'wait' };
+  }
+  if ((plan.visit_change_count ?? 0) > 0) return { label: 'Time changed', tone: 'ok' };
+  // The time is agreed. The vendor has not checked in, so this is not a confirmed visit yet.
+  return { label: 'Scheduled', tone: 'ok' };
 }
 
 /** The tracked visit date and time, with its status. Shown to buyer and vendor from the moment it is set. */

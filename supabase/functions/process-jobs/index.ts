@@ -27,6 +27,7 @@ import { runScanVendorDocumentJob } from './vendor-scan-runtime.ts';
 import { runProcessAvatarJob } from './process-avatar-runtime.ts';
 import { drainBuyerUpdateDeliveries } from './buyer-deliveries.ts';
 import { drainBookingWhatsApp } from './booking-deliveries.ts';
+import { drainVendorAlerts } from './vendor-alert-deliveries.ts';
 import {
   renderAuthEmailHtml,
   renderAuthEmailText,
@@ -1165,6 +1166,16 @@ Deno.serve(async (request) => {
     bookingWhatsApp = { ok: false, error: code.slice(0, 120) };
   }
 
+  // Safety alerts to vendors (payout account changed).
+  let vendorAlerts: unknown = null;
+  try {
+    vendorAlerts = await drainVendorAlerts(client, safeLog);
+  } catch (err) {
+    const code = err instanceof Error ? err.message : 'vendor_alert_error';
+    safeLog({ event: 'vendor_alert_drain_error', code: code.slice(0, 80) });
+    vendorAlerts = { ok: false, error: code.slice(0, 120) };
+  }
+
   const desk = await runDeskMaintenance(client);
 
   return json({
@@ -1176,6 +1187,7 @@ Deno.serve(async (request) => {
     outbox,
     buyerDeliveries,
     bookingWhatsApp,
+    vendorAlerts,
     desk,
   });
 });
