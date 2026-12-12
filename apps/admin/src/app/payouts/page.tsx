@@ -2,6 +2,7 @@
 
 import { Suspense } from 'react';
 import { PayoutsView } from '../../components/payments/payouts-view';
+import { BankReviewDesk } from '../../components/payments/bank-review-desk';
 import { ReleaseQueue } from '../../components/payments/release-queue';
 
 export default function PayoutsPage() {
@@ -10,6 +11,7 @@ export default function PayoutsPage() {
       <Suspense fallback={<div className="h-40 animate-pulse rounded-2xl bg-card-muted" aria-busy="true" />}>
         <ReleaseQueue />
       </Suspense>
+      <BankReviewDesk />
       <Suspense fallback={<div className="h-40 animate-pulse rounded-2xl bg-card-muted" aria-busy="true" />}>
         <PayoutsView />
       </Suspense>

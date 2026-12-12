@@ -81,3 +81,6 @@ verify_jwt = false
 # Admin JWT (admin_super / admin_operations) or the cron secret is checked inside.
 [functions.refund-payment]
 verify_jwt = false
+
+[functions.vendor-bank]
+verify_jwt = false

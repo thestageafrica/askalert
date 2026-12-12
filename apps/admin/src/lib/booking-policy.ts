@@ -41,6 +41,7 @@ export const POLICY_GROUPS: Array<{ title: string; fields: PolicyField[] }> = [
       { key: 'change_cap_pct', label: 'Job price change cap', hint: 'Extra work above this share needs a new agreement.', kind: 'number', unit: '%', min: 0, max: 1000, step: 1 },
       { key: 'fee_auto_confirm_hours', label: 'Visit auto-confirms after', hint: 'Hours after the vendor marks the visit done.', kind: 'number', unit: 'hours', min: 0, max: 720, step: 1 },
       { key: 'job_auto_confirm_hours', label: 'Job auto-confirms after', hint: 'Hours after the vendor marks the job done with no report from the buyer. The buyer sees "auto-confirms in Nh" and gets a reminder 24 hours before.', kind: 'number', unit: 'hours', min: 1, max: 720, step: 1 },
+      { key: 'bank_change_pause_hours', label: 'Payout pause after a bank change', hint: 'When a vendor changes the payout account, payouts are paused for this many hours and the vendor is told. 0 turns the pause off.', kind: 'number', unit: 'hours', min: 0, max: 720, step: 1 },
       { key: 'payout_release_mode', label: 'Payout release', hint: 'Manual means an admin releases each payout.', kind: 'choice', options: [{ value: 'manual', label: 'Manual' }, { value: 'automatic', label: 'Automatic' }] },
     ],
   },

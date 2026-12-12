@@ -198,3 +198,6 @@ export {
   type PaymentAudience,
   type PurposeConfig,
 } from './purpose-registry';
+
+export { findBanks, nameMatch, bankSearchText, normalizeName } from './bank-match';
+export type { BankListItem, NameMatchResult } from './bank-match';

@@ -21,6 +21,7 @@
     "db:seed": "supabase db query --remote --yes -f supabase/seed.sql",
     "emails:preview": "pnpm --filter @askalert/emails preview",
     "emails:send-test": "pnpm --filter @askalert/emails send-test",
+    "bank-match:sync-edge": "node scripts/sync-bank-match.mjs",
     "emails:sync-edge": "node scripts/sync-auth-email-shared.mjs",
     "whatsapp:bundle-edge": "node scripts/bundle-whatsapp-process.mjs",
     "whatsapp:bundle-outbound": "node scripts/bundle-whatsapp-outbound.mjs"

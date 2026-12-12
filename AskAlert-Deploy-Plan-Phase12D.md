@@ -131,11 +131,11 @@ Deploy: `pnpm db:push` (migrations 12, 13, 14), deploy `process-jobs`, push to g
 
 **135c status: release screen built (migration `20261211000017_payout_release_queue.sql`).** Admin Payouts page, "Payouts to release": each payout with its ledger lines and a balance check shown before the Release button; stopped, waiting, ready and failed states; Try again keeps the same reference, so a payout cannot go out twice. Not done: Flutterwave sandbox transfers with retry and backoff, DIRECT_SPLIT reconciliation (expected versus settled), notifications 14 to 19 review.
 
-**135b status: not started** (vendor bank account: Flutterwave name resolution, fuzzy match, confirm in app and WhatsApp, bank alias map, subaccount after identity check, 48-hour payout pause after a change).
+**135b status: built, except the WhatsApp confirm.** Migration 18 (tables, review queue, 48-hour change pause, locks), Edge Function `vendor-bank` (needs deploy; add to config; uses `FLW_SECRET_KEY`/`FLW_SECRET_KEY_TEST`), vendor page `/vendor/account/payout/`, admin review desk on Payouts, pause length in Settings → Booking rules. After editing `packages/payments/src/bank-match.ts` run `pnpm bank-match:sync-edge`. Not done: confirming the account on WhatsApp (needs the button-token flow); the old onboarding wizard bank fields still show but the saved account is now only changed through the new page. Sandbox name resolution will likely send names to review.
 
 
 - 135a: disputes (case, reason, photos, admin refund or release with audit, notifications).
-- 135b: vendor bank account (name resolution, fuzzy match, confirm in app and WhatsApp, 48-hour payout pause after a change, worded without the word "hold").
+- 135b (done except WhatsApp confirm): vendor bank account (name resolution, fuzzy match, confirm in app and WhatsApp, 48-hour payout pause after a change, worded without the word "hold").
 - 135c: admin release screen with ledger lines, Flutterwave sandbox transfers with retry, reconciliation, notifications 14 to 19.
 
 ## Decisions (confirmed by the owner)
