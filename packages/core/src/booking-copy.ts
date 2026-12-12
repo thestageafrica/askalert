@@ -447,6 +447,11 @@ export function eventLine(event: BookingEvent, viewer: BookingPlan['caller_role'
       return meta.proof === 'code' ? `${v} arrived and the code matched` : `${v} checked in`;
     case 'vendor_code_added':
       return `${v} added the buyer's code and it matched`;
+    case 'visit_case_resolved':
+      return meta.outcome === 'refund_full' ? 'AskAlert reviewed the visit and refunded the fee'
+        : meta.outcome === 'refund_partial' ? 'AskAlert reviewed the visit and refunded part of the fee'
+        : meta.outcome === 'pay_vendor' ? 'AskAlert reviewed the visit and decided it counts as booked'
+        : 'AskAlert reviewed the visit and kept it open as booked';
     case 'visit_case_opened':
       return 'Nobody confirmed the visit in time. AskAlert is reviewing it and will contact you';
     case 'visit_vendor_no_show':
