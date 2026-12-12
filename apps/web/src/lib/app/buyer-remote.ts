@@ -132,6 +132,13 @@ export const buyerPaymentRowSchema = z.object({
   description: z.string().default(''),
   paid_at: z.string().nullable().optional(),
   created_at: z.string(),
+  invoice_number: z.string().nullable().optional(),
+  request_id: z.string().nullable().optional(),
+  request_ref: z.string().nullable().optional(),
+  service_label: z.string().nullable().optional(),
+  booking_id: z.string().nullable().optional(),
+  /** Set when the invoice can no longer be paid: refunded, partly_refunded or booking_closed. */
+  lock_reason: z.string().nullable().optional(),
 });
 export type BuyerPaymentRow = z.infer<typeof buyerPaymentRowSchema>;
 
@@ -806,10 +813,8 @@ export async function removeSavedVendor(
 export async function listBuyerPayments(
   client: AskAlertSupabase,
 ): Promise<{ ok: true; items: BuyerPaymentRow[] } | { ok: false; error: string }> {
-  const { data, error } = await remote(client)
-    .from('payments')
-    .select('id, purpose, amount_minor, currency, status, receipt_number, description, paid_at, created_at')
-    .order('created_at', { ascending: false });
+  // A function that filters on the signed-in buyer, so a vendor never sees buyers' payments here.
+  const { data, error } = await remote(client).rpc('buyer_list_payments');
   if (error) {
     return { ok: false, error: 'Could not load your receipts.' };
   }
@@ -823,10 +828,7 @@ export async function listBuyerPayments(
 export async function listBuyerClaims(
   client: AskAlertSupabase,
 ): Promise<{ ok: true; items: BuyerClaimRow[] } | { ok: false; error: string }> {
-  const { data, error } = await remote(client)
-    .from('claims')
-    .select('id, request_id, booking_id, kind, status, summary, resolution_note, created_at')
-    .order('created_at', { ascending: false });
+  const { data, error } = await remote(client).rpc('buyer_list_claims');
   if (error) {
     return { ok: false, error: 'Could not load your claims.' };
   }

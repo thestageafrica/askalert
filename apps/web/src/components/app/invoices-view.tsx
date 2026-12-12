@@ -29,9 +29,12 @@ const PURPOSE_LABELS: Record<string, string> = {
 
 // ── Status config ──────────────────────────────────────────────────────────
 
-type StatusVariant = 'unpaid' | 'processing' | 'paid' | 'failed' | 'expired' | 'cancelled';
+type StatusVariant = 'unpaid' | 'processing' | 'paid' | 'failed' | 'expired' | 'cancelled' | 'refunded' | 'partly_refunded';
 
-function getStatusVariant(status: string): StatusVariant {
+function getStatusVariant(status: string, lockReason?: string | null): StatusVariant {
+  if (status === 'refunded' || lockReason === 'refunded') return 'refunded';
+  if (status === 'partially_refunded' || lockReason === 'partly_refunded') return 'partly_refunded';
+  if (lockReason === 'booking_closed') return 'cancelled';
   if (status === 'paid') return 'paid';
   if (status === 'processing') return 'processing';
   if (status === 'failed') return 'failed';
@@ -48,10 +51,13 @@ function StatusChip({ variant }: { variant: StatusVariant }) {
     failed:     'bg-destructive/10 text-destructive border-destructive/30',
     expired:    'bg-muted text-muted-foreground border-border',
     cancelled:  'bg-muted text-muted-foreground border-border',
+    refunded:   'bg-muted text-muted-foreground border-border',
+    partly_refunded: 'bg-muted text-muted-foreground border-border',
   };
   const labels: Record<StatusVariant, string> = {
     unpaid: 'Unpaid', processing: 'Processing…', paid: 'Paid on AskAlert',
     failed: 'Failed', expired: 'Expired', cancelled: 'Cancelled',
+    refunded: 'Refunded', partly_refunded: 'Partly refunded',
   };
   return (
     <span className={cn(
@@ -84,7 +90,7 @@ function PurposeIcon({ purpose }: { purpose: string }) {
 // ── Invoice row ────────────────────────────────────────────────────────────
 
 function InvoiceRow({ payment }: { payment: BuyerPaymentRow }) {
-  const sv = getStatusVariant(payment.status);
+  const sv = getStatusVariant(payment.status, payment.lock_reason);
   const label = payment.description || PURPOSE_LABELS[payment.purpose] || 'AskAlert payment';
   const date = new Date(payment.paid_at ?? payment.created_at).toLocaleDateString('en-NG', {
     day: 'numeric', month: 'short', year: 'numeric',
@@ -105,6 +111,11 @@ function InvoiceRow({ payment }: { payment: BuyerPaymentRow }) {
         {/* Centre: title + meta */}
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-bold text-foreground leading-tight">{label}</p>
+          {payment.request_ref ? (
+            <p className="truncate text-[11px] text-muted-foreground">
+              {payment.service_label ? `${payment.service_label} · ` : ''}Request {payment.request_ref}
+            </p>
+          ) : null}
           <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
             {payment.pay_number && (
               <span className="font-mono text-[11px] text-orange-text/80">{payment.pay_number}</span>

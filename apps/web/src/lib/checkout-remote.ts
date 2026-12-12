@@ -68,7 +68,12 @@ const invoiceSchema = z.object({
   attempt_created_at:   z.string().nullable().optional(),
   checkout_url:         z.string().nullable().optional(),
   is_expired:           z.boolean().optional(),
-  booking_id:           z.string().uuid().optional(),
+  booking_id:           z.string().uuid().nullable().optional(),
+  request_id:           z.string().uuid().nullable().optional(),
+  request_ref:          z.string().nullable().optional(),
+  service_label:        z.string().nullable().optional(),
+  /** Why the invoice can no longer be paid: refunded, partly_refunded or booking_closed. */
+  lock_reason:          z.string().nullable().optional(),
   job_price_minor:      z.number().int().nullable().optional(),
   credited_fee_minor:   z.number().int().nullable().optional(),
   extra_total_minor:    z.number().int().nullable().optional(),

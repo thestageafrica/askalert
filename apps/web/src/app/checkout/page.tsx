@@ -6,7 +6,7 @@ import { Button, Skeleton, cn } from '@askalert/ui';
 import { formatNaira, getPurposeConfig } from '@askalert/payments/browser';
 import { authClient } from '../../lib/auth/supabase-auth';
 import { webSupabaseEnabled } from '../../lib/supabase-browser';
-import { navigateStatic } from '../../lib/app/static-nav';
+import { navigateStatic, requestHref } from '../../lib/app/static-nav';
 import {
   cancelPaymentInvoice,
   getPaymentInvoice,
@@ -23,9 +23,12 @@ function naira(minor: number): string {
   return formatNaira({ amountKobo: minor, currency: 'NGN' });
 }
 
-type StatusVariant = 'unpaid' | 'processing' | 'paid' | 'failed' | 'expired' | 'cancelled';
+type StatusVariant = 'unpaid' | 'processing' | 'paid' | 'failed' | 'expired' | 'cancelled' | 'refunded' | 'partly_refunded';
 
-function statusVariant(status: string): StatusVariant {
+function statusVariant(status: string, lockReason?: string | null): StatusVariant {
+  if (status === 'refunded' || lockReason === 'refunded') return 'refunded';
+  if (status === 'partially_refunded' || lockReason === 'partly_refunded') return 'partly_refunded';
+  if (lockReason === 'booking_closed') return 'cancelled';
   if (status === 'paid')     return 'paid';
   if (status === 'processing') return 'processing';
   if (status === 'failed')   return 'failed';
@@ -66,10 +69,13 @@ function StatusChip({ variant }: { variant: StatusVariant }) {
     failed:     'bg-destructive/10 text-destructive border-destructive/30',
     expired:    'bg-muted text-muted-foreground border-border',
     cancelled:  'bg-muted text-muted-foreground border-border',
+    refunded:   'bg-muted text-muted-foreground border-border',
+    partly_refunded: 'bg-muted text-muted-foreground border-border',
   };
   const labels: Record<StatusVariant, string> = {
     unpaid: 'Unpaid', processing: 'Processing…', paid: 'Paid',
     failed: 'Failed', expired: 'Expired', cancelled: 'Cancelled',
+    refunded: 'Refunded', partly_refunded: 'Partly refunded',
   };
   return (
     <span className={cn('inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold', cls[variant])}>
@@ -499,7 +505,7 @@ function CheckoutBody() {
 
   const bd  = invoice.breakdown;
   const cfg = getPurposeConfig(invoice.purpose);
-  const sv  = statusVariant(invoice.status);
+  const sv  = statusVariant(invoice.status, invoice.lock_reason);
   const isExpired    = !(sv === 'paid') && (sv === 'expired' || invoice.is_expired === true);
   const isUnpaid     = sv === 'unpaid' && !isExpired;
   const isPaid       = sv === 'paid';
@@ -625,6 +631,26 @@ function CheckoutBody() {
               <h1 className="mt-1.5 text-2xl font-extrabold text-foreground">
                 {cfg.label}
               </h1>
+              {invoice.request_ref ? (
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {invoice.service_label ? `${invoice.service_label} · ` : ''}Request {invoice.request_ref}
+                  {invoice.request_id ? (
+                    <>
+                      {' · '}
+                      <a href={requestHref(invoice.request_id)} className="font-semibold text-orange-text underline underline-offset-2">
+                        View request
+                      </a>
+                    </>
+                  ) : null}
+                </p>
+              ) : null}
+              {invoice.lock_reason ? (
+                <p className="mt-2 rounded-xl border border-border bg-muted/30 p-3 text-sm text-foreground" role="status">
+                  {invoice.lock_reason === 'booking_closed'
+                    ? 'This booking was cancelled, so this invoice can no longer be paid.'
+                    : 'This payment was returned to you, so there is nothing more to pay on this invoice.'}
+                </p>
+              ) : null}
             </div>
             <div className="flex flex-col items-end gap-1.5 shrink-0">
               <StatusChip variant={sv} />

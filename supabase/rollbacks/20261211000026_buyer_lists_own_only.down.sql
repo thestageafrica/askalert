@@ -1,0 +1,10 @@
+drop function if exists public.prepare_payment_attempt(uuid);
+alter function public.prepare_payment_attempt_ctx(uuid) rename to prepare_payment_attempt;
+grant execute on function public.prepare_payment_attempt(uuid) to authenticated;
+drop function if exists public.get_payment_invoice(uuid);
+alter function public.get_payment_invoice_ctx(uuid) rename to get_payment_invoice;
+grant execute on function public.get_payment_invoice(uuid) to authenticated;
+drop function if exists public.buyer_list_claims();
+drop function if exists public.buyer_list_payments();
+drop function if exists public.payment_lock_reason(uuid);
+drop function if exists public.payment_request_context(uuid);
