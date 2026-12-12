@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Button } from '@askalert/ui';
 import { createMoney, formatNaira } from '@askalert/payments/browser';
 import { authClient } from '../../lib/auth/supabase-auth';
-import { navigateStatic } from '../../lib/app/static-nav';
+import { navigateStatic, requestHref } from '../../lib/app/static-nav';
 import {
   askMoreVendors,
   buyerMoneyLine,
@@ -15,6 +15,7 @@ import {
   setChatFree,
   vendorMoneyLine,
   type ClosedBooking,
+  type ReopenResult,
 } from '../../lib/app/closed-booking-remote';
 
 const naira = (minor: number) => formatNaira(createMoney(minor));
@@ -33,6 +34,7 @@ export function ClosedBookingCard({
   const [error, setError] = useState<string | null>(null);
   const [showAppeal, setShowAppeal] = useState(false);
   const [note, setNote] = useState('');
+  const [notice, setNotice] = useState<string | null>(null);
   const isBuyer = closed.role === 'buyer';
   const who = closed.cancelled_by === 'buyer' ? 'the buyer' : closed.cancelled_by === 'vendor' ? 'the vendor' : 'AskAlert';
 
@@ -53,17 +55,24 @@ export function ClosedBookingCard({
   };
 
   const client = authClient();
-  const goOpen = async (key: string, action: () => Promise<{ ok: true } | { ok: false; error: string }>) => {
+  const goOpen = async (key: string, action: () => Promise<ReopenResult>) => {
     setBusy(key);
     setError(null);
+    setNotice(null);
     const result = await action();
     setBusy(null);
     if (!result.ok) {
       setError(result.error);
       return;
     }
+    if (result.state === 'waiting_vendor') {
+      // Same vendor again: they were asked for a new quote. Stay here and say so.
+      setNotice('Done. We asked the vendor for a new quote. You will see it on this request when it arrives.');
+      onChanged();
+      return;
+    }
     if (closed.role === 'buyer' && closed.reopen) {
-      navigateStatic(`/app/requests/detail/?id=${encodeURIComponent(closed.reopen.request_id)}`);
+      navigateStatic(requestHref(closed.reopen.request_id));
     }
   };
   const appealWord = closed.appeal.kind === 'appeal' ? 'appeal' : 'review';
@@ -141,7 +150,7 @@ export function ClosedBookingCard({
             <>
               <p className="mt-1 text-sm text-muted-foreground">Your request is open again.</p>
               <div className="mt-2 flex flex-wrap gap-2">
-                <Button href={`/app/requests/detail/?id=${encodeURIComponent(closed.reopen.request_id)}`} className="min-h-11">
+                <Button href={requestHref(closed.reopen.request_id)} className="min-h-11">
                   See your quotes
                 </Button>
                 <Button
@@ -244,6 +253,11 @@ export function ClosedBookingCard({
             </Button>
           </div>
         </div>
+      ) : null}
+      {notice ? (
+        <p role="status" className="mt-2 text-sm font-semibold text-foreground">
+          {notice}
+        </p>
       ) : null}
       {error ? (
         <p role="alert" className="mt-2 text-sm font-medium text-danger">

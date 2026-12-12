@@ -125,9 +125,13 @@ export function BookingPanel({ requestId, vendorName, onBooking }: Props) {
   }, [refresh, requestId]);
 
   useEffect(() => {
-    if (load.status === 'ready') onBooking?.('booking');
-    else if (load.status === 'none') onBooking?.('none');
-  }, [load.status, onBooking]);
+    // A cancelled or expired booking is closed. The request is not 'booked' any more, so the quotes
+    // (including a new one after a re-ask) stay in front of the buyer.
+    if (load.status === 'ready') {
+      const stage = load.plan.current_stage;
+      onBooking?.(stage === 'cancelled' || stage === 'expired' ? 'none' : 'booking');
+    } else if (load.status === 'none') onBooking?.('none');
+  }, [load, onBooking]);
 
   const run = useCallback(
     async (action: BookingAction, input: ActionInput) => {

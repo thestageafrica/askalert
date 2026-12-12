@@ -194,7 +194,7 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
 
         {webSupabaseEnabled() && !booked ? <AutopilotControls requestId={requestId} /> : null}
 
-        {webSupabaseEnabled() && request.booking && bookingState === 'none' ? (
+        {webSupabaseEnabled() && request.booking && bookingState === 'none' && request.booking.status !== 'cancelled' ? (
           <JobFulfilmentCard
             booking={request.booking}
             busy={fulfilmentBusy}
