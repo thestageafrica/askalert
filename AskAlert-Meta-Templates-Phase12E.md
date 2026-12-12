@@ -77,29 +77,32 @@ Only the last 4 digits are ever sent. The full account number is never stored or
 
 ---
 
-## 4. `askalert_inspection_booked`
-Sent to the **buyer** after the **inspection fee** is paid. It replaces `askalert_booking_confirmed` for this one moment: that template says "Booking is confirmed: {service} on {date} in {location}", which reads like the payment for the whole job.
+## 4. `askalert_inspection_fee_receipt`
+Sent to the **buyer** after the **inspection fee** is paid. It replaces `askalert_booking_confirmed` for this one moment. It is a receipt for one booking with its reference, so Meta files it as Utility.
+
+**If you already submitted `askalert_inspection_booked`:** Meta marked it Marketing and will not let that name be re-categorised. Delete it in Meta (or ignore it) and submit this new name instead. The old draft row is removed from the database by migration 31.
 
 | | |
 |---|---|
 | Category | Utility |
 | Language | English |
-| Button | Call to action, **Visit website**, text `Open request`, URL `https://www.askalert.com/app/requests` |
+| Button | Call to action, **Visit website**, text `View booking`, URL `https://www.askalert.com/app/requests` |
 
 **Body**
 ```
-Hi {{1}}, your inspection fee of {{2}} for {{3}} is paid. {{4}} will visit {{5}}. Open AskAlert to see the details and your arrival code.
+Hi {{1}}, we received your inspection fee of {{2}} for booking {{3}} ({{4}}). Your inspection with {{5}} is set for {{6}}.
 ```
 
 | Variable | Meaning | Sample |
 |---|---|---|
 | {{1}} | Buyer first name | Ada |
 | {{2}} | Inspection fee | NGN 5,000 |
-| {{3}} | Service | AC servicing |
-| {{4}} | Vendor first name | Chidi |
-| {{5}} | When the visit is | on 13 Dec at 10:00 AM (or "at a time you will agree together" when no time is set yet) |
+| {{3}} | Booking reference | BK-936324 |
+| {{4}} | Service | AC servicing |
+| {{5}} | Vendor first name | Chidi |
+| {{6}} | When the visit is | 13 Dec at 10:00 AM (or "a time to be agreed with the vendor" when no time is set yet) |
 
-The arrival code is never in the template. The buyer sees it in the app.
+The arrival code is never in the template. The buyer sees it in the app. No wording asks the buyer to do anything, which is what keeps it Utility.
 
 ---
 
@@ -117,6 +120,6 @@ The 1-hour and at-the-visit reminders use the template that is already registere
 |---|---|---|
 | `askalert_visit_late_buyer` / `_vendor` | Late note goes in-app and as a push; on WhatsApp only inside the 24-hour window | Also reaches people outside the window |
 | `askalert_bank_changed` | The vendor gets the in-app and push notice only | Also gets the WhatsApp safety alert |
-| `askalert_inspection_booked` | The buyer gets the in-app and push notice only; nothing wrong is sent on WhatsApp | The buyer also gets this WhatsApp note after paying the inspection fee |
+| `askalert_inspection_fee_receipt` | The buyer gets the in-app and push notice only; nothing wrong is sent on WhatsApp | The buyer also gets this WhatsApp note after paying the inspection fee |
 
 Who actually gets a WhatsApp reminder is still decided on the server at send time: buyers need a plan with WhatsApp (or the optional free allowance an admin can switch on), vendors use their monthly alert allowance, and reminders for paid visits are never limited. Keep `WHATSAPP_REPLY_MODE` at `allowlist` until the booking-flow check passes.

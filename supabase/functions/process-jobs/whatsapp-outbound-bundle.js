@@ -5862,7 +5862,7 @@ var EVENT_TO_TEMPLATE = {
   payment_due: "askalert_payment_due",
   job_price_ready: "askalert_job_price_ready",
   inspection_reminder: "askalert_inspection_reminder",
-  inspection_booked: "askalert_inspection_booked",
+  inspection_booked: "askalert_inspection_fee_receipt",
   bank_changed: "askalert_bank_changed",
   visit_late_buyer: "askalert_visit_late_buyer",
   visit_late_vendor: "askalert_visit_late_vendor",
@@ -6991,7 +6991,7 @@ var BOOKING_WA_TEMPLATE = {
   "job_done_confirm:buyer": { event: "job_done_confirm", name: "askalert_job_done_confirm" },
   "inspection_reminder:buyer": { event: "inspection_reminder", name: "askalert_inspection_reminder" },
   "inspection_reminder:vendor": { event: "inspection_reminder", name: "askalert_inspection_reminder" },
-  "inspection_paid:buyer": { event: "inspection_booked", name: "askalert_inspection_booked" },
+  "inspection_paid:buyer": { event: "inspection_booked", name: "askalert_inspection_fee_receipt" },
   "visit_late:buyer": { event: "visit_late_buyer", name: "askalert_visit_late_buyer" },
   "visit_late:vendor": { event: "visit_late_vendor", name: "askalert_visit_late_vendor" }
 };
@@ -7114,9 +7114,10 @@ function bookingTemplateValues(input) {
     return {
       name: base2.name,
       amount: base2.amount,
+      booking_ref: ref,
       service: base2.service,
       vendor_first_name: base2.vendor_first_name,
-      visit_when: at ? `on ${day} at ${time}` : "at a time you will agree together"
+      visit_when: at ? `${day} at ${time}` : "a time to be agreed with the vendor"
     };
   }
   if (input.kind === "visit_late") {

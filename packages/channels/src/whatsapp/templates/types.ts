@@ -121,7 +121,7 @@ export const EVENT_TO_TEMPLATE: Record<NotificationTemplateEvent, string> = {
   payment_due: 'askalert_payment_due',
   job_price_ready: 'askalert_job_price_ready',
   inspection_reminder: 'askalert_inspection_reminder',
-  inspection_booked: 'askalert_inspection_booked',
+  inspection_booked: 'askalert_inspection_fee_receipt',
   bank_changed: 'askalert_bank_changed',
   visit_late_buyer: 'askalert_visit_late_buyer',
   visit_late_vendor: 'askalert_visit_late_vendor',

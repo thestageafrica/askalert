@@ -99,10 +99,12 @@ export const tests = [
       assert.equal(rows.length, 1);
       assert.equal(rows[0].service_name, label);
       const t = (await ctx.admin.query(
-        `select category, status, body, variable_names, example_values from public.whatsapp_templates where name = 'askalert_inspection_booked'`)).rows[0];
+        `select category, status, body, variable_names, example_values from public.whatsapp_templates where name = 'askalert_inspection_fee_receipt'`)).rows[0];
       assert.equal(t.category, 'UTILITY');
       assert.equal(t.status, 'draft');
       assert.match(t.body, /inspection fee/);
+      assert.ok(t.variable_names.includes('booking_ref'), 'it carries the booking reference');
+      assert.equal((await ctx.admin.query("select count(*)::int as c from public.whatsapp_templates where name = 'askalert_inspection_booked'")).rows[0].c, 0, 'the earlier draft is gone');
       assert.deepEqual([...new Set([...t.body.matchAll(/\{\{(\w+)\}\}/g)].map((m) => m[1]))].sort(), [...t.variable_names].sort());
     },
   },
