@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { leadsUnlocked } from '@askalert/db';
 import { Button, Input, cn } from '@askalert/ui';
@@ -74,13 +74,21 @@ export function LeadsInbox() {
     };
   }, [refreshDesk]);
 
+  const lastSelected = useRef<VendorLead | null>(null);
   const selected = useMemo(() => {
     const id = selectedId ?? focusId;
     if (!id) {
       return null;
     }
-    return leads.find((lead) => lead.id === id) ?? null;
+    // A refresh that briefly lacks the open lead must not close the panel the vendor is working in.
+    return leads.find((lead) => lead.id === id) ?? (lastSelected.current?.id === id ? lastSelected.current : null);
   }, [leads, selectedId, focusId]);
+
+  useEffect(() => {
+    if (selected) {
+      lastSelected.current = selected;
+    }
+  }, [selected]);
 
   const filtered = useMemo(
     () => filterDeskLeads(leads, filter, query),

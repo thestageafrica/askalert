@@ -25,7 +25,6 @@ type Props = {
 /** Actions whose own title is a button (the rest are sentences with buttons under them). */
 const PRIMARY_BUTTON_KEYS = new Set([
   'set_visit_time',
-  'vendor_arrive',
   'buyer_ready',
   'pay_inspection_fee',
   'pay_balance',

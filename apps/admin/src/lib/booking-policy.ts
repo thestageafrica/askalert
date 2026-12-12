@@ -10,8 +10,9 @@ export const POLICY_GROUPS: Array<{ title: string; fields: PolicyField[] }> = [
   {
     title: 'Visits',
     fields: [
-      { key: 'checkin_opens_minutes', label: 'Check-in opens before the visit', hint: 'How early the vendor may check in.', kind: 'number', unit: 'minutes', min: 0, max: 1440, step: 5 },
-      { key: 'checkin_grace_minutes', label: 'Wait after the visit time', hint: 'After this long with no check-in, the visit counts as missed.', kind: 'number', unit: 'minutes', min: 0, max: 240, step: 5 },
+      { key: 'checkin_opens_minutes', label: 'Check-in opens before the visit', hint: 'How early the check-in code box opens for the vendor. 120 means 2 hours before.', kind: 'number', unit: 'minutes', min: 0, max: 1440, step: 5 },
+      { key: 'checkin_grace_minutes', label: 'Late after the visit time', hint: 'After this long with no check-in the vendor is shown as late and gets late reminders. Nothing is cancelled.', kind: 'number', unit: 'minutes', min: 0, max: 240, step: 5 },
+      { key: 'visit_silence_hours', label: 'Review an unconfirmed visit after', hint: 'If a visit is still not confirmed this many hours after its time, admins are notified to contact both sides. Nothing is cancelled or refunded automatically.', kind: 'number', unit: 'hours', min: 1, max: 168, step: 1 },
       { key: 'visit_max_days_ahead', label: 'Furthest visit date', hint: 'How many days ahead a visit can be set.', kind: 'number', unit: 'days', min: 1, max: 90, step: 1 },
       { key: 'arrival_code_tries', label: 'Arrival code tries', hint: 'Wrong codes allowed before check-in locks.', kind: 'number', unit: 'tries', min: 1, max: 20, step: 1 },
       { key: 'require_visit_time_on_offer', label: 'Require a visit time on every inspection offer', hint: 'Leave off until the WhatsApp quote flow asks for a date.', kind: 'switch' },

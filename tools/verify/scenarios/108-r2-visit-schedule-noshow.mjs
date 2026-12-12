@@ -159,86 +159,6 @@ export const tests = [
     },
   },
   {
-    name: 'vendor no-show: buyer was ready, vendor never checked in: full refund, a strike, a priority rebook',
-    async run(ctx) {
-      const x = await visitWorld(ctx);
-      await setVisitAt(ctx.admin, x.bookingId, hoursFromNow(0.2));
-      await buyerCall(ctx, x, 'select public.booking_buyer_ready($1) as r', [x.bookingId]);
-      assert.equal(await resolve(ctx.admin, x.bookingId), null, 'not decided before the grace time passes');
-      await setVisitAt(ctx.admin, x.bookingId, hoursFromNow(-1));
-      assert.equal(await resolve(ctx.admin, x.bookingId), 'vendor_no_show');
-      const b = await row(ctx.admin, x.bookingId);
-      assert.equal(b.current_stage, 'cancelled');
-      const refunds = await refundsFor(ctx.admin, x.bookingId);
-      assert.equal(refunds.length, 1);
-      assert.equal(refunds[0].amount_minor, FEE, 'the whole fee is refunded');
-      assert.ok(refunds[0].credit_note_number, 'with a credit note');
-      assert.equal((await ctx.admin.query('select count(*)::int as n from public.vendor_strikes where booking_id = $1', [x.bookingId])).rows[0].n, 1);
-      const keys = (await plan(ctx.as, x.buyer, x.bookingId)).timeline.map((t) => t.event_key);
-      assert.ok(keys.includes('priority_rebook_offered'));
-      assert.equal(await resolve(ctx.admin, x.bookingId), null, 'deciding twice changes nothing');
-      assert.equal((await refundsFor(ctx.admin, x.bookingId)).length, 1);
-    },
-  },
-  {
-    name: 'buyer no-show: the vendor checked in and waited: no refund, no strike, and the case is flagged for review',
-    async run(ctx) {
-      const x = await visitWorld(ctx);
-      await setVisitAt(ctx.admin, x.bookingId, hoursFromNow(0.1));
-      await vendorCall(ctx, x, 'select public.booking_vendor_arrive($1, null) as r', [x.bookingId]);
-      await setVisitAt(ctx.admin, x.bookingId, hoursFromNow(-1));
-      await ctx.admin.query("update public.bookings set arrived_at = timezone('utc', now()) - interval '50 minutes' where id = $1", [x.bookingId]);
-      assert.equal(await resolve(ctx.admin, x.bookingId), 'buyer_no_show');
-      assert.equal((await refundsFor(ctx.admin, x.bookingId)).length, 0, 'the buyer is not refunded');
-      assert.equal((await ctx.admin.query('select count(*)::int as n from public.vendor_strikes where booking_id = $1', [x.bookingId])).rows[0].n, 0);
-      const b = await row(ctx.admin, x.bookingId);
-      assert.equal(b.current_stage, 'cancelled');
-      assert.ok(b.noshow_review_until, 'an admin can review it for a while');
-
-      // An admin can overturn it within the window.
-      const ops = await createAdmin(ctx.admin, 'admin_operations');
-      await assert.rejects(call(ctx.as, ops, 'select public.admin_review_noshow($1, $2, $3)', [x.bookingId, 'refund_buyer', 'no']), /reason_required/);
-      const out = (await call(ctx.as, ops, 'select public.admin_review_noshow($1, $2, $3) as r', [x.bookingId, 'refund_buyer', 'Buyer showed proof they were home'])).rows[0].r;
-      assert.equal(out.refund_minor, FEE);
-      assert.equal((await refundsFor(ctx.admin, x.bookingId)).length, 1);
-    },
-  },
-  {
-    name: 'neither checked in, or the evidence conflicts: full refund, no payout, flagged for admin review',
-    async run(ctx) {
-      const none = await visitWorld(ctx);
-      await setVisitAt(ctx.admin, none.bookingId, hoursFromNow(-1));
-      assert.equal(await resolve(ctx.admin, none.bookingId), 'no_evidence');
-      assert.equal((await refundsFor(ctx.admin, none.bookingId))[0].amount_minor, FEE);
-      assert.ok((await row(ctx.admin, none.bookingId)).noshow_review_until);
-
-      const both = await visitWorld(ctx);
-      await setVisitAt(ctx.admin, both.bookingId, hoursFromNow(0.1));
-      await buyerCall(ctx, both, 'select public.booking_buyer_ready($1) as r', [both.bookingId]);
-      await vendorCall(ctx, both, 'select public.booking_vendor_arrive($1, null) as r', [both.bookingId]);
-      await setVisitAt(ctx.admin, both.bookingId, hoursFromNow(-1));
-      await ctx.admin.query("update public.bookings set arrived_at = timezone('utc', now()) - interval '50 minutes' where id = $1", [both.bookingId]);
-      assert.equal(await resolve(ctx.admin, both.bookingId), 'conflict');
-      assert.equal((await refundsFor(ctx.admin, both.bookingId))[0].amount_minor, FEE);
-      const payout = (await ctx.admin.query(
-        `select coalesce(sum(amount_minor),0)::int as n from public.payouts where booking_id = $1 and status in ('pending','processing','paid')`, [both.bookingId])).rows[0].n;
-      assert.equal(payout, 0, 'no payout is left for the vendor');
-    },
-  },
-  {
-    name: 'both there with the code: nothing is decided, the visit goes ahead',
-    async run(ctx) {
-      const x = await visitWorld(ctx);
-      await setVisitAt(ctx.admin, x.bookingId, hoursFromNow(0.1));
-      const code = (await buyerCall(ctx, x, 'select public.get_booking_plan($1) as r', [x.bookingId])).arrival_code;
-      await vendorCall(ctx, x, 'select public.booking_vendor_arrive($1, $2) as r', [x.bookingId, code]);
-      await setVisitAt(ctx.admin, x.bookingId, hoursFromNow(-1));
-      await ctx.admin.query("update public.bookings set arrived_at = timezone('utc', now()) - interval '50 minutes' where id = $1", [x.bookingId]);
-      assert.equal(await resolve(ctx.admin, x.bookingId), null);
-      assert.equal((await row(ctx.admin, x.bookingId)).current_stage, 'visit');
-    },
-  },
-  {
     name: 'cancelling: early is a full refund, late is the fee less commission, a late vendor cancel refunds in full and gets a strike',
     async run(ctx) {
       const early = await visitWorld(ctx, { daysAhead: 3 });
@@ -269,24 +189,6 @@ export const tests = [
       const z = await visitWorld(ctx);
       await assert.rejects(call(ctx.as, await makeWorld(ctx).then((m) => m.buyer), 'select public.booking_cancel_visit($1, 1, $2)', [z.bookingId, '']), /not_authorised/);
       await assert.rejects(buyerCall(ctx, z, 'select public.booking_cancel_visit($1, 1, $2) as r', [z.bookingId, '']), /stale_state/);
-    },
-  },
-  {
-    name: 'the figures are admin settings: changing the grace time changes the decision, with an audit entry',
-    async run(ctx) {
-      const sup = await createAdmin(ctx.admin, 'admin_super');
-      await call(ctx.as, sup, 'select public.admin_update_booking_policy($1::jsonb, $2)', [JSON.stringify({ checkin_grace_minutes: 120 }), 'longer grace']);
-      try {
-        const x = await visitWorld(ctx);
-        await setVisitAt(ctx.admin, x.bookingId, hoursFromNow(-1));
-        assert.equal(await resolve(ctx.admin, x.bookingId), null, 'one hour late is still inside a two hour grace');
-        await setVisitAt(ctx.admin, x.bookingId, hoursFromNow(-3));
-        assert.equal(await resolve(ctx.admin, x.bookingId), 'no_evidence');
-        const audit = (await ctx.admin.query("select count(*)::int as n from public.audit_log where action = 'booking_policy_updated'")).rows[0].n;
-        assert.ok(audit >= 1);
-      } finally {
-        await call(ctx.as, sup, 'select public.admin_update_booking_policy($1::jsonb, $2)', [JSON.stringify({ checkin_grace_minutes: 20 }), 'reset']);
-      }
     },
   },
   {

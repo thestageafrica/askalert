@@ -346,7 +346,7 @@ export function actionCopy(plan: BookingPlan, action: BookingAction): ActionCopy
     case 'buyer_ready':
       return { title: `Visit: ${visitWhen(action.visit_at)}`, body: 'Tell the vendor you are there and ready. Give them your arrival code when they arrive.', button: 'I am ready' };
     case 'vendor_arrive':
-      return { title: `Visit: ${visitWhen(action.visit_at)}`, body: 'When you arrive, ask the buyer for their arrival code and enter it. If the buyer is not there, check in without it and wait.', button: 'I have arrived' };
+      return { title: `Visit: ${visitWhen(action.visit_at)}`, body: 'Use the check-in box below when you arrive. Ask the buyer for their 4-digit arrival code and enter it.' };
     case 'vendor_confirm_visit':
       return { title: 'Visit in progress', body: 'Mark the visit done when you have finished the inspection.' };
     case 'respond_visit_change':
@@ -445,6 +445,10 @@ export function eventLine(event: BookingEvent, viewer: BookingPlan['caller_role'
       return viewer === 'buyer' ? 'You said you are ready' : 'The buyer is ready';
     case 'vendor_arrived':
       return meta.proof === 'code' ? `${v} arrived and the code matched` : `${v} checked in`;
+    case 'vendor_code_added':
+      return `${v} added the buyer's code and it matched`;
+    case 'visit_case_opened':
+      return 'Nobody confirmed the visit in time. AskAlert is reviewing it and will contact you';
     case 'visit_vendor_no_show':
       return `${v} did not check in. The fee is refunded`;
     case 'visit_buyer_no_show':

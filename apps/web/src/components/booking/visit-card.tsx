@@ -26,6 +26,7 @@ function icsHref(plan: BookingPlan, title: string): string | null {
 }
 
 function statusOf(plan: BookingPlan): { label: string; tone: 'ok' | 'wait' | 'bad' } {
+  if (plan.visit_case_open) return { label: 'Under review', tone: 'wait' };
   if (plan.noshow_outcome) return { label: 'Missed', tone: 'bad' };
   if (plan.visit_change) return { label: 'Reschedule requested', tone: 'wait' };
   if (plan.arrived_at) return { label: 'Vendor checked in', tone: 'ok' };

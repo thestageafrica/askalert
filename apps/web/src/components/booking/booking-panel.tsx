@@ -22,6 +22,7 @@ import { BookingTimeline } from './booking-timeline';
 import { VendorJobCardView } from './vendor-job-card';
 import { ArrivalCodeCard } from './arrival-code-card';
 import { VisitCard } from './visit-card';
+import { VendorCheckInCard, showsCheckIn } from './vendor-checkin-card';
 
 type Props = {
   requestId: string;
@@ -173,9 +174,15 @@ export function BookingPanel({ requestId, vendorName, onBooking }: Props) {
   return (
     <div className="space-y-4">
       <StageBar plan={plan} />
+      {plan.visit_case_open ? (
+        <p role="status" className="rounded-[1.5rem] border border-orange-500/40 bg-orange-500/10 p-4 text-sm font-semibold text-foreground">
+          AskAlert is reviewing this visit. Nothing was cancelled or refunded. Our team will contact you to check what happened.
+        </p>
+      ) : null}
       <VisitCard plan={plan} />
       <ArrivalCodeCard plan={plan} />
-      <NextActionCard plan={plan} busy={busy} error={error} notice={notice} onRun={(a, i) => void run(a, i)} />
+      {showsCheckIn(plan) ? <VendorCheckInCard plan={plan} busy={busy} error={error} onRun={(a, i) => void run(a, i)} /> : null}
+      <NextActionCard plan={plan} busy={busy} error={showsCheckIn(plan) ? null : error} notice={notice} onRun={(a, i) => void run(a, i)} />
       {plan.caller_role === 'vendor' && card ? <VendorJobCardView plan={plan} card={card} /> : null}
       <BookingTimeline plan={plan} vendorName={vendorName} />
     </div>

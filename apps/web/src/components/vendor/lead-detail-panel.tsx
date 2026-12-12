@@ -66,8 +66,9 @@ export function LeadDetailPanel({
     detail.status === 'expired' ||
     !activeQuote;
 
+  // Opening a different lead starts a clean form. A refresh of the same lead must never wipe what the
+  // vendor is typing, so this runs only when the lead id changes.
   useEffect(() => {
-    setDetail(lead);
     setMessage(null);
     setMode(null);
     setShowDecline(false);
@@ -75,9 +76,22 @@ export function LeadDetailPanel({
     setAskBody('');
     setNote('');
     setDeclineReason('');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lead.id]);
+
+  // New data about the same lead (the desk refreshes every 45 seconds) updates what is shown, not the form.
+  useEffect(() => {
+    setDetail(lead);
+  }, [lead]);
+
+  // The suggested price follows the rate card only while no quote form is open.
+  useEffect(() => {
+    if (mode !== null) {
+      return;
+    }
     const priced = rateCardPriceForLead(draft, lead);
     setQuoteMinor(priced?.amountMinor ?? lead.budgetMinor);
-  }, [lead, draft]);
+  }, [draft, lead, mode]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNowMs(Date.now()), 30_000);
