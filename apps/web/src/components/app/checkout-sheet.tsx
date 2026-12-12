@@ -105,9 +105,8 @@ export function CheckoutSheet({
           <div className="rounded-2xl border border-border bg-card p-4 text-sm">
             <p className="font-bold text-foreground">How payment works</p>
             <p className="mt-2 text-muted-foreground">
-              You pay the full amount now. AskAlert keeps the commission and the vendor receives
-              their share through Flutterwave. The booking only moves forward after server
-              verification.
+              You pay the full amount now. The booking only moves forward after the payment is
+              checked on our server.
             </p>
           </div>
 
@@ -125,18 +124,6 @@ export function CheckoutSheet({
               <dt className="text-muted-foreground">Total</dt>
               <dd className="font-semibold">
                 {formatNaira(createMoney(splitPreview.totalMinor))}
-              </dd>
-            </div>
-            <div className="flex justify-between gap-3">
-              <dt className="text-muted-foreground">AskAlert commission</dt>
-              <dd className="font-semibold">
-                {formatNaira(createMoney(splitPreview.commissionMinor))}
-              </dd>
-            </div>
-            <div className="flex justify-between gap-3">
-              <dt className="text-muted-foreground">Vendor share</dt>
-              <dd className="font-semibold">
-                {formatNaira(createMoney(splitPreview.vendorShareMinor))}
               </dd>
             </div>
           </dl>

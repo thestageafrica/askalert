@@ -2,6 +2,7 @@
  * Scenario 122: after a booking closes, the buyer finds another vendor on the same request.
  */
 import assert from 'node:assert/strict';
+import { createVendor } from '../helpers.mjs';
 import { FEE, addQuote, call, choose, makeWorld, newBuyer, pay } from '../p13x-fixtures.mjs';
 
 export const title = 'Reopen a request: set the vendor aside, bring back valid quotes, search only when none is left';
@@ -185,6 +186,23 @@ export const tests = [
       const closed = await closedWorld(ctx, { second: false });
       const reqClosed = await requestOf(ctx, closed.bookingId);
       await assert.rejects(call(ctx.as, closed.w.buyer, 'select public.buyer_request_more_vendors($1)', [reqClosed.id]), /not_reopenable/);
+    },
+  },
+  {
+    name: 'a real search: with no valid quote left, a vendor who covers the request is picked, and the set-aside vendor is not',
+    async run(ctx) {
+      const x = await closedWorld(ctx, { second: false });
+      const req = await requestOf(ctx, x.bookingId);
+      const fresh = await createVendor(ctx.admin, ctx.as, { status: 'approved', services: { [x.w.cat]: [x.w.svc] } });
+      const r = await reopen(ctx, x.w.buyer, x.bookingId);
+      assert.equal(r.state, 'searching');
+      const rows = (await ctx.admin.query(
+        'select vendor_profile_id, status from public.request_matches where request_id = $1', [req.id])).rows;
+      const mine = rows.find((m) => m.vendor_profile_id === fresh.profileId);
+      assert.ok(mine, 'the vendor who covers the request was matched');
+      assert.ok(['selected', 'contacted'].includes(mine.status), 'got ' + mine.status);
+      const old = rows.find((m) => m.vendor_profile_id === x.q1.vendor.profileId);
+      assert.ok(!old || old.status === 'declined', 'the set-aside vendor is never picked');
     },
   },
   {
