@@ -149,6 +149,7 @@ export type BookingWaKind =
   | 'change_request'
   | 'job_done_confirm'
   | 'inspection_reminder'
+  | 'visit_late'
   | 'info';
 
 type Rule = { to: 'buyer' | 'vendor'; kind: BookingWaKind; urgent?: boolean };
@@ -202,6 +203,9 @@ export const BOOKING_WA_RULES: Record<string, Rule[]> = {
   priority_rebook_offered: [{ to: 'buyer', kind: 'info' }],
   visit_reminder_24h: [{ to: 'buyer', kind: 'inspection_reminder' }, { to: 'vendor', kind: 'inspection_reminder' }],
   visit_reminder_2h: [{ to: 'buyer', kind: 'inspection_reminder' }, { to: 'vendor', kind: 'inspection_reminder' }],
+  visit_reminder_1h: [{ to: 'buyer', kind: 'inspection_reminder' }, { to: 'vendor', kind: 'inspection_reminder' }],
+  visit_reminder_start: [{ to: 'buyer', kind: 'inspection_reminder' }, { to: 'vendor', kind: 'inspection_reminder' }],
+  visit_reminder_late: [{ to: 'buyer', kind: 'visit_late' }, { to: 'vendor', kind: 'visit_late' }],
   payment_refunded: [{ to: 'buyer', kind: 'info', urgent: true }],
   booking_cancelled: [{ to: 'buyer', kind: 'info' }, { to: 'vendor', kind: 'info' }],
 };
@@ -220,6 +224,8 @@ export const BOOKING_WA_TEMPLATE: Partial<Record<string, { event: string; name: 
   'job_done_confirm:buyer': { event: 'job_done_confirm', name: 'askalert_job_done_confirm' },
   'inspection_reminder:buyer': { event: 'inspection_reminder', name: 'askalert_inspection_reminder' },
   'inspection_reminder:vendor': { event: 'inspection_reminder', name: 'askalert_inspection_reminder' },
+  'visit_late:buyer': { event: 'visit_late_buyer', name: 'askalert_visit_late_buyer' },
+  'visit_late:vendor': { event: 'visit_late_vendor', name: 'askalert_visit_late_vendor' },
 };
 
 export function bookingTemplateFor(kind: BookingWaKind, role: 'buyer' | 'vendor') {
@@ -343,7 +349,7 @@ export function composeBookingMessage(input: BookingMessageInput): BookingMessag
   return { body: lines.join('\n'), actions, infoOnly: actions.length === 0 };
 }
 
-const ARRIVAL_CODE_EVENTS = new Set(['inspection_fee_paid', 'visit_reminder_24h', 'visit_reminder_2h']);
+const ARRIVAL_CODE_EVENTS = new Set(['inspection_fee_paid', 'visit_reminder_24h', 'visit_reminder_2h', 'visit_reminder_1h', 'visit_reminder_start']);
 
 // ── Delivery: interactive, template, or nothing ─────────────────────────────
 
@@ -397,6 +403,15 @@ export function bookingTemplateValues(input: {
   };
   const ref = `BK-${input.plan.booking_id.replace(/-/g, '').slice(0, 6).toUpperCase()}`;
   if (input.kind === 'booking_paid') return { booking_ref: ref, amount: base.amount };
+  if (input.kind === 'visit_late') {
+    const at = input.visitAt ? new Date(input.visitAt) : null;
+    return {
+      name: base.name,
+      vendor_first_name: base.vendor_first_name,
+      service: base.service,
+      visit_time: at ? at.toLocaleTimeString('en-NG', { hour: 'numeric', minute: '2-digit', timeZone: 'Africa/Lagos' }) : 'the agreed time',
+    };
+  }
   if (input.kind === 'inspection_reminder' || input.kind === 'payment_received') {
     const when = input.visitAt ? new Date(input.visitAt) : null;
     if (input.kind === 'payment_received') {

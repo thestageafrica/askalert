@@ -4,6 +4,8 @@ import {
   BOOKING_WA_RULES,
   bookingButtonHash,
   bookingInteractivePayload,
+  bookingRulesFor,
+  bookingTemplateFor,
   bookingTemplateValues,
   buttonTitle,
   composeBookingMessage,
@@ -241,5 +243,38 @@ describe('visit scheduling', () => {
   it('the buyer can tap Ready from WhatsApp', () => {
     const p = plan({ next_action: { key: 'buyer_ready' } });
     expect(waActions(p).map(buttonTitle)).toEqual(['I am ready']);
+  });
+});
+
+describe('later visit reminders on WhatsApp', () => {
+  const base = { event: { id: 'e9', at: '2026-12-10T09:00:00Z' }, vendorName: 'Iconberg', serviceName: 'AC servicing', appUrl: 'https://www.askalert.com' };
+
+  it('tells both sides at 1 hour and at the visit time, and the late note goes to both', () => {
+    for (const key of ['visit_reminder_1h', 'visit_reminder_start']) {
+      expect(bookingRulesFor(key, 'buyer')?.kind).toBe('inspection_reminder');
+      expect(bookingRulesFor(key, 'vendor')?.kind).toBe('inspection_reminder');
+    }
+    expect(bookingRulesFor('visit_reminder_late', 'buyer')?.kind).toBe('visit_late');
+    expect(bookingRulesFor('visit_reminder_late', 'vendor')?.kind).toBe('visit_late');
+  });
+
+  it('uses its own approved template for each side of a late visit', () => {
+    expect(bookingTemplateFor('visit_late', 'buyer')?.name).toBe('askalert_visit_late_buyer');
+    expect(bookingTemplateFor('visit_late', 'vendor')?.name).toBe('askalert_visit_late_vendor');
+  });
+
+  it('fills the late template with short values and no contact details', () => {
+    const v = bookingTemplateValues({ kind: 'visit_late', plan: plan(), firstName: 'Ada', vendorName: 'Iconberg Ltd', serviceName: 'AC servicing', visitAt: '2026-12-10T09:00:00Z' });
+    expect(Object.keys(v).sort()).toEqual(['name', 'service', 'vendor_first_name', 'visit_time']);
+    expect(v.vendor_first_name).toBe('Iconberg');
+  });
+
+  it('words the late line for each side and never shows it as a generic update', () => {
+    const p = plan({ current_stage: 'visit', next_action: { key: 'waiting_for_visit' } });
+    const buyer = composeBookingMessage({ ...base, eventKey: 'visit_reminder_late', plan: p, role: 'buyer' }).body;
+    expect(buyer).toContain('has not checked in');
+    const vendorPlan = plan({ current_stage: 'visit', caller_role: 'vendor', next_action: { key: 'waiting_for_visit' } });
+    expect(composeBookingMessage({ ...base, eventKey: 'visit_reminder_late', plan: vendorPlan, role: 'vendor' }).body).toContain('You have not checked in');
+    expect(composeBookingMessage({ ...base, eventKey: 'visit_reminder_1h', plan: p, role: 'buyer' }).body).not.toContain('Booking updated');
   });
 });

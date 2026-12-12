@@ -5182,7 +5182,7 @@ function actionCopy(plan, action) {
     case "buyer_ready":
       return { title: `Visit: ${visitWhen(action.visit_at)}`, body: "Tell the vendor you are there and ready. Give them your arrival code when they arrive.", button: "I am ready" };
     case "vendor_arrive":
-      return { title: `Visit: ${visitWhen(action.visit_at)}`, body: "When you arrive, ask the buyer for their arrival code and enter it. If the buyer is not there, check in without it and wait.", button: "I have arrived" };
+      return { title: `Visit: ${visitWhen(action.visit_at)}`, body: "Use the check-in box below when you arrive. Ask the buyer for their 4-digit arrival code and enter it." };
     case "vendor_confirm_visit":
       return { title: "Visit in progress", body: "Mark the visit done when you have finished the inspection." };
     case "respond_visit_change":
@@ -5273,6 +5273,12 @@ function eventLine(event, viewer, vendorName) {
       return viewer === "buyer" ? "You said you are ready" : "The buyer is ready";
     case "vendor_arrived":
       return meta.proof === "code" ? `${v} arrived and the code matched` : `${v} checked in`;
+    case "vendor_code_added":
+      return `${v} added the buyer's code and it matched`;
+    case "visit_case_resolved":
+      return meta.outcome === "refund_full" ? "AskAlert reviewed the visit and refunded the fee" : meta.outcome === "refund_partial" ? "AskAlert reviewed the visit and refunded part of the fee" : meta.outcome === "pay_vendor" ? "AskAlert reviewed the visit and decided it counts as booked" : "AskAlert reviewed the visit and kept it open as booked";
+    case "visit_case_opened":
+      return "Nobody confirmed the visit in time. AskAlert is reviewing it and will contact you";
     case "visit_vendor_no_show":
       return `${v} did not check in. The fee is refunded`;
     case "visit_buyer_no_show":
@@ -5345,6 +5351,16 @@ function eventLine(event, viewer, vendorName) {
       return "Booking cancelled";
     case "booking_disputed":
       return "An issue was raised";
+    case "visit_reminder_24h":
+      return "Reminder: the inspection is in 24 hours";
+    case "visit_reminder_2h":
+      return "Reminder: the inspection is in 2 hours";
+    case "visit_reminder_1h":
+      return "Reminder: the inspection is in 1 hour";
+    case "visit_reminder_start":
+      return "It is time for the inspection";
+    case "visit_reminder_late":
+      return viewer === "vendor" ? "You have not checked in for the inspection yet" : `${v} has not checked in yet`;
     default:
       return "Booking updated";
   }
@@ -5846,6 +5862,8 @@ var EVENT_TO_TEMPLATE = {
   payment_due: "askalert_payment_due",
   job_price_ready: "askalert_job_price_ready",
   inspection_reminder: "askalert_inspection_reminder",
+  visit_late_buyer: "askalert_visit_late_buyer",
+  visit_late_vendor: "askalert_visit_late_vendor",
   change_request: "askalert_change_request",
   job_done_confirm: "askalert_job_done_confirm"
 };
@@ -6952,6 +6970,9 @@ var BOOKING_WA_RULES = {
   priority_rebook_offered: [{ to: "buyer", kind: "info" }],
   visit_reminder_24h: [{ to: "buyer", kind: "inspection_reminder" }, { to: "vendor", kind: "inspection_reminder" }],
   visit_reminder_2h: [{ to: "buyer", kind: "inspection_reminder" }, { to: "vendor", kind: "inspection_reminder" }],
+  visit_reminder_1h: [{ to: "buyer", kind: "inspection_reminder" }, { to: "vendor", kind: "inspection_reminder" }],
+  visit_reminder_start: [{ to: "buyer", kind: "inspection_reminder" }, { to: "vendor", kind: "inspection_reminder" }],
+  visit_reminder_late: [{ to: "buyer", kind: "visit_late" }, { to: "vendor", kind: "visit_late" }],
   payment_refunded: [{ to: "buyer", kind: "info", urgent: true }],
   booking_cancelled: [{ to: "buyer", kind: "info" }, { to: "vendor", kind: "info" }]
 };
@@ -6967,7 +6988,9 @@ var BOOKING_WA_TEMPLATE = {
   "change_request:buyer": { event: "change_request", name: "askalert_change_request" },
   "job_done_confirm:buyer": { event: "job_done_confirm", name: "askalert_job_done_confirm" },
   "inspection_reminder:buyer": { event: "inspection_reminder", name: "askalert_inspection_reminder" },
-  "inspection_reminder:vendor": { event: "inspection_reminder", name: "askalert_inspection_reminder" }
+  "inspection_reminder:vendor": { event: "inspection_reminder", name: "askalert_inspection_reminder" },
+  "visit_late:buyer": { event: "visit_late_buyer", name: "askalert_visit_late_buyer" },
+  "visit_late:vendor": { event: "visit_late_vendor", name: "askalert_visit_late_vendor" }
 };
 function bookingTemplateFor(kind, role) {
   return BOOKING_WA_TEMPLATE[`${kind}:${role}`] ?? null;
@@ -7059,7 +7082,7 @@ function composeBookingMessage(input) {
   }
   return { body: lines.join("\n"), actions, infoOnly: actions.length === 0 };
 }
-var ARRIVAL_CODE_EVENTS = /* @__PURE__ */ new Set(["inspection_fee_paid", "visit_reminder_24h", "visit_reminder_2h"]);
+var ARRIVAL_CODE_EVENTS = /* @__PURE__ */ new Set(["inspection_fee_paid", "visit_reminder_24h", "visit_reminder_2h", "visit_reminder_1h", "visit_reminder_start"]);
 function decideBookingDelivery(input) {
   if (input.optedOutAt) return { action: "skip", reason: "opted_out" };
   if (input.quietHours && !input.urgent) return { action: "skip", reason: "quiet_hours" };
@@ -7081,6 +7104,15 @@ function bookingTemplateValues(input) {
   };
   const ref = `BK-${input.plan.booking_id.replace(/-/g, "").slice(0, 6).toUpperCase()}`;
   if (input.kind === "booking_paid") return { booking_ref: ref, amount: base2.amount };
+  if (input.kind === "visit_late") {
+    const at = input.visitAt ? new Date(input.visitAt) : null;
+    return {
+      name: base2.name,
+      vendor_first_name: base2.vendor_first_name,
+      service: base2.service,
+      visit_time: at ? at.toLocaleTimeString("en-NG", { hour: "numeric", minute: "2-digit", timeZone: "Africa/Lagos" }) : "the agreed time"
+    };
+  }
   if (input.kind === "inspection_reminder" || input.kind === "payment_received") {
     const when = input.visitAt ? new Date(input.visitAt) : null;
     if (input.kind === "payment_received") {

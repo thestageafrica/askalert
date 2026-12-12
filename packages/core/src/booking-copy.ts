@@ -526,6 +526,16 @@ export function eventLine(event: BookingEvent, viewer: BookingPlan['caller_role'
       return 'Booking cancelled';
     case 'booking_disputed':
       return 'An issue was raised';
+    case 'visit_reminder_24h':
+      return 'Reminder: the inspection is in 24 hours';
+    case 'visit_reminder_2h':
+      return 'Reminder: the inspection is in 2 hours';
+    case 'visit_reminder_1h':
+      return 'Reminder: the inspection is in 1 hour';
+    case 'visit_reminder_start':
+      return 'It is time for the inspection';
+    case 'visit_reminder_late':
+      return viewer === 'vendor' ? 'You have not checked in for the inspection yet' : `${v} has not checked in yet`;
     default:
       return 'Booking updated';
   }

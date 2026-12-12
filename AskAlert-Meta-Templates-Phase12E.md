@@ -1,0 +1,91 @@
+# WhatsApp templates to submit to Meta (Phase 12E)
+
+Three new message templates. All are **Utility**, language **English (en)**, with no emojis, no marketing wording and no links inside the text. Each has one fixed link button. They are already in the database as `draft`; after Meta approves one, set its status to `approved` in the admin templates desk.
+
+Meta rules we followed: every `{{n}}` variable is in the body and none sits at the very start or end; each variable has a sample; the text is a service notice about something the person already has with AskAlert; nothing is promotional.
+
+In the Meta console, Meta numbers the variables `{{1}}`, `{{2}}`… in order. The list under each template shows the order. AskAlert fills the values by name, so keep this order.
+
+---
+
+## 1. `askalert_visit_late_buyer`
+Sent to the **buyer** about 30 minutes after the visit time when the vendor has not checked in.
+
+| | |
+|---|---|
+| Category | Utility |
+| Language | English |
+| Button | Call to action, **Visit website**, text `Open request`, URL `https://www.askalert.com/app/requests` |
+
+**Body**
+```
+Hi {{1}}, {{2}} has not checked in yet for your {{3}} inspection set for {{4}}. You can ask them where they are on AskAlert chat. Nothing is cancelled automatically.
+```
+
+| Variable | Meaning | Sample |
+|---|---|---|
+| {{1}} | Buyer first name | Ada |
+| {{2}} | Vendor first name | Chidi |
+| {{3}} | Service | AC servicing |
+| {{4}} | Visit time | 10:00 AM |
+
+---
+
+## 2. `askalert_visit_late_vendor`
+Sent to the **vendor** at the same moment, when they have not checked in.
+
+| | |
+|---|---|
+| Category | Utility |
+| Language | English |
+| Button | Call to action, **Visit website**, text `Open booking`, URL `https://www.askalert.com/vendor/bookings` |
+
+**Body**
+```
+Hi {{1}}, the buyer is waiting for your {{2}} inspection that was set for {{3}}. Please check in on AskAlert, or message the buyer to say when you will arrive.
+```
+
+| Variable | Meaning | Sample |
+|---|---|---|
+| {{1}} | Vendor first name | Chidi |
+| {{2}} | Service | AC servicing |
+| {{3}} | Visit time | 10:00 AM |
+
+---
+
+## 3. `askalert_bank_changed`
+A safety notice to the **vendor** when the payout account on their profile is changed. **Submit it now so it is approved when we turn it on. Nothing sends it yet.** It is not connected to anything in this release.
+
+| | |
+|---|---|
+| Category | Utility |
+| Language | English |
+| Button | Call to action, **Visit website**, text `Review account`, URL `https://www.askalert.com/vendor/account/payout` |
+
+**Body**
+```
+Hi {{1}}, the payout account on your AskAlert profile was changed to one ending {{2}}. Payouts are paused until {{3}} as a safety check. If this was not you, open AskAlert now to review it.
+```
+
+| Variable | Meaning | Sample |
+|---|---|---|
+| {{1}} | Vendor first name | Chidi |
+| {{2}} | Last 4 digits of the account | 4821 |
+| {{3}} | When payouts resume | 14 Dec, 10:00 AM |
+
+Only the last 4 digits are ever sent. The full account number is never stored or sent.
+
+---
+
+## Already registered templates the new reminders reuse
+
+The 1-hour and at-the-visit reminders use the template that is already registered, `askalert_inspection_reminder` (body: "Hi {{name}}, a reminder: your inspection for {{service}} is on {{visit_date}} at {{visit_time}}."). If it is not yet approved, the 1-hour, at-the-visit, 2-hour and 24-hour reminders can only go out inside the 24-hour chat window until it is.
+
+## What turns on when each one is approved
+
+| Template | Until approved | After approval |
+|---|---|---|
+| `askalert_visit_late_buyer` / `_vendor` | Late note goes in-app and as a push; on WhatsApp only inside the 24-hour window | Also reaches people outside the window |
+| `askalert_bank_changed` | Nothing | Nothing yet. A later release sends it after a bank change |
+
+Who actually gets a WhatsApp reminder is still decided on the server at send time: buyers need a plan with WhatsApp (or the optional free allowance an admin can switch on), vendors use their monthly alert allowance, and reminders for paid visits are never limited. Keep `WHATSAPP_REPLY_MODE` at `allowlist` until the booking-flow check passes.
