@@ -57,8 +57,21 @@ const baseSchema = z.object({
   chat: chatSchema,
 });
 
+const reopenSchema = z.object({
+  request_id: z.string(),
+  available: z.boolean(),
+  reopened: z.boolean(),
+  same_vendor_ok: z.boolean(),
+  left_out: z.array(z.object({ vendor_profile_id: z.string(), name: z.string().nullable() })),
+});
+
 const closedSchema = z.discriminatedUnion('role', [
-  baseSchema.extend({ role: z.literal('buyer'), money: buyerMoneySchema, receipts: z.array(receiptSchema) }),
+  baseSchema.extend({
+    role: z.literal('buyer'),
+    money: buyerMoneySchema,
+    receipts: z.array(receiptSchema),
+    reopen: reopenSchema.optional(),
+  }),
   baseSchema.extend({ role: z.literal('vendor'), money: vendorMoneySchema }),
 ]);
 
@@ -74,6 +87,33 @@ export async function fetchClosedBooking(client: AskAlertSupabase, bookingId: st
 }
 
 type Done = { ok: true } | { ok: false; error: string };
+
+function reopenError(message: string, fallback: string): string {
+  if (/not_reopenable/i.test(message)) return 'This request can no longer be reopened.';
+  if (/already_booked/i.test(message)) return 'You already have another booking on this request.';
+  if (/vendor_cancelled/i.test(message)) return 'The vendor cancelled, so you cannot book the same vendor again from here.';
+  return fallback;
+}
+
+export type ReopenResult = { ok: true; state: string; restored: number } | { ok: false; error: string };
+
+/** Find another vendor (or the same one again) on the same request. */
+export async function reopenRequest(client: AskAlertSupabase, bookingId: string, sameVendor: boolean): Promise<ReopenResult> {
+  const { data, error } = await remote(client).rpc('buyer_reopen_after_close', { p_booking_id: bookingId, p_same_vendor: sameVendor });
+  if (error) return { ok: false, error: reopenError(error.message, 'Could not reopen the request. Please try again.') };
+  const parsed = z.object({ state: z.string().optional(), restored: z.number().int().optional() }).safeParse(data);
+  return { ok: true, state: parsed.success ? (parsed.data.state ?? 'already_open') : 'already_open', restored: parsed.success ? (parsed.data.restored ?? 0) : 0 };
+}
+
+export const includeVendorAgain = async (client: AskAlertSupabase, requestId: string, vendorProfileId: string): Promise<Done> => {
+  const { error } = await remote(client).rpc('buyer_include_vendor_again', { p_request_id: requestId, p_vendor_profile_id: vendorProfileId });
+  return error ? { ok: false, error: reopenError(error.message, 'Could not bring the vendor back. Please try again.') } : { ok: true };
+};
+
+export const askMoreVendors = async (client: AskAlertSupabase, requestId: string): Promise<Done> => {
+  const { error } = await remote(client).rpc('buyer_request_more_vendors', { p_request_id: requestId });
+  return error ? { ok: false, error: reopenError(error.message, 'Could not ask more vendors. Please try again.') } : { ok: true };
+};
 
 async function act(client: AskAlertSupabase, name: string, args: Record<string, unknown>, fail: string): Promise<Done> {
   const { error } = await remote(client).rpc(name, args);

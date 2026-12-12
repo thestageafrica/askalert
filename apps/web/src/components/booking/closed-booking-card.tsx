@@ -4,9 +4,13 @@ import { useState } from 'react';
 import { Button } from '@askalert/ui';
 import { createMoney, formatNaira } from '@askalert/payments/browser';
 import { authClient } from '../../lib/auth/supabase-auth';
+import { navigateStatic } from '../../lib/app/static-nav';
 import {
+  askMoreVendors,
   buyerMoneyLine,
+  includeVendorAgain,
   proposeNewTime,
+  reopenRequest,
   requestAppeal,
   setChatFree,
   vendorMoneyLine,
@@ -49,6 +53,19 @@ export function ClosedBookingCard({
   };
 
   const client = authClient();
+  const goOpen = async (key: string, action: () => Promise<{ ok: true } | { ok: false; error: string }>) => {
+    setBusy(key);
+    setError(null);
+    const result = await action();
+    setBusy(null);
+    if (!result.ok) {
+      setError(result.error);
+      return;
+    }
+    if (closed.role === 'buyer' && closed.reopen) {
+      navigateStatic(`/app/requests/detail/?id=${encodeURIComponent(closed.reopen.request_id)}`);
+    }
+  };
   const appealWord = closed.appeal.kind === 'appeal' ? 'appeal' : 'review';
 
   return (
@@ -86,6 +103,73 @@ export function ClosedBookingCard({
               </li>
             ))}
           </ul>
+        </div>
+      ) : null}
+
+      {closed.role === 'buyer' && closed.reopen ? (
+        <div className="mt-4 rounded-2xl border border-border/60 p-3">
+          <h3 className="text-sm font-extrabold text-foreground">What next</h3>
+          {closed.reopen.available ? (
+            <>
+              <p className="mt-1 text-sm text-muted-foreground">
+                We bring back other quotes that are still valid before asking anyone new. Your inspection fee for this booking is not moved to the next one; a new booking has its own invoice.
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  className="min-h-11"
+                  loading={busy === 'reopen'}
+                  onClick={() => client && void goOpen('reopen', () => reopenRequest(client, bookingId, false))}
+                >
+                  Find another vendor
+                </Button>
+                {closed.reopen.same_vendor_ok ? (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    className="min-h-11"
+                    loading={busy === 'same'}
+                    onClick={() => client && void goOpen('same', () => reopenRequest(client, bookingId, true))}
+                  >
+                    Book the same vendor again
+                  </Button>
+                ) : null}
+              </div>
+            </>
+          ) : null}
+          {closed.reopen.reopened ? (
+            <>
+              <p className="mt-1 text-sm text-muted-foreground">Your request is open again.</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <Button href={`/app/requests/detail/?id=${encodeURIComponent(closed.reopen.request_id)}`} className="min-h-11">
+                  See your quotes
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className="min-h-11"
+                  loading={busy === 'more'}
+                  onClick={() => client && void run('more', () => askMoreVendors(client, closed.reopen!.request_id))}
+                >
+                  Ask more vendors
+                </Button>
+              </div>
+              {closed.reopen.left_out.map((v) => (
+                <div key={v.vendor_profile_id} className="mt-2 flex flex-wrap items-center justify-between gap-2 text-sm">
+                  <span className="text-muted-foreground">{v.name ?? 'The vendor'} is left out of this request.</span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="min-h-11"
+                    loading={busy === 'incl:' + v.vendor_profile_id}
+                    onClick={() => client && void run('incl:' + v.vendor_profile_id, () => includeVendorAgain(client, closed.reopen!.request_id, v.vendor_profile_id))}
+                  >
+                    Include again
+                  </Button>
+                </div>
+              ))}
+            </>
+          ) : null}
         </div>
       ) : null}
 
