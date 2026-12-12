@@ -89,6 +89,15 @@ describe('vendor bookings', () => {
 });
 
 describe('vendor tabs and earnings', () => {
+  it('hides the old inspection row when a booking row exists for the same request', async () => {
+    const { dedupeVendorBookings } = await import('./list-filters');
+    const rows = [
+      booking({ id: 'a', leadId: 'r1', kind: 'booking' }),
+      booking({ id: 'b', leadId: 'r1', kind: 'inspection' }),
+      booking({ id: 'c', leadId: 'r2', kind: 'inspection' }),
+    ];
+    expect(dedupeVendorBookings(rows).map((b) => b.id)).toEqual(['a', 'c']);
+  });
   const later = new Date(NOW + 2 * DAY).toISOString();
   it('puts each booking on exactly one tab', async () => {
     const { vendorBookingTab, vendorTabCounts, vendorEarnings } = await import('./list-filters');
@@ -97,6 +106,8 @@ describe('vendor tabs and earnings', () => {
     expect(vendorBookingTab(booking({ currentStage: 'service', nextActionKey: 'waiting_for_buyer' }), NOW)).toBe('in_progress');
     expect(vendorBookingTab(booking({ currentStage: 'done' }), NOW)).toBe('completed');
     expect(vendorBookingTab(booking({ currentStage: 'disputed', nextActionKey: 'set_visit_time' }), NOW)).toBe('disputed');
+    expect(vendorBookingTab(booking({ currentStage: 'cancelled' }), NOW)).toBe('cancelled');
+    expect(vendorBookingTab(booking({ currentStage: 'expired' }), NOW)).toBe('cancelled');
     const all = [booking({ id: '1', nextActionKey: 'vendor_arrive' }), booking({ id: '2', currentStage: 'done' })];
     const counts = vendorTabCounts(all, NOW);
     expect(Object.values(counts).reduce((a, b) => a + b, 0)).toBe(2);

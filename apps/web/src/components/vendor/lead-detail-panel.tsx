@@ -18,6 +18,8 @@ import { formatExpiryCountdown, rateCardPriceForLead } from '../../lib/vendor/ve
 import { vendorAskQuestion } from '../../lib/app/conversation-remote';
 import { navigateStatic, vendorChatHref } from '../../lib/app/static-nav';
 import { LeadSummaryCard } from './lead-summary-card';
+import { LeadBookingCard } from './lead-booking-card';
+import { openLeadChat } from '../../lib/app/booking-links-remote';
 
 type QuoteMode = 'rate_card' | 'custom' | 'itemised' | 'inspection_offer' | 'revise' | null;
 
@@ -299,6 +301,11 @@ export function LeadDetailPanel({
       <div className="mt-4">
         <LeadSummaryCard summary={detail.summary} fallbackTitle={detail.title} />
       </div>
+
+      <LeadBookingCard
+        leadId={detail.id}
+        accepted={detail.status === 'accepted' || detail.status === 'booked' || detail.activeQuote?.status === 'accepted'}
+      />
 
       <dl className="mt-4 grid gap-3 sm:grid-cols-2">
         <Meta label="Area" value={detail.area} />
@@ -629,10 +636,6 @@ export function LeadDetailPanel({
               </>
             ) : null}
 
-            {activeQuote?.status === 'accepted' || detail.status === 'accepted' ? (
-              <Button href="/vendor/bookings/">Open Bookings</Button>
-            ) : null}
-
             {detail.status !== 'declined' &&
             detail.status !== 'accepted' &&
             detail.status !== 'booked' ? (
@@ -646,17 +649,36 @@ export function LeadDetailPanel({
                 Open chat
               </Button>
             ) : (
-              <Button
-                variant="ghost"
-                disabled={busy}
-                onClick={() => {
-                  setShowAsk(true);
-                  setShowDecline(false);
-                  setMode(null);
-                }}
-              >
-                Ask a question
-              </Button>
+              <>
+                {webSupabaseEnabled() ? (
+                  <Button
+                    variant="secondary"
+                    className="min-h-11"
+                    disabled={busy}
+                    onClick={() => {
+                      const client = authClient();
+                      if (!client) return;
+                      void openLeadChat(client, detail.id).then((id) => {
+                        if (id) navigateStatic(vendorChatHref(id));
+                        else onAskStatus('Could not open the chat. Please try again.');
+                      });
+                    }}
+                  >
+                    Open chat
+                  </Button>
+                ) : null}
+                <Button
+                  variant="ghost"
+                  disabled={busy}
+                  onClick={() => {
+                    setShowAsk(true);
+                    setShowDecline(false);
+                    setMode(null);
+                  }}
+                >
+                  Ask a question
+                </Button>
+              </>
             )}
             {detail.chatId ? (
               <Button

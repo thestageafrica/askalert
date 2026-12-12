@@ -23,6 +23,7 @@ import { VendorJobCardView } from './vendor-job-card';
 import { ArrivalCodeCard } from './arrival-code-card';
 import { VisitCard } from './visit-card';
 import { VendorCheckInCard, showsCheckIn } from './vendor-checkin-card';
+import { BookingLinksCard } from './booking-links-card';
 
 type Props = {
   requestId: string;
@@ -184,6 +185,7 @@ export function BookingPanel({ requestId, vendorName, onBooking }: Props) {
       {showsCheckIn(plan) ? <VendorCheckInCard plan={plan} busy={busy} error={error} onRun={(a, i) => void run(a, i)} /> : null}
       <NextActionCard plan={plan} busy={busy} error={showsCheckIn(plan) ? null : error} notice={notice} onRun={(a, i) => void run(a, i)} />
       {plan.caller_role === 'vendor' && card ? <VendorJobCardView plan={plan} card={card} /> : null}
+      {webSupabaseEnabled() ? <BookingLinksCard plan={plan} /> : null}
       <BookingTimeline plan={plan} vendorName={vendorName} />
     </div>
   );

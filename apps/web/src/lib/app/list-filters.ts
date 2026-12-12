@@ -110,7 +110,8 @@ export const VENDOR_TABS = [
   { value: 'needs_action', label: 'Needs action' },
   { value: 'upcoming', label: 'Upcoming' },
   { value: 'in_progress', label: 'In progress' },
-  { value: 'completed', label: 'Completed' },
+  { value: 'completed', label: 'Done' },
+  { value: 'cancelled', label: 'Cancelled' },
   { value: 'disputed', label: 'Disputed' },
 ] as const;
 
@@ -125,16 +126,23 @@ function isWaitOnly(key: string): boolean {
 export function vendorBookingTab(b: VendorBooking, now: number): VendorTab {
   const stage = b.currentStage ?? '';
   if (stage === 'disputed') return 'disputed';
-  if (b.status === 'done' || b.status === 'cancelled' || ['done', 'cancelled', 'expired'].includes(stage)) return 'completed';
+  if (b.status === 'cancelled' || ['cancelled', 'expired'].includes(stage)) return 'cancelled';
+  if (b.status === 'done' || stage === 'done') return 'completed';
   if (b.nextActionKey && !isWaitOnly(b.nextActionKey)) return 'needs_action';
   if (b.visitAt && Date.parse(b.visitAt) > now && (stage === 'visit' || stage === 'inspection_fee' || stage === 'vendor_chosen')) return 'upcoming';
   return 'in_progress';
 }
 
 export function vendorTabCounts(bookings: VendorBooking[], now: number): Record<VendorTab, number> {
-  const out: Record<VendorTab, number> = { needs_action: 0, upcoming: 0, in_progress: 0, completed: 0, disputed: 0 };
+  const out: Record<VendorTab, number> = { needs_action: 0, upcoming: 0, in_progress: 0, completed: 0, cancelled: 0, disputed: 0 };
   for (const b of bookings) out[vendorBookingTab(b, now)] += 1;
   return out;
+}
+
+/** The old inspection row is hidden when the same request already has a booking row. */
+export function dedupeVendorBookings(bookings: VendorBooking[]): VendorBooking[] {
+  const withBooking = new Set(bookings.filter((b) => b.kind !== 'inspection').map((b) => b.leadId));
+  return bookings.filter((b) => b.kind !== 'inspection' || !withBooking.has(b.leadId));
 }
 
 export function vendorEarnings(bookings: VendorBooking[]): { owedMinor: number; paidOutMinor: number } {

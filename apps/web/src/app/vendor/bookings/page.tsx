@@ -1,74 +1,68 @@
 'use client';
 
 import { Suspense, useState } from 'react';
-import { Button, Input } from '@askalert/ui';
+import { Button } from '@askalert/ui';
 import { visitWhen } from '@askalert/core';
-import { createMoney, formatNaira, parseNairaInput } from '@askalert/payments/browser';
+import { createMoney, formatNaira } from '@askalert/payments/browser';
 import { EmptyState } from '../../../components/app/empty-state';
 import { ListFilterBar, useListFilters } from '../../../components/app/list-filter-bar';
+import { BookingPanel } from '../../../components/booking/booking-panel';
 import {
   VENDOR_TABS,
   bookingServiceOptions,
+  dedupeVendorBookings,
   filterVendorBookings,
   vendorEarnings,
   vendorNextLabel,
   vendorTabCounts,
 } from '../../../lib/app/list-filters';
-import { authClient } from '../../../lib/auth/supabase-auth';
-import { webSupabaseEnabled } from '../../../lib/supabase-browser';
-import {
-  applyRemoteVendorInspectionEvent,
-  markRemoteVendorBookingCompleted,
-  scheduleRemoteVendorBooking,
-  startRemoteVendorBooking,
-} from '../../../lib/vendor/vendor-quotes-remote';
+import { stageLabel } from '../../../lib/app/booking-links-remote';
+import { askSummaryShortTitle } from '../../../lib/format-ask-summary';
 import { useVendorStore } from '../../../lib/vendor/vendor-store';
 import type { VendorBooking } from '../../../lib/vendor/types';
-
-function eventId(prefix: string): string {
-  return `${prefix}:${typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : Date.now()}`;
-}
 
 function nextLabel(booking: VendorBooking): string | null {
   return booking.visitChangeBy === 'buyer' ? 'Answer a reschedule request' : vendorNextLabel(booking.nextActionKey);
 }
 
+function BookingCardBody({ booking }: { booking: VendorBooking }) {
+  const next = nextLabel(booking);
+  const when = booking.visitAt ? visitWhen(booking.visitAt) : null;
+  return (
+    <>
+      <span className="flex items-start justify-between gap-3">
+        <span className="font-extrabold text-foreground">{askSummaryShortTitle(booking.title, 'Booking')}</span>
+        <span className="shrink-0 rounded-full bg-card-muted px-3 py-1 text-xs font-bold text-foreground">
+          {stageLabel(booking.currentStage)}
+        </span>
+      </span>
+      {when ? <span className="mt-1 block text-sm font-semibold text-foreground">Visit: {when}</span> : null}
+      <span className="mt-1 block text-sm text-muted-foreground">{formatNaira(createMoney(booking.amountMinor))}</span>
+      {next ? (
+        <span className="mt-2 inline-flex min-h-8 items-center rounded-full bg-orange-500/15 px-3 text-xs font-bold text-orange-text">
+          Next: {next}
+        </span>
+      ) : null}
+    </>
+  );
+}
+
 function VendorBookingsBody() {
-  const { bookings: allBookings, leads, refreshDesk } = useVendorStore();
+  const { bookings: rawBookings } = useVendorStore();
+  const allBookings = dedupeVendorBookings(rawBookings);
   const { filters, setFilter, clear } = useListFilters();
+  const [selected, setSelected] = useState<string | null>(null);
   const now = Date.now();
   const bookings = filterVendorBookings(allBookings, filters, now);
   const counts = vendorTabCounts(allBookings, now);
   const earnings = vendorEarnings(allBookings);
-  const [busyId, setBusyId] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [checkInById, setCheckInById] = useState<Record<string, string>>({});
-  const [partsById, setPartsById] = useState<Record<string, string>>({});
-  const [labourById, setLabourById] = useState<Record<string, string>>({});
-  const acceptedLeads = leads.filter(
-    (lead) => lead.status === 'accepted' || lead.activeQuote?.status === 'accepted',
-  );
-
-  const run = async (booking: VendorBooking, action: () => Promise<{ ok: true } | { ok: false; error: string }>) => {
-    setBusyId(booking.id);
-    setError(null);
-    const result = await action();
-    setBusyId(null);
-    if (!result.ok) {
-      setError(result.error);
-      return;
-    }
-    await refreshDesk?.();
-  };
+  const open = bookings.find((b) => b.leadId === selected) ?? null;
 
   return (
     <div>
       <p className="text-xs font-bold uppercase tracking-wide text-orange-text">Vendor desk</p>
       <h1 className="mt-2 text-3xl font-extrabold tracking-tight">Bookings</h1>
-      <p className="mt-2 text-sm text-muted-foreground">
-        Confirmed jobs land here after checkout. Update schedule, check in, complete, and submit on-site quotes.
-      </p>
-      {error ? <p className="mt-3 text-sm font-medium text-danger">{error}</p> : null}
+      <p className="mt-2 text-sm text-muted-foreground">Open a booking to see the details and take the next step.</p>
       <div className="mt-6 space-y-4">
         {allBookings.length > 0 ? (
           <section aria-label="Earnings" className="grid grid-cols-2 gap-3">
@@ -124,260 +118,47 @@ function VendorBookingsBody() {
             action={<Button type="button" variant="secondary" onClick={clear}>Clear filters</Button>}
           />
         ) : null}
-        {allBookings.length === 0 && acceptedLeads.length === 0 ? (
+        {allBookings.length === 0 ? (
           <EmptyState
             title="No bookings yet"
             description="When a buyer accepts your quote and checks out, the job will show up here."
-            action={<Button href="/vendor/quotes/">Open Quotes & Deals</Button>}
+            action={<Button href="/vendor/leads/?filter=accepted">Open accepted leads</Button>}
           />
         ) : (
-          <>
-            {acceptedLeads.length > 0 ? (
-              <section className="space-y-2">
-                <h2 className="text-sm font-extrabold">Accepted quotes</h2>
-                <ul className="space-y-3">
-                  {acceptedLeads.map((lead) => (
-                    <li
-                      key={lead.id}
-                      className="rounded-[1.25rem] border border-border/60 bg-card px-4 py-3"
-                    >
-                      <p className="font-extrabold">{lead.title}</p>
-                      <p className="mt-1 text-sm text-muted-foreground">
-                        {lead.activeQuote
-                          ? formatNaira(createMoney(lead.activeQuote.amountMinor))
-                          : formatNaira(createMoney(lead.budgetMinor))}{' '}
-                        · awaiting booking
-                      </p>
-                      <Button
-                        href={`/vendor/leads/?lead=${encodeURIComponent(lead.id)}`}
-                        variant="ghost"
-                        className="mt-2 min-h-11"
-                      >
-                        Open lead
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ) : null}
-            {bookings.length > 0 ? (
-              <section className="space-y-2">
-                <h2 className="text-sm font-extrabold">Confirmed bookings</h2>
-                <ul className="space-y-3">
-                  {bookings.map((booking) => (
-                    <li
-                      key={booking.id}
-                      className="rounded-[1.25rem] border border-border/60 bg-card px-4 py-3"
-                    >
-                      <p className="font-extrabold">{booking.title}</p>
-                      {nextLabel(booking) ? (
-                        <p className="mt-1 inline-flex min-h-8 items-center rounded-full bg-orange-500/15 px-3 text-xs font-bold text-orange-text">
-                          {booking.visitChangeBy === 'buyer' ? 'Reschedule request waiting for you' : 'Next: ' + nextLabel(booking)}
-                        </p>
-                      ) : null}
-                      {booking.visitAt ? (
-                        <p className="mt-1 text-sm font-semibold">Visit: {visitWhen(booking.visitAt)}</p>
-                      ) : null}
-                      <p className="mt-1 text-sm text-muted-foreground">
-                        {formatNaira(createMoney(booking.amountMinor))} ·{' '}
-                        {new Date(booking.when).toLocaleString('en-NG')} ·{' '}
-                        {(booking.rawStatus ?? booking.status).replaceAll('_', ' ')}
-                        {booking.kind === 'inspection' ? ' · inspection' : ''}
-                      </p>
-
-                      {webSupabaseEnabled() ? (
-                        <Button
-                          href={'/vendor/bookings/detail/?id=' + encodeURIComponent(booking.leadId)}
-                          variant="secondary"
-                          className="mt-3 min-h-11 w-full"
-                        >
-                          Open booking
-                        </Button>
-                      ) : null}
-
-                      {webSupabaseEnabled() && booking.kind !== 'inspection' && booking.status !== 'done' ? (
-                        <div className="mt-3 flex flex-wrap gap-2">
-                          {!booking.scheduledAt ? (
-                            <Button
-                              className="min-h-11"
-                              loading={busyId === booking.id}
-                              onClick={() => {
-                                const client = authClient();
-                                if (!client) return;
-                                const when = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
-                                void run(booking, () =>
-                                  scheduleRemoteVendorBooking(client, booking.id, when, 'Earliest slot'),
-                                );
-                              }}
-                            >
-                              Schedule visit
-                            </Button>
-                          ) : null}
-                          {booking.status === 'paid' && !booking.startedAt ? (
-                            <Button
-                              className="min-h-11"
-                              loading={busyId === booking.id}
-                              onClick={() => {
-                                const client = authClient();
-                                if (!client) return;
-                                void run(booking, () => startRemoteVendorBooking(client, booking.id));
-                              }}
-                            >
-                              Start job
-                            </Button>
-                          ) : null}
-                          {booking.status === 'paid' ? (
-                            <Button
-                              className="min-h-11"
-                              loading={busyId === booking.id}
-                              onClick={() => {
-                                const client = authClient();
-                                if (!client) return;
-                                void run(booking, () =>
-                                  markRemoteVendorBookingCompleted(client, booking.id),
-                                );
-                              }}
-                            >
-                              Mark completed
-                            </Button>
-                          ) : null}
-                        </div>
-                      ) : null}
-
-                      {webSupabaseEnabled() && booking.kind === 'inspection' ? (
-                        <div className="mt-3 space-y-2">
-                          {booking.rawStatus === 'FEE_PAID' ? (
-                            <>
-                              <Input
-                                label="Buyer check-in code"
-                                inputMode="numeric"
-                                maxLength={4}
-                                value={checkInById[booking.id] ?? ''}
-                                onChange={(event) =>
-                                  setCheckInById((prev) => ({
-                                    ...prev,
-                                    [booking.id]: event.target.value.replace(/\D/g, '').slice(0, 4),
-                                  }))
-                                }
-                              />
-                              <Button
-                                className="min-h-11 w-full"
-                                loading={busyId === booking.id}
-                                onClick={() => {
-                                  const client = authClient();
-                                  if (!client) return;
-                                  void run(booking, async () => {
-                                    const result = await applyRemoteVendorInspectionEvent(
-                                      client,
-                                      booking.id,
-                                      'arrive',
-                                      eventId('arrive'),
-                                      { code: checkInById[booking.id] ?? '' },
-                                    );
-                                    return result.ok ? { ok: true } : result;
-                                  });
-                                }}
-                              >
-                                Confirm arrival
-                              </Button>
-                            </>
-                          ) : null}
-                          {booking.rawStatus === 'ARRIVED' ? (
-                            <>
-                              <Input
-                                label="Parts (naira)"
-                                value={partsById[booking.id] ?? '20000'}
-                                onChange={(event) =>
-                                  setPartsById((prev) => ({ ...prev, [booking.id]: event.target.value }))
-                                }
-                              />
-                              <Input
-                                label="Labour (naira)"
-                                value={labourById[booking.id] ?? '25000'}
-                                onChange={(event) =>
-                                  setLabourById((prev) => ({ ...prev, [booking.id]: event.target.value }))
-                                }
-                              />
-                              <Button
-                                className="min-h-11 w-full"
-                                loading={busyId === booking.id}
-                                onClick={() => {
-                                  const client = authClient();
-                                  if (!client) return;
-                                  const parts = parseNairaInput(partsById[booking.id] ?? '20000') ?? 0;
-                                  const labour = parseNairaInput(labourById[booking.id] ?? '25000') ?? 0;
-                                  void run(booking, async () => {
-                                    const result = await applyRemoteVendorInspectionEvent(
-                                      client,
-                                      booking.id,
-                                      'submit_quote',
-                                      eventId('quote'),
-                                      {
-                                        partsMinor: parts,
-                                        labourMinor: labour,
-                                        otherMinor: 0,
-                                        warrantyDays: 7,
-                                        at: new Date().toISOString(),
-                                      },
-                                    );
-                                    return result.ok ? { ok: true } : result;
-                                  });
-                                }}
-                              >
-                                Submit on-site quote
-                              </Button>
-                            </>
-                          ) : null}
-                          {booking.rawStatus === 'JOB_PAID' ? (
-                            <Button
-                              className="min-h-11 w-full"
-                              loading={busyId === booking.id}
-                              onClick={() => {
-                                const client = authClient();
-                                if (!client) return;
-                                void run(booking, async () => {
-                                  const result = await applyRemoteVendorInspectionEvent(
-                                    client,
-                                    booking.id,
-                                    'start',
-                                    eventId('start'),
-                                  );
-                                  return result.ok ? { ok: true } : result;
-                                });
-                              }}
-                            >
-                              Start job
-                            </Button>
-                          ) : null}
-                          {booking.rawStatus === 'IN_PROGRESS' ? (
-                            <Button
-                              className="min-h-11 w-full"
-                              loading={busyId === booking.id}
-                              onClick={() => {
-                                const client = authClient();
-                                if (!client) return;
-                                void run(booking, async () => {
-                                  const result = await applyRemoteVendorInspectionEvent(
-                                    client,
-                                    booking.id,
-                                    'complete',
-                                    eventId('complete'),
-                                  );
-                                  return result.ok ? { ok: true } : result;
-                                });
-                              }}
-                            >
-                              Mark inspection job done
-                            </Button>
-                          ) : null}
-                        </div>
-                      ) : null}
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ) : null}
-          </>
+          <div className="lg:grid lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)] lg:items-start lg:gap-6">
+            <ul className="space-y-3">
+              {bookings.map((booking) => (
+                <li key={booking.id}>
+                  <a
+                    href={'/vendor/bookings/detail/?id=' + encodeURIComponent(booking.leadId)}
+                    className="block min-h-11 rounded-[1.25rem] border border-border/60 bg-card px-4 py-3 lg:hidden"
+                  >
+                    <BookingCardBody booking={booking} />
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => setSelected(booking.leadId)}
+                    aria-pressed={selected === booking.leadId}
+                    className={
+                      'hidden min-h-11 w-full rounded-[1.25rem] border bg-card px-4 py-3 text-left lg:block ' +
+                      (selected === booking.leadId ? 'border-orange-400/60' : 'border-border/60')
+                    }
+                  >
+                    <BookingCardBody booking={booking} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <div className="hidden lg:block">
+              {open ? (
+                <BookingPanel requestId={open.leadId} />
+              ) : (
+                <p className="rounded-[1.25rem] border border-dashed border-border/70 px-4 py-8 text-center text-sm text-muted-foreground">
+                  Pick a booking to see it here.
+                </p>
+              )}
+            </div>
+          </div>
         )}
       </div>
     </div>
