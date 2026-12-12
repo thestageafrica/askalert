@@ -97,3 +97,18 @@ describe('header', () => {
     expect(cleanTitle('Kitchen leak')).toBe('Kitchen leak');
   });
 });
+
+describe('a plan with empty fields still reads', () => {
+  it('accepts null in optional action fields and an event meta that is not an object', () => {
+    const parsed = bookingPlanSchema.safeParse({
+      booking_id: 'b1',
+      current_stage: 'cancelled',
+      state_version: 3,
+      caller_role: 'vendor',
+      stages: [{ key: 'visit', status: 'cancelled_by_system', at: null }],
+      next_action: { key: 'x', purpose: null, disabled_reason: null, change_id: null, secondary: null },
+      timeline: [{ id: 'e1', event_key: 'booking_cancelled', at: '2026-12-12T10:00:00Z', meta: 'text' }],
+    });
+    expect(parsed.success).toBe(true);
+  });
+});

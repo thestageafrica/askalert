@@ -30,22 +30,27 @@ export type BookingAction = {
   secondary?: BookingAction[];
 };
 
-const actionSchema: z.ZodType<BookingAction> = z.lazy(() =>
+// The server may send null for a field that is not set. Treat null the same as missing, so one
+// empty field never hides the whole booking.
+const unset = <T extends z.ZodTypeAny>(schema: T) =>
+  z.preprocess((v) => (v === null ? undefined : v), schema.optional());
+
+const actionSchema: z.ZodType<BookingAction, z.ZodTypeDef, unknown> = z.lazy(() =>
   z.object({
     key: z.string(),
-    purpose: z.string().optional(),
+    purpose: unset(z.string()),
     amount_minor: z.number().int().nullable().optional(),
-    disabled: z.boolean().optional(),
-    disabled_reason: z.string().optional(),
-    change_id: z.string().optional(),
+    disabled: unset(z.boolean()),
+    disabled_reason: unset(z.string()),
+    change_id: unset(z.string()),
     visit_at: z.string().nullable().optional(),
-    secondary: z.array(actionSchema).optional(),
+    secondary: unset(z.array(actionSchema)),
   }),
 );
 
 const stageSchema = z.object({
   key: z.string(),
-  status: z.enum(['done', 'current', 'upcoming', 'skipped']),
+  status: z.enum(['done', 'current', 'upcoming', 'skipped']).catch('upcoming'),
   at: z.string().nullable().optional(),
 });
 
@@ -54,7 +59,10 @@ const eventSchema = z.object({
   event_key: z.string(),
   actor_role: z.string().nullable().optional(),
   amount_minor: z.number().int().nullable().optional(),
-  meta: z.record(z.string(), z.unknown()).nullable().optional(),
+  meta: z.preprocess(
+    (v) => (v !== null && typeof v === 'object' && !Array.isArray(v) ? v : null),
+    z.record(z.string(), z.unknown()).nullable(),
+  ).optional(),
   at: z.string(),
 });
 
@@ -136,7 +144,9 @@ export async function fetchBookingPlan(client: AskAlertSupabase, bookingId: stri
   }
   const parsed = bookingPlanSchema.safeParse(data);
   if (!parsed.success) {
-    return { ok: false, code: 'bad_shape', error: 'This booking came back in an unexpected format.' };
+    // Only the path of the first bad field is kept (never a value), so the cause can be found.
+    const path = parsed.error.issues[0]?.path.join('.') ?? '';
+    return { ok: false, code: `bad_shape:${path}`, error: 'This booking came back in an unexpected format.' };
   }
   return { ok: true, plan: parsed.data };
 }
