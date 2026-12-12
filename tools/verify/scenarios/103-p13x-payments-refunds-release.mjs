@@ -296,6 +296,10 @@ export const tests = [
       const x = await toBalanceStage(ctx, w);
       const bal = await pay(ctx, w.buyer, x.bookingId, 'inspection_balance');
       assert.equal((await receipt(ctx.as, w.buyer, x.feePayment.payment_id)).purpose_label, 'Inspection fee');
+      const buyerRc = await receipt(ctx.as, w.buyer, x.feePayment.payment_id);
+      assert.equal('commission_minor' in buyerRc, false, 'the buyer receipt has no commission');
+      assert.equal('vendor_amount_minor' in buyerRc, false, 'the buyer receipt has no vendor amount');
+      assert.ok(buyerRc.amount_minor > 0 && buyerRc.reference, 'the buyer still sees what was paid and the reference');
       const rb = await receipt(ctx.as, w.buyer, bal.payment_id);
       assert.equal(rb.purpose_label, 'Job balance');
       assert.equal(rb.amount_minor, BALANCE);
