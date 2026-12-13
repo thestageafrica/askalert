@@ -9,6 +9,8 @@ interface RateSettings {
   id: string;
   effective_from: string;
   commission_pct: number;
+  insp_fee_platform_share_pct: number;
+  insp_fee_platform_min_minor: number;
   vat_enabled: boolean;
   vat_pct: number;
   prices_include_vat: boolean;
@@ -124,6 +126,26 @@ export function RatesFeesPanel({ locked }: { locked: boolean }) {
             disabled={locked}
             min={0} max={100} step={0.5}
             onChange={(e) => setSettings((s) => ({ ...s, vat_pct: parseFloat(e.target.value) }))}
+          />
+        </div>
+        <div>
+          <label className="block text-xs font-semibold mb-1">AskAlert share of inspection fee %</label>
+          <Input
+            type="number"
+            defaultValue={c.insp_fee_platform_share_pct}
+            disabled={locked}
+            min={0} max={100} step={0.5}
+            onChange={(e) => setSettings((s) => ({ ...s, insp_fee_platform_share_pct: parseFloat(e.target.value) }))}
+          />
+        </div>
+        <div>
+          <label className="block text-xs font-semibold mb-1">Smallest share of inspection fee (₦)</label>
+          <Input
+            type="number"
+            defaultValue={formatKobo(c.insp_fee_platform_min_minor)}
+            disabled={locked}
+            min={0} step={100}
+            onChange={(e) => setSettings((s) => ({ ...s, insp_fee_platform_min_minor: parseKobo(e.target.value) ?? 0 }))}
           />
         </div>
         <div className="flex items-center gap-2 col-span-2">

@@ -10,6 +10,7 @@ import {
   fetchBookingIdForRequest,
   fetchBookingPlan,
   fetchVendorJobCard,
+  money,
   runBookingAction,
   type ActionInput,
   type BookingAction,
@@ -20,6 +21,7 @@ import { StageBar } from './stage-bar';
 import { NextActionCard } from './next-action-card';
 import { BookingTimeline } from './booking-timeline';
 import { VendorJobCardView } from './vendor-job-card';
+import { JobQuoteCard } from './job-quote-card';
 import { ArrivalCodeCard } from './arrival-code-card';
 import { VisitCard } from './visit-card';
 import { VendorCheckInCard, showsCheckIn } from './vendor-checkin-card';
@@ -203,10 +205,20 @@ export function BookingPanel({ requestId, vendorName, onBooking }: Props) {
           AskAlert is reviewing this visit. Nothing was cancelled or refunded. Our team will contact you to check what happened.
         </p>
       ) : null}
+      {plan.price_case || plan.refund_awaiting_minor ? (
+        <p role="status" className="rounded-[1.5rem] border border-orange-500/40 bg-orange-500/10 p-4 text-sm font-semibold text-foreground">
+          {plan.refund_awaiting_minor
+            ? plan.caller_role === 'vendor'
+              ? 'AskAlert is checking a refund on this booking. Your payout is paused until it is decided.'
+              : `Your refund of ${money(plan.refund_awaiting_minor)} is being checked by our team. It goes back to the way you paid.`
+            : 'AskAlert is checking this booking. Our team will contact you. Nothing has been refunded yet.'}
+        </p>
+      ) : null}
       <VisitCard plan={plan} />
       <ArrivalCodeCard plan={plan} />
       {showsCheckIn(plan) ? <VendorCheckInCard plan={plan} busy={busy} error={error} onRun={(a, i) => void run(a, i)} /> : null}
       <NextActionCard plan={plan} busy={busy} error={showsCheckIn(plan) ? null : error} notice={notice} onRun={(a, i) => void run(a, i)} />
+      <JobQuoteCard plan={plan} />
       {plan.caller_role === 'vendor' && card ? <VendorJobCardView plan={plan} card={card} /> : null}
       {webSupabaseEnabled() ? <BookingLinksCard plan={plan} /> : null}
       <BookingTimeline plan={plan} vendorName={vendorName} />

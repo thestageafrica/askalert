@@ -7,12 +7,14 @@ import {
   actionCopy,
   disabledReasonText,
   inputKindFor,
+  money,
   isUsable,
   secondaryLabel,
   type ActionInput,
   type BookingAction,
   type BookingPlan,
 } from '../../lib/app/booking-plan';
+import { JobQuoteForm } from './job-quote-form';
 
 type Props = {
   plan: BookingPlan;
@@ -33,6 +35,7 @@ const PRIMARY_BUTTON_KEYS = new Set([
   'accept_job_price',
   'send_job_price',
   'send_job_price_form',
+  'revise_job_quote',
   'send_fixed_price',
   'mark_visit_done',
   'start_job',
@@ -75,7 +78,8 @@ export function NextActionCard({ plan, busy, error, notice, onRun }: Props) {
 
   const copy = actionCopy(plan, action);
   // The old Reschedule key is replaced by 'propose_reschedule', which has a server function.
-  const secondary = (action.secondary ?? []).filter((s) => s.key !== 'reschedule');
+  // The server also sends 'send_job_price_form', which is the same button as 'send_job_price'.
+  const secondary = (action.secondary ?? []).filter((s) => s.key !== 'reschedule' && s.key !== 'send_job_price_form');
   const terminal = Boolean(plan.terminal);
 
   const submit = (a: BookingAction) => {
@@ -108,6 +112,16 @@ export function NextActionCard({ plan, busy, error, notice, onRun }: Props) {
   };
 
   const press = (a: BookingAction) => {
+    if (
+      a.key === 'decline_job_price' &&
+      !window.confirm(
+        `Decline this price? The booking closes${(plan.credited_fee_minor ?? 0) > 0 ? ` and your ${money(plan.credited_fee_minor)} inspection fee is not refunded` : ''}. You can ask for changes instead.`,
+      )
+    ) {
+      return;
+    }
+    if (a.key === 'report_no_price' && !window.confirm('Tell AskAlert that no job price has arrived? The vendor’s payout is paused while our team checks.')) return;
+    if (a.key === 'report_inspection_not_done' && !window.confirm('Tell AskAlert the inspection did not happen? Our team checks the visit record and contacts you both.')) return;
     if (inputKindFor(a.key) === 'none') {
       onRun(a, {});
       return;
@@ -137,6 +151,18 @@ export function NextActionCard({ plan, busy, error, notice, onRun }: Props) {
 
   const renderForm = (a: BookingAction) => {
     const kind = inputKindFor(a.key);
+    if (kind === 'quote_lines') {
+      return (
+        <div className="mt-2 rounded-2xl border border-border/60 bg-card-muted p-3">
+          <JobQuoteForm
+            key={plan.job_quote?.version ?? 0}
+            quote={plan.job_quote ?? null}
+            busy={busy}
+            onSend={(items, note) => onRun(a, { items, text: note })}
+          />
+        </div>
+      );
+    }
     return (
       <div className="mt-2 space-y-2 rounded-2xl border border-border/60 bg-card-muted p-3">
         {kind === 'datetime' || kind === 'datetime_reason' ? (
@@ -182,7 +208,7 @@ export function NextActionCard({ plan, busy, error, notice, onRun }: Props) {
         ) : null}
         {kind === 'amount_text' || kind === 'text' ? (
           <Input
-            label={a.key === 'report_issue' ? 'What went wrong?' : 'Reason'}
+            label={a.key === 'report_issue' ? 'What went wrong?' : a.key === 'request_quote_changes' ? 'What should change?' : 'Reason'}
             value={text}
             onChange={(e) => setText(e.target.value)}
           />
@@ -230,7 +256,7 @@ export function NextActionCard({ plan, busy, error, notice, onRun }: Props) {
       {secondary.length > 0 ? (
         <div className="grid gap-2 sm:grid-cols-2">
           {secondary.map((s) =>
-            PRIMARY_BUTTON_KEYS.has(s.key) && s.key !== 'accept_job_price'
+            PRIMARY_BUTTON_KEYS.has(s.key) && s.key !== 'accept_job_price' && s.key !== 'revise_job_quote'
               ? renderButton(s, actionCopy(plan, s).button ?? secondaryLabel(s), 'primary')
               : renderButton(s, secondaryLabel(s), s.key === 'accept_fixed_price' || s.key === 'agree_skip_inspection' || s.key === 'accept_visit_change' ? 'primary' : 'ghost'),
           )}

@@ -325,7 +325,7 @@ export const tests = [
       buyerPlan = await plan(ctx, b.buyer, b.bookingId);
       assert.equal(buyerPlan.next_action.key, 'respond_to_job_price');
       assert.equal(buyerPlan.next_action.amount_minor, BALANCE);
-      assert.deepEqual(buyerPlan.next_action.secondary.map((a) => a.key), ['accept_job_price', 'negotiate_job_price', 'decline_job_price']);
+      assert.deepEqual(buyerPlan.next_action.secondary.map((a) => a.key), ['accept_job_price', 'negotiate_job_price', 'decline_job_price', 'request_quote_changes']);
       assert.equal((await plan(ctx, b.vendorUser, b.bookingId)).next_action.key, 'waiting_for_buyer_job_price_response');
 
       // The buyer was told, in plain words, with no leftover template tokens.

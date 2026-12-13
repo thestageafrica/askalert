@@ -5048,6 +5048,9 @@ var simulatedVendorsInputSchema = external_exports.object({
 }).strict();
 
 // packages/core/dist/booking-copy.js
+function dueDay(iso) {
+  return new Date(iso).toLocaleDateString("en-NG", { weekday: "short", day: "numeric", month: "short", timeZone: "Africa/Lagos" });
+}
 var money = (minor) => {
   const value = minor ?? 0;
   return new Intl.NumberFormat("en-NG", {
@@ -5087,7 +5090,7 @@ function actionCopy(plan, action) {
     case "pay_inspection_fee":
       return {
         title: `Pay inspection fee ${money(amount ?? plan.inspection_fee_minor)}`,
-        body: "Credited to the job if you hire this vendor. If the vendor does not show up or send a job price, you get it back.",
+        body: "Credited to the job if you hire this vendor. If the vendor does not show up or send a job price, our team checks and refunds it when due.",
         button: `Pay inspection fee ${money(amount ?? plan.inspection_fee_minor)}`
       };
     case "pay_balance":
@@ -5110,7 +5113,10 @@ function actionCopy(plan, action) {
     case "waiting_for_balance_payment":
       return { title: "Waiting for payment", body: "You start once the buyer has paid." };
     case "waiting_for_job_price":
-      return { title: "Waiting for the vendor\u2019s job price", body: "You get a message as soon as the price is ready." };
+      return {
+        title: "The vendor confirmed the inspection is done",
+        body: plan.job_price_due_at ? `Waiting for their job price. It is due by ${dueDay(plan.job_price_due_at)}. You get a message as soon as it is ready.` : "Waiting for their job price. You get a message as soon as it is ready."
+      };
     case "waiting_for_buyer_job_price_response":
       return { title: "Waiting for the buyer", body: "The buyer is looking at your job price." };
     case "waiting_for_service":
@@ -5133,6 +5139,10 @@ function actionCopy(plan, action) {
       return { title: "Send a fixed price", body: "The buyer agreed to skip the inspection. Say what the price includes.", button: "Send fixed price" };
     case "mark_visit_done":
       return { title: "Mark the visit done", body: "The buyer pays the fee; the address is visible to you now.", button: "Mark visit done" };
+    case "price_overdue_vendor":
+      return { title: "Your job price is overdue", body: "Our team is reviewing this booking. Your payout is paused until they decide." };
+    case "revise_job_quote":
+      return plan.job_quote?.status === "changes_requested" ? { title: "The buyer asked for changes", body: "Read what they asked for below, then edit your price.", button: "Edit price" } : { title: "Waiting for the buyer", body: "The buyer is looking at your job price. You can still edit it.", button: "Edit price" };
     case "send_job_price":
     case "send_job_price_form":
       return { title: "Send the job price", body: "Say what is included. The buyer sees their fee credit.", button: "Send job price" };
@@ -5219,6 +5229,11 @@ var ACTION_LABELS = {
   decline_job_price: "Decline",
   accept_job_counter: "Accept offer",
   keep_job_price: "Keep my price",
+  revise_job_quote: "Edit price",
+  request_quote_changes: "Ask for changes",
+  remind_vendor_price: "Remind the vendor",
+  report_no_price: "Report: no price yet",
+  report_inspection_not_done: "Inspection did not happen",
   approve_change: "Approve",
   decline_change: "Decline",
   cancel_change_request: "Cancel request",
@@ -5280,16 +5295,24 @@ function eventLine(event, viewer, vendorName) {
     case "visit_case_opened":
       return "Nobody confirmed the visit in time. AskAlert is reviewing it and will contact you";
     case "visit_vendor_no_show":
-      return `${v} did not check in. The fee is refunded`;
+      return `${v} did not check in. Our team checks the refund`;
     case "visit_buyer_no_show":
       return "The buyer was not there when the vendor arrived";
     case "visit_no_evidence":
     case "visit_conflict":
-      return "We could not confirm the visit. The fee is refunded and our team will review it";
+      return "We could not confirm the visit. Our team will review it and the refund";
     case "priority_rebook_offered":
       return "You can rebook with priority";
     case "noshow_reviewed":
       return "Our team reviewed the missed visit";
+    case "job_price_reminder_sent":
+      return `${byBuyer} reminded the vendor about the price`;
+    case "job_price_case_opened":
+      return "AskAlert is checking this booking";
+    case "job_price_case_refunded":
+      return `AskAlert approved a refund${amount}`;
+    case "job_quote_changes_requested":
+      return `${viewer === "buyer" ? "You" : "The buyer"} asked for price changes`;
     case "job_price_sent":
       return `${v} sent a job price${amount}`;
     case "job_price_accepted":
@@ -7041,7 +7064,20 @@ function waActions(plan) {
   const next = plan.next_action;
   if (!next) return [];
   const out = [];
-  const actionable = (a) => !a.disabled && !a.key.startsWith("waiting_") && a.key !== "vendor_in_service" && a.key !== "payout_status" && !a.key.startsWith("booking_") && a.key !== "extra_work_pending" && a.key !== "confirm_or_dispute" && !["set_visit_time", "vendor_arrive", "propose_reschedule", "cancel_visit", "withdraw_visit_change", "vendor_confirm_visit"].includes(a.key);
+  const actionable = (a) => !a.disabled && !a.key.startsWith("waiting_") && a.key !== "vendor_in_service" && a.key !== "payout_status" && !a.key.startsWith("booking_") && a.key !== "extra_work_pending" && a.key !== "confirm_or_dispute" && ![
+    "set_visit_time",
+    "vendor_arrive",
+    "propose_reschedule",
+    "cancel_visit",
+    "withdraw_visit_change",
+    "vendor_confirm_visit",
+    // The itemised price and requests to change it are typed in the app.
+    "revise_job_quote",
+    "request_quote_changes",
+    "remind_vendor_price",
+    "report_no_price",
+    "report_inspection_not_done"
+  ].includes(a.key);
   const containers = /* @__PURE__ */ new Set([
     "respond_skip_request",
     "respond_fixed_price",

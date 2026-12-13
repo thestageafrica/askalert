@@ -32,6 +32,10 @@ export const tests = [
       const x = await paidVisit(ctx);
       assert.equal((await summary(ctx, x.buyer, x)).closed, false, 'not closed yet');
       await cancel(ctx, x.buyer, x);
+      assert.equal((await summary(ctx, x.buyer, x)).money.state, 'under_review', 'the refund waits for an admin');
+      const ops = await createAdmin(ctx.admin, 'admin_operations');
+      const waiting = (await ctx.admin.query("select id from public.refund_requests where booking_id = $1 and status = 'pending'", [x.bookingId])).rows[0];
+      await call(ctx.as, ops, "select public.admin_decide_refund_request($1, 'approve', 'Checked')", [waiting.id]);
       const b = await summary(ctx, x.buyer, x);
       assert.equal(b.closed, true);
       assert.equal(b.cancelled_by, 'buyer');

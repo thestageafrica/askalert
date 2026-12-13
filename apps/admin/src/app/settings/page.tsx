@@ -13,6 +13,7 @@ import { RequestAbuseLimitsPanel } from '../../components/request-abuse-limits-p
 import { LeadsLiveSettingsPanel } from '../../components/leads-live-settings-panel';
 import { RatesFeesPanel } from '../../components/rates-fees-panel';
 import { BookingPolicyPanel } from '../../components/booking-policy-panel';
+import { FeeLimitsPanel } from '../../components/fee-limits-panel';
 import { ReminderWhatsAppPanel } from '../../components/reminder-whatsapp-panel';
 import { canEditDeskSettings, canInviteAdmins, canManageSettings, roleLabels, type AdminRole } from '../../lib/roles';
 
@@ -101,6 +102,7 @@ export default function SettingsPage() {
       <VendorStatusEmailPanel locked={locked} />
       <RatesFeesPanel locked={locked} />
       <BookingPolicyPanel locked={locked} />
+      <FeeLimitsPanel locked={locked} />
       <ReminderWhatsAppPanel locked={locked} />
 
       <section className="rounded-[1.5rem] border border-border bg-card p-5 shadow-sm">

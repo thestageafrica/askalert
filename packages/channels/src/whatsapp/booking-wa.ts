@@ -289,7 +289,9 @@ export function waActions(plan: BookingPlanView): BookingAction[] {
     !a.disabled && !a.key.startsWith('waiting_') && a.key !== 'vendor_in_service' && a.key !== 'payout_status'
     && !a.key.startsWith('booking_') && a.key !== 'extra_work_pending' && a.key !== 'confirm_or_dispute'
     // These need a date or a code typed in, or are destructive: they are done in the app.
-    && !['set_visit_time', 'vendor_arrive', 'propose_reschedule', 'cancel_visit', 'withdraw_visit_change', 'vendor_confirm_visit'].includes(a.key);
+    && !['set_visit_time', 'vendor_arrive', 'propose_reschedule', 'cancel_visit', 'withdraw_visit_change', 'vendor_confirm_visit',
+      // The itemised price and requests to change it are typed in the app.
+      'revise_job_quote', 'request_quote_changes', 'remind_vendor_price', 'report_no_price', 'report_inspection_not_done'].includes(a.key);
   const containers = new Set([
     'respond_skip_request', 'respond_fixed_price', 'respond_to_job_counter', 'respond_change_request',
     'confirm_or_dispute', 'vendor_in_service', 'respond_visit_change',

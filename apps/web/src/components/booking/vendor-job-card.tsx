@@ -29,7 +29,7 @@ export function VendorJobCardView({ plan, card }: { plan: BookingPlan; card: Ven
         </p>
       ) : null}
       {card.received_minor > 0 ? (
-        <p className="mt-2 text-xs text-muted-foreground">Received so far: {money(card.received_minor)} after commission</p>
+        <p className="mt-2 text-xs text-muted-foreground">Your share of what the buyer paid: {money(card.received_minor)} after commission. It is paid out after checks; see Earnings.</p>
       ) : null}
     </section>
   );

@@ -42,8 +42,8 @@ export const tests = [
         assert.equal(b.line_items[0].label, 'Inspection fee');
         assert.equal(b.total_minor, FEE);
         assert.equal(b.vat_enabled, true);
-        // Platform share is 50% of the fee; VAT is 7.5% of that.
-        const share = Math.round(FEE * 0.5);
+        // Platform share is 20% of the fee with a ₦1,000 minimum; VAT is 7.5% of that.
+        const share = Math.max(Math.round(FEE * 0.2), 100_000);
         assert.equal(b.vat_minor, Math.round(share * 0.075));
         assert.equal(b.vat_label, 'VAT on AskAlert service fee');
         assert.equal(b.commission_minor, undefined, 'the buyer does not see the commission');

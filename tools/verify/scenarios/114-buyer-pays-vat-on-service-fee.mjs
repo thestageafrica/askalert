@@ -28,7 +28,7 @@ export const tests = [
         const q = await addQuote(ctx, w, { type: 'inspection', amount: FEE });
         const { bookingId } = await choose(ctx, w, q);
         const p = await pay(ctx, w.buyer, bookingId, 'inspection_fee');
-        const vat = Math.round(Math.round(FEE * 0.5) * 0.075);
+        const vat = Math.round(Math.max(Math.round(FEE * 0.2), 100_000) * 0.075);
         assert.equal(p.amount_minor, FEE + vat, 'the buyer is charged the fee plus VAT');
 
         const inv = (await call(ctx.as, w.buyer, 'select public.get_payment_invoice($1) as r', [p.payment_id])).rows[0].r;

@@ -429,6 +429,8 @@ export const tests = [
       const fy = await payment(ctx.admin, y.feePayment.payment_id);
       const early = (await ctx.admin.query('select public.refund_booking_payment($1,$2,$3,$4) as r', [fy.id, 'buyer_cancel_early', '', null])).rows[0].r;
       assert.equal(early.amount_minor, FEE - fy.processor_fee_minor, 'everything but the processing fee');
+      assert.equal(early.status, 'awaiting_approval', 'the system only asks; an admin approves');
+      await call(ctx.as, sup, "select public.admin_decide_refund_request($1, 'approve', 'Cancelled in good time')", [early.request_id]);
       assert.equal((await booking(ctx.admin, y.bookingId)).current_stage, 'cancelled');
       const net = await ctx.admin.query(
         `select account, sum(debit_minor)::int - sum(credit_minor)::int as net from public.ledger_entries where payment_id = $1 group by account`,
@@ -464,7 +466,7 @@ export const tests = [
     },
   },
   {
-    name: 'no job price within three days of the visit refunds the fee in full and cancels the booking (timer)',
+    name: 'no job price within three days of the visit opens a case; an admin approves the full refund and the booking is cancelled',
     async run(ctx) {
       const w = await makeWorld(ctx);
       const x = await inspectionBookingWithFeePaid(ctx, w);
@@ -476,13 +478,17 @@ export const tests = [
       );
       await ctx.admin.query('select public.process_booking_timers()');
       assert.equal((await booking(ctx.admin, x.bookingId)).current_stage, 'job_price');
-      // Four days: refund and cancel; running again changes nothing.
+      // Four days: a case, and still no refund until an admin decides; running again changes nothing.
       await ctx.admin.query(
         `update public.bookings set stage_timestamps = stage_timestamps || jsonb_build_object('job_price', (timezone('utc', now()) - interval '4 days')::text) where id = $1`,
         [x.bookingId],
       );
       await ctx.admin.query('select public.process_booking_timers()');
       await ctx.admin.query('select public.process_booking_timers()');
+      assert.equal((await booking(ctx.admin, x.bookingId)).current_stage, 'job_price');
+      const cases = (await ctx.admin.query("select id from public.job_price_cases where booking_id = $1 and status = 'open'", [x.bookingId])).rows;
+      assert.equal(cases.length, 1);
+      await call(ctx.as, w.ops, "select public.admin_resolve_price_case($1, 'refund', 'Vendor did not answer')", [cases[0].id]);
       assert.equal((await booking(ctx.admin, x.bookingId)).current_stage, 'cancelled');
       assert.equal((await payment(ctx.admin, x.feePayment.payment_id)).status, 'refunded');
       const n = await ctx.admin.query(`select count(*)::int as n from public.refunds where payment_id = $1`, [x.feePayment.payment_id]);
@@ -495,6 +501,8 @@ export const tests = [
   {
     name: 'payout release: fee payout only after the visit, job payout only after the buyer confirms, references are deterministic, manual release by an admin',
     async run(ctx) {
+      await ctx.admin.query("update public.booking_policy_settings set conditional_payout_release = false where id = 'default'");
+      try {
       const w = await makeWorld(ctx);
       const x = await inspectionBookingWithFeePaid(ctx, w);
       const feePayout = (await payouts(ctx.admin, x.bookingId))[0];
@@ -543,6 +551,9 @@ export const tests = [
       assert.equal(sumBy(paidRows.rows, 'vendor_payable', 'debit_minor'), jp.amount_minor);
       assert.equal(sumBy(paidRows.rows, 'vendor_paid', 'credit_minor'), jp.amount_minor);
       assert.equal((await notificationsFor(ctx.admin, x.vendor.userId, 'payout.paid')).length, 1);
+      } finally {
+        await ctx.admin.query("update public.booking_policy_settings set conditional_payout_release = true where id = 'default'");
+      }
     },
   },
   {

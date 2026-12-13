@@ -12,6 +12,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { AskAlertSupabase } from '@askalert/db';
 import { z } from 'zod';
 import { initiatePaymentAttempt } from '../checkout-remote';
+import { jobQuoteSchema, type JobQuoteItem } from './job-quote';
 
 function remote(client: AskAlertSupabase): SupabaseClient {
   return client as unknown as SupabaseClient;
@@ -115,6 +116,10 @@ export const bookingPlanSchema = z.object({
   visit_silence_hours: z.number().int().optional(),
   visit_case_open: z.boolean().optional(),
   vendor_marked_done_at: z.string().nullable().optional(),
+  job_price_due_at: z.string().nullable().optional(),
+  job_quote: jobQuoteSchema.nullable().optional(),
+  price_case: z.object({ reason: z.string(), due_at: z.string() }).nullable().optional(),
+  refund_awaiting_minor: intOrNull,
   caller_role: z.enum(['buyer', 'vendor', 'admin']),
   stages: z.array(stageSchema),
   next_action: actionSchema.nullable(),
@@ -177,6 +182,8 @@ export type ActionInput = {
   text?: string;
   includesMaterials?: boolean;
   includesTransport?: boolean;
+  /** Lines of an itemised job price. */
+  items?: JobQuoteItem[];
   rating?: number;
   /** A visit time as an ISO string. */
   visitAt?: string;
@@ -189,13 +196,16 @@ export type ActionResult =
   | { ok: false; stale?: boolean; error: string };
 
 /** What each action needs typed in before it can run. */
-export type InputKind = 'none' | 'amount_terms' | 'amount' | 'amount_text' | 'text' | 'rating' | 'datetime' | 'datetime_reason' | 'code' | 'reason_optional';
+export type InputKind = 'none' | 'quote_lines' | 'amount_terms' | 'amount' | 'amount_text' | 'text' | 'rating' | 'datetime' | 'datetime_reason' | 'code' | 'reason_optional';
 
 export function inputKindFor(key: string): InputKind {
   switch (key) {
     case 'send_job_price':
     case 'send_job_price_form':
-      return 'amount_terms';
+    case 'revise_job_quote':
+      return 'quote_lines';
+    case 'request_quote_changes':
+      return 'text';
     case 'send_fixed_price':
       return 'amount_terms';
     case 'negotiate_job_price':
@@ -230,6 +240,9 @@ const ERROR_TEXT: Record<string, string> = {
   invalid_counter: 'Enter an amount below the vendor’s price.',
   invalid_amount: 'Enter an amount greater than zero.',
   invalid_job_price: 'Enter a job price greater than zero.',
+  invalid_items: 'Give every item a name and a price.',
+  changes_already_requested: 'You already asked for changes. The vendor answers next.',
+  change_limit_reached: 'You have asked for changes three times.',
   extra_work_unresolved: 'Answer the extra work request first.',
   change_request_open: 'There is already an open extra work request.',
   awaiting_admin_review: 'Our team is checking this extra work. You will be told when it is ready.',
@@ -246,6 +259,10 @@ const ERROR_TEXT: Record<string, string> = {
   visit_already_started: 'The visit has already started.',
   checkin_not_open: 'Check-in opens shortly before the visit time.',
   arrival_required: 'Check in at the visit first.',
+  price_overdue: 'The time to send this price has passed. Our team is reviewing the booking.',
+  reminded_recently: 'You can remind the vendor once a day.',
+  too_early_to_report: 'You can report this a day after the inspection.',
+  already_reported: 'Our team is already checking this booking.',
   stale_state: 'This booking changed. We loaded the latest.',
 };
 
@@ -270,6 +287,11 @@ async function call(
     return { ok: false, stale: f.stale, error: f.text };
   }
   return { ok: true };
+}
+
+async function withMessage(result: Promise<ActionResult>, message: string): Promise<ActionResult> {
+  const r = await result;
+  return r.ok ? { ok: true, message } : r;
 }
 
 async function startPayment(
@@ -331,6 +353,16 @@ export async function runBookingAction(
       }
       return r;
     }
+    case 'remind_vendor_price':
+      return withMessage(call(client, 'booking_buyer_remind_price', { p_booking_id: id, p_state_version: v }), 'Reminder sent to the vendor.');
+    case 'report_no_price':
+    case 'report_inspection_not_done':
+      return withMessage(
+        call(client, 'booking_buyer_report_price', { p_booking_id: id, p_state_version: v, p_kind: action.key === 'report_no_price' ? 'no_price' : 'not_done' }),
+        'Thank you. Our team will check and contact you.',
+      );
+    case 'request_quote_changes':
+      return call(client, 'booking_buyer_request_quote_changes', { p_booking_id: id, p_state_version: v, p_note: input.text ?? '' });
     case 'decline_job_price':
       return call(client, 'booking_buyer_decline_job_price', { p_booking_id: id, p_state_version: v, p_reason: '' });
     case 'negotiate_job_price':
@@ -363,13 +395,12 @@ export async function runBookingAction(
       return call(client, 'booking_vendor_mark_visit_done', { p_booking_id: id, p_state_version: v });
     case 'send_job_price':
     case 'send_job_price_form':
-      return call(client, 'booking_vendor_send_job_price', {
+    case 'revise_job_quote':
+      return call(client, 'booking_vendor_send_job_quote', {
         p_booking_id: id,
         p_state_version: v,
-        p_job_price_minor: input.amountMinor ?? 0,
-        p_includes_mats: Boolean(input.includesMaterials),
-        p_includes_transport: Boolean(input.includesTransport),
-        p_conditions: input.text ?? '',
+        p_items: input.items ?? [],
+        p_note: input.text ?? '',
       });
     case 'start_job':
       return call(client, 'vendor_start_booking', { p_booking_id: id });

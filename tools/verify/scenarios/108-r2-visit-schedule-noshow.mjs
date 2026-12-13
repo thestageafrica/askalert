@@ -34,6 +34,16 @@ const setVisitAt = (admin, id, iso) => admin.query('update public.bookings set v
 const resolve = (admin, id) => admin.query('select public.booking_resolve_noshow($1) as r', [id]).then((r) => r.rows[0].r);
 const hoursFromNow = (h) => new Date(Date.now() + h * 3600000).toISOString();
 
+/** Refunds wait for an admin: approve what this booking is waiting for. */
+async function approveRefunds(ctx, bookingId) {
+  const ops = await createAdmin(ctx.admin, 'admin_operations');
+  const waiting = await ctx.admin.query("select id from public.refund_requests where booking_id = $1 and status = 'pending'", [bookingId]);
+  assert.ok(waiting.rows.length > 0, 'a refund is waiting');
+  for (const q of waiting.rows) {
+    await call(ctx.as, ops, "select public.admin_decide_refund_request($1, 'approve', 'Checked')", [q.id]);
+  }
+}
+
 export const tests = [
   {
     name: 'the vendor sets the visit time; past, too far and non-vendor are refused; the inspection booking follows',
@@ -165,6 +175,7 @@ export const tests = [
       let v = (await row(ctx.admin, early.bookingId)).state_version;
       const e = await buyerCall(ctx, early, 'select public.booking_cancel_visit($1, $2, $3) as r', [early.bookingId, v, 'Changed my mind']);
       assert.equal(e.rule, 'buyer_cancel_early');
+      await approveRefunds(ctx, early.bookingId);
       assert.equal((await refundsFor(ctx.admin, early.bookingId))[0].amount_minor, FEE);
       assert.equal((await row(ctx.admin, early.bookingId)).current_stage, 'cancelled');
 
@@ -175,6 +186,7 @@ export const tests = [
       v = (await row(ctx.admin, late.bookingId)).state_version;
       const l = await buyerCall(ctx, late, 'select public.booking_cancel_visit($1, $2, $3) as r', [late.bookingId, v, 'Cannot make it']);
       assert.equal(l.rule, 'buyer_cancel_late');
+      await approveRefunds(ctx, late.bookingId);
       assert.equal((await refundsFor(ctx.admin, late.bookingId))[0].amount_minor, fee.amount_minor - fee.commission_minor);
 
       const vend = await visitWorld(ctx);
@@ -182,6 +194,7 @@ export const tests = [
       v = (await row(ctx.admin, vend.bookingId)).state_version;
       const vc = await vendorCall(ctx, vend, 'select public.booking_cancel_visit($1, $2, $3) as r', [vend.bookingId, v, 'Van broke down']);
       assert.equal(vc.rule, 'vendor_cancelled');
+      await approveRefunds(ctx, vend.bookingId);
       assert.equal((await refundsFor(ctx.admin, vend.bookingId))[0].amount_minor, FEE);
       assert.equal((await ctx.admin.query('select count(*)::int as n from public.vendor_strikes where booking_id = $1', [vend.bookingId])).rows[0].n, 1);
 

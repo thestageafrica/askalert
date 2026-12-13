@@ -336,6 +336,10 @@ export async function sendRemoteVendorQuote(
     p_channel: checked.data.channel,
   });
   if (error) {
+    const range = /inspection_fee_out_of_range: allowed (.+) to (.+)$/.exec(error.message);
+    if (range) {
+      return { ok: false, error: `The inspection fee must be between ${range[1]} and ${range[2]}.` };
+    }
     if (error.message.includes('lead_not_open')) {
       return { ok: false, error: 'This lead is no longer open for quotes.' };
     }
@@ -365,6 +369,10 @@ export async function reviseRemoteVendorQuote(
     p_channel: 'app',
   });
   if (error) {
+    const range = /inspection_fee_out_of_range: allowed (.+) to (.+)$/.exec(error.message);
+    if (range) {
+      return { ok: false, error: `The inspection fee must be between ${range[1]} and ${range[2]}.` };
+    }
     if (error.message.includes('quote_not_editable')) {
       return { ok: false, error: 'This quote can no longer be revised.' };
     }

@@ -10,6 +10,7 @@
  */
 
 import { z } from 'zod';
+import { jobQuoteSchema } from './app/job-quote';
 import type { AskAlertSupabase } from '@askalert/db';
 
 function remote(client: AskAlertSupabase) {
@@ -74,6 +75,7 @@ const invoiceSchema = z.object({
   service_label:        z.string().nullable().optional(),
   /** Why the invoice can no longer be paid: refunded, partly_refunded or booking_closed. */
   lock_reason:          z.string().nullable().optional(),
+  job_quote:            jobQuoteSchema.nullable().optional(),
   job_price_minor:      z.number().int().nullable().optional(),
   credited_fee_minor:   z.number().int().nullable().optional(),
   extra_total_minor:    z.number().int().nullable().optional(),

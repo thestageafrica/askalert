@@ -139,11 +139,23 @@ function BookingNotes({ invoice }: { invoice: PaymentInvoice }) {
   const credit = invoice.credited_fee_minor ?? 0;
   const extras = invoice.extra_work ?? [];
   const showBalance = invoice.purpose === 'inspection_balance' && invoice.job_price_minor != null && credit > 0;
-  if (!showBalance && !vr && extras.length === 0 && invoice.purpose !== 'inspection_fee') return null;
+  const quote = invoice.job_quote ?? null;
+  if (!showBalance && !vr && !quote && extras.length === 0 && invoice.purpose !== 'inspection_fee') return null;
   return (
     <div className="space-y-3 rounded-xl border border-border bg-muted/20 px-4 py-3 text-sm">
       {invoice.purpose === 'inspection_fee' && (
         <p className="text-muted-foreground">If you go ahead with this vendor, this fee is credited toward the job price.</p>
+      )}
+      {quote && (
+        <div className="space-y-1">
+          <p className="font-semibold text-foreground">Accepted price, version {quote.version}</p>
+          <dl className="space-y-1">
+            {quote.items.map((item, i) => (
+              <div key={i} className="flex justify-between gap-3"><dt className="min-w-0 break-words text-muted-foreground">{item.name}</dt><dd className="shrink-0 tabular-nums">{naira(item.amount_minor)}</dd></div>
+            ))}
+          </dl>
+          {quote.note ? <p className="break-words text-muted-foreground">{quote.note}</p> : null}
+        </div>
       )}
       {showBalance && bd && (
         <dl className="space-y-1">
