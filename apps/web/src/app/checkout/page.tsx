@@ -16,6 +16,7 @@ import {
   type BreakdownSnapshot,
   type PaymentInvoice,
 } from '../../lib/checkout-remote';
+import { RENT_NOTICE, fetchBookingPlan } from '../../lib/app/booking-plan';
 
 // â"€â"€ Helpers â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
 
@@ -134,6 +135,15 @@ function LineItems({ breakdown }: { breakdown: BreakdownSnapshot }) {
 
 /** Money notes for booking payments: credit toward the job, what the vendor receives, extra work. */
 function BookingNotes({ invoice }: { invoice: PaymentInvoice }) {
+  // A viewing fee is the whole charge, so the usual 'credited toward the job' note would be wrong.
+  const [viewing, setViewing] = useState<boolean | null>(null);
+  const bookingId = invoice.purpose === 'inspection_fee' ? (invoice.booking_id ?? null) : null;
+  useEffect(() => {
+    const client = authClient();
+    if (!bookingId || !client) return;
+    void fetchBookingPlan(client, bookingId).then((r) => setViewing(r.ok && Boolean(r.plan.viewing)));
+  }, [bookingId]);
+
   const bd = invoice.breakdown;
   const vr = invoice.vendor_receive;
   const credit = invoice.credited_fee_minor ?? 0;
@@ -143,8 +153,10 @@ function BookingNotes({ invoice }: { invoice: PaymentInvoice }) {
   if (!showBalance && !vr && !quote && extras.length === 0 && invoice.purpose !== 'inspection_fee') return null;
   return (
     <div className="space-y-3 rounded-xl border border-border bg-muted/20 px-4 py-3 text-sm">
-      {invoice.purpose === 'inspection_fee' && (
-        <p className="text-muted-foreground">If you go ahead with this vendor, this fee is credited toward the job price.</p>
+      {invoice.purpose === 'inspection_fee' && (!bookingId || viewing !== null) && (
+        <p className="text-muted-foreground">
+          {viewing ? `This fee is for the viewing only. ${RENT_NOTICE}` : 'If you go ahead with this vendor, this fee is credited toward the job price.'}
+        </p>
       )}
       {quote && (
         <div className="space-y-1">

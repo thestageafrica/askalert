@@ -527,7 +527,8 @@ export async function createRemoteBuyerRequest(
     if (error.message.includes('items_required')) {
       return { ok: false, error: 'Add at least one service to your ask.' };
     }
-    return { ok: false, error: 'Could not send your request. Please try again.' };
+    // Only the error code is shown (never the message), so support can tell what refused it.
+    return { ok: false, error: `Could not send your request. Please try again.${error.code ? ` (code ${error.code})` : ''}` };
   }
   const parsed = z
     .object({ request_id: z.string(), request_ref: z.string() })

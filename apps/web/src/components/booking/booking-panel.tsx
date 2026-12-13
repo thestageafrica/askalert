@@ -11,6 +11,7 @@ import {
   fetchBookingPlan,
   fetchVendorJobCard,
   money,
+  RENT_NOTICE,
   runBookingAction,
   type ActionInput,
   type BookingAction,
@@ -18,6 +19,7 @@ import {
   type VendorJobCard,
 } from '../../lib/app/booking-plan';
 import { StageBar } from './stage-bar';
+import { SupportId } from '../app/support-id';
 import { NextActionCard } from './next-action-card';
 import { BookingTimeline } from './booking-timeline';
 import { VendorJobCardView } from './vendor-job-card';
@@ -200,6 +202,11 @@ export function BookingPanel({ requestId, vendorName, onBooking }: Props) {
   return (
     <div className="space-y-4">
       <StageBar plan={plan} />
+      {plan.viewing && plan.caller_role === 'buyer' ? (
+        <p role="note" className="rounded-[1.5rem] border border-orange-500/40 bg-orange-500/10 p-4 text-sm font-semibold text-foreground">
+          {RENT_NOTICE}
+        </p>
+      ) : null}
       {plan.visit_case_open ? (
         <p role="status" className="rounded-[1.5rem] border border-orange-500/40 bg-orange-500/10 p-4 text-sm font-semibold text-foreground">
           AskAlert is reviewing this visit. Nothing was cancelled or refunded. Our team will contact you to check what happened.
@@ -222,6 +229,8 @@ export function BookingPanel({ requestId, vendorName, onBooking }: Props) {
       {plan.caller_role === 'vendor' && card ? <VendorJobCardView plan={plan} card={card} /> : null}
       {webSupabaseEnabled() ? <BookingLinksCard plan={plan} /> : null}
       <BookingTimeline plan={plan} vendorName={vendorName} />
+      {/* The buyer's reference is at the top of the request page; the vendor sees theirs here. */}
+      {plan.caller_role === 'vendor' ? <SupportId id={plan.support_id} /> : null}
     </div>
   );
 }

@@ -8,6 +8,7 @@ import carpentry from './carpentry.json' with { type: 'json' };
 import events from './events.json' with { type: 'json' };
 import homeCare from './home-care.json' with { type: 'json' };
 import professionalServices from './professional-services.json' with { type: 'json' };
+import realEstate from './real-estate.json' with { type: 'json' };
 import security from './security.json' with { type: 'json' };
 import shortlets from './shortlets.json' with { type: 'json' };
 import tailoring from './tailoring.json' with { type: 'json' };
@@ -25,6 +26,7 @@ const seedInputs: ReadonlyArray<{ slug: string; data: unknown }> = [
   { slug: 'carpentry', data: carpentry },
   { slug: 'professional-services', data: professionalServices },
   { slug: 'tutors', data: tutors },
+  { slug: 'real-estate', data: realEstate },
 ];
 
 function loadSeed(slug: string, input: unknown): CatalogCategorySeed {

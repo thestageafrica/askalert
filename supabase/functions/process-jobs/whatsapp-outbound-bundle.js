@@ -5060,6 +5060,7 @@ var money = (minor) => {
     maximumFractionDigits: 2
   }).format(value / 100);
 };
+var RENT_NOTICE = "Do not pay rent or deposits before viewing. AskAlert does not collect them.";
 function visitWhen(iso) {
   if (!iso)
     return "";
@@ -5088,6 +5089,10 @@ function actionCopy(plan, action) {
   const credit = plan.credited_fee_minor ?? 0;
   switch (action.key) {
     case "pay_inspection_fee":
+      if (plan.viewing) {
+        const price = money(amount ?? plan.inspection_fee_minor);
+        return { title: `Pay viewing fee ${price}`, body: `This fee is for the viewing only. ${RENT_NOTICE}`, button: `Pay viewing fee ${price}` };
+      }
       return {
         title: `Pay inspection fee ${money(amount ?? plan.inspection_fee_minor)}`,
         body: "Credited to the job if you hire this vendor. If the vendor does not show up or send a job price, our team checks and refunds it when due.",
@@ -5178,7 +5183,17 @@ function actionCopy(plan, action) {
       return { title: "Is the job done?", body: `We confirm for you automatically unless you report an issue${autoConfirmIn(plan)}.` };
     case "confirm_job_done":
       return { title: "Confirm job done", body: "Only confirm when you are happy with the work.", button: "Confirm job done" };
+    case "mark_viewing_done":
+      return { title: "Mark the viewing done", body: "The buyer then confirms it. Your share is paid after our team reviews it.", button: "Mark viewing done" };
+    case "waiting_for_viewing_result":
+      return { title: "Waiting for the buyer", body: "The buyer confirms the viewing. Your share is paid after our team reviews it." };
+    case "confirm_viewing":
+      return { title: "How did the viewing go?", body: `One tap tells us. ${RENT_NOTICE}`, button: "I viewed the property" };
+    case "viewing_not_happened":
+      return { title: "The viewing did not happen", body: "Our team checks the check-in record.", button: "The viewing did not happen" };
     case "rate_vendor":
+      if (plan.viewing)
+        return { title: "Rate the agent", body: "Your rating helps other buyers.", button: "Rate" };
       return { title: "Rate the vendor", body: "Your rating helps other buyers.", button: "Rate" };
     case "payout_status":
       return { title: "Job complete", body: "Your payout and receipt are on the way." };
@@ -5244,6 +5259,9 @@ var ACTION_LABELS = {
   raise_extra_work: "Raise extra work",
   rate_vendor: "Rate",
   mark_visit_done: "Mark visit done",
+  mark_viewing_done: "Mark viewing done",
+  confirm_viewing: "I viewed the property",
+  viewing_not_happened: "The viewing did not happen",
   pay_inspection_fee: "Pay inspection fee"
 };
 function secondaryLabel(action) {
@@ -5274,6 +5292,12 @@ function eventLine(event, viewer, vendorName) {
       return typeof meta.scheduled_at === "string" ? `Inspection scheduled for ${new Date(meta.scheduled_at).toLocaleString("en-NG", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : "Inspection scheduled";
     case "visit_done":
       return `${v} completed the visit`;
+    case "viewing_marked":
+      return `${v} marked the viewing done`;
+    case "viewing_confirmed":
+      return `${viewer === "buyer" ? "You" : "The buyer"} confirmed the viewing`;
+    case "viewing_auto_confirmed":
+      return "Viewing confirmed automatically";
     case "visit_time_set":
       return typeof meta.visit_at === "string" ? `${event.actor_role === "vendor" ? v : "The visit"} set the visit for ${visitWhen(meta.visit_at)}` : "Visit time set";
     case "visit_change_requested":
@@ -5293,6 +5317,8 @@ function eventLine(event, viewer, vendorName) {
     case "visit_case_resolved":
       return meta.outcome === "refund_full" ? "AskAlert reviewed the visit and refunded the fee" : meta.outcome === "refund_partial" ? "AskAlert reviewed the visit and refunded part of the fee" : meta.outcome === "pay_vendor" ? "AskAlert reviewed the visit and decided it counts as booked" : "AskAlert reviewed the visit and kept it open as booked";
     case "visit_case_opened":
+      if (meta.reason === "viewing_disputed")
+        return `${viewer === "buyer" ? "You" : "The buyer"} said the viewing did not happen. AskAlert is checking`;
       return "Nobody confirmed the visit in time. AskAlert is reviewing it and will contact you";
     case "visit_vendor_no_show":
       return `${v} did not check in. Our team checks the refund`;
@@ -6989,6 +7015,8 @@ var BOOKING_WA_RULES = {
   buyer_ready: [{ to: "vendor", kind: "info" }],
   vendor_arrived: [{ to: "buyer", kind: "info" }],
   visit_vendor_no_show: [{ to: "buyer", kind: "info", urgent: true }, { to: "vendor", kind: "info" }],
+  viewing_marked: [{ to: "buyer", kind: "info" }],
+  viewing_confirmed: [{ to: "vendor", kind: "info" }],
   visit_buyer_no_show: [{ to: "buyer", kind: "info" }, { to: "vendor", kind: "info" }],
   visit_no_evidence: [{ to: "buyer", kind: "info", urgent: true }, { to: "vendor", kind: "info" }],
   visit_conflict: [{ to: "buyer", kind: "info", urgent: true }, { to: "vendor", kind: "info" }],
@@ -7035,6 +7063,9 @@ var BUTTON_TITLE = {
   agree_skip_inspection: "Agree, ask price",
   send_fixed_price: "Send fixed price",
   mark_visit_done: "Mark visit done",
+  mark_viewing_done: "Viewing done",
+  confirm_viewing: "I viewed it",
+  viewing_not_happened: "It did not happen",
   send_job_price: "Send job price",
   send_job_price_form: "Send job price",
   accept_job_counter: "Accept offer",
@@ -7076,7 +7107,8 @@ function waActions(plan) {
     "request_quote_changes",
     "remind_vendor_price",
     "report_no_price",
-    "report_inspection_not_done"
+    "report_inspection_not_done",
+    "viewing_not_happened"
   ].includes(a.key);
   const containers = /* @__PURE__ */ new Set([
     "respond_skip_request",

@@ -224,6 +224,8 @@ export {
   secondaryLabel,
   serviceHeadline,
   stageLabel,
+  stageCopy,
+  RENT_NOTICE,
   timelineLines,
   visitWhen,
   type ActionCopy,

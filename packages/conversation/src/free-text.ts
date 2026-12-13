@@ -174,8 +174,16 @@ export function parseFreeTextRequest(
     }
   }
 
+  // Asking to see a place to rent or buy is a property viewing, not a shortlet stay or a repair.
+  const place = '\\b(apartment|flat|house|duplex|property|office|shop|land)\\b';
+  const intent = '(\\bview(ing)?\\b|to rent|to buy|for rent|for sale)';
+  const viewing = new RegExp(`house\\s*hunt|property viewing|${intent}.{0,40}${place}|${place}.{0,40}${intent}`).test(lower);
+
   if (/home\s*care|cleaner|cleaning/.test(lower)) {
     categorySlug = 'home-care';
+  } else if (viewing && seeds.some((seed) => seed.category_slug === 'real-estate')) {
+    categorySlug = 'real-estate';
+    serviceSlugs.add('property-viewing');
   } else if (/shortlet|apartment|airbnb/.test(lower)) {
     categorySlug = categorySlug === 'events' ? categorySlug : 'shortlets';
   }

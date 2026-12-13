@@ -11,7 +11,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { AskAlertSupabase } from '@askalert/db';
 import { z } from 'zod';
-import { initiatePaymentAttempt } from '../checkout-remote';
 import { jobQuoteSchema, type JobQuoteItem } from './job-quote';
 
 function remote(client: AskAlertSupabase): SupabaseClient {
@@ -92,6 +91,8 @@ export const bookingPlanSchema = z.object({
   terminal: z.string().nullable().optional(),
   state_version: z.number().int(),
   inspection_skipped: z.boolean().optional(),
+  viewing: z.boolean().optional(),
+  support_id: z.string().nullable().optional(),
   skip_status: z.string().nullable().optional(),
   inspection_fee_minor: intOrNull,
   credited_fee_minor: intOrNull,
@@ -161,6 +162,8 @@ export {
   money,
   STAGE_COPY,
   stageLabel,
+  stageCopy,
+  RENT_NOTICE,
   PHONE_GROUPS,
   phoneSegments,
   disabledReasonText,
@@ -264,6 +267,8 @@ const ERROR_TEXT: Record<string, string> = {
   too_early_to_report: 'You can report this a day after the inspection.',
   already_reported: 'Our team is already checking this booking.',
   stale_state: 'This booking changed. We loaded the latest.',
+  code_required: 'Check in with the buyer’s arrival code first.',
+  invalid_outcome: 'That choice is not available.',
 };
 
 export function friendlyError(message: string | undefined): { text: string; stale: boolean } {
@@ -294,6 +299,7 @@ async function withMessage(result: Promise<ActionResult>, message: string): Prom
   return r.ok ? { ok: true, message } : r;
 }
 
+/** Every pay button opens the invoice first; its own Pay button goes to Flutterwave. */
 async function startPayment(
   client: AskAlertSupabase,
   plan: BookingPlan,
@@ -310,9 +316,7 @@ async function startPayment(
   }
   const row = created.data as { payment_id?: string } | null;
   if (!row?.payment_id) return { ok: false, error: 'Could not start the payment. Please try again.' };
-  const started = await initiatePaymentAttempt(client, row.payment_id);
-  if (!started.ok) return { ok: false, error: started.error };
-  return { ok: true, redirectUrl: started.checkoutUrl };
+  return { ok: true, redirectUrl: `/checkout/?id=${encodeURIComponent(row.payment_id)}` };
 }
 
 /**
@@ -393,6 +397,15 @@ export async function runBookingAction(
       });
     case 'mark_visit_done':
       return call(client, 'booking_vendor_mark_visit_done', { p_booking_id: id, p_state_version: v });
+    case 'mark_viewing_done':
+      return call(client, 'booking_vendor_mark_visit_done', { p_booking_id: id, p_state_version: v });
+    case 'confirm_viewing':
+      return call(client, 'booking_buyer_viewing_result', { p_booking_id: id, p_state_version: v, p_result: 'viewed' });
+    case 'viewing_not_happened':
+      return withMessage(
+        call(client, 'booking_buyer_viewing_result', { p_booking_id: id, p_state_version: v, p_result: 'not_happened' }),
+        'Thank you. Our team will check and contact you.',
+      );
     case 'send_job_price':
     case 'send_job_price_form':
     case 'revise_job_quote':

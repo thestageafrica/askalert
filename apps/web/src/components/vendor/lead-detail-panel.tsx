@@ -19,6 +19,7 @@ import { vendorAskQuestion } from '../../lib/app/conversation-remote';
 import { navigateStatic, vendorChatHref } from '../../lib/app/static-nav';
 import { LeadSummaryCard } from './lead-summary-card';
 import { LeadBookingCard } from './lead-booking-card';
+import { SupportId } from '../app/support-id';
 import { openLeadChat } from '../../lib/app/booking-links-remote';
 
 type QuoteMode = 'rate_card' | 'custom' | 'itemised' | 'inspection_offer' | 'revise' | null;
@@ -298,7 +299,8 @@ export function LeadDetailPanel({
         </p>
       ) : null}
 
-      <div className="mt-4">
+      <div className="mt-4 space-y-3">
+        <SupportId id={detail.publicRef} />
         <LeadSummaryCard summary={detail.summary} fallbackTitle={detail.title} />
       </div>
 

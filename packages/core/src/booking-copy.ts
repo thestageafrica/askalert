@@ -63,6 +63,8 @@ export type BookingPlan = {
   terminal?: string | null;
   state_version: number;
   inspection_skipped?: boolean;
+  /** The booking ends with the viewing: no job price, and the fee is the whole charge. */
+  viewing?: boolean;
   job_price_due_at?: string | null;
   job_quote?: { version: number; status: string } | null;
   skip_status?: string | null;
@@ -107,6 +109,9 @@ export const money = (minor: number | null | undefined): string => {
 };
 
 type StageCopy = { label: string; short: string; explain: (plan: BookingPlan) => string };
+
+/** Shown to the buyer on every viewing booking, in the app and in the payment message. */
+export const RENT_NOTICE = 'Do not pay rent or deposits before viewing. AskAlert does not collect them.';
 
 const who = (plan: BookingPlan, buyerText: string, vendorText: string): string =>
   plan.caller_role === 'vendor' ? vendorText : buyerText;
@@ -172,6 +177,29 @@ export const STAGE_COPY: Record<string, StageCopy> = {
   disputed: { label: 'In review', short: 'In review', explain: () => 'An issue was raised. Our team is reviewing it.' },
 };
 
+/** The stages that read differently when the booking is a property viewing. */
+const VIEWING_STAGE_COPY: Record<string, StageCopy> = {
+  inspection_fee: {
+    label: 'Viewing fee',
+    short: 'Viewing',
+    explain: (p) => who(p, `You pay the viewing fee${p.inspection_fee_minor ? ` (${money(p.inspection_fee_minor)})` : ''}. It is the only charge on AskAlert.`, 'The buyer pays the viewing fee to confirm the viewing.'),
+  },
+  visit: {
+    label: 'Viewing',
+    short: 'Viewing',
+    explain: (p) => who(p, 'The agent shows you the property. Afterwards, tell us whether it happened.', 'You show the property. Check in with the buyer’s code.'),
+  },
+  done: {
+    label: 'Done',
+    short: 'Done',
+    explain: (p) => who(p, 'The viewing is complete. You can rate the agent.', 'The viewing is complete. Your share is paid after review.'),
+  },
+};
+
+export function stageCopy(key: string, viewing?: boolean): StageCopy | undefined {
+  return (viewing ? VIEWING_STAGE_COPY[key] : undefined) ?? STAGE_COPY[key];
+}
+
 export function stageLabel(key: string): string {
   return STAGE_COPY[key]?.label ?? 'Step';
 }
@@ -194,7 +222,7 @@ export type PhoneSegment = {
   stageKey: string;
 };
 
-export function phoneSegments(stages: BookingStage[]): PhoneSegment[] {
+export function phoneSegments(stages: BookingStage[], viewing = false): PhoneSegment[] {
   const byKey = new Map(stages.map((s) => [s.key, s]));
   const out: PhoneSegment[] = [];
   for (const group of PHONE_GROUPS) {
@@ -210,7 +238,7 @@ export function phoneSegments(stages: BookingStage[]): PhoneSegment[] {
           : inside.some((s) => s.status === 'done')
             ? 'current'
             : 'upcoming';
-    out.push({ id: group.id, label: group.label, status, stageKey: (current ?? inside[0]!).key });
+    out.push({ id: group.id, label: viewing && group.id === 'inspection' ? 'Viewing' : group.label, status, stageKey: (current ?? inside[0]!).key });
   }
   return out;
 }
@@ -256,6 +284,10 @@ export function actionCopy(plan: BookingPlan, action: BookingAction): ActionCopy
   const credit = plan.credited_fee_minor ?? 0;
   switch (action.key) {
     case 'pay_inspection_fee':
+      if (plan.viewing) {
+        const price = money(amount ?? plan.inspection_fee_minor);
+        return { title: `Pay viewing fee ${price}`, body: `This fee is for the viewing only. ${RENT_NOTICE}`, button: `Pay viewing fee ${price}` };
+      }
       return {
         title: `Pay inspection fee ${money(amount ?? plan.inspection_fee_minor)}`,
         body: 'Credited to the job if you hire this vendor. If the vendor does not show up or send a job price, our team checks and refunds it when due.',
@@ -355,7 +387,16 @@ export function actionCopy(plan: BookingPlan, action: BookingAction): ActionCopy
       return { title: 'Is the job done?', body: `We confirm for you automatically unless you report an issue${autoConfirmIn(plan)}.` };
     case 'confirm_job_done':
       return { title: 'Confirm job done', body: 'Only confirm when you are happy with the work.', button: 'Confirm job done' };
+    case 'mark_viewing_done':
+      return { title: 'Mark the viewing done', body: 'The buyer then confirms it. Your share is paid after our team reviews it.', button: 'Mark viewing done' };
+    case 'waiting_for_viewing_result':
+      return { title: 'Waiting for the buyer', body: 'The buyer confirms the viewing. Your share is paid after our team reviews it.' };
+    case 'confirm_viewing':
+      return { title: 'How did the viewing go?', body: `One tap tells us. ${RENT_NOTICE}`, button: 'I viewed the property' };
+    case 'viewing_not_happened':
+      return { title: 'The viewing did not happen', body: 'Our team checks the check-in record.', button: 'The viewing did not happen' };
     case 'rate_vendor':
+      if (plan.viewing) return { title: 'Rate the agent', body: 'Your rating helps other buyers.', button: 'Rate' };
       return { title: 'Rate the vendor', body: 'Your rating helps other buyers.', button: 'Rate' };
     case 'payout_status':
       return { title: 'Job complete', body: 'Your payout and receipt are on the way.' };
@@ -422,6 +463,9 @@ const ACTION_LABELS: Record<string, string> = {
   raise_extra_work: 'Raise extra work',
   rate_vendor: 'Rate',
   mark_visit_done: 'Mark visit done',
+  mark_viewing_done: 'Mark viewing done',
+  confirm_viewing: 'I viewed the property',
+  viewing_not_happened: 'The viewing did not happen',
   pay_inspection_fee: 'Pay inspection fee',
 };
 
@@ -459,6 +503,12 @@ export function eventLine(event: BookingEvent, viewer: BookingPlan['caller_role'
         : 'Inspection scheduled';
     case 'visit_done':
       return `${v} completed the visit`;
+    case 'viewing_marked':
+      return `${v} marked the viewing done`;
+    case 'viewing_confirmed':
+      return `${viewer === 'buyer' ? 'You' : 'The buyer'} confirmed the viewing`;
+    case 'viewing_auto_confirmed':
+      return 'Viewing confirmed automatically';
     case 'visit_time_set':
       return typeof meta.visit_at === 'string' ? `${event.actor_role === 'vendor' ? v : 'The visit'} set the visit for ${visitWhen(meta.visit_at)}` : 'Visit time set';
     case 'visit_change_requested':
@@ -481,6 +531,7 @@ export function eventLine(event: BookingEvent, viewer: BookingPlan['caller_role'
         : meta.outcome === 'pay_vendor' ? 'AskAlert reviewed the visit and decided it counts as booked'
         : 'AskAlert reviewed the visit and kept it open as booked';
     case 'visit_case_opened':
+      if (meta.reason === 'viewing_disputed') return `${viewer === 'buyer' ? 'You' : 'The buyer'} said the viewing did not happen. AskAlert is checking`;
       return 'Nobody confirmed the visit in time. AskAlert is reviewing it and will contact you';
     case 'visit_vendor_no_show':
       return `${v} did not check in. Our team checks the refund`;

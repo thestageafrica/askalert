@@ -16,6 +16,8 @@ const payoutReviewSchema = z.object({
   chat_flags: z.number().int(),
   prior_bookings: z.number().int(),
   flags: z.array(z.string()),
+  /** A visit-only booking: there is no job price to wait for. */
+  viewing: z.boolean().optional(),
 });
 export type PayoutReview = z.infer<typeof payoutReviewSchema>;
 
@@ -63,6 +65,18 @@ export const priceCaseListSchema = z.object({
   goodwill_this_month_minor: z.number().int(),
 });
 export type PriceCaseList = z.infer<typeof priceCaseListSchema>;
+
+/** Chat messages that look like a request to pay outside AskAlert (admin_list_payment_flags). */
+export const paymentFlagListSchema = z.array(
+  z.object({
+    id: z.string(),
+    created_at: z.string(),
+    sender_role: z.string(),
+    message: z.string(),
+    request_ref: z.string().nullable().optional(),
+  }),
+);
+export type PaymentFlag = z.infer<typeof paymentFlagListSchema>[number];
 
 const FLAG_LABELS: Record<string, string> = {
   repeat_pair_no_job: 'Same buyer and vendor, repeat inspections, no job',

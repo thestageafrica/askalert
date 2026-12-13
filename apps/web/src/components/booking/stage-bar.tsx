@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { cn } from '@askalert/ui';
-import { STAGE_COPY, phoneSegments, type BookingPlan, type BookingStage } from '../../lib/app/booking-plan';
+import { STAGE_COPY, stageCopy, phoneSegments, type BookingPlan, type BookingStage } from '../../lib/app/booking-plan';
 
 const segmentTone: Record<BookingStage['status'], string> = {
   done: 'bg-orange-500',
@@ -17,10 +17,10 @@ const segmentTone: Record<BookingStage['status'], string> = {
  */
 export function StageBar({ plan }: { plan: BookingPlan }) {
   const [open, setOpen] = useState<string | null>(plan.current_stage);
-  const phone = phoneSegments(plan.stages);
-  const explain = (key: string) => (STAGE_COPY[key] ?? STAGE_COPY.request_sent!).explain(plan);
+  const phone = phoneSegments(plan.stages, plan.viewing);
+  const explain = (key: string) => (stageCopy(key, plan.viewing) ?? STAGE_COPY.request_sent!).explain(plan);
 
-  const wide = plan.stages.map((s) => ({ id: s.key, label: STAGE_COPY[s.key]?.label ?? 'Step', status: s.status, key: s.key }));
+  const wide = plan.stages.map((s) => ({ id: s.key, label: stageCopy(s.key, plan.viewing)?.label ?? 'Step', status: s.status, key: s.key }));
   const narrow = phone.map((s) => ({ id: s.id, label: s.label, status: s.status, key: s.stageKey }));
 
   const Bar = ({ items, className }: { items: typeof wide; className: string }) => (

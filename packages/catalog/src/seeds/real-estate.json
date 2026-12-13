@@ -1,0 +1,43 @@
+{
+  "category_slug": "real-estate",
+  "category_name": "Real estate",
+  "type_label": "Property type",
+  "status": "active",
+  "vendor_requirements": [
+    { "key": "verified_id", "label": "Verified ID" },
+    { "key": "passport_photo", "label": "Passport photo" },
+    { "key": "address_verification", "label": "Address verification" },
+    { "key": "guarantor", "label": "Guarantor or referee" },
+    { "key": "business_verification", "label": "Business verification (CAC registration). Needed before you can offer viewings" }
+  ],
+  "aliases": [
+    { "alias": "real estate", "language": "en" },
+    { "alias": "estate agent", "language": "en" },
+    { "alias": "house agent", "language": "pcm" }
+  ],
+  "types": [
+    { "slug": "apartment", "name": "Apartment to rent or buy", "aliases": [], "status": "active", "sort": 0, "attributes": [] },
+    { "slug": "house", "name": "House to rent or buy", "aliases": [], "status": "active", "sort": 1, "attributes": [] },
+    { "slug": "office", "name": "Office or shop space", "aliases": [], "status": "active", "sort": 2, "attributes": [] },
+    { "slug": "land", "name": "Land to buy or lease", "aliases": [], "status": "active", "sort": 3, "attributes": [] }
+  ],
+  "services": [
+    {
+      "slug": "property-viewing",
+      "name": "Property viewing",
+      "description": "An agent shows you a property. You pay a viewing fee only. Do not pay rent or deposits before viewing.",
+      "pricing_model": "quote_only",
+      "dimension": "units",
+      "dimension_label": "Properties",
+      "inspection_mode": "required",
+      "inspection_type": "home_visit",
+      "aliases": [
+        { "alias": "house hunting", "language": "en" },
+        { "alias": "apartment viewing", "language": "en" },
+        { "alias": "view a flat", "language": "en" },
+        { "alias": "view house", "language": "pcm" }
+      ],
+      "type_slugs": ["apartment", "house", "office", "land"]
+    }
+  ]
+}

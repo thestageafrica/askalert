@@ -93,6 +93,19 @@ const FREE_TEXT_FIXTURES: Array<{
     expectLocation: 'lekki-phase-1',
   },
   {
+    id: 'property-viewing',
+    text: 'I want to view an apartment for rent in Lekki Phase 1',
+    expectCategory: 'real-estate',
+    expectService: 'property-viewing',
+    expectLocation: 'lekki-phase-1',
+  },
+  {
+    id: 'house-repair-is-not-property',
+    text: 'I need a plumber for my house in Lekki Phase 1',
+    expectCategory: 'home-care',
+    expectService: 'plumbing',
+  },
+  {
     id: 'security-hint',
     text: 'Need security for event in Victoria Island',
     expectCategory: 'security',

@@ -53,6 +53,7 @@ export const REASON_LABELS: Record<string, string> = {
   vendor_absent: 'The vendor never checked in',
   buyer_absent: 'The vendor checked in; the buyer never said they were ready',
   code_missing: 'Both said they were there, but the code was not entered',
+  viewing_disputed: 'The buyer says the viewing did not happen',
 };
 
 function naira(minor: number): string {

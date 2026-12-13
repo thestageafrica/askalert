@@ -236,6 +236,8 @@ export type VendorLeadPhoto = {
 
 export type VendorLead = {
   id: string;
+  /** The reference ID quoted to support. */
+  publicRef?: string | null;
   categorySlug: string;
   categoryName: string;
   title: string;

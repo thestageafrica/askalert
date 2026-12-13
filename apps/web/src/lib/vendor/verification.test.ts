@@ -18,20 +18,10 @@ import {
   selectedServicesForRules,
 } from './verification';
 
-const migration = readFileSync(
-  join(
-    __dirname,
-    '..',
-    '..',
-    '..',
-    '..',
-    '..',
-    'supabase',
-    'migrations',
-    '20260361000001_vendor_verification_rules.sql',
-  ),
-  'utf8',
-);
+// The first seed, plus services added to the catalog since.
+const migration = ['20260361000001_vendor_verification_rules.sql', '20261211000039_viewing_services.sql']
+  .map((file) => readFileSync(join(__dirname, '..', '..', '..', '..', '..', 'supabase', 'migrations', file), 'utf8'))
+  .join('\n');
 
 describe('the SQL seed matches the catalog files', () => {
   it('has a row for every service, with the same facts', () => {

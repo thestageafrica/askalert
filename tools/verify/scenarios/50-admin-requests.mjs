@@ -388,7 +388,7 @@ export const tests = [
       const [row, ...rest] = await list(as, ops, { category });
       assert.equal(rest.length, 0);
       assert.equal(row.id, seed.requestId);
-      assert.match(row.reference, /^AA-[0-9A-F]{8}$/);
+      assert.match(row.reference, /^ASK-[0-9A-F]{8}$/);
       assert.equal(row.source, 'web');
       assert.equal(row.category_slug, category);
       assert.equal(row.type_slug, 'repair');

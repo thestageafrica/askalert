@@ -9,6 +9,8 @@ import { formatNairaFromKobo } from '../../lib/format-naira';
 import {
   flagLabel,
   isOverdue,
+  paymentFlagListSchema,
+  type PaymentFlag,
   priceCaseListSchema,
   priceReasonLabel,
   reviewError,
@@ -105,12 +107,15 @@ function Section({ title, about, empty, children }: { title: string; about: stri
 export function MoneyReviewsDesk() {
   const [reviews, setReviews] = useState<ReviewList | null>(null);
   const [prices, setPrices] = useState<PriceCaseList | null>(null);
+  const [chat, setChat] = useState<PaymentFlag[]>([]);
   const [failed, setFailed] = useState(false);
 
   const reload = useCallback(async () => {
     const sb = adminBrowserClient();
     if (!sb) return;
-    const [r, p] = await Promise.all([adminRpc(sb, 'admin_list_inspection_reviews'), adminRpc(sb, 'admin_list_price_cases')]);
+    const [r, p, c] = await Promise.all([adminRpc(sb, 'admin_list_inspection_reviews'), adminRpc(sb, 'admin_list_price_cases'), adminRpc(sb, 'admin_list_payment_flags')]);
+    const parsedChat = paymentFlagListSchema.safeParse(c.data);
+    setChat(parsedChat.success ? parsedChat.data : []);
     const parsedReviews = reviewListSchema.safeParse(r.data);
     const parsedPrices = priceCaseListSchema.safeParse(p.data);
     setFailed(!parsedReviews.success || !parsedPrices.success);
@@ -172,7 +177,7 @@ export function MoneyReviewsDesk() {
             ))}
           </Section>
 
-          <Section title="Vendor payouts to review" about="Approving makes the share payable once the job price is sent. Release it on the Payouts screen." empty={reviews.payouts.length === 0}>
+          <Section title="Vendor payouts to review" about="Approving makes the share payable once the job price is sent, or once a viewing is complete. Release it on the Payouts screen." empty={reviews.payouts.length === 0}>
             {reviews.payouts.map((p) => (
               <ReviewItem
                 key={p.id}
@@ -188,8 +193,23 @@ export function MoneyReviewsDesk() {
                 ]}
               >
                 <p>Checked in: {when(p.checked_in_at)} · Buyer code: {p.code_confirmed ? 'matched' : 'not confirmed'} · Time on site: {p.minutes_on_site == null ? 'unknown' : `${p.minutes_on_site} min`}</p>
-                <p>Job price sent: {p.price_sent ? 'yes' : 'no'} · Filtered chat messages: {p.chat_flags} · Earlier bookings between them: {p.prior_bookings}</p>
+                <p>{p.viewing ? 'Property viewing (no job price)' : `Job price sent: ${p.price_sent ? 'yes' : 'no'}`} · Filtered chat messages: {p.chat_flags} · Earlier bookings between them: {p.prior_bookings}</p>
                 {p.note ? <p>Last note: {p.note}</p> : null}
+              </ReviewItem>
+            ))}
+          </Section>
+
+          <Section title="Chat asking for payment" about="A message looks like a request to pay outside AskAlert. Account numbers stay hidden." empty={chat.length === 0}>
+            {chat.map((m) => (
+              <ReviewItem
+                key={m.id}
+                title={`From the ${m.sender_role}${m.request_ref ? ` · ${m.request_ref}` : ''}`}
+                bookingId={null}
+                onDone={() => void reload()}
+                choices={[{ label: 'Mark checked', primary: true, fn: 'admin_check_payment_flag', args: { p_flag_id: m.id }, confirm: 'Mark this message as checked?' }]}
+              >
+                <p>{when(m.created_at)}</p>
+                <p className="text-foreground">{m.message}</p>
               </ReviewItem>
             ))}
           </Section>

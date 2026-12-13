@@ -74,6 +74,7 @@ const quoteRowSchema = z.object({
 const leadDetailSchema = z.object({
   id: z.string(),
   lead_ref: z.string().optional(),
+  public_ref: z.string().nullable().optional(),
   status: z.string(),
   request_id: z.string().nullable().optional(),
   mission_id: z.string().nullable().optional(),
@@ -311,6 +312,7 @@ export async function getRemoteVendorLead(
     ok: true,
     lead: {
       ...base,
+      publicRef: row.public_ref ?? null,
       quotes,
       unread: false,
     },
@@ -339,6 +341,12 @@ export async function sendRemoteVendorQuote(
     const range = /inspection_fee_out_of_range: allowed (.+) to (.+)$/.exec(error.message);
     if (range) {
       return { ok: false, error: `The inspection fee must be between ${range[1]} and ${range[2]}.` };
+    }
+    if (error.message.includes('vendor_tier_required')) {
+      return { ok: false, error: 'You need Business verification before you can offer property viewings.' };
+    }
+    if (error.message.includes('inspection_offer_required')) {
+      return { ok: false, error: 'This service takes a viewing fee only. Send it as an inspection offer.' };
     }
     if (error.message.includes('lead_not_open')) {
       return { ok: false, error: 'This lead is no longer open for quotes.' };

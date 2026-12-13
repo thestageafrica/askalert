@@ -198,6 +198,8 @@ export const BOOKING_WA_RULES: Record<string, Rule[]> = {
   buyer_ready: [{ to: 'vendor', kind: 'info' }],
   vendor_arrived: [{ to: 'buyer', kind: 'info' }],
   visit_vendor_no_show: [{ to: 'buyer', kind: 'info', urgent: true }, { to: 'vendor', kind: 'info' }],
+  viewing_marked: [{ to: 'buyer', kind: 'info' }],
+  viewing_confirmed: [{ to: 'vendor', kind: 'info' }],
   visit_buyer_no_show: [{ to: 'buyer', kind: 'info' }, { to: 'vendor', kind: 'info' }],
   visit_no_evidence: [{ to: 'buyer', kind: 'info', urgent: true }, { to: 'vendor', kind: 'info' }],
   visit_conflict: [{ to: 'buyer', kind: 'info', urgent: true }, { to: 'vendor', kind: 'info' }],
@@ -252,6 +254,9 @@ const BUTTON_TITLE: Record<string, string> = {
   agree_skip_inspection: 'Agree, ask price',
   send_fixed_price: 'Send fixed price',
   mark_visit_done: 'Mark visit done',
+  mark_viewing_done: 'Viewing done',
+  confirm_viewing: 'I viewed it',
+  viewing_not_happened: 'It did not happen',
   send_job_price: 'Send job price',
   send_job_price_form: 'Send job price',
   accept_job_counter: 'Accept offer',
@@ -291,7 +296,7 @@ export function waActions(plan: BookingPlanView): BookingAction[] {
     // These need a date or a code typed in, or are destructive: they are done in the app.
     && !['set_visit_time', 'vendor_arrive', 'propose_reschedule', 'cancel_visit', 'withdraw_visit_change', 'vendor_confirm_visit',
       // The itemised price and requests to change it are typed in the app.
-      'revise_job_quote', 'request_quote_changes', 'remind_vendor_price', 'report_no_price', 'report_inspection_not_done'].includes(a.key);
+      'revise_job_quote', 'request_quote_changes', 'remind_vendor_price', 'report_no_price', 'report_inspection_not_done', 'viewing_not_happened'].includes(a.key);
   const containers = new Set([
     'respond_skip_request', 'respond_fixed_price', 'respond_to_job_counter', 'respond_change_request',
     'confirm_or_dispute', 'vendor_in_service', 'respond_visit_change',

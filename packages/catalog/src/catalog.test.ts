@@ -123,7 +123,7 @@ describe('matchAlias', () => {
 describe('catalog seeds', () => {
   it('loads and validates the catalog, including archived car hire', () => {
     const seeds = listCatalogSeeds();
-    expect(seeds).toHaveLength(11);
+    expect(seeds).toHaveLength(12);
     expect(seeds.find((seed) => seed.category_slug === 'car-hire')?.status).toBe('archived');
     expect(seeds.find((seed) => seed.category_slug === 'tailoring')?.services.length).toBeGreaterThan(0);
     expect(seeds.find((seed) => seed.category_slug === 'carpentry')?.services.length).toBeGreaterThan(0);

@@ -38,6 +38,9 @@ const PRIMARY_BUTTON_KEYS = new Set([
   'revise_job_quote',
   'send_fixed_price',
   'mark_visit_done',
+  'mark_viewing_done',
+  'confirm_viewing',
+  'viewing_not_happened',
   'start_job',
   'mark_job_done',
   'raise_extra_work',
@@ -120,6 +123,7 @@ export function NextActionCard({ plan, busy, error, notice, onRun }: Props) {
     ) {
       return;
     }
+    if (a.key === 'viewing_not_happened' && !window.confirm('Tell AskAlert the viewing did not happen? Our team checks the check-in record and contacts you both.')) return;
     if (a.key === 'report_no_price' && !window.confirm('Tell AskAlert that no job price has arrived? The vendor’s payout is paused while our team checks.')) return;
     if (a.key === 'report_inspection_not_done' && !window.confirm('Tell AskAlert the inspection did not happen? Our team checks the visit record and contacts you both.')) return;
     if (inputKindFor(a.key) === 'none') {
@@ -256,7 +260,7 @@ export function NextActionCard({ plan, busy, error, notice, onRun }: Props) {
       {secondary.length > 0 ? (
         <div className="grid gap-2 sm:grid-cols-2">
           {secondary.map((s) =>
-            PRIMARY_BUTTON_KEYS.has(s.key) && s.key !== 'accept_job_price' && s.key !== 'revise_job_quote'
+            PRIMARY_BUTTON_KEYS.has(s.key) && !['accept_job_price', 'revise_job_quote', 'viewing_not_happened'].includes(s.key)
               ? renderButton(s, actionCopy(plan, s).button ?? secondaryLabel(s), 'primary')
               : renderButton(s, secondaryLabel(s), s.key === 'accept_fixed_price' || s.key === 'agree_skip_inspection' || s.key === 'accept_visit_change' ? 'primary' : 'ghost'),
           )}

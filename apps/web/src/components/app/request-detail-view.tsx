@@ -9,6 +9,7 @@ import { AutopilotControls } from './autopilot-controls';
 import { CheckoutSheet } from './checkout-sheet';
 import { InspectionJourney } from './inspection-journey';
 import { BookingPanel } from '../booking/booking-panel';
+import { SupportId } from './support-id';
 import { QuoteCard } from '../booking/quote-card';
 import { involvementLabel, serviceHeadline } from '../../lib/app/booking-plan';
 import {
@@ -138,6 +139,7 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
         </div>
         <div className="space-y-4 px-4 pt-5">
           <RequestSummaryCard request={request} detail={requestDetail} />
+          <SupportId id={requestDetail?.requestRef} />
           <Timeline status={request.status} vendorCount={vendorCount} />
           <div aria-busy="true" aria-label="Searching for vendors" className="space-y-3">
             <Skeleton className="h-24 w-full rounded-[1.5rem]" />
@@ -182,6 +184,7 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
       <div className="space-y-5 px-4 pt-5 lg:grid lg:grid-cols-[minmax(0,1.4fr)_minmax(17rem,0.7fr)] lg:items-start lg:gap-8 lg:space-y-0 lg:px-0">
         <div className="space-y-5">
         <RequestSummaryCard request={request} detail={requestDetail} />
+        <SupportId id={requestDetail?.requestRef} />
         {!booked ? (
           <div className="lg:hidden">
             <Timeline status={request.status} />
