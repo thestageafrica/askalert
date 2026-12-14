@@ -24,6 +24,8 @@ import {
   type BuyerRequestTimeline,
 } from '../../lib/app/buyer-remote';
 import { useMockStore } from '../../lib/app/mock-store';
+import { useConversations } from '../../lib/app/use-conversations';
+import { requestChatHref } from '../../lib/app/request-chat';
 import { authClient } from '../../lib/auth/supabase-auth';
 import { webSupabaseEnabled } from '../../lib/supabase-browser';
 import type { AppBooking, AppRequest, AppRequestDetail, AppRequestPayload, Quote, RequestStatus } from '../../lib/app/types';
@@ -56,6 +58,7 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
   const [liveTimeline, setLiveTimeline] = useState<BuyerRequestTimeline | null>(null);
   const [timelineBusy, setTimelineBusy] = useState(false);
   const request = remoteRequest ?? cached;
+  const { conversations } = useConversations('buyer');
 
   useEffect(() => {
     const client = authClient();
@@ -167,7 +170,7 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
           subtitle={[request.categoryName, involvementLabel(request.involvement)].filter(Boolean).join(' · ')}
           action={
             <a
-              href={`/app/chat/open/?id=${encodeURIComponent(request.chatId)}`}
+              href={requestChatHref(request, conversations)}
               className="rounded-full border border-surface/20 px-3 py-2 text-xs font-bold text-surface"
             >
               Chat
