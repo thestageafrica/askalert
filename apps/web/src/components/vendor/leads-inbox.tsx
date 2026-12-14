@@ -19,6 +19,8 @@ import { VendorStatusPanel } from './vendor-status-panel';
 import { LeadDetailPanel } from './lead-detail-panel';
 import { askSummaryShortTitle } from '../../lib/format-ask-summary';
 import { EmptyState } from '../app/empty-state';
+import { ListCardBody, listCardClass } from '../app/list-card';
+import { LEAD_STEPS, leadNote, leadStep, placeName } from '../../lib/app/list-cards';
 
 export function LeadsInbox() {
   const router = useRouter();
@@ -252,23 +254,13 @@ export function LeadsInbox() {
               />
             ) : (
               <>
-                <ul className="hidden space-y-1.5 md:block" aria-label="Lead list">
-                  {filtered.map((lead) => (
-                    <LeadRow
-                      key={lead.id}
-                      lead={lead}
-                      active={selected?.id === lead.id}
-                      nowMs={nowMs}
-                      onSelect={() => selectLead(lead)}
-                    />
-                  ))}
-                </ul>
-                <ul className="space-y-3 md:hidden" aria-label="Lead cards">
+                <ul className="space-y-3" aria-label="Lead list">
                   {filtered.map((lead) => (
                     <li key={lead.id}>
                       <button
                         type="button"
-                        className="w-full rounded-[1.25rem] border border-border/60 bg-card px-4 py-3 text-left transition hover:border-orange-500/30"
+                        className={cn(listCardClass, selected?.id === lead.id && 'border-orange-500 ring-1 ring-orange-500')}
+                        aria-current={selected?.id === lead.id ? 'true' : undefined}
                         onClick={() => selectLead(lead)}
                       >
                         <LeadCardBody lead={lead} nowMs={nowMs} />
@@ -315,77 +307,27 @@ export function LeadsInbox() {
   );
 }
 
-function LeadRow({
-  lead,
-  active,
-  nowMs,
-  onSelect,
-}: {
-  lead: VendorLead;
-  active: boolean;
-  nowMs: number;
-  onSelect: () => void;
-}) {
-  return (
-    <li>
-      <button
-        type="button"
-        className={cn(
-          'w-full rounded-xl border px-3 py-2.5 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-500',
-          active
-            ? 'border-orange-500/40 bg-orange-500/10'
-            : 'border-border/60 bg-card hover:border-orange-500/30',
-        )}
-        onClick={onSelect}
-        aria-current={active ? 'true' : undefined}
-      >
-        <LeadCardBody lead={lead} nowMs={nowMs} />
-      </button>
-    </li>
-  );
-}
-
 function LeadCardBody({ lead, nowMs }: { lead: VendorLead; nowMs: number }) {
   const expiry = formatExpiryCountdown(lead.expiresAt, nowMs);
+  const step = leadStep(lead.status);
+  const note = leadNote(lead);
   return (
-    <div className="flex items-start gap-3">
-      <span className="mt-1.5 flex size-2.5 shrink-0" aria-hidden>
-        {lead.unread ? (
-          <span className="size-2.5 rounded-full bg-orange-500" title="Unread" />
-        ) : (
-          <span className="size-2.5 rounded-full bg-transparent" />
-        )}
-      </span>
-      <div className="min-w-0 flex-1">
-        <div className="flex items-start justify-between gap-2">
-          <p className="text-sm font-extrabold text-foreground">
-            {askSummaryShortTitle(lead.summary, lead.title)}
-          </p>
-          {lead.chatId ? (
-            <span className="shrink-0 rounded-md bg-navy-950/8 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-orange-text">
-              Chat
-            </span>
-          ) : null}
-        </div>
-        <p className="mt-0.5 text-xs text-muted-foreground">
-          {lead.categoryName} · {lead.area} · {formatNaira(createMoney(lead.budgetMinor))}
-        </p>
-        <div className="mt-1.5 flex flex-wrap gap-1.5">
-          <span className="rounded-full bg-card-muted px-2 py-0.5 text-[10px] font-bold uppercase text-muted-foreground">
-            {deskFilterForLead(lead).replace('_', ' ')}
-          </span>
-          {lead.activeQuote ? (
-            <span className="rounded-full bg-orange-500/15 px-2 py-0.5 text-[10px] font-bold uppercase text-orange-text">
-              {formatNaira(createMoney(lead.activeQuote.amountMinor))} · {lead.activeQuote.status}
-            </span>
-          ) : null}
-          {expiry ? (
-            <span className="rounded-full bg-card-muted px-2 py-0.5 text-[10px] font-bold uppercase text-muted-foreground">
-              {expiry}
-            </span>
-          ) : null}
-        </div>
-      </div>
-    </div>
+    <ListCardBody
+      eyebrow={[lead.categoryName, lead.unread ? 'New to you' : null, lead.chatId ? 'Chat' : null].filter(Boolean).join(' · ')}
+      title={askSummaryShortTitle(lead.summary, lead.title)}
+      badge={
+        expiry && step !== null && step < 2 ? (
+          <span className="rounded-full bg-card-muted px-2.5 py-1 text-[11px] font-bold text-muted-foreground">{expiry}</span>
+        ) : null
+      }
+      facts={[
+        { label: 'Area', value: placeName(lead.area) },
+        { label: 'Budget', value: lead.budgetMinor > 0 ? formatNaira(createMoney(lead.budgetMinor)) : 'Not set' },
+        { label: 'Your quote', value: lead.activeQuote ? formatNaira(createMoney(lead.activeQuote.amountMinor)) : null },
+      ]}
+      progress={step === null ? null : { label: 'Lead progress', steps: LEAD_STEPS, current: step }}
+      note={note.text}
+      actionNeeded={note.actionNeeded}
+    />
   );
 }

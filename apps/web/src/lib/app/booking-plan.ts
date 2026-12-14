@@ -117,6 +117,8 @@ export const bookingPlanSchema = z.object({
   visit_silence_hours: z.number().int().optional(),
   visit_case_open: z.boolean().optional(),
   vendor_marked_done_at: z.string().nullable().optional(),
+  job_started_at: z.string().nullable().optional(),
+  job_finished_at: z.string().nullable().optional(),
   job_price_due_at: z.string().nullable().optional(),
   job_quote: jobQuoteSchema.nullable().optional(),
   price_case: z.object({ reason: z.string(), due_at: z.string() }).nullable().optional(),

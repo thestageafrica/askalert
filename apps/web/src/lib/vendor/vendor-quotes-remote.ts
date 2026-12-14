@@ -95,6 +95,17 @@ const leadDetailSchema = z.object({
     .optional(),
   items: z.array(z.record(z.string(), z.unknown())).default([]),
   quotes: z.array(quoteRowSchema).default([]),
+  buyer_brief: z
+    .object({
+      problem: z.string().optional(),
+      inspection_requested: z.boolean().optional(),
+      inspection_date: z.string().optional(),
+      inspection_time: z.string().optional(),
+      preferred_slots: z.string().optional(),
+      job_date: z.string().optional(),
+      job_time: z.string().optional(),
+    })
+    .optional(),
 });
 
 const remoteBookingRowSchema = z.object({
@@ -313,6 +324,17 @@ export async function getRemoteVendorLead(
     lead: {
       ...base,
       publicRef: row.public_ref ?? null,
+      brief: row.buyer_brief
+        ? {
+            problem: row.buyer_brief.problem,
+            inspectionRequested: row.buyer_brief.inspection_requested,
+            inspectionDate: row.buyer_brief.inspection_date,
+            inspectionTime: row.buyer_brief.inspection_time,
+            preferredSlots: row.buyer_brief.preferred_slots,
+            jobDate: row.buyer_brief.job_date,
+            jobTime: row.buyer_brief.job_time,
+          }
+        : undefined,
       quotes,
       unread: false,
     },

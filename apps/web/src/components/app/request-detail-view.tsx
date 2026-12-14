@@ -139,8 +139,8 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
         </div>
         <div className="space-y-4 px-4 pt-5">
           <RequestSummaryCard request={request} detail={requestDetail} />
-          <SupportId id={requestDetail?.requestRef} />
           <Timeline status={request.status} vendorCount={vendorCount} />
+          <SupportId id={requestDetail?.requestRef} />
           <div aria-busy="true" aria-label="Searching for vendors" className="space-y-3">
             <Skeleton className="h-24 w-full rounded-[1.5rem]" />
             <Skeleton className="h-24 w-full rounded-[1.5rem]" />
@@ -184,15 +184,17 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
       <div className="space-y-5 px-4 pt-5 lg:grid lg:grid-cols-[minmax(0,1.4fr)_minmax(17rem,0.7fr)] lg:items-start lg:gap-8 lg:space-y-0 lg:px-0">
         <div className="space-y-5">
         <RequestSummaryCard request={request} detail={requestDetail} />
-        <SupportId id={requestDetail?.requestRef} />
-        {!booked ? (
-          <div className="lg:hidden">
-            <Timeline status={request.status} />
-          </div>
-        ) : null}
+        {!booked ? <Timeline status={request.status} /> : null}
+        {/* A booked request shows it under the booking's own progress bar. */}
+        {bookingState !== 'booking' ? <SupportId id={requestDetail?.requestRef} /> : null}
 
         {webSupabaseEnabled() ? (
-          <BookingPanel requestId={requestId} vendorName={request.booking?.vendorName} onBooking={setBookingState} />
+          <BookingPanel
+            requestId={requestId}
+            vendorName={request.booking?.vendorName}
+            reference={requestDetail?.requestRef}
+            onBooking={setBookingState}
+          />
         ) : null}
 
         {webSupabaseEnabled() && !booked ? <AutopilotControls requestId={requestId} /> : null}
@@ -479,7 +481,6 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
         </div>
 
         <aside className="hidden space-y-4 lg:sticky lg:top-24 lg:block">
-          {!booked ? <Timeline status={request.status} /> : null}
           {!booked ? (
           <div className="rounded-[1.5rem] border border-border/60 bg-card p-5 shadow-sm">
             <p className="text-xs font-bold uppercase tracking-wide text-orange-text">Checkout summary</p>

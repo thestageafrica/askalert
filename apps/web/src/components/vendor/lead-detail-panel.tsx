@@ -18,6 +18,9 @@ import { formatExpiryCountdown, rateCardPriceForLead } from '../../lib/vendor/ve
 import { vendorAskQuestion } from '../../lib/app/conversation-remote';
 import { navigateStatic, vendorChatHref } from '../../lib/app/static-nav';
 import { LeadSummaryCard } from './lead-summary-card';
+import { LeadBriefCard } from './lead-brief-card';
+import { ProgressSteps } from '../app/list-card';
+import { LEAD_STEPS, leadStep } from '../../lib/app/list-cards';
 import { LeadBookingCard } from './lead-booking-card';
 import { SupportId } from '../app/support-id';
 import { openLeadChat } from '../../lib/app/booking-links-remote';
@@ -60,6 +63,7 @@ export function LeadDetailPanel({
       ['sent', 'viewed', 'countered', 'accepted'].includes(quote.status),
     ) ??
     null;
+  const progressStep = leadStep(detail.status);
   const itemisedTotal = lineItems.reduce((sum, item) => sum + item.amountMinor, 0);
   const expiry = formatExpiryCountdown(detail.expiresAt, nowMs);
   const quoteHistory = detail.quotes ?? [];
@@ -300,7 +304,13 @@ export function LeadDetailPanel({
       ) : null}
 
       <div className="mt-4 space-y-3">
+        {progressStep === null ? null : (
+          <div className="rounded-[1.5rem] border border-border/60 bg-card p-4 shadow-sm">
+            <ProgressSteps label="Lead progress" steps={LEAD_STEPS} current={progressStep} />
+          </div>
+        )}
         <SupportId id={detail.publicRef} />
+        {detail.brief ? <LeadBriefCard brief={detail.brief} /> : null}
         <LeadSummaryCard summary={detail.summary} fallbackTitle={detail.title} />
       </div>
 
@@ -613,6 +623,9 @@ export function LeadDetailPanel({
                   disabled={busy}
                   onClick={() => {
                     setQuoteMinor(5_000_00);
+                    // Start from the time the buyer asked for; the vendor can change it.
+                    const { inspectionDate, inspectionTime } = detail.brief ?? {};
+                    if (!visitLocal && inspectionDate && inspectionTime) setVisitLocal(`${inspectionDate}T${inspectionTime}`);
                     setMode('inspection_offer');
                   }}
                 >

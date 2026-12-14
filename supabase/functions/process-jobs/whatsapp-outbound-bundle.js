@@ -5125,7 +5125,7 @@ function actionCopy(plan, action) {
     case "waiting_for_buyer_job_price_response":
       return { title: "Waiting for the buyer", body: "The buyer is looking at your job price." };
     case "waiting_for_service":
-      return { title: "The vendor is on it", body: "Your service date and chat are below." };
+      return plan.job_started_at ? { title: "The vendor has started the job", body: "The time on the job is shown below." } : { title: "The vendor is on it", body: "Your service date and chat are below." };
     case "waiting_for_buyer_confirmation":
       return { title: "Waiting for the buyer to confirm", body: `Your payout follows once the job is confirmed${autoConfirmIn(plan)}.` };
     case "waiting_for_counter_response":
@@ -5165,7 +5165,7 @@ function actionCopy(plan, action) {
     case "start_job":
       return { title: "Start the job", body: "The buyer has paid.", button: "Start job" };
     case "vendor_in_service":
-      return { title: "Job in progress", body: "Mark it done when the work is finished." };
+      return plan.job_started_at ? { title: "Job in progress", body: "Mark it done when the work is finished." } : { title: "Ready to start", body: "Tap Start job when you begin. The time on the job is counted from then." };
     case "mark_job_done":
       return { title: "Mark the job done", body: "The buyer confirms, then your payout follows.", button: "Mark done" };
     case "raise_extra_work":
@@ -5379,6 +5379,8 @@ function eventLine(event, viewer, vendorName) {
       return "Our team allowed skipping the inspection";
     case "skip_fixed_price_sent":
       return `${v} sent a fixed price${amount}`;
+    case "job_started":
+      return `${v} started the job`;
     case "job_marked_done":
     case "vendor_marked_done":
       return `${v} marked the job done`;

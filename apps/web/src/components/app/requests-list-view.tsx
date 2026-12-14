@@ -2,20 +2,30 @@
 
 import Link from 'next/link';
 import { Suspense } from 'react';
-import { Button } from '@askalert/ui';
+import { Button, cn } from '@askalert/ui';
 import { AppHeader } from './app-header';
 import { EmptyState } from './empty-state';
+import { ListCardBody, listCardClass, ListSection } from './list-card';
 import { ListFilterBar, useListFilters } from './list-filter-bar';
 import { StatusPill } from './status-pill';
 import { filterRequests, requestServiceOptions, type Option } from '../../lib/app/list-filters';
+import { REQUEST_STEPS, placeName, requestNote, requestStep, shortDate } from '../../lib/app/list-cards';
 import { useMockStore } from '../../lib/app/mock-store';
 import { requestHref } from '../../lib/app/static-nav';
+import type { AppRequest, RequestStatus } from '../../lib/app/types';
 
 const REQUEST_STATUS_OPTIONS: Option[] = [
   { value: 'searching', label: 'Searching' },
   { value: 'asking', label: 'Asking vendors' },
   { value: 'quotes_ready', label: 'Quotes ready' },
   { value: 'booked', label: 'Booked' },
+];
+
+/** What needs the buyer comes first. */
+const REQUEST_GROUPS: Array<{ title: string; statuses: RequestStatus[] }> = [
+  { title: 'Waiting for your choice', statuses: ['quotes_ready'] },
+  { title: 'We are working on these', statuses: ['searching', 'asking'] },
+  { title: 'Booked', statuses: ['booked'] },
 ];
 
 function RequestsListBody() {
@@ -65,34 +75,45 @@ function RequestsListBody() {
             }
           />
         ) : (
-          requests.map((request) => (
-            <Link
-              key={request.id}
-              href={requestHref(request.id)}
-              className="block rounded-[1.4rem] border border-border/60 bg-card p-4 shadow-[0_10px_24px_color-mix(in_srgb,var(--navy-950)_6%,transparent)] transition hover:-translate-y-0.5"
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-orange-text">
-                    {request.categoryName}
-                  </p>
-                  <p className="mt-1 font-extrabold text-foreground">{request.title}</p>
-                  {request.payload?.items && request.payload.items.length > 0 && (
-                    <p className="mt-0.5 text-xs text-muted-foreground">
-                      {request.payload.items.map((item) => item.serviceName).filter(Boolean).join(', ')}
-                    </p>
-                  )}
-                </div>
-                <StatusPill status={request.status} />
-              </div>
-              <p className="mt-3 text-sm text-muted-foreground">
-                {request.quotes.length} quote{request.quotes.length === 1 ? '' : 's'} · tap to open
-              </p>
-            </Link>
-          ))
+          REQUEST_GROUPS.map((group) => {
+            const rows = requests.filter((r) => group.statuses.includes(r.status));
+            return (
+              <ListSection key={group.title} title={group.title} count={rows.length}>
+                <ul className="grid gap-3 xl:grid-cols-2">
+                  {rows.map((request) => (
+                    <li key={request.id}>
+                      <RequestRow request={request} />
+                    </li>
+                  ))}
+                </ul>
+              </ListSection>
+            );
+          })
         )}
       </div>
     </div>
+  );
+}
+
+function RequestRow({ request }: { request: AppRequest }) {
+  const services = request.payload?.items.map((item) => item.serviceName).filter(Boolean).join(', ');
+  return (
+    <Link href={requestHref(request.id)} className={cn(listCardClass, 'h-full')}>
+      <ListCardBody
+        eyebrow={request.categoryName}
+        title={services || request.title}
+        badge={<StatusPill status={request.status} />}
+        facts={[
+          { label: 'Area', value: placeName(request.payload?.location.locationSlug) },
+          { label: 'Needed', value: shortDate(request.payload?.startDate) },
+          { label: 'Asked', value: shortDate(request.createdAt) },
+        ]}
+        progress={{ label: 'Request progress', steps: REQUEST_STEPS, current: requestStep(request.status) }}
+        note={requestNote(request)}
+        actionNeeded={request.status === 'quotes_ready'}
+        openLabel={request.status === 'quotes_ready' ? 'Compare' : 'Open'}
+      />
+    </Link>
   );
 }
 

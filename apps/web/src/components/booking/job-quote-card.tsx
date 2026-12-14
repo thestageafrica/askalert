@@ -59,7 +59,7 @@ export function JobQuoteCard({ plan }: { plan: BookingPlan }) {
       {previous ? (
         <div className="mt-3 rounded-2xl border border-orange-500/40 bg-orange-500/10 px-3 py-2 text-sm text-foreground">
           <p className="font-semibold">
-            Changed since version {previous.version}: {money(previous.total_minor)} is now {money(quote.total_minor)}
+            Job price change since version {previous.version}: {money(previous.total_minor)} is now {money(quote.total_minor)}
           </p>
           <ul className="mt-1 space-y-0.5">
             {changes.map((c, i) => (

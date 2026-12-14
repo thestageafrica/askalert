@@ -18,13 +18,17 @@ import { buildGeoLookup, findNode, listGeoSeedNodes, type LocationRule } from '@
 import { createMoney, formatNaira, formatNairaInput, parseNairaInput } from '@askalert/payments/browser';
 import { Button, Input, LocationSelect, cn } from '@askalert/ui';
 import {
+  attributesToSend,
   BUYER_REQUEST_STEPS,
   clearBuyerDraft,
   emptyBuyerRequestDraft,
+  inspectionNeed,
+  lagosToday,
   nextBuyerStep,
   previousBuyerStep,
   readBuyerDraft,
   validateBuyerStep,
+  wantsInspection,
   writeBuyerDraft,
   type BuyerRequestDraft,
   type BuyerRequestStepId,
@@ -164,6 +168,12 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
     });
   }, [tree, draft, geoNodes]);
 
+  const inspection = inspectionNeed(
+    draft.items
+      .map((item) => tree?.types.flatMap((type) => type.services).find((s) => s.slug === item.serviceSlug))
+      .filter((service): service is NonNullable<typeof service> => Boolean(service)),
+  );
+
   const step = draft.currentStep;
   const stepNumber = BUYER_REQUEST_STEPS.indexOf(step) + 1;
   const progress = (stepNumber / BUYER_REQUEST_STEPS.length) * 100;
@@ -175,6 +185,7 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
   const goNext = () => {
     const message = validateBuyerStep(step, draft, {
       locationRequired: locationRule !== 'none',
+      inspection,
     });
     if (message) {
       setError(message);
@@ -209,6 +220,7 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
       }
       const message = validateBuyerStep(item, draft, {
         locationRequired: locationRule !== 'none',
+        inspection,
       });
       if (message) {
         setError(message);
@@ -255,7 +267,7 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
         quantity: item.quantity,
         attributes: item.attributes,
       })),
-      attributes: draft.attributes,
+      attributes: attributesToSend(draft.attributes, inspection),
       startDate: draft.startDate,
       endDate: draft.endDate || undefined,
       startTime: draft.startTime || undefined,
@@ -726,22 +738,26 @@ function DetailsStep({
   const selectedServices = draft.items
     .map((item) => tree.types.flatMap((type) => type.services).find((row) => row.slug === item.serviceSlug))
     .filter((service): service is NonNullable<typeof service> => Boolean(service));
-  const needsInspection = selectedServices.some((service) => service.inspection_mode === 'required');
+  const need = inspectionNeed(selectedServices);
+  const needsInspection = need === 'required' || need === 'viewing';
+  const inspecting = wantsInspection(draft.attributes, need);
 
   return (
     <div className="space-y-5">
       <StepIntro
-        title={needsInspection ? 'Tell us about the problem' : 'How much for each service?'}
+        title={needsInspection ? 'Tell us about the job' : 'How much for each service?'}
         body={
-          needsInspection
-            ? 'Describe the problem, pick a time, and add photos or one short voice note if you have them. No video.'
-            : 'Enter the quantity. Date and location come next.'
+          need === 'viewing'
+            ? 'Say what you are looking for and when you can view it.'
+            : needsInspection
+              ? 'Describe the problem. You can add photos or one short voice note after you send. No video.'
+              : 'Enter the quantity. Date and location come next.'
         }
       />
-      {needsInspection ? (
+      {need !== 'none' ? (
         <div className="space-y-3 rounded-2xl border border-border/60 bg-background/70 p-4">
           <label className="block text-sm font-extrabold text-foreground" htmlFor="problem">
-            What is wrong
+            {need === 'viewing' ? 'What are you looking for?' : 'What is wrong, or what do you want done?'}
           </label>
           <textarea
             id="problem"
@@ -750,18 +766,49 @@ function DetailsStep({
             value={String(draft.attributes.problem ?? '')}
             onChange={(event) => onAttribute('problem', event.target.value)}
           />
-          <label className="block text-sm font-extrabold text-foreground" htmlFor="slots">
-            Preferred time
-          </label>
-          <Input
-            id="slots"
-            value={String(draft.attributes.preferred_slots ?? '')}
-            onChange={(event) => onAttribute('preferred_slots', event.target.value)}
-            hint="For example: tomorrow morning, or Thursday after 2."
-          />
-          <p className="text-xs text-muted-foreground">
-            You can attach up to 4 photos and one short voice note after you send the ask. Video is not used.
-          </p>
+          {need !== 'viewing' ? (
+            <div>
+              <p className="text-xs text-muted-foreground">
+                {need === 'required'
+                  ? 'This service usually needs an inspection before the vendor can give a job price. Untick if you do not want one; the vendor may still ask for it.'
+                  : 'Some jobs need an inspection before the vendor can give a job price. Tick if you would like one.'}
+              </p>
+              <label className="mt-1 flex min-h-11 items-center gap-3 text-sm font-bold text-foreground">
+                <input
+                  type="checkbox"
+                  className="h-5 w-5 accent-orange-500"
+                  checked={inspecting}
+                  onChange={(event) => onAttribute('inspection_requested', event.target.checked)}
+                />
+                I would like an inspection first
+              </label>
+            </div>
+          ) : null}
+          {inspecting ? (
+            <fieldset>
+              <legend className="text-sm font-extrabold text-foreground">
+                Preferred date and time for {need === 'viewing' ? 'viewing' : 'inspection'}
+              </legend>
+              <div className="mt-2 grid gap-3 sm:grid-cols-2">
+                <Input
+                  label="Date"
+                  type="date"
+                  min={lagosToday()}
+                  value={String(draft.attributes.inspection_date ?? '')}
+                  onChange={(event) => onAttribute('inspection_date', event.target.value)}
+                />
+                <Input
+                  label="Time"
+                  type="time"
+                  value={String(draft.attributes.inspection_time ?? '')}
+                  onChange={(event) => onAttribute('inspection_time', event.target.value)}
+                />
+              </div>
+              <p className="mt-2 text-xs text-muted-foreground">
+                This is your preference. The vendor confirms the time before you pay any fee.
+              </p>
+            </fieldset>
+          ) : null}
         </div>
       ) : null}
       {dimensionQuestions.map((question) => {
@@ -969,12 +1016,21 @@ function ReviewAskStep({
       ? 'No budget set'
       : `${draft.budgetMinMinor != null ? formatNaira(createMoney(draft.budgetMinMinor)) : '—'} – ${draft.budgetMaxMinor != null ? formatNaira(createMoney(draft.budgetMaxMinor)) : '—'}`;
 
-  const extraAttributes = Object.entries(draft.attributes).filter(([, value]) => {
-    if (value === undefined || value === null || value === '') {
-      return false;
-    }
-    return true;
-  });
+  const need = inspectionNeed(
+    draft.items
+      .map((item) => tree.types.flatMap((type) => type.services).find((row) => row.slug === item.serviceSlug))
+      .filter((service): service is NonNullable<typeof service> => Boolean(service)),
+  );
+  const sent = attributesToSend(draft.attributes, need);
+  const inspectionLabel =
+    need === 'none'
+      ? null
+      : sent.inspection_requested
+        ? formatReviewWhen(String(sent.inspection_date ?? ''), '', String(sent.inspection_time ?? ''))
+        : 'Not asked for';
+  const extraAttributes = Object.entries(sent).filter(
+    ([key, value]) => !key.startsWith('inspection_') && value !== '',
+  );
 
   return (
     <div className="space-y-4">
@@ -1065,13 +1121,21 @@ function ReviewAskStep({
           <dl className="mt-3 space-y-2 border-t border-border/50 pt-3">
             {extraAttributes.map(([key, value]) => (
               <div key={key} className="flex justify-between gap-3 text-sm">
-                <dt className="capitalize text-muted-foreground">{key.replaceAll('_', ' ')}</dt>
+                <dt className="capitalize text-muted-foreground">
+                  {key === 'problem' ? (need === 'viewing' ? 'Looking for' : 'What you told us') : key.replaceAll('_', ' ')}
+                </dt>
                 <dd className="font-semibold text-foreground">{String(value)}</dd>
               </div>
             ))}
           </dl>
         ) : null}
       </ReviewBlock>
+
+      {inspectionLabel ? (
+        <ReviewBlock title={need === 'viewing' ? 'Viewing' : 'Inspection'} onEdit={() => onEdit('details')}>
+          <p className="text-sm font-extrabold text-foreground">{inspectionLabel}</p>
+        </ReviewBlock>
+      ) : null}
 
       <div className="grid gap-3 sm:grid-cols-2">
         <ReviewBlock title="When" onEdit={() => onEdit('date')}>

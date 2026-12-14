@@ -1,11 +1,12 @@
 'use client';
 
 import { Suspense, useState } from 'react';
-import { Button } from '@askalert/ui';
+import { Button, cn } from '@askalert/ui';
 import { visitWhen } from '@askalert/core';
 import { createMoney, formatNaira } from '@askalert/payments/browser';
 import { EmptyState } from '../../../components/app/empty-state';
 import { ListFilterBar, useListFilters } from '../../../components/app/list-filter-bar';
+import { ListCardBody, listCardClass } from '../../../components/app/list-card';
 import { BookingPanel } from '../../../components/booking/booking-panel';
 import {
   VENDOR_TABS,
@@ -17,6 +18,7 @@ import {
   vendorTabCounts,
 } from '../../../lib/app/list-filters';
 import { stageLabel } from '../../../lib/app/booking-links-remote';
+import { BOOKING_STEPS, bookingStep, shortDate } from '../../../lib/app/list-cards';
 import { askSummaryShortTitle } from '../../../lib/format-ask-summary';
 import { useVendorStore } from '../../../lib/vendor/vendor-store';
 import type { VendorBooking } from '../../../lib/vendor/types';
@@ -27,23 +29,25 @@ function nextLabel(booking: VendorBooking): string | null {
 
 function BookingCardBody({ booking }: { booking: VendorBooking }) {
   const next = nextLabel(booking);
-  const when = booking.visitAt ? visitWhen(booking.visitAt) : null;
+  const step = bookingStep(booking);
   return (
-    <>
-      <span className="flex items-start justify-between gap-3">
-        <span className="font-extrabold text-foreground">{askSummaryShortTitle(booking.title, 'Booking')}</span>
-        <span className="shrink-0 rounded-full bg-card-muted px-3 py-1 text-xs font-bold text-foreground">
+    <ListCardBody
+      eyebrow={booking.serviceName ?? 'Booking'}
+      title={askSummaryShortTitle(booking.title, 'Booking')}
+      badge={
+        <span className="inline-block max-w-[9rem] rounded-full bg-card-muted px-3 py-1 text-center text-[11px] font-bold text-foreground">
           {stageLabel(booking.currentStage)}
         </span>
-      </span>
-      {when ? <span className="mt-1 block text-sm font-semibold text-foreground">Visit: {when}</span> : null}
-      <span className="mt-1 block text-sm text-muted-foreground">{formatNaira(createMoney(booking.amountMinor))}</span>
-      {next ? (
-        <span className="mt-2 inline-flex min-h-8 items-center rounded-full bg-orange-500/15 px-3 text-xs font-bold text-orange-text">
-          Next: {next}
-        </span>
-      ) : null}
-    </>
+      }
+      facts={[
+        { label: 'Amount', value: booking.amountMinor > 0 ? formatNaira(createMoney(booking.amountMinor)) : null },
+        { label: 'Visit', value: booking.visitAt ? visitWhen(booking.visitAt) : null },
+        { label: 'Booked', value: booking.visitAt ? null : shortDate(booking.when) },
+      ]}
+      progress={step === null ? null : { label: 'Job progress', steps: BOOKING_STEPS, current: step }}
+      note={next ?? (step === null ? 'Closed. Nothing to do.' : step === 2 ? 'Finished.' : 'Nothing for you to do right now.')}
+      actionNeeded={Boolean(next)}
+    />
   );
 }
 
@@ -131,7 +135,7 @@ function VendorBookingsBody() {
                 <li key={booking.id}>
                   <a
                     href={'/vendor/bookings/detail/?id=' + encodeURIComponent(booking.leadId)}
-                    className="block min-h-11 rounded-[1.25rem] border border-border/60 bg-card px-4 py-3 lg:hidden"
+                    className={cn(listCardClass, 'lg:hidden')}
                   >
                     <BookingCardBody booking={booking} />
                   </a>
@@ -139,10 +143,7 @@ function VendorBookingsBody() {
                     type="button"
                     onClick={() => setSelected(booking.leadId)}
                     aria-pressed={selected === booking.leadId}
-                    className={
-                      'hidden min-h-11 w-full rounded-[1.25rem] border bg-card px-4 py-3 text-left lg:block ' +
-                      (selected === booking.leadId ? 'border-orange-400/60' : 'border-border/60')
-                    }
+                    className={cn(listCardClass, 'hidden lg:block', selected === booking.leadId && 'border-orange-500 ring-1 ring-orange-500')}
                   >
                     <BookingCardBody booking={booking} />
                   </button>

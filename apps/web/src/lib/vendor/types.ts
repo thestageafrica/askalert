@@ -234,7 +234,20 @@ export type VendorLeadPhoto = {
   label?: string;
 };
 
+/** What the buyer wrote on the request form. */
+export type LeadBrief = {
+  problem?: string;
+  inspectionRequested?: boolean;
+  inspectionDate?: string;
+  inspectionTime?: string;
+  /** Older requests had one free-text "preferred time" box. */
+  preferredSlots?: string;
+  jobDate?: string;
+  jobTime?: string;
+};
+
 export type VendorLead = {
+  brief?: LeadBrief;
   id: string;
   /** The reference ID quoted to support. */
   publicRef?: string | null;

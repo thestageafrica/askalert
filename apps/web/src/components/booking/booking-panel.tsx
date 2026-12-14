@@ -24,6 +24,7 @@ import { NextActionCard } from './next-action-card';
 import { BookingTimeline } from './booking-timeline';
 import { VendorJobCardView } from './vendor-job-card';
 import { JobQuoteCard } from './job-quote-card';
+import { JobTimeCard } from './job-time-card';
 import { ArrivalCodeCard } from './arrival-code-card';
 import { VisitPhotoCard } from './visit-photo-card';
 import { VisitCard } from './visit-card';
@@ -35,6 +36,8 @@ import { fetchClosedBooking, type ClosedBooking } from '../../lib/app/closed-boo
 type Props = {
   requestId: string;
   vendorName?: string;
+  /** The buyer's request reference. The vendor sees the booking's own. */
+  reference?: string | null;
   /** Tells the page whether a booking exists, so it can hide the quote list and the autopilot card. */
   onBooking?: (state: 'none' | 'booking') => void;
 };
@@ -50,7 +53,7 @@ type Load =
  * get_booking_plan (and the vendor card). It refetches whenever the booking's state version
  * changes (realtime) and on a slow timer, so a screen left open never shows an old state.
  */
-export function BookingPanel({ requestId, vendorName, onBooking }: Props) {
+export function BookingPanel({ requestId, vendorName, reference, onBooking }: Props) {
   const [load, setLoad] = useState<Load>({ status: 'loading' });
   const [card, setCard] = useState<VendorJobCard | null>(null);
   const [closed, setClosed] = useState<ClosedBooking | null>(null);
@@ -194,6 +197,7 @@ export function BookingPanel({ requestId, vendorName, onBooking }: Props) {
   if (closed) {
     return (
       <div className="space-y-4">
+        {plan.caller_role === 'vendor' ? <SupportId id={plan.support_id} /> : null}
         <ClosedBookingCard bookingId={plan.booking_id} closed={closed} onChanged={() => void refresh()} />
         {webSupabaseEnabled() ? <BookingLinksCard plan={plan} /> : null}
         <BookingTimeline plan={plan} vendorName={vendorName} />
@@ -203,6 +207,7 @@ export function BookingPanel({ requestId, vendorName, onBooking }: Props) {
   return (
     <div className="space-y-4">
       <StageBar plan={plan} />
+      <SupportId id={plan.caller_role === 'vendor' ? plan.support_id : (reference ?? plan.support_id)} />
       {plan.viewing && plan.caller_role === 'buyer' ? (
         <p role="note" className="rounded-[1.5rem] border border-orange-500/40 bg-orange-500/10 p-4 text-sm font-semibold text-foreground">
           {RENT_NOTICE}
@@ -227,12 +232,11 @@ export function BookingPanel({ requestId, vendorName, onBooking }: Props) {
       <ArrivalCodeCard plan={plan} />
       {showsCheckIn(plan) ? <VendorCheckInCard plan={plan} busy={busy} error={error} onRun={(a, i) => void run(a, i)} /> : null}
       <NextActionCard plan={plan} busy={busy} error={showsCheckIn(plan) ? null : error} notice={notice} onRun={(a, i) => void run(a, i)} />
+      <JobTimeCard plan={plan} />
       <JobQuoteCard plan={plan} />
       {plan.caller_role === 'vendor' && card ? <VendorJobCardView plan={plan} card={card} /> : null}
       {webSupabaseEnabled() ? <BookingLinksCard plan={plan} /> : null}
       <BookingTimeline plan={plan} vendorName={vendorName} />
-      {/* The buyer's reference is at the top of the request page; the vendor sees theirs here. */}
-      {plan.caller_role === 'vendor' ? <SupportId id={plan.support_id} /> : null}
     </div>
   );
 }

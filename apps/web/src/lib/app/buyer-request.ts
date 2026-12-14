@@ -67,6 +67,49 @@ export const buyerRequestDraftSchema = z.object({
   updatedAt: z.string().min(1),
 });
 
+/** How much the chosen services call for a visit before the job price. */
+export type InspectionNeed = 'none' | 'optional' | 'required' | 'viewing';
+
+export function inspectionNeed(
+  services: ReadonlyArray<{ slug: string; inspection_mode?: 'none' | 'optional' | 'required' }>,
+): InspectionNeed {
+  if (services.some((s) => s.slug === 'property-viewing')) return 'viewing';
+  if (services.some((s) => s.inspection_mode === 'required')) return 'required';
+  if (services.some((s) => s.inspection_mode === 'optional')) return 'optional';
+  return 'none';
+}
+
+/** Ticked for the buyer where the service usually needs a visit; a viewing is the visit itself. */
+export function wantsInspection(attributes: BuyerRequestDraft['attributes'], need: InspectionNeed): boolean {
+  if (need === 'none') return false;
+  if (need === 'viewing') return true;
+  const chosen = attributes.inspection_requested;
+  return typeof chosen === 'boolean' ? chosen : need === 'required';
+}
+
+/** The answers as they are sent: the choice made explicit, no leftovers from another service. */
+export function attributesToSend(
+  attributes: BuyerRequestDraft['attributes'],
+  need: InspectionNeed,
+): BuyerRequestDraft['attributes'] {
+  const rest = { ...attributes };
+  for (const key of ['inspection_requested', 'inspection_date', 'inspection_time', 'preferred_slots']) delete rest[key];
+  if (need === 'none') return rest;
+  if (!wantsInspection(attributes, need)) return { ...rest, inspection_requested: false };
+  const { inspection_date: date, inspection_time: time } = attributes;
+  return {
+    ...rest,
+    inspection_requested: true,
+    ...(date ? { inspection_date: date } : {}),
+    ...(time ? { inspection_time: time } : {}),
+  };
+}
+
+/** Today in Lagos (UTC+1, no daylight saving) as YYYY-MM-DD. */
+export function lagosToday(now: Date = new Date()): string {
+  return new Date(now.getTime() + 3_600_000).toISOString().slice(0, 10);
+}
+
 export function emptyBuyerRequestDraft(
   partial?: Partial<BuyerRequestDraft>,
 ): BuyerRequestDraft {
@@ -111,7 +154,7 @@ export function previousBuyerStep(step: BuyerRequestStepId): BuyerRequestStepId 
 export function validateBuyerStep(
   step: BuyerRequestStepId,
   draft: BuyerRequestDraft,
-  options?: { locationRequired?: boolean },
+  options?: { locationRequired?: boolean; inspection?: InspectionNeed },
 ): string | null {
   const locationRequired = options?.locationRequired ?? true;
 
@@ -126,6 +169,17 @@ export function validateBuyerStep(
       for (const item of draft.items) {
         if (!Number.isFinite(item.quantity) || item.quantity <= 0) {
           return 'Enter a quantity for each service.';
+        }
+      }
+      const need = options?.inspection ?? 'none';
+      if (wantsInspection(draft.attributes, need)) {
+        const date = String(draft.attributes.inspection_date ?? '');
+        const what = need === 'viewing' ? 'viewing' : 'inspection';
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !draft.attributes.inspection_time) {
+          return `Pick a date and time for the ${what}.`;
+        }
+        if (date < lagosToday()) {
+          return `The ${what} date has passed. Pick another day.`;
         }
       }
       return null;

@@ -162,6 +162,7 @@ const NEXT_LABELS: Record<string, string> = {
   respond_to_job_counter: 'Answer the price counter',
   respond_change_request: 'Answer the change request',
   mark_job_done: 'Mark the job done',
+  vendor_in_service: 'Start or finish the job',
 };
 
 /** The vendor's next step in plain words. */
