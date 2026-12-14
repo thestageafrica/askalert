@@ -46,6 +46,7 @@ const PRIMARY_NAV = [
 
 const MORE_NAV = [
   { href: '/vendor/earnings/', label: 'Earnings', match: (p: string) => p.startsWith('/vendor/earnings') },
+  { href: '/vendor/disputes/', label: 'Dispute/Support', match: (p: string) => p.startsWith('/vendor/disputes') },
   { href: '/vendor/services/', label: 'Services', match: (p: string) => p.startsWith('/vendor/services') },
   {
     href: '/vendor/availability/',

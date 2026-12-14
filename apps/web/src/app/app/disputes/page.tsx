@@ -1,5 +1,5 @@
-import { ClaimsView } from '../../../components/app/claims-view';
+import { SupportPage } from '../../../components/support/support-page';
 
 export default function DisputesPage() {
-  return <ClaimsView />;
+  return <SupportPage mode="buyer" />;
 }

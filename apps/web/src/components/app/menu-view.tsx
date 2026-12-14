@@ -7,6 +7,7 @@ import { useAuth } from '../../lib/auth/auth-provider';
 import { useMode } from '../../lib/auth/mode-provider';
 import { useMockStore } from '../../lib/app/mock-store';
 import { useNotificationsStore } from '../../lib/app/notifications-store';
+import { SupportFab } from '../support/support-fab';
 
 type MenuItem = {
   href: string;
@@ -24,7 +25,6 @@ export function MenuView() {
     () => chats.reduce((sum, chat) => sum + (chat.unreadCount || 0), 0),
     [chats],
   );
-  const openDisputes = 0;
   const pendingActions = unreadCount > 0 ? 1 : 0;
 
   const buyerSections: Array<{ title: string; items: MenuItem[] }> = [
@@ -35,7 +35,7 @@ export function MenuView() {
         { href: '/app/requests/', label: 'Bookings' },
         { href: '/app/chats/', label: 'Messages', badge: unreadMessages },
         { href: '/app/invoices/', label: 'Invoices and receipts' },
-        { href: '/app/disputes/', label: 'Disputes', badge: openDisputes || undefined },
+        { href: '/app/disputes/', label: 'Dispute/Support' },
         { href: '/app/notifications/', label: 'Notifications', badge: unreadCount || undefined },
       ],
     },
@@ -59,6 +59,7 @@ export function MenuView() {
         { href: '/vendor/quotes/', label: 'Quotes' },
         { href: '/vendor/bookings/', label: 'Bookings' },
         { href: '/vendor/earnings/', label: 'Earnings' },
+        { href: '/vendor/disputes/', label: 'Dispute/Support' },
         { href: '/vendor/availability/', label: 'Availability' },
         { href: '/vendor/rate-cards/', label: 'Rate cards' },
         { href: '/vendor/profile/', label: 'Reviews' },
@@ -108,11 +109,10 @@ export function MenuView() {
         </div>
       </section>
 
-      {(unreadMessages > 0 || openDisputes > 0 || pendingActions > 0) && mode === 'buyer' ? (
+      {(unreadMessages > 0 || pendingActions > 0) && mode === 'buyer' ? (
         <p className="mt-3 text-xs font-semibold text-muted-foreground">
           {[
             unreadMessages > 0 ? `${unreadMessages} unread messages` : null,
-            openDisputes > 0 ? `${openDisputes} open disputes` : null,
             pendingActions > 0 ? `${pendingActions} pending action` : null,
           ]
             .filter(Boolean)
@@ -159,6 +159,7 @@ export function MenuView() {
       >
         Sign out
       </button>
+      <SupportFab href={mode === 'vendor' ? '/vendor/disputes/?new=1' : '/app/disputes/?new=1'} />
     </div>
   );
 }

@@ -65,7 +65,7 @@ export function PayoutAccountView() {
       setMessage(bankErrorText(r.code));
       return;
     }
-    setNotice('Thank you. Payouts are paused for 7 days and our team will contact you.');
+    setNotice('Thank you. Payments to you are paused for 7 days and our team will contact you.');
     await reload();
   };
 
@@ -100,8 +100,8 @@ export function PayoutAccountView() {
       r.data.status === 'pending_review'
         ? 'We will check this account and tell you the result.'
         : r.data.paused_until
-          ? `Saved. Payouts are paused until ${when(r.data.paused_until)} because the account changed.`
-          : 'Your payout account is saved.',
+          ? `Saved. Payments to you are paused until ${when(r.data.paused_until)} because the account changed.`
+          : 'Your bank account is saved.',
     );
     await reload();
   };
@@ -124,7 +124,7 @@ export function PayoutAccountView() {
 
   return (
     <div className="mx-auto flex max-w-md flex-col gap-4 p-4">
-      <h1 className="text-xl font-semibold text-foreground">Payout account</h1>
+      <h1 className="text-xl font-semibold text-foreground">Bank account for earnings</h1>
 
       {notice ? <p role="status" className="rounded-xl border border-border bg-surface p-3 text-sm">{notice}</p> : null}
       {message ? <p role="alert" className="rounded-xl border border-border bg-surface p-3 text-sm text-danger">{message}</p> : null}
@@ -136,7 +136,7 @@ export function PayoutAccountView() {
           <p className="text-muted-foreground">Account ending {state.account.last4}</p>
           {pausedUntil ? (
             <p className="mt-2 rounded-lg bg-surface-muted p-2">
-              Payouts are paused until {when(pausedUntil)} because this account was changed. If this was not you,
+              Payments to you are paused until {when(pausedUntil)} because this account was changed. If this was not you,
               tell us now.
             </p>
           ) : null}

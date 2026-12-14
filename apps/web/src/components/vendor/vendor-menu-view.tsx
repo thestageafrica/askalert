@@ -8,6 +8,7 @@ import { useMode } from '../../lib/auth/mode-provider';
 import { usePlanStore } from '../../lib/app/plan-store';
 import { useVendorStore } from '../../lib/vendor/vendor-store';
 import { useVendorPlanAllowances } from '../../lib/vendor/use-vendor-plan-allowances';
+import { SupportFab } from '../support/support-fab';
 
 export function VendorMenuView() {
   const { profile, user, signOut } = useAuth();
@@ -33,6 +34,7 @@ export function VendorMenuView() {
         { href: '/vendor/bookings/', label: 'Bookings' },
         { href: '/vendor/chat/', label: 'Chat' },
         { href: '/vendor/earnings/', label: 'Earnings' },
+        { href: '/vendor/disputes/', label: 'Dispute/Support' },
         { href: '/vendor/availability/', label: 'Hours' },
         { href: '/vendor/services/', label: 'Services' },
         { href: '/vendor/rate-cards/', label: 'Rate cards' },
@@ -132,6 +134,7 @@ export function VendorMenuView() {
       >
         Sign out
       </button>
+      <SupportFab href="/vendor/disputes/?new=1" />
     </div>
   );
 }

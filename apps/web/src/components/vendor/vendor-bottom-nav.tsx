@@ -76,6 +76,7 @@ export function VendorBottomNav({ chatUnread = 0 }: { chatUnread?: number }) {
         path.startsWith('/vendor/profile') ||
         path.startsWith('/vendor/services') ||
         path.startsWith('/vendor/earnings') ||
+        path.startsWith('/vendor/disputes') ||
         path.startsWith('/vendor/plan') ||
         path.startsWith('/vendor/availability'),
       icon: (active) => <MenuIcon active={active} />,

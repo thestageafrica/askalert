@@ -1,0 +1,140 @@
+/**
+ * The Dispute/Support page: cases a buyer or vendor raised or is part of. The database decides who
+ * sees what; this file reads it and runs the form, replies and photos.
+ */
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { AskAlertSupabase } from '@askalert/db';
+import { z } from 'zod';
+
+function remote(client: AskAlertSupabase): SupabaseClient {
+  return client as unknown as SupabaseClient;
+}
+
+export type SupportMode = 'buyer' | 'vendor';
+export type CaseType = 'dispute' | 'support';
+
+const optionSchema = z.object({
+  request_id: z.string(),
+  ref: z.string().nullable(),
+  title: z.string().nullable(),
+  service_name: z.string().nullable(),
+  created_at: z.string(),
+  booked: z.boolean(),
+});
+export type SupportOption = z.infer<typeof optionSchema>;
+
+const caseSchema = z.object({
+  kind: z.enum(['claim', 'ticket']),
+  id: z.string(),
+  status: z.enum(['open', 'under_review', 'in_progress', 'resolved', 'closed']),
+  subject: z.string().nullable(),
+  message: z.string(),
+  opened_by: z.enum(['buyer', 'vendor', 'admin']),
+  resolution_note: z.string().nullable(),
+  created_at: z.string(),
+  job_title: z.string().nullable(),
+  job_ref: z.string().nullable(),
+  messages: z.array(
+    z.object({ id: z.string(), role: z.enum(['buyer', 'vendor', 'admin']), mine: z.boolean(), body: z.string(), created_at: z.string() }),
+  ),
+  photos: z.array(z.object({ id: z.string(), path: z.string(), status: z.enum(['scanning', 'clean', 'rejected', 'not_scanned']) })),
+});
+export type SupportCase = z.infer<typeof caseSchema>;
+
+export const CASE_STATUS_LABEL: Record<SupportCase['status'], string> = {
+  open: 'Open',
+  under_review: 'Under review',
+  in_progress: 'In progress',
+  resolved: 'Resolved',
+  closed: 'Closed',
+};
+
+/** Replies stop once a dispute is decided; a support message can be reopened until it is closed. */
+export function canReply(item: Pick<SupportCase, 'kind' | 'status'>): boolean {
+  return item.kind === 'claim' ? item.status === 'open' || item.status === 'under_review' : item.status !== 'closed';
+}
+
+export function optionLabel(option: SupportOption, mode: SupportMode): string {
+  const title = option.title?.trim() || option.service_name || 'Request';
+  const short = title.length > 60 ? `${title.slice(0, 57)}…` : title;
+  const stage = option.booked ? 'Booking' : mode === 'vendor' ? 'Lead' : 'Request';
+  return [stage, option.ref, short].filter(Boolean).join(' · ');
+}
+
+const ERROR_TEXT: Record<string, string> = {
+  not_signed_in: 'Sign in first.',
+  subject_length: 'Give it a short subject, at least 3 characters.',
+  message_length: 'Write a bit more, at least 10 characters.',
+  request_required: 'Choose what the dispute is about.',
+  request_not_yours: 'We could not find that on your account.',
+  already_open: 'There is already an open dispute for this. Reply on it below.',
+  too_many_cases: 'You have sent several messages recently. Please wait a while.',
+  case_closed: 'This case is closed. Start a new one if you still need help.',
+  photo_limit: 'You can add up to 5 photos to a case.',
+  photo_type: 'Use a JPG, PNG or WebP photo.',
+};
+
+export function supportError(message: string | undefined): string {
+  const code = Object.keys(ERROR_TEXT).find((c) => message?.includes(c));
+  return code ? ERROR_TEXT[code]! : 'That did not go through. Please try again.';
+}
+
+type Result = { ok: true } | { ok: false; error: string };
+
+export async function listSupportOptions(client: AskAlertSupabase, mode: SupportMode): Promise<SupportOption[] | null> {
+  const { data, error } = await remote(client).rpc('support_options', { p_mode: mode });
+  const parsed = z.array(optionSchema).safeParse(data);
+  return !error && parsed.success ? parsed.data : null;
+}
+
+export async function listSupportCases(client: AskAlertSupabase, mode: SupportMode): Promise<SupportCase[] | null> {
+  const { data, error } = await remote(client).rpc('list_my_support_cases', { p_mode: mode });
+  const parsed = z.array(caseSchema).safeParse(data);
+  return !error && parsed.success ? parsed.data : null;
+}
+
+export async function submitSupportCase(
+  client: AskAlertSupabase,
+  input: { mode: SupportMode; type: CaseType; requestId: string | null; category: string; subject: string; message: string },
+): Promise<{ ok: true; id: string; payoutFrozen: boolean } | { ok: false; error: string }> {
+  const { data, error } = await remote(client).rpc('submit_support_case', {
+    p_mode: input.mode,
+    p_type: input.type,
+    p_request_id: input.requestId,
+    p_category: input.category,
+    p_subject: input.subject,
+    p_message: input.message,
+  });
+  if (error) return { ok: false, error: supportError(error.message) };
+  const parsed = z.object({ id: z.string(), payout_frozen: z.boolean().optional() }).safeParse(data);
+  return parsed.success
+    ? { ok: true, id: parsed.data.id, payoutFrozen: parsed.data.payout_frozen ?? false }
+    : { ok: false, error: supportError(undefined) };
+}
+
+export async function replyToCase(client: AskAlertSupabase, item: Pick<SupportCase, 'kind' | 'id'>, body: string): Promise<Result> {
+  const { error } = await remote(client).rpc('support_case_reply', { p_kind: item.kind, p_id: item.id, p_body: body });
+  return error ? { ok: false, error: supportError(error.message) } : { ok: true };
+}
+
+export const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const PHOTO_MAX_BYTES = 5 * 1024 * 1024;
+
+export async function addCasePhoto(client: AskAlertSupabase, item: Pick<SupportCase, 'kind' | 'id'>, file: File): Promise<Result> {
+  if (!PHOTO_TYPES.includes(file.type)) return { ok: false, error: ERROR_TEXT.photo_type! };
+  if (file.size > PHOTO_MAX_BYTES) return { ok: false, error: 'That photo is larger than 5 MB.' };
+  const started = await remote(client).rpc('support_start_photo', { p_kind: item.kind, p_id: item.id, p_content_type: file.type });
+  if (started.error) return { ok: false, error: supportError(started.error.message) };
+  const row = z.object({ photo_id: z.string(), path: z.string() }).safeParse(started.data);
+  if (!row.success) return { ok: false, error: supportError(undefined) };
+  const uploaded = await remote(client).storage.from('case-evidence').upload(row.data.path, file, { contentType: file.type });
+  if (uploaded.error) return { ok: false, error: 'The photo did not upload. Check your connection and try again.' };
+  const submitted = await remote(client).rpc('support_submit_photo', { p_photo_id: row.data.photo_id });
+  return submitted.error ? { ok: false, error: supportError(submitted.error.message) } : { ok: true };
+}
+
+/** A link that stops working after a few minutes. Null while the photo is still being checked. */
+export async function casePhotoUrl(client: AskAlertSupabase, path: string): Promise<string | null> {
+  const { data, error } = await remote(client).storage.from('case-evidence').createSignedUrl(path, 300);
+  return error ? null : (data?.signedUrl ?? null);
+}

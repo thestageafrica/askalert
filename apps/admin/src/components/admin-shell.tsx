@@ -40,7 +40,7 @@ const operations: NavItem[] = [
   { href: '/avatars', label: 'Profile photos', icon: <PersonIcon /> },
   { href: '/audit', label: 'Audit log', icon: <AuditIcon /> },
   { href: '/bookings', label: 'Bookings', icon: <AlertIcon /> },
-  { href: '/disputes', label: 'Disputes', icon: <AlertIcon /> },
+  { href: '/disputes', label: 'Dispute/Support', icon: <AlertIcon /> },
   { href: '/visit-photos', label: 'Visit photos', icon: <PersonIcon /> },
   { href: '/payments', label: 'Payments', icon: <CashIcon /> },
   { href: '/inspections', label: 'Inspections', icon: <AlertIcon /> },

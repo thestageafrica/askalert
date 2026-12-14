@@ -314,6 +314,9 @@ function DesktopBuyerHeader() {
                 <MenuLink href="/app/account/#settings" onClick={() => setMenuOpen(false)}>
                   Settings
                 </MenuLink>
+                <MenuLink href="/app/disputes/" onClick={() => setMenuOpen(false)}>
+                  Dispute/Support
+                </MenuLink>
                 <MenuLink href="/contact/" onClick={() => setMenuOpen(false)}>
                   Help
                 </MenuLink>

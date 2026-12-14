@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  createClaimInputSchema,
-  createSupportTicketInputSchema,
   remoteBuyerRequestSchema,
   remoteRequestToAppRequest,
 } from './buyer-remote';
@@ -48,33 +46,4 @@ describe('buyer-remote mapping and validation', () => {
     expect(mapped.quotes[0]?.priceMinor).toBe(4500000);
   });
 
-  it('validates claim and support ticket inputs', () => {
-    expect(
-      createClaimInputSchema.safeParse({
-        kind: 'warranty_fault_returned',
-        summary: 'Too short',
-      }).success,
-    ).toBe(false);
-    expect(
-      createClaimInputSchema.safeParse({
-        kind: 'warranty_fault_returned',
-        summary: 'The repaired tap started dripping again two days later.',
-      }).success,
-    ).toBe(true);
-
-    expect(
-      createSupportTicketInputSchema.safeParse({
-        category: 'payment',
-        subject: 'Hi',
-        message: 'Short',
-      }).success,
-    ).toBe(false);
-    expect(
-      createSupportTicketInputSchema.safeParse({
-        category: 'payment',
-        subject: 'Receipt needed',
-        message: 'Please help me locate my receipt for my recent booking.',
-      }).success,
-    ).toBe(true);
-  });
 });

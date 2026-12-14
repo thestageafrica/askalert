@@ -26,6 +26,7 @@ import { createWhatsAppMediaRuntime, purgeExpiredMessageMedia } from './media-ru
 import { runScanVendorDocumentJob } from './vendor-scan-runtime.ts';
 import { runProcessAvatarJob } from './process-avatar-runtime.ts';
 import { runDeleteVisitPhotoJob, runScanVisitPhotoJob } from './visit-photo-runtime.ts';
+import { runScanCasePhotoJob } from './case-photo-runtime.ts';
 import { drainBuyerUpdateDeliveries } from './buyer-deliveries.ts';
 import { drainBookingWhatsApp } from './booking-deliveries.ts';
 import { drainVendorAlerts } from './vendor-alert-deliveries.ts';
@@ -58,6 +59,9 @@ async function runScanJob(
     if (jobType === 'scan_visit_photo') {
       const outcome = await runScanVisitPhotoJob(client, String(message.check_id ?? ''), attempt);
       safeLog({ event: 'visit_photo_scan', state: outcome.state });
+    } else if (jobType === 'scan_case_photo') {
+      const outcome = await runScanCasePhotoJob(client, String(message.photo_id ?? ''), attempt);
+      safeLog({ event: 'case_photo_scan', state: outcome.state });
     } else {
       const outcome = await runScanVendorDocumentJob(client, String(message.document_id ?? ''), attempt);
       if (outcome.state === 'retry') throw new Error(outcome.reason ?? 'scanner_error');
@@ -1103,7 +1107,7 @@ Deno.serve(async (request) => {
           }
           await client.rpc('ack_askalert_job', { p_msg_id: job.msg_id });
           processed += 1;
-        } else if (jobType === 'scan_vendor_document' || jobType === 'scan_visit_photo') {
+        } else if (jobType === 'scan_vendor_document' || jobType === 'scan_visit_photo' || jobType === 'scan_case_photo') {
           // A stopped scanner takes a while to wake. The scan runs beside the other jobs, with its
           // queue message hidden until it is finished.
           const { error: holdError } = await client.rpc('extend_askalert_job', {

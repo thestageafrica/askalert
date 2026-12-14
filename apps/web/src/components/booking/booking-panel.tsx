@@ -223,7 +223,7 @@ export function BookingPanel({ requestId, vendorName, reference, onBooking }: Pr
         <p role="status" className="rounded-[1.5rem] border border-orange-500/40 bg-orange-500/10 p-4 text-sm font-semibold text-foreground">
           {plan.refund_awaiting_minor
             ? plan.caller_role === 'vendor'
-              ? 'AskAlert is checking a refund on this booking. Your payout is paused until it is decided.'
+              ? 'AskAlert is checking a refund on this booking. Your earnings on it are paused until it is decided.'
               : `Your refund of ${money(plan.refund_awaiting_minor)} is being checked by our team. It goes back to the way you paid.`
             : 'AskAlert is checking this booking. Our team will contact you. Nothing has been refunded yet.'}
         </p>

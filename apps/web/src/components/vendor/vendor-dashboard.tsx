@@ -10,6 +10,7 @@ import { useVendorStore } from '../../lib/vendor/vendor-store';
 import { useVendorPlanAllowances } from '../../lib/vendor/use-vendor-plan-allowances';
 import { VendorStatusPanel } from './vendor-status-panel';
 import { askSummaryShortTitle } from '../../lib/format-ask-summary';
+import { EarningsSnapshot } from './earnings-snapshot';
 
 function timeAgo(iso: string): string {
   const diff = Date.now() - Date.parse(iso);
@@ -414,18 +415,7 @@ export function VendorDashboard() {
             View all
           </Link>
         </div>
-        <div className="mt-3 grid grid-cols-2 gap-3">
-          <div className="rounded-xl bg-card-muted px-4 py-3">
-            <p className="text-xs font-bold uppercase tracking-wide text-muted-foreground">This month</p>
-            <p className="mt-1 text-lg font-extrabold text-foreground">—</p>
-            <p className="text-xs text-muted-foreground">No earnings yet</p>
-          </div>
-          <div className="rounded-xl bg-card-muted px-4 py-3">
-            <p className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Pending payout</p>
-            <p className="mt-1 text-lg font-extrabold text-foreground">—</p>
-            <p className="text-xs text-muted-foreground">Nothing pending</p>
-          </div>
-        </div>
+        <EarningsSnapshot />
       </section>
 
       {/* ── g. Plan card ── */}
