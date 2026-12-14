@@ -229,6 +229,35 @@ function readInvolvement(payload: Record<string, unknown>): InvolvementMode {
   return 'assist';
 }
 
+const str = (value: unknown): string => (typeof value === 'string' ? value : '');
+
+/**
+ * What the server stores under `structured` is not the shape the form sends: the area is a plain
+ * `locationSlug` and the lines have no names. This gives every screen the one shape it expects.
+ */
+function fromStructured(raw: Record<string, unknown>, areaSlug: string): AppRequest['payload'] {
+  const location = (raw.location ?? {}) as Record<string, unknown>;
+  const items = (Array.isArray(raw.items) ? raw.items : []) as Array<Record<string, unknown>>;
+  return {
+    ...(raw as unknown as NonNullable<AppRequest['payload']>),
+    typeSlug: str(raw.typeSlug),
+    typeName: str(raw.typeName),
+    items: items.map((item) => ({
+      serviceSlug: str(item.serviceSlug),
+      serviceName: str(item.serviceName),
+      quantity: typeof item.quantity === 'number' ? item.quantity : 1,
+      attributes: (item.attributes ?? {}) as Record<string, string | number | boolean>,
+    })),
+    attributes: (raw.attributes ?? {}) as Record<string, string | number | boolean>,
+    startDate: str(raw.startDate),
+    location: {
+      stateSlug: str(location.stateSlug) || str(raw.stateSlug),
+      locationSlug: str(location.locationSlug) || str(raw.locationSlug) || areaSlug,
+      venueText: str(location.venueText) || str(raw.venueText) || undefined,
+    },
+  };
+}
+
 export function remoteRequestToAppRequest(row: RemoteBuyerRequest): AppRequest {
   const payload = row.need_payload ?? {};
   const title =
@@ -323,7 +352,7 @@ export function remoteRequestToAppRequest(row: RemoteBuyerRequest): AppRequest {
         : {},
     payload:
       typeof payload.structured === 'object' && payload.structured !== null
-        ? (payload.structured as AppRequest['payload'])
+        ? fromStructured(payload.structured as Record<string, unknown>, row.area_slug)
         : typeof payload.typeSlug === 'string' && Array.isArray(payload.items) && payload.items.length > 0
         ? (() => {
             const toTitle = (slug: string) =>

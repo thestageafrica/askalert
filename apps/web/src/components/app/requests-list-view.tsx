@@ -96,7 +96,7 @@ function RequestsListBody() {
 }
 
 function RequestRow({ request }: { request: AppRequest }) {
-  const services = request.payload?.items.map((item) => item.serviceName).filter(Boolean).join(', ');
+  const services = request.payload?.items?.map((item) => item.serviceName).filter(Boolean).join(', ');
   return (
     <Link href={requestHref(request.id)} className={cn(listCardClass, 'h-full')}>
       <ListCardBody
@@ -104,7 +104,7 @@ function RequestRow({ request }: { request: AppRequest }) {
         title={services || request.title}
         badge={<StatusPill status={request.status} />}
         facts={[
-          { label: 'Area', value: placeName(request.payload?.location.locationSlug) },
+          { label: 'Area', value: placeName(request.payload?.location?.locationSlug) },
           { label: 'Needed', value: shortDate(request.payload?.startDate) },
           { label: 'Asked', value: shortDate(request.createdAt) },
         ]}
