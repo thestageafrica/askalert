@@ -515,7 +515,12 @@ export async function startRemoteVendorBooking(
     p_booking_id: bookingId,
   });
   if (error) {
-    return { ok: false, error: 'Could not start this job.' };
+    return {
+      ok: false,
+      error: error.message.includes('visit_photo_required')
+        ? 'Send your visit photo first. Open the booking to take it.'
+        : 'Could not start this job.',
+    };
   }
   return { ok: true };
 }

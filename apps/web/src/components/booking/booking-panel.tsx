@@ -25,6 +25,7 @@ import { BookingTimeline } from './booking-timeline';
 import { VendorJobCardView } from './vendor-job-card';
 import { JobQuoteCard } from './job-quote-card';
 import { ArrivalCodeCard } from './arrival-code-card';
+import { VisitPhotoCard } from './visit-photo-card';
 import { VisitCard } from './visit-card';
 import { VendorCheckInCard, showsCheckIn } from './vendor-checkin-card';
 import { BookingLinksCard } from './booking-links-card';
@@ -222,6 +223,7 @@ export function BookingPanel({ requestId, vendorName, onBooking }: Props) {
         </p>
       ) : null}
       <VisitCard plan={plan} />
+      {webSupabaseEnabled() ? <VisitPhotoCard plan={plan} onChanged={() => void refresh()} /> : null}
       <ArrivalCodeCard plan={plan} />
       {showsCheckIn(plan) ? <VendorCheckInCard plan={plan} busy={busy} error={error} onRun={(a, i) => void run(a, i)} /> : null}
       <NextActionCard plan={plan} busy={busy} error={showsCheckIn(plan) ? null : error} notice={notice} onRun={(a, i) => void run(a, i)} />

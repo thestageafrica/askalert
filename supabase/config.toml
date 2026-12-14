@@ -62,6 +62,10 @@ verify_jwt = false
 [functions.vendor-identity-check]
 verify_jwt = false
 
+# Preflight carries no token; the caller is checked inside (visit_photo_view under their token).
+[functions.visit-photo]
+verify_jwt = false
+
 # Verifies cron secret, service-role key, or admin JWT internally.
 [functions.process-jobs]
 verify_jwt = false

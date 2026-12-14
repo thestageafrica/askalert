@@ -151,6 +151,7 @@ export type BookingWaKind =
   | 'inspection_reminder'
   | 'visit_late'
   | 'inspection_paid'
+  | 'visit_photo_ready'
   | 'info';
 
 type Rule = { to: 'buyer' | 'vendor'; kind: BookingWaKind; urgent?: boolean };
@@ -196,6 +197,9 @@ export const BOOKING_WA_RULES: Record<string, Rule[]> = {
   visit_change_requested: [{ to: 'buyer', kind: 'info' }, { to: 'vendor', kind: 'info' }],
   visit_change_declined: [{ to: 'buyer', kind: 'info' }, { to: 'vendor', kind: 'info' }],
   buyer_ready: [{ to: 'vendor', kind: 'info' }],
+  visit_photo_requested: [{ to: 'vendor', kind: 'info' }],
+  visit_photo_sent: [{ to: 'buyer', kind: 'visit_photo_ready', urgent: true }],
+  visit_photo_refused: [{ to: 'vendor', kind: 'info', urgent: true }],
   vendor_arrived: [{ to: 'buyer', kind: 'info' }],
   visit_vendor_no_show: [{ to: 'buyer', kind: 'info', urgent: true }, { to: 'vendor', kind: 'info' }],
   viewing_marked: [{ to: 'buyer', kind: 'info' }],
@@ -228,6 +232,7 @@ export const BOOKING_WA_TEMPLATE: Partial<Record<string, { event: string; name: 
   'inspection_reminder:buyer': { event: 'inspection_reminder', name: 'askalert_inspection_reminder' },
   'inspection_reminder:vendor': { event: 'inspection_reminder', name: 'askalert_inspection_reminder' },
   'inspection_paid:buyer': { event: 'inspection_booked', name: 'askalert_inspection_fee_receipt' },
+  'visit_photo_ready:buyer': { event: 'visit_photo_ready', name: 'askalert_visit_photo_ready' },
   'visit_late:buyer': { event: 'visit_late_buyer', name: 'askalert_visit_late_buyer' },
   'visit_late:vendor': { event: 'visit_late_vendor', name: 'askalert_visit_late_vendor' },
 };
@@ -412,6 +417,9 @@ export function bookingTemplateValues(input: {
   };
   const ref = `BK-${input.plan.booking_id.replace(/-/g, '').slice(0, 6).toUpperCase()}`;
   if (input.kind === 'booking_paid') return { booking_ref: ref, amount: base.amount };
+  if (input.kind === 'visit_photo_ready') {
+    return { name: base.name, vendor_first_name: base.vendor_first_name, service: base.service, booking_ref: ref };
+  }
   if (input.kind === 'inspection_paid') {
     const at = input.visitAt ? new Date(input.visitAt) : null;
     const day = at ? at.toLocaleDateString('en-NG', { day: 'numeric', month: 'short', timeZone: 'Africa/Lagos' }) : '';

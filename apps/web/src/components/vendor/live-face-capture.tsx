@@ -26,6 +26,8 @@ type Props = {
   ) => Promise<{ ok: true } | { ok: false; error: string }>;
   done: boolean;
   disabled?: boolean;
+  /** What the photo is used for, when it is not for vendor sign-up. */
+  privacyText?: string;
 };
 
 const SAMPLE_WIDTH = 32;
@@ -47,7 +49,7 @@ function cameraErrorText(error: unknown): string {
  * Camera-only face capture. There is no file picker here, so a saved photo cannot be used.
  * The vendor answers a short challenge. We look for real movement, then take the photo.
  */
-export function LiveFaceCapture({ onCaptured, done, disabled = false }: Props) {
+export function LiveFaceCapture({ onCaptured, done, disabled = false, privacyText = LIVE_FACE_PRIVACY }: Props) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const timerRef = useRef<number | null>(null);
@@ -210,7 +212,7 @@ export function LiveFaceCapture({ onCaptured, done, disabled = false }: Props) {
 
   return (
     <div className="mt-3 space-y-3">
-      <p className="text-xs text-muted-foreground">{LIVE_FACE_PRIVACY}</p>
+      <p className="text-xs text-muted-foreground">{privacyText}</p>
       <div
         className={
           cameraOn

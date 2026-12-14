@@ -509,6 +509,14 @@ export function eventLine(event: BookingEvent, viewer: BookingPlan['caller_role'
       return `${viewer === 'buyer' ? 'You' : 'The buyer'} confirmed the viewing`;
     case 'viewing_auto_confirmed':
       return 'Viewing confirmed automatically';
+    case 'visit_photo_requested':
+      return viewer === 'vendor' ? 'Send your visit photo' : `We asked ${v} for a visit photo`;
+    case 'visit_photo_sent':
+      return viewer === 'buyer' ? 'Photo received' : 'Photo sent';
+    case 'visit_photo_refused':
+      return `${viewer === 'buyer' ? 'You' : 'The buyer'} said this is not the person. AskAlert is checking`;
+    case 'visit_photo_waived':
+      return `${viewer === 'buyer' ? 'You' : 'The buyer'} chose to go ahead without the visit photo`;
     case 'visit_time_set':
       return typeof meta.visit_at === 'string' ? `${event.actor_role === 'vendor' ? v : 'The visit'} set the visit for ${visitWhen(meta.visit_at)}` : 'Visit time set';
     case 'visit_change_requested':

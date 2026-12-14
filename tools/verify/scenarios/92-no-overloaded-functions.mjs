@@ -38,6 +38,8 @@ const KNOWN_JOB_TYPES = [
   'buyer_feedback_tick',
   'scan_vendor_document',
   'request_second_wave',
+  'scan_visit_photo',
+  'delete_visit_photo',
 ];
 
 export const tests = [

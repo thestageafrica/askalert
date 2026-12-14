@@ -268,6 +268,7 @@ const ERROR_TEXT: Record<string, string> = {
   already_reported: 'Our team is already checking this booking.',
   stale_state: 'This booking changed. We loaded the latest.',
   code_required: 'Check in with the buyer’s arrival code first.',
+  visit_photo_required: 'Send your visit photo first. It is on this booking.',
   invalid_outcome: 'That choice is not available.',
 };
 

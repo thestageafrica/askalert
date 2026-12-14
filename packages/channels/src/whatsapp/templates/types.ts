@@ -84,6 +84,7 @@ export type NotificationTemplateEvent =
   | 'job_price_ready'
   | 'inspection_reminder'
   | 'inspection_booked'
+  | 'visit_photo_ready'
   | 'bank_changed'
   | 'visit_late_buyer'
   | 'visit_late_vendor'
@@ -122,6 +123,7 @@ export const EVENT_TO_TEMPLATE: Record<NotificationTemplateEvent, string> = {
   job_price_ready: 'askalert_job_price_ready',
   inspection_reminder: 'askalert_inspection_reminder',
   inspection_booked: 'askalert_inspection_fee_receipt',
+  visit_photo_ready: 'askalert_visit_photo_ready',
   bank_changed: 'askalert_bank_changed',
   visit_late_buyer: 'askalert_visit_late_buyer',
   visit_late_vendor: 'askalert_visit_late_vendor',

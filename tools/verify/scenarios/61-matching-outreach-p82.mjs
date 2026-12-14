@@ -602,6 +602,50 @@ export const tests = [
     },
   },
   {
+    name: 'a signed-in buyer can send a request when a matched vendor gets a WhatsApp alert',
+    async run({ admin, as }) {
+      const ops = await createAdmin(admin, 'admin_operations');
+      const slug = `p82-buyer-wa-${randomUUID().slice(0, 6)}`;
+      await call(as, ops, 'select public.admin_catalog_save_draft($1::jsonb)', [JSON.stringify(doc(slug))]);
+      await call(as, ops, "select public.admin_catalog_publish('p82 buyer wa') as r");
+      const vendor = await createVendor(admin, as, { status: 'approved', services: { [slug]: ['s1'] } });
+      await linkVendorWhatsApp(admin, vendor, { lastInboundAt: new Date().toISOString() });
+      await setLive(admin, true);
+      try {
+        const buyer = await newBuyer(admin);
+        // As the app does it: signed in as the buyer, so the alert is charged to someone else.
+        const made = (
+          await as(signedIn(buyer), (c) =>
+            c.query('select public.buyer_create_request($1, $2, $3::jsonb, $4, $5) as r', [
+              slug,
+              'lagos:lekki',
+              JSON.stringify({ title: 'Leak', involvement: 'assist', structured: { typeSlug: 't1', items: [{ serviceSlug: 's1', quantity: 1 }] } }),
+              25000000,
+              null,
+            ]),
+          )
+        ).rows[0].r;
+        const lead = await admin.query('select 1 from public.vendor_leads where request_id = $1 and vendor_profile_id = $2', [
+          made.request_id,
+          vendor.profileId,
+        ]);
+        assert.equal(lead.rows.length, 1);
+        // The buyer still cannot spend the vendor's allowance directly.
+        await assert.rejects(
+          as(signedIn(buyer), (c) =>
+            c.query(`select public.consume_entitlement($1, 'vendor', 'whatsapp_lead_alert', '{}'::jsonb, $2)`, [
+              vendor.userId,
+              `direct-${buyer}`,
+            ]),
+          ),
+          /forbidden/,
+        );
+      } finally {
+        await setLive(admin, false);
+      }
+    },
+  },
+  {
     name: 'admin can read and write requests.leads_live with an audit row',
     async run({ admin, as }) {
       const ops = await createAdmin(admin, 'admin_operations');

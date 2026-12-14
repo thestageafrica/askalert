@@ -5298,6 +5298,14 @@ function eventLine(event, viewer, vendorName) {
       return `${viewer === "buyer" ? "You" : "The buyer"} confirmed the viewing`;
     case "viewing_auto_confirmed":
       return "Viewing confirmed automatically";
+    case "visit_photo_requested":
+      return viewer === "vendor" ? "Send your visit photo" : `We asked ${v} for a visit photo`;
+    case "visit_photo_sent":
+      return viewer === "buyer" ? "Photo received" : "Photo sent";
+    case "visit_photo_refused":
+      return `${viewer === "buyer" ? "You" : "The buyer"} said this is not the person. AskAlert is checking`;
+    case "visit_photo_waived":
+      return `${viewer === "buyer" ? "You" : "The buyer"} chose to go ahead without the visit photo`;
     case "visit_time_set":
       return typeof meta.visit_at === "string" ? `${event.actor_role === "vendor" ? v : "The visit"} set the visit for ${visitWhen(meta.visit_at)}` : "Visit time set";
     case "visit_change_requested":
@@ -5912,6 +5920,7 @@ var EVENT_TO_TEMPLATE = {
   job_price_ready: "askalert_job_price_ready",
   inspection_reminder: "askalert_inspection_reminder",
   inspection_booked: "askalert_inspection_fee_receipt",
+  visit_photo_ready: "askalert_visit_photo_ready",
   bank_changed: "askalert_bank_changed",
   visit_late_buyer: "askalert_visit_late_buyer",
   visit_late_vendor: "askalert_visit_late_vendor",
@@ -7013,6 +7022,9 @@ var BOOKING_WA_RULES = {
   visit_change_requested: [{ to: "buyer", kind: "info" }, { to: "vendor", kind: "info" }],
   visit_change_declined: [{ to: "buyer", kind: "info" }, { to: "vendor", kind: "info" }],
   buyer_ready: [{ to: "vendor", kind: "info" }],
+  visit_photo_requested: [{ to: "vendor", kind: "info" }],
+  visit_photo_sent: [{ to: "buyer", kind: "visit_photo_ready", urgent: true }],
+  visit_photo_refused: [{ to: "vendor", kind: "info", urgent: true }],
   vendor_arrived: [{ to: "buyer", kind: "info" }],
   visit_vendor_no_show: [{ to: "buyer", kind: "info", urgent: true }, { to: "vendor", kind: "info" }],
   viewing_marked: [{ to: "buyer", kind: "info" }],
@@ -7043,6 +7055,7 @@ var BOOKING_WA_TEMPLATE = {
   "inspection_reminder:buyer": { event: "inspection_reminder", name: "askalert_inspection_reminder" },
   "inspection_reminder:vendor": { event: "inspection_reminder", name: "askalert_inspection_reminder" },
   "inspection_paid:buyer": { event: "inspection_booked", name: "askalert_inspection_fee_receipt" },
+  "visit_photo_ready:buyer": { event: "visit_photo_ready", name: "askalert_visit_photo_ready" },
   "visit_late:buyer": { event: "visit_late_buyer", name: "askalert_visit_late_buyer" },
   "visit_late:vendor": { event: "visit_late_vendor", name: "askalert_visit_late_vendor" }
 };
@@ -7175,6 +7188,9 @@ function bookingTemplateValues(input) {
   };
   const ref = `BK-${input.plan.booking_id.replace(/-/g, "").slice(0, 6).toUpperCase()}`;
   if (input.kind === "booking_paid") return { booking_ref: ref, amount: base2.amount };
+  if (input.kind === "visit_photo_ready") {
+    return { name: base2.name, vendor_first_name: base2.vendor_first_name, service: base2.service, booking_ref: ref };
+  }
   if (input.kind === "inspection_paid") {
     const at = input.visitAt ? new Date(input.visitAt) : null;
     const day = at ? at.toLocaleDateString("en-NG", { day: "numeric", month: "short", timeZone: "Africa/Lagos" }) : "";

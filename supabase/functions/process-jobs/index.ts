@@ -25,6 +25,7 @@ import {
 import { createWhatsAppMediaRuntime, purgeExpiredMessageMedia } from './media-runtime.ts';
 import { runScanVendorDocumentJob } from './vendor-scan-runtime.ts';
 import { runProcessAvatarJob } from './process-avatar-runtime.ts';
+import { runDeleteVisitPhotoJob, runScanVisitPhotoJob } from './visit-photo-runtime.ts';
 import { drainBuyerUpdateDeliveries } from './buyer-deliveries.ts';
 import { drainBookingWhatsApp } from './booking-deliveries.ts';
 import { drainVendorAlerts } from './vendor-alert-deliveries.ts';
@@ -1070,6 +1071,18 @@ Deno.serve(async (request) => {
             throw new Error(outcome.reason ?? 'scanner_error');
           }
           safeLog({ event: 'vendor_document_scan', state: outcome.state, reason: outcome.reason });
+          await client.rpc('ack_askalert_job', { p_msg_id: job.msg_id });
+          processed += 1;
+        } else if (jobType === 'scan_visit_photo') {
+          const outcome = await runScanVisitPhotoJob(client, String(message.check_id ?? ''), {
+            number: attempts,
+            max: MAX_ATTEMPTS,
+          });
+          safeLog({ event: 'visit_photo_scan', state: outcome.state });
+          await client.rpc('ack_askalert_job', { p_msg_id: job.msg_id });
+          processed += 1;
+        } else if (jobType === 'delete_visit_photo') {
+          await runDeleteVisitPhotoJob(client, String(message.check_id ?? ''));
           await client.rpc('ack_askalert_job', { p_msg_id: job.msg_id });
           processed += 1;
         } else if (jobType === 'process_avatar') {
