@@ -32,6 +32,7 @@ import {
   listRemoteVendorBookings,
   listRemoteVendorLeads,
 } from './vendor-quotes-remote';
+import { resolveLead } from './vendor-desk';
 import { submitForReview } from './status';
 import { normalizePersistedDraft } from './migrate-draft';
 import { prepareVendorDocument } from './document-prep';
@@ -821,15 +822,20 @@ export function VendorStoreProvider({ children }: { children: ReactNode }) {
     draft.status === 'approved' ||
     draft.status === 'suspended';
 
+  const deskLeads = useMemo(() => {
+    const now = Date.now();
+    return leads.map((lead) => resolveLead(lead, bookings, now));
+  }, [leads, bookings]);
+
   const openLeads =
     dashboardStats?.openLeads ??
-    leads.filter((lead) => lead.status === 'new' || lead.status === 'questioned').length;
+    deskLeads.filter((lead) => lead.status === 'new' || lead.status === 'questioned').length;
 
   const value = useMemo(
     () => ({
       ready,
       draft,
-      leads,
+      leads: deskLeads,
       bookings,
       dashboardStats,
       deskLoading,
@@ -859,7 +865,7 @@ export function VendorStoreProvider({ children }: { children: ReactNode }) {
     [
       ready,
       draft,
-      leads,
+      deskLeads,
       bookings,
       dashboardStats,
       deskLoading,

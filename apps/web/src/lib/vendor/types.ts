@@ -193,6 +193,8 @@ export type VendorLeadStatus =
   | 'questioned'
   | 'accepted'
   | 'booked'
+  | 'completed'
+  | 'cancelled'
   | 'expired';
 
 export type VendorQuoteStatus =
@@ -260,6 +262,8 @@ export type VendorLead = {
   budgetMaxMinor?: number | null;
   summary: string;
   status: VendorLeadStatus;
+  /** Set when the lead's booking has ended. */
+  closed?: 'completed' | 'cancelled';
   createdAt: string;
   updatedAt?: string;
   expiresAt?: string | null;
@@ -293,6 +297,7 @@ export type VendorBooking = {
   checkInCode?: string | null;
   startedAt?: string | null;
   buyerConfirmedAt?: string | null;
+  completedAt?: string | null;
   slotLabel?: string | null;
   serviceSlug?: string | null;
   serviceName?: string | null;
@@ -319,6 +324,7 @@ export type VendorDeskFilter =
   | 'quoted'
   | 'in_conversation'
   | 'accepted'
+  | 'completed'
   | 'declined'
   | 'expired';
 

@@ -3,12 +3,12 @@ import type { VendorBooking, VendorLead } from '../vendor/types';
 
 /** What the list cards say about a request, a lead and a booking. */
 
-export const REQUEST_STEPS = ['Searching', 'Asking', 'Quotes', 'Booked'] as const;
-export const LEAD_STEPS = ['New', 'Quoted', 'Accepted', 'Booked'] as const;
+export const REQUEST_STEPS = ['Searching', 'Asking', 'Quotes', 'Booked', 'Completed'] as const;
+export const LEAD_STEPS = ['New', 'Quoted', 'Accepted', 'Booked', 'Completed'] as const;
 export const BOOKING_STEPS = ['Agree price', 'Work', 'Done'] as const;
 
 export function requestStep(status: AppRequest['status']): number {
-  return { searching: 0, asking: 1, quotes_ready: 2, booked: 3 }[status];
+  return { searching: 0, asking: 1, quotes_ready: 2, booked: 3, completed: 4 }[status];
 }
 
 export function requestNote(request: Pick<AppRequest, 'status' | 'quotes'>): string {
@@ -22,21 +22,28 @@ export function requestNote(request: Pick<AppRequest, 'status' | 'quotes'>): str
       return n > 0 ? `${n} quote${n === 1 ? '' : 's'} ready. Compare and choose.` : 'Quotes are ready. Compare and choose.';
     case 'booked':
       return 'Booked. Open to follow the job.';
+    case 'completed':
+      return 'Job completed.';
   }
 }
 
 /** Null when the lead has ended and there is no progress to show. */
-export function leadStep(status: VendorLead['status']): number | null {
-  if (status === 'declined' || status === 'expired') return null;
+export function leadStep(status: VendorLead['status'], closed?: VendorLead['closed']): number | null {
+  if (status === 'completed' || closed === 'completed') return 4;
+  if (status === 'declined' || status === 'expired' || status === 'cancelled') return null;
   if (status === 'booked') return 3;
   if (status === 'accepted') return 2;
   return status === 'quoted' ? 1 : 0;
 }
 
-export function leadNote(lead: Pick<VendorLead, 'status' | 'activeQuote'>): { text: string; actionNeeded: boolean } {
+export function leadNote(lead: Pick<VendorLead, 'status' | 'activeQuote' | 'closed'>): { text: string; actionNeeded: boolean } {
+  if (lead.status === 'completed') return { text: 'Job completed.', actionNeeded: false };
+  if (lead.status === 'cancelled') return { text: 'The booking was cancelled.', actionNeeded: false };
+  if (lead.closed === 'completed') return { text: 'Job completed. Moved here after 30 days.', actionNeeded: false };
   if (lead.status === 'declined') return { text: 'This lead was declined.', actionNeeded: false };
   if (lead.status === 'expired') return { text: 'This lead has expired.', actionNeeded: false };
-  if (lead.status === 'accepted' || lead.status === 'booked') return { text: 'The buyer chose you. Open the booking.', actionNeeded: true };
+  if (lead.status === 'accepted') return { text: 'The buyer chose you. Open the booking.', actionNeeded: true };
+  if (lead.status === 'booked') return { text: 'Booked. Open the booking to follow the job.', actionNeeded: true };
   if (lead.status === 'questioned') return { text: 'You are talking with the buyer.', actionNeeded: true };
   if (lead.activeQuote?.status === 'countered') return { text: 'The buyer made an offer. Answer it.', actionNeeded: true };
   if (lead.status === 'quoted' || lead.activeQuote) return { text: 'Quote sent. Waiting for the buyer.', actionNeeded: false };

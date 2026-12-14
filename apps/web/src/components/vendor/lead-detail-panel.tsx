@@ -14,7 +14,7 @@ import {
   sendRemoteVendorQuote,
   withdrawRemoteVendorQuote,
 } from '../../lib/vendor/vendor-quotes-remote';
-import { formatExpiryCountdown, rateCardPriceForLead } from '../../lib/vendor/vendor-desk';
+import { formatExpiryCountdown, rateCardPriceForLead, resolveLead } from '../../lib/vendor/vendor-desk';
 import { vendorAskQuestion } from '../../lib/app/conversation-remote';
 import { navigateStatic, vendorChatHref } from '../../lib/app/static-nav';
 import { LeadSummaryCard } from './lead-summary-card';
@@ -36,9 +36,9 @@ export function LeadDetailPanel({
   lead: VendorLead;
   onAskStatus: (message: string) => void;
 }) {
-  const { draft, setLeadStatus, upsertLead, refreshDesk, usingMockFallback, profileId } =
+  const { draft, bookings, setLeadStatus, upsertLead, refreshDesk, usingMockFallback, profileId } =
     useVendorStore();
-  const [detail, setDetail] = useState<VendorLead>(lead);
+  const [loaded, setDetail] = useState<VendorLead>(lead);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [mode, setMode] = useState<QuoteMode>(null);
   const [quoteMinor, setQuoteMinor] = useState(0);
@@ -56,6 +56,10 @@ export function LeadDetailPanel({
   const [busy, setBusy] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
+  // The fetched lead knows nothing about the booking, so it is resolved here the same way as the list.
+  const detail = useMemo(() => resolveLead(loaded, bookings, nowMs), [loaded, bookings, nowMs]);
+  const waiting = ['new', 'quoted', 'questioned'].includes(detail.status);
+  const finished = Boolean(detail.closed);
   const rateCard = useMemo(() => rateCardPriceForLead(draft, detail), [draft, detail]);
   const activeQuote =
     detail.activeQuote ??
@@ -63,15 +67,16 @@ export function LeadDetailPanel({
       ['sent', 'viewed', 'countered', 'accepted'].includes(quote.status),
     ) ??
     null;
-  const progressStep = leadStep(detail.status);
+  const progressStep = leadStep(detail.status, detail.closed);
   const itemisedTotal = lineItems.reduce((sum, item) => sum + item.amountMinor, 0);
   const expiry = formatExpiryCountdown(detail.expiresAt, nowMs);
   const quoteHistory = detail.quotes ?? [];
   const canQuote =
-    detail.status === 'new' ||
-    detail.status === 'questioned' ||
-    detail.status === 'expired' ||
-    !activeQuote;
+    !finished &&
+    (detail.status === 'new' ||
+      detail.status === 'questioned' ||
+      detail.status === 'expired' ||
+      !activeQuote);
 
   // Opening a different lead starts a clean form. A refresh of the same lead must never wipe what the
   // vendor is typing, so this runs only when the lead id changes.
@@ -291,9 +296,9 @@ export function LeadDetailPanel({
           </h2>
         </div>
         <div className="flex flex-wrap gap-2">
-          <StatusPill label={detail.status.replace('_', ' ')} />
-          {activeQuote ? <StatusPill label={`quote ${activeQuote.status}`} tone="quote" /> : null}
-          {expiry ? <StatusPill label={expiry} tone="muted" /> : null}
+          <StatusPill label={(detail.closed ?? detail.status).replace('_', ' ')} />
+          {waiting && activeQuote ? <StatusPill label={`quote ${activeQuote.status}`} tone="quote" /> : null}
+          {waiting && expiry ? <StatusPill label={expiry} tone="muted" /> : null}
         </div>
       </div>
 
@@ -316,7 +321,7 @@ export function LeadDetailPanel({
 
       <LeadBookingCard
         leadId={detail.id}
-        accepted={detail.status === 'accepted' || detail.status === 'booked' || detail.activeQuote?.status === 'accepted'}
+        accepted={finished || detail.status === 'accepted' || detail.status === 'booked' || detail.activeQuote?.status === 'accepted'}
       />
 
       <dl className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -651,7 +656,8 @@ export function LeadDetailPanel({
               </>
             ) : null}
 
-            {detail.status !== 'declined' &&
+            {!finished &&
+            detail.status !== 'declined' &&
             detail.status !== 'accepted' &&
             detail.status !== 'booked' ? (
               <Button variant="ghost" disabled={busy} onClick={() => setShowDecline(true)}>

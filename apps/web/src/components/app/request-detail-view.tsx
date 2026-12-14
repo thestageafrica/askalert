@@ -34,6 +34,7 @@ const timeline: Array<{ id: RequestStatus; label: string }> = [
   { id: 'asking', label: 'Asking vendors' },
   { id: 'quotes_ready', label: 'Quotes ready' },
   { id: 'booked', label: 'Booked' },
+  { id: 'completed', label: 'Completed' },
 ];
 
 const AI_TIPS = [
@@ -156,7 +157,7 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
   }
 
   const headline = serviceHeadline(requestDetail?.services, request.title);
-  const booked = bookingState === 'booking' || request.status === 'booked';
+  const booked = bookingState === 'booking' || request.status === 'booked' || request.status === 'completed';
 
   return (
     <div>
@@ -489,13 +490,13 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
             </p>
             <Button
               className="mt-4 w-full"
-              disabled={!sortedQuotes[0] || request.status === 'booked'}
+              disabled={!sortedQuotes[0] || request.status === 'booked' || request.status === 'completed'}
               onClick={() => {
                 setSelected(sortedQuotes[0] ?? null);
                 setCheckoutOpen(true);
               }}
             >
-              {request.status === 'booked' ? 'Already booked' : 'Book best price'}
+              {request.status === 'booked' || request.status === 'completed' ? 'Already booked' : 'Book best price'}
             </Button>
           </div>
           ) : null}
@@ -606,7 +607,7 @@ function Timeline({ status, vendorCount }: { status: RequestStatus; vendorCount?
     asking: vendorCount ? `Asking ${vendorCount} vendors` : 'Asking vendors',
   };
   return (
-    <ol className="grid grid-cols-4 gap-2 rounded-[1.35rem] border border-border/60 bg-card p-3 shadow-sm">
+    <ol className="grid grid-cols-5 gap-2 rounded-[1.35rem] border border-border/60 bg-card p-3 shadow-sm">
       {timeline.map((item, index) => {
         const done = index <= active;
         const current = index === active;
@@ -716,7 +717,7 @@ function RequestSummaryCard({ request, detail }: { request: AppRequest; detail?:
         <Chip
           className={cn(
             'shrink-0 capitalize',
-            request.status === 'booked' && 'bg-green-500/15 text-green-700 dark:text-green-400',
+            (request.status === 'booked' || request.status === 'completed') && 'bg-green-500/15 text-green-700 dark:text-green-400',
           )}
         >
           {request.status.replace('_', ' ')}

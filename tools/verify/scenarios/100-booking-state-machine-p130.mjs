@@ -375,10 +375,29 @@ export const tests = [
       r = await row(ctx, b.bookingId);
       assert.equal(r.current_stage, 'done');
       assert.equal(r.status, 'completed');
+      const stamped = await ctx.admin.query('select completed_at from public.bookings where id = $1', [b.bookingId]);
+      assert.ok(stamped.rows[0].completed_at, 'the completion date is what the one-month rule counts from');
       buyerPlan = await plan(ctx, b.buyer, b.bookingId);
       assert.ok(buyerPlan.stages.every((s) => s.status === 'done' || s.key === 'done'));
       assert.equal(buyerPlan.next_action.key, 'rate_vendor');
       assert.equal((await plan(ctx, b.vendorUser, b.bookingId)).next_action.key, 'payout_status');
+
+      // The rating: written once, seen by both sides, and the vendor is told.
+      await asUser(ctx, b.buyer, 'select public.buyer_submit_review($1, $2, $3)', [b.bookingId, 4, 'Came on time.']);
+      const rated = await plan(ctx, b.buyer, b.bookingId);
+      assert.equal(rated.next_action, null, 'nothing left to rate');
+      assert.equal(rated.review.comment, 'Came on time.');
+      assert.equal((await plan(ctx, b.vendorUser, b.bookingId)).review.rating, 4);
+      const told = await ctx.admin.query(
+        `select body from public.notifications where user_id = $1 and event_type = 'review_received'`,
+        [b.vendorUser],
+      );
+      assert.equal(told.rows.length, 1);
+      assert.match(told.rows[0].body, /4 out of 5/);
+      await assert.rejects(
+        () => asUser(ctx, b.buyer, 'select public.buyer_submit_review($1, $2, $3)', [b.bookingId, 5, '']),
+        /review_exists/,
+      );
 
       // The timeline is one named event per real event, in order, with amounts where money moved.
       const keys = await eventKeys(ctx, b.bookingId);

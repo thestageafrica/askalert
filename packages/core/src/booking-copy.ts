@@ -607,11 +607,25 @@ export function eventLine(event: BookingEvent, viewer: BookingPlan['caller_role'
     case 'job_marked_done':
     case 'vendor_marked_done':
       return `${v} marked the job done`;
+    case 'job_confirmed_done':
+      return 'Job completed';
+    case 'job_auto_confirm_reminder':
+      return 'Reminder to confirm the job';
+    case 'inspection_fee_reminder':
+      return 'Reminder: the inspection fee is due';
+    case 'no_job_price_timeout':
+      return 'No job price was sent in time';
+    case 'fixed_price_accepted':
+      return 'Fixed price accepted';
+    case 'change_review_passed':
+      return 'Extra work request checked';
+    case 'dispute_decided':
+      return 'AskAlert decided the reported issue';
     case 'job_confirmed':
     case 'buyer_confirmed':
       return `${viewer === 'buyer' ? 'You' : 'The buyer'} confirmed the job`;
     case 'job_auto_confirmed':
-      return 'Job confirmed automatically';
+      return 'Job completed (confirmed automatically)';
     case 'change_requested':
       return `${v} asked for extra work${amount}`;
     case 'change_approved':

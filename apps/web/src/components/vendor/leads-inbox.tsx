@@ -309,7 +309,7 @@ export function LeadsInbox() {
 
 function LeadCardBody({ lead, nowMs }: { lead: VendorLead; nowMs: number }) {
   const expiry = formatExpiryCountdown(lead.expiresAt, nowMs);
-  const step = leadStep(lead.status);
+  const step = leadStep(lead.status, lead.closed);
   const note = leadNote(lead);
   return (
     <ListCardBody

@@ -27,3 +27,12 @@ describe('a request as the server stores it', () => {
     expect(request.payload?.items).toEqual([]);
   });
 });
+
+describe('a finished job', () => {
+  it('reads as Completed once the booking is completed, not Booked', () => {
+    const base = row({});
+    const booking = { id: 'b1', offer_id: null, vendor_profile_id: 'v1', vendor_name: 'V', status: 'completed', total_minor: 1000, currency: 'NGN', created_at: base.created_at };
+    const parsed = remoteBuyerRequestSchema.parse({ ...base, lifecycle: 'BOOKED', booking });
+    expect(remoteRequestToAppRequest(parsed).status).toBe('completed');
+  });
+});

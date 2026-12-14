@@ -189,12 +189,19 @@ function mapStatus(
   missionStatus: string | null | undefined,
   lifecycle: string | null | undefined,
   hasOffers: boolean,
+  bookingStatus?: string | null,
 ): RequestStatus {
+  // The booking is what says the job is finished; the request itself stays "booked".
+  if (
+    ['completed', 'COMPLETED', 'WARRANTY', 'CLOSED'].includes(bookingStatus ?? '') ||
+    lifecycle === 'COMPLETED' ||
+    lifecycle === 'CLOSED'
+  ) {
+    return 'completed';
+  }
   if (
     lifecycle === 'BOOKED' ||
     lifecycle === 'IN_PROGRESS' ||
-    lifecycle === 'COMPLETED' ||
-    lifecycle === 'CLOSED' ||
     missionStatus === 'BOOKED' ||
     reqStatus === 'closed'
   ) {
@@ -344,7 +351,7 @@ export function remoteRequestToAppRequest(row: RemoteBuyerRequest): AppRequest {
     categorySlug: row.category_slug,
     categoryName,
     title,
-    status: mapStatus(row.status, row.mission_status, row.lifecycle, quotes.length > 0),
+    status: mapStatus(row.status, row.mission_status, row.lifecycle, quotes.length > 0, row.booking?.status),
     involvement: readInvolvement(payload),
     answers:
       typeof payload.answers === 'object' && payload.answers !== null

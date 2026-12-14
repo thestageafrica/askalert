@@ -28,6 +28,7 @@ import { JobTimeCard } from './job-time-card';
 import { ArrivalCodeCard } from './arrival-code-card';
 import { VisitPhotoCard } from './visit-photo-card';
 import { VisitCard } from './visit-card';
+import { ReviewCard } from './review-card';
 import { VendorCheckInCard, showsCheckIn } from './vendor-checkin-card';
 import { BookingLinksCard } from './booking-links-card';
 import { ClosedBookingCard } from './closed-booking-card';
@@ -151,7 +152,7 @@ export function BookingPanel({ requestId, vendorName, reference, onBooking }: Pr
       setNotice(null);
       let result;
       if (action.key === 'rate_vendor') {
-        const r = await submitRemoteBuyerReview(client, { bookingId: plan.booking_id, rating: input.rating ?? 5, comment: '' });
+        const r = await submitRemoteBuyerReview(client, { bookingId: plan.booking_id, rating: input.rating ?? 5, comment: input.text ?? '' });
         result = r.ok ? ({ ok: true, message: 'Thank you. Your rating is saved.' } as const) : ({ ok: false, error: r.error } as const);
       } else {
         result = await runBookingAction(client, plan, action, input);
@@ -231,6 +232,7 @@ export function BookingPanel({ requestId, vendorName, reference, onBooking }: Pr
       {webSupabaseEnabled() ? <VisitPhotoCard plan={plan} onChanged={() => void refresh()} /> : null}
       <ArrivalCodeCard plan={plan} />
       {showsCheckIn(plan) ? <VendorCheckInCard plan={plan} busy={busy} error={error} onRun={(a, i) => void run(a, i)} /> : null}
+      {plan.review ? <ReviewCard review={plan.review} role={plan.caller_role} /> : null}
       <NextActionCard plan={plan} busy={busy} error={showsCheckIn(plan) ? null : error} notice={notice} onRun={(a, i) => void run(a, i)} />
       <JobTimeCard plan={plan} />
       <JobQuoteCard plan={plan} />

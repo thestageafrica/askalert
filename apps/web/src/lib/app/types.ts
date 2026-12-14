@@ -1,6 +1,6 @@
 export type InvolvementMode = 'match' | 'relay' | 'assist' | 'autopilot';
 
-export type RequestStatus = 'searching' | 'asking' | 'quotes_ready' | 'booked';
+export type RequestStatus = 'searching' | 'asking' | 'quotes_ready' | 'booked' | 'completed';
 
 export type AppBooking = {
   id: string;

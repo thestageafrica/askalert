@@ -102,7 +102,10 @@ export function NextActionCard({ plan, busy, error, notice, onRun }: Props) {
       if (text.trim().length < 5) return;
       input.text = text.trim();
     }
-    if (kind === 'rating') input.rating = rating;
+    if (kind === 'rating') {
+      input.rating = rating;
+      input.text = text.trim();
+    }
     if (kind === 'datetime' || kind === 'datetime_reason') {
       const iso = lagosToIso(when);
       if (!iso) return;
@@ -218,23 +221,37 @@ export function NextActionCard({ plan, busy, error, notice, onRun }: Props) {
           />
         ) : null}
         {kind === 'rating' ? (
-          <div className="flex gap-1" role="radiogroup" aria-label="Rating">
-            {[1, 2, 3, 4, 5].map((n) => (
-              <button
-                key={n}
-                type="button"
-                role="radio"
-                aria-checked={rating === n}
-                onClick={() => setRating(n)}
-                className={cn('min-h-11 min-w-11 rounded-full border text-sm font-bold', rating === n ? 'border-orange-500 bg-orange-500 text-navy-900' : 'border-border')}
-              >
-                {n}
-              </button>
-            ))}
-          </div>
+          <>
+            <div className="flex gap-1" role="radiogroup" aria-label="Rating">
+              {[1, 2, 3, 4, 5].map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  role="radio"
+                  aria-checked={rating === n}
+                  aria-label={`${n} out of 5`}
+                  onClick={() => setRating(n)}
+                  className={cn('min-h-11 min-w-11 rounded-full text-2xl', n <= rating ? 'text-orange-text' : 'text-muted-foreground')}
+                >
+                  {n <= rating ? '★' : '☆'}
+                </button>
+              ))}
+            </div>
+            <label className="block text-sm font-semibold text-foreground">
+              Your review (optional)
+              <textarea
+                rows={4}
+                maxLength={1000}
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                placeholder="What went well? What could be better?"
+                className="mt-1 w-full rounded-xl border border-border bg-card p-3 text-base font-normal text-foreground"
+              />
+            </label>
+          </>
         ) : null}
         <Button type="button" className="min-h-11 w-full" disabled={busy} loading={busy} onClick={() => submit(a)}>
-          {a.key === 'cancel_visit' ? 'Cancel the visit' : a.key === 'vendor_arrive' ? 'Check in' : 'Send'}
+          {a.key === 'cancel_visit' ? 'Cancel the visit' : a.key === 'vendor_arrive' ? 'Check in' : kind === 'rating' ? 'Send rating' : 'Send'}
         </Button>
       </div>
     );

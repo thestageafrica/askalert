@@ -19,6 +19,7 @@ const REQUEST_STATUS_OPTIONS: Option[] = [
   { value: 'asking', label: 'Asking vendors' },
   { value: 'quotes_ready', label: 'Quotes ready' },
   { value: 'booked', label: 'Booked' },
+  { value: 'completed', label: 'Completed' },
 ];
 
 /** What needs the buyer comes first. */
@@ -26,6 +27,7 @@ const REQUEST_GROUPS: Array<{ title: string; statuses: RequestStatus[] }> = [
   { title: 'Waiting for your choice', statuses: ['quotes_ready'] },
   { title: 'We are working on these', statuses: ['searching', 'asking'] },
   { title: 'Booked', statuses: ['booked'] },
+  { title: 'Completed', statuses: ['completed'] },
 ];
 
 function RequestsListBody() {

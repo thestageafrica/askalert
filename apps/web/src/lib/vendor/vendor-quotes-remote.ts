@@ -482,6 +482,7 @@ export async function listRemoteVendorBookings(
       checkInCode: row.check_in_code,
       startedAt: row.started_at,
       buyerConfirmedAt: row.buyer_confirmed_at,
+      completedAt: row.completed_at,
       slotLabel: row.slot_label,
       serviceSlug: row.service_slug,
       serviceName: row.service_name,

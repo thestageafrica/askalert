@@ -6,8 +6,9 @@ import {
   mapDbLeadStatus,
   openQuotesAndDeals,
   quoteNextAction,
+  resolveLead,
 } from './vendor-desk';
-import type { VendorLead } from './types';
+import type { VendorBooking, VendorLead } from './types';
 import { remoteLeadToVendorLead } from './vendor-quotes-remote';
 
 function lead(partial: Partial<VendorLead> & Pick<VendorLead, 'id' | 'status'>): VendorLead {
@@ -136,5 +137,43 @@ describe('quote persistence mapping', () => {
     const afterRefresh = [refreshed];
     expect(afterRefresh.find((row) => row.id === first.id)?.status).toBe('quoted');
     expect(afterRefresh[0]?.activeQuote?.status).toBe('viewed');
+  });
+});
+
+describe('a lead follows its booking', () => {
+  const now = Date.parse('2026-12-14T12:00:00Z');
+  const base = lead({ id: 'l1', status: 'accepted', requestId: 'r1' });
+  const booking = (over: Partial<VendorBooking>): VendorBooking => ({
+    id: 'b1',
+    leadId: 'r1',
+    title: 'AC repair',
+    amountMinor: 1_000_000,
+    when: '2026-12-01T10:00:00Z',
+    status: 'upcoming',
+    ...over,
+  });
+
+  it('is accepted until something is paid, then booked, then completed', () => {
+    expect(resolveLead(base, [booking({ currentStage: 'pay' })], now).status).toBe('accepted');
+    expect(resolveLead(base, [booking({ currentStage: 'service' })], now).status).toBe('booked');
+    const done = resolveLead(base, [booking({ status: 'done', currentStage: 'done', completedAt: '2026-12-10T10:00:00Z' })], now);
+    expect(done.status).toBe('completed');
+    expect(deskFilterForLead(done)).toBe('completed');
+  });
+
+  it('moves a job finished over 30 days ago to Expired, still marked completed', () => {
+    const old = resolveLead(base, [booking({ status: 'done', completedAt: '2026-10-01T10:00:00Z' })], now);
+    expect(old).toMatchObject({ status: 'expired', closed: 'completed' });
+    expect(deskFilterForLead(old)).toBe('expired');
+  });
+
+  it('never leaves a lead past its deadline under Open', () => {
+    const late = resolveLead(lead({ id: 'l2', status: 'new', expiresAt: '2026-12-13T00:00:00Z' }), [], now);
+    expect(deskFilterForLead(late)).toBe('expired');
+  });
+
+  it('files a cancelled booking away', () => {
+    const gone = resolveLead(base, [booking({ status: 'cancelled' })], now);
+    expect(deskFilterForLead(gone)).toBe('expired');
   });
 });

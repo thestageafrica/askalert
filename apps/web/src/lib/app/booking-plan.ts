@@ -126,6 +126,10 @@ export const bookingPlanSchema = z.object({
   caller_role: z.enum(['buyer', 'vendor', 'admin']),
   stages: z.array(stageSchema),
   next_action: actionSchema.nullable(),
+  review: z
+    .object({ rating: z.number().int().min(1).max(5), comment: z.string(), created_at: z.string() })
+    .nullable()
+    .optional(),
   change_requests: z.array(changeSchema).default([]),
   timeline: z.array(eventSchema).default([]),
 });

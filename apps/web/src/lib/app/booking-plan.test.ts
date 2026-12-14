@@ -80,6 +80,7 @@ describe('words, never codes', () => {
   it('names the amount and the vendor', () => {
     expect(eventLine({ id: '1', event_key: 'inspection_fee_paid', amount_minor: 500000, at: 'x' }, 'buyer')).toMatch(/Inspection fee paid\s?₦5,000/);
     expect(eventLine({ id: '1', event_key: 'vendor_chosen', at: 'x' }, 'buyer', 'Iconberg')).toBe('You chose Iconberg');
+    expect(eventLine({ id: '1', event_key: 'job_confirmed_done', at: 'x' }, 'buyer')).toBe('Job completed');
   });
   it('drops duplicate lines', () => {
     const e = { id: '1', event_key: 'inspection_fee_paid', amount_minor: 500000, at: '2026-12-10T10:00:00.000Z' };

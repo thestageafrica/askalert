@@ -23,6 +23,8 @@ async function atJobPrice(ctx) {
   const feePayment = await pay(ctx, w.buyer, bookingId, 'inspection_fee');
   await call(ctx.as, q.vendor, 'select public.booking_set_visit_time($1, $2::timestamptz, $3)',
     [bookingId, new Date(Date.now() + 3 * 86400000).toISOString(), '']);
+  // Visit done needs a check-in with the buyer's code; scenarios 108 and 133 cover that step.
+  await ctx.admin.query("update public.bookings set arrived_at = timezone('utc', now()), arrival_proof = 'code' where id = $1", [bookingId]);
   const b = await booking(ctx.admin, bookingId);
   await call(ctx.as, q.vendor, 'select public.booking_vendor_mark_visit_done($1, $2)', [bookingId, b.state_version]);
   return { w, vendor: q.vendor, buyer: w.buyer, bookingId, feePayment };

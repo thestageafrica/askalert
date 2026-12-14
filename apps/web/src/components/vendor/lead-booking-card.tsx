@@ -8,10 +8,28 @@ import { authClient } from '../../lib/auth/supabase-auth';
 import { webSupabaseEnabled } from '../../lib/supabase-browser';
 import { fetchLeadBooking, stageLabel, type LeadBooking } from '../../lib/app/booking-links-remote';
 import { vendorNextLabel } from '../../lib/app/list-filters';
+import { fetchBookingPlan, type BookingPlan } from '../../lib/app/booking-plan';
+import { ReviewCard } from '../booking/review-card';
 
 /** What the lead page says about its booking, with a button straight to it. */
 export function LeadBookingCard({ leadId, accepted }: { leadId: string; accepted: boolean }) {
   const [booking, setBooking] = useState<LeadBooking | null | undefined>(undefined);
+
+  const [review, setReview] = useState<BookingPlan['review']>(null);
+  const doneBookingId = booking?.currentStage === 'done' ? booking.bookingId : null;
+
+  useEffect(() => {
+    setReview(null);
+    const client = doneBookingId ? authClient() : null;
+    if (!client || !doneBookingId) return;
+    let cancelled = false;
+    void fetchBookingPlan(client, doneBookingId).then((result) => {
+      if (!cancelled && result.ok) setReview(result.plan.review);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [doneBookingId]);
 
   useEffect(() => {
     if (!webSupabaseEnabled()) return;
@@ -62,6 +80,11 @@ export function LeadBookingCard({ leadId, accepted }: { leadId: string; accepted
           Open booking
         </Button>
       </div>
+      {review ? (
+        <div className="mt-3">
+          <ReviewCard review={review} role="vendor" />
+        </div>
+      ) : null}
     </section>
   );
 }

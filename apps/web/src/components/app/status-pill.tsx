@@ -6,6 +6,7 @@ const labels: Record<RequestStatus, string> = {
   asking: 'Asking vendors',
   quotes_ready: 'Quotes ready',
   booked: 'Booked',
+  completed: 'Completed',
 };
 
 const tones: Record<RequestStatus, string> = {
@@ -13,6 +14,7 @@ const tones: Record<RequestStatus, string> = {
   asking: 'bg-orange-500/15 text-orange-700',
   quotes_ready: 'bg-success/15 text-navy-900 dark:bg-success/20 dark:text-surface',
   booked: 'bg-navy-950 text-surface',
+  completed: 'bg-success/25 text-navy-900 dark:bg-success/30 dark:text-surface',
 };
 
 export function StatusPill({ status, className }: { status: RequestStatus; className?: string }) {
@@ -29,7 +31,7 @@ export function StatusPill({ status, className }: { status: RequestStatus; class
           'size-1.5 rounded-full',
           status === 'booked'
             ? 'bg-orange-400'
-            : status === 'quotes_ready'
+            : status === 'quotes_ready' || status === 'completed'
               ? 'bg-success'
               : status === 'asking'
                 ? 'bg-orange-500'

@@ -1,4 +1,5 @@
 import type {
+  VendorBooking,
   VendorDeskFilter,
   VendorLead,
   VendorLeadStatus,
@@ -13,12 +14,48 @@ export const DESK_FILTERS: Array<{ id: VendorDeskFilter; label: string }> = [
   { id: 'quoted', label: 'Quoted' },
   { id: 'in_conversation', label: 'In conversation' },
   { id: 'accepted', label: 'Accepted' },
+  { id: 'completed', label: 'Completed' },
   { id: 'declined', label: 'Declined' },
   { id: 'expired', label: 'Expired' },
 ];
 
+/** How long a finished job stays under Completed before it moves to Expired. */
+const COMPLETED_DAYS = 30;
+
+/** Stages that only exist once the buyer has paid something. */
+const PAID_STAGES = ['visit', 'job_price', 'pay_balance', 'service', 'disputed'];
+
+/**
+ * A lead's own status stops at "accepted". What happened after that is on the booking, so it is
+ * read from there. A lead nobody took before its deadline is expired, not open.
+ */
+export function resolveLead(lead: VendorLead, bookings: VendorBooking[], nowMs: number): VendorLead {
+  const mine = bookings.filter((b) => b.leadId === lead.requestId);
+  const booking = mine.find((b) => b.kind !== 'inspection') ?? mine[0];
+  if (booking) {
+    const stage = booking.currentStage ?? '';
+    if (booking.status === 'done' || stage === 'done') {
+      const doneAt = Date.parse(booking.completedAt ?? booking.buyerConfirmedAt ?? '');
+      const old = nowMs - doneAt > COMPLETED_DAYS * 24 * 60 * 60 * 1000;
+      return { ...lead, status: old ? 'expired' : 'completed', closed: 'completed' };
+    }
+    if (booking.status === 'cancelled' || stage === 'cancelled' || stage === 'expired') {
+      return { ...lead, status: 'cancelled', closed: 'cancelled' };
+    }
+    return { ...lead, status: booking.status === 'paid' || PAID_STAGES.includes(stage) ? 'booked' : 'accepted' };
+  }
+  const waiting = lead.status === 'new' || lead.status === 'quoted' || lead.status === 'questioned';
+  if (waiting && lead.expiresAt && Date.parse(lead.expiresAt) <= nowMs) {
+    return { ...lead, status: 'expired' };
+  }
+  return lead;
+}
+
 export function deskFilterForLead(lead: VendorLead): VendorDeskFilter {
-  if (lead.status === 'expired') {
+  if (lead.status === 'completed') {
+    return 'completed';
+  }
+  if (lead.status === 'expired' || lead.status === 'cancelled') {
     return 'expired';
   }
   if (lead.status === 'declined') {
@@ -153,7 +190,7 @@ export function openQuotesAndDeals(leads: VendorLead[]): Array<{
 
   for (const lead of leads) {
     const filter = deskFilterForLead(lead);
-    if (filter !== 'quoted' && filter !== 'in_conversation' && filter !== 'accepted') {
+    if (filter !== 'quoted' && filter !== 'in_conversation' && filter !== 'accepted' && filter !== 'completed') {
       continue;
     }
     const quote =
