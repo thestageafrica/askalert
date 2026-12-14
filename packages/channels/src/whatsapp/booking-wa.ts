@@ -200,7 +200,9 @@ export const BOOKING_WA_RULES: Record<string, Rule[]> = {
   visit_photo_requested: [{ to: 'vendor', kind: 'info' }],
   visit_photo_sent: [{ to: 'buyer', kind: 'visit_photo_ready', urgent: true }],
   visit_photo_refused: [{ to: 'vendor', kind: 'info', urgent: true }],
-  vendor_arrived: [{ to: 'buyer', kind: 'info' }],
+  // The vendor hears back too: with the code in, this is where 'Mark visit done' comes from.
+  vendor_arrived: [{ to: 'buyer', kind: 'info' }, { to: 'vendor', kind: 'info' }],
+  vendor_code_added: [{ to: 'vendor', kind: 'info' }],
   visit_vendor_no_show: [{ to: 'buyer', kind: 'info', urgent: true }, { to: 'vendor', kind: 'info' }],
   viewing_marked: [{ to: 'buyer', kind: 'info' }],
   viewing_confirmed: [{ to: 'vendor', kind: 'info' }],
@@ -258,6 +260,7 @@ const BUTTON_TITLE: Record<string, string> = {
   keep_inspection: 'Keep inspection',
   agree_skip_inspection: 'Agree, ask price',
   send_fixed_price: 'Send fixed price',
+  vendor_arrive: 'Enter visit code',
   mark_visit_done: 'Mark visit done',
   mark_viewing_done: 'Viewing done',
   confirm_viewing: 'I viewed it',
@@ -296,10 +299,11 @@ export function waActions(plan: BookingPlanView): BookingAction[] {
   if (!next) return [];
   const out: BookingAction[] = [];
   const actionable = (a: BookingAction) =>
-    !a.disabled && !a.key.startsWith('waiting_') && a.key !== 'vendor_in_service' && a.key !== 'payout_status'
+    // The check-in button goes out with the reminders, before the window opens; the server answers an early tap.
+    (!a.disabled || a.key === 'vendor_arrive') && !a.key.startsWith('waiting_') && a.key !== 'vendor_in_service' && a.key !== 'payout_status'
     && !a.key.startsWith('booking_') && a.key !== 'extra_work_pending' && a.key !== 'confirm_or_dispute'
-    // These need a date or a code typed in, or are destructive: they are done in the app.
-    && !['set_visit_time', 'vendor_arrive', 'propose_reschedule', 'cancel_visit', 'withdraw_visit_change', 'vendor_confirm_visit',
+    // These need a date typed in, or are destructive: they are done in the app.
+    && !['set_visit_time', 'propose_reschedule', 'cancel_visit', 'withdraw_visit_change', 'vendor_confirm_visit',
       // The itemised price and requests to change it are typed in the app.
       'revise_job_quote', 'request_quote_changes', 'remind_vendor_price', 'report_no_price', 'report_inspection_not_done', 'viewing_not_happened'].includes(a.key);
   const containers = new Set([
@@ -345,16 +349,24 @@ export function composeBookingMessage(input: BookingMessageInput): BookingMessag
   const { plan, role, event, vendorName } = input;
   const headline = eventLine({ ...event, event_key: input.eventKey }, role, vendorName ?? undefined);
   const next = plan.next_action;
-  const copy = next ? actionCopy(plan, next) : null;
-  const actions = waActions(plan);
+  // A photo request is only about the photo, which is taken in the app and never in this chat.
+  const photoOnly = role === 'vendor' && PHOTO_EVENTS.has(input.eventKey);
+  const copy = next && !photoOnly ? actionCopy(plan, next) : null;
+  const actions = photoOnly ? [] : waActions(plan);
   const lines: string[] = [];
   if (input.serviceName) lines.push(serviceHeadline([{ name: input.serviceName, quantity: 1 }], input.serviceName));
   lines.push(headline);
+  if (input.eventKey === 'visit_photo_requested' && role === 'vendor') {
+    lines.push('', 'Open the booking in AskAlert and take the photo there. It cannot be sent in this chat.');
+    lines.push(`${input.appUrl.replace(/\/$/, '')}/vendor/bookings/`);
+  }
   if (copy && next) {
     const breakdown = breakdownLines(plan, next);
     if (breakdown.length > 0) lines.push('', ...breakdown);
     else if (copy.title && !headline.includes(copy.title)) lines.push('', copy.title);
-    if (copy.body) lines.push(copy.body);
+    // The app has a code box on the screen; in this chat there is a button.
+    if (next.key === 'vendor_arrive') lines.push("When you arrive, tap Enter visit code and send the buyer's 4-digit code.");
+    else if (copy.body) lines.push(copy.body);
   }
   // The buyer's arrival code travels in the app and in this message only, never to the vendor.
   if (role === 'buyer' && plan.arrival_code && plan.current_stage === 'visit' && ARRIVAL_CODE_EVENTS.has(input.eventKey)) {
@@ -362,6 +374,8 @@ export function composeBookingMessage(input: BookingMessageInput): BookingMessag
   }
   return { body: lines.join('\n'), actions, infoOnly: actions.length === 0 };
 }
+
+const PHOTO_EVENTS = new Set(['visit_photo_requested']);
 
 const ARRIVAL_CODE_EVENTS = new Set(['inspection_fee_paid', 'visit_reminder_24h', 'visit_reminder_2h', 'visit_reminder_1h', 'visit_reminder_start']);
 
@@ -544,7 +558,7 @@ export function bookingLatestUrl(siteUrl: string): string {
 
 // ── Reading what a person typed back ────────────────────────────────────────
 
-export type BookingInputKind = 'price' | 'counter_amount' | 'extra_work' | 'issue';
+export type BookingInputKind = 'price' | 'counter_amount' | 'extra_work' | 'issue' | 'visit_code';
 
 export type BookingInputParse =
   | {
@@ -553,11 +567,13 @@ export type BookingInputParse =
       includesMaterials: boolean | null;
       includesTransport: boolean | null;
       conditions: string;
+      /** The buyer's four-digit arrival code. */
+      code?: string;
       /** 'high' when everything the screen asks for was said; 'low' means ask one question. */
       confidence: 'high' | 'low';
       question?: string;
     }
-  | { ok: false; reason: 'no_amount' | 'too_short' };
+  | { ok: false; reason: 'no_amount' | 'too_short' | 'no_code' };
 
 const AMOUNT = /(?:₦|ngn|n)?\s*(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*(k|m)?\b/i;
 
@@ -587,6 +603,13 @@ function flag(text: string, topicRe: RegExp): boolean | null {
  */
 export function parseBookingInput(kind: BookingInputKind, text: string): BookingInputParse {
   const trimmed = text.trim();
+  if (kind === 'visit_code') {
+    // "1234", "12 34" or "code is 1234", and nothing that could be a price or a phone number.
+    const digits = trimmed.replace(/(?<=\d)[\s-]+(?=\d)/g, '').match(/\d+/g) ?? [];
+    return digits.length === 1 && digits[0]!.length === 4
+      ? { ok: true, code: digits[0], includesMaterials: null, includesTransport: null, conditions: '', confidence: 'high' }
+      : { ok: false, reason: 'no_code' };
+  }
   if (kind === 'issue') {
     return trimmed.length >= 5
       ? { ok: true, includesMaterials: null, includesTransport: null, conditions: trimmed.slice(0, 500), confidence: 'high' }
@@ -627,4 +650,5 @@ export const BOOKING_PROMPT: Record<BookingInputKind, string> = {
   counter_amount: 'Reply with the amount you can pay for this job, for example ₦38,000.',
   extra_work: 'Reply with the extra amount and the reason, for example ₦8,000 for a new pipe fitting.',
   issue: 'Tell us briefly what is wrong with the job.',
+  visit_code: "Reply with the buyer's 4-digit arrival code.",
 };

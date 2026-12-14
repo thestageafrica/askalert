@@ -221,3 +221,26 @@ describe('vendor quoting on WhatsApp', () => {
     expect(pending.size).toBe(0);
   });
 });
+
+describe('checking in with the arrival code', () => {
+  const codeDeps = () =>
+    makeDeps((i) => {
+      if (!i.input) return { status: 'needs_input', prompt: 'visit_code' };
+      return i.input.code === '4821' ? { status: 'checked_in' } : { status: 'wrong_code', tries_left: 4 };
+    });
+
+  it('asks for the code, keeps asking after a wrong one, then checks the vendor in', async () => {
+    const { deps, applied, pending } = codeDeps();
+    const first = await handleBookingButton(deps, { userId: VENDOR, identityId: 'v1', replyId: await token(VENDOR, 'vendor_arrive') });
+    expect((first?.[0] as { body: string }).body).toMatch(/4-digit arrival code/);
+
+    const wrong = await handleBookingText(deps, { userId: VENDOR, identityId: 'v1', text: '1111', wamid: 'w1' });
+    expect((wrong?.[0] as { body: string }).body).toMatch(/does not match. 4 tries left/);
+    expect(pending.has('v1')).toBe(true);
+
+    const right = await handleBookingText(deps, { userId: VENDOR, identityId: 'v1', text: '4821', wamid: 'w2' });
+    expect((right?.[0] as { body: string }).body).toMatch(/checked in/);
+    expect(applied.at(-1)!.input).toMatchObject({ code: '4821' });
+    expect(pending.has('v1')).toBe(false);
+  });
+});

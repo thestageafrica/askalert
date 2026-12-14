@@ -172,6 +172,11 @@ export const notificationsFor = async (admin, userId, eventType) =>
 
 /** The booking after the vendor says the visit is done. */
 export async function visitDone({ admin, as }, vendor, bookingId) {
+  // Visit done needs a check-in with the buyer's code; the check-in itself is tested in 108, 118 and 132.
+  await admin.query(
+    "update public.bookings set arrived_at = coalesce(arrived_at, timezone('utc', now())), arrival_proof = 'code' where id = $1",
+    [bookingId],
+  );
   const b = await booking(admin, bookingId);
   return (await call(as, vendor, 'select public.booking_vendor_mark_visit_done($1, $2) as r', [bookingId, b.state_version])).rows[0].r;
 }

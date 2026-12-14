@@ -5207,6 +5207,9 @@ function actionCopy(plan, action) {
     case "buyer_ready":
       return { title: `Visit: ${visitWhen(action.visit_at)}`, body: "Tell the vendor you are there and ready. Give them your arrival code when they arrive.", button: "I am ready" };
     case "vendor_arrive":
+      if (plan.arrived_at) {
+        return { title: "Add the buyer's code", body: "Ask the buyer for their 4-digit arrival code and enter it in the check-in box below. You can mark the visit done after that." };
+      }
       return { title: `Visit: ${visitWhen(action.visit_at)}`, body: "Use the check-in box below when you arrive. Ask the buyer for their 4-digit arrival code and enter it." };
     case "vendor_confirm_visit":
       return { title: "Visit in progress", body: "Mark the visit done when you have finished the inspection." };
@@ -5411,7 +5414,7 @@ function eventLine(event, viewer, vendorName) {
     case "booking_disputed":
       return "An issue was raised";
     case "visit_reminder_24h":
-      return "Reminder: the inspection is in 24 hours";
+      return "Reminder: the inspection is in 24 hours or less";
     case "visit_reminder_2h":
       return "Reminder: the inspection is in 2 hours";
     case "visit_reminder_1h":
@@ -7027,7 +7030,9 @@ var BOOKING_WA_RULES = {
   visit_photo_requested: [{ to: "vendor", kind: "info" }],
   visit_photo_sent: [{ to: "buyer", kind: "visit_photo_ready", urgent: true }],
   visit_photo_refused: [{ to: "vendor", kind: "info", urgent: true }],
-  vendor_arrived: [{ to: "buyer", kind: "info" }],
+  // The vendor hears back too: with the code in, this is where 'Mark visit done' comes from.
+  vendor_arrived: [{ to: "buyer", kind: "info" }, { to: "vendor", kind: "info" }],
+  vendor_code_added: [{ to: "vendor", kind: "info" }],
   visit_vendor_no_show: [{ to: "buyer", kind: "info", urgent: true }, { to: "vendor", kind: "info" }],
   viewing_marked: [{ to: "buyer", kind: "info" }],
   viewing_confirmed: [{ to: "vendor", kind: "info" }],
@@ -7077,6 +7082,7 @@ var BUTTON_TITLE = {
   keep_inspection: "Keep inspection",
   agree_skip_inspection: "Agree, ask price",
   send_fixed_price: "Send fixed price",
+  vendor_arrive: "Enter visit code",
   mark_visit_done: "Mark visit done",
   mark_viewing_done: "Viewing done",
   confirm_viewing: "I viewed it",
@@ -7110,21 +7116,23 @@ function waActions(plan) {
   const next = plan.next_action;
   if (!next) return [];
   const out = [];
-  const actionable = (a) => !a.disabled && !a.key.startsWith("waiting_") && a.key !== "vendor_in_service" && a.key !== "payout_status" && !a.key.startsWith("booking_") && a.key !== "extra_work_pending" && a.key !== "confirm_or_dispute" && ![
-    "set_visit_time",
-    "vendor_arrive",
-    "propose_reschedule",
-    "cancel_visit",
-    "withdraw_visit_change",
-    "vendor_confirm_visit",
-    // The itemised price and requests to change it are typed in the app.
-    "revise_job_quote",
-    "request_quote_changes",
-    "remind_vendor_price",
-    "report_no_price",
-    "report_inspection_not_done",
-    "viewing_not_happened"
-  ].includes(a.key);
+  const actionable = (a) => (
+    // The check-in button goes out with the reminders, before the window opens; the server answers an early tap.
+    (!a.disabled || a.key === "vendor_arrive") && !a.key.startsWith("waiting_") && a.key !== "vendor_in_service" && a.key !== "payout_status" && !a.key.startsWith("booking_") && a.key !== "extra_work_pending" && a.key !== "confirm_or_dispute" && ![
+      "set_visit_time",
+      "propose_reschedule",
+      "cancel_visit",
+      "withdraw_visit_change",
+      "vendor_confirm_visit",
+      // The itemised price and requests to change it are typed in the app.
+      "revise_job_quote",
+      "request_quote_changes",
+      "remind_vendor_price",
+      "report_no_price",
+      "report_inspection_not_done",
+      "viewing_not_happened"
+    ].includes(a.key)
+  );
   const containers = /* @__PURE__ */ new Set([
     "respond_skip_request",
     "respond_fixed_price",
@@ -7152,22 +7160,29 @@ function composeBookingMessage(input) {
   const { plan, role, event, vendorName } = input;
   const headline = eventLine({ ...event, event_key: input.eventKey }, role, vendorName ?? void 0);
   const next = plan.next_action;
-  const copy = next ? actionCopy(plan, next) : null;
-  const actions = waActions(plan);
+  const photoOnly = role === "vendor" && PHOTO_EVENTS.has(input.eventKey);
+  const copy = next && !photoOnly ? actionCopy(plan, next) : null;
+  const actions = photoOnly ? [] : waActions(plan);
   const lines = [];
   if (input.serviceName) lines.push(serviceHeadline([{ name: input.serviceName, quantity: 1 }], input.serviceName));
   lines.push(headline);
+  if (input.eventKey === "visit_photo_requested" && role === "vendor") {
+    lines.push("", "Open the booking in AskAlert and take the photo there. It cannot be sent in this chat.");
+    lines.push(`${input.appUrl.replace(/\/$/, "")}/vendor/bookings/`);
+  }
   if (copy && next) {
     const breakdown = breakdownLines(plan, next);
     if (breakdown.length > 0) lines.push("", ...breakdown);
     else if (copy.title && !headline.includes(copy.title)) lines.push("", copy.title);
-    if (copy.body) lines.push(copy.body);
+    if (next.key === "vendor_arrive") lines.push("When you arrive, tap Enter visit code and send the buyer's 4-digit code.");
+    else if (copy.body) lines.push(copy.body);
   }
   if (role === "buyer" && plan.arrival_code && plan.current_stage === "visit" && ARRIVAL_CODE_EVENTS.has(input.eventKey)) {
     lines.push("", `Arrival code: ${plan.arrival_code}. Give it to the vendor when they arrive.`);
   }
   return { body: lines.join("\n"), actions, infoOnly: actions.length === 0 };
 }
+var PHOTO_EVENTS = /* @__PURE__ */ new Set(["visit_photo_requested"]);
 var ARRIVAL_CODE_EVENTS = /* @__PURE__ */ new Set(["inspection_fee_paid", "visit_reminder_24h", "visit_reminder_2h", "visit_reminder_1h", "visit_reminder_start"]);
 function decideBookingDelivery(input) {
   if (input.optedOutAt) return { action: "skip", reason: "opted_out" };

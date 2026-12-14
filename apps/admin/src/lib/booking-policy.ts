@@ -16,7 +16,7 @@ export const POLICY_GROUPS: Array<{ title: string; fields: PolicyField[] }> = [
       { key: 'visit_max_days_ahead', label: 'Furthest visit date', hint: 'How many days ahead a visit can be set.', kind: 'number', unit: 'days', min: 1, max: 90, step: 1 },
       { key: 'arrival_code_tries', label: 'Arrival code tries', hint: 'Wrong codes allowed before check-in locks.', kind: 'number', unit: 'tries', min: 1, max: 20, step: 1 },
       { key: 'require_visit_time_on_offer', label: 'Require a visit time on every inspection offer', hint: 'Leave off until the WhatsApp quote flow asks for a date.', kind: 'switch' },
-      { key: 'require_arrival_before_visit_done', label: 'Require check-in before the visit can be marked done', hint: 'Turn on once vendors are used to checking in.', kind: 'switch' },
+      { key: 'require_arrival_before_visit_done', label: "Require the buyer's code before the visit can be marked done", hint: 'Off lets a vendor mark a visit done with no check-in.', kind: 'switch' },
     ],
   },
   {

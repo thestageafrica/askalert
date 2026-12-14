@@ -11169,6 +11169,10 @@ function flag(text2, topicRe) {
 }
 function parseBookingInput(kind, text2) {
   const trimmed = text2.trim();
+  if (kind === "visit_code") {
+    const digits = trimmed.replace(/(?<=\d)[\s-]+(?=\d)/g, "").match(/\d+/g) ?? [];
+    return digits.length === 1 && digits[0].length === 4 ? { ok: true, code: digits[0], includesMaterials: null, includesTransport: null, conditions: "", confidence: "high" } : { ok: false, reason: "no_code" };
+  }
   if (kind === "issue") {
     return trimmed.length >= 5 ? { ok: true, includesMaterials: null, includesTransport: null, conditions: trimmed.slice(0, 500), confidence: "high" } : { ok: false, reason: "too_short" };
   }
@@ -11205,7 +11209,8 @@ var BOOKING_PROMPT = {
   price: "Reply with the price, and say if materials and transport are included. A voice note is fine. Example: \u20A645,000, materials included, transport not.",
   counter_amount: "Reply with the amount you can pay for this job, for example \u20A638,000.",
   extra_work: "Reply with the extra amount and the reason, for example \u20A68,000 for a new pipe fitting.",
-  issue: "Tell us briefly what is wrong with the job."
+  issue: "Tell us briefly what is wrong with the job.",
+  visit_code: "Reply with the buyer's 4-digit arrival code."
 };
 
 // packages/channels/dist/push-types.js
@@ -11509,7 +11514,19 @@ function outcomeReplies(result, deps) {
       return [text(`Please do this in the app: ${bookingLatestUrl(deps.siteUrl)}`)];
     case "needs_input":
       return [text(BOOKING_PROMPT[result.prompt])];
+    case "checked_in":
+      return [text("You are checked in and the code matched. Tap Mark visit done in the next message when you finish.")];
+    case "wrong_code":
+      return [text(`That code does not match. ${result.tries_left} tr${result.tries_left === 1 ? "y" : "ies"} left. Ask the buyer and send it again.`)];
+    case "code_locked":
+      return [text(`Too many wrong codes. Message the buyer in the app: ${bookingLatestUrl(deps.siteUrl)}`)];
+    case "too_early":
+      return [text("Check-in is not open yet. Tap the button again when you arrive, close to the visit time.")];
     case "error":
+      if (result.code === "visit_photo_required") {
+        return [text(`Send your visit photo first. Take it on the booking: ${bookingLatestUrl(deps.siteUrl)}`)];
+      }
+      return [text(`That did not go through. You can try again in the app: ${bookingLatestUrl(deps.siteUrl)}`)];
     default:
       return [text(`That did not go through. You can try again in the app: ${bookingLatestUrl(deps.siteUrl)}`)];
   }
@@ -11596,6 +11613,13 @@ async function handleBookingText(deps, input) {
       await deps.setPending(input.identityId, BOOKING_PENDING_KIND, { ...p, tries });
     }
     return [text(parsed.question)];
+  }
+  if (p.prompt === "visit_code") {
+    const replies = await finish(deps, input, p, { code: parsed.code });
+    if (replies.length === 1 && replies[0]?.kind === "text" && replies[0].body.startsWith("That code does not match")) {
+      await deps.setPending(input.identityId, BOOKING_PENDING_KIND, { ...p, tries: 0 });
+    }
+    return replies;
   }
   return finish(deps, input, p, {
     amount_minor: parsed.amountMinor,

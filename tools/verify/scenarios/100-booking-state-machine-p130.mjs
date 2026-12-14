@@ -76,6 +76,11 @@ async function newInspectionBooking(ctx, fee = FEE) {
   await ctx.admin.query('select public.booking_initialize($1, $2, $3, $4, $5)', [
     b.bookingId, 'inspection_first', 'optional', null, fee,
   ]);
+  // The visit can only be marked done after a check-in with the buyer's code; scenarios 108 and 133 cover that.
+  await ctx.admin.query(
+    `update public.bookings set arrived_at = timezone('utc', now()), arrival_proof = 'code' where id = $1`,
+    [b.bookingId],
+  );
   return b;
 }
 

@@ -150,21 +150,23 @@ export const tests = [
     },
   },
   {
-    name: 'the arrival gate: when the admin switches it on, the visit cannot be marked done without a check-in',
+    name: 'the arrival gate is on by default: visit done needs a check-in with the code, and an admin can switch it off',
     async run(ctx) {
       const sup = await createAdmin(ctx.admin, 'admin_super');
       const x = await visitWorld(ctx);
-      await call(ctx.as, sup, 'select public.admin_update_booking_policy($1::jsonb, $2)', [JSON.stringify({ require_arrival_before_visit_done: true }), 'gate on']);
       try {
         const v = (await row(ctx.admin, x.bookingId)).state_version;
         await assert.rejects(call(ctx.as, x.vendor, 'select public.booking_vendor_mark_visit_done($1,$2)', [x.bookingId, v]), /arrival_required/);
         await setVisitAt(ctx.admin, x.bookingId, hoursFromNow(0.1));
         await vendorCall(ctx, x, 'select public.booking_vendor_arrive($1, null) as r', [x.bookingId]);
+        const uncoded = (await row(ctx.admin, x.bookingId)).state_version;
+        await assert.rejects(call(ctx.as, x.vendor, 'select public.booking_vendor_mark_visit_done($1,$2)', [x.bookingId, uncoded]), /code_required/);
+        await call(ctx.as, sup, 'select public.admin_update_booking_policy($1::jsonb, $2)', [JSON.stringify({ require_arrival_before_visit_done: false }), 'gate off']);
         const v2 = (await row(ctx.admin, x.bookingId)).state_version;
         await call(ctx.as, x.vendor, 'select public.booking_vendor_mark_visit_done($1,$2)', [x.bookingId, v2]);
         assert.equal((await row(ctx.admin, x.bookingId)).current_stage, 'job_price');
       } finally {
-        await call(ctx.as, sup, 'select public.admin_update_booking_policy($1::jsonb, $2)', [JSON.stringify({ require_arrival_before_visit_done: false }), 'gate off']);
+        await call(ctx.as, sup, 'select public.admin_update_booking_policy($1::jsonb, $2)', [JSON.stringify({ require_arrival_before_visit_done: true }), 'gate back on']);
       }
     },
   },

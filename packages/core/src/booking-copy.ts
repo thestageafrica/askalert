@@ -417,6 +417,9 @@ export function actionCopy(plan: BookingPlan, action: BookingAction): ActionCopy
     case 'buyer_ready':
       return { title: `Visit: ${visitWhen(action.visit_at)}`, body: 'Tell the vendor you are there and ready. Give them your arrival code when they arrive.', button: 'I am ready' };
     case 'vendor_arrive':
+      if (plan.arrived_at) {
+        return { title: "Add the buyer's code", body: 'Ask the buyer for their 4-digit arrival code and enter it in the check-in box below. You can mark the visit done after that.' };
+      }
       return { title: `Visit: ${visitWhen(action.visit_at)}`, body: 'Use the check-in box below when you arrive. Ask the buyer for their 4-digit arrival code and enter it.' };
     case 'vendor_confirm_visit':
       return { title: 'Visit in progress', body: 'Mark the visit done when you have finished the inspection.' };
@@ -631,7 +634,7 @@ export function eventLine(event: BookingEvent, viewer: BookingPlan['caller_role'
     case 'booking_disputed':
       return 'An issue was raised';
     case 'visit_reminder_24h':
-      return 'Reminder: the inspection is in 24 hours';
+      return 'Reminder: the inspection is in 24 hours or less';
     case 'visit_reminder_2h':
       return 'Reminder: the inspection is in 2 hours';
     case 'visit_reminder_1h':

@@ -29,6 +29,10 @@ export type BookingApplyResult =
   | { status: 'stale' }
   | { status: 'app_only' }
   | { status: 'needs_input'; prompt: BookingInputKind }
+  | { status: 'checked_in' }
+  | { status: 'wrong_code'; tries_left: number }
+  | { status: 'code_locked' }
+  | { status: 'too_early' }
   | { status: 'payment'; payment: { payment_id: string; amount_minor: number; label?: string } }
   | { status: 'error'; code: string };
 
@@ -43,6 +47,7 @@ export type BookingApplyInput = {
     text?: string;
     includes_materials?: boolean;
     includes_transport?: boolean;
+    code?: string;
   };
 };
 
@@ -118,7 +123,19 @@ function outcomeReplies(result: BookingApplyResult, deps: BookingInboundDeps): B
       return [text(`Please do this in the app: ${bookingLatestUrl(deps.siteUrl)}`)];
     case 'needs_input':
       return [text(BOOKING_PROMPT[result.prompt])];
+    case 'checked_in':
+      return [text('You are checked in and the code matched. Tap Mark visit done in the next message when you finish.')];
+    case 'wrong_code':
+      return [text(`That code does not match. ${result.tries_left} tr${result.tries_left === 1 ? 'y' : 'ies'} left. Ask the buyer and send it again.`)];
+    case 'code_locked':
+      return [text(`Too many wrong codes. Message the buyer in the app: ${bookingLatestUrl(deps.siteUrl)}`)];
+    case 'too_early':
+      return [text('Check-in is not open yet. Tap the button again when you arrive, close to the visit time.')];
     case 'error':
+      if (result.code === 'visit_photo_required') {
+        return [text(`Send your visit photo first. Take it on the booking: ${bookingLatestUrl(deps.siteUrl)}`)];
+      }
+      return [text(`That did not go through. You can try again in the app: ${bookingLatestUrl(deps.siteUrl)}`)];
     default:
       return [text(`That did not go through. You can try again in the app: ${bookingLatestUrl(deps.siteUrl)}`)];
   }
@@ -222,6 +239,14 @@ export async function handleBookingText(
       await deps.setPending(input.identityId, BOOKING_PENDING_KIND, { ...p, tries });
     }
     return [text(parsed.question)];
+  }
+  if (p.prompt === 'visit_code') {
+    const replies = await finish(deps, input, p, { code: parsed.code });
+    // A wrong code keeps the question open, so the next message is read as the code again.
+    if (replies.length === 1 && replies[0]?.kind === 'text' && replies[0].body.startsWith('That code does not match')) {
+      await deps.setPending(input.identityId, BOOKING_PENDING_KIND, { ...p, tries: 0 });
+    }
+    return replies;
   }
   return finish(deps, input, p, {
     amount_minor: parsed.amountMinor,

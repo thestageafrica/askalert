@@ -223,6 +223,24 @@ describe('the arrival code', () => {
   });
 });
 
+describe('checking in with the code from the chat', () => {
+  it('offers the code button, even before the check-in window opens', () => {
+    const p = plan({ current_stage: 'visit', caller_role: 'vendor', next_action: { key: 'vendor_arrive', disabled: true } });
+    expect(waActions(p).map(buttonTitle)).toEqual(['Enter visit code']);
+  });
+  it('answers the vendor after check-in, so the next button arrives', () => {
+    for (const key of ['vendor_arrived', 'vendor_code_added']) {
+      expect(BOOKING_WA_RULES[key]?.some((r) => r.to === 'vendor'), key).toBe(true);
+    }
+  });
+  it('reads a 4-digit code and nothing else', () => {
+    expect(parseBookingInput('visit_code', 'code is 48 21')).toMatchObject({ ok: true, code: '4821' });
+    for (const text of ['123', '12345', '08012345678', 'I am here', '4821 or 9999']) {
+      expect(parseBookingInput('visit_code', text), text).toEqual({ ok: false, reason: 'no_code' });
+    }
+  });
+});
+
 describe('visit scheduling', () => {
   it('has a rule for every visit event, and the vendor no-show alert is urgent', () => {
     for (const key of ['visit_time_set', 'visit_rescheduled', 'visit_change_requested', 'visit_change_declined', 'visit_vendor_no_show', 'visit_buyer_no_show', 'visit_no_evidence', 'visit_conflict']) {
@@ -235,10 +253,9 @@ describe('visit scheduling', () => {
     expect(waActions(p).map((a) => a.key)).toEqual(['accept_visit_change', 'decline_visit_change']);
     expect(waActions(p).map(buttonTitle)).toEqual(['Accept new time', 'Keep current time']);
   });
-  it('actions that need a date or a code are left to the app', () => {
+  it('actions that need a date are left to the app', () => {
     const p = plan({ next_action: { key: 'set_visit_time', secondary: [{ key: 'propose_reschedule' }, { key: 'cancel_visit' }] } });
     expect(waActions(p)).toEqual([]);
-    expect(waActions(plan({ next_action: { key: 'vendor_arrive' } }))).toEqual([]);
   });
   it('the buyer can tap Ready from WhatsApp', () => {
     const p = plan({ next_action: { key: 'buyer_ready' } });
