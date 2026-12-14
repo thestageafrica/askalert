@@ -4059,10 +4059,16 @@ var scannerReplySchema = external_exports.object({
 });
 var ScannerError = class extends Error {
   reason;
-  constructor(reason) {
+  /** True when the cold-start retries are already used up. */
+  exhausted;
+  /** True for a timeout, no connection or any 5xx: a scanner that may still be starting. */
+  retryable;
+  constructor(reason, exhausted = false, retryable = reason === "scanner_timeout" || reason === "scanner_unreachable") {
     super(reason);
     this.name = "ScannerError";
     this.reason = reason;
+    this.exhausted = exhausted;
+    this.retryable = retryable;
   }
 };
 function toScannerError(reason) {
@@ -4099,6 +4105,9 @@ async function callVendorScanner(input) {
   if (response.status === 502 || response.status === 503 || response.status === 504) {
     throw toScannerError("scanner_unreachable");
   }
+  if (response.status >= 500) {
+    throw new ScannerError("scanner_error", false, true);
+  }
   if (!response.ok) {
     throw toScannerError("scanner_error");
   }
@@ -4117,6 +4126,23 @@ async function callVendorScanner(input) {
     engine: parsed.data.engine,
     signature: parsed.data.signature ?? null
   };
+}
+var COLD_START_BUDGET_MS = 115e3;
+var COLD_START_WAITS_MS = [5e3, 1e4, 15e3, 2e4];
+var SCAN_ATTEMPT_MS = 3e4;
+async function scanWithColdStart(input) {
+  const deadline = input.now() + (input.budgetMs ?? COLD_START_BUDGET_MS);
+  for (let tries = 0; ; tries += 1) {
+    const left = deadline - input.now();
+    try {
+      return await input.scan(Math.min(SCAN_ATTEMPT_MS, Math.max(5e3, left)));
+    } catch (error) {
+      if (!(error instanceof ScannerError) || !error.retryable) throw error;
+      const wait = COLD_START_WAITS_MS[Math.min(tries, COLD_START_WAITS_MS.length - 1)];
+      if (input.now() + wait >= deadline) throw new ScannerError(error.reason, true, true);
+      await input.sleep(wait);
+    }
+  }
 }
 var FINAL_REASONS = ["scanner_not_set_up", "file_too_large"];
 function classify(error) {
@@ -4168,14 +4194,17 @@ async function runVendorDocumentScan(deps, documentId, attempt) {
     return { state: "rejected" };
   } catch (error) {
     const reason = classify(error);
-    if (FINAL_REASONS.includes(reason) || attempt.number >= attempt.max) {
+    const waited = error instanceof ScannerError && error.exhausted;
+    if (waited || FINAL_REASONS.includes(reason) || attempt.number >= attempt.max) {
       return giveUp(reason);
     }
     return { state: "retry", reason };
   }
 }
 export {
+  COLD_START_BUDGET_MS,
   ScannerError,
   callVendorScanner,
-  runVendorDocumentScan
+  runVendorDocumentScan,
+  scanWithColdStart
 };

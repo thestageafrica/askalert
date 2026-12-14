@@ -28,11 +28,21 @@ export type ScannerReply = {
 /** The scanner could not give a real answer. The reason is safe to show to an admin. */
 export class ScannerError extends Error {
   readonly reason: NotScannedReason;
+  /** True when the cold-start retries are already used up. */
+  readonly exhausted: boolean;
+  /** True for a timeout, no connection or any 5xx: a scanner that may still be starting. */
+  readonly retryable: boolean;
 
-  constructor(reason: NotScannedReason) {
+  constructor(
+    reason: NotScannedReason,
+    exhausted = false,
+    retryable = reason === 'scanner_timeout' || reason === 'scanner_unreachable',
+  ) {
     super(reason);
     this.name = 'ScannerError';
     this.reason = reason;
+    this.exhausted = exhausted;
+    this.retryable = retryable;
   }
 }
 
@@ -78,6 +88,9 @@ export async function callVendorScanner(input: {
   if (response.status === 502 || response.status === 503 || response.status === 504) {
     throw toScannerError('scanner_unreachable');
   }
+  if (response.status >= 500) {
+    throw new ScannerError('scanner_error', false, true);
+  }
   if (!response.ok) {
     throw toScannerError('scanner_error');
   }
@@ -97,6 +110,35 @@ export async function callVendorScanner(input: {
     engine: parsed.data.engine,
     signature: parsed.data.signature ?? null,
   };
+}
+
+/** How long one scan job waits for a stopped scanner to start and load its definitions. */
+export const COLD_START_BUDGET_MS = 115_000;
+const COLD_START_WAITS_MS = [5_000, 10_000, 15_000, 20_000];
+const SCAN_ATTEMPT_MS = 30_000;
+
+/**
+ * Calls the scanner, waiting longer between tries, while it times out or answers 5xx.
+ * Anything else (bad token, file too large, bad answer) is thrown at once.
+ */
+export async function scanWithColdStart(input: {
+  scan: (timeoutMs: number) => Promise<ScannerReply>;
+  sleep: (ms: number) => Promise<void>;
+  now: () => number;
+  budgetMs?: number;
+}): Promise<ScannerReply> {
+  const deadline = input.now() + (input.budgetMs ?? COLD_START_BUDGET_MS);
+  for (let tries = 0; ; tries += 1) {
+    const left = deadline - input.now();
+    try {
+      return await input.scan(Math.min(SCAN_ATTEMPT_MS, Math.max(5_000, left)));
+    } catch (error) {
+      if (!(error instanceof ScannerError) || !error.retryable) throw error;
+      const wait = COLD_START_WAITS_MS[Math.min(tries, COLD_START_WAITS_MS.length - 1)]!;
+      if (input.now() + wait >= deadline) throw new ScannerError(error.reason, true, true);
+      await input.sleep(wait);
+    }
+  }
 }
 
 export type ScanDocumentRow = {
@@ -192,7 +234,8 @@ export async function runVendorDocumentScan(
     return { state: 'rejected' };
   } catch (error) {
     const reason = classify(error);
-    if (FINAL_REASONS.includes(reason) || attempt.number >= attempt.max) {
+    const waited = error instanceof ScannerError && error.exhausted;
+    if (waited || FINAL_REASONS.includes(reason) || attempt.number >= attempt.max) {
       return giveUp(reason);
     }
     return { state: 'retry', reason };

@@ -70,7 +70,8 @@ export function notificationHref(deepLink: string | null): string {
   const path = queryAt === -1 ? deepLink : deepLink.slice(0, queryAt);
   const query = queryAt === -1 ? '' : deepLink.slice(queryAt);
   const withSlash = path.endsWith('/') ? path : `${path}/`;
-  return `${withSlash}${query}`;
+  // Stored links start with /admin, but this app is served from the root of its own site.
+  return `${withSlash.replace(/^\/admin\//, '/')}${query}`;
 }
 
 /** Tab title uses the larger of the bell and the Live WhatsApp badge. */

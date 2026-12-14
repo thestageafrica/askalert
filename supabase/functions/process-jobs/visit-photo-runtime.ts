@@ -1,16 +1,16 @@
 /**
  * The scan_visit_photo and delete_visit_photo jobs (Prompt 137).
- * A photo reaches the buyer only after the virus scanner says it is clean. If the scanner cannot
- * answer on the last attempt, the vendor is asked to take it again; an unscanned file is never shown.
+ * While the scanner is on, a photo reaches the buyer only after it says the file is clean. The job
+ * waits for a stopped scanner to start; if it still cannot answer, the photo is "not scanned" and
+ * stays with AskAlert staff.
  * Never log names, paths or file contents here.
  */
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
-import { callVendorScanner } from './vendor-scan-bundle.js';
+import { callVendorScanner, ScannerError, scanWithColdStart } from './vendor-scan-bundle.js';
 
 type JobClient = ReturnType<typeof createClient>;
 
 const BUCKET = 'visit-photos';
-const SCAN_TIMEOUT_MS = 20_000;
 
 async function loadCheck(client: JobClient, checkId: string) {
   const { data, error } = await client
@@ -40,31 +40,41 @@ async function record(client: JobClient, checkId: string, clean: boolean): Promi
   if (error) throw new Error('record_visit_photo_scan_failed');
 }
 
+async function recordNotScanned(client: JobClient, checkId: string, reason: string): Promise<void> {
+  const { error } = await client.rpc('record_visit_photo_not_scanned', { p_check_id: checkId, p_reason: reason });
+  if (error) throw new Error('record_visit_photo_not_scanned_failed');
+}
+
 export async function runScanVisitPhotoJob(
   client: JobClient,
   checkId: string,
   attempt: { number: number; max: number },
-): Promise<{ state: 'clean' | 'rejected' | 'skipped' }> {
+): Promise<{ state: 'clean' | 'rejected' | 'not_scanned' | 'skipped' }> {
   const check = await loadCheck(client, checkId);
   if (!check || check.status !== 'scanning') return { state: 'skipped' };
 
   try {
     const endpoint = await scannerEndpoint(client);
-    if (!endpoint) throw new Error('scanner_not_set_up');
+    if (!endpoint) {
+      await recordNotScanned(client, checkId, 'scanner_not_set_up');
+      return { state: 'not_scanned' };
+    }
     const { data, error } = await client.storage.from(BUCKET).download(check.storage_path);
     if (error || !data) throw new Error('visit_photo_download_failed');
-    const reply = await callVendorScanner({
-      endpoint,
-      bytes: new Uint8Array(await data.arrayBuffer()),
-      fetchFn: fetch,
-      timeoutMs: SCAN_TIMEOUT_MS,
+    const bytes = new Uint8Array(await data.arrayBuffer());
+    const reply = await scanWithColdStart({
+      scan: (timeoutMs: number) => callVendorScanner({ endpoint, bytes, fetchFn: fetch, timeoutMs }),
+      sleep: (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
+      now: () => Date.now(),
     });
     await record(client, checkId, reply.clean);
     return { state: reply.clean ? 'clean' : 'rejected' };
   } catch (error) {
-    if (attempt.number < attempt.max) throw error;
-    await record(client, checkId, false);
-    return { state: 'rejected' };
+    // The scanner was already retried; anything else is tried again by the queue.
+    const scannerGaveUp = error instanceof ScannerError;
+    if (!scannerGaveUp && attempt.number < attempt.max) throw error;
+    await recordNotScanned(client, checkId, scannerGaveUp ? String((error as { reason?: unknown }).reason) : 'scanner_error');
+    return { state: 'not_scanned' };
   }
 }
 

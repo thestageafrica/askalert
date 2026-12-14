@@ -41,6 +41,7 @@ const operations: NavItem[] = [
   { href: '/audit', label: 'Audit log', icon: <AuditIcon /> },
   { href: '/bookings', label: 'Bookings', icon: <AlertIcon /> },
   { href: '/disputes', label: 'Disputes', icon: <AlertIcon /> },
+  { href: '/visit-photos', label: 'Visit photos', icon: <PersonIcon /> },
   { href: '/payments', label: 'Payments', icon: <CashIcon /> },
   { href: '/inspections', label: 'Inspections', icon: <AlertIcon /> },
   { href: '/funnel', label: 'Funnel', icon: <CostIcon /> },

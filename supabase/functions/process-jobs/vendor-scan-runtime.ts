@@ -5,14 +5,13 @@
  * Never log file names, paths or file contents here.
  */
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
-import { callVendorScanner, runVendorDocumentScan } from './vendor-scan-bundle.js';
+import { callVendorScanner, runVendorDocumentScan, scanWithColdStart } from './vendor-scan-bundle.js';
 
 type JobClient = ReturnType<typeof createClient>;
 
 type ScanOutcome = { state: string; reason?: string; why?: string };
 
 const BUCKET = 'vendor-documents';
-const SCAN_TIMEOUT_MS = 20_000;
 
 export async function runScanVendorDocumentJob(
   client: JobClient,
@@ -38,6 +37,14 @@ export async function runScanVendorDocumentJob(
 
     // The address is in app_runtime_config. The token is only a function secret.
     async loadEndpoint() {
+      // An admin can switch the scanner off; files then go to a person.
+      const { data: settings, error: settingsError } = await client
+        .from('visit_photo_settings')
+        .select('scanner_enabled')
+        .eq('id', 'default')
+        .maybeSingle();
+      if (settingsError) throw new Error('config_lookup_failed');
+      if ((settings as { scanner_enabled?: unknown } | null)?.scanner_enabled === false) return null;
       const token = (Deno.env.get('VENDOR_SCANNER_TOKEN') ?? '').trim();
       if (!token) return null;
       const { data, error } = await client
@@ -66,11 +73,10 @@ export async function runScanVendorDocumentJob(
     },
 
     scan(endpoint: { url: string; token: string }, bytes: Uint8Array) {
-      return callVendorScanner({
-        endpoint,
-        bytes,
-        fetchFn: fetch,
-        timeoutMs: SCAN_TIMEOUT_MS,
+      return scanWithColdStart({
+        scan: (timeoutMs: number) => callVendorScanner({ endpoint, bytes, fetchFn: fetch, timeoutMs }),
+        sleep: (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
+        now: () => Date.now(),
       });
     },
 

@@ -66,6 +66,7 @@ describe('deep links and title count', () => {
   it('builds a thread deep link with a trailing slash', () => {
     expect(notificationHref('/whatsapp?thread=abc')).toBe('/whatsapp/?thread=abc');
     expect(notificationHref(null)).toBe('/notifications/');
+    expect(notificationHref('/admin/visit-photos/')).toBe('/visit-photos/');
   });
 
   it('shows one count when the bell and the desk both see the same wait', () => {

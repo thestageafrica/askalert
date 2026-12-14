@@ -12,7 +12,7 @@ Status: **draft, not published.** Do not put any of this on the site, and do not
 
 **Why.** So the buyer can check who is at the door before letting them in, and so we can review a report that the wrong person came.
 
-**Who sees it.** The buyer of that booking, through a link that stops working after five minutes. A small number of AskAlert staff, when reviewing a report; each view is recorded. A virus-scanning service that does not keep the file. The photo is never sent inside a WhatsApp message, and the photo you took at vendor sign-up is never shown to buyers.
+**Who sees it.** The buyer of that booking, through a link that stops working after five minutes. A small number of AskAlert staff, when reviewing a report; each view is recorded. A virus-scanning service that does not keep the file. If the scanner is switched off, AskAlert staff look at the photo and approve it before the buyer sees it. The photo is never sent inside a WhatsApp message, and the photo you took at vendor sign-up is never shown to buyers.
 
 **Face comparison.** We do not currently compare this photo with any other photo. (Change this sentence before any comparison is switched on, and name the provider.)
 

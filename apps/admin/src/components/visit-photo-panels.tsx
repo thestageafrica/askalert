@@ -14,7 +14,20 @@ const deskSchema = z.object({
     validity_hours: z.number().int(),
     retake_limit: z.number().int(),
     retention_days: z.number().int(),
+    scanner_enabled: z.boolean(),
   }),
+  waiting: z.array(
+    z.object({
+      check_id: z.string(),
+      booking_id: z.string(),
+      status: z.enum(['awaiting_review', 'not_scanned']),
+      sent_at: z.string().nullable(),
+      visit_at: z.string().nullable(),
+      visitor_first_name: z.string(),
+      is_owner: z.boolean(),
+      vendor_name: z.string().nullable(),
+    }),
+  ),
   reports: z.array(
     z.object({
       check_id: z.string(),
@@ -69,6 +82,7 @@ function useDesk() {
           error.message.includes('permission_denied') ? 'Your role cannot do this.'
             : error.message.includes('reason_required') ? 'Give a reason of at least 10 characters.'
               : error.message.includes('wrong_stage') ? 'That booking has no visit or job waiting.'
+                : error.message.includes('entry_not_open') ? 'Someone already dealt with this one. Reload the page.'
                 : 'Could not save. Check the values.',
         );
         return;
@@ -113,10 +127,26 @@ export function VisitPhotoSettingsPanel({ locked }: { locked: boolean }) {
       <h2 className="text-lg font-bold text-foreground">Visit photo</h2>
       <p className="mt-1 text-sm text-muted-foreground">
         A fresh photo of who is coming, shown to the buyer before the visit. Turn it on only after the vendor consent line
-        and the privacy text are published and the virus scanner is working.
+        and the privacy text are published.
       </p>
       {data ? (
         <div className="mt-3 space-y-4">
+          <label className="flex min-h-11 items-center gap-3 text-sm font-semibold text-foreground">
+            <input
+              type="checkbox"
+              className="h-5 w-5"
+              checked={data.settings.scanner_enabled}
+              disabled={locked || busy}
+              onChange={(e) =>
+                void run('admin_set_visit_photo_settings', { p_settings: { scanner_enabled: e.target.checked } }, 'Saved.')
+              }
+            />
+            Use the virus scanner
+          </label>
+          <p className="text-sm text-muted-foreground">
+            Off: each visit photo waits for you to approve it on the Visit photos page, and vendor documents are marked
+            not scanned.
+          </p>
           <label className="flex min-h-11 items-center gap-3 text-sm font-semibold text-foreground">
             <input
               type="checkbox"
@@ -184,7 +214,63 @@ export function VisitPhotoReportsDesk() {
     setPhotos((p) => ({ ...p, [checkId]: url }));
   }
 
+  const photo = (checkId: string, alt: string) =>
+    photos[checkId] ? (
+      // A short-lived private link: the image optimiser cannot fetch it.
+      // eslint-disable-next-line @next/next/no-img-element
+      <img src={photos[checkId]} alt={alt} className="mt-2 max-w-60 rounded-xl" />
+    ) : (
+      <Button type="button" variant="secondary" className="mt-2 min-h-11" onClick={() => void view(checkId)}>
+        View photo
+      </Button>
+    );
+
+  const when = (iso: string) =>
+    new Intl.DateTimeFormat('en-NG', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Lagos' }).format(new Date(iso));
+
   return (
+    <div className="space-y-6">
+    <section className={sectionClass} aria-label="Visit photos waiting">
+      <h2 className="text-lg font-bold text-foreground">Waiting to be shown</h2>
+      <p className="mt-1 text-sm text-muted-foreground">
+        {data?.settings.scanner_enabled === false
+          ? 'The virus scanner is off. Approve a photo to show it to the buyer, or refuse it so the vendor takes another. Every view and decision is recorded.'
+          : 'The virus scanner is on. Photos here could not be scanned and are not shown to the buyer. Scan them again, or switch the scanner off in Settings to approve them yourself.'}
+      </p>
+      {data && data.waiting.length === 0 ? <p className="mt-3 text-sm text-muted-foreground">Nothing waiting.</p> : null}
+      <ul className="mt-3 space-y-3">
+        {data?.waiting.map((w) => (
+          <li key={w.check_id} className="rounded-2xl border border-border p-3 text-sm">
+            <p className="font-semibold text-foreground">
+              {w.vendor_name ?? 'Vendor'} sent {w.visitor_first_name}
+              {w.is_owner ? ' (owner)' : ''}
+            </p>
+            <p className="text-muted-foreground">
+              {w.visit_at ? `Visit ${when(w.visit_at)}` : 'Job in progress'}
+              {w.sent_at ? ` · photo sent ${when(w.sent_at)}` : ''}
+            </p>
+            <p className="break-all text-muted-foreground">Booking {w.booking_id}</p>
+            {photo(w.check_id, 'The visit photo waiting for review')}
+            <div className="mt-2 flex flex-wrap gap-2">
+              {w.status === 'awaiting_review' ? (
+                <>
+                  <Button type="button" className="min-h-11" disabled={busy} onClick={() => void run('admin_decide_visit_photo', { p_check_id: w.check_id, p_approve: true }, 'Approved. The buyer can see it now.')}>
+                    Approve
+                  </Button>
+                  <Button type="button" variant="secondary" className="min-h-11" disabled={busy} onClick={() => void run('admin_decide_visit_photo', { p_check_id: w.check_id, p_approve: false }, 'Refused. The vendor is asked for a new one.')}>
+                    Refuse
+                  </Button>
+                </>
+              ) : (
+                <Button type="button" className="min-h-11" disabled={busy} onClick={() => void run('admin_rescan_visit_photo', { p_check_id: w.check_id }, 'Sent to the scanner again.')}>
+                  Scan again
+                </Button>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
     <section className={sectionClass} aria-label="Visit photo reports">
       <h2 className="text-lg font-bold text-foreground">Visit photo: not the person</h2>
       <p className="mt-1 text-sm text-muted-foreground">
@@ -260,5 +346,6 @@ export function VisitPhotoReportsDesk() {
       </div>
       {notice ? <p role="status" className="mt-3 text-sm font-medium text-foreground">{notice}</p> : null}
     </section>
+    </div>
   );
 }

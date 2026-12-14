@@ -13,7 +13,7 @@ function remote(client: AskAlertSupabase): SupabaseClient {
 
 const checkSchema = z.object({
   id: z.string(),
-  status: z.enum(['pending', 'scanning', 'sent', 'buyer_confirmed', 'buyer_rejected', 'expired']),
+  status: z.enum(['pending', 'scanning', 'awaiting_review', 'not_scanned', 'sent', 'buyer_confirmed', 'buyer_rejected', 'expired']),
   visitor_first_name: z.string(),
   is_owner: z.boolean(),
   captured_at: z.string().nullable(),
@@ -29,6 +29,8 @@ const stateSchema = z.object({
   open: z.boolean(),
   opens_at: z.string().nullable(),
   satisfied: z.boolean(),
+  /** A photo is sent but the buyer cannot see it yet. */
+  waiting: z.enum(['scanning', 'awaiting_review', 'not_scanned']).nullable().default(null),
   captures_left: z.number().int(),
   late: z.boolean(),
   company: z.string().nullable(),
@@ -37,6 +39,13 @@ const stateSchema = z.object({
 });
 
 export type VisitPhotoState = z.infer<typeof stateSchema>;
+
+/** Plain words for a photo that is held back. Waiting is not an error. */
+export const WAITING_LABEL: Record<NonNullable<VisitPhotoState['waiting']>, string> = {
+  scanning: 'Scanning',
+  awaiting_review: 'Waiting for AskAlert to approve',
+  not_scanned: 'Not scanned. A person will check it.',
+};
 
 /** Null when it cannot be read; the booking screen then shows nothing about photos. */
 export async function fetchVisitPhoto(client: AskAlertSupabase, bookingId: string): Promise<VisitPhotoState | null> {

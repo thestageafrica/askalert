@@ -257,6 +257,93 @@ export const tests = [
     }),
   },
   {
+    name: 'scanner switched off: an admin approves or refuses before the buyer sees it; nothing is queued to scan',
+    run: withPhotos(async (ctx) => {
+      const x = await visitBooking(ctx);
+      const sup = await createAdmin(ctx.admin, 'admin_super');
+      const support = await createAdmin(ctx.admin, 'admin_support');
+      const flip = (on) =>
+        call(ctx.as, sup, 'select public.admin_set_visit_photo_settings($1::jsonb)', [JSON.stringify({ scanner_enabled: on })]);
+      const decide = (who, id, yes) => call(ctx.as, who, 'select public.admin_decide_visit_photo($1, $2)', [id, yes]);
+      await flip(false);
+      try {
+        const s = await start(ctx, x, 'Femi');
+        await upload(ctx, s.path);
+        await submit(ctx, x, s.check_id);
+        assert.equal(await jobs(ctx, 'scan_visit_photo', s.check_id), 0);
+        const held = await state(ctx, x.buyer, x.bookingId);
+        assert.deepEqual([held.check, held.waiting, held.satisfied], [null, 'awaiting_review', false]);
+        await assert.rejects(call(ctx.as, x.buyer, 'select public.visit_photo_view($1)', [s.check_id]), /not_authorised/);
+        await assert.rejects(arrive(ctx, x), /visit_photo_required/);
+        const desk = (await call(ctx.as, support, 'select public.admin_visit_photo_desk() as r')).rows[0].r;
+        assert.ok(desk.waiting.some((w) => w.check_id === s.check_id && w.status === 'awaiting_review'));
+        await assert.rejects(decide(support, s.check_id, true), /permission_denied/);
+        await assert.rejects(decide(x.buyer, s.check_id, true), /permission_denied/);
+        await decide(x.w.ops, s.check_id, true);
+        const shown = await state(ctx, x.buyer, x.bookingId);
+        assert.deepEqual([shown.check.status, shown.waiting], ['sent', null]);
+        assert.equal(
+          await count(ctx, "select count(*)::int as n from public.audit_log where action = 'visit_photo_approved' and record_id = $1", [s.check_id]),
+          1,
+        );
+
+        const again = await start(ctx, x, 'Femi');
+        await upload(ctx, again.path);
+        await submit(ctx, x, again.check_id);
+        await decide(x.w.ops, again.check_id, false);
+        assert.equal(await jobs(ctx, 'delete_visit_photo', again.check_id), 1);
+        assert.equal((await state(ctx, x.buyer, x.bookingId)).check, null);
+      } finally {
+        await flip(true);
+      }
+    }),
+  },
+  {
+    name: 'a scan that cannot run holds the photo back; staff scan it again but cannot approve it while the scanner is on',
+    run: withPhotos(async (ctx) => {
+      const x = await visitBooking(ctx);
+      const s = await start(ctx, x, 'Sola');
+      await upload(ctx, s.path);
+      await submit(ctx, x, s.check_id);
+      assert.equal((await state(ctx, x.buyer, x.bookingId)).waiting, 'scanning');
+      const before = (await state(ctx, x.vendor, x.bookingId)).captures_left;
+      await ctx.admin.query("select public.record_visit_photo_not_scanned($1, 'scanner_unreachable')", [s.check_id]);
+      const held = await state(ctx, x.buyer, x.bookingId);
+      assert.deepEqual([held.check, held.waiting], [null, 'not_scanned']);
+      assert.equal((await state(ctx, x.vendor, x.bookingId)).captures_left, before + 1, 'an unscanned photo costs no retake');
+      await assert.rejects(
+        call(ctx.as, x.w.ops, 'select public.admin_decide_visit_photo($1, true)', [s.check_id]),
+        /entry_not_open/,
+      );
+      await call(ctx.as, x.w.ops, 'select public.admin_rescan_visit_photo($1)', [s.check_id]);
+      assert.equal(await jobs(ctx, 'scan_visit_photo', s.check_id), 2);
+      await scan(ctx, s.check_id);
+      assert.equal((await state(ctx, x.buyer, x.bookingId)).check.status, 'sent');
+    }),
+  },
+  {
+    name: 'a long scan keeps hold of its queue message; switching the scanner off covers vendor documents too',
+    async run(ctx) {
+      const { rows } = await ctx.admin.query("select pgmq.send('askalert_jobs', '{\"type\":\"t131\"}'::jsonb) as id");
+      await ctx.admin.query('select public.extend_askalert_job($1, 300)', [rows[0].id]);
+      assert.equal(
+        await count(ctx, "select count(*)::int as n from pgmq.q where msg_id = $1 and vt > now() + interval '4 minutes'", [rows[0].id]),
+        1,
+      );
+      await ctx.admin.query('delete from pgmq.q where msg_id = $1', [rows[0].id]);
+      const had = await one(ctx, "select value from public.app_runtime_config where key = 'vendor_scanner_url'");
+      await ctx.admin.query(
+        "insert into public.app_runtime_config (key, value) values ('vendor_scanner_url', 'https://scanner.test') on conflict (key) do update set value = excluded.value",
+      );
+      const configured = async () => (await one(ctx, 'select public.vendor_scanner_configured() as on')).on;
+      assert.equal(await configured(), true);
+      await ctx.admin.query("update public.visit_photo_settings set scanner_enabled = false where id = 'default'");
+      assert.equal(await configured(), false);
+      await ctx.admin.query("update public.visit_photo_settings set scanner_enabled = true where id = 'default'");
+      if (!had) await ctx.admin.query("delete from public.app_runtime_config where key = 'vendor_scanner_url'");
+    },
+  },
+  {
     name: 'photos are deleted after the retention period, but not while a report is open; only a super admin changes settings',
     run: withPhotos(async (ctx) => {
       const x = await visitBooking(ctx);

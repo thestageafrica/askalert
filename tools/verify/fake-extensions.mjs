@@ -79,6 +79,8 @@ create function pgmq.read(queue_name text, vt integer, qty integer)
 returns setof pgmq.message_record language sql as $f$
   select null::bigint, null::integer, null::timestamptz, null::timestamptz, null::jsonb where false
 $f$;
+create function pgmq.set_vt(queue_name text, msg_id bigint, vt integer) returns void language sql as $f$
+  update pgmq.q set vt = now() + make_interval(secs => $3) where queue_name = $1 and msg_id = $2 $f$;
 create function pgmq.delete(queue_name text, msg_id bigint)
 returns boolean language sql as $f$ select true $f$;
 `,

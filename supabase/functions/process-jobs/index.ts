@@ -39,6 +39,47 @@ const SITE_URL = (
 ).replace(/\/$/, '');
 const BATCH_SIZE = 10;
 const MAX_ATTEMPTS = 5;
+/** Longer than a scan can take, including waiting for the scanner to wake. */
+const SCAN_HOLD_SECONDS = 300;
+
+declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void } | undefined;
+
+/** One scan job from start to queue clean-up. Never rejects. */
+async function runScanJob(
+  client: any,
+  msgId: unknown,
+  jobType: string,
+  message: Record<string, unknown>,
+  payload: Record<string, unknown>,
+  attempts: number,
+): Promise<void> {
+  try {
+    const attempt = { number: attempts, max: MAX_ATTEMPTS };
+    if (jobType === 'scan_visit_photo') {
+      const outcome = await runScanVisitPhotoJob(client, String(message.check_id ?? ''), attempt);
+      safeLog({ event: 'visit_photo_scan', state: outcome.state });
+    } else {
+      const outcome = await runScanVendorDocumentJob(client, String(message.document_id ?? ''), attempt);
+      if (outcome.state === 'retry') throw new Error(outcome.reason ?? 'scanner_error');
+      safeLog({ event: 'vendor_document_scan', state: outcome.state, reason: outcome.reason });
+    }
+    await client.rpc('ack_askalert_job', { p_msg_id: msgId });
+  } catch (err) {
+    const code = err instanceof Error ? err.message : 'job_error';
+    safeLog({ event: 'job_error', code: code.slice(0, 80), attempts });
+    if (attempts >= MAX_ATTEMPTS) {
+      await client.rpc('dead_letter_askalert_job', {
+        p_msg_id: msgId,
+        p_payload: payload,
+        p_error_code: code.slice(0, 120),
+        p_attempts: attempts,
+      });
+    } else {
+      await client.rpc('enqueue_job', { p_payload: payload });
+      await client.rpc('ack_askalert_job', { p_msg_id: msgId });
+    }
+  }
+}
 const ADMIN_DESK_URL = (
   Deno.env.get('ADMIN_DESK_URL') ??
   Deno.env.get('NEXT_PUBLIC_ADMIN_URL') ??
@@ -981,6 +1022,8 @@ Deno.serve(async (request) => {
           )
         : null;
 
+    const scans: Promise<void>[] = [];
+
     for (const job of jobs) {
       const message = job.message ?? {};
       const jobType = String(message.type ?? '');
@@ -1060,26 +1103,17 @@ Deno.serve(async (request) => {
           }
           await client.rpc('ack_askalert_job', { p_msg_id: job.msg_id });
           processed += 1;
-        } else if (jobType === 'scan_vendor_document') {
-          const outcome = await runScanVendorDocumentJob(
-            client,
-            String(message.document_id ?? ''),
-            { number: attempts, max: MAX_ATTEMPTS },
-          );
-          // A down scanner is retried. The last attempt records "not scanned" with a reason.
-          if (outcome.state === 'retry') {
-            throw new Error(outcome.reason ?? 'scanner_error');
-          }
-          safeLog({ event: 'vendor_document_scan', state: outcome.state, reason: outcome.reason });
-          await client.rpc('ack_askalert_job', { p_msg_id: job.msg_id });
-          processed += 1;
-        } else if (jobType === 'scan_visit_photo') {
-          const outcome = await runScanVisitPhotoJob(client, String(message.check_id ?? ''), {
-            number: attempts,
-            max: MAX_ATTEMPTS,
+        } else if (jobType === 'scan_vendor_document' || jobType === 'scan_visit_photo') {
+          // A stopped scanner takes a while to wake. The scan runs beside the other jobs, with its
+          // queue message hidden until it is finished.
+          const { error: holdError } = await client.rpc('extend_askalert_job', {
+            p_msg_id: job.msg_id,
+            p_vt_seconds: SCAN_HOLD_SECONDS,
           });
-          safeLog({ event: 'visit_photo_scan', state: outcome.state });
-          await client.rpc('ack_askalert_job', { p_msg_id: job.msg_id });
+          if (holdError) throw new Error('extend_job_failed');
+          scans.push(
+            runScanJob(client, job.msg_id, jobType, message, payloadWithAttempts, attempts),
+          );
           processed += 1;
         } else if (jobType === 'delete_visit_photo') {
           await runDeleteVisitPhotoJob(client, String(message.check_id ?? ''));
@@ -1128,6 +1162,13 @@ Deno.serve(async (request) => {
           await client.rpc('ack_askalert_job', { p_msg_id: job.msg_id });
         }
       }
+    }
+
+    // Answer now and let the scans finish afterwards.
+    if (scans.length > 0) {
+      const all = Promise.all(scans);
+      if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(all);
+      else await all;
     }
   }
 

@@ -11,6 +11,7 @@ import {
   fetchVisitPhotoUrl,
   moveVisit,
   sendVisitPhoto,
+  WAITING_LABEL,
   type VisitPhotoState,
 } from '../../lib/app/visit-photo';
 import { LiveFaceCapture } from '../vendor/live-face-capture';
@@ -70,7 +71,7 @@ function VendorSide({ plan, state, onChanged }: SideProps) {
   const [isOwner, setIsOwner] = useState(false);
   const [retaking, setRetaking] = useState(false);
   const check = state.check;
-  const current = state.satisfied && check && check.status !== 'expired' ? check : null;
+  const current = (state.satisfied || state.waiting) && check && check.status !== 'expired' ? check : null;
   const showForm = state.open && state.captures_left > 0 && (!current || retaking);
 
   return (
@@ -78,7 +79,10 @@ function VendorSide({ plan, state, onChanged }: SideProps) {
       <h2 className={heading}>Visit photo</h2>
       {current ? (
         <div className="mt-2 space-y-2">
-          <Chip>{current.status === 'scanning' ? 'Checking your photo' : 'Photo sent'}</Chip>
+          <Chip>{state.waiting ? WAITING_LABEL[state.waiting] : 'Photo sent'}</Chip>
+          {state.waiting === 'awaiting_review' || state.waiting === 'not_scanned' ? (
+            <p className="text-sm text-muted-foreground">You can check in or start once the photo is approved.</p>
+          ) : null}
           <p className="text-sm text-foreground">
             {current.visitor_first_name}
             {current.status === 'buyer_confirmed' ? ' — the buyer confirmed this is the person.' : ''}
@@ -252,8 +256,15 @@ function BuyerSide({ plan, state, onChanged }: SideProps) {
   return (
     <section aria-label="Who is coming" className={shell}>
       <h2 className={heading}>Who is coming</h2>
+      {state.waiting ? (
+        <div className="mt-2">
+          <Chip>{WAITING_LABEL[state.waiting]}</Chip>
+        </div>
+      ) : null}
       <p className="mt-2 text-sm text-foreground">
-        {state.late
+        {state.late && state.waiting
+          ? 'The photo is not ready to show yet. You can wait, move the visit, cancel with a refund, or go ahead without it.'
+          : state.late
           ? 'The vendor has not sent a photo yet. You can move the visit, cancel with a refund, or go ahead without the photo.'
           : 'You will see a photo and the first name of the person coming before they arrive.'}
       </p>

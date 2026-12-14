@@ -262,27 +262,42 @@ npx supabase secrets set WEBHOOK_SHARED_SECRET=… CRON_SHARED_SECRET=…
 
 Vendor files (max 2 MB, JPEG, PNG, WebP or PDF) are scanned with ClamAV by a small app in `apps/scanner`. Nothing is scanned until you finish these steps. Until then every upload still works and is marked "Not scanned. A person will check it." with the reason shown to admins.
 
-1. Make a long random token (at least 24 characters).
-2. Deploy the scanner. It needs about 2 GB of memory. From `apps/scanner`:
+The machine **stops when idle and starts on the next file**. A scan job waits up to about 2 minutes for it, showing "Scanning". Definitions are kept on a 1 GB volume.
+
+Cost: Fly's free plan includes $5 of usage a month **only after you add a card** ($1 of starter credit without one). Past $5 it moves to pay-as-you-go. Set an email alert with `fly billing alert set 10` (run `fly version upgrade` first). An alert does not cap spending.
+
+Run all of this in **one PowerShell window**, so `$token` is kept. Never paste the token into chat, a file or the repo.
+
+1. From `apps/scanner`:
    ```powershell
-   fly launch --no-deploy --copy-config
-   fly secrets set SCANNER_TOKEN=<the token>
-   fly deploy
+   fly auth login
+   fly apps create askalert-scanner
+   fly volumes create clamav_db --app askalert-scanner --region lhr --size 1
+   $bytes = New-Object byte[] 32
+   [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+   $token = -join ($bytes | ForEach-Object { $_.ToString('x2') })
+   fly secrets set SCANNER_TOKEN=$token
+   fly deploy --ha=false
    ```
-   Check `https://<your-app>.fly.dev/health`. It must answer `{"ok":true}`. The first start takes a minute while signatures download.
-3. Give the same token to the Edge Function, bundle and redeploy it:
+2. Give the same token to the Edge Function:
    ```powershell
-   npx supabase secrets set VENDOR_SCANNER_TOKEN=<the token>
-   node scripts/bundle-vendor-scan.mjs
-   npx supabase functions deploy process-jobs
+   cd ..\..
+   npx supabase secrets set VENDOR_SCANNER_TOKEN=$token --project-ref <project-ref>
+   npx supabase functions deploy process-jobs --project-ref <project-ref> --yes
    ```
-4. Switch scanning on. In the Supabase SQL editor:
+3. Switch scanning on. In the Supabase SQL editor:
    ```sql
    insert into public.app_runtime_config (key, value)
-   values ('vendor_scanner_url', 'https://<your-app>.fly.dev')
+   values ('vendor_scanner_url', 'https://askalert-scanner.fly.dev')
    on conflict (key) do update set value = excluded.value;
    ```
-   New uploads are now scanned. To switch off, delete that row. Files already uploaded keep their state.
+4. Test from the same window. The first call may take a minute or two:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File apps\scanner\smoke-test.ps1 -Url https://askalert-scanner.fly.dev -Token $token
+   ```
+   To test a cold start, run `fly machine list --app askalert-scanner`, `fly machine stop <id> --app askalert-scanner`, then the test again.
+
+An admin can switch the scanner off under Settings (Visit photo). Visit photos then wait on the Visit photos page for approval, and vendor documents are marked not scanned.
 5. Files marked "not scanned" before this step can be scanned again with `request_vendor_document_rescan(document_id)` (admin only).
 
 Test it with the harmless EICAR test string in a `.pdf` named file. It must come back "rejected".
