@@ -4,6 +4,9 @@
 
 FROM node:22-alpine AS build
 WORKDIR /build
+# Without "type": "module" tsc reads the sources as CommonJS and fails. The repo's package.json is
+# not copied: npm cannot install its "workspace:" dependency.
+RUN echo '{"type":"module"}' > package.json
 RUN npm install --no-save --no-audit --no-fund typescript@5.8.3 @types/node@22
 COPY tsconfig.build.json ./
 COPY src ./src
