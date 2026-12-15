@@ -365,12 +365,16 @@ export function createSupabaseWhatsAppStore(
       kind: string,
       payload: Record<string, unknown>,
     ) {
-      await client.rpc('whatsapp_pending_set', {
+      const { error } = await client.rpc('whatsapp_pending_set', {
         p_identity_id: identityId,
         p_kind: kind,
         p_payload: payload,
         p_ttl_minutes: 30,
       });
+      if (error) {
+        // A refused pending state must not look like success: the next message would get no answer.
+        throw new Error('pending_set_failed');
+      }
     },
 
     async clearPendingAction(identityId: string) {

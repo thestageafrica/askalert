@@ -15,8 +15,11 @@ const FILTERS: Array<{ value: Filter; label: string }> = [
   { value: 'all', label: 'All' },
 ];
 
-function Row({ row, onRetry }: { row: ReconRow; onRetry: (id: string) => Promise<void> }) {
+function Row({ row, onRetry, onSettle }: { row: ReconRow; onRetry: (id: string) => Promise<void>; onSettle: (id: string, naira: number) => Promise<void> }) {
   const [busy, setBusy] = useState(false);
+  const [amount, setAmount] = useState('');
+  const naira = Number(amount);
+  const canSettle = row.method === 'direct_split' && (row.state === 'unsettled' || row.state === 'difference');
   const problem = reconProblem(row.last_error_code);
   const bad = row.state === 'difference' || row.state === 'failed' || row.state === 'unsettled';
   return (
@@ -68,6 +71,35 @@ function Row({ row, onRetry }: { row: ReconRow; onRetry: (id: string) => Promise
           </Button>
         ) : null}
       </div>
+      {canSettle ? (
+        <form
+          className="mt-3 flex flex-wrap items-end gap-2"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!Number.isFinite(naira) || naira < 0) return;
+            setBusy(true);
+            await onSettle(row.payout_id, naira);
+            setBusy(false);
+            setAmount('');
+          }}
+        >
+          <label className="min-w-0 flex-1 text-xs text-muted-foreground">
+            Amount on the provider statement (₦)
+            <input
+              type="number"
+              inputMode="decimal"
+              min="0"
+              step="0.01"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              className="mt-1 min-h-11 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground"
+            />
+          </label>
+          <Button type="submit" variant="secondary" className="min-h-11" loading={busy} disabled={amount === ''}>
+            Record
+          </Button>
+        </form>
+      ) : null}
     </li>
   );
 }
@@ -99,6 +131,13 @@ export function ReconciliationPanel() {
     const sb = adminBrowserClient();
     if (!sb) return;
     await adminRpc(sb, 'admin_retry_payout', { p_payout_id: id });
+    await load();
+  };
+
+  const settle = async (id: string, naira: number) => {
+    const sb = adminBrowserClient();
+    if (!sb) return;
+    await adminRpc(sb, 'admin_record_payout_settlement', { p_payout_id: id, p_amount_minor: Math.round(naira * 100) });
     await load();
   };
 
@@ -137,7 +176,7 @@ export function ReconciliationPanel() {
       {data && data.rows.length > 0 ? (
         <ul className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 lg:grid-cols-2">
           {data.rows.map((r) => (
-            <Row key={r.payout_id} row={r} onRetry={retry} />
+            <Row key={r.payout_id} row={r} onRetry={retry} onSettle={settle} />
           ))}
         </ul>
       ) : null}

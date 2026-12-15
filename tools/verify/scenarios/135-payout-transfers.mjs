@@ -149,6 +149,22 @@ export const tests = [
     },
   },
   {
+    name: 'admin records the settled amount from the statement: equal pays it, different stays open, a buyer cannot',
+    async run(ctx) {
+      await setSwitch(ctx, false);
+      const a = await releasedPayout(ctx);
+      const po = await one(ctx, 'select id, amount_minor from public.payouts where id = $1', [a.payoutId]);
+      await assert.rejects(() => call(ctx.as, a.w.buyer, 'select public.admin_record_payout_settlement($1,$2)', [po.id, po.amount_minor]), /permission_denied/);
+      let r = (await call(ctx.as, a.w.ops, 'select public.admin_record_payout_settlement($1,$2) as r', [po.id, po.amount_minor - 100])).rows[0].r;
+      assert.equal(r.state, 'difference');
+      r = (await call(ctx.as, a.w.ops, 'select public.admin_record_payout_settlement($1,$2) as r', [po.id, po.amount_minor])).rows[0].r;
+      assert.equal(r.state, 'matched');
+      const row = await one(ctx, 'select reconcile_state, settled_minor from public.payouts where id = $1', [po.id]);
+      assert.equal(row.reconcile_state, 'matched');
+      assert.equal(row.settled_minor, po.amount_minor);
+    },
+  },
+  {
     name: 'cleanup: the catalog published for these tests is removed so later scenarios start from no catalog',
     async run({ admin }) {
       await admin.query("delete from public.catalog_versions where change_note = 'p13x'");

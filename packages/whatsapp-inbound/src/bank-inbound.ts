@@ -109,7 +109,10 @@ export async function handleBankText(
     return [text(PROMPT)];
   }
 
-  const result = await deps.resolve({ userId: input.userId, bankText: parsed.bankText, accountNumber: parsed.accountNumber });
+  // A failure must still answer the vendor, never leave them waiting.
+  const result: BankResolveResult = await deps
+    .resolve({ userId: input.userId, bankText: parsed.bankText, accountNumber: parsed.accountNumber })
+    .catch((): BankResolveResult => ({ status: 'error' }));
   if (result.status !== 'ok') {
     if (result.status === 'bank_not_found' || result.status === 'several_banks' || result.status === 'account_not_found') {
       if (tries >= MAX_TRIES) {

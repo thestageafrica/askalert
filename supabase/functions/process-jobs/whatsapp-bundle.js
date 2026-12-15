@@ -11544,7 +11544,7 @@ async function handleBankText(deps, input) {
     await deps.setPending(input.identityId, BANK_PENDING_KIND, { tries });
     return [text(PROMPT)];
   }
-  const result = await deps.resolve({ userId: input.userId, bankText: parsed.bankText, accountNumber: parsed.accountNumber });
+  const result = await deps.resolve({ userId: input.userId, bankText: parsed.bankText, accountNumber: parsed.accountNumber }).catch(() => ({ status: "error" }));
   if (result.status !== "ok") {
     if (result.status === "bank_not_found" || result.status === "several_banks" || result.status === "account_not_found") {
       if (tries >= MAX_TRIES) {

@@ -72,6 +72,20 @@ export const tests = [
     },
   },
   {
+    name: 'the bank and booking questions can be remembered between messages',
+    async run(ctx) {
+      const id = (await q(ctx, "insert into public.whatsapp_identities (phone_e164, phone_hash) values ('+2348000000137', 'hash-137') returning id")).rows[0].id;
+      for (const kind of ['bank_input', 'booking_input']) {
+        await q(ctx, 'delete from public.whatsapp_pending_actions where identity_id = $1', [id]);
+        await q(ctx, "insert into public.whatsapp_pending_actions (identity_id, kind, payload, expires_at) values ($1, $2, '{}'::jsonb, now() + interval '30 minutes')", [id, kind]);
+      }
+      await assert.rejects(
+        () => q(ctx, "insert into public.whatsapp_pending_actions (identity_id, kind, payload, expires_at) values ($1, 'nonsense', '{}'::jsonb, now() + interval '30 minutes') on conflict (identity_id) do update set kind = excluded.kind", [id]),
+        /kind_check/,
+      );
+    },
+  },
+  {
     name: 'cleanup: the catalog published for these tests is removed so later scenarios start from no catalog',
     async run(ctx) {
       await q(ctx, "delete from public.catalog_versions where change_note = 'p13x'");

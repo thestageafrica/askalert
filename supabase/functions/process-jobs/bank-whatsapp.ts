@@ -30,6 +30,16 @@ async function flw(path: string, key: string, body: Json): Promise<{ ok: boolean
   }
 }
 
+async function flwGet(path: string, key: string): Promise<unknown> {
+  try {
+    const res = await fetch(`${FLW}${path}`, { headers: { Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(20_000) });
+    const j = (await res.json().catch(() => null)) as Json | null;
+    return res.ok && j?.status === 'success' ? j.data : null;
+  } catch {
+    return null;
+  }
+}
+
 export function createBankDeps(client: JobClient, log: SafeLog, siteUrl: string) {
   const keyFor = async (): Promise<string> => {
     const { data: settings } = await client.from('payment_provider_settings').select('sandbox').eq('id', 'default').maybeSingle();
@@ -55,7 +65,18 @@ export function createBankDeps(client: JobClient, log: SafeLog, siteUrl: string)
       const key = await keyFor();
       if (!key) return { status: 'error' as const };
 
-      const { data: banks } = await client.from('ng_banks').select('code, name');
+      let { data: banks } = await client.from('ng_banks').select('code, name');
+      if (!banks || banks.length === 0) {
+        // The list is filled by the app's bank screen; if nobody has opened it yet, fetch it here.
+        const list = await flwGet('/banks/NG', key);
+        const clean = (Array.isArray(list) ? (list as { code?: string; name?: string }[]) : [])
+          .filter((b) => typeof b.code === 'string' && typeof b.name === 'string')
+          .map((b) => ({ code: b.code as string, name: b.name as string, fetched_at: new Date().toISOString() }));
+        if (clean.length > 0) {
+          await client.from('ng_banks').upsert(clean, { onConflict: 'code' });
+          banks = clean;
+        }
+      }
       const found = findBanks((banks ?? []) as { code: string; name: string }[], input.bankText, 5);
       if (found.length === 0) return { status: 'bank_not_found' as const };
       const exact = found.filter((b) => b.name.toLowerCase() === input.bankText.toLowerCase());
