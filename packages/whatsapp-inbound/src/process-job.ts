@@ -706,7 +706,7 @@ async function processInboundEvent(
       };
       const typedBank = (captureEvent.text ?? event.text ?? '').trim();
       const bankReplies = event.replyId
-        ? await handleBankButton(bankDeps, { userId: identity.userId, replyId: event.replyId })
+        ? await handleBankButton(bankDeps, { userId: identity.userId, identityId: identity.id, replyId: event.replyId })
         : typedBank
           ? await handleBankText(bankDeps, { userId: identity.userId, identityId: identity.id, text: typedBank })
           : null;
@@ -715,6 +715,15 @@ async function processInboundEvent(
           const key = `bank:${event.wamid}:${index}`;
           if (reply.kind === 'text') {
             if (await writeOutbox(store, config, identity, thread.id, key, reply.body)) outbox += 1;
+          } else if (reply.kind === 'list') {
+            const inserted = await store.enqueueOutbox({
+              identityId: identity.id,
+              threadId: thread.id,
+              idempotencyKey: key,
+              payload: { channel: 'whatsapp', kind: 'list', body: reply.body, buttonLabel: reply.buttonLabel, rows: reply.rows },
+              status: initialOutboxStatus(config, identity.phoneE164),
+            });
+            if (inserted.inserted) outbox += 1;
           } else if (reply.kind === 'buttons') {
             const inserted = await store.enqueueOutbox({
               identityId: identity.id,

@@ -26,7 +26,7 @@ function flwKey(sandbox: boolean): string {
     : (Deno.env.get('FLW_SECRET_KEY') ?? '');
 }
 
-async function flw(path: string, key: string, body?: Json): Promise<{ ok: boolean; data: Json | null }> {
+async function flw(path: string, key: string, body?: Json): Promise<{ ok: boolean; data: Json | null; httpStatus: number; reason: string }> {
   try {
     const res = await fetch(`${FLW}${path}`, {
       method: body ? 'POST' : 'GET',
@@ -34,9 +34,11 @@ async function flw(path: string, key: string, body?: Json): Promise<{ ok: boolea
       body: body ? JSON.stringify(body) : undefined,
     });
     const j = (await res.json().catch(() => null)) as Json | null;
-    return { ok: res.ok && j?.status === 'success', data: (j?.data as Json | null) ?? null };
+    // The provider's reason, with any digits removed, so a log can say why without holding an account number.
+    const reason = typeof j?.message === 'string' ? (j.message as string).replace(/[0-9]/g, '#').slice(0, 120) : '';
+    return { ok: res.ok && j?.status === 'success', data: (j?.data as Json | null) ?? null, httpStatus: res.status, reason };
   } catch {
-    return { ok: false, data: null };
+    return { ok: false, data: null, httpStatus: 0, reason: 'network_error' };
   }
 }
 
@@ -67,7 +69,8 @@ Deno.serve(async (req: Request) => {
     const { data: rows } = await admin.from('ng_banks').select('code, name, fetched_at');
     const newest = Math.max(0, ...(rows ?? []).map((r: { fetched_at: string }) => Date.parse(r.fetched_at)));
     if ((rows ?? []).length === 0 || Date.now() - newest > BANK_REFRESH_MS) {
-      const r = key ? await flw('/banks/NG', key) : { ok: false, data: null };
+      const r = key ? await flw('/banks/NG', key) : { ok: false, data: null, httpStatus: 0, reason: 'no_key' };
+      if (!r.ok) console.log(JSON.stringify({ event: 'bank_list_failed', httpStatus: r.httpStatus, reason: r.reason, hasKey: Boolean(key) }));
       const list = Array.isArray(r.data) ? (r.data as { code?: string; name?: string }[]) : [];
       const clean = list
         .filter((b) => typeof b.code === 'string' && typeof b.name === 'string')
@@ -91,7 +94,11 @@ Deno.serve(async (req: Request) => {
     const { data: bank } = await admin.from('ng_banks').select('name').eq('code', bankCode).maybeSingle();
     const r = await flw('/accounts/resolve', key, { account_number: account, account_bank: bankCode });
     const resolved = typeof r.data?.account_name === 'string' ? (r.data.account_name as string) : '';
-    if (!r.ok || !resolved) return jsonCors({ code: 'account_not_found' }, 422, req);
+    if (!r.ok || !resolved) {
+      console.log(JSON.stringify({ event: 'bank_resolve_failed', httpStatus: r.httpStatus, reason: r.reason, bankCode, sandbox: settings?.sandbox ?? true }));
+      if (r.httpStatus === 401 || r.httpStatus === 403) return jsonCors({ code: 'provider_not_configured' }, 503, req);
+      return jsonCors({ code: 'account_not_found' }, 422, req);
+    }
     const names = (ctx.verified_names as string[]) ?? [];
     const m = nameMatch(resolved, names);
     const rec = await admin.rpc('service_vendor_bank_record_check', {

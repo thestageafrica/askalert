@@ -61,7 +61,7 @@ describe('bank account on WhatsApp', () => {
   it('asks, resolves, then shows only the name and the last four digits with Yes and No', async () => {
     const t = makeDeps();
     const first = await handleBankText(t.deps, { userId: USER, identityId: ID, text: 'add bank' });
-    expect(first?.[0]).toMatchObject({ kind: 'text' });
+    expect(first?.[0]).toMatchObject({ kind: 'list' });
     expect(t.pending()?.kind).toBe(BANK_PENDING_KIND);
 
     const second = await handleBankText(t.deps, { userId: USER, identityId: ID, text: 'GTBank 0123456789' });
@@ -102,11 +102,37 @@ describe('bank account on WhatsApp', () => {
 
   it('answers the buttons and ignores others', async () => {
     const t = makeDeps();
-    const yes = await handleBankButton(t.deps, { userId: USER, replyId: `bank:yes:${CHECK}` });
+    const yes = await handleBankButton(t.deps, { userId: USER, identityId: ID, replyId: `bank:yes:${CHECK}` });
     expect(yes?.[0]).toMatchObject({ kind: 'text', body: expect.stringContaining('Saved') });
-    const no = await handleBankButton(t.deps, { userId: USER, replyId: `bank:no:${CHECK}` });
+    const no = await handleBankButton(t.deps, { userId: USER, identityId: ID, replyId: `bank:no:${CHECK}` });
     expect(no?.[0]).toMatchObject({ kind: 'text', body: expect.stringContaining('Nothing was saved') });
-    expect(await handleBankButton(t.deps, { userId: USER, replyId: 'lead:quote' })).toBeNull();
-    expect(await handleBankButton(t.deps, { userId: USER, replyId: 'bank:yes:not-a-uuid' })).toBeNull();
+    expect(await handleBankButton(t.deps, { userId: USER, identityId: ID, replyId: 'lead:quote' })).toBeNull();
+    expect(await handleBankButton(t.deps, { userId: USER, identityId: ID, replyId: 'bank:yes:not-a-uuid' })).toBeNull();
+  });
+
+  it('offers a bank list, remembers the bank, then only the account number is typed', async () => {
+    const t = makeDeps();
+    const list = await handleBankText(t.deps, { userId: USER, identityId: ID, text: 'add bank' });
+    const first = list?.[0];
+    expect(first?.kind).toBe('list');
+    if (first?.kind === 'list') {
+      expect(first.rows.length).toBeLessThanOrEqual(10);
+      expect(first.rows.at(-1)?.id).toBe('bank:pick:other');
+      expect(first.rows.every((r) => r.title.length <= 24)).toBe(true);
+    }
+    const picked = await handleBankButton(t.deps, { userId: USER, identityId: ID, replyId: 'bank:pick:opay' });
+    expect(picked?.[0]).toMatchObject({ kind: 'text', body: expect.stringContaining('OPay') });
+    expect(t.pending()?.payload).toMatchObject({ bankText: 'OPay' });
+
+    const card = await handleBankText(t.deps, { userId: USER, identityId: ID, text: '7013668890' });
+    expect(card?.[0]?.kind).toBe('buttons');
+    expect(t.calls[0]).toBe('resolve:OPay');
+  });
+
+  it('Other bank asks for the name and number together', async () => {
+    const t = makeDeps();
+    await handleBankText(t.deps, { userId: USER, identityId: ID, text: 'add bank' });
+    const r = await handleBankButton(t.deps, { userId: USER, identityId: ID, replyId: 'bank:pick:other' });
+    expect(r?.[0]).toMatchObject({ kind: 'text', body: expect.stringContaining('bank name') });
   });
 });

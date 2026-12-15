@@ -15,7 +15,7 @@ type Json = Record<string, unknown>;
 
 const FLW = 'https://api.flutterwave.com/v3';
 
-async function flw(path: string, key: string, body: Json): Promise<{ ok: boolean; data: Json | null }> {
+async function flw(path: string, key: string, body: Json): Promise<{ ok: boolean; data: Json | null; httpStatus: number; reason: string }> {
   try {
     const res = await fetch(`${FLW}${path}`, {
       method: 'POST',
@@ -24,9 +24,10 @@ async function flw(path: string, key: string, body: Json): Promise<{ ok: boolean
       signal: AbortSignal.timeout(20_000),
     });
     const j = (await res.json().catch(() => null)) as Json | null;
-    return { ok: res.ok && j?.status === 'success', data: (j?.data as Json | null) ?? null };
+    const reason = typeof j?.message === 'string' ? (j.message as string).replace(/[0-9]/g, '#').slice(0, 120) : '';
+    return { ok: res.ok && j?.status === 'success', data: (j?.data as Json | null) ?? null, httpStatus: res.status, reason };
   } catch {
-    return { ok: false, data: null };
+    return { ok: false, data: null, httpStatus: 0, reason: 'network_error' };
   }
 }
 
@@ -42,7 +43,7 @@ async function flwGet(path: string, key: string): Promise<unknown> {
 
 export function createBankDeps(client: JobClient, log: SafeLog, siteUrl: string) {
   const keyFor = async (): Promise<string> => {
-    const { data: settings } = await client.from('payment_provider_settings').select('sandbox').eq('id', 'default').maybeSingle();
+    const { data: settings } = await client.from('payment_provider_settings').select('sandbox').limit(1).maybeSingle();
     return settings?.sandbox ?? true
       ? (Deno.env.get('FLW_SECRET_KEY_TEST') ?? Deno.env.get('FLW_SECRET_KEY') ?? '')
       : (Deno.env.get('FLW_SECRET_KEY') ?? '');
@@ -85,7 +86,10 @@ export function createBankDeps(client: JobClient, log: SafeLog, siteUrl: string)
 
       const r = await flw('/accounts/resolve', key, { account_number: input.accountNumber, account_bank: pick.code });
       const resolved = typeof r.data?.account_name === 'string' ? (r.data.account_name as string) : '';
-      if (!r.ok || !resolved) return { status: 'account_not_found' as const };
+      if (!r.ok || !resolved) {
+        log({ event: 'bank_resolve_failed', httpStatus: r.httpStatus, reason: r.reason, bankCode: pick.code });
+        return r.httpStatus === 401 || r.httpStatus === 403 ? { status: 'error' as const } : { status: 'account_not_found' as const };
+      }
 
       const m = nameMatch(resolved, (ctx.verified_names as string[]) ?? []);
       const rec = await client.rpc('service_vendor_bank_record_check', {

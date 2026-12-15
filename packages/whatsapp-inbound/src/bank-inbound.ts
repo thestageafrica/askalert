@@ -39,7 +39,31 @@ export type BankInboundDeps = {
   answer: (input: { userId: string; checkId: string; yes: boolean }) => Promise<BankAnswerResult>;
 };
 
-const text = (body: string): BookingReply => ({ kind: 'text', body });
+export type BankReply =
+  | BookingReply
+  | { kind: 'list'; body: string; buttonLabel: string; rows: { id: string; title: string }[] };
+
+const text = (body: string): BankReply => ({ kind: 'text', body });
+
+/** The banks most vendors use, shown as a tap list so they only type the account number. */
+const POPULAR_BANKS: { key: string; title: string }[] = [
+  { key: 'access', title: 'Access Bank' },
+  { key: 'gtbank', title: 'GTBank' },
+  { key: 'zenith', title: 'Zenith Bank' },
+  { key: 'uba', title: 'UBA' },
+  { key: 'firstbank', title: 'First Bank' },
+  { key: 'opay', title: 'OPay' },
+  { key: 'moniepoint', title: 'Moniepoint' },
+  { key: 'kuda', title: 'Kuda' },
+  { key: 'palmpay', title: 'PalmPay' },
+];
+
+const bankList = (): BankReply => ({
+  kind: 'list',
+  body: 'Which bank is your account with? Tap Choose bank. If yours is not there, pick Other bank.',
+  buttonLabel: 'Choose bank',
+  rows: [...POPULAR_BANKS.map((b) => ({ id: `bank:pick:${b.key}`, title: b.title })), { id: 'bank:pick:other', title: 'Other bank' }],
+});
 
 const START = /^\s*(?:i\s+(?:want|need)\s+to\s+)?(?:add|change|update|set(?:\s*up)?|new)\s+(?:my\s+|a\s+|the\s+)?(?:payout\s+|bank\s+)?(?:bank|account)(?:\s+(?:account|details|number))?\s*\.?\s*$|^\s*bank\s+(?:account|details)\s*$/i;
 
@@ -87,7 +111,7 @@ function failureReply(result: BankResolveResult): string {
 export async function handleBankText(
   deps: BankInboundDeps,
   input: { userId: string; identityId: string; text: string },
-): Promise<BookingReply[] | null> {
+): Promise<BankReply[] | null> {
   const pending = await deps.getPending(input.identityId);
   const waiting = pending?.kind === BANK_PENDING_KIND;
 
@@ -95,18 +119,20 @@ export async function handleBankText(
     if (!wantsToAddBank(input.text)) return null;
     if (!(await deps.isVendor(input.userId))) return [text(failureReply({ status: 'not_a_vendor' }))];
     await deps.setPending(input.identityId, BANK_PENDING_KIND, { tries: 0 });
-    return [text(PROMPT)];
+    return [bankList()];
   }
 
   const tries = Number((pending!.payload as { tries?: number }).tries ?? 0) + 1;
-  const parsed = parseBankMessage(input.text);
+  const chosen = typeof (pending!.payload as { bankText?: unknown }).bankText === 'string' ? ((pending!.payload as { bankText: string }).bankText) : '';
+  const onlyNumber = /^\s*(\d{10})\s*$/.exec(input.text);
+  const parsed = chosen && onlyNumber ? { bankText: chosen, accountNumber: onlyNumber[1]! } : parseBankMessage(input.text);
   if (!parsed) {
     if (tries >= MAX_TRIES) {
       await deps.clearPending(input.identityId);
       return [text('We could not read that. You can add the account in the app instead, or send "add bank" to try again.')];
     }
-    await deps.setPending(input.identityId, BANK_PENDING_KIND, { tries });
-    return [text(PROMPT)];
+    await deps.setPending(input.identityId, BANK_PENDING_KIND, { tries, ...(chosen ? { bankText: chosen } : {}) });
+    return [text(chosen ? `Send just your 10-digit account number for ${chosen}.` : PROMPT)];
   }
 
   // A failure must still answer the vendor, never leave them waiting.
@@ -142,12 +168,25 @@ export async function handleBankText(
   ];
 }
 
+const PICK = /^bank:pick:([a-z]+)$/;
 const BUTTON = /^bank:(yes|no):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
 
 export async function handleBankButton(
   deps: BankInboundDeps,
-  input: { userId: string; replyId: string },
-): Promise<BookingReply[] | null> {
+  input: { userId: string; identityId: string; replyId: string },
+): Promise<BankReply[] | null> {
+  const pick = PICK.exec(input.replyId);
+  if (pick) {
+    if (!(await deps.isVendor(input.userId))) return [text(failureReply({ status: 'not_a_vendor' }))];
+    if (pick[1] === 'other') {
+      await deps.setPending(input.identityId, BANK_PENDING_KIND, { tries: 0 });
+      return [text(PROMPT)];
+    }
+    const bank = POPULAR_BANKS.find((b) => b.key === pick[1]);
+    if (!bank) return [bankList()];
+    await deps.setPending(input.identityId, BANK_PENDING_KIND, { tries: 0, bankText: bank.title });
+    return [text(`Now send your 10-digit account number for ${bank.title}. We use it once to check the name and do not keep it.`)];
+  }
   const m = BUTTON.exec(input.replyId);
   if (!m) return null;
   const result = await deps.answer({ userId: input.userId, checkId: m[2]!, yes: m[1] === 'yes' });
