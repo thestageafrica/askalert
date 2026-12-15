@@ -316,7 +316,9 @@ function LeadCardBody({ lead, nowMs }: { lead: VendorLead; nowMs: number }) {
       eyebrow={[lead.categoryName, lead.unread ? 'New to you' : null, lead.chatId ? 'Chat' : null].filter(Boolean).join(' · ')}
       title={askSummaryShortTitle(lead.summary, lead.title)}
       badge={
-        expiry && step !== null && step < 2 ? (
+        lead.underReview ? (
+          <span className="rounded-full bg-warning/20 px-2.5 py-1 text-[11px] font-bold text-navy-900 dark:text-surface">Under review</span>
+        ) : expiry && step !== null && step < 2 ? (
           <span className="rounded-full bg-card-muted px-2.5 py-1 text-[11px] font-bold text-muted-foreground">{expiry}</span>
         ) : null
       }

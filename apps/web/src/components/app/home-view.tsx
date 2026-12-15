@@ -356,7 +356,7 @@ export function HomeView() {
                         </p>
                       ) : null}
                     </div>
-                    <StatusPill status={request.status} />
+                    <StatusPill status={request.status} underReview={request.underReview} />
                   </div>
                   <div className="mt-3 flex items-center justify-between gap-3">
                     <p className="text-xs text-muted-foreground">

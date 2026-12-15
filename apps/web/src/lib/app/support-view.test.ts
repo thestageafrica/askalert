@@ -21,7 +21,7 @@ const make = (patch: Partial<SupportCase>): SupportCase => ({
   photos: [],
   ...patch,
 });
-const msg = (mine: boolean, role: 'buyer' | 'vendor' | 'admin', at: string) => ({ id: at, role, mine, body: 'x', created_at: at });
+const msg = (mine: boolean, role: 'buyer' | 'vendor' | 'admin', at: string) => ({ id: at, role, mine, body: 'x', created_at: at, avatar_url: null });
 
 describe('Dispute/Support view logic', () => {
   it('builds a reference people can quote', () => {

@@ -6,6 +6,7 @@ describe('list cards', () => {
   it('says what the reader has to do on a lead', () => {
     expect(leadNote({ status: 'new', activeQuote: null })).toEqual({ text: 'Send your quote.', actionNeeded: true });
     expect(leadNote({ status: 'quoted', activeQuote: null }).actionNeeded).toBe(false);
+    expect(leadNote({ status: 'booked', activeQuote: null, underReview: true })).toEqual({ text: 'Under review. AskAlert is looking into the dispute.', actionNeeded: false });
     expect(leadStep('expired')).toBeNull();
     expect(leadStep('accepted')).toBe(2);
   });

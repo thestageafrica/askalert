@@ -39,7 +39,7 @@ const caseSchema = z.object({
   job_title: z.string().nullable(),
   job_ref: z.string().nullable(),
   messages: z.array(
-    z.object({ id: z.string(), role: z.enum(['buyer', 'vendor', 'admin']), mine: z.boolean(), body: z.string(), created_at: z.string() }),
+    z.object({ id: z.string(), role: z.enum(['buyer', 'vendor', 'admin']), mine: z.boolean(), body: z.string(), created_at: z.string(), avatar_url: z.string().nullable().default(null) }),
   ),
   photos: z.array(z.object({ id: z.string(), path: z.string(), status: z.enum(['scanning', 'clean', 'rejected', 'not_scanned']) })),
 });

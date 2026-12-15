@@ -30,6 +30,7 @@ import { runScanCasePhotoJob } from './case-photo-runtime.ts';
 import { drainBuyerUpdateDeliveries } from './buyer-deliveries.ts';
 import { drainBookingWhatsApp } from './booking-deliveries.ts';
 import { drainVendorAlerts } from './vendor-alert-deliveries.ts';
+import { runPayoutTransfers } from './payout-transfers.ts';
 import {
   renderAuthEmailHtml,
   renderAuthEmailText,
@@ -501,8 +502,17 @@ async function handleFlutterwaveWebhookJob(
     eventName === 'transfer.completed' ||
     eventName === 'transfer.failed'
   ) {
-    // Dead-letter transfers — not handled yet
-    safeLog({ event: 'flw_transfer_event_unhandled', eventName });
+    // A transfer's final answer: the payout is paid once, or retried with a new reference.
+    const transferRef = String(data.reference ?? '');
+    const transferStatus = String(data.status ?? (eventName === 'transfer.failed' ? 'FAILED' : 'SUCCESSFUL'));
+    if (transferRef) {
+      const { error: transferError } = await client.rpc('service_payout_transfer_event', {
+        p_reference: transferRef,
+        p_status: transferStatus,
+        p_provider_id: data.id != null ? String(data.id) : null,
+      });
+      if (transferError) throw new Error(transferError.message ?? 'payout_transfer_event_failed');
+    }
   } else {
     safeLog({ event: 'flw_unknown_event', eventName });
   }
@@ -1234,6 +1244,16 @@ Deno.serve(async (request) => {
     vendorAlerts = { ok: false, error: code.slice(0, 120) };
   }
 
+  // Payouts by transfer (only while the staged path is allowed; otherwise nothing is claimed).
+  let payoutTransfers: unknown = null;
+  try {
+    payoutTransfers = await runPayoutTransfers(client, safeLog);
+  } catch (err) {
+    const code = err instanceof Error ? err.message : 'payout_transfer_error';
+    safeLog({ event: 'payout_transfer_run_error', code: code.slice(0, 80) });
+    payoutTransfers = { ok: false, error: code.slice(0, 120) };
+  }
+
   const desk = await runDeskMaintenance(client);
 
   return json({
@@ -1246,6 +1266,7 @@ Deno.serve(async (request) => {
     buyerDeliveries,
     bookingWhatsApp,
     vendorAlerts,
+    payoutTransfers,
     desk,
   });
 });

@@ -103,6 +103,8 @@ export type AppRequest = {
   categoryName: string;
   title: string;
   status: RequestStatus;
+  /** A dispute on this request's booking is open or being reviewed. */
+  underReview?: boolean;
   involvement: InvolvementMode;
   answers: Record<string, unknown>;
   payload?: AppRequestPayload;

@@ -13,6 +13,7 @@ import {
   type SupportMode,
 } from '../../lib/app/support-remote';
 import { caseRef, caseSteps, groupByDay, timeOfDay } from '../../lib/app/support-view';
+import { Avatar } from '../app/avatar';
 import { ProgressSteps } from '../app/list-card';
 import { CasePhotos } from './case-photos';
 import { CheckIcon, ChevronLeftIcon, ClockIcon, LinkIcon, PaperclipIcon, SendIcon } from './icons';
@@ -26,17 +27,11 @@ function who(role: Role, mine: boolean, mode: SupportMode): string {
   return role === 'vendor' ? 'Vendor' : mode === 'vendor' ? 'Buyer' : 'Buyer';
 }
 
-function Bubble({ name, role, mine, body, at, children }: { name: string; role: Role; mine: boolean; body: string; at: string; children?: React.ReactNode }) {
+function Bubble({ name, role, mine, body, at, photoUrl, children }: { name: string; role: Role; mine: boolean; body: string; at: string; photoUrl?: string | null; children?: React.ReactNode }) {
   return (
     <li className={cn('flex gap-2', mine ? 'flex-row-reverse' : 'flex-row')}>
-      <span
-        aria-hidden
-        className={cn(
-          'mt-5 flex size-7 shrink-0 items-center justify-center rounded-full text-[11px] font-extrabold',
-          role === 'admin' ? 'bg-navy-950 text-orange-400' : mine ? 'bg-orange-500 text-navy-900' : 'bg-card-muted text-foreground',
-        )}
-      >
-        {role === 'admin' ? 'A' : name.slice(0, 1)}
+      <span className="mt-5 shrink-0">
+        <Avatar name={name} kind={role === 'admin' ? 'team' : 'user'} photoUrl={photoUrl} size="sm" />
       </span>
       <div className={cn('flex max-w-[82%] flex-col', mine ? 'items-end' : 'items-start')}>
         <p className="mb-1 px-1 text-[11px] font-bold text-muted-foreground">
@@ -191,6 +186,7 @@ export function CaseDetail({
             mine={openedByMe}
             body={item.message}
             at={item.created_at}
+            photoUrl={item.messages.find((m) => m.role === item.opened_by)?.avatar_url ?? null}
           >
             <CasePhotos photos={item.photos} />
           </Bubble>
@@ -203,7 +199,7 @@ export function CaseDetail({
               </p>
               <ol className="space-y-4" aria-live="polite">
                 {group.items.map((m) => (
-                  <Bubble key={m.id} name={who(m.role, m.mine, mode)} role={m.role} mine={m.mine} body={m.body} at={m.created_at} />
+                  <Bubble key={m.id} name={who(m.role, m.mine, mode)} role={m.role} mine={m.mine} body={m.body} at={m.created_at} photoUrl={m.avatar_url} />
                 ))}
               </ol>
             </li>

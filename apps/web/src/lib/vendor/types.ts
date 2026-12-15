@@ -262,6 +262,8 @@ export type VendorLead = {
   budgetMaxMinor?: number | null;
   summary: string;
   status: VendorLeadStatus;
+  /** A dispute on the lead's booking is open or being reviewed. */
+  underReview?: boolean;
   /** Set when the lead's booking has ended. */
   closed?: 'completed' | 'cancelled';
   createdAt: string;

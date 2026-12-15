@@ -98,6 +98,7 @@ export const remoteBuyerRequestSchema = z.object({
   offers: z.array(remoteOfferSchema).default([]),
   quotes: z.array(remoteQuoteSchema).default([]),
   booking: remoteBookingSchema,
+  under_review: z.boolean().optional(),
   inspection_booking: remoteInspectionBookingSchema,
 });
 
@@ -310,6 +311,7 @@ export function remoteRequestToAppRequest(row: RemoteBuyerRequest): AppRequest {
     categoryName,
     title,
     status: mapStatus(row.status, row.mission_status, row.lifecycle, quotes.length > 0, row.booking?.status),
+    underReview: row.under_review === true,
     involvement: readInvolvement(payload),
     answers:
       typeof payload.answers === 'object' && payload.answers !== null

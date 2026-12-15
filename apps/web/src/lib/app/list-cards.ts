@@ -36,7 +36,8 @@ export function leadStep(status: VendorLead['status'], closed?: VendorLead['clos
   return status === 'quoted' ? 1 : 0;
 }
 
-export function leadNote(lead: Pick<VendorLead, 'status' | 'activeQuote' | 'closed'>): { text: string; actionNeeded: boolean } {
+export function leadNote(lead: Pick<VendorLead, 'status' | 'activeQuote' | 'closed' | 'underReview'>): { text: string; actionNeeded: boolean } {
+  if (lead.underReview) return { text: 'Under review. AskAlert is looking into the dispute.', actionNeeded: false };
   if (lead.status === 'completed') return { text: 'Job completed.', actionNeeded: false };
   if (lead.status === 'cancelled') return { text: 'The booking was cancelled.', actionNeeded: false };
   if (lead.closed === 'completed') return { text: 'Job completed. Moved here after 30 days.', actionNeeded: false };

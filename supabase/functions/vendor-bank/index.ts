@@ -152,6 +152,12 @@ Deno.serve(async (req: Request) => {
       const code = msg.includes('identity_not_verified') ? 'identity_not_verified' : 'confirm_failed';
       return jsonCors({ code }, 409, req);
     }
+    // The provider's handle for later transfers, so the account number is never kept. Best effort.
+    const ben = await flw('/beneficiaries', key, { account_number: account, account_bank: c.bank_code, beneficiary_name: String(c.resolved_name ?? '') });
+    const benId = ben.data?.id;
+    if (ben.ok && (typeof benId === 'number' || typeof benId === 'string')) {
+      await admin.rpc('service_vendor_bank_set_beneficiary', { p_user_id: auth.userId, p_ref: String(benId) });
+    }
     const out = done.data as Json;
     return jsonCors({ status: 'confirmed', changed: out.changed === true, paused_until: out.paused_until ?? null }, 200, req);
   }

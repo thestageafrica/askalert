@@ -179,7 +179,7 @@ export function EarningsContent({ rows, reload }: { rows: Earning[] | null | und
                           <span>Status</span>
                           <span className="text-right">Amount</span>
                         </div>
-                        <ul>
+                        <ul className="divide-y divide-border">
                           {group.rows.map((row) => (
                             <EarningRow key={row.id} row={row} now={now} />
                           ))}

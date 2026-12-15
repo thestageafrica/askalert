@@ -34,6 +34,7 @@ export function resolveLead(lead: VendorLead, bookings: VendorBooking[], nowMs: 
   const booking = mine.find((b) => b.kind !== 'inspection') ?? mine[0];
   if (booking) {
     const stage = booking.currentStage ?? '';
+    if (stage === 'disputed') return { ...lead, status: 'booked', underReview: true };
     if (booking.status === 'done' || stage === 'done') {
       const doneAt = Date.parse(booking.completedAt ?? booking.buyerConfirmedAt ?? '');
       const old = nowMs - doneAt > COMPLETED_DAYS * 24 * 60 * 60 * 1000;

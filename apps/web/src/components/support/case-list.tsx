@@ -34,7 +34,7 @@ export function CaseList({
   const counts = tabCounts(items);
   const shown = filterCases(items, tab, query);
   return (
-    <div className="space-y-3">
+    <div className="w-full min-w-0 space-y-3">
       <div className="relative">
         <label htmlFor="case-search" className="sr-only">
           Search your cases
@@ -50,7 +50,7 @@ export function CaseList({
         />
       </div>
 
-      <div role="tablist" aria-label="Show cases" className="flex gap-1 rounded-2xl bg-card-muted p-1">
+      <div role="tablist" aria-label="Show cases" className="flex w-full min-w-0 gap-1 rounded-2xl bg-card-muted p-1">
         {TABS.map((t) => (
           <button
             key={t.value}
@@ -59,7 +59,7 @@ export function CaseList({
             aria-selected={tab === t.value}
             onClick={() => onTab(t.value)}
             className={cn(
-              'flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl text-sm font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500',
+              'flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1 rounded-xl px-1 text-sm font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500',
               tab === t.value ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
             )}
           >
@@ -81,19 +81,19 @@ export function CaseList({
           {query ? 'Nothing matches your search.' : tab === 'open' ? 'No open cases. You are all caught up.' : 'Nothing here yet.'}
         </p>
       ) : (
-        <ul className="space-y-2.5">
+        <ul className="min-w-0 space-y-2.5">
           {shown.map((item) => {
             const note = caseNote(item);
             const selected = item.id === selectedId;
             const Icon = item.kind === 'claim' ? ShieldAlertIcon : LifebuoyIcon;
             return (
-              <li key={item.id}>
+              <li key={item.id} className="min-w-0">
                 <button
                   type="button"
                   onClick={() => onSelect(item.id)}
                   aria-current={selected ? 'true' : undefined}
                   className={cn(
-                    'flex w-full gap-3 rounded-[1.25rem] border p-3.5 text-left shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500',
+                    'flex w-full min-w-0 gap-3 overflow-hidden rounded-[1.25rem] border p-3.5 text-left shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500',
                     selected ? 'border-orange-500/60 bg-orange-500/[0.07]' : 'border-border/70 bg-card hover:border-orange-500/40',
                   )}
                 >

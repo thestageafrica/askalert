@@ -67,9 +67,9 @@ export function SupportInboxDesk() {
 
   return (
     <section aria-labelledby="inbox-title" className="space-y-4">
-      <header className="flex flex-wrap items-end justify-between gap-3 rounded-[1.75rem] border border-border/60 bg-card p-6">
+      <header className="flex flex-wrap items-end justify-between gap-3 rounded-[1.75rem] border border-border/60 bg-card p-4 sm:p-6">
         <div>
-          <h1 id="inbox-title" className="text-3xl font-extrabold tracking-tight">
+          <h1 id="inbox-title" className="text-2xl font-extrabold tracking-tight sm:text-3xl">
             Dispute/Support
           </h1>
           <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
@@ -83,9 +83,9 @@ export function SupportInboxDesk() {
         ) : null}
       </header>
 
-      <div className="grid gap-4 lg:h-[42rem] lg:grid-cols-[minmax(20rem,26rem)_minmax(0,1fr)]">
-        <div className={cn('flex min-h-0 flex-col gap-3', selected && 'hidden lg:flex')}>
-          <div className="flex gap-1 rounded-2xl bg-card-muted p-1" role="tablist" aria-label="Status">
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4 lg:h-[42rem] lg:grid-cols-[minmax(20rem,26rem)_minmax(0,1fr)]">
+        <div className={cn('flex min-h-0 min-w-0 flex-col gap-3', selected && 'hidden lg:flex')}>
+          <div className="flex w-full min-w-0 gap-1 rounded-2xl bg-card-muted p-1" role="tablist" aria-label="Status">
             {FILTERS.map((f) => (
               <button
                 key={f.value}
@@ -94,7 +94,7 @@ export function SupportInboxDesk() {
                 aria-selected={filter === f.value}
                 onClick={() => setFilter(f.value)}
                 className={cn(
-                  'min-h-11 flex-1 rounded-xl text-sm font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500',
+                  'min-h-11 min-w-0 flex-1 truncate rounded-xl px-1 text-xs font-bold transition sm:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500',
                   filter === f.value ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
                 )}
               >
@@ -121,7 +121,7 @@ export function SupportInboxDesk() {
               id="inbox-kind"
               value={kind}
               onChange={(e) => setKind(e.target.value as typeof kind)}
-              className="min-h-11 rounded-2xl border border-border bg-card px-3 text-sm"
+              className="min-h-11 w-28 shrink-0 rounded-2xl border border-border bg-card px-2 text-sm sm:w-auto sm:px-3"
             >
               <option value="all">All types</option>
               <option value="claim">Disputes</option>
@@ -129,7 +129,7 @@ export function SupportInboxDesk() {
             </select>
           </div>
 
-          <div className="min-h-0 flex-1 overflow-y-auto pr-1">
+          <div className="min-h-0 min-w-0 flex-1 overflow-y-auto lg:pr-1">
             {cases === undefined ? (
               <div className="space-y-2" aria-busy="true">
                 {[0, 1, 2, 3].map((i) => (
@@ -148,15 +148,15 @@ export function SupportInboxDesk() {
                 {q ? 'Nothing matches your search.' : 'All clear. Nothing here.'}
               </p>
             ) : (
-              <ul className="space-y-2">
+              <ul className="min-w-0 space-y-2">
                 {shown.map((c) => (
-                  <li key={c.id}>
+                  <li key={c.id} className="min-w-0">
                     <button
                       type="button"
                       onClick={() => setSelectedId(c.id)}
                       aria-current={c.id === selectedId ? 'true' : undefined}
                       className={cn(
-                        'w-full rounded-2xl border p-3.5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500',
+                        'w-full min-w-0 overflow-hidden rounded-2xl border p-3.5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500',
                         c.id === selectedId ? 'border-orange-500/60 bg-orange-500/[0.07]' : 'border-border/70 bg-card hover:border-orange-500/40',
                       )}
                     >
@@ -182,7 +182,7 @@ export function SupportInboxDesk() {
           </div>
         </div>
 
-        <div className={cn('min-h-0', !selected && 'hidden lg:block')}>
+        <div className={cn('min-h-0 min-w-0', !selected && 'hidden lg:block')}>
           {selected ? (
             <CasePane item={selected} onBack={() => setSelectedId(null)} onChanged={load} />
           ) : (
@@ -246,19 +246,31 @@ function CasePane({ item, onBack, onChanged }: { item: AdminSupportCase; onBack:
     return ok;
   };
 
-  const Bubble = ({ name, role, text, at }: { name: string; role: string; text: string; at: string }) => (
-    <li className={cn('flex flex-col', role === 'admin' ? 'items-end' : 'items-start')}>
-      <p className="mb-1 px-1 text-[11px] font-bold text-muted-foreground">
-        {name} · {when(at)}
-      </p>
-      <p
-        className={cn(
-          'max-w-[85%] whitespace-pre-line break-words rounded-2xl px-3.5 py-2.5 text-sm',
-          role === 'admin' ? 'rounded-tr-md border border-orange-500/25 bg-orange-500/12' : 'rounded-tl-md border border-border/60 bg-card-muted',
+  const Bubble = ({ name, role, text, at, photo }: { name: string; role: string; text: string; at: string; photo: string | null }) => (
+    <li className={cn('flex min-w-0 gap-2', role === 'admin' ? 'flex-row-reverse' : 'flex-row')}>
+      <span className="mt-5 shrink-0">
+        {photo ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={photo} alt={name} className="size-8 rounded-full object-cover" />
+        ) : (
+          <span aria-hidden className={cn('flex size-8 items-center justify-center rounded-full text-[11px] font-extrabold', role === 'admin' ? 'bg-navy-950 text-orange-400' : 'bg-card-muted text-foreground')}>
+            {name.slice(0, 1).toUpperCase()}
+          </span>
         )}
-      >
-        {text}
-      </p>
+      </span>
+      <div className={cn('flex min-w-0 max-w-[82%] flex-col', role === 'admin' ? 'items-end' : 'items-start')}>
+        <p className="mb-1 px-1 text-[11px] font-bold text-muted-foreground">
+          {name} · {when(at)}
+        </p>
+        <p
+          className={cn(
+            'max-w-full whitespace-pre-line break-words rounded-2xl px-3.5 py-2.5 text-sm',
+            role === 'admin' ? 'rounded-tr-md border border-orange-500/25 bg-orange-500/12' : 'rounded-tl-md border border-border/60 bg-card-muted',
+          )}
+        >
+          {text}
+        </p>
+      </div>
     </li>
   );
 
@@ -295,7 +307,7 @@ function CasePane({ item, onBack, onChanged }: { item: AdminSupportCase; onBack:
         ) : null}
         {item.resolution_note ? <p className="rounded-xl border border-success/40 bg-success/10 p-3 text-sm"><span className="font-extrabold">Decision:</span> {item.resolution_note}</p> : null}
         <ol className="space-y-3.5">
-          <Bubble name={item.opened_by} role={item.opened_by} text={item.message} at={item.created_at} />
+          <Bubble name={item.opened_by} role={item.opened_by} text={item.message} at={item.created_at} photo={item.messages.find((m) => m.role === item.opened_by)?.avatar_url ?? null} />
           {item.photos.length ? (
             <li className="flex flex-wrap gap-2" aria-label="Photos">
               {item.photos.map((p, i) =>
@@ -313,7 +325,7 @@ function CasePane({ item, onBack, onChanged }: { item: AdminSupportCase; onBack:
             </li>
           ) : null}
           {item.messages.map((m) => (
-            <Bubble key={m.id} name={m.role === 'admin' ? 'AskAlert' : m.role} role={m.role} text={m.body} at={m.created_at} />
+            <Bubble key={m.id} name={m.role === 'admin' ? 'AskAlert' : m.role} role={m.role} text={m.body} at={m.created_at} photo={m.avatar_url} />
           ))}
         </ol>
         <div ref={endRef} />

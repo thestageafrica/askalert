@@ -35,7 +35,7 @@ export function EarningRow({ row, now }: { row: Earning; now: number }) {
   const status = earningStatus(row, now);
   const title = row.job_title?.trim() || row.service_name || 'Job';
   return (
-    <li className="border-t border-border/60 first:border-t-0">
+    <li>
       <button
         type="button"
         aria-expanded={open}

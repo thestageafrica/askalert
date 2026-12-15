@@ -721,9 +721,10 @@ function RequestSummaryCard({ request, detail }: { request: AppRequest; detail?:
           className={cn(
             'shrink-0 capitalize',
             (request.status === 'booked' || request.status === 'completed') && 'bg-green-500/15 text-green-700 dark:text-green-400',
+            request.underReview && 'bg-warning/20 text-navy-900 dark:text-surface',
           )}
         >
-          {request.status.replace('_', ' ')}
+          {request.underReview ? 'under review' : request.status.replace('_', ' ')}
         </Chip>
       </div>
       {details.length > 0 ? (

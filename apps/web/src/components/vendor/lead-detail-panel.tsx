@@ -296,7 +296,7 @@ export function LeadDetailPanel({
           </h2>
         </div>
         <div className="flex flex-wrap gap-2">
-          <StatusPill label={(detail.closed ?? detail.status).replace('_', ' ')} />
+          <StatusPill label={detail.underReview ? 'under review' : (detail.closed ?? detail.status).replace('_', ' ')} />
           {waiting && activeQuote ? <StatusPill label={`quote ${activeQuote.status}`} tone="quote" /> : null}
           {waiting && expiry ? <StatusPill label={expiry} tone="muted" /> : null}
         </div>

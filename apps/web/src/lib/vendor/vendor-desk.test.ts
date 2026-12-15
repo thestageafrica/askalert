@@ -156,6 +156,8 @@ describe('a lead follows its booking', () => {
   it('is accepted until something is paid, then booked, then completed', () => {
     expect(resolveLead(base, [booking({ currentStage: 'pay' })], now).status).toBe('accepted');
     expect(resolveLead(base, [booking({ currentStage: 'service' })], now).status).toBe('booked');
+    const disputed = resolveLead(base, [booking({ currentStage: 'disputed' })], now);
+    expect([disputed.status, disputed.underReview]).toEqual(['booked', true]);
     const done = resolveLead(base, [booking({ status: 'done', currentStage: 'done', completedAt: '2026-12-10T10:00:00Z' })], now);
     expect(done.status).toBe('completed');
     expect(deskFilterForLead(done)).toBe('completed');

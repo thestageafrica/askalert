@@ -77,7 +77,7 @@ export function SupportCentreView({ mode }: { mode: SupportMode }) {
   const openCount = (cases ?? []).filter(isOpenCase).length;
 
   return (
-    <div className="mx-auto max-w-6xl">
+    <div className="mx-auto w-full min-w-0 max-w-6xl">
       <div className={cn('flex flex-wrap items-end justify-between gap-3', selected && 'hidden lg:flex')}>
         <div className="min-w-0">
           <h1 className="text-3xl font-extrabold tracking-tight">Dispute/Support</h1>
@@ -119,8 +119,8 @@ export function SupportCentreView({ mode }: { mode: SupportMode }) {
         </p>
       ) : null}
 
-      <div className={cn('mt-5 grid gap-6 lg:grid-cols-[minmax(19rem,24rem)_minmax(0,1fr)] lg:items-start', selected && 'mt-0 lg:mt-5')}>
-        <div className={cn(selected && 'hidden lg:block', 'lg:sticky lg:top-24 lg:max-h-[calc(100dvh-8rem)] lg:overflow-y-auto lg:pr-1')}>
+      <div className={cn('mt-5 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(19rem,24rem)_minmax(0,1fr)] lg:items-start', selected && 'mt-0 lg:mt-5')}>
+        <div className={cn(selected && 'hidden lg:block', 'min-w-0 lg:sticky lg:top-24 lg:max-h-[calc(100dvh-8rem)] lg:overflow-y-auto lg:pr-1')}>
           {cases === undefined ? (
             <div className="space-y-2.5" aria-busy="true" aria-label="Loading your cases">
               {[0, 1, 2].map((i) => (
@@ -141,7 +141,7 @@ export function SupportCentreView({ mode }: { mode: SupportMode }) {
           )}
         </div>
 
-        <div className={cn(!selected && 'hidden lg:block', '-mb-28 lg:mb-0 lg:sticky lg:top-24 lg:h-[calc(100dvh-8rem)]')}>
+        <div className={cn(!selected && 'hidden lg:block', 'min-w-0 -mb-28 lg:mb-0 lg:sticky lg:top-24 lg:h-[calc(100dvh-8rem)]')}>
           {selected ? (
             <CaseDetail item={selected} mode={mode} now={now} onBack={() => select(null)} onChanged={load} />
           ) : (

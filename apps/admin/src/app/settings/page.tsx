@@ -15,6 +15,7 @@ import { RatesFeesPanel } from '../../components/rates-fees-panel';
 import { BookingPolicyPanel } from '../../components/booking-policy-panel';
 import { FeeLimitsPanel } from '../../components/fee-limits-panel';
 import { VisitPhotoSettingsPanel } from '../../components/visit-photo-panels';
+import { StaffPhotoPanel } from '../../components/staff-photo-panel';
 import { ReminderWhatsAppPanel } from '../../components/reminder-whatsapp-panel';
 import { canEditDeskSettings, canInviteAdmins, canManageSettings, roleLabels, type AdminRole } from '../../lib/roles';
 
@@ -94,6 +95,7 @@ export default function SettingsPage() {
           about 5 minutes.
         </p>
       </section>
+      <StaffPhotoPanel />
       <DeskSettingsPanel locked={deskLocked} />
       <WhatsAppFirstContactPanel locked={deskLocked} />
       <RequestAbuseLimitsPanel locked={deskLocked} />

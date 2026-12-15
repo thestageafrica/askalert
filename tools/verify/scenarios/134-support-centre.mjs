@@ -141,6 +141,42 @@ export const tests = [
     },
   },
   {
+    name: 'each message carries its author photo: approved buyer and vendor photos and the staff photo',
+    async run(ctx) {
+      const x = await bookedWorld(ctx);
+      const made = await submit(ctx, x.w.buyer, 'buyer', 'dispute', x.requestId);
+      const uid = async (who) => (await rpc(ctx, who, 'select auth.uid() as r'));
+      const buyerId = await uid(x.w.buyer);
+      const opsId = await uid(x.w.ops);
+      await ctx.admin.query(
+        `insert into public.profile_avatars (user_id, mode, storage_path, status, approved_url)
+         values ($1, 'buyer', 'buyer/x.webp', 'approved', 'https://cdn.example/avatars/buyer/x.webp')`, [buyerId]);
+      await rpc(ctx, x.w.ops, 'select public.set_my_staff_avatar($1) as r', ['https://cdn.example/avatars/admin/' + opsId + '/a.webp']);
+      await assert.rejects(rpc(ctx, x.w.ops, 'select public.set_my_staff_avatar($1) as r', ['https://cdn.example/avatars/admin/someone-else/a.webp']), /invalid_avatar_url/);
+      await assert.rejects(rpc(ctx, x.w.buyer, 'select public.set_my_staff_avatar($1) as r', ['https://cdn.example/avatars/admin/' + buyerId + '/a.webp']), /permission_denied/);
+      await reply(ctx, x.w.buyer, 'claim', made.id, 'Here is more detail on the problem');
+      await reply(ctx, x.w.ops, 'claim', made.id, 'We are on it.');
+      const seen = (await mine(ctx, x.w.buyer, 'buyer'))[0];
+      const byRole = Object.fromEntries(seen.messages.map((m) => [m.role, m.avatar_url]));
+      assert.equal(byRole.buyer, 'https://cdn.example/avatars/buyer/x.webp');
+      assert.equal(byRole.admin, 'https://cdn.example/avatars/admin/' + opsId + '/a.webp');
+    },
+  },
+  {
+    name: 'the buyer request says under review while a dispute on its booking is open',
+    async run(ctx) {
+      const x = await bookedWorld(ctx);
+      const list = async () => (await rpc(ctx, x.w.buyer, 'select public.buyer_list_requests() as r')).find((r) => r.id === x.requestId);
+      assert.equal((await list()).under_review, false);
+      const made = await submit(ctx, x.w.buyer, 'buyer', 'dispute', x.requestId);
+      assert.equal((await list()).under_review, true);
+      const detail = await rpc(ctx, x.w.buyer, 'select public.buyer_get_request($1) as r', [x.requestId]);
+      assert.equal(detail.under_review, true);
+      await ctx.admin.query(`update public.claims set status = 'closed' where id = $1`, [made.id]);
+      assert.equal((await list()).under_review, false);
+    },
+  },
+  {
     name: 'cleanup: the catalog published for these tests is removed so later scenarios start from no catalog',
     async run({ admin }) {
       // Scenarios sort as text, so 134 runs before 53, which assumes no published catalog.
