@@ -34,7 +34,7 @@
       "type": "select",
       "required": true,
       "applies_to": "both",
-      "options": ["makeup", "nails", "hair", "lashes", "spa"]
+      "options": ["makeup", "nails", "hair", "lashes", "spa", "barbing"]
     },
     {
       "key": "appointment_date",

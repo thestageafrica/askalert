@@ -40,3 +40,22 @@ export function askSummaryPreview(raw: string, maxLen = 120): string {
   const joined = lines.join(' · ');
   return joined.length > maxLen ? `${joined.slice(0, maxLen)}…` : joined;
 }
+
+/** The value after "Label:" on one line of a summary, or null. */
+export function askSummaryField(raw: string, label: string): string | null {
+  const prefix = `${label.toLowerCase()}:`;
+  const line = askSummaryBulletLines(raw).find((l) => l.toLowerCase().startsWith(prefix));
+  const value = line ? line.slice(prefix.length).trim() : '';
+  return value || null;
+}
+
+/** The services line ("Plumbing × 1, Drain × 2"), or null when the summary has none. */
+export function askSummaryServices(raw: string): string | null {
+  const line = askSummaryBulletLines(raw).find((l) => l.includes('×'));
+  return line ?? null;
+}
+
+/** The buyer's own words about the job, when they gave any. */
+export function askSummaryProblem(raw: string): string | null {
+  return askSummaryField(raw, 'Problem');
+}

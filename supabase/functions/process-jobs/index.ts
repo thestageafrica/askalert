@@ -31,6 +31,7 @@ import { drainBuyerUpdateDeliveries } from './buyer-deliveries.ts';
 import { drainBookingWhatsApp } from './booking-deliveries.ts';
 import { drainVendorAlerts } from './vendor-alert-deliveries.ts';
 import { runPayoutTransfers } from './payout-transfers.ts';
+import { createBankDeps } from './bank-whatsapp.ts';
 import {
   renderAuthEmailHtml,
   renderAuthEmailText,
@@ -1027,6 +1028,7 @@ Deno.serve(async (request) => {
         },
       };
     }
+    store.bank = createBankDeps(client, safeLog, config.siteUrl);
     const claude = createClaudeFreeTextClient(Deno.env.get('ANTHROPIC_API_KEY'));
     const gateForMedia = loadSendGateAndGraph();
     const mediaRuntime =

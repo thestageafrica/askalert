@@ -192,6 +192,61 @@
         "photoshoot"
       ],
       "attributes": []
+    },
+    {
+      "slug": "barbing",
+      "name": "Barbing / Haircut",
+      "pricing_model": "flat",
+      "dimension": "items",
+      "default_bands": [
+        {
+          "dimMin": 1,
+          "dimMax": 1,
+          "basis": "total",
+          "priceMinor": 500000,
+          "currency": "NGN"
+        }
+      ],
+      "packages": [],
+      "status": "active",
+      "sort": 6,
+      "allow_custom_bands": false,
+      "requires_inspection": false,
+      "default_lead_time_hours": 6,
+      "regulated": false,
+      "required_documents": [],
+      "aliases": [
+        {
+          "alias": "haircut",
+          "language": "en"
+        },
+        {
+          "alias": "hair cut",
+          "language": "en"
+        },
+        {
+          "alias": "barber",
+          "language": "en"
+        },
+        {
+          "alias": "barbing",
+          "language": "pcm"
+        },
+        {
+          "alias": "shape up",
+          "language": "en"
+        },
+        {
+          "alias": "low cut",
+          "language": "en"
+        }
+      ],
+      "type_slugs": [
+        "bridal",
+        "everyday",
+        "photoshoot"
+      ],
+      "attributes": []
     }
   ],
   "attributes": [],

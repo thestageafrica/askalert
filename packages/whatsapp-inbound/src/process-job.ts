@@ -47,6 +47,7 @@ import {
   type VendorIntakeDraft,
 } from './first-contact';
 import { decideEntitlementGate } from './entitlement-gate';
+import { handleBankButton, handleBankText, redactAccountNumbers, type BankInboundDeps } from './bank-inbound';
 import { handleBookingButton, handleBookingText, handleQuoteButton, handleQuoteText, type BookingInboundDeps, type BookingReply } from './booking-inbound';
 import { assertLogSafe } from './log-safe';
 import { inboundEventToCapture } from './map-capture';
@@ -180,6 +181,8 @@ export type WhatsAppStore = {
   }) => Promise<{ ok: true; bookingId?: string | null } | { ok: false; error: string }>;
   /** Prompt 134: booking buttons and the typed answers to the questions they ask. */
   booking?: Omit<BookingInboundDeps, 'getPending' | 'setPending' | 'clearPending'>;
+  /** The vendor's payout account on WhatsApp (Yes / No on the name). */
+  bank?: Omit<BankInboundDeps, 'getPending' | 'setPending' | 'clearPending'>;
   /** Prompt 101: pending Ask / lead-pick state on the identity. */
   getPendingAction?: (identityId: string) => Promise<{
     kind: string;
@@ -474,8 +477,10 @@ async function processInboundEvent(
     let filtered = false;
     if (storedBody) {
       const masked = maskContactDetails(storedBody);
-      storedBody = masked.text;
-      filtered = masked.masked;
+      // An account number is never saved, whatever the message was about.
+      const noNumbers = redactAccountNumbers(masked.text);
+      storedBody = noNumbers.text;
+      filtered = masked.masked || noNumbers.redacted;
     }
 
     const mediaRef = event.mediaRef
@@ -689,6 +694,41 @@ async function processInboundEvent(
       );
       if (inserted) outbox += 1;
       return { outbox };
+    }
+
+    // Vendor payout account on WhatsApp: "add bank", the bank and number, then Yes or No on the name.
+    if (store.bank && identity.userId && store.getPendingAction && store.setPendingAction && store.clearPendingAction) {
+      const bankDeps: BankInboundDeps = {
+        ...store.bank,
+        getPending: store.getPendingAction,
+        setPending: store.setPendingAction,
+        clearPending: store.clearPendingAction,
+      };
+      const typedBank = (captureEvent.text ?? event.text ?? '').trim();
+      const bankReplies = event.replyId
+        ? await handleBankButton(bankDeps, { userId: identity.userId, replyId: event.replyId })
+        : typedBank
+          ? await handleBankText(bankDeps, { userId: identity.userId, identityId: identity.id, text: typedBank })
+          : null;
+      if (bankReplies) {
+        for (const [index, reply] of bankReplies.entries()) {
+          const key = `bank:${event.wamid}:${index}`;
+          if (reply.kind === 'text') {
+            if (await writeOutbox(store, config, identity, thread.id, key, reply.body)) outbox += 1;
+          } else if (reply.kind === 'buttons') {
+            const inserted = await store.enqueueOutbox({
+              identityId: identity.id,
+              threadId: thread.id,
+              idempotencyKey: key,
+              payload: { channel: 'whatsapp', kind: 'buttons', body: reply.body, buttons: reply.buttons },
+              status: initialOutboxStatus(config, identity.phoneE164),
+            });
+            if (inserted.inserted) outbox += 1;
+          }
+        }
+        store.log(assertLogSafe({ event: 'bank_inbound', wamid: event.wamid, replies: bankReplies.length }));
+        return { outbox };
+      }
     }
 
     // Prompt 134: booking buttons (signed tokens) and the answer to a question a button asked.

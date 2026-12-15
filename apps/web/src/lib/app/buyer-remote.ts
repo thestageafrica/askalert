@@ -487,6 +487,7 @@ export async function createRemoteBuyerRequest(
         typeSlug: input.payload.typeSlug,
         items: input.payload.items.map((item) => ({
           serviceSlug: item.serviceSlug,
+          serviceName: item.serviceName,
           quantity: item.quantity,
           attributes: item.attributes,
         })),

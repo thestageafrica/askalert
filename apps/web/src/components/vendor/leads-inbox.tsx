@@ -17,7 +17,7 @@ import {
 } from '../../lib/vendor/vendor-desk';
 import { VendorStatusPanel } from './vendor-status-panel';
 import { LeadDetailPanel } from './lead-detail-panel';
-import { askSummaryShortTitle } from '../../lib/format-ask-summary';
+import { askSummaryField, askSummaryServices, askSummaryShortTitle } from '../../lib/format-ask-summary';
 import { EmptyState } from '../app/empty-state';
 import { ListCardBody, listCardClass } from '../app/list-card';
 import { LEAD_STEPS, leadNote, leadStep, placeName } from '../../lib/app/list-cards';
@@ -323,6 +323,8 @@ function LeadCardBody({ lead, nowMs }: { lead: VendorLead; nowMs: number }) {
         ) : null
       }
       facts={[
+        { label: 'Service', value: askSummaryServices(lead.summary) },
+        { label: 'Needed', value: askSummaryField(lead.summary, 'Needed') },
         { label: 'Area', value: placeName(lead.area) },
         { label: 'Budget', value: lead.budgetMinor > 0 ? formatNaira(createMoney(lead.budgetMinor)) : 'Not set' },
         { label: 'Your quote', value: lead.activeQuote ? formatNaira(createMoney(lead.activeQuote.amountMinor)) : null },

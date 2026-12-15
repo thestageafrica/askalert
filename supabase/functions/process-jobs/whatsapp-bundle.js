@@ -4351,11 +4351,11 @@ function phoneLogToken(phoneE164) {
 }
 
 // packages/whatsapp-inbound/src/keywords.ts
-function detectCommandKeyword(text2) {
-  if (!text2) {
+function detectCommandKeyword(text3) {
+  if (!text3) {
     return null;
   }
-  const normalized = text2.trim().toUpperCase().replace(/\s+/g, " ");
+  const normalized = text3.trim().toUpperCase().replace(/\s+/g, " ");
   if (normalized === "STOP" || normalized === "UNSUBSCRIBE") {
     return "stop";
   }
@@ -4398,9 +4398,9 @@ function menuBody() {
 function humanAckBody() {
   return "A person from AskAlert will take over this chat. The bot is paused here. Reply START if you opted out earlier, or wait for our reply.";
 }
-function detectPhoneVerifyCode(text2) {
-  if (!text2) return null;
-  const match = /\bVERIFY\b[\s:]*AA[\s-]?([A-Z0-9]{6})\b/i.exec(text2);
+function detectPhoneVerifyCode(text3) {
+  if (!text3) return null;
+  const match = /\bVERIFY\b[\s:]*AA[\s-]?([A-Z0-9]{6})\b/i.exec(text3);
   if (!match?.[1]) return null;
   return `AA-${match[1].toUpperCase()}`;
 }
@@ -4817,8 +4817,8 @@ function jaccard(a, b) {
   const union = a.size + b.size - intersection;
   return union === 0 ? 0 : intersection / union;
 }
-function matchAlias(text2, aliases) {
-  const normalized = normalizeText(text2);
+function matchAlias(text3, aliases) {
+  const normalized = normalizeText(text3);
   if (!normalized) {
     return void 0;
   }
@@ -7770,8 +7770,8 @@ function ensureStatewideNodes(nodes) {
 function normalize(input) {
   return input.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
 }
-function matchGeoAlias(text2, nodes, options) {
-  const query = normalize(text2);
+function matchGeoAlias(text3, nodes, options) {
+  const query = normalize(text3);
   if (!query) {
     return [];
   }
@@ -8484,12 +8484,12 @@ var MONTHS = {
   december: 12,
   dec: 12
 };
-function parseLooseDate(text2, now = /* @__PURE__ */ new Date()) {
-  const iso = text2.match(/\b(20\d{2})-(\d{2})-(\d{2})\b/);
+function parseLooseDate(text3, now = /* @__PURE__ */ new Date()) {
+  const iso = text3.match(/\b(20\d{2})-(\d{2})-(\d{2})\b/);
   if (iso) {
     return `${iso[1]}-${iso[2]}-${iso[3]}`;
   }
-  const dayMonth = text2.match(/\b(\d{1,2})\s+([A-Za-z]+)\b/);
+  const dayMonth = text3.match(/\b(\d{1,2})\s+([A-Za-z]+)\b/);
   if (dayMonth) {
     const month = MONTHS[dayMonth[2].toLowerCase()];
     if (month) {
@@ -8500,16 +8500,16 @@ function parseLooseDate(text2, now = /* @__PURE__ */ new Date()) {
   }
   return null;
 }
-function parseGuests(text2) {
-  const match = text2.match(/\b(\d{2,4})\s*(guests?|pax|people|persons?)\b/i) ?? text2.match(/\bfor\s+(\d{2,4})\b/i);
+function parseGuests(text3) {
+  const match = text3.match(/\b(\d{2,4})\s*(guests?|pax|people|persons?)\b/i) ?? text3.match(/\bfor\s+(\d{2,4})\b/i);
   if (!match) {
     return null;
   }
   const value = Number(match[1]);
   return Number.isFinite(value) ? value : null;
 }
-function parseBudgetNaira(text2) {
-  const match = text2.match(/\b(?:budget|max|under)\s*(?:of|is|:)?\s*₦?\s*([\d,]+(?:\.\d+)?)\s*(k|m)?\b/i) ?? text2.match(/\b([\d,]+)\s*(k)\s*(?:naira|₦)?\b/i);
+function parseBudgetNaira(text3) {
+  const match = text3.match(/\b(?:budget|max|under)\s*(?:of|is|:)?\s*₦?\s*([\d,]+(?:\.\d+)?)\s*(k|m)?\b/i) ?? text3.match(/\b([\d,]+)\s*(k)\s*(?:naira|₦)?\b/i);
   if (!match) {
     return null;
   }
@@ -8521,7 +8521,7 @@ function parseBudgetNaira(text2) {
   const naira = unit === "m" ? raw * 1e6 : unit === "k" ? raw * 1e3 : raw;
   return Math.round(naira * 100);
 }
-function parseFreeTextRequest(text2, options) {
+function parseFreeTextRequest(text3, options) {
   const seeds = options?.seeds ?? listCatalogSeeds().filter((seed) => categoryAvailability(seed.status) === "full" || seed.status === "archived" && Boolean(seed.redirect_slug));
   const nodes = listGeoSeedNodes();
   const notes = [];
@@ -8533,7 +8533,7 @@ function parseFreeTextRequest(text2, options) {
   for (const seed of seeds) {
     const snapshot = buildSnapshotFromSeed(seed);
     const aliases = flattenSnapshotAliases(snapshot.aliases, seed.category_slug);
-    const hit = matchAlias(text2, aliases);
+    const hit = matchAlias(text3, aliases);
     if (!hit) {
       continue;
     }
@@ -8551,7 +8551,7 @@ function parseFreeTextRequest(text2, options) {
       notes.push(`Matched service via \u201C${hit.alias}\u201D.`);
     }
   }
-  const lower = text2.toLowerCase();
+  const lower = text3.toLowerCase();
   for (const seed of seeds) {
     if (!categorySlug && lower.includes(seed.category_name.toLowerCase())) {
       categorySlug = seed.category_slug;
@@ -8594,14 +8594,14 @@ function parseFreeTextRequest(text2, options) {
   } else if (/shortlet|apartment|airbnb/.test(lower)) {
     categorySlug = categorySlug === "events" ? categorySlug : "shortlets";
   }
-  const geoHits = matchGeoAlias(text2, [...nodes], { limit: 8 }).filter((hit) => hit.node.level !== "country" && hit.node.status === "active");
+  const geoHits = matchGeoAlias(text3, [...nodes], { limit: 8 }).filter((hit) => hit.node.level !== "country" && hit.node.status === "active");
   const rankedGeo = [...geoHits].sort((a, b) => {
     const rank = (level) => level === "neighbourhood" ? 3 : level === "area" ? 2 : level === "state" ? 1 : 0;
     const lengthScore = (name) => name.length;
     return rank(b.node.level) - rank(a.node.level) || lengthScore(b.node.name) - lengthScore(a.node.name);
   });
-  const phase1 = nodes.find((node) => node.slug === "lekki-phase-1" && /lekki\s*phase\s*1|lekky\s*phase\s*1/i.test(text2));
-  const vi = nodes.find((node) => node.slug === "victoria-island" && /\b(vi|victoria\s*island)\b/i.test(text2));
+  const phase1 = nodes.find((node) => node.slug === "lekki-phase-1" && /lekki\s*phase\s*1|lekky\s*phase\s*1/i.test(text3));
+  const vi = nodes.find((node) => node.slug === "victoria-island" && /\b(vi|victoria\s*island)\b/i.test(text3));
   const bestGeo = phase1 ?? vi ?? rankedGeo[0]?.node;
   if (bestGeo) {
     draftPatch.locationSlug = bestGeo.slug;
@@ -8620,9 +8620,9 @@ function parseFreeTextRequest(text2, options) {
     }
     notes.push(`Matched location \u201C${bestGeo.name}\u201D.`);
   }
-  const guests = parseGuests(text2);
-  const date = parseLooseDate(text2, options?.now);
-  const budget = parseBudgetNaira(text2);
+  const guests = parseGuests(text3);
+  const date = parseLooseDate(text3, options?.now);
+  const budget = parseBudgetNaira(text3);
   const redirected = redirectArchivedCatalogMatch({
     categorySlug,
     typeSlug,
@@ -8661,7 +8661,7 @@ function parseFreeTextRequest(text2, options) {
   if (budget != null) {
     draftPatch.budgetMaxMinor = budget;
   }
-  const unknownish = text2.match(/\b(?:need|want|find)\s+([a-zA-Z][a-zA-Z\s-]{2,40})\b/i);
+  const unknownish = text3.match(/\b(?:need|want|find)\s+([a-zA-Z][a-zA-Z\s-]{2,40})\b/i);
   if (unknownish && serviceSlugs.size === 0 && !matchAlias(unknownish[1], [])) {
     const term = unknownish[1].trim();
     const anyHit = seeds.some((seed) => {
@@ -8713,8 +8713,8 @@ var WHATSAPP_CAPTURE_LIMITS = {
   listRowTitleMaxChars: 24,
   bodyMaxChars: 1024
 };
-function truncateLabel(text2, max) {
-  const trimmed = text2.trim();
+function truncateLabel(text3, max) {
+  const trimmed = text3.trim();
   if (trimmed.length <= max) {
     return trimmed;
   }
@@ -8779,8 +8779,8 @@ function buildListMessage(body, rows, options) {
 // packages/conversation/dist/off-topic.js
 var ON_TOPIC = /\b(need|want|book|quote|price|cost|cater|wedding|event|plumb|clean|photogra|vendor|service|request|help|budget|guests?|lekki|lagos|hire|find)\b/i;
 var OFF_TOPIC = /\b(crypto|bitcoin|lottery|dating|nude|porn|hack|password|politics|election|joke|meme|weather only)\b/i;
-function isLikelyOffTopic(text2) {
-  const trimmed = text2.trim();
+function isLikelyOffTopic(text3) {
+  const trimmed = text3.trim();
   if (trimmed.length < 2) {
     return false;
   }
@@ -8822,12 +8822,12 @@ function bumpAndPrompt(session, page = 0) {
     message
   };
 }
-function stamp(session, role, text2) {
+function stamp(session, role, text3) {
   return {
     ...session,
     history: [
       ...session.history,
-      { role, text: text2, at: (/* @__PURE__ */ new Date()).toISOString() }
+      { role, text: text3, at: (/* @__PURE__ */ new Date()).toISOString() }
     ].slice(-80),
     updatedAt: (/* @__PURE__ */ new Date()).toISOString()
   };
@@ -9009,8 +9009,8 @@ function applyTap(session, id) {
   }
   return session;
 }
-function applyText(session, text2) {
-  const trimmed = text2.trim();
+function applyText(session, text3) {
+  const trimmed = text3.trim();
   if (!trimmed) {
     return session;
   }
@@ -9418,8 +9418,8 @@ function allowed(value, list) {
     return null;
   return list.includes(value) ? value : null;
 }
-async function normaliseTranscript(text2, catalogContext, client) {
-  const original = text2.trim().slice(0, 4e3);
+async function normaliseTranscript(text3, catalogContext, client) {
+  const original = text3.trim().slice(0, 4e3);
   const empty = {
     text: original,
     categorySlug: null,
@@ -9464,8 +9464,8 @@ async function normaliseTranscript(text2, catalogContext, client) {
 }
 
 // packages/whatsapp-inbound/src/claude-freetext.ts
-async function parseFreeTextWithOptionalClaude(text2, client) {
-  const heuristic = parseFreeTextRequest(text2);
+async function parseFreeTextWithOptionalClaude(text3, client) {
+  const heuristic = parseFreeTextRequest(text3);
   if (!client || heuristic.confidence === "high") {
     return heuristic;
   }
@@ -9481,7 +9481,7 @@ async function parseFreeTextWithOptionalClaude(text2, client) {
     `Locations: ${JSON.stringify(options.locations.slice(0, 80))}`
   ].join("\n");
   try {
-    const patch = await client.completeJson({ system, user: text2 });
+    const patch = await client.completeJson({ system, user: text3 });
     if (!patch) {
       return heuristic;
     }
@@ -9505,15 +9505,15 @@ function inboundEventToCapture(event) {
     return { kind: "tap", id: event.replyId, title: event.text };
   }
   if (event.kind === "text") {
-    const text2 = (event.text ?? "").trim();
-    if (!text2) {
+    const text3 = (event.text ?? "").trim();
+    if (!text3) {
       return null;
     }
-    const lower = text2.toLowerCase();
+    const lower = text3.toLowerCase();
     if (lower === "cancel" || lower === "stop capture") {
       return { kind: "cancel" };
     }
-    return { kind: "text", text: text2 };
+    return { kind: "text", text: text3 };
   }
   if (event.kind === "flow_reply" && event.text) {
     return { kind: "text", text: event.text };
@@ -10193,7 +10193,7 @@ function expandSpelledDigits(input) {
 function normalizeForPhoneScan(input) {
   return replaceDigitLookalikes(expandSpelledDigits(input));
 }
-function collectPhoneMatches(text2) {
+function collectPhoneMatches(text3) {
   const patterns = [
     /\+?\s*234[\s.\-]*\(?(?:0)?[\s.\-]*[789](?:[\s.\-]*\d){9}\b/gi,
     /(?<!\d)0[\s.\-]*[789][\s.\-]*[01](?:[\s.\-]*\d){8}\b/gi,
@@ -10201,7 +10201,7 @@ function collectPhoneMatches(text2) {
   ];
   const found = /* @__PURE__ */ new Set();
   for (const pattern of patterns) {
-    for (const match of text2.matchAll(pattern)) {
+    for (const match of text3.matchAll(pattern)) {
       if (match[0]) {
         found.add(match[0]);
       }
@@ -10227,8 +10227,8 @@ function phoneWindowPattern(compactDigits) {
   }).join("[\\s.\\-()]*");
   return new RegExp(body, "i");
 }
-function maskContactDetails(text2) {
-  let next = text2;
+function maskContactDetails(text3) {
+  let next = text3;
   const reasons = /* @__PURE__ */ new Set();
   const emailRe = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi;
   if (emailRe.test(next)) {
@@ -10800,8 +10800,8 @@ function createHttpTranscriptionProvider(options) {
             retryable: true
           };
         }
-        const text2 = parsed.data.text.trim();
-        if (!text2) {
+        const text3 = parsed.data.text.trim();
+        if (!text3) {
           return {
             text: "",
             confidence: null,
@@ -10812,7 +10812,7 @@ function createHttpTranscriptionProvider(options) {
         }
         const confidence = parsed.data.confidence ?? null;
         return {
-          text: text2,
+          text: text3,
           confidence,
           quality: qualityFromConfidence(parsed.data.quality, confidence),
           language: parsed.data.language ?? null,
@@ -11082,8 +11082,8 @@ function b64url(bytes) {
     bin += String.fromCharCode(b);
   return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
-function fromB64url(text2) {
-  const padded = text2.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((text2.length + 3) % 4);
+function fromB64url(text3) {
+  const padded = text3.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((text3.length + 3) % 4);
   const bin = atob(padded);
   return Uint8Array.from(bin, (c) => c.charCodeAt(0));
 }
@@ -11146,8 +11146,8 @@ function bookingLatestUrl(siteUrl) {
   return `${siteUrl.replace(/\/$/, "")}/app/requests/`;
 }
 var AMOUNT = /(?:₦|ngn|n)?\s*(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*(k|m)?\b/i;
-function amountMinorFrom(text2) {
-  const m = AMOUNT.exec(text2);
+function amountMinorFrom(text3) {
+  const m = AMOUNT.exec(text3);
   if (!m)
     return null;
   const base = Number((m[1] ?? "").replace(/,/g, ""));
@@ -11156,9 +11156,9 @@ function amountMinorFrom(text2) {
   const mult = (m[2] ?? "").toLowerCase() === "k" ? 1e3 : (m[2] ?? "").toLowerCase() === "m" ? 1e6 : 1;
   return Math.round(base * mult * 100);
 }
-function flag(text2, topicRe) {
+function flag(text3, topicRe) {
   const topic = { source: `(?:${topicRe.source})` };
-  const t = text2.toLowerCase();
+  const t = text3.toLowerCase();
   const re = new RegExp(`(?:no|not|without|excluding|exclude|plus|extra)\\s+(?:\\w+\\s+){0,2}${topic.source}|${topic.source}\\s+(?:not\\s+included|excluded|extra)`);
   if (re.test(t))
     return false;
@@ -11167,8 +11167,8 @@ function flag(text2, topicRe) {
     return true;
   return null;
 }
-function parseBookingInput(kind, text2) {
-  const trimmed = text2.trim();
+function parseBookingInput(kind, text3) {
+  const trimmed = text3.trim();
   if (kind === "visit_code") {
     const digits = trimmed.replace(/(?<=\d)[\s-]+(?=\d)/g, "").match(/\d+/g) ?? [];
     return digits.length === 1 && digits[0].length === 4 ? { ok: true, code: digits[0], includesMaterials: null, includesTransport: null, conditions: "", confidence: "high" } : { ok: false, reason: "no_code" };
@@ -11197,8 +11197,8 @@ function parseBookingInput(kind, text2) {
   }
   return { ok: true, amountMinor, includesMaterials: materials, includesTransport: transport, conditions, confidence: "high" };
 }
-function yesNo(text2) {
-  const t = text2.trim().toLowerCase();
+function yesNo(text3) {
+  const t = text3.trim().toLowerCase();
   if (/^(y|yes|yeah|yep|included|e dey|dey included|sure)\b/.test(t))
     return true;
   if (/^(n|no|nope|not included|e no dey|excluded)\b/.test(t))
@@ -11262,20 +11262,20 @@ var DEFAULT_FIRST_CONTACT_CONFIG = {
 function interpolateTemplate(template, vars) {
   return template.replace(/\{\{(\w+)\}\}/g, (_match, key) => vars[key] ?? "");
 }
-function detectReferralCode(text2) {
-  if (!text2) return null;
-  const match = /\b(?:PLUG|REF|CODE)\b[\s:=-]*([A-Z0-9]{4,16})\b/i.exec(text2);
+function detectReferralCode(text3) {
+  if (!text3) return null;
+  const match = /\b(?:PLUG|REF|CODE)\b[\s:=-]*([A-Z0-9]{4,16})\b/i.exec(text3);
   if (!match?.[1]) return null;
   return match[1].toUpperCase();
 }
-function detectStatusIntent(text2) {
-  if (!text2) return false;
-  const normalized = text2.trim().toLowerCase().replace(/\s+/g, " ");
+function detectStatusIntent(text3) {
+  if (!text3) return false;
+  const normalized = text3.trim().toLowerCase().replace(/\s+/g, " ");
   return normalized === "status" || normalized === "my requests" || normalized === "my request" || normalized === "check status" || normalized === "track" || normalized === "track request" || normalized === "open requests";
 }
-function isSimpleGreeting(text2) {
-  if (!text2) return false;
-  const normalized = text2.trim().toLowerCase().replace(/[!.,?]+$/g, "").replace(/\s+/g, " ");
+function isSimpleGreeting(text3) {
+  if (!text3) return false;
+  const normalized = text3.trim().toLowerCase().replace(/[!.,?]+$/g, "").replace(/\s+/g, " ");
   return normalized === "hi" || normalized === "hello" || normalized === "hey" || normalized === "hola" || normalized === "good morning" || normalized === "good afternoon" || normalized === "good evening" || normalized === "how far" || normalized === "start";
 }
 var FIRST_CONTACT_BUTTONS = {
@@ -11401,12 +11401,12 @@ function startVendorIntake(config) {
 }
 function advanceVendorIntake(current, input) {
   const replyId = input.replyId?.trim() ?? "";
-  const text2 = input.text?.trim() ?? "";
+  const text3 = input.text?.trim() ?? "";
   if (current.step === "category") {
     const matched = VENDOR_CATEGORIES.find(
-      (c) => c.id === replyId || c.slug === text2.toLowerCase() || c.title.toLowerCase() === text2.toLowerCase()
+      (c) => c.id === replyId || c.slug === text3.toLowerCase() || c.title.toLowerCase() === text3.toLowerCase()
     );
-    const categorySlug = matched?.slug ?? (text2.length >= 2 ? text2.toLowerCase().replace(/\s+/g, "-") : null);
+    const categorySlug = matched?.slug ?? (text3.length >= 2 ? text3.toLowerCase().replace(/\s+/g, "-") : null);
     if (!categorySlug) {
       return {
         draft: current,
@@ -11432,7 +11432,7 @@ function advanceVendorIntake(current, input) {
   }
   if (current.step === "state") {
     const matched = VENDOR_STATES.find(
-      (s) => s.id === replyId || s.slug === text2.toLowerCase() || s.title.toLowerCase().includes(text2.toLowerCase())
+      (s) => s.id === replyId || s.slug === text3.toLowerCase() || s.title.toLowerCase().includes(text3.toLowerCase())
     );
     const stateSlug = matched?.slug ?? "lagos";
     const areas = VENDOR_AREAS_BY_STATE[stateSlug] ?? LAGOS_AREAS;
@@ -11450,9 +11450,9 @@ function advanceVendorIntake(current, input) {
   if (current.step === "area") {
     const areas = VENDOR_AREAS_BY_STATE[current.stateSlug ?? "lagos"] ?? LAGOS_AREAS;
     const matched = areas.find(
-      (a) => a.id === replyId || a.slug === text2.toLowerCase() || a.title.toLowerCase() === text2.toLowerCase()
+      (a) => a.id === replyId || a.slug === text3.toLowerCase() || a.title.toLowerCase() === text3.toLowerCase()
     );
-    const areaSlug = matched?.slug ?? (text2.length >= 2 ? text2.toLowerCase().replace(/\s+/g, "-") : "lekki");
+    const areaSlug = matched?.slug ?? (text3.length >= 2 ? text3.toLowerCase().replace(/\s+/g, "-") : "lekki");
     return {
       draft: { ...current, areaSlug, step: "business_name" },
       completed: false,
@@ -11464,7 +11464,7 @@ function advanceVendorIntake(current, input) {
     };
   }
   if (current.step === "business_name") {
-    if (text2.length < 2) {
+    if (text3.length < 2) {
       return {
         draft: current,
         completed: false,
@@ -11478,7 +11478,7 @@ function advanceVendorIntake(current, input) {
     return {
       draft: {
         ...current,
-        businessName: text2.slice(0, 120),
+        businessName: text3.slice(0, 120),
         step: "completed"
       },
       completed: true
@@ -11487,15 +11487,126 @@ function advanceVendorIntake(current, input) {
   return { draft: current, completed: true };
 }
 
+// packages/whatsapp-inbound/src/bank-inbound.ts
+var BANK_PENDING_KIND = "bank_input";
+var MAX_TRIES = 3;
+var text = (body) => ({ kind: "text", body });
+var START = /^\s*(?:i\s+(?:want|need)\s+to\s+)?(?:add|change|update|set(?:\s*up)?|new)\s+(?:my\s+|a\s+|the\s+)?(?:payout\s+|bank\s+)?(?:bank|account)(?:\s+(?:account|details|number))?\s*\.?\s*$|^\s*bank\s+(?:account|details)\s*$/i;
+function wantsToAddBank(input) {
+  return START.test(input);
+}
+function parseBankMessage(input) {
+  const digits = input.match(/(?<!\d)\d{10}(?!\d)/g);
+  if (!digits || digits.length !== 1) return null;
+  const accountNumber = digits[0];
+  const bankText = input.replace(accountNumber, " ").replace(/[^\p{L}\p{N}\s&.'-]/gu, " ").replace(/\s+/g, " ").trim();
+  return bankText.length >= 2 ? { bankText, accountNumber } : null;
+}
+function redactAccountNumbers(input) {
+  const out = input.replace(/(?<!\d)\d{10}(?!\d)/g, "[account number]");
+  return { text: out, redacted: out !== input };
+}
+var PROMPT = "Send your bank name and your 10-digit account number in one message, for example: GTBank 0123456789. We use the number once to check the name and do not keep it.";
+function failureReply(result) {
+  switch (result.status) {
+    case "not_a_vendor":
+      return "This is for vendor accounts. Open the AskAlert app to set up your vendor profile first.";
+    case "identity_not_verified":
+      return "We need to finish verifying your identity before you can add a payout account. Open the app to continue.";
+    case "bank_not_found":
+      return "We could not find that bank. Send the bank name again with the 10-digit account number.";
+    case "several_banks":
+      return `That matches more than one bank: ${result.names.slice(0, 4).join(", ")}. Send the full bank name with the account number.`;
+    case "account_not_found":
+      return "We could not find an account with those details. Check the bank and the number and send them again.";
+    case "too_many_checks":
+      return "You have tried a few times just now. Please wait an hour or add the account in the app.";
+    default:
+      return "Something went wrong on our side. Please try again in a moment or add the account in the app.";
+  }
+}
+async function handleBankText(deps, input) {
+  const pending = await deps.getPending(input.identityId);
+  const waiting = pending?.kind === BANK_PENDING_KIND;
+  if (!waiting) {
+    if (!wantsToAddBank(input.text)) return null;
+    if (!await deps.isVendor(input.userId)) return [text(failureReply({ status: "not_a_vendor" }))];
+    await deps.setPending(input.identityId, BANK_PENDING_KIND, { tries: 0 });
+    return [text(PROMPT)];
+  }
+  const tries = Number(pending.payload.tries ?? 0) + 1;
+  const parsed = parseBankMessage(input.text);
+  if (!parsed) {
+    if (tries >= MAX_TRIES) {
+      await deps.clearPending(input.identityId);
+      return [text('We could not read that. You can add the account in the app instead, or send "add bank" to try again.')];
+    }
+    await deps.setPending(input.identityId, BANK_PENDING_KIND, { tries });
+    return [text(PROMPT)];
+  }
+  const result = await deps.resolve({ userId: input.userId, bankText: parsed.bankText, accountNumber: parsed.accountNumber });
+  if (result.status !== "ok") {
+    if (result.status === "bank_not_found" || result.status === "several_banks" || result.status === "account_not_found") {
+      if (tries >= MAX_TRIES) {
+        await deps.clearPending(input.identityId);
+        return [text(`${failureReply(result)} You can also add the account in the app.`)];
+      }
+      await deps.setPending(input.identityId, BANK_PENDING_KIND, { tries });
+    } else {
+      await deps.clearPending(input.identityId);
+    }
+    return [text(failureReply(result))];
+  }
+  await deps.clearPending(input.identityId);
+  const review = result.match === "review";
+  const question = `Is this your account: ${result.accountName}? ${result.bankName}, ending ${result.last4}.`;
+  const note = review ? "\n\nThis name is not the same as your verified name. If you say yes, an admin will check it before it is used." : "";
+  return [
+    {
+      kind: "buttons",
+      body: `${question}${note}`,
+      buttons: [
+        { id: `bank:yes:${result.checkId}`, title: review ? "Send for review" : "Yes, it is mine" },
+        { id: `bank:no:${result.checkId}`, title: "No" }
+      ]
+    }
+  ];
+}
+var BUTTON = /^bank:(yes|no):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
+async function handleBankButton(deps, input) {
+  const m = BUTTON.exec(input.replyId);
+  if (!m) return null;
+  const result = await deps.answer({ userId: input.userId, checkId: m[2], yes: m[1] === "yes" });
+  switch (result.status) {
+    case "confirmed":
+      return [
+        text(
+          result.changed ? "Saved. Because you changed your account, payouts are paused for a short time to keep your money safe. We will tell you when they start again." : "Saved. Your payout account is ready."
+        )
+      ];
+    case "pending_review":
+      return [text("Thanks. An admin will check the name and we will tell you the result.")];
+    case "discarded":
+      return [text('No problem. Nothing was saved. Send "add bank" to try again.')];
+    case "identity_not_verified":
+      return [text("We need to finish verifying your identity first. Open the app to continue.")];
+    case "expired":
+    case "not_found":
+      return [text('That check has expired. Send "add bank" to start again.')];
+    default:
+      return [text("Something went wrong on our side. Please try again in a moment.")];
+  }
+}
+
 // packages/whatsapp-inbound/src/booking-inbound.ts
 var BOOKING_PENDING_KIND = "booking_input";
 var PENDING_TTL_MS = 30 * 60 * 1e3;
-var MAX_TRIES = 3;
-var text = (body) => ({ kind: "text", body });
+var MAX_TRIES2 = 3;
+var text2 = (body) => ({ kind: "text", body });
 function outcomeReplies(result, deps) {
   switch (result.status) {
     case "ok":
-      return [text("Done. We have told the other side.")];
+      return [text2("Done. We have told the other side.")];
     case "payment": {
       const url = paymentCheckoutUrl(deps.siteUrl, result.payment.payment_id);
       return [
@@ -11509,26 +11620,26 @@ function outcomeReplies(result, deps) {
     }
     case "duplicate":
     case "stale":
-      return [text(staleReplyBody(bookingLatestUrl(deps.siteUrl)))];
+      return [text2(staleReplyBody(bookingLatestUrl(deps.siteUrl)))];
     case "app_only":
-      return [text(`Please do this in the app: ${bookingLatestUrl(deps.siteUrl)}`)];
+      return [text2(`Please do this in the app: ${bookingLatestUrl(deps.siteUrl)}`)];
     case "needs_input":
-      return [text(BOOKING_PROMPT[result.prompt])];
+      return [text2(BOOKING_PROMPT[result.prompt])];
     case "checked_in":
-      return [text("You are checked in and the code matched. Tap Mark visit done in the next message when you finish.")];
+      return [text2("You are checked in and the code matched. Tap Mark visit done in the next message when you finish.")];
     case "wrong_code":
-      return [text(`That code does not match. ${result.tries_left} tr${result.tries_left === 1 ? "y" : "ies"} left. Ask the buyer and send it again.`)];
+      return [text2(`That code does not match. ${result.tries_left} tr${result.tries_left === 1 ? "y" : "ies"} left. Ask the buyer and send it again.`)];
     case "code_locked":
-      return [text(`Too many wrong codes. Message the buyer in the app: ${bookingLatestUrl(deps.siteUrl)}`)];
+      return [text2(`Too many wrong codes. Message the buyer in the app: ${bookingLatestUrl(deps.siteUrl)}`)];
     case "too_early":
-      return [text("Check-in is not open yet. Tap the button again when you arrive, close to the visit time.")];
+      return [text2("Check-in is not open yet. Tap the button again when you arrive, close to the visit time.")];
     case "error":
       if (result.code === "visit_photo_required") {
-        return [text(`Send your visit photo first. Take it on the booking: ${bookingLatestUrl(deps.siteUrl)}`)];
+        return [text2(`Send your visit photo first. Take it on the booking: ${bookingLatestUrl(deps.siteUrl)}`)];
       }
-      return [text(`That did not go through. You can try again in the app: ${bookingLatestUrl(deps.siteUrl)}`)];
+      return [text2(`That did not go through. You can try again in the app: ${bookingLatestUrl(deps.siteUrl)}`)];
     default:
-      return [text(`That did not go through. You can try again in the app: ${bookingLatestUrl(deps.siteUrl)}`)];
+      return [text2(`That did not go through. You can try again in the app: ${bookingLatestUrl(deps.siteUrl)}`)];
   }
 }
 async function handleBookingButton(deps, input) {
@@ -11536,7 +11647,7 @@ async function handleBookingButton(deps, input) {
   const now = deps.nowMs?.() ?? Date.now();
   const verified = await verifyBookingButton(deps.secret, input.userId, input.replyId, now);
   if (!verified.ok) {
-    return [text(staleReplyBody(bookingLatestUrl(deps.siteUrl)))];
+    return [text2(staleReplyBody(bookingLatestUrl(deps.siteUrl)))];
   }
   const { claims } = verified;
   const tokenHash = await bookingButtonHash(input.replyId);
@@ -11582,7 +11693,7 @@ async function handleBookingText(deps, input) {
     else if (partial.includesTransport == null) partial.ask = "transport";
     if (partial.includesMaterials == null || partial.includesTransport == null) {
       await deps.setPending(input.identityId, BOOKING_PENDING_KIND, { ...p, partial, tries });
-      return [text(partial.ask === "materials" ? "Does that price include materials? Reply yes or no." : "Does that price include transport? Reply yes or no.")];
+      return [text2(partial.ask === "materials" ? "Does that price include materials? Reply yes or no." : "Does that price include transport? Reply yes or no.")];
     }
     return finish(deps, input, p, {
       amount_minor: partial.amountMinor,
@@ -11612,7 +11723,7 @@ async function handleBookingText(deps, input) {
     } else {
       await deps.setPending(input.identityId, BOOKING_PENDING_KIND, { ...p, tries });
     }
-    return [text(parsed.question)];
+    return [text2(parsed.question)];
   }
   if (p.prompt === "visit_code") {
     const replies = await finish(deps, input, p, { code: parsed.code });
@@ -11629,12 +11740,12 @@ async function handleBookingText(deps, input) {
   });
 }
 async function retry(deps, identityId, p, tries, message) {
-  if (tries >= MAX_TRIES) {
+  if (tries >= MAX_TRIES2) {
     await deps.clearPending(identityId);
-    return [text(`We could not read that. You can finish in the app: ${bookingLatestUrl(deps.siteUrl)}`)];
+    return [text2(`We could not read that. You can finish in the app: ${bookingLatestUrl(deps.siteUrl)}`)];
   }
   await deps.setPending(identityId, BOOKING_PENDING_KIND, { ...p, tries });
-  return [text(message)];
+  return [text2(message)];
 }
 async function finish(deps, input, p, fields) {
   await deps.clearPending(input.identityId);
@@ -11663,7 +11774,7 @@ async function handleQuoteButton(deps, input) {
   const leadId = m[3];
   const opts = await deps.quote.options(input.userId, leadId);
   if (opts.status !== "ok") {
-    return [text(`That request is no longer open. See it here: ${bookingLatestUrl(deps.siteUrl)}`)];
+    return [text2(`That request is no longer open. See it here: ${bookingLatestUrl(deps.siteUrl)}`)];
   }
   const now = deps.nowMs?.() ?? Date.now();
   let type = null;
@@ -11683,11 +11794,11 @@ async function handleQuoteButton(deps, input) {
     ];
   }
   if (type === "fixed" && !opts.allow_fixed || type === "inspection" && !opts.allow_inspection) {
-    return [text("That quote type is not available for this service.")];
+    return [text2("That quote type is not available for this service.")];
   }
   const pending = { leadId, type, expiresAtMs: now + PENDING_TTL_MS, tries: 0 };
   await deps.setPending(input.identityId, QUOTE_PENDING_KIND, pending);
-  return [text(quotePrompt(type, opts))];
+  return [text2(quotePrompt(type, opts))];
 }
 async function handleQuoteText(deps, input) {
   if (!deps.quote) return null;
@@ -11701,12 +11812,12 @@ async function handleQuoteText(deps, input) {
   }
   const tries = (p.tries ?? 0) + 1;
   const again = async (message) => {
-    if (tries >= MAX_TRIES) {
+    if (tries >= MAX_TRIES2) {
       await deps.clearPending(input.identityId);
-      return [text(`We could not read that. You can send your quote in the app: ${bookingLatestUrl(deps.siteUrl)}`)];
+      return [text2(`We could not read that. You can send your quote in the app: ${bookingLatestUrl(deps.siteUrl)}`)];
     }
     await deps.setPending(input.identityId, QUOTE_PENDING_KIND, { ...p, tries });
-    return [text(message)];
+    return [text2(message)];
   };
   if (p.partial) {
     const t = input.text.toLowerCase();
@@ -11736,7 +11847,7 @@ async function handleQuoteText(deps, input) {
       tries,
       partial: { amountMinor: parsed.amountMinor, conditions: parsed.conditions, earliest }
     });
-    return [text("Does that price include materials and transport? Reply: both, materials, transport, or neither.")];
+    return [text2("Does that price include materials and transport? Reply: both, materials, transport, or neither.")];
   }
   return sendQuote(deps, input, p, {
     amountMinor: parsed.amountMinor,
@@ -11763,16 +11874,16 @@ async function sendQuote(deps, input, p, f) {
   });
   if (result.status === "error" && result.code === "fee_out_of_range") {
     return [
-      text(
+      text2(
         `The inspection fee must be between ${money0(result.min_minor ?? 0)} and ${money0(result.max_minor ?? 0)}. Reply with a fee in that range.`
       )
     ];
   }
   await deps.clearPending(input.identityId);
   if (result.status === "ok" || result.status === "duplicate") {
-    return [text(`Quote sent: ${money0(f.amountMinor)}. We will tell you when the buyer replies.`)];
+    return [text2(`Quote sent: ${money0(f.amountMinor)}. We will tell you when the buyer replies.`)];
   }
-  return [text(`That quote did not go through. You can send it in the app: ${bookingLatestUrl(deps.siteUrl)}`)];
+  return [text2(`That quote did not go through. You can send it in the app: ${bookingLatestUrl(deps.siteUrl)}`)];
 }
 
 // packages/whatsapp-inbound/src/process-job.ts
@@ -11886,8 +11997,9 @@ async function processInboundEvent(event, config, store, claude, media) {
     let filtered = false;
     if (storedBody) {
       const masked = maskContactDetails(storedBody);
-      storedBody = masked.text;
-      filtered = masked.masked;
+      const noNumbers = redactAccountNumbers(masked.text);
+      storedBody = noNumbers.text;
+      filtered = masked.masked || noNumbers.redacted;
     }
     const mediaRef = event.mediaRef ? { ...event.mediaRef } : event.location ? { location: event.location } : null;
     const messageInsert = await store.insertInboundMessage({
@@ -12074,6 +12186,35 @@ async function processInboundEvent(event, config, store, claude, media) {
       );
       if (inserted) outbox += 1;
       return { outbox };
+    }
+    if (store.bank && identity.userId && store.getPendingAction && store.setPendingAction && store.clearPendingAction) {
+      const bankDeps = {
+        ...store.bank,
+        getPending: store.getPendingAction,
+        setPending: store.setPendingAction,
+        clearPending: store.clearPendingAction
+      };
+      const typedBank = (captureEvent.text ?? event.text ?? "").trim();
+      const bankReplies = event.replyId ? await handleBankButton(bankDeps, { userId: identity.userId, replyId: event.replyId }) : typedBank ? await handleBankText(bankDeps, { userId: identity.userId, identityId: identity.id, text: typedBank }) : null;
+      if (bankReplies) {
+        for (const [index, reply] of bankReplies.entries()) {
+          const key = `bank:${event.wamid}:${index}`;
+          if (reply.kind === "text") {
+            if (await writeOutbox(store, config, identity, thread.id, key, reply.body)) outbox += 1;
+          } else if (reply.kind === "buttons") {
+            const inserted = await store.enqueueOutbox({
+              identityId: identity.id,
+              threadId: thread.id,
+              idempotencyKey: key,
+              payload: { channel: "whatsapp", kind: "buttons", body: reply.body, buttons: reply.buttons },
+              status: initialOutboxStatus(config, identity.phoneE164)
+            });
+            if (inserted.inserted) outbox += 1;
+          }
+        }
+        store.log(assertLogSafe({ event: "bank_inbound", wamid: event.wamid, replies: bankReplies.length }));
+        return { outbox };
+      }
     }
     if (store.booking && identity.userId && store.getPendingAction && store.setPendingAction && store.clearPendingAction) {
       const deps = {

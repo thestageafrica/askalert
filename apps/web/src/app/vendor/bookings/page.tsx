@@ -19,7 +19,7 @@ import {
 } from '../../../lib/app/list-filters';
 import { stageLabel } from '../../../lib/app/booking-links-remote';
 import { BOOKING_STEPS, bookingStep, shortDate } from '../../../lib/app/list-cards';
-import { askSummaryShortTitle } from '../../../lib/format-ask-summary';
+import { askSummaryField, askSummaryServices, askSummaryShortTitle } from '../../../lib/format-ask-summary';
 import { useVendorStore } from '../../../lib/vendor/vendor-store';
 import type { VendorBooking } from '../../../lib/vendor/types';
 
@@ -40,6 +40,8 @@ function BookingCardBody({ booking }: { booking: VendorBooking }) {
         </span>
       }
       facts={[
+        { label: 'Service', value: askSummaryServices(booking.title) },
+        { label: 'Needed', value: askSummaryField(booking.title, 'Needed') },
         { label: 'Amount', value: booking.amountMinor > 0 ? formatNaira(createMoney(booking.amountMinor)) : null },
         { label: 'Visit', value: booking.visitAt ? visitWhen(booking.visitAt) : null },
         { label: 'Booked', value: booking.visitAt ? null : shortDate(booking.when) },
