@@ -32,6 +32,11 @@ function makeDeps(resolve: BankResolveResult = { status: 'ok', checkId: CHECK, a
       return resolve;
     },
     answer: async ({ yes }) => ({ status: yes ? 'confirmed' : 'discarded', changed: false }),
+    describeApproved: async () => ({ bankName: 'Access Bank', last4: '0004' }),
+    finish: async ({ accountNumber }) => {
+      calls.push('finish:' + accountNumber.slice(-4));
+      return accountNumber.endsWith('0004') ? { status: 'confirmed', changed: false } : { status: 'number_changed' };
+    },
   };
   return { deps, calls, pending: () => pending };
 }
@@ -134,5 +139,23 @@ describe('bank account on WhatsApp', () => {
     await handleBankText(t.deps, { userId: USER, identityId: ID, text: 'add bank' });
     const r = await handleBankButton(t.deps, { userId: USER, identityId: ID, replyId: 'bank:pick:other' });
     expect(r?.[0]).toMatchObject({ kind: 'text', body: expect.stringContaining('bank name') });
+  });
+
+  it('finishes an approved account on WhatsApp: tap, then only the number', async () => {
+    const t = makeDeps();
+    const ask = await handleBankButton(t.deps, { userId: USER, identityId: ID, replyId: `bank:finish:${CHECK}` });
+    expect(ask?.[0]).toMatchObject({ kind: 'text', body: expect.stringContaining('ending 0004') });
+    expect(t.pending()?.payload).toMatchObject({ finishCheck: CHECK });
+    const ok = await handleBankText(t.deps, { userId: USER, identityId: ID, text: '0690000004' });
+    expect(ok?.[0]).toMatchObject({ kind: 'text', body: expect.stringContaining('Saved') });
+    expect(t.calls).toContain('finish:0004');
+    expect(t.pending()).toBeNull();
+  });
+
+  it('a different number cannot finish an approved account', async () => {
+    const t = makeDeps();
+    await handleBankButton(t.deps, { userId: USER, identityId: ID, replyId: `bank:finish:${CHECK}` });
+    const bad = await handleBankText(t.deps, { userId: USER, identityId: ID, text: '0690000009' });
+    expect(bad?.[0]).toMatchObject({ kind: 'text', body: expect.stringContaining('not the account that was approved') });
   });
 });

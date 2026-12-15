@@ -31,7 +31,7 @@ import { drainBuyerUpdateDeliveries } from './buyer-deliveries.ts';
 import { drainBookingWhatsApp } from './booking-deliveries.ts';
 import { drainVendorAlerts } from './vendor-alert-deliveries.ts';
 import { runPayoutTransfers } from './payout-transfers.ts';
-import { createBankDeps } from './bank-whatsapp.ts';
+import { createBankDeps, drainBankDecisions } from './bank-whatsapp.ts';
 import {
   renderAuthEmailHtml,
   renderAuthEmailText,
@@ -1246,6 +1246,14 @@ Deno.serve(async (request) => {
     vendorAlerts = { ok: false, error: code.slice(0, 120) };
   }
 
+  // Admin decisions on a bank account the vendor sent on WhatsApp.
+  let bankDecisions: unknown = null;
+  try {
+    bankDecisions = await drainBankDecisions(client, safeLog);
+  } catch (err) {
+    safeLog({ event: 'bank_decision_drain_error', code: (err instanceof Error ? err.message : 'error').slice(0, 80) });
+  }
+
   // Payouts by transfer (only while the staged path is allowed; otherwise nothing is claimed).
   let payoutTransfers: unknown = null;
   try {
@@ -1269,6 +1277,7 @@ Deno.serve(async (request) => {
     bookingWhatsApp,
     vendorAlerts,
     payoutTransfers,
+    bankDecisions,
     desk,
   });
 });

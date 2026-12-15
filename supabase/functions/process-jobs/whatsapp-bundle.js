@@ -11552,6 +11552,33 @@ async function handleBankText(deps, input) {
     return [bankList()];
   }
   const tries = Number(pending.payload.tries ?? 0) + 1;
+  const finishCheck = typeof pending.payload.finishCheck === "string" ? pending.payload.finishCheck : "";
+  if (finishCheck) {
+    const num = /^\s*(\d{10})\s*$/.exec(input.text);
+    if (!num) {
+      if (tries >= MAX_TRIES) {
+        await deps.clearPending(input.identityId);
+        return [text("We could not read that. You can finish in the app instead.")];
+      }
+      await deps.setPending(input.identityId, BANK_PENDING_KIND, { tries, finishCheck });
+      return [text("Send just the 10-digit account number.")];
+    }
+    await deps.clearPending(input.identityId);
+    const done = await deps.finish({ userId: input.userId, checkId: finishCheck, accountNumber: num[1] }).catch(() => ({ status: "error" }));
+    switch (done.status) {
+      case "confirmed":
+        return [text(confirmedText(done.changed))];
+      case "number_changed":
+      case "account_changed":
+        return [text('That is not the account that was approved. Tap the approval message again and send the approved account, or send "add bank" to start again.')];
+      case "identity_not_verified":
+        return [text("We need to finish verifying your identity first. Open the app to continue.")];
+      case "check_not_usable":
+        return [text('That approval has expired. Send "add bank" to start again.')];
+      default:
+        return [text("Something went wrong on our side. Please try again in a moment.")];
+    }
+  }
   const chosen = typeof pending.payload.bankText === "string" ? pending.payload.bankText : "";
   const onlyNumber = /^\s*(\d{10})\s*$/.exec(input.text);
   const parsed = chosen && onlyNumber ? { bankText: chosen, accountNumber: onlyNumber[1] } : parseBankMessage(input.text);
@@ -11570,7 +11597,7 @@ async function handleBankText(deps, input) {
         await deps.clearPending(input.identityId);
         return [text(`${failureReply(result)} You can also add the account in the app.`)];
       }
-      await deps.setPending(input.identityId, BANK_PENDING_KIND, { tries });
+      await deps.setPending(input.identityId, BANK_PENDING_KIND, { tries, ...chosen && result.status === "account_not_found" ? { bankText: chosen } : {} });
     } else {
       await deps.clearPending(input.identityId);
     }
@@ -11592,6 +11619,8 @@ async function handleBankText(deps, input) {
   ];
 }
 var PICK = /^bank:pick:([a-z]+)$/;
+var confirmedText = (changed) => changed ? "Saved. Because you changed your account, payouts are paused for a short time to keep your money safe. We will tell you when they start again." : "Saved. Your payout account is ready.";
+var FINISH = /^bank:finish:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
 var BUTTON = /^bank:(yes|no):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
 async function handleBankButton(deps, input) {
   const pick = PICK.exec(input.replyId);
@@ -11606,16 +11635,19 @@ async function handleBankButton(deps, input) {
     await deps.setPending(input.identityId, BANK_PENDING_KIND, { tries: 0, bankText: bank.title });
     return [text(`Now send your 10-digit account number for ${bank.title}. We use it once to check the name and do not keep it.`)];
   }
+  const fin = FINISH.exec(input.replyId);
+  if (fin) {
+    const info = await deps.describeApproved({ userId: input.userId, checkId: fin[1] }).catch(() => null);
+    if (!info) return [text('That approval has expired. Send "add bank" to start again.')];
+    await deps.setPending(input.identityId, BANK_PENDING_KIND, { tries: 0, finishCheck: fin[1] });
+    return [text(`Send the 10-digit number of your ${info.bankName} account ending ${info.last4} to finish. We use it once and do not keep it.`)];
+  }
   const m = BUTTON.exec(input.replyId);
   if (!m) return null;
   const result = await deps.answer({ userId: input.userId, checkId: m[2], yes: m[1] === "yes" });
   switch (result.status) {
     case "confirmed":
-      return [
-        text(
-          result.changed ? "Saved. Because you changed your account, payouts are paused for a short time to keep your money safe. We will tell you when they start again." : "Saved. Your payout account is ready."
-        )
-      ];
+      return [text(confirmedText(result.changed))];
     case "pending_review":
       return [text("Thanks. An admin will check the name and we will tell you the result.")];
     case "discarded":

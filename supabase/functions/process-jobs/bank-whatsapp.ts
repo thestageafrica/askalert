@@ -145,6 +145,58 @@ export function createBankDeps(client: JobClient, log: SafeLog, siteUrl: string)
       };
     },
 
+    describeApproved: async (input: { userId: string; checkId: string }) => {
+      const got = await client.rpc('service_vendor_bank_get_check', { p_user_id: input.userId, p_check_id: input.checkId });
+      const c = got.data as Json | null;
+      if (!c || c.usable !== true || c.status !== 'approved') return null;
+      return { bankName: String(c.bank_name ?? 'bank'), last4: String(c.last4 ?? '') };
+    },
+
+    // Same steps as the app's confirm: the number must be the approved one, then the provider account is made.
+    finish: async (input: { userId: string; checkId: string; accountNumber: string }) => {
+      const got = await client.rpc('service_vendor_bank_get_check', { p_user_id: input.userId, p_check_id: input.checkId });
+      const c = got.data as Json | null;
+      if (!c || c.usable !== true || c.status !== 'approved') return { status: 'check_not_usable' as const };
+      if (input.accountNumber.slice(-4) !== c.last4) return { status: 'number_changed' as const };
+      const ctxRes = await client.rpc('service_vendor_bank_context', { p_user_id: input.userId });
+      const ctx = ctxRes.data as Json | null;
+      if (!ctx || ctx.vendor !== true) return { status: 'error' as const };
+      if (ctx.identity_ok !== true) return { status: 'identity_not_verified' as const };
+      const key = await keyFor();
+      if (!key) return { status: 'error' as const };
+      const again = await flw('/accounts/resolve', key, { account_number: input.accountNumber, account_bank: String(c.bank_code) });
+      if (!again.ok || again.data?.account_name !== c.resolved_name) return { status: 'account_changed' as const };
+      const sub = await flw('/subaccounts', key, {
+        account_bank: String(c.bank_code),
+        account_number: input.accountNumber,
+        business_name: String(ctx.business_name ?? 'AskAlert vendor'),
+        business_mobile: String(ctx.phone ?? ''),
+        split_type: 'percentage',
+        split_value: 0.1,
+      });
+      const ref = typeof sub.data?.subaccount_id === 'string' ? (sub.data.subaccount_id as string) : '';
+      if (!sub.ok || !ref) {
+        log({ event: 'bank_wa_subaccount_failed', checkId: input.checkId });
+        return { status: 'error' as const };
+      }
+      const done = await client.rpc('service_vendor_bank_confirm', { p_check_id: input.checkId, p_subaccount_ref: ref });
+      if (done.error) {
+        return String(done.error.message ?? '').includes('identity_not_verified')
+          ? { status: 'identity_not_verified' as const }
+          : { status: 'check_not_usable' as const };
+      }
+      const ben = await flw('/beneficiaries', key, {
+        account_number: input.accountNumber,
+        account_bank: String(c.bank_code),
+        beneficiary_name: String(c.resolved_name ?? ''),
+      });
+      const benId = ben.data?.id;
+      if (ben.ok && (typeof benId === 'number' || typeof benId === 'string')) {
+        await client.rpc('service_vendor_bank_set_beneficiary', { p_user_id: input.userId, p_ref: String(benId) });
+      }
+      return { status: 'confirmed' as const, changed: (done.data as Json | null)?.changed === true };
+    },
+
     answer: async (input: { userId: string; checkId: string; yes: boolean }) => {
       const { data, error } = await client.rpc('service_vendor_bank_answer', {
         p_user_id: input.userId,
@@ -160,4 +212,62 @@ export function createBankDeps(client: JobClient, log: SafeLog, siteUrl: string)
       };
     },
   };
+}
+
+type Notice = {
+  check_id: string;
+  decision: 'approved' | 'rejected';
+  bank_name: string | null;
+  last4: string | null;
+  identity_id: string | null;
+  last_inbound_at: string | null;
+  opted_out_at: string | null;
+};
+
+/**
+ * Tells the vendor on WhatsApp what the admin decided about the account they sent there. The message is
+ * free-form, so it goes only inside the 24-hour window; otherwise it waits until the vendor next writes.
+ * Logs hold ids only.
+ */
+export async function drainBankDecisions(client: JobClient, log: SafeLog): Promise<{ claimed: number; sent: number }> {
+  const claimed = await client.rpc('service_vendor_bank_notice_claim', { p_limit: 20 });
+  if (claimed.error) {
+    log({ event: 'bank_notice_claim_failed', code: String(claimed.error.message ?? '').slice(0, 80) });
+    return { claimed: 0, sent: 0 };
+  }
+  const rows = (Array.isArray(claimed.data) ? claimed.data : []) as Notice[];
+  let sent = 0;
+  for (const n of rows) {
+    try {
+      if (!n.identity_id || n.opted_out_at) {
+        await client.rpc('service_vendor_bank_notice_done', { p_check_id: n.check_id });
+        continue;
+      }
+      const lastIn = n.last_inbound_at ? Date.parse(n.last_inbound_at) : 0;
+      if (Date.now() - lastIn > 23 * 3600 * 1000) continue; // outside the window: wait for the vendor's next message
+      const label = `${n.bank_name ?? 'bank'} account ending ${n.last4 ?? ''}`;
+      const payload =
+        n.decision === 'approved'
+          ? {
+              channel: 'whatsapp',
+              kind: 'buttons',
+              body: `Good news: your ${label} was approved. Tap Finish to complete your payout account.`,
+              buttons: [{ id: `bank:finish:${n.check_id}`, title: 'Finish' }],
+            }
+          : {
+              channel: 'whatsapp',
+              kind: 'text',
+              body: `We could not approve your ${label}. Send "add bank" to try another account, or open the app for details.`,
+            };
+      const ins = await client
+        .from('whatsapp_outbox')
+        .upsert({ identity_id: n.identity_id, idempotency_key: `bank_decision:${n.check_id}`, payload, status: 'queued' }, { onConflict: 'idempotency_key', ignoreDuplicates: true });
+      if (ins.error) throw new Error(String(ins.error.message));
+      await client.rpc('service_vendor_bank_notice_done', { p_check_id: n.check_id });
+      sent += 1;
+    } catch (err) {
+      log({ event: 'bank_notice_failed', checkId: n.check_id, code: (err instanceof Error ? err.message : 'failed').slice(0, 80) });
+    }
+  }
+  return { claimed: rows.length, sent };
 }
