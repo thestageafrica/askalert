@@ -23,7 +23,8 @@ import { Button, Input, cn } from '@askalert/ui';
 import { usePlanStore } from '../../lib/app/plan-store';
 import { useCatalogVersion } from '../../lib/catalog/catalog-sync';
 import { DOCUMENT_COPY, GUARANTOR_COPY } from '../../lib/vendor/document-copy';
-import { documentKindLabel, maskAccountNumber } from '../../lib/vendor/documents';
+import { documentKindLabel } from '../../lib/vendor/documents';
+import { PayoutAccountView } from './payout-account-view';
 import { returnedFromLiveness } from '../../lib/vendor/identity-check';
 import type { FaceChallenge } from '../../lib/vendor/live-face';
 import { missingForDraft, selectedServicesForRules } from '../../lib/vendor/verification';
@@ -376,7 +377,7 @@ export function OnboardingWizard() {
             onIdentityStatus={setIdentityCheckStatus}
           />
         ) : null}
-        {step === 'payout' ? <PayoutStep draft={draft} updateDraft={updateDraft} /> : null}
+        {step === 'payout' ? <PayoutStep /> : null}
         {step === 'review' ? (
           <ReviewStep
             draft={draft}
@@ -1241,50 +1242,13 @@ function DocumentsStep({
 }
 
 
-function PayoutStep({
-  draft,
-  updateDraft,
-}: {
-  draft: VendorProfileDraft;
-  updateDraft: (patch: Partial<VendorProfileDraft>) => void;
-}) {
+function PayoutStep() {
   return (
     <div className="space-y-4">
-      <Input
-        label="Bank name"
-        value={draft.payout.bankName}
-        onChange={(event) =>
-          updateDraft({ payout: { ...draft.payout, bankName: event.target.value } })
-        }
-      />
-      <Input
-        label="Account name"
-        value={draft.payout.accountName}
-        onChange={(event) =>
-          updateDraft({ payout: { ...draft.payout, accountName: event.target.value } })
-        }
-      />
-      <Input
-        label="Account number"
-        inputMode="numeric"
-        value={draft.payout.accountNumber}
-        onChange={(event) =>
-          updateDraft({
-            payout: {
-              ...draft.payout,
-              accountNumber: event.target.value.replace(/\D/g, '').slice(0, 10),
-            },
-          })
-        }
-        hint={
-          draft.payout.accountNumber
-            ? `We keep only the last 4 digits (${maskAccountNumber(draft.payout.accountNumber)}). Bank details will be checked when payments go live.`
-            : 'Optional for now. 10 digits. Bank details will be checked when payments go live.'
-        }
-      />
+      <PayoutAccountView />
       <p className="rounded-2xl border border-border/60 bg-background/80 px-3 py-3 text-sm text-muted-foreground">
-        You can skip this step and continue. Bank payout setup will finish after the payment
-        gateway is connected.
+        You can skip this step and continue. Your account is checked against your verified name, and you can add it later
+        from Account, then Payout account.
       </p>
     </div>
   );

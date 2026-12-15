@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { leadsUnlocked } from '@askalert/db';
 import { Button, cn } from '@askalert/ui';
@@ -11,6 +11,8 @@ import { useVendorPlanAllowances } from '../../lib/vendor/use-vendor-plan-allowa
 import { VendorStatusPanel } from './vendor-status-panel';
 import { askSummaryShortTitle } from '../../lib/format-ask-summary';
 import { EarningsSnapshot } from './earnings-snapshot';
+import { authClient } from '../../lib/auth/supabase-auth';
+import { getVendorBankState } from '../../lib/vendor/vendor-bank-remote';
 
 function timeAgo(iso: string): string {
   const diff = Date.now() - Date.parse(iso);
@@ -65,6 +67,15 @@ export function VendorDashboard() {
     useVendorPlanAllowances();
   const unlocked = leadsUnlocked(draft.status);
   const [availability, setAvailability] = useState<AvailabilityStatus>('available');
+  // The payout account is confirmed on the server (name checked), not typed into the draft.
+  const [bankConfirmed, setBankConfirmed] = useState(false);
+  useEffect(() => {
+    const client = authClient();
+    if (!client) return;
+    void getVendorBankState(client).then((r) => {
+      if (r.ok) setBankConfirmed(Boolean(r.data.account));
+    });
+  }, []);
 
   const needsReply = useMemo(
     () =>
@@ -178,8 +189,8 @@ export function VendorDashboard() {
     },
     {
       label: 'Bank account',
-      done: Boolean(draft.payout.accountNumber?.trim()),
-      href: '/vendor/onboarding/?step=payout',
+      done: bankConfirmed,
+      href: '/vendor/account/payout/',
     },
   ];
   const doneCount = profileChecklist.filter((c) => c.done).length;

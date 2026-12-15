@@ -86,6 +86,23 @@ export const tests = [
     },
   },
   {
+    name: 'a vendor an admin passed (manual identity check) can add a payout account; a self-declared one cannot',
+    async run(ctx) {
+      const v = await setup(ctx);
+      const ok = async (s) => {
+        await q(ctx, 'begin');
+        await q(ctx, "select set_config('askalert.vendor_internal','on',true)");
+        await q(ctx, 'update public.vendor_profiles set identity_check_status = $2 where id = $1', [v.profileId, s]);
+        await q(ctx, 'commit');
+        return (await q(ctx, 'select public.service_vendor_bank_context($1) as r', [v.userId])).rows[0].r.identity_ok;
+      };
+      assert.equal(await ok('manual'), true);
+      assert.equal(await ok('mismatch_final'), true);
+      assert.equal(await ok('self_declared'), false);
+      assert.equal(await ok('mismatch'), false);
+    },
+  },
+  {
     name: 'cleanup: the catalog published for these tests is removed so later scenarios start from no catalog',
     async run(ctx) {
       await q(ctx, "delete from public.catalog_versions where change_note = 'p13x'");
