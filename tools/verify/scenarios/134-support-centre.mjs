@@ -177,6 +177,22 @@ export const tests = [
     },
   },
   {
+    name: 'a dispute tells both sides the payout is paused, with a link to the booking and no banned words',
+    async run(ctx) {
+      const x = await bookedWorld(ctx);
+      await submit(ctx, x.w.buyer, 'buyer', 'dispute', x.requestId);
+      const ids = async (who) => await rpc(ctx, who, 'select auth.uid()::text as r');
+      const note = async (who, type) => (await ctx.admin.query('select title, body, url from public.notifications where user_id = $1 and event_type = $2', [await ids(who), type])).rows;
+      const v = await note(x.vendor, 'payout.held');
+      const b = await note(x.w.buyer, 'payout.held.buyer');
+      assert.equal(v.length, 1);
+      assert.equal(b.length, 1);
+      assert.match(v[0].url, /^\/vendor\/bookings\/detail\/\?id=/);
+      assert.match(b[0].url, /^\/app\/request\/open\/\?id=/);
+      for (const n of [...v, ...b]) assert.doesNotMatch(n.title + ' ' + n.body, /\b(hold|held|escrow)\b/i);
+    },
+  },
+  {
     name: 'cleanup: the catalog published for these tests is removed so later scenarios start from no catalog',
     async run({ admin }) {
       // Scenarios sort as text, so 134 runs before 53, which assumes no published catalog.
