@@ -20,6 +20,7 @@ const optionSchema = z.object({
   service_name: z.string().nullable(),
   created_at: z.string(),
   booked: z.boolean(),
+  stage: z.string().nullable().optional(),
 });
 export type SupportOption = z.infer<typeof optionSchema>;
 
@@ -30,6 +31,9 @@ const caseSchema = z.object({
   subject: z.string().nullable(),
   message: z.string(),
   opened_by: z.enum(['buyer', 'vendor', 'admin']),
+  request_id: z.string().nullable().optional(),
+  booking_id: z.string().nullable().optional(),
+  payout_frozen: z.boolean().optional().default(false),
   resolution_note: z.string().nullable(),
   created_at: z.string(),
   job_title: z.string().nullable(),
@@ -96,7 +100,7 @@ export async function listSupportCases(client: AskAlertSupabase, mode: SupportMo
 export async function submitSupportCase(
   client: AskAlertSupabase,
   input: { mode: SupportMode; type: CaseType; requestId: string | null; category: string; subject: string; message: string },
-): Promise<{ ok: true; id: string; payoutFrozen: boolean } | { ok: false; error: string }> {
+): Promise<{ ok: true; id: string; kind: 'claim' | 'ticket'; payoutFrozen: boolean } | { ok: false; error: string }> {
   const { data, error } = await remote(client).rpc('submit_support_case', {
     p_mode: input.mode,
     p_type: input.type,
@@ -106,9 +110,9 @@ export async function submitSupportCase(
     p_message: input.message,
   });
   if (error) return { ok: false, error: supportError(error.message) };
-  const parsed = z.object({ id: z.string(), payout_frozen: z.boolean().optional() }).safeParse(data);
+  const parsed = z.object({ id: z.string(), kind: z.enum(['claim', 'ticket']), payout_frozen: z.boolean().optional() }).safeParse(data);
   return parsed.success
-    ? { ok: true, id: parsed.data.id, payoutFrozen: parsed.data.payout_frozen ?? false }
+    ? { ok: true, id: parsed.data.id, kind: parsed.data.kind, payoutFrozen: parsed.data.payout_frozen ?? false }
     : { ok: false, error: supportError(undefined) };
 }
 

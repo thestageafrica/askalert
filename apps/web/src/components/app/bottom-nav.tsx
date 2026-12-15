@@ -92,6 +92,7 @@ export function BottomNav() {
   return (
     <>
       <nav
+        data-bottom-nav
         aria-label="App"
         className={cn(
           'fixed inset-x-0 bottom-0 z-40 px-3 transition-transform duration-300 ease-out',

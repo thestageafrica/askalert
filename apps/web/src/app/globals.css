@@ -94,3 +94,11 @@
     animation: none;
   }
 }
+
+
+/* A case open on a phone takes the whole screen, so the bottom bar steps aside. */
+@media (max-width: 1023px) {
+  body[data-immersive] [data-bottom-nav] {
+    display: none;
+  }
+}

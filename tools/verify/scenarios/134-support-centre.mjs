@@ -57,6 +57,8 @@ export const tests = [
       assert.equal(seen[0].opened_by, 'vendor');
       assert.equal(seen[0].subject, 'Work not right');
       assert.equal(seen[0].status, 'under_review');
+      assert.equal(seen[0].payout_frozen, true, 'the page can say the money is paused');
+      assert.equal(seen[0].booking_id, x.bookingId);
       assert.doesNotMatch(seen[0].messages[0].body, /08031234567/);
       assert.equal(seen[0].messages[1].role, 'admin');
       assert.equal((await mine(ctx, x.w.buyer, 'buyer'))[0].id, made.id);
@@ -106,9 +108,11 @@ export const tests = [
       assert.equal(earnings[0].request_id, x.requestId);
       assert.match(earnings[0].job_ref, /^LD-/);
       assert.equal(earnings[0].frozen, true);
+      assert.equal((await mine(ctx, x.w.buyer, 'buyer'))[0].payout_frozen, true);
       assert.deepEqual(await rpc(ctx, x.w.buyer, 'select public.vendor_list_earnings() as r'), []);
       await rpc(ctx, x.w.ops, "select public.admin_resolve_claim($1, 'no_action', 'Checked') as r", [made.id]);
       assert.equal(await frozen(), 0);
+      assert.equal((await mine(ctx, x.w.buyer, 'buyer'))[0].payout_frozen, false);
     },
   },
   {

@@ -87,6 +87,7 @@ export function VendorBottomNav({ chatUnread = 0 }: { chatUnread?: number }) {
 
   return (
     <nav
+      data-bottom-nav
       aria-label="Vendor app"
       className={cn(
         'fixed inset-x-0 bottom-0 z-40 px-3 transition-transform duration-300 ease-out lg:hidden',
