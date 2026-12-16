@@ -20,6 +20,7 @@ import { formatWhen, labelForSlug, requestAdminClient, waitingText } from '../..
 import { toneForStatus } from '../../lib/status-tone';
 import { DetailLayout, EmptyState, ErrorState, KeyFacts, LoadingRows, PageHeader, Panel, StatusBadge, Timeline } from '../admin-ui';
 import { RequestActions } from './request-actions';
+import { RequestBuyerCard } from './request-buyer-card';
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -131,6 +132,8 @@ export function RequestDetailPage({ requestId }: { requestId: string }) {
       aside={<RequestActions detail={detail} onDone={() => void load()} />}
       main={
         <>
+
+      <RequestBuyerCard requestId={detail.id} />
 
       <Section title="What the buyer asked for">
         {summary ? <p className="text-sm">{summary}</p> : null}

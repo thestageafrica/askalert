@@ -874,12 +874,17 @@ export const tests = [
       assert.equal((await notesFor(admin, buyer.userId, 'admin_message')).length, 0);
 
       const sent = await call(as, support, 'admin_message_request_buyer', [seed.requestId, message]);
-      assert.deepEqual(sent, { ok: true, channel: 'in_app' });
+      assert.equal(sent.ok, true);
+      assert.equal(sent.channel, 'in_app');
+      assert.match(String(sent.conversation_id), /^[0-9a-f-]{36}$/);
       await call(as, superAdmin, 'admin_message_request_buyer', [seed.requestId, 'Your request is moving along nicely.']);
       const notes = await notesFor(admin, buyer.userId, 'admin_message');
       assert.equal(notes.length, 2);
       assert.equal(notes[0].body, message);
-      assert.match(String(notes[0].url), /^\/app\/(request\/open\/\?id=[0-9a-f-]+)?$/);
+      assert.match(String(notes[0].url), /^\/app\/chat\/open\/\?id=[0-9a-f-]+$/);
+      const chat = await admin.query('select sender_role, body from public.messages where conversation_id = $1 order by seq', [sent.conversation_id]);
+      assert.deepEqual(chat.rows.map((r) => r.sender_role), ['admin', 'admin'], 'both messages are in the buyer chat');
+      assert.equal(chat.rows[0].body, message);
       assert.equal(notes[0].data.request_id, seed.requestId);
       const events = await eventsOf(admin, seed.requestId, 'message_buyer');
       assert.equal(events.length, 2);

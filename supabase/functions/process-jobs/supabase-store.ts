@@ -975,6 +975,10 @@ export function createSupabaseWhatsAppStore(
       }
     },
 
+    async markInboundVendorMode(wamid: string) {
+      await client.from('messages').update({ party_mode: 'vendor' }).eq('channel_message_id', wamid);
+    },
+
     async insertInboundMessage(input: {
       threadId: string;
       wamid: string;
@@ -1130,6 +1134,7 @@ export function createSupabaseWhatsAppStore(
             thread_id: input.threadId,
             conversation_id: hubConversationId,
             sender_role: 'bot',
+            party_mode: input.payload.party_mode === 'vendor' ? 'vendor' : null,
             channel: 'whatsapp',
             direction: 'out',
             kind: typeof input.payload.kind === 'string' ? input.payload.kind : 'text',

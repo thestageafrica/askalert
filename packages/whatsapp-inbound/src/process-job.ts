@@ -256,6 +256,8 @@ export type WhatsAppStore = {
     filtered: boolean;
   }) => Promise<{ id: string; inserted: boolean }>;
   updateMessageBody?: (messageId: string, body: string) => Promise<void>;
+  /** Marks an inbound message as sent in vendor mode, so it stays out of the buyer's chat. */
+  markInboundVendorMode?: (wamid: string) => Promise<void>;
   markThreadInbound?: (input: {
     threadId: string;
     inboundAt: string;
@@ -410,10 +412,25 @@ function isDownloadableKind(
 async function processInboundEvent(
   event: InboundEvent,
   config: WhatsAppInboundConfig,
-  store: WhatsAppStore,
+  baseStore: WhatsAppStore,
   claude?: ClaudeFreeTextClient | null,
   media?: InboundMediaHooks | null,
 ): Promise<{ outbox: number; retry?: boolean; errorCode?: string }> {
+  // One number can be a buyer and a vendor. Once this message is handled as a vendor's, the message and
+  // every reply to it are tagged, so the buyer's in-app chat never shows them.
+  let vendorMode = false;
+  const enterVendorMode = async (): Promise<void> => {
+    if (vendorMode) return;
+    vendorMode = true;
+    await baseStore.markInboundVendorMode?.(event.wamid);
+  };
+  const store: WhatsAppStore = {
+    ...baseStore,
+    enqueueOutbox: (input) =>
+      baseStore.enqueueOutbox(
+        vendorMode ? { ...input, payload: { ...input.payload, party_mode: 'vendor' } } : input,
+      ),
+  };
   const phoneE164 = normalizeWaIdToE164(event.waId);
   if (!phoneE164) {
     store.log(assertLogSafe({ event: 'skip_bad_wa_id', wamid: event.wamid }));
@@ -932,6 +949,7 @@ async function processInboundEvent(
     // Prompt 101: vendor lead Ask button.
     const leadAsk = event.replyId ? parseLeadAskButtonReply(event.replyId) : null;
     if (leadAsk && store.setPendingAction) {
+      await enterVendorMode();
       const lead = store.resolveLeadContext
         ? await store.resolveLeadContext({
             leadId: leadAsk.leadId,
@@ -964,6 +982,7 @@ async function processInboundEvent(
     // Prompt 101: ambiguity pick for vendor free text.
     const leadPick = event.replyId ? parseLeadPickButtonReply(event.replyId) : null;
     if (leadPick) {
+      await enterVendorMode();
       const lead = store.resolveLeadContext
         ? await store.resolveLeadContext({
             leadId: leadPick.leadId,
@@ -1087,6 +1106,7 @@ async function processInboundEvent(
         }
       }
       if (pending.kind === 'vendor_ask_prompt') {
+        await enterVendorMode();
         const requestId = pending.payload.requestId
           ? String(pending.payload.requestId)
           : null;
@@ -1198,6 +1218,9 @@ async function processInboundEvent(
         identityId: identity.id,
         body: inboundText,
       });
+      if ((routed.status === 'ambiguous' && routed.options?.length) || routed.status === 'attached') {
+        await enterVendorMode();
+      }
       if (routed.status === 'ambiguous' && routed.options?.length) {
         const buttons = routed.options.slice(0, 3).map((opt, index) => ({
           id: `lead:pick:${opt.lead_id}`,
@@ -1295,6 +1318,7 @@ async function processInboundEvent(
 
     // Prompt 78: Vendor intake path ("I am a vendor" button or ongoing vendor_intake state).
     if (fcConfig && event.replyId === FIRST_CONTACT_BUTTONS.VENDOR) {
+      await enterVendorMode();
       if (store.updateIdentityState) {
         await store.updateIdentityState(identity.id, 'vendor_intake');
       }
@@ -1319,6 +1343,7 @@ async function processInboundEvent(
       identity.identityState === 'vendor_intake' &&
       event.replyId !== FIRST_CONTACT_BUTTONS.MAKE_REQUEST
     ) {
+      await enterVendorMode();
       const existingDraft =
         (await store.loadVendorIntakeDraft?.(identity.id)) ??
         startVendorIntake(fcConfig).draft;
