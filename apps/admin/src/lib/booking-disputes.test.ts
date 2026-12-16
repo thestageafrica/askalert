@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildDecisionArgs, decisionExplainer, type DisputeRow } from './booking-disputes';
+import { buildDecisionArgs, decisionExplainer, disputeErrorText, nairaToKobo, type DisputeRow } from './booking-disputes';
 
 const row: DisputeRow = {
   id: 'c1', booking_id: 'b1', status: 'open', opened_by_role: 'buyer', stage_before: 'service',
@@ -25,5 +25,27 @@ describe('dispute decision form', () => {
     for (const d of ['refund_full', 'refund_partial', 'release_to_vendor'] as const) {
       expect(decisionExplainer(d, row)).not.toMatch(/escrow|held|hold|protected funds|release funds|safekeeping/i);
     }
+  });
+});
+
+
+describe('disputeErrorText', () => {
+  it('explains each database refusal in plain words', () => {
+    expect(disputeErrorText('already_decided')).toMatch(/already decided/);
+    expect(disputeErrorText('nothing_to_refund')).toMatch(/Release to the vendor/);
+    expect(disputeErrorText('use_booking_issues')).toMatch(/live booking/);
+    expect(disputeErrorText('refund_booking_payment failed')).toMatch(/refund could not be started/);
+  });
+  it('shows an unknown plain code but never raw sentences', () => {
+    expect(disputeErrorText('weird_code')).toContain('weird_code');
+    expect(disputeErrorText('Something with a phone 0801')).toBe('Could not save the decision. Try again.');
+  });
+});
+
+describe('nairaToKobo', () => {
+  it('converts to integer kobo', () => {
+    expect(nairaToKobo('1500.50')).toBe(150050);
+    expect(nairaToKobo('0')).toBeNull();
+    expect(nairaToKobo('abc')).toBeNull();
   });
 });

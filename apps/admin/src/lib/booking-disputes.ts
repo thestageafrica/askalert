@@ -58,3 +58,35 @@ export function buildDecisionArgs(
   }
   return { ok: true, args: { p_claim_id: claimId, p_decision: decision, p_amount_minor: amount, p_reason: reason.trim() } };
 }
+
+/** A plain sentence for each reason the database can refuse a decision. */
+export function disputeErrorText(message: string): string {
+  const m = message.toLowerCase();
+  if (m.includes('permission_denied') || m.includes('not_authorised')) return 'Only operations or super admins can decide a booking issue.';
+  if (m.includes('already_decided')) return 'Someone has already decided this case. Reload to see the decision.';
+  if (m.includes('booking_not_disputed')) return 'The booking is no longer paused on this issue. Reload the case.';
+  if (m.includes('not_a_booking_dispute')) return 'This case is not a live booking issue. Resolve it as a claim instead.';
+  if (m.includes('use_booking_issues')) return 'This case is tied to a live booking. Use the booking decision (refund or release) instead.';
+  if (m.includes('nothing_to_refund')) return 'There is nothing left to refund on this booking. Choose "Release to the vendor" instead.';
+  if (m.includes('refund_exceeds_payment')) return 'That is more than is left to refund.';
+  if (m.includes('amount_required')) return 'Enter the amount to refund.';
+  if (m.includes('reason_required')) return 'Write a reason of at least 10 characters.';
+  if (m.includes('claim_not_found')) return 'This case could not be found. Reload the page.';
+  if (m.includes('refund')) return 'The refund could not be started, so nothing was changed. Try again; if it keeps failing, check the payment in Payments.';
+  const code = /^[a-z_]{3,40}$/.exec(message.trim());
+  return code ? `Could not save the decision (${code[0]}).` : 'Could not save the decision. Try again.';
+}
+
+export const CLAIM_OUTCOMES = [
+  { value: 'vendor_refund', label: 'Refund the buyer', needsAmount: true, help: 'Records a refund against the latest payment on the booking.' },
+  { value: 'goodwill_credit', label: 'Goodwill credit', needsAmount: true, help: 'Records a goodwill credit for the buyer.' },
+  { value: 'reputation_action', label: 'Action on the vendor', needsAmount: false, help: 'Closes the case and records action against the vendor profile.' },
+  { value: 'no_action', label: 'No action needed', needsAmount: false, help: 'Closes the case. Nothing changes for either side.' },
+  { value: 'closed_other', label: 'Close: other', needsAmount: false, help: 'Closes the case for a reason written in the note.' },
+] as const;
+
+/** Whole naira text to kobo, or null if it is not a positive amount. */
+export function nairaToKobo(text: string): number | null {
+  const n = Math.round(Number(text) * 100);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}

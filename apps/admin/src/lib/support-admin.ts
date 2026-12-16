@@ -27,6 +27,7 @@ const caseSchema = z.object({
   opened_by: z.enum(['buyer', 'vendor', 'admin']),
   booking_issue: z.boolean(),
   booking_id: z.string().nullable(),
+  request_id: z.string().nullable().default(null),
   resolution_note: z.string().nullable(),
   created_at: z.string(),
   job_title: z.string().nullable(),
@@ -48,7 +49,7 @@ export async function replySupportCase(client: AskAlertSupabase, item: Pick<Admi
   return !error;
 }
 
-export async function setTicketStatus(client: AskAlertSupabase, ticketId: string, status: 'resolved' | 'closed' | 'open'): Promise<boolean> {
+export async function setTicketStatus(client: AskAlertSupabase, ticketId: string, status: 'resolved' | 'closed' | 'open' | 'in_progress'): Promise<boolean> {
   const { error } = await support(client).rpc('admin_set_ticket_status', { p_ticket_id: ticketId, p_status: status });
   return !error;
 }
@@ -56,4 +57,11 @@ export async function setTicketStatus(client: AskAlertSupabase, ticketId: string
 export async function supportPhotoUrl(client: AskAlertSupabase, path: string): Promise<string | null> {
   const { data, error } = await support(client).storage.from('case-evidence').createSignedUrl(path, 300);
   return error ? null : (data?.signedUrl ?? null);
+}
+
+/** How long a case has waited for AskAlert, in words, and how urgent that is. */
+export function waitingAge(sinceIso: string, now: number = Date.now()): { label: string; tone: 'success' | 'warning' | 'danger'; hours: number } {
+  const hours = Math.max(0, Math.floor((now - Date.parse(sinceIso)) / 3_600_000));
+  const label = hours < 1 ? 'Under 1 hour' : hours < 24 ? `${hours}h` : `${Math.floor(hours / 24)}d ${hours % 24}h`;
+  return { label, hours, tone: hours >= 24 ? 'danger' : hours >= 8 ? 'warning' : 'success' };
 }
