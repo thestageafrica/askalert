@@ -148,8 +148,8 @@ function AdminShellFrame({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div className="min-h-screen bg-[radial-gradient(90%_60%_at_0%_0%,_color-mix(in_srgb,var(--orange-500)_10%,transparent),_transparent_50%),radial-gradient(70%_50%_at_100%_0%,_color-mix(in_srgb,var(--navy-700)_12%,transparent),_transparent_45%),var(--surface-subtle)] lg:grid lg:h-screen lg:grid-cols-[16.5rem_1fr] lg:overflow-hidden">
-      <aside className="relative hidden border-r border-navy-700/60 bg-navy-950 text-surface lg:flex lg:h-full lg:min-h-0 lg:flex-col lg:overflow-y-auto aa-scroll">
+    <div className={cn('min-h-screen bg-[radial-gradient(90%_60%_at_0%_0%,_color-mix(in_srgb,var(--orange-500)_10%,transparent),_transparent_50%),radial-gradient(70%_50%_at_100%_0%,_color-mix(in_srgb,var(--navy-700)_12%,transparent),_transparent_45%),var(--surface-subtle)] lg:grid lg:grid-cols-[16.5rem_1fr]', pathname.startsWith('/whatsapp') && 'lg:h-screen lg:overflow-hidden')}>
+      <aside className="relative hidden border-r border-navy-700/60 bg-navy-950 text-surface lg:sticky lg:top-0 lg:flex lg:h-screen lg:min-h-0 lg:flex-col lg:overflow-y-auto aa-scroll">
         <div
           className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_70%_40%_at_0%_0%,_var(--glow-orange-strong),_transparent_55%)]"
           aria-hidden
@@ -212,8 +212,8 @@ function AdminShellFrame({ children }: { children: ReactNode }) {
         </div>
       ) : null}
 
-      <div className="flex min-w-0 flex-col lg:h-full lg:min-h-0 lg:overflow-hidden">
-        <header className="sticky top-0 z-20 flex shrink-0 items-center justify-between gap-3 border-b border-navy-700/50 bg-navy-950 px-3 pt-[max(0.6rem,env(safe-area-inset-top))] pb-2.5 text-surface lg:static lg:border-border/80 lg:bg-card/90 lg:px-6 lg:pt-3 lg:pb-3 lg:text-foreground lg:backdrop-blur-xl">
+      <div className={cn('flex min-w-0 flex-col', pathname.startsWith('/whatsapp') && 'lg:h-full lg:min-h-0 lg:overflow-hidden')}>
+        <header className="sticky top-0 z-20 flex shrink-0 items-center justify-between gap-3 border-b border-navy-700/50 bg-navy-950 px-3 pt-[max(0.6rem,env(safe-area-inset-top))] pb-2.5 text-surface lg:sticky lg:border-border/80 lg:bg-card/90 lg:px-6 lg:pt-3 lg:pb-3 lg:text-foreground lg:backdrop-blur-xl">
           <div className="flex min-w-0 items-center gap-2">
             <button
               type="button"
@@ -327,7 +327,7 @@ function AdminShellFrame({ children }: { children: ReactNode }) {
             'min-h-0 flex-1 p-4 sm:p-6 lg:p-8',
             pathname.startsWith('/whatsapp')
               ? 'flex flex-col overflow-hidden'
-              : 'overflow-y-auto aa-scroll',
+              : '',
           )}
         >
           <div
