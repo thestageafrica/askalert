@@ -7,9 +7,18 @@ import { adminBrowserClient } from '../../lib/supabase-browser';
 import { adminRpc } from '../../lib/admin-rpc';
 import { formatNairaFromKobo } from '../../lib/format-naira';
 import { RECON_LABELS, reconProblem, reconSchema, type ReconRow } from '../../lib/payout-reconciliation';
+import {
+  EmptyState,
+  ErrorState,
+  FILTER_FIELD_CLASS,
+  FilterChips,
+  LoadingRows,
+  Panel,
+  StatusBadge,
+} from '../admin-ui';
 
 type Filter = 'attention' | 'matched' | 'all';
-const FILTERS: Array<{ value: Filter; label: string }> = [
+const FILTERS: ReadonlyArray<{ value: Filter; label: string }> = [
   { value: 'attention', label: 'Needs attention' },
   { value: 'matched', label: 'Matched' },
   { value: 'all', label: 'All' },
@@ -23,35 +32,40 @@ function Row({ row, onRetry, onSettle }: { row: ReconRow; onRetry: (id: string) 
   const problem = reconProblem(row.last_error_code);
   const bad = row.state === 'difference' || row.state === 'failed' || row.state === 'unsettled';
   return (
-    <li className={cn('min-w-0 rounded-xl border bg-card p-4 text-sm', bad ? 'border-warning/60' : 'border-border')}>
+    <li className={cn('min-w-0 rounded-2xl border bg-card p-4 text-sm shadow-sm', bad ? 'border-warning/60' : 'border-border/70')}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="min-w-0 break-all font-mono text-xs text-muted-foreground">{row.reference ?? row.payout_id}</p>
-        <span className={cn('rounded-full px-3 py-1 text-xs font-bold', bad ? 'bg-warning/20' : 'bg-card-muted')}>{RECON_LABELS[row.state]}</span>
+        <p className="min-w-0 break-all font-mono text-[11px] text-muted-foreground">{row.reference ?? row.payout_id}</p>
+        <StatusBadge status={row.state}>{RECON_LABELS[row.state]}</StatusBadge>
       </div>
-      <dl className="mt-3 grid grid-cols-3 gap-3 text-xs">
+      <dl className="mt-3 grid grid-cols-3 gap-3 rounded-xl bg-card-muted/50 p-3 text-xs">
         <div>
           <dt className="text-muted-foreground">Expected</dt>
-          <dd className="font-extrabold tabular-nums">{formatNairaFromKobo(row.expected_minor)}</dd>
+          <dd className="mt-0.5 text-sm font-extrabold tabular-nums">{formatNairaFromKobo(row.expected_minor)}</dd>
         </div>
         <div>
           <dt className="text-muted-foreground">Settled</dt>
-          <dd className="font-extrabold tabular-nums">{row.settled_minor === null ? 'Not yet' : formatNairaFromKobo(row.settled_minor)}</dd>
+          <dd className="mt-0.5 text-sm font-extrabold tabular-nums">
+            {row.settled_minor === null ? 'Not yet' : formatNairaFromKobo(row.settled_minor)}
+          </dd>
         </div>
         <div>
           <dt className="text-muted-foreground">Difference</dt>
-          <dd className={cn('font-extrabold tabular-nums', row.difference_minor ? 'text-destructive' : '')}>
+          <dd className={cn('mt-0.5 text-sm font-extrabold tabular-nums', row.difference_minor ? 'text-danger' : '')}>
             {row.difference_minor === null ? '-' : formatNairaFromKobo(row.difference_minor)}
           </dd>
         </div>
       </dl>
-      <p className="mt-2 text-xs text-muted-foreground">
+      <p className="mt-2 text-xs capitalize text-muted-foreground">
         {row.stage?.replaceAll('_', ' ') ?? 'payout'} · {row.method === 'transfer' ? 'sent by transfer' : 'split at payment'}
         {row.attempts > 0 ? ` · ${row.attempts} attempt${row.attempts === 1 ? '' : 's'}` : ''}
       </p>
-      {problem ? <p className="mt-1 text-xs text-destructive">{problem}</p> : null}
+      {problem ? <p className="mt-1 text-xs font-semibold text-danger">{problem}</p> : null}
       <div className="mt-3 flex flex-wrap gap-2">
         {row.booking_id ? (
-          <Link href={`/bookings/detail/?id=${encodeURIComponent(row.booking_id)}`} className="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-sm font-semibold">
+          <Link
+            href={`/bookings/detail/?id=${encodeURIComponent(row.booking_id)}`}
+            className="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-sm font-bold hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
+          >
             Open the booking
           </Link>
         ) : null}
@@ -59,7 +73,6 @@ function Row({ row, onRetry, onSettle }: { row: ReconRow; onRetry: (id: string) 
           <Button
             type="button"
             variant="secondary"
-            className="min-h-11"
             loading={busy}
             onClick={async () => {
               setBusy(true);
@@ -73,7 +86,7 @@ function Row({ row, onRetry, onSettle }: { row: ReconRow; onRetry: (id: string) 
       </div>
       {canSettle ? (
         <form
-          className="mt-3 flex flex-wrap items-end gap-2"
+          className="mt-3 flex flex-wrap items-end gap-2 border-t border-border/60 pt-3"
           onSubmit={async (e) => {
             e.preventDefault();
             if (!Number.isFinite(naira) || naira < 0) return;
@@ -83,7 +96,7 @@ function Row({ row, onRetry, onSettle }: { row: ReconRow; onRetry: (id: string) 
             setAmount('');
           }}
         >
-          <label className="min-w-0 flex-1 text-xs text-muted-foreground">
+          <label className="min-w-0 flex-1 text-xs font-medium text-muted-foreground">
             Amount on the provider statement (₦)
             <input
               type="number"
@@ -92,10 +105,10 @@ function Row({ row, onRetry, onSettle }: { row: ReconRow; onRetry: (id: string) 
               step="0.01"
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
-              className="mt-1 min-h-11 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground"
+              className={cn(FILTER_FIELD_CLASS, 'mt-1 text-sm')}
             />
           </label>
-          <Button type="submit" variant="secondary" className="min-h-11" loading={busy} disabled={amount === ''}>
+          <Button type="submit" variant="secondary" loading={busy} disabled={amount === ''}>
             Record
           </Button>
         </form>
@@ -104,7 +117,7 @@ function Row({ row, onRetry, onSettle }: { row: ReconRow; onRetry: (id: string) 
   );
 }
 
-export function ReconciliationPanel() {
+export function ReconciliationPanel({ onDifferences }: { onDifferences?: (count: number) => void }) {
   const [filter, setFilter] = useState<Filter>('attention');
   const [data, setData] = useState<ReturnType<typeof reconSchema.parse> | null>(null);
   const [failed, setFailed] = useState(false);
@@ -121,7 +134,8 @@ export function ReconciliationPanel() {
     }
     setFailed(false);
     setData(parsed.data);
-  }, [filter]);
+    onDifferences?.(parsed.data.totals.differences);
+  }, [filter, onDifferences]);
 
   useEffect(() => {
     void load();
@@ -142,44 +156,42 @@ export function ReconciliationPanel() {
   };
 
   return (
-    <section className="space-y-4" aria-labelledby="recon-title">
-      <header className="rounded-[1.75rem] border border-border/60 bg-card p-4 sm:p-6">
-        <h2 id="recon-title" className="text-2xl font-extrabold tracking-tight">
-          Reconciliation
-        </h2>
-        <p className="mt-2 text-sm text-muted-foreground">What we expected to pay out against what the provider settled. Differences and unsettled payouts come first.</p>
+    <Panel
+      id="reconciliation"
+      title="Reconciliation"
+      description="What we expected to pay out against what the provider settled. Differences and unsettled payouts come first."
+    >
+      <div className="space-y-4">
         {data ? (
-          <p className="mt-3 text-sm text-muted-foreground">
-            Expected <strong className="text-foreground">{formatNairaFromKobo(data.totals.expected_minor)}</strong> · settled{' '}
-            <strong className="text-foreground">{formatNairaFromKobo(data.totals.settled_minor)}</strong> ·{' '}
-            <strong className={data.totals.differences ? 'text-destructive' : 'text-foreground'}>{data.totals.differences} different</strong>
-          </p>
+          <dl className="grid grid-cols-3 gap-3 rounded-xl border border-border/60 bg-card-muted/40 p-3 text-xs">
+            <div>
+              <dt className="text-muted-foreground">Expected</dt>
+              <dd className="mt-0.5 text-sm font-extrabold tabular-nums">{formatNairaFromKobo(data.totals.expected_minor)}</dd>
+            </div>
+            <div>
+              <dt className="text-muted-foreground">Settled</dt>
+              <dd className="mt-0.5 text-sm font-extrabold tabular-nums">{formatNairaFromKobo(data.totals.settled_minor)}</dd>
+            </div>
+            <div>
+              <dt className="text-muted-foreground">Different</dt>
+              <dd className={cn('mt-0.5 text-sm font-extrabold tabular-nums', data.totals.differences ? 'text-danger' : '')}>
+                {data.totals.differences}
+              </dd>
+            </div>
+          </dl>
         ) : null}
-      </header>
-      <div role="tablist" aria-label="Show" className="flex w-full min-w-0 gap-1 rounded-2xl bg-card-muted p-1">
-        {FILTERS.map((f) => (
-          <button
-            key={f.value}
-            type="button"
-            role="tab"
-            aria-selected={filter === f.value}
-            onClick={() => setFilter(f.value)}
-            className={cn('min-h-11 min-w-0 flex-1 truncate rounded-xl px-1 text-xs font-bold sm:text-sm', filter === f.value ? 'bg-card shadow-sm' : 'text-muted-foreground')}
-          >
-            {f.label}
-          </button>
-        ))}
+        <FilterChips label="Show" value={filter} options={FILTERS} onChange={setFilter} />
+        {failed ? <ErrorState message="Could not load the reconciliation." onRetry={() => void load()} /> : null}
+        {data === null && !failed ? <LoadingRows rows={2} label="Loading reconciliation" /> : null}
+        {data && data.rows.length === 0 ? <EmptyState title="Nothing here" description="No payouts in this view." /> : null}
+        {data && data.rows.length > 0 ? (
+          <ul className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 xl:grid-cols-2">
+            {data.rows.map((r) => (
+              <Row key={r.payout_id} row={r} onRetry={retry} onSettle={settle} />
+            ))}
+          </ul>
+        ) : null}
       </div>
-      {failed ? <p role="alert" className="text-sm text-destructive">Could not load the reconciliation. Try again.</p> : null}
-      {data === null && !failed ? <div className="h-24 animate-pulse rounded-2xl bg-card-muted" aria-busy="true" /> : null}
-      {data && data.rows.length === 0 ? <p className="text-sm text-muted-foreground">Nothing here.</p> : null}
-      {data && data.rows.length > 0 ? (
-        <ul className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 lg:grid-cols-2">
-          {data.rows.map((r) => (
-            <Row key={r.payout_id} row={r} onRetry={retry} onSettle={settle} />
-          ))}
-        </ul>
-      ) : null}
-    </section>
+    </Panel>
   );
 }

@@ -1,7 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { Button, cn } from '@askalert/ui';
+import { useEffect, useMemo, useState } from 'react';
 import type { AdminRpcClient } from '@askalert/db';
 import {
   adminLedgerHoldWarning,
@@ -14,34 +13,144 @@ import {
 } from '../../lib/payments-admin';
 import { adminBrowserClient } from '../../lib/supabase-browser';
 import { formatNairaFromKobo } from '../../lib/format-naira';
+import { statusLabel } from '../../lib/status-tone';
+import {
+  ConfirmDialog,
+  DataTable,
+  EmptyState,
+  ErrorState,
+  FilterBar,
+  FilterChips,
+  LoadingRows,
+  Notice,
+  PageHeader,
+  Panel,
+  SearchField,
+  StatGrid,
+  StatTile,
+  StatusBadge,
+  type Column,
+} from '../admin-ui';
 
 function rpcClient(): AdminRpcClient | null {
   return adminBrowserClient() as unknown as AdminRpcClient | null;
 }
 
+const STATUS_OPTIONS = [
+  { value: '', label: 'All' },
+  { value: 'pending', label: 'Pending' },
+  { value: 'paid', label: 'Paid' },
+  { value: 'failed', label: 'Failed' },
+  { value: 'refunded', label: 'Refunded' },
+] as const;
+
+const when = (iso: string) => new Date(iso).toLocaleString('en-NG');
+
+const COLUMNS: ReadonlyArray<Column<AdminPaymentRow>> = [
+  {
+    key: 'amount',
+    header: 'Amount',
+    primary: true,
+    cell: (r) => <span className="font-extrabold tabular-nums">{formatNairaFromKobo(r.amount_minor)}</span>,
+  },
+  { key: 'status', header: 'Status', cell: (r) => <StatusBadge status={r.status} /> },
+  { key: 'purpose', header: 'For', cell: (r) => statusLabel(r.purpose) },
+  { key: 'provider', header: 'Provider', hideOnMobile: true, cell: (r) => <span className="capitalize">{r.provider}</span> },
+  {
+    key: 'ref',
+    header: 'Reference',
+    cell: (r) => (r.tx_ref ? <span className="break-all font-mono text-[11px]">{r.tx_ref}</span> : <span className="text-muted-foreground">—</span>),
+  },
+  {
+    key: 'note',
+    header: 'Note',
+    hideOnMobile: true,
+    cell: (r) => (r.failed_reason ? <span className="text-danger">{r.failed_reason}</span> : <span className="text-muted-foreground">—</span>),
+  },
+  { key: 'created', header: 'Created', cell: (r) => <span className="text-xs text-muted-foreground">{when(r.created_at)}</span> },
+];
+
+type SettingKey = 'sandbox' | 'flutterwaveHoldConfirmed' | 'legalOpinionOnFile' | 'strategyEnabled';
+
+const SETTINGS: ReadonlyArray<{ key: SettingKey; label: string; help: string }> = [
+  { key: 'sandbox', label: 'Sandbox mode', help: 'On: payments use Flutterwave test keys and no real money moves. Off: real money moves.' },
+  { key: 'flutterwaveHoldConfirmed', label: 'Flutterwave hold confirmed', help: 'Confirms the provider agreement for this payment flow is in place.' },
+  { key: 'legalOpinionOnFile', label: 'Legal opinion on file', help: 'Confirms the written legal opinion is stored.' },
+  { key: 'strategyEnabled', label: 'Staged strategies', help: 'Lets buyers pay in stages where a booking allows it.' },
+];
+
+function Switch({ on, label, busy, onToggle }: { on: boolean; label: string; busy: boolean; onToggle: () => void }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label={label}
+      disabled={busy}
+      onClick={onToggle}
+      className="inline-flex h-11 w-16 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 disabled:opacity-60"
+    >
+      <span className={`flex h-7 w-12 items-center rounded-full p-0.5 transition ${on ? 'bg-orange-500' : 'bg-border'}`}>
+        <span className={`size-6 rounded-full bg-surface shadow transition-transform ${on ? 'translate-x-5' : 'translate-x-0'}`} />
+      </span>
+    </button>
+  );
+}
+
 export function PaymentsConsole() {
   const [state, setState] = useState<PaymentsAdminState | null>(null);
-  const [rows, setRows] = useState<AdminPaymentRow[]>([]);
+  const [rows, setRows] = useState<AdminPaymentRow[] | null>(null);
   const [total, setTotal] = useState(0);
-  const [filter, setFilter] = useState<string | null>(null);
+  const [filter, setFilter] = useState('');
+  const [q, setQ] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState<SettingKey | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     const client = rpcClient();
     if (!client) {
       setState(defaultPaymentsAdminState());
+      setRows([]);
       return;
     }
+    setRows(null);
     void fetchPaymentProviderSettings(client).then(setState);
-    void fetchAdminPayments(client, filter).then((result) => {
-      setRows(result.rows);
-      setTotal(result.total);
-    });
-  }, [filter]);
+    void fetchAdminPayments(client, filter || null)
+      .then((result) => {
+        setFailed(false);
+        setRows(result.rows);
+        setTotal(result.total);
+      })
+      .catch(() => {
+        setFailed(true);
+        setRows([]);
+      });
+  }, [filter, attempt]);
+
+  const shown = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    if (!needle) return rows ?? [];
+    return (rows ?? []).filter((r) =>
+      [r.tx_ref, r.purpose, r.status, r.failed_reason].some((f) => (f ?? '').toLowerCase().includes(needle)),
+    );
+  }, [rows, q]);
+
+  const stats = useMemo(() => {
+    const list = rows ?? [];
+    const paid = list.filter((r) => r.status === 'paid');
+    return {
+      paidMinor: paid.reduce((n, r) => n + r.amount_minor, 0),
+      paidCount: paid.length,
+      pending: list.filter((r) => r.status === 'pending' || r.status === 'pending_payment' || r.status === 'processing').length,
+      failed: list.filter((r) => r.status === 'failed').length,
+    };
+  }, [rows]);
 
   if (!state) {
-    return <div className="h-40 animate-pulse rounded-[1.75rem] bg-card-muted" aria-busy />;
+    return <LoadingRows rows={3} label="Loading payments" />;
   }
 
   const persist = async (next: PaymentsAdminState) => {
@@ -57,153 +166,103 @@ export function PaymentsConsole() {
     setNotice(result.ok ? 'Settings saved.' : result.error);
   };
 
+  const confirmToggle = async () => {
+    if (!asking) return;
+    const key = asking;
+    setAsking(null);
+    await persist({ ...state, [key]: !state[key] });
+  };
+
+  const askingMeta = SETTINGS.find((s) => s.key === asking);
+  const goingLive = asking === 'sandbox' && state.sandbox;
+  const active = filter !== '' || q !== '';
+
   return (
     <div className="space-y-6">
-      <header className="rounded-[1.75rem] border border-border/60 bg-card p-6 sm:p-8">
-        <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-orange-text">
-          Prompt 88 · Payments
-        </p>
-        <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-foreground">
-          Payments
-        </h1>
-        <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
-          Live list from Supabase. DIRECT_SPLIT is the default. Bookings move to paid only after
-          server verification.
-        </p>
-        {state.sandbox ? (
-          <p className="mt-4 inline-flex rounded-full bg-orange-500 px-3 py-1 text-xs font-extrabold text-navy-950">
-            SANDBOX
-          </p>
-        ) : null}
-      </header>
+      <PageHeader
+        eyebrow="Money"
+        title="Payments"
+        description="Live list from Supabase. DIRECT_SPLIT is the default. Bookings move to paid only after server verification."
+        badges={
+          <StatusBadge tone={state.sandbox ? 'accent' : 'success'}>{state.sandbox ? 'Sandbox: test money only' : 'Live payments'}</StatusBadge>
+        }
+      />
 
-      {notice ? <p className="text-sm text-muted-foreground">{notice}</p> : null}
+      <StatGrid>
+        <StatTile label="Payments" value={total} hint={filter ? `Filtered: ${filter}` : 'All statuses'} loading={rows === null} />
+        <StatTile label="Paid in this view" value={formatNairaFromKobo(stats.paidMinor)} hint={`${stats.paidCount} payments`} tone="success" loading={rows === null} />
+        <StatTile label="Waiting" value={stats.pending} tone={stats.pending ? 'warning' : 'neutral'} loading={rows === null} />
+        <StatTile label="Failed" value={stats.failed} tone={stats.failed ? 'danger' : 'neutral'} loading={rows === null} />
+      </StatGrid>
 
-      <section className="grid gap-4 lg:grid-cols-3">
-        {[
-          { label: 'Provider', value: 'Flutterwave' },
-          { label: 'Mode', value: 'DIRECT_SPLIT' },
-          { label: 'Payments', value: String(total) },
-        ].map((card) => (
-          <div
-            key={card.label}
-            className="rounded-[1.5rem] border border-border/60 bg-card p-5 shadow-sm"
+      <Notice tone="warning">
+        <strong>Admin warning. </strong>
+        {adminLedgerHoldWarning()}
+      </Notice>
+
+      <Panel
+        id="payment-list"
+        title="Payment list"
+        description={`Provider: Flutterwave · Mode: DIRECT_SPLIT · showing up to 100 newest`}
+      >
+        <div className="space-y-4">
+          <FilterChips label="Payment status" value={filter} options={STATUS_OPTIONS} onChange={setFilter} />
+          <FilterBar
+            summary={rows === null ? 'Loading…' : active ? `Showing ${shown.length} of ${rows.length}` : `${rows.length} loaded`}
+            onClear={
+              active
+                ? () => {
+                    setFilter('');
+                    setQ('');
+                  }
+                : null
+            }
           >
-            <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
-              {card.label}
-            </p>
-            <p className="mt-2 text-xl font-extrabold text-foreground">{card.value}</p>
-          </div>
-        ))}
-      </section>
-
-      <section className="rounded-[1.75rem] border border-orange-500/30 bg-orange-500/10 p-5">
-        <p className="text-sm font-extrabold text-navy-950 dark:text-surface">Admin warning</p>
-        <p className="mt-2 text-sm leading-relaxed text-navy-950/80 dark:text-surface/80">
-          {adminLedgerHoldWarning()}
-        </p>
-      </section>
-
-      <section className="rounded-[1.75rem] border border-border/60 bg-card p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-lg font-extrabold text-foreground">Payment list</h2>
-          <div className="flex flex-wrap gap-2">
-            {[null, 'pending', 'paid', 'failed', 'refunded'].map((value) => (
-              <Button
-                key={value ?? 'all'}
-                type="button"
-                variant={filter === value ? 'primary' : 'ghost'}
-                className="min-h-11"
-                onClick={() => setFilter(value)}
-              >
-                {value ?? 'All'}
-              </Button>
-            ))}
-          </div>
+            <SearchField value={q} onChange={setQ} placeholder="Reference, purpose or note" />
+          </FilterBar>
+          {failed ? (
+            <ErrorState message="The payments could not be loaded." onRetry={() => setAttempt((n) => n + 1)} />
+          ) : rows === null ? (
+            <LoadingRows label="Loading payments" />
+          ) : shown.length === 0 ? (
+            <EmptyState
+              title={rows.length === 0 ? 'No payments yet' : 'No payments match'}
+              description={rows.length === 0 ? 'Payments appear here as buyers pay.' : 'Try a different status or search.'}
+            />
+          ) : (
+            <DataTable caption="Payments" columns={COLUMNS} rows={shown} rowKey={(r) => r.id} />
+          )}
         </div>
-        {rows.length === 0 ? (
-          <p className="mt-4 text-sm text-muted-foreground">No payments yet.</p>
-        ) : (
-          <ul className="mt-4 space-y-2">
-            {rows.map((row) => (
-              <li
-                key={row.id}
-                className="flex flex-wrap items-start justify-between gap-2 rounded-xl border border-border/60 bg-card-muted/40 px-3 py-2.5 text-sm"
-              >
-                <div>
-                  <p className="font-semibold">
-                    {formatNairaFromKobo(row.amount_minor)} · {row.purpose}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    {row.status} · {row.provider}
-                    {row.tx_ref ? ` · ${row.tx_ref}` : ''}
-                    {row.failed_reason ? ` · ${row.failed_reason}` : ''}
-                  </p>
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  {new Date(row.created_at).toLocaleString('en-NG')}
-                </p>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      </Panel>
 
-      <section className="rounded-[1.75rem] border border-border/60 bg-card p-5">
-        <h2 className="text-lg font-extrabold text-foreground">Provider settings</h2>
-        <div className="mt-4 flex flex-wrap gap-3">
-          <Button
-            variant={state.sandbox ? 'primary' : 'ghost'}
-            className="min-h-11"
-            loading={busy}
-            onClick={() => void persist({ ...state, sandbox: !state.sandbox })}
-          >
-            Sandbox {state.sandbox ? 'on' : 'off'}
-          </Button>
-          <Button
-            variant={state.flutterwaveHoldConfirmed ? 'primary' : 'ghost'}
-            className="min-h-11"
-            loading={busy}
-            onClick={() =>
-              void persist({
-                ...state,
-                flutterwaveHoldConfirmed: !state.flutterwaveHoldConfirmed,
-              })
-            }
-          >
-            Flutterwave hold confirmed
-          </Button>
-          <Button
-            variant={state.legalOpinionOnFile ? 'primary' : 'ghost'}
-            className="min-h-11"
-            loading={busy}
-            onClick={() =>
-              void persist({
-                ...state,
-                legalOpinionOnFile: !state.legalOpinionOnFile,
-              })
-            }
-          >
-            Legal opinion on file
-          </Button>
-          <Button
-            variant={state.strategyEnabled ? 'primary' : 'ghost'}
-            className={cn('min-h-11')}
-            loading={busy}
-            onClick={() =>
-              void persist({
-                ...state,
-                strategyEnabled: !state.strategyEnabled,
-              })
-            }
-          >
-            Staged strategies {state.strategyEnabled ? 'on' : 'off'}
-          </Button>
-        </div>
-        <p className="mt-3 text-xs text-muted-foreground">
-          Saved in Supabase. Secrets stay in server env — never in the browser.
-        </p>
-      </section>
+      <Panel id="provider-settings" title="Provider settings" description="Each change asks you to confirm. Saved in Supabase. Secrets stay in server env, never in the browser.">
+        {notice ? <Notice tone="info" className="mb-3">{notice}</Notice> : null}
+        <ul className="divide-y divide-border/60">
+          {SETTINGS.map((s) => (
+            <li key={s.key} className="flex items-center justify-between gap-3 py-2">
+              <div className="min-w-0">
+                <p className="text-sm font-bold">{s.label}</p>
+                <p className="text-xs text-muted-foreground">{s.help}</p>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <span className="hidden text-xs font-bold text-muted-foreground sm:inline">{state[s.key] ? 'On' : 'Off'}</span>
+                <Switch on={state[s.key]} label={s.label} busy={busy} onToggle={() => setAsking(s.key)} />
+              </div>
+            </li>
+          ))}
+        </ul>
+      </Panel>
+
+      <ConfirmDialog
+        open={asking !== null}
+        busy={busy}
+        danger={goingLive}
+        title={goingLive ? 'Switch to live payments?' : `Turn ${asking && state[asking] ? 'off' : 'on'} “${askingMeta?.label ?? ''}”?`}
+        description={goingLive ? 'Real money will move on every payment. Only do this when the provider and legal checks are done.' : askingMeta?.help}
+        confirmLabel={goingLive ? 'Go live' : 'Save'}
+        onCancel={() => setAsking(null)}
+        onConfirm={() => void confirmToggle()}
+      />
     </div>
   );
 }
