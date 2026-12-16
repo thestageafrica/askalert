@@ -46,6 +46,8 @@ import { useAdminStore } from '../../lib/admin-store';
 import { chatSoundEvents, playAdminSound, rememberOwnAdminAction } from '../../lib/admin-sounds';
 import { loadThreadMedia, mediaByMessageId, sendWhatsAppMedia, type DeskMediaItem } from '../../lib/whatsapp-media';
 import { MessageMediaBlock } from '../../components/whatsapp-media-view';
+import { StatusBadge } from '../../components/admin-ui';
+import type { Tone } from '../../lib/status-tone';
 
 const NEAR_BOTTOM_PX = 80;
 
@@ -689,17 +691,23 @@ export default function LiveWhatsAppPage() {
 
   return (
     <div className="-mx-4 -my-4 flex min-h-[calc(100dvh-4.25rem)] max-w-none flex-1 flex-col gap-2 overflow-hidden px-3 py-2 sm:-mx-6 sm:-my-6 sm:px-4 sm:py-2 lg:-mx-8 lg:-my-8 lg:min-h-0 lg:px-5">
-      <header className="shrink-0 rounded-2xl border border-border/60 bg-card px-3 py-1.5 sm:px-4">
+      <header className="shrink-0 rounded-2xl border border-border/60 bg-card px-3 py-2 sm:px-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="min-w-0">
-            <h1 className="text-lg font-extrabold text-foreground sm:text-xl">Live WhatsApp</h1>
+          <div className="flex min-w-0 items-center gap-3">
+            <span aria-hidden className="flex size-9 items-center justify-center rounded-xl bg-navy-950 text-orange-400">
+              <SendIcon className="size-4" />
+            </span>
+            <div className="min-w-0">
+              <h1 className="text-lg font-extrabold leading-tight text-foreground sm:text-xl">Live WhatsApp</h1>
+              <p className="hidden text-xs text-muted-foreground sm:block">Every buyer and vendor conversation, with the bot and the team.</p>
+            </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <div className="hidden gap-2 lg:grid lg:grid-cols-4">
-              <Stat label="Webhook" value={formatStamp(ops?.ops?.lastWebhookAt) ?? '—'} />
-              <Stat label="Sent 24h" value={String(ops?.ops?.outboxSent24h ?? '—')} />
-              <Stat label="Failed" value={String(ops?.ops?.outboxFailed24h ?? '—')} />
-              <Stat label="Dead" value={String(ops?.ops?.deadLetterCount ?? '—')} />
+            <div className="hidden items-center gap-1.5 lg:flex">
+              <HealthChip label="Webhook" value={formatStamp(ops?.ops?.lastWebhookAt) ?? '—'} />
+              <HealthChip label="Sent 24h" value={String(ops?.ops?.outboxSent24h ?? '—')} />
+              <HealthChip label="Failed" value={String(ops?.ops?.outboxFailed24h ?? '—')} tone={Number(ops?.ops?.outboxFailed24h ?? 0) > 0 ? 'danger' : 'neutral'} />
+              <HealthChip label="Dead" value={String(ops?.ops?.deadLetterCount ?? '—')} tone={Number(ops?.ops?.deadLetterCount ?? 0) > 0 ? 'danger' : 'neutral'} />
             </div>
             <Button type="button" variant="secondary" className="min-h-11" onClick={() => void bootstrap()}>
               Refresh
@@ -726,18 +734,24 @@ export default function LiveWhatsAppPage() {
             showQueueOnly ? 'flex' : 'hidden lg:flex',
           )}
         >
-          <div className="space-y-2 border-b border-border/60 p-3">
-            <div className="flex flex-wrap gap-1">
+          <div className="space-y-2.5 border-b border-border/60 p-3">
+            <div className="flex items-baseline justify-between px-0.5">
+              <p className="text-sm font-extrabold">Conversations</p>
+              <p className="text-xs text-muted-foreground">{filtered.length} shown</p>
+            </div>
+            <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5" role="tablist" aria-label="Queue">
               {QUEUE_FILTERS.map((chip) => (
                 <button
                   key={chip.id}
                   type="button"
+                  role="tab"
+                  aria-selected={queueFilter === chip.id}
                   onClick={() => setQueueFilter(chip.id)}
                   className={cn(
-                    'min-h-11 rounded-xl px-2.5 text-xs font-bold transition',
+                    'min-h-11 shrink-0 rounded-full border px-3.5 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500',
                     queueFilter === chip.id
-                      ? 'bg-navy-950 text-orange-400'
-                      : 'bg-surface-subtle text-muted-foreground hover:text-foreground',
+                      ? 'border-orange-400/40 bg-orange-500 text-navy-900'
+                      : 'border-border bg-card text-muted-foreground hover:text-foreground',
                   )}
                 >
                   {chip.label}
@@ -747,98 +761,62 @@ export default function LiveWhatsAppPage() {
             <Input
               value={searchQuery}
               onChange={(event) => setSearchQuery(event.target.value)}
-              placeholder="Search name, ref, preview…"
+              placeholder="Search name, reference, message…"
               className="min-h-11"
               aria-label="Search threads"
             />
           </div>
-          <ScrollArea axis="y" className="min-h-0 flex-1 space-y-1 p-2">
-            <ul className="space-y-1">
-            {filtered.map((thread) => {
-              const active = selectedId === thread.id;
-              const isMine = Boolean(adminId && thread.assignedTo === adminId);
-              return (
-                <li key={thread.id}>
-                  <button
-                    type="button"
-                    onClick={() => void openThread(thread.id)}
-                    className={cn(
-                      'min-h-11 w-full rounded-2xl px-3 py-2.5 text-left transition',
-                      active
-                        ? 'bg-navy-950 text-orange-400'
-                        : 'hover:bg-surface-subtle',
-                    )}
-                  >
-                    <span className="flex items-start justify-between gap-2">
-                      <span className="min-w-0">
-                        <span className="font-extrabold">
-                          ··{thread.phoneLast4}
-                          {thread.profileName ? ` · ${thread.profileName}` : ''}
-                        </span>
-                        <span
-                          className={cn(
-                            'mt-1 block text-xs leading-snug line-clamp-2',
-                            active ? 'opacity-85' : 'text-muted-foreground',
-                          )}
-                        >
-                          {trimPreview(thread.lastMessagePreview)}
-                        </span>
-                      </span>
-                      <span className="flex shrink-0 flex-col items-end gap-1">
-                        <span className="text-[10px] font-bold tabular-nums opacity-80">
-                          {formatRelativeClock(thread.lastMessageAt) ?? formatWaiting(thread.waitingMs)}
-                        </span>
-                        {thread.unreadCount > 0 ? (
-                          <span className="min-h-5 min-w-5 rounded-full bg-orange-500 px-1.5 text-center text-[10px] font-extrabold leading-5 text-navy-950">
-                            {thread.unreadCount > 99 ? '99+' : thread.unreadCount}
+          <ScrollArea axis="y" className="min-h-0 flex-1 p-2">
+            <ul className="space-y-1.5">
+              {filtered.map((thread) => {
+                const active = selectedId === thread.id;
+                const isMine = Boolean(adminId && thread.assignedTo === adminId);
+                const isVendor = thread.partyRole === 'vendor' || thread.tags.some((tag) => tag.toLowerCase() === 'vendor');
+                const label = thread.profileName || `Contact ··${thread.phoneLast4}`;
+                const urgent = thread.unreadCount > 0 && thread.waitingMs > 30 * 60_000;
+                return (
+                  <li key={thread.id}>
+                    <button
+                      type="button"
+                      onClick={() => void openThread(thread.id)}
+                      aria-current={active ? 'true' : undefined}
+                      className={cn(
+                        'flex min-h-11 w-full gap-3 rounded-2xl border p-3 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500',
+                        active ? 'border-orange-500/60 bg-orange-500/[0.08]' : 'border-transparent hover:border-border hover:bg-surface-subtle',
+                      )}
+                    >
+                      <ContactAvatar name={label} vendor={isVendor} />
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-baseline justify-between gap-2">
+                          <span className={cn('truncate text-sm', thread.unreadCount > 0 ? 'font-extrabold' : 'font-bold')}>{label}</span>
+                          <span className="shrink-0 text-[11px] font-semibold tabular-nums text-muted-foreground">
+                            {formatRelativeClock(thread.lastMessageAt) ?? formatWaiting(thread.waitingMs)}
                           </span>
-                        ) : null}
-                      </span>
-                    </span>
-                    <span className="mt-2 flex flex-wrap items-center gap-1.5">
-                      <span
-                        className={cn(
-                          'rounded-lg px-1.5 py-0.5 text-[10px] font-bold uppercase',
-                          active
-                            ? 'bg-surface/15 text-surface'
-                            : 'bg-surface-subtle text-muted-foreground',
-                        )}
-                      >
-                        {deskStatusLabel(thread.deskStatus)}
-                      </span>
-                      {thread.partyRole === 'vendor' ||
-                      thread.tags.some((tag) => tag.toLowerCase() === 'vendor') ? (
-                        <span
-                          className={cn(
-                            'rounded-lg px-1.5 py-0.5 text-[10px] font-bold uppercase',
-                            active
-                              ? 'bg-orange-500 text-navy-950'
-                              : 'bg-orange-500/15 text-orange-700',
-                          )}
-                        >
-                          Vendor
                         </span>
-                      ) : null}
-                      {thread.assignedTo ? (
-                        <span
-                          className={cn(
-                            'text-[10px] font-bold',
-                            isMine ? 'text-orange-500' : 'text-muted-foreground',
-                          )}
-                        >
-                          {isMine ? 'Assigned to you' : 'Assigned'}
+                        <span className="flex items-center justify-between gap-2">
+                          <span className={cn('mt-0.5 line-clamp-1 text-xs leading-snug', thread.unreadCount > 0 ? 'font-semibold text-foreground' : 'text-muted-foreground')}>
+                            {trimPreview(thread.lastMessagePreview)}
+                          </span>
+                          {thread.unreadCount > 0 ? (
+                            <span className="min-h-5 min-w-5 shrink-0 rounded-full bg-orange-500 px-1.5 text-center text-[10px] font-extrabold leading-5 text-navy-950">
+                              {thread.unreadCount > 99 ? '99+' : thread.unreadCount}
+                            </span>
+                          ) : null}
                         </span>
-                      ) : null}
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-            {filtered.length === 0 ? (
-              <li className="px-3 py-8 text-center text-sm text-muted-foreground">
-                No threads match this filter.
-              </li>
-            ) : null}
+                        <span className="mt-1.5 flex flex-wrap items-center gap-1">
+                          <StatusBadge tone={deskTone(thread.deskStatus)}>{deskStatusLabel(thread.deskStatus)}</StatusBadge>
+                          {isVendor ? <StatusBadge tone="accent">Vendor</StatusBadge> : null}
+                          {urgent ? <StatusBadge tone="danger">Waiting {formatWaiting(thread.waitingMs)}</StatusBadge> : null}
+                          {thread.assignedTo ? <StatusBadge tone={isMine ? 'success' : 'neutral'}>{isMine ? 'Yours' : 'Assigned'}</StatusBadge> : null}
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+              {filtered.length === 0 ? (
+                <li className="px-3 py-10 text-center text-sm text-muted-foreground">Nothing matches this filter.</li>
+              ) : null}
             </ul>
           </ScrollArea>
         </aside>
@@ -850,30 +828,72 @@ export default function LiveWhatsAppPage() {
           )}
         >
           {!selected ? (
-            <div className="flex flex-1 items-center justify-center p-8 text-sm text-muted-foreground">
-              Pick a thread from the queue.
+            <div className="flex flex-1 flex-col items-center justify-center gap-2 p-8 text-center">
+              <span aria-hidden className="flex size-14 items-center justify-center rounded-2xl bg-card-muted text-muted-foreground">
+                <SendIcon className="size-6" />
+              </span>
+              <p className="text-base font-extrabold">Pick a conversation</p>
+              <p className="max-w-xs text-sm text-muted-foreground">Choose one from the list to read it and reply. The bot keeps answering until you take over.</p>
             </div>
           ) : (
             <>
-              <div className="shrink-0 border-b border-border/60 px-4 py-2.5 sm:px-5">
-                <div className="min-w-0">
-                  <BackButton
-                    className="mb-2 lg:hidden"
-                    onClick={clearSelection}
+              <div className="shrink-0 space-y-2.5 border-b border-border/60 px-4 py-3 sm:px-5">
+                <BackButton className="lg:hidden" onClick={clearSelection} />
+                <div className="flex flex-wrap items-center gap-3">
+                  <ContactAvatar
+                    name={selected.profileName || `Contact ··${selected.phoneLast4}`}
+                    vendor={selected.partyRole === 'vendor'}
+                    size="lg"
                   />
-                  <h2 className="text-lg font-extrabold text-foreground">
-                    ··{selected.phoneLast4}
-                    {selected.profileName ? ` · ${selected.profileName}` : ''}
-                  </h2>
-                  <p className="text-xs text-muted-foreground">
-                    {deskStatusLabel(selected.deskStatus)} · step {selected.captureStep ?? '—'}
-                  </p>
+                  <div className="min-w-0 flex-1">
+                    <h2 className="truncate text-lg font-extrabold leading-tight text-foreground">
+                      {selected.profileName || `Contact ··${selected.phoneLast4}`}
+                    </h2>
+                    <p className="text-xs text-muted-foreground">
+                      ··{selected.phoneLast4} · {selected.partyRole === 'vendor' ? 'Vendor' : 'Buyer'} · step {selected.captureStep ?? '—'}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <StatusBadge tone={deskTone(selected.deskStatus)}>{deskStatusLabel(selected.deskStatus)}</StatusBadge>
+                    <StatusBadge tone={windowOpen ? 'success' : 'warning'}>
+                      {windowOpen ? `Reply window ${formatCountdown(windowMs)}` : 'Window closed'}
+                    </StatusBadge>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span
+                    className={cn(
+                      'inline-flex min-h-8 items-center gap-1.5 rounded-full px-3 text-xs font-bold',
+                      selected.humanControlled ? 'bg-orange-500/15 text-orange-text' : 'bg-navy-950 text-orange-400',
+                    )}
+                  >
+                    <span aria-hidden className="size-1.5 rounded-full bg-current" />
+                    {selected.humanControlled ? 'A person is replying' : 'The bot is replying'}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    className="min-h-9 px-3 text-xs"
+                    disabled={busy || readOnly || Boolean(adminId && selected.assignedTo === adminId)}
+                    onClick={() => void onAssignToMe()}
+                  >
+                    {adminId && selected.assignedTo === adminId ? 'Assigned to you' : 'Assign to me'}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    className="min-h-9 px-3 text-xs"
+                    disabled={busy || readOnly}
+                    onClick={() => void onToggleResolve()}
+                  >
+                    {selected.deskStatus === 'resolved' ? 'Reopen' : 'Resolve'}
+                  </Button>
                   <button
                     type="button"
-                    className="mt-1 min-h-11 text-xs font-bold text-orange-text lg:hidden"
+                    className="min-h-11 text-xs font-bold text-orange-text lg:hidden"
                     onClick={() => setMobileContextOpen((open) => !open)}
                   >
-                    {mobileContextOpen ? 'Hide details' : 'Thread details'}
+                    {mobileContextOpen ? 'Hide details' : 'Details'}
                   </button>
                 </div>
               </div>
@@ -924,18 +944,17 @@ export default function LiveWhatsAppPage() {
 
                 {transcriptItems.map((item) =>
                   item.type === 'day' ? (
-                    <p
-                      key={item.key}
-                      className="py-1 text-center text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground"
-                    >
-                      {item.label}
-                    </p>
+                    <div key={item.key} className="flex justify-center py-1">
+                      <span className="rounded-full border border-border/70 bg-card px-3 py-1 text-[11px] font-bold uppercase tracking-wide text-muted-foreground shadow-sm">
+                        {item.label}
+                      </span>
+                    </div>
                   ) : (
                     <MessageBubble
                       key={item.key}
                       message={item.message}
                       media={mediaByMessage[item.message.id] ?? []}
-                      onDark={item.message.senderRole === 'buyer'}
+                      onDark={item.message.senderRole === 'bot' || item.message.senderRole === 'agent'}
                     />
                   ),
                 )}
@@ -957,10 +976,10 @@ export default function LiveWhatsAppPage() {
 
               <div className="shrink-0 border-t border-border/60 bg-card px-3 py-2 sm:px-4">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <p className="text-xs text-muted-foreground">
+                  <p className="text-xs font-semibold text-muted-foreground">
                     {windowOpen
-                      ? `Free-form · ${formatCountdown(windowMs)}`
-                      : 'Free-form closed · use a template'}
+                      ? `You can write freely for ${formatCountdown(windowMs)}`
+                      : 'The 24-hour window is closed. Send an approved template instead.'}
                     {readOnly ? ' · read-only' : ''}
                   </p>
                   {windowOpen ? (
@@ -1245,32 +1264,19 @@ function ContextPane({
         </p>
       </div>
 
-      <div className="space-y-1 rounded-2xl border border-border/60 bg-surface-subtle/50 p-3">
-        <p className="text-xs text-muted-foreground">
-          Window:{' '}
-          <span className="font-bold text-foreground">
-            {windowOpen ? formatCountdown(windowMs) : 'Closed'}
-          </span>
-        </p>
-        <p className="text-xs text-muted-foreground">
-          Desk:{' '}
-          <span className="font-bold text-foreground">
-            {deskStatusLabel(selected.deskStatus)}
-          </span>
-        </p>
-        <p className="text-xs text-muted-foreground">
-          Assignment:{' '}
-          <span className="font-bold text-foreground">
-            {assignedToMe ? 'You' : assignedOther ? 'Another admin' : 'Unassigned'}
-          </span>
-        </p>
-        <p className="text-xs text-muted-foreground">
-          Tags:{' '}
-          <span className="font-bold text-foreground">
-            {selected.tags.length > 0 ? selected.tags.join(', ') : 'None'}
-          </span>
-        </p>
-      </div>
+      <dl className="divide-y divide-border/50 rounded-2xl border border-border/60 bg-surface-subtle/50 px-3 text-xs">
+        {[
+          ['Reply window', windowOpen ? formatCountdown(windowMs) : 'Closed'],
+          ['Desk', deskStatusLabel(selected.deskStatus)],
+          ['Assigned to', assignedToMe ? 'You' : assignedOther ? 'Another admin' : 'Nobody yet'],
+          ['Tags', selected.tags.length > 0 ? selected.tags.join(', ') : 'None'],
+        ].map(([label, value]) => (
+          <div key={label} className="flex items-center justify-between gap-3 py-2.5">
+            <dt className="text-muted-foreground">{label}</dt>
+            <dd className="text-right font-bold text-foreground">{value}</dd>
+          </div>
+        ))}
+      </dl>
 
       <div className="flex flex-col gap-2">
         <Button
@@ -1395,13 +1401,14 @@ function MessageBubble({
   media: DeskMediaItem[];
   onDark?: boolean;
 }) {
-  const isBuyer = message.senderRole === 'buyer';
+  const inbound = message.senderRole === 'buyer' || message.senderRole === 'vendor';
+  const isBot = message.senderRole === 'bot' || message.senderRole === 'agent';
   const isSystem = message.senderRole === 'system' || message.kind === 'system';
   const isNote = Boolean(message.isInternal) || message.kind === 'note';
 
   if (isSystem) {
     return (
-      <p className="text-center text-[11px] font-semibold text-muted-foreground">
+      <p className="mx-auto max-w-[90%] rounded-full bg-card-muted/80 px-3 py-1 text-center text-[11px] font-semibold text-muted-foreground">
         {message.body}
         <span className="ml-2 opacity-70">{formatStamp(message.createdAt)}</span>
       </p>
@@ -1410,48 +1417,59 @@ function MessageBubble({
 
   if (isNote) {
     return (
-      <div className="mx-auto max-w-[92%] rounded-2xl border border-warning/50 bg-warning/15 px-3.5 py-2.5 text-sm leading-relaxed text-navy-950">
+      <div className="mx-auto max-w-[92%] rounded-2xl border border-dashed border-warning/60 bg-warning/10 px-3.5 py-2.5 text-sm leading-relaxed text-foreground">
         <span className="mb-1 flex items-center justify-between gap-3 text-[10px] font-bold uppercase tracking-wide text-warning">
-          <span>Internal note</span>
+          <span>Internal note · team only</span>
           <span className="text-muted-foreground">{formatStamp(message.createdAt)}</span>
         </span>
-        <p>{message.body}</p>
+        <p className="whitespace-pre-line break-words">{message.body}</p>
       </div>
     );
   }
 
   return (
-    <div
-      className={cn(
-        'max-w-[92%] rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed',
-        isBuyer ? 'ml-auto bg-navy-950 text-surface' : 'mr-auto bg-surface-subtle text-foreground',
-      )}
-    >
-      <span className="mb-1 flex items-center justify-between gap-3 text-[10px] font-bold uppercase tracking-wide opacity-60">
-        <span>{authorLabel(message.senderRole)}</span>
-        <span>{formatStamp(message.createdAt)}</span>
-      </span>
-      {shouldShowMessageBody(message, media) ? <p>{message.body}</p> : null}
-      {media.length > 0 ? (
-        <MessageMediaBlock items={media} onDark={onDark} />
-      ) : message.kind === 'audio' ? (
-        <p className={cn('text-xs font-semibold', onDark ? 'text-orange-300' : 'text-orange-700')}>
-          Voice note received. Preparing playback…
-        </p>
-      ) : message.kind === 'image' || message.kind === 'document' || message.kind === 'video' ? (
-        <p className={cn('text-xs font-semibold', onDark ? 'text-orange-300' : 'text-orange-700')}>
-          Media placeholder — file not stored yet.
-        </p>
-      ) : null}
-      {!isBuyer ? (
-        <p className="mt-1 text-[10px] font-semibold uppercase tracking-wide opacity-70">
-          {statusLabel(message)}
-          {message.errorCode || message.failReason
-            ? ` · ${mapFailReason(message.errorCode) || message.failReason}`
-            : ''}
-          {isRetrySafe(message.errorCode, message.retryable) ? ' · retryable' : ''}
-        </p>
-      ) : null}
+    <div className={cn('flex', inbound ? 'justify-start' : 'justify-end')}>
+      <div
+        className={cn(
+          'max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed shadow-sm sm:max-w-[75%]',
+          inbound
+            ? 'rounded-tl-md border border-border/70 bg-card-muted text-foreground'
+            : isBot
+              ? 'rounded-tr-md bg-navy-950 text-surface'
+              : 'rounded-tr-md border border-orange-500/30 bg-orange-500/15 text-foreground',
+        )}
+      >
+        <span className="mb-1 flex items-center justify-between gap-4 text-[10px] font-bold uppercase tracking-wide opacity-70">
+          <span>{authorLabel(message.senderRole)}</span>
+          <span>{formatStamp(message.createdAt)}</span>
+        </span>
+        {shouldShowMessageBody(message, media) ? <p className="whitespace-pre-line break-words">{message.body}</p> : null}
+        {media.length > 0 ? (
+          <MessageMediaBlock items={media} onDark={onDark} />
+        ) : message.kind === 'audio' ? (
+          <p className={cn('text-xs font-semibold', onDark ? 'text-orange-300' : 'text-orange-text')}>
+            Voice note received. Preparing playback…
+          </p>
+        ) : message.kind === 'image' || message.kind === 'document' || message.kind === 'video' ? (
+          <p className={cn('text-xs font-semibold', onDark ? 'text-orange-300' : 'text-orange-text')}>
+            Media placeholder — file not stored yet.
+          </p>
+        ) : null}
+        {!inbound ? (
+          <p
+            className={cn(
+              'mt-1 text-[10px] font-semibold uppercase tracking-wide',
+              message.status === 'failed' ? 'text-danger' : 'opacity-70',
+            )}
+          >
+            {statusLabel(message)}
+            {message.errorCode || message.failReason
+              ? ` · ${mapFailReason(message.errorCode) || message.failReason}`
+              : ''}
+            {isRetrySafe(message.errorCode, message.retryable) ? ' · retryable' : ''}
+          </p>
+        ) : null}
+      </div>
     </div>
   );
 }
@@ -1479,12 +1497,41 @@ function statusLabel(message: LiveWhatsAppMessage): string {
   }
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function HealthChip({ label, value, tone = 'neutral' }: { label: string; value: string; tone?: Tone }) {
   return (
-    <div className="rounded-xl border border-border/50 bg-surface-subtle/50 px-3 py-2">
-      <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">{label}</p>
-      <p className="mt-0.5 text-sm font-extrabold text-foreground">{value}</p>
+    <div
+      className={cn(
+        'flex items-center gap-2 rounded-full border px-3 py-1.5',
+        tone === 'danger' ? 'border-danger/40 bg-danger/10' : 'border-border/60 bg-surface-subtle/60',
+      )}
+    >
+      <span className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">{label}</span>
+      <span className={cn('text-xs font-extrabold tabular-nums', tone === 'danger' ? 'text-danger' : 'text-foreground')}>{value}</span>
     </div>
+  );
+}
+
+function deskTone(status: string): Tone {
+  const v = status.toLowerCase();
+  if (v.includes('resolved') || v.includes('closed')) return 'success';
+  if (v.includes('human') || v.includes('need') || v.includes('wait') || v.includes('handoff')) return 'warning';
+  if (v.includes('assigned') || v.includes('open') || v.includes('active')) return 'accent';
+  return 'neutral';
+}
+
+function ContactAvatar({ name, vendor = false, size = 'md' }: { name: string; vendor?: boolean; size?: 'md' | 'lg' }) {
+  const initial = (name.replace(/[^\p{L}\p{N}]/gu, '').slice(0, 1) || '?').toUpperCase();
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        'flex shrink-0 items-center justify-center rounded-full font-extrabold',
+        size === 'lg' ? 'size-12 text-lg' : 'size-10 text-sm',
+        vendor ? 'bg-orange-500 text-navy-900' : 'bg-navy-950 text-orange-400',
+      )}
+    >
+      {initial}
+    </span>
   );
 }
 

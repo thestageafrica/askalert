@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { Button, Input, cn } from '@askalert/ui';
 import { Avatar } from '../app/avatar';
 import { ChatBubble, ChatDayPill } from '../app/chat-bubble';
+import { ChatBackButton } from '../app/chat-back-button';
 import { buildChatTimeline } from '../../lib/app/chat-timeline';
 import {
   hubMarkRead,
@@ -232,13 +233,7 @@ export function VendorChatView({ conversationId }: { conversationId: string }) {
       {/* Thread column — full-screen on mobile */}
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden lg:rounded-[1.5rem] lg:border lg:border-border/60 lg:bg-card">
         <div className="flex w-full items-center gap-2 border-b border-border/70 bg-card px-3 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] lg:rounded-t-[1.5rem] lg:pt-3">
-          <Link
-            href="/vendor/chat/"
-            className="flex size-11 shrink-0 items-center justify-center rounded-full text-lg text-muted-foreground hover:bg-card-muted lg:hidden"
-            aria-label="Back to inbox"
-          >
-            ←
-          </Link>
+          <ChatBackButton href="/vendor/chat/" label="Back to inbox" className="lg:hidden" />
           <Avatar name={alias} photoUrl={meta?.counterpartAvatarUrl} size="md" className="shrink-0" />
           <div className="flex min-w-0 flex-1 flex-col">
             {/* Desktop breadcrumb: Chat > Buyer alias */}

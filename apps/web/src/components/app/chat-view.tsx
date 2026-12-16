@@ -22,6 +22,7 @@ import {
 import { useConversations } from '../../lib/app/use-conversations';
 import { Avatar } from './avatar';
 import { ChatBubble, ChatDayPill } from './chat-bubble';
+import { ChatBackButton } from './chat-back-button';
 import { AssistSuggestionCard } from './assist-suggestion-card';
 import { AutopilotControls } from './autopilot-controls';
 import { buildChatTimeline, type TimelineMessage } from '../../lib/app/chat-timeline';
@@ -367,13 +368,7 @@ export function ChatView({ chatId }: { chatId: string }) {
       <div className="lg:hidden">
         {isLiveHub ? (
           <div className="flex w-full items-center gap-2 border-b border-border/70 bg-card px-3 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
-            <Link
-              href="/app/chats/"
-              className="flex size-11 shrink-0 items-center justify-center rounded-full text-lg text-muted-foreground hover:bg-card-muted"
-              aria-label="Back to messages"
-            >
-              ←
-            </Link>
+            <ChatBackButton href="/app/chats/" label="Back to messages" />
             <Avatar
               name={chat.vendorAlias}
               kind={hubMeta?.missionTag?.startsWith('AskAlert') ? 'assistant' : 'user'}
