@@ -19,7 +19,7 @@ import {
 } from './verification';
 
 // The first seed, plus services added to the catalog since.
-const migration = ['20260361000001_vendor_verification_rules.sql', '20261211000039_viewing_services.sql']
+const migration = ['20260361000001_vendor_verification_rules.sql', '20261211000039_viewing_services.sql', '20261211000055_barbing_service.sql']
   .map((file) => readFileSync(join(__dirname, '..', '..', '..', '..', '..', 'supabase', 'migrations', file), 'utf8'))
   .join('\n');
 
