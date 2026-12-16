@@ -102,7 +102,7 @@ export function buildChatTimeline(messages: TimelineMessage[]): TimelineItem[] {
       key: message.id,
       message,
       group,
-      showSender: message.from !== 'buyer' && message.from !== 'system' && !stacksWithPrev,
+      showSender: message.from !== 'system' && !stacksWithPrev,
     });
   }
 

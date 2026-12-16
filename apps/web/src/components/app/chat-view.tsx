@@ -162,9 +162,11 @@ export function ChatView({ chatId }: { chatId: string }) {
             ? 'buyer'
             : message.sender_role === 'vendor'
               ? 'vendor'
-              : message.sender_role === 'agent' || message.sender_role === 'bot'
-                ? 'agent'
-                : 'system',
+              : message.sender_role === 'admin'
+                ? 'staff'
+                : message.sender_role === 'agent' || message.sender_role === 'bot'
+                  ? 'agent'
+                  : 'system',
         text: message.body ?? '',
         at: message.created_at
           ? new Date(message.created_at).toLocaleTimeString('en-NG', {
@@ -532,6 +534,7 @@ export function ChatView({ chatId }: { chatId: string }) {
               showSender={item.showSender}
               peerName={chat.vendorAlias}
               peerPhotoUrl={hubMeta?.photoUrl}
+              requestHref={hubMeta?.requestId ? requestHref(hubMeta.requestId) : null}
             />
           ),
         )}

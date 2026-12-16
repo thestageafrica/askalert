@@ -78,9 +78,11 @@ export function VendorChatView({ conversationId }: { conversationId: string }) {
           ? ('buyer' as const)
           : message.sender_role === 'vendor'
             ? ('vendor' as const)
-            : message.sender_role === 'agent' || message.sender_role === 'bot'
-              ? ('agent' as const)
-              : ('system' as const),
+            : message.sender_role === 'admin'
+              ? ('staff' as const)
+              : message.sender_role === 'agent' || message.sender_role === 'bot'
+                ? ('agent' as const)
+                : ('system' as const),
       text: message.body ?? '',
       at: message.created_at
         ? new Date(message.created_at).toLocaleTimeString('en-NG', {

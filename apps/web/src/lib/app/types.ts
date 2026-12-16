@@ -60,7 +60,7 @@ export type ChatMedia = {
 
 export type ChatMessage = {
   id: string;
-  from: 'buyer' | 'vendor' | 'system' | 'agent';
+  from: 'buyer' | 'vendor' | 'system' | 'agent' | 'staff';
   text: string;
   at: string;
   filtered?: boolean;

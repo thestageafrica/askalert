@@ -21,6 +21,7 @@ import { toneForStatus } from '../../lib/status-tone';
 import { DetailLayout, EmptyState, ErrorState, KeyFacts, LoadingRows, PageHeader, Panel, StatusBadge, Timeline } from '../admin-ui';
 import { RequestActions } from './request-actions';
 import { RequestBuyerCard } from './request-buyer-card';
+import { RequestChatPanel } from './request-chat-panel';
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -134,6 +135,7 @@ export function RequestDetailPage({ requestId }: { requestId: string }) {
         <>
 
       <RequestBuyerCard requestId={detail.id} />
+      <RequestChatPanel requestId={detail.id} />
 
       <Section title="What the buyer asked for">
         {summary ? <p className="text-sm">{summary}</p> : null}
