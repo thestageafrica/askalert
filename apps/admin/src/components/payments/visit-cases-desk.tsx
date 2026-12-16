@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Button } from '@askalert/ui';
+import { ConfirmDialog, EmptyState, ErrorState, FILTER_FIELD_CLASS, FilterChips, LoadingRows, Notice, PageHeader, StatusBadge } from '../admin-ui';
 import { adminBrowserClient } from '../../lib/supabase-browser';
 import { adminRpc } from '../../lib/admin-rpc';
 import { formatNairaFromKobo } from '../../lib/format-naira';
@@ -53,20 +54,29 @@ function DecisionPanel({ c, onDone }: { c: VisitCase; onDone: (message: string) 
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [asking, setAsking] = useState<boolean | null>(null);
+
+  const effectiveFor = (accept: boolean): CaseOutcome => (accept ? (rec?.outcome === 'pay_vendor' ? 'pay_vendor' : 'refund_full') : outcome);
+  const review = (accept: boolean) => {
+    const built = buildCaseArgs(c, effectiveFor(accept), amount, note, strike);
+    if (!built.ok) { setError(built.error); return; }
+    setError(null);
+    setAsking(accept);
+  };
 
   const run = async (accept: boolean) => {
     const sb = adminBrowserClient();
     if (!sb) { setError('Sign in required.'); return; }
-    const effective: CaseOutcome = accept ? (rec?.outcome === 'pay_vendor' ? 'pay_vendor' : 'refund_full') : outcome;
+    const effective = effectiveFor(accept);
     const built = buildCaseArgs(c, effective, amount, note, strike);
     if (!built.ok) { setError(built.error); return; }
-    if (!window.confirm(`${OUTCOME_LABELS[effective]}? ${outcomeExplainer(effective, c)}`)) return;
     setBusy(true);
     setError(null);
     const { error: rpcError } = accept
       ? await adminRpc(sb, 'admin_accept_visit_recommendation', { p_case_id: c.id, p_reason: note.trim(), p_add_strike: strike })
       : await adminRpc(sb, 'admin_resolve_visit_case', built.args);
     setBusy(false);
+    setAsking(null);
     if (rpcError) { setError(errorText(rpcError.message)); return; }
     onDone('Decision saved. The buyer and the vendor have been told.');
   };
@@ -78,7 +88,7 @@ function DecisionPanel({ c, onDone }: { c: VisitCase; onDone: (message: string) 
         value={note}
         onChange={(e) => setNote(e.target.value)}
         rows={3}
-        className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
+        className={`${FILTER_FIELD_CLASS} mt-1 py-2 text-sm`}
       />
     </label>
   );
@@ -94,12 +104,12 @@ function DecisionPanel({ c, onDone }: { c: VisitCase; onDone: (message: string) 
               <input type="checkbox" checked={strike} onChange={(e) => setStrike(e.target.checked)} /> Add a strike to the vendor
             </label>
           ) : null}
-          {error ? <p className="text-sm text-destructive" role="alert">{error}</p> : null}
+          {error ? <Notice tone="danger">{error}</Notice> : null}
           <div className="flex flex-wrap gap-2">
-            <Button type="button" className="min-h-11" loading={busy} onClick={() => void run(true)}>
+            <Button type="button" onClick={() => review(true)}>
               {rec.outcome === 'pay_vendor' ? 'Accept: pay the vendor' : `Accept: refund ${formatNairaFromKobo(rec.left_minor)}`}
             </Button>
-            <Button type="button" className="min-h-11" variant="ghost" onClick={() => setManual(true)}>Decide another way</Button>
+            <Button type="button" variant="ghost" onClick={() => setManual(true)}>Decide another way</Button>
           </div>
         </>
       ) : (
@@ -107,7 +117,7 @@ function DecisionPanel({ c, onDone }: { c: VisitCase; onDone: (message: string) 
           <fieldset className="flex flex-wrap gap-2">
             <legend className="sr-only">Decision</legend>
             {(Object.keys(OUTCOME_LABELS) as CaseOutcome[]).map((o) => (
-              <Button key={o} type="button" className="min-h-11" variant={outcome === o ? 'primary' : 'ghost'} onClick={() => setOutcome(o)}>
+              <Button key={o} type="button" variant={outcome === o ? 'primary' : 'ghost'} onClick={() => setOutcome(o)}>
                 {OUTCOME_LABELS[o]}
               </Button>
             ))}
@@ -120,7 +130,7 @@ function DecisionPanel({ c, onDone }: { c: VisitCase; onDone: (message: string) 
                 inputMode="decimal"
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
-                className="mt-1 min-h-11 w-full rounded-lg border border-border bg-background px-3 text-sm"
+                className={`${FILTER_FIELD_CLASS} mt-1 text-sm`}
               />
             </label>
           ) : null}
@@ -130,13 +140,22 @@ function DecisionPanel({ c, onDone }: { c: VisitCase; onDone: (message: string) 
             </label>
           ) : null}
           {noteField}
-          {error ? <p className="text-sm text-destructive" role="alert">{error}</p> : null}
+          {error ? <Notice tone="danger">{error}</Notice> : null}
           <div className="flex flex-wrap gap-2">
-            <Button type="button" className="min-h-11" loading={busy} onClick={() => void run(false)}>Apply decision</Button>
-            {rec?.clear ? <Button type="button" className="min-h-11" variant="ghost" onClick={() => setManual(false)}>Back to the recommendation</Button> : null}
+            <Button type="button" onClick={() => review(false)}>Review and apply</Button>
+            {rec?.clear ? <Button type="button" variant="ghost" onClick={() => setManual(false)}>Back to the recommendation</Button> : null}
           </div>
         </>
       )}
+      <ConfirmDialog
+        open={asking !== null}
+        busy={busy}
+        title={`${OUTCOME_LABELS[effectiveFor(asking === true)]}?`}
+        description={outcomeExplainer(effectiveFor(asking === true), c)}
+        confirmLabel="Save decision"
+        onCancel={() => setAsking(null)}
+        onConfirm={() => void run(asking === true)}
+      />
     </div>
   );
 }
@@ -162,34 +181,24 @@ export function VisitCasesDesk() {
 
   return (
     <section className="space-y-4" aria-labelledby="visit-cases">
-      <header className="rounded-[1.75rem] border border-border/60 bg-card p-6">
-        <h2 id="visit-cases" className="text-2xl font-extrabold tracking-tight">Visits not confirmed</h2>
-        <p className="mt-2 text-sm text-muted-foreground">
-          An inspection visit nobody confirmed in time. Nothing is cancelled or refunded until you decide. Phone both sides, check the records below, then decide. Every decision needs a note and is kept on the record.
-        </p>
-      </header>
-      <div className="flex flex-wrap gap-2">
-        {(['open', 'all'] as const).map((f) => (
-          <Button key={f} type="button" className="min-h-11" variant={filter === f ? 'primary' : 'ghost'} onClick={() => setFilter(f)}>
-            {f === 'open' ? 'Needs a decision' : 'All'}
-          </Button>
-        ))}
-      </div>
-      {notice ? <p className="text-sm text-muted-foreground" role="status">{notice}</p> : null}
-      {failed ? <p className="text-sm text-destructive" role="alert">Could not load the cases. Try again.</p> : null}
+      <PageHeader eyebrow="Trust and safety" title={<span id="visit-cases">Visits not confirmed</span>} description="An inspection visit nobody confirmed in time. Nothing is cancelled or refunded until you decide. Phone both sides, check the records below, then decide. Every decision needs a note and is kept on the record." />
+      <FilterChips label="Show" value={filter} onChange={setFilter} options={[{ value: 'open', label: 'Needs a decision' }, { value: 'all', label: 'All' }]} />
+      {notice ? <Notice tone="success">{notice}</Notice> : null}
+      {failed ? <ErrorState message="Could not load the cases." onRetry={() => void reload()} /> : null}
       {rows === null ? (
-        <div className="h-24 animate-pulse rounded-2xl bg-card-muted" aria-busy="true" />
+        <LoadingRows rows={2} label="Loading cases" />
       ) : rows.length === 0 && !failed ? (
-        <p className="text-sm text-muted-foreground">{filter === 'open' ? 'No visits are waiting for a decision.' : 'No cases yet.'}</p>
+        <EmptyState title={filter === 'open' ? 'No visits are waiting for a decision' : 'No cases yet'} description="Unconfirmed visits show up here." />
       ) : (
         <ul className="space-y-3">
           {rows.map((c) => {
             const waiting = c.status === 'open';
             return (
-              <li key={c.id} className="rounded-xl border border-border bg-card p-4 text-sm">
-                <p className="font-semibold">
-                  {REASON_LABELS[c.reason] ?? c.reason} · {waiting ? `waiting ${c.hours_open}h` : 'decided'}
-                </p>
+              <li key={c.id} className="rounded-2xl border border-border/70 bg-card p-4 text-sm shadow-sm">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <p className="font-extrabold">{REASON_LABELS[c.reason] ?? c.reason}</p>
+                  <StatusBadge tone={waiting ? (c.hours_open >= 24 ? 'danger' : 'warning') : 'success'}>{waiting ? `Waiting ${c.hours_open}h` : 'Decided'}</StatusBadge>
+                </div>
                 <div className="mt-2 space-y-1 text-muted-foreground">
                   <Person label="Buyer" name={c.buyer_name} phone={c.buyer_phone} />
                   <Person label="Vendor" name={c.vendor_name} phone={c.vendor_phone} />
@@ -232,12 +241,12 @@ export function VisitCasesDesk() {
                 <div className="mt-3 flex flex-wrap gap-2">
                   <Link
                     href={`/bookings/detail/?id=${encodeURIComponent(c.booking_id)}`}
-                    className="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-sm font-semibold"
+                    className="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-sm font-bold hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
                   >
                     Open the booking
                   </Link>
                   {waiting ? (
-                    <Button type="button" className="min-h-11" variant="secondary" onClick={() => setOpenId(openId === c.id ? null : c.id)}>
+                    <Button type="button" variant="secondary" onClick={() => setOpenId(openId === c.id ? null : c.id)}>
                       {openId === c.id ? 'Close' : 'Review and decide'}
                     </Button>
                   ) : null}

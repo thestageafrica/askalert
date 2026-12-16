@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Button } from '@askalert/ui';
+import { ConfirmDialog, EmptyState, ErrorState, FILTER_FIELD_CLASS, FilterChips, LoadingRows, Notice, PageHeader, StatusBadge } from '../admin-ui';
 import { adminBrowserClient } from '../../lib/supabase-browser';
 import { adminRpc } from '../../lib/admin-rpc';
 import {
@@ -30,17 +31,25 @@ function ClosePanel({ a, onDone }: { a: BookingAppeal; onDone: (message: string)
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
+
+  const review = () => {
+    const built = buildAppealArgs(a, outcome, note);
+    if (!built.ok) { setError(built.error); return; }
+    setError(null);
+    setAsking(true);
+  };
 
   const run = async () => {
     const sb = adminBrowserClient();
     if (!sb) { setError('Sign in required.'); return; }
     const built = buildAppealArgs(a, outcome, note);
     if (!built.ok) { setError(built.error); return; }
-    if (!window.confirm(`${APPEAL_OUTCOME_LABELS[outcome]}? ${APPEAL_OUTCOME_HELP[outcome]}`)) return;
     setBusy(true);
     setError(null);
     const { error: rpcError } = await adminRpc(sb, 'admin_close_booking_appeal', built.args);
     setBusy(false);
+    setAsking(false);
     if (rpcError) { setError(errorText(rpcError.message)); return; }
     onDone('Appeal closed. The person who sent it has been told it was reviewed.');
   };
@@ -50,7 +59,7 @@ function ClosePanel({ a, onDone }: { a: BookingAppeal; onDone: (message: string)
       <fieldset className="flex flex-wrap gap-2">
         <legend className="sr-only">Outcome</legend>
         {(Object.keys(APPEAL_OUTCOME_LABELS) as AppealOutcome[]).map((o) => (
-          <Button key={o} type="button" className="min-h-11" variant={outcome === o ? 'primary' : 'ghost'} onClick={() => setOutcome(o)}>
+          <Button key={o} type="button" variant={outcome === o ? 'primary' : 'ghost'} onClick={() => setOutcome(o)}>
             {APPEAL_OUTCOME_LABELS[o]}
           </Button>
         ))}
@@ -62,11 +71,20 @@ function ClosePanel({ a, onDone }: { a: BookingAppeal; onDone: (message: string)
           value={note}
           onChange={(e) => setNote(e.target.value)}
           rows={3}
-          className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
+          className={`${FILTER_FIELD_CLASS} mt-1 py-2 text-sm`}
         />
       </label>
-      {error ? <p className="text-sm text-destructive" role="alert">{error}</p> : null}
-      <Button type="button" className="min-h-11" loading={busy} onClick={() => void run()}>Close the appeal</Button>
+      {error ? <Notice tone="danger">{error}</Notice> : null}
+      <Button type="button" onClick={review}>Review and close</Button>
+      <ConfirmDialog
+        open={asking}
+        busy={busy}
+        title={`${APPEAL_OUTCOME_LABELS[outcome]}?`}
+        description={APPEAL_OUTCOME_HELP[outcome]}
+        confirmLabel="Close the appeal"
+        onCancel={() => setAsking(false)}
+        onConfirm={() => void run()}
+      />
     </div>
   );
 }
@@ -92,34 +110,24 @@ export function BookingAppealsDesk() {
 
   return (
     <section className="space-y-4" aria-labelledby="booking-appeals">
-      <header className="rounded-[1.75rem] border border-border/60 bg-card p-6">
-        <h2 id="booking-appeals" className="text-2xl font-extrabold tracking-tight">Appeals and review requests</h2>
-        <p className="mt-2 text-sm text-muted-foreground">
-          A buyer or vendor can send one appeal in the 7 days after a decision, or one review request in the 7 days after a booking closes with no decision. Check the booking, contact both sides, then close it with a note. If the decision changes, make the refund or payout change on the other screens first.
-        </p>
-      </header>
-      <div className="flex flex-wrap gap-2">
-        {(['open', 'all'] as const).map((f) => (
-          <Button key={f} type="button" className="min-h-11" variant={filter === f ? 'primary' : 'ghost'} onClick={() => setFilter(f)}>
-            {f === 'open' ? 'Needs a reply' : 'All'}
-          </Button>
-        ))}
-      </div>
-      {notice ? <p className="text-sm text-muted-foreground" role="status">{notice}</p> : null}
-      {failed ? <p className="text-sm text-destructive" role="alert">Could not load the appeals. Try again.</p> : null}
+      <PageHeader eyebrow="Trust and safety" title={<span id="booking-appeals">Appeals and review requests</span>} description="A buyer or vendor can send one appeal in the 7 days after a decision, or one review request in the 7 days after a booking closes with no decision. Check the booking, contact both sides, then close it with a note. If the decision changes, make the refund or payout change on the other screens first." />
+      <FilterChips label="Show" value={filter} onChange={setFilter} options={[{ value: 'open', label: 'Needs a reply' }, { value: 'all', label: 'All' }]} />
+      {notice ? <Notice tone="success">{notice}</Notice> : null}
+      {failed ? <ErrorState message="Could not load the appeals." onRetry={() => void reload()} /> : null}
       {rows === null ? (
-        <div className="h-24 animate-pulse rounded-2xl bg-card-muted" aria-busy="true" />
+        <LoadingRows rows={2} label="Loading appeals" />
       ) : rows.length === 0 && !failed ? (
-        <p className="text-sm text-muted-foreground">{filter === 'open' ? 'No appeals are waiting.' : 'No appeals yet.'}</p>
+        <EmptyState title={filter === 'open' ? 'No appeals are waiting' : 'No appeals yet'} description="Appeals and review requests show up here." />
       ) : (
         <ul className="space-y-3">
           {rows.map((a) => {
             const waiting = a.status === 'open';
             return (
-              <li key={a.id} className="rounded-xl border border-border bg-card p-4 text-sm">
-                <p className="font-semibold">
-                  {a.by_role === 'buyer' ? 'Buyer' : 'Vendor'} {appealKind(a)} · {waiting ? 'waiting' : 'closed'}
-                </p>
+              <li key={a.id} className="rounded-2xl border border-border/70 bg-card p-4 text-sm shadow-sm">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <p className="font-extrabold">{a.by_role === 'buyer' ? 'Buyer' : 'Vendor'} {appealKind(a)}</p>
+                  <StatusBadge tone={waiting ? 'warning' : 'success'}>{waiting ? 'Waiting' : 'Closed'}</StatusBadge>
+                </div>
                 <div className="mt-2 space-y-1 text-muted-foreground">
                   <p>Booking closed because: {a.closed_reason ?? 'not recorded'}</p>
                   {a.decided_on ? <p>Admin decision on: {when(a.decided_on)}</p> : <p>No admin decision was made.</p>}
@@ -135,12 +143,12 @@ export function BookingAppealsDesk() {
                 <div className="mt-3 flex flex-wrap gap-2">
                   <Link
                     href={`/bookings/detail/?id=${encodeURIComponent(a.booking_id)}`}
-                    className="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-sm font-semibold"
+                    className="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-sm font-bold hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
                   >
                     Open the booking
                   </Link>
                   {waiting ? (
-                    <Button type="button" className="min-h-11" variant="secondary" onClick={() => setOpenId(openId === a.id ? null : a.id)}>
+                    <Button type="button" variant="secondary" onClick={() => setOpenId(openId === a.id ? null : a.id)}>
                       {openId === a.id ? 'Close' : 'Review and reply'}
                     </Button>
                   ) : null}

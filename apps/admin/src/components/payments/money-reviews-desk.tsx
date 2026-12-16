@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { Button } from '@askalert/ui';
+import { ConfirmDialog, EmptyState, ErrorState, FILTER_FIELD_CLASS, LoadingRows, PageHeader, Notice, StatusBadge } from '../admin-ui';
 import { adminBrowserClient } from '../../lib/supabase-browser';
 import { adminRpc } from '../../lib/admin-rpc';
 import { formatNairaFromKobo } from '../../lib/format-naira';
@@ -44,50 +45,60 @@ function ReviewItem({
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState<Choice | null>(null);
 
   const run = async (c: Choice) => {
     const sb = adminBrowserClient();
     if (!sb) { setError('Sign in required.'); return; }
-    if (!window.confirm(c.confirm)) return;
     setBusy(true);
     setError(null);
     const { error: rpcError } = await adminRpc(sb, c.fn, { ...c.args, p_note: note.trim() });
     setBusy(false);
+    setPending(null);
     if (rpcError) { setError(reviewError(rpcError.message)); return; }
     onDone();
   };
 
   return (
-    <li className="space-y-2 rounded-xl border border-border bg-card p-4 text-sm">
-      <p className="font-semibold">
-        {title}
-        {due ? <span className={isOverdue(due) ? 'text-destructive' : 'text-muted-foreground'}> · {isOverdue(due) ? 'past target' : `decide by ${when(due)}`}</span> : null}
-      </p>
+    <li className="space-y-3 rounded-2xl border border-border/70 bg-card p-4 text-sm shadow-sm">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <p className="font-extrabold">{title}</p>
+        {due ? <StatusBadge tone={isOverdue(due) ? 'danger' : 'neutral'}>{isOverdue(due) ? 'Past target' : `Decide by ${when(due)}`}</StatusBadge> : null}
+      </div>
       <div className="space-y-1 text-muted-foreground">{children}</div>
       {flags && flags.length > 0 ? (
-        <ul className="flex flex-wrap gap-1" aria-label="Flags">
+        <ul className="flex flex-wrap gap-1.5" aria-label="Flags">
           {flags.map((f) => (
-            <li key={f} className="rounded-full border border-orange-500/40 bg-orange-500/10 px-2 py-1 text-xs font-semibold text-foreground">{flagLabel(f)}</li>
+            <li key={f}><StatusBadge tone="warning">{flagLabel(f)}</StatusBadge></li>
           ))}
         </ul>
       ) : null}
       <label className="block text-xs font-semibold">
         Note for the record
-        <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm" />
+        <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} className={`${FILTER_FIELD_CLASS} mt-1 py-2 text-sm`} />
       </label>
-      {error ? <p className="text-sm text-destructive" role="alert">{error}</p> : null}
+      {error ? <Notice tone="danger">{error}</Notice> : null}
       <div className="flex flex-wrap gap-2">
         {bookingId ? (
-          <Link href={`/bookings/detail/?id=${encodeURIComponent(bookingId)}`} className="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-sm font-semibold">
+          <Link href={`/bookings/detail/?id=${encodeURIComponent(bookingId)}`} className="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-sm font-bold hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500">
             Open the booking
           </Link>
         ) : null}
         {choices.map((c) => (
-          <Button key={c.label} type="button" className="min-h-11" variant={c.primary ? 'primary' : 'ghost'} disabled={busy} onClick={() => void run(c)}>
+          <Button key={c.label} type="button" variant={c.primary ? 'primary' : 'ghost'} disabled={busy} onClick={() => setPending(c)}>
             {c.label}
           </Button>
         ))}
       </div>
+      <ConfirmDialog
+        open={pending !== null}
+        busy={busy}
+        title={pending?.label ?? ''}
+        description={pending?.confirm ?? ''}
+        confirmLabel={pending?.label ?? 'Confirm'}
+        onCancel={() => setPending(null)}
+        onConfirm={() => pending && void run(pending)}
+      />
     </li>
   );
 }
@@ -99,7 +110,7 @@ function Section({ title, about, empty, children }: { title: string; about: stri
         <h3 className="text-lg font-extrabold">{title}</h3>
         <p className="text-sm text-muted-foreground">{about}</p>
       </div>
-      {empty ? <p className="text-sm text-muted-foreground">Nothing waiting.</p> : <ul className="space-y-3">{children}</ul>}
+      {empty ? <EmptyState title="Nothing waiting" description="You are up to date here." /> : <ul className="space-y-3">{children}</ul>}
     </div>
   );
 }
@@ -127,15 +138,10 @@ export function MoneyReviewsDesk() {
 
   return (
     <section className="space-y-6" aria-labelledby="money-reviews">
-      <header className="rounded-[1.75rem] border border-border/60 bg-card p-6">
-        <h2 id="money-reviews" className="text-2xl font-extrabold tracking-tight">Inspection money</h2>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Nothing here is paid out or refunded until you decide. A refund goes back to the way the buyer paid. Flags are information only: nobody is penalised by them.
-        </p>
-      </header>
-      {failed ? <p className="text-sm text-destructive" role="alert">Could not load everything. Try again.</p> : null}
+      <PageHeader eyebrow="Money" title={<span id="money-reviews">Inspection money</span>} description="Nothing here is paid out or refunded until you decide. A refund goes back to the way the buyer paid. Flags are information only: nobody is penalised by them." />
+      {failed ? <ErrorState message="Could not load everything." onRetry={() => void reload()} /> : null}
       {reviews === null || prices === null ? (
-        <div className="h-24 animate-pulse rounded-2xl bg-card-muted" aria-busy="true" />
+        <LoadingRows rows={3} label="Loading reviews" />
       ) : (
         <>
           <Section title="Refunds to approve" about="Asked for by a cancellation or a missed visit." empty={reviews.refunds.length === 0}>
