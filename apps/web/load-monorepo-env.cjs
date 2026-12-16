@@ -38,10 +38,13 @@ function loadEnvFile(filePath, override) {
  * Root .env.local first, then app .env.local (app wins).
  * ASKALERT_E2E=1 (browser tests) keeps the variables already set in the test runner, so the
  * sandbox can run with Supabase switched off on a machine whose app file turns it on.
+ * ASKALERT_SHELL_ENV=1 (set only by `pnpm build:prod`) does the same, so a local production build
+ * uses the production values given by the script, and the dev .env.local files stay unchanged.
+ * Cloudflare never sets it, and the production guard is not touched.
  */
 function loadMonorepoEnv(appDir) {
   const rootDir = path.join(appDir, '../..');
-  const e2e = process.env.ASKALERT_E2E === '1';
+  const e2e = process.env.ASKALERT_E2E === '1' || process.env.ASKALERT_SHELL_ENV === '1';
   loadEnvFile(path.join(rootDir, '.env'), false);
   loadEnvFile(path.join(rootDir, '.env.local'), false);
   loadEnvFile(path.join(appDir, '.env'), !e2e);

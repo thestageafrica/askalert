@@ -9,6 +9,7 @@
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "copy-lint": "node scripts/copy-lint.mjs",
+    "build:prod": "node scripts/build-prod.mjs",
     "mock-guard": "node scripts/mock-guard.mjs",
     "mock-guard:prove": "node scripts/mock-guard.mjs --prove",
     "check-status-vocab": "node tools/check-status-vocab.mjs",

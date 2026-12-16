@@ -34,13 +34,17 @@ function loadEnvFile(filePath, override) {
   }
 }
 
-/** Root .env.local first, then app .env.local (app wins). */
+/**
+ * Root .env.local first, then app .env.local (app wins).
+ * ASKALERT_SHELL_ENV=1 (set only by `pnpm build:prod`) keeps values already in the shell.
+ */
 function loadMonorepoEnv(appDir) {
+  const keepShell = process.env.ASKALERT_SHELL_ENV === '1';
   const rootDir = path.join(appDir, '../..');
   loadEnvFile(path.join(rootDir, '.env'), false);
   loadEnvFile(path.join(rootDir, '.env.local'), false);
-  loadEnvFile(path.join(appDir, '.env'), true);
-  loadEnvFile(path.join(appDir, '.env.local'), true);
+  loadEnvFile(path.join(appDir, '.env'), !keepShell);
+  loadEnvFile(path.join(appDir, '.env.local'), !keepShell);
 }
 
 module.exports = { loadMonorepoEnv };
