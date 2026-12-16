@@ -1,10 +1,11 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Button, Input } from '@askalert/ui';
+import { Button } from '@askalert/ui';
 import { z } from 'zod';
 import { adminBrowserClient } from '../lib/supabase-browser';
 import { adminRpc } from '../lib/admin-rpc';
+import { EmptyState, FILTER_FIELD_CLASS, KeyFacts, LoadingRows, Notice, Panel, StatusBadge } from './admin-ui';
 
 const rowSchema = z.object({
   check_id: z.string(),
@@ -77,76 +78,81 @@ export function VisitPhotoLog() {
   }
 
   return (
-    <section className="rounded-2xl border border-border bg-card p-4" aria-label="Visit photo log">
-      <h2 className="text-lg font-bold text-foreground">Photo log</h2>
-      <p className="mt-1 text-sm text-muted-foreground">
-        Who was sent to each visit. The image is deleted after the number of days set in Settings; this record stays. Every
-        photo view is recorded.
-      </p>
-      <form
-        className="mt-3 flex flex-wrap items-end gap-2"
-        onSubmit={(e) => { e.preventDefault(); void load(search.trim(), 0); }}
-      >
-        <label className="block min-w-56 flex-1 text-sm text-foreground">
-          Reference ID, booking ID or vendor
-          <Input className="mt-1 min-h-11" value={search} maxLength={80} onChange={(e) => setSearch(e.target.value)} />
-        </label>
-        <Button type="submit" className="min-h-11">Search</Button>
-      </form>
-      {notice ? <p role="status" className="mt-3 text-sm font-medium text-foreground">{notice}</p> : null}
-      {rows && rows.length === 0 ? <p className="mt-3 text-sm text-muted-foreground">No visit photos.</p> : null}
-      <ul className="mt-3 space-y-3">
-        {rows?.slice(0, PAGE).map((r) => (
-          <li key={r.check_id} className="rounded-2xl border border-border p-3 text-sm">
-            <p className="font-semibold text-foreground">
-              {r.service ?? 'Job'} · {STATUS_WORDS[r.status] ?? r.status}
-              {r.approved_by_staff ? ' (checked by staff)' : ''}
-            </p>
-            <dl className="mt-2 grid gap-x-4 gap-y-1 sm:grid-cols-2">
-              {[
-                ['Buyer', r.buyer_name ?? '—'],
-                ['Vendor', r.vendor_name ?? '—'],
-                ['Person coming', `${r.visitor_first_name}${r.is_owner ? ' (owner)' : ''}`],
-                [r.visit_kind === 'inspection' ? 'Inspection visit' : 'Job visit', when(r.visit_at)],
-                ['Photo taken', when(r.taken_at)],
-                ['Buyer answered', when(r.buyer_response_at)],
-                ['Inspection fee', naira(r.inspection_fee_minor)],
-                ['Job price', naira(r.job_price_minor)],
-                ['Reference ID', r.request_ref ?? '—'],
-                ['Booking', `${r.booking_id}${r.booking_stage ? ` (${r.booking_stage.replace(/_/g, ' ')})` : ''}`],
-              ].map(([label, value]) => (
-                <div key={label} className="min-w-0">
-                  <dt className="text-xs text-muted-foreground">{label}</dt>
-                  <dd className="break-words text-foreground">{value}</dd>
-                </div>
-              ))}
-            </dl>
-            {r.deleted_at ? (
-              <p className="mt-2 text-muted-foreground">Image deleted {when(r.deleted_at)}.</p>
-            ) : photos[r.check_id] ? (
-              // A short-lived private link: the image optimiser cannot fetch it.
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={photos[r.check_id]} alt="The visit photo" className="mt-2 max-w-60 rounded-xl" />
-            ) : (
-              <Button type="button" variant="secondary" className="mt-2 min-h-11" onClick={() => void view(r.check_id)}>
-                View photo
-              </Button>
-            )}
-          </li>
-        ))}
-      </ul>
-      <div className="mt-3 flex gap-2">
-        {offset > 0 ? (
-          <Button type="button" variant="secondary" className="min-h-11" onClick={() => void load(search.trim(), Math.max(offset - PAGE, 0))}>
-            Newer
-          </Button>
-        ) : null}
-        {rows && rows.length > PAGE ? (
-          <Button type="button" variant="secondary" className="min-h-11" onClick={() => void load(search.trim(), offset + PAGE)}>
-            Older
-          </Button>
-        ) : null}
+    <Panel
+      id="photo-log"
+      title="Photo log"
+      description="Who was sent to each visit. The image is deleted after the number of days set in Settings; this record stays. Every photo view is recorded."
+    >
+      <div className="space-y-4">
+        <form
+          className="flex flex-wrap items-end gap-2"
+          onSubmit={(e) => { e.preventDefault(); void load(search.trim(), 0); }}
+        >
+          <label className="block min-w-56 flex-1 text-sm font-medium">
+            Reference ID, booking ID or vendor
+            <input className={`${FILTER_FIELD_CLASS} mt-1.5`} type="search" value={search} maxLength={80} onChange={(e) => setSearch(e.target.value)} />
+          </label>
+          <Button type="submit">Search</Button>
+        </form>
+        {notice ? <Notice tone="info">{notice}</Notice> : null}
+        {rows === null && !notice ? <LoadingRows rows={3} label="Loading the photo log" /> : null}
+        {rows && rows.length === 0 ? <EmptyState title="No visit photos" description="Photos appear here once vendors send them." /> : null}
+        <ul className="space-y-3">
+          {rows?.slice(0, PAGE).map((r) => (
+            <li key={r.check_id} className="rounded-2xl border border-border/70 bg-card p-4 text-sm">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <p className="font-extrabold">
+                  {r.service ?? 'Job'}
+                  {r.approved_by_staff ? <span className="ml-2 text-xs font-semibold text-muted-foreground">(checked by staff)</span> : null}
+                </p>
+                <StatusBadge status={r.status}>{STATUS_WORDS[r.status] ?? r.status}</StatusBadge>
+              </div>
+              <div className="mt-3">
+                <KeyFacts
+                  columns={3}
+                  items={[
+                    { label: 'Buyer', value: r.buyer_name ?? '—' },
+                    { label: 'Vendor', value: r.vendor_name ?? '—' },
+                    { label: 'Person coming', value: `${r.visitor_first_name}${r.is_owner ? ' (owner)' : ''}` },
+                    { label: r.visit_kind === 'inspection' ? 'Inspection visit' : 'Job visit', value: when(r.visit_at) },
+                    { label: 'Photo taken', value: when(r.taken_at) },
+                    { label: 'Buyer answered', value: when(r.buyer_response_at) },
+                    { label: 'Inspection fee', value: naira(r.inspection_fee_minor) },
+                    { label: 'Job price', value: naira(r.job_price_minor) },
+                    { label: 'Reference ID', value: r.request_ref ?? '—' },
+                    { label: 'Booking', value: <span className="break-all font-mono text-xs">{r.booking_id}{r.booking_stage ? ` (${r.booking_stage.replace(/_/g, ' ')})` : ''}</span> },
+                  ]}
+                />
+              </div>
+              <div className="mt-3">
+                {r.deleted_at ? (
+                  <p className="text-xs text-muted-foreground">Image deleted {when(r.deleted_at)}.</p>
+                ) : photos[r.check_id] ? (
+                  // A short-lived private link: the image optimiser cannot fetch it.
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={photos[r.check_id]} alt="The visit photo" className="max-w-60 rounded-xl" />
+                ) : (
+                  <Button type="button" variant="secondary" onClick={() => void view(r.check_id)}>
+                    View photo
+                  </Button>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+        <div className="flex gap-2">
+          {offset > 0 ? (
+            <Button type="button" variant="secondary" onClick={() => void load(search.trim(), Math.max(offset - PAGE, 0))}>
+              Newer
+            </Button>
+          ) : null}
+          {rows && rows.length > PAGE ? (
+            <Button type="button" variant="secondary" onClick={() => void load(search.trim(), offset + PAGE)}>
+              Older
+            </Button>
+          ) : null}
+        </div>
       </div>
-    </section>
+    </Panel>
   );
 }

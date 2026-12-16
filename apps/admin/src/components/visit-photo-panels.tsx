@@ -5,6 +5,7 @@ import { Button, Input } from '@askalert/ui';
 import { z } from 'zod';
 import { adminBrowserClient } from '../lib/supabase-browser';
 import { adminRpc } from '../lib/admin-rpc';
+import { ConfirmDialog, EmptyState, FILTER_FIELD_CLASS, KeyFacts, LoadingRows, Notice, Panel, StatusBadge } from './admin-ui';
 
 const deskSchema = z.object({
   settings: z.object({
@@ -198,12 +199,41 @@ export function VisitPhotoSettingsPanel({ locked }: { locked: boolean }) {
   );
 }
 
-/** 'This is not the person' reports, and the override for a visit that must go ahead. */
-export function VisitPhotoReportsDesk() {
+type Pending = { title: string; description: string; label: string; danger?: boolean; fn: string; args: Record<string, unknown>; done: string };
+
+const fmtWhen = (iso: string) =>
+  new Intl.DateTimeFormat('en-NG', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Lagos' }).format(new Date(iso));
+
+/** The photo box: a private link is fetched only when staff ask, and every view is recorded. */
+function PhotoBox({ url, alt, deleted, onView }: { url?: string; alt: string; deleted?: boolean; onView: () => void }) {
+  return (
+    <div className="grid min-h-40 w-full place-items-center overflow-hidden rounded-2xl border border-border/70 bg-card-muted/50 sm:w-52">
+      {url ? (
+        // A short-lived private link: the image optimiser cannot fetch it.
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={url} alt={alt} className="h-full w-full object-cover" />
+      ) : deleted ? (
+        <p className="px-3 text-center text-xs text-muted-foreground">The photo has been deleted.</p>
+      ) : (
+        <Button type="button" variant="secondary" onClick={onView}>
+          View photo
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/** Photos waiting for a person, 'not the person' reports, and the override for a visit that must go ahead. */
+export function VisitPhotoReportsDesk({ onCounts }: { onCounts?: (counts: { waiting: number; reports: number }) => void }) {
   const { data, notice, busy, run, setNotice } = useDesk();
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [photos, setPhotos] = useState<Record<string, string>>({});
   const [override, setOverride] = useState({ booking: '', reason: '' });
+  const [pending, setPending] = useState<Pending | null>(null);
+
+  useEffect(() => {
+    if (data) onCounts?.({ waiting: data.waiting.length, reports: data.reports.length });
+  }, [data, onCounts]);
 
   async function view(checkId: string) {
     const sb = adminBrowserClient();
@@ -214,138 +244,211 @@ export function VisitPhotoReportsDesk() {
     setPhotos((p) => ({ ...p, [checkId]: url }));
   }
 
-  const photo = (checkId: string, alt: string) =>
-    photos[checkId] ? (
-      // A short-lived private link: the image optimiser cannot fetch it.
-      // eslint-disable-next-line @next/next/no-img-element
-      <img src={photos[checkId]} alt={alt} className="mt-2 max-w-60 rounded-xl" />
-    ) : (
-      <Button type="button" variant="secondary" className="mt-2 min-h-11" onClick={() => void view(checkId)}>
-        View photo
-      </Button>
-    );
-
-  const when = (iso: string) =>
-    new Intl.DateTimeFormat('en-NG', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Lagos' }).format(new Date(iso));
+  const confirmPending = async () => {
+    if (!pending) return;
+    const p = pending;
+    setPending(null);
+    await run(p.fn, p.args, p.done);
+  };
 
   return (
-    <div className="space-y-6">
-    <section className={sectionClass} aria-label="Visit photos waiting">
-      <h2 className="text-lg font-bold text-foreground">Waiting to be shown</h2>
-      <p className="mt-1 text-sm text-muted-foreground">
-        {data?.settings.scanner_enabled === false
-          ? 'The virus scanner is off. Approve a photo to show it to the buyer, or refuse it so the vendor takes another. Every view and decision is recorded.'
-          : 'The virus scanner is on. Photos here could not be scanned and are not shown to the buyer. Scan them again, or switch the scanner off in Settings to approve them yourself.'}
-      </p>
-      {data && data.waiting.length === 0 ? <p className="mt-3 text-sm text-muted-foreground">Nothing waiting.</p> : null}
-      <ul className="mt-3 space-y-3">
-        {data?.waiting.map((w) => (
-          <li key={w.check_id} className="rounded-2xl border border-border p-3 text-sm">
-            <p className="font-semibold text-foreground">
-              {w.vendor_name ?? 'Vendor'} sent {w.visitor_first_name}
-              {w.is_owner ? ' (owner)' : ''}
-            </p>
-            <p className="text-muted-foreground">
-              {w.visit_at ? `Visit ${when(w.visit_at)}` : 'Job in progress'}
-              {w.sent_at ? ` · photo sent ${when(w.sent_at)}` : ''}
-            </p>
-            <p className="break-all text-muted-foreground">Booking {w.booking_id}</p>
-            {photo(w.check_id, 'The visit photo waiting for review')}
-            <div className="mt-2 flex flex-wrap gap-2">
-              {w.status === 'awaiting_review' ? (
-                <>
-                  <Button type="button" className="min-h-11" disabled={busy} onClick={() => void run('admin_decide_visit_photo', { p_check_id: w.check_id, p_approve: true }, 'Approved. The buyer can see it now.')}>
-                    Approve
-                  </Button>
-                  <Button type="button" variant="secondary" className="min-h-11" disabled={busy} onClick={() => void run('admin_decide_visit_photo', { p_check_id: w.check_id, p_approve: false }, 'Refused. The vendor is asked for a new one.')}>
-                    Refuse
-                  </Button>
-                </>
-              ) : (
-                <Button type="button" className="min-h-11" disabled={busy} onClick={() => void run('admin_rescan_visit_photo', { p_check_id: w.check_id }, 'Sent to the scanner again.')}>
-                  Scan again
-                </Button>
-              )}
-            </div>
-          </li>
-        ))}
-      </ul>
-    </section>
-    <section className={sectionClass} aria-label="Visit photo reports">
-      <h2 className="text-lg font-bold text-foreground">Visit photo: not the person</h2>
-      <p className="mt-1 text-sm text-muted-foreground">
-        The booking is already cancelled and the refund waits under refund requests. Every photo view is recorded.
-      </p>
-      {data && data.reports.length === 0 ? <p className="mt-3 text-sm text-muted-foreground">Nothing waiting.</p> : null}
-      <ul className="mt-3 space-y-3">
-        {data?.reports.map((r) => (
-          <li key={r.check_id} className="rounded-2xl border border-border p-3 text-sm">
-            <p className="font-semibold text-foreground">
-              {r.vendor_name ?? 'Vendor'} sent {r.visitor_first_name}
-              {r.is_owner ? ' (owner)' : ''}
-            </p>
-            <p className="break-all text-muted-foreground">Booking {r.booking_id}</p>
-            {photos[r.check_id] ? (
-              // A short-lived private link: the image optimiser cannot fetch it.
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={photos[r.check_id]} alt="The photo the buyer reported" className="mt-2 max-w-60 rounded-xl" />
-            ) : r.deleted ? (
-              <p className="text-muted-foreground">The photo has been deleted.</p>
-            ) : (
-              <Button type="button" variant="secondary" className="mt-2 min-h-11" onClick={() => void view(r.check_id)}>
-                View photo
-              </Button>
-            )}
-            <label className="mt-2 block text-foreground">
-              Review note
-              <Input
-                className="mt-1 min-h-11"
-                maxLength={500}
-                value={notes[r.check_id] ?? ''}
-                onChange={(e) => setNotes((n) => ({ ...n, [r.check_id]: e.target.value }))}
-              />
-            </label>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {[true, false].map((strike) => (
-                <Button
-                  key={String(strike)}
-                  type="button"
-                  variant={strike ? 'primary' : 'secondary'}
-                  className="min-h-11"
-                  disabled={busy}
-                  onClick={() =>
-                    void run('admin_review_visit_photo', { p_check_id: r.check_id, p_note: notes[r.check_id] ?? '', p_strike: strike }, 'Reviewed.')
-                  }
-                >
-                  {strike ? 'Close with a strike' : 'Close without a strike'}
-                </Button>
-              ))}
-            </div>
-          </li>
-        ))}
-      </ul>
-      <div className="mt-4 border-t border-border pt-3">
-        <h3 className="text-sm font-bold text-foreground">Let a visit or job go ahead without a photo</h3>
-        <label className="mt-2 block text-sm text-foreground">
-          Booking ID
-          <Input className="mt-1 min-h-11" value={override.booking} onChange={(e) => setOverride((o) => ({ ...o, booking: e.target.value.trim() }))} />
-        </label>
-        <label className="mt-2 block text-sm text-foreground">
-          Reason
-          <Input className="mt-1 min-h-11" maxLength={500} value={override.reason} onChange={(e) => setOverride((o) => ({ ...o, reason: e.target.value }))} />
-        </label>
+    <div className="space-y-5">
+      {notice ? <Notice tone="info">{notice}</Notice> : null}
+      <Panel
+        id="waiting"
+        title="Waiting to be shown"
+        description={
+          data?.settings.scanner_enabled === false
+            ? 'The virus scanner is off. Approve a photo to show it to the buyer, or refuse it so the vendor takes another. Every view and decision is recorded.'
+            : 'The virus scanner is on. Photos here could not be scanned and are not shown to the buyer. Scan them again, or switch the scanner off in Settings to approve them yourself.'
+        }
+      >
+        {!data ? (
+          <LoadingRows rows={2} label="Loading photos" />
+        ) : data.waiting.length === 0 ? (
+          <EmptyState title="Nothing waiting" description="Photos that need a person show up here." />
+        ) : (
+          <ul className="space-y-3">
+            {data.waiting.map((w) => (
+              <li key={w.check_id} className="flex flex-col gap-4 rounded-2xl border border-border/70 bg-card p-4 sm:flex-row">
+                <PhotoBox url={photos[w.check_id]} alt="The visit photo waiting for review" onView={() => void view(w.check_id)} />
+                <div className="min-w-0 flex-1 space-y-3">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <p className="font-extrabold">
+                      {w.vendor_name ?? 'Vendor'} sent {w.visitor_first_name}
+                      {w.is_owner ? ' (owner)' : ''}
+                    </p>
+                    <StatusBadge status={w.status}>{w.status === 'awaiting_review' ? 'Waiting for approval' : 'Not scanned'}</StatusBadge>
+                  </div>
+                  <KeyFacts
+                    columns={2}
+                    items={[
+                      { label: 'Visit', value: w.visit_at ? fmtWhen(w.visit_at) : 'Job in progress' },
+                      { label: 'Photo sent', value: w.sent_at ? fmtWhen(w.sent_at) : '—' },
+                      { label: 'Booking', value: <span className="break-all font-mono text-xs">{w.booking_id}</span> },
+                    ]}
+                  />
+                  <div className="flex flex-wrap gap-2">
+                    {w.status === 'awaiting_review' ? (
+                      <>
+                        <Button
+                          type="button"
+                          disabled={busy}
+                          onClick={() =>
+                            setPending({
+                              title: 'Show this photo to the buyer?',
+                              description: 'The buyer can see it straight away. This decision is recorded.',
+                              label: 'Approve',
+                              fn: 'admin_decide_visit_photo',
+                              args: { p_check_id: w.check_id, p_approve: true },
+                              done: 'Approved. The buyer can see it now.',
+                            })
+                          }
+                        >
+                          Approve
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          disabled={busy}
+                          onClick={() =>
+                            setPending({
+                              title: 'Refuse this photo?',
+                              description: 'The vendor is asked to take a new one. This decision is recorded.',
+                              label: 'Refuse',
+                              danger: true,
+                              fn: 'admin_decide_visit_photo',
+                              args: { p_check_id: w.check_id, p_approve: false },
+                              done: 'Refused. The vendor is asked for a new one.',
+                            })
+                          }
+                        >
+                          Refuse
+                        </Button>
+                      </>
+                    ) : (
+                      <Button type="button" disabled={busy} onClick={() => void run('admin_rescan_visit_photo', { p_check_id: w.check_id }, 'Sent to the scanner again.')}>
+                        Scan again
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Panel>
+
+      <Panel
+        id="reports"
+        title="Visit photo: not the person"
+        description="The booking is already cancelled and the refund waits under refund requests. Every photo view is recorded."
+      >
+        {!data ? (
+          <LoadingRows rows={1} label="Loading reports" />
+        ) : data.reports.length === 0 ? (
+          <EmptyState title="No reports" description="When a buyer says the person is not who was sent, it shows up here." />
+        ) : (
+          <ul className="space-y-3">
+            {data.reports.map((r) => (
+              <li key={r.check_id} className="flex flex-col gap-4 rounded-2xl border border-danger/30 bg-card p-4 sm:flex-row">
+                <PhotoBox url={photos[r.check_id]} alt="The photo the buyer reported" deleted={r.deleted} onView={() => void view(r.check_id)} />
+                <div className="min-w-0 flex-1 space-y-3">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <p className="font-extrabold">
+                      {r.vendor_name ?? 'Vendor'} sent {r.visitor_first_name}
+                      {r.is_owner ? ' (owner)' : ''}
+                    </p>
+                    <StatusBadge tone="danger">Reported</StatusBadge>
+                  </div>
+                  <KeyFacts
+                    columns={2}
+                    items={[
+                      { label: 'Reported', value: r.reported_at ? fmtWhen(r.reported_at) : '—' },
+                      { label: 'Booking', value: <span className="break-all font-mono text-xs">{r.booking_id}</span> },
+                    ]}
+                  />
+                  <label className="block text-sm font-medium">
+                    Review note
+                    <input
+                      className={`${FILTER_FIELD_CLASS} mt-1.5`}
+                      maxLength={500}
+                      value={notes[r.check_id] ?? ''}
+                      onChange={(e) => setNotes((n) => ({ ...n, [r.check_id]: e.target.value }))}
+                    />
+                  </label>
+                  <div className="flex flex-wrap gap-2">
+                    {[true, false].map((strike) => (
+                      <Button
+                        key={String(strike)}
+                        type="button"
+                        variant={strike ? 'primary' : 'secondary'}
+                        disabled={busy}
+                        onClick={() =>
+                          setPending({
+                            title: strike ? 'Close with a strike?' : 'Close without a strike?',
+                            description: strike ? 'The vendor gets a strike on their record.' : 'The report is closed and the vendor gets no strike.',
+                            label: strike ? 'Close with a strike' : 'Close without a strike',
+                            danger: strike,
+                            fn: 'admin_review_visit_photo',
+                            args: { p_check_id: r.check_id, p_note: notes[r.check_id] ?? '', p_strike: strike },
+                            done: 'Reviewed.',
+                          })
+                        }
+                      >
+                        {strike ? 'Close with a strike' : 'Close without a strike'}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Panel>
+
+      <Panel id="override" title="Let a visit or job go ahead without a photo" description="Use this only when the visit must go ahead. The reason is kept on the record." tone="warning">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="block text-sm font-medium">
+            Booking ID
+            <input className={`${FILTER_FIELD_CLASS} mt-1.5`} value={override.booking} onChange={(e) => setOverride((o) => ({ ...o, booking: e.target.value.trim() }))} />
+          </label>
+          <label className="block text-sm font-medium">
+            Reason (at least 10 characters)
+            <input className={`${FILTER_FIELD_CLASS} mt-1.5`} maxLength={500} value={override.reason} onChange={(e) => setOverride((o) => ({ ...o, reason: e.target.value }))} />
+          </label>
+        </div>
         <Button
           type="button"
           variant="secondary"
-          className="mt-2 min-h-11"
+          className="mt-3"
           disabled={busy || !override.booking || override.reason.trim().length < 10}
-          onClick={() => void run('admin_override_visit_photo', { p_booking_id: override.booking, p_reason: override.reason }, 'Override saved.')}
+          onClick={() =>
+            setPending({
+              title: 'Let this go ahead without a photo?',
+              description: 'The booking skips the visit photo check. This is recorded.',
+              label: 'Override',
+              danger: true,
+              fn: 'admin_override_visit_photo',
+              args: { p_booking_id: override.booking, p_reason: override.reason },
+              done: 'Override saved.',
+            })
+          }
         >
           Override
         </Button>
-      </div>
-      {notice ? <p role="status" className="mt-3 text-sm font-medium text-foreground">{notice}</p> : null}
-    </section>
+      </Panel>
+
+      <ConfirmDialog
+        open={pending !== null}
+        busy={busy}
+        danger={pending?.danger}
+        title={pending?.title ?? ''}
+        description={pending?.description}
+        confirmLabel={pending?.label ?? 'Confirm'}
+        onCancel={() => setPending(null)}
+        onConfirm={() => void confirmPending()}
+      />
     </div>
   );
 }

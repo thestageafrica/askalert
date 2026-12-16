@@ -17,6 +17,7 @@ import {
 import { useAdminStore } from '../../lib/admin-store';
 import { requestAdminClient } from '../../lib/request-admin';
 import { vendorReviewClient } from '../../lib/vendor-review';
+import { ConfirmDialog, Notice, Panel } from '../admin-ui';
 
 type VendorChoice = { id: string; name: string };
 
@@ -102,35 +103,16 @@ export function RequestActions({ detail, onDone }: Props) {
 
   if (!anyAllowed) {
     return (
-      <section className="rounded-2xl border border-border bg-card p-4" aria-labelledby="actions-title">
-        <h2 id="actions-title" className="text-base font-extrabold">
-          Actions
-        </h2>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Your role can view this request. It cannot act on it.
-        </p>
-      </section>
+      <Panel id="actions" title="Actions">
+        <p className="text-sm text-muted-foreground">Your role can view this request. It cannot act on it.</p>
+      </Panel>
     );
   }
 
   return (
-    <section className="space-y-4 rounded-2xl border border-border bg-card p-4" aria-labelledby="actions-title">
-      <h2 id="actions-title" className="text-base font-extrabold">
-        Actions
-      </h2>
-
-      {notice ? (
-        <p
-          role={notice.tone === 'error' ? 'alert' : 'status'}
-          className={
-            notice.tone === 'error'
-              ? 'rounded-xl border border-danger/40 p-3 text-sm text-danger'
-              : 'rounded-xl border border-success/40 bg-success/10 p-3 text-sm text-foreground'
-          }
-        >
-          {notice.text}
-        </p>
-      ) : null}
+    <Panel id="actions" title="Actions" description="Every action is checked again in the database and saved in the request history.">
+    <div className="space-y-4">
+      {notice ? <Notice tone={notice.tone === 'error' ? 'danger' : 'success'}>{notice.text}</Notice> : null}
 
       {!open ? (
         <p className="rounded-xl bg-card-muted p-3 text-sm text-muted-foreground">
@@ -302,38 +284,36 @@ export function RequestActions({ detail, onDone }: Props) {
             maxLength={REQUEST_REASON_MAX}
             onChange={(event) => setReason(event.target.value)}
           />
-          {confirming === 'cancel' || confirming === 'close_unmet' ? (
-            <div className="space-y-2 rounded-xl border border-danger/40 p-3">
-              <p className="text-sm">
-                {confirming === 'cancel'
-                  ? 'Cancel this request? The buyer and the vendors who were asked will be told.'
-                  : 'Close this request as unmet demand? It is saved so we can add vendors for it.'}
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  type="button"
-                  loading={busy === confirming}
-                  onClick={() => void run({ action: confirming, requestId: detail.id, reason })}
-                >
-                  {confirming === 'cancel' ? 'Yes, cancel it' : 'Yes, close it'}
-                </Button>
-                <Button type="button" variant="ghost" onClick={() => setConfirming(null)}>
-                  Not now
-                </Button>
-              </div>
-            </div>
-          ) : (
-            <div className="flex flex-wrap gap-2">
-              <Button type="button" variant="secondary" onClick={() => setConfirming('cancel')}>
-                Cancel request
-              </Button>
-              <Button type="button" variant="secondary" onClick={() => setConfirming('close_unmet')}>
-                Close as unmet demand
-              </Button>
-            </div>
-          )}
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="secondary" onClick={() => setConfirming('cancel')}>
+              Cancel request
+            </Button>
+            <Button type="button" variant="secondary" onClick={() => setConfirming('close_unmet')}>
+              Close as unmet demand
+            </Button>
+          </div>
+          <ConfirmDialog
+            open={confirming === 'cancel' || confirming === 'close_unmet'}
+            busy={busy === confirming}
+            danger
+            title={confirming === 'close_unmet' ? 'Close as unmet demand?' : 'Cancel this request?'}
+            description={
+              confirming === 'close_unmet'
+                ? 'It is saved so we can add vendors for it.'
+                : 'The buyer and the vendors who were asked will be told.'
+            }
+            confirmLabel={confirming === 'close_unmet' ? 'Yes, close it' : 'Yes, cancel it'}
+            cancelLabel="Not now"
+            onCancel={() => setConfirming(null)}
+            onConfirm={() => {
+              if (confirming === 'cancel' || confirming === 'close_unmet') {
+                void run({ action: confirming, requestId: detail.id, reason });
+              }
+            }}
+          />
         </div>
       ) : null}
-    </section>
+    </div>
+    </Panel>
   );
 }

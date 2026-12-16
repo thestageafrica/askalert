@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { Button, cn } from '@askalert/ui';
+import { Button } from '@askalert/ui';
 import {
   NOT_LIVE_TEXT,
   candidateStatusLabel,
@@ -16,21 +16,16 @@ import {
   type RequestDetail,
 } from '@askalert/db';
 import { formatNairaFromKobo } from '../../lib/format-naira';
-import {
-  formatWhen,
-  labelForSlug,
-  requestAdminClient,
-  requestStatusClass,
-  waitingText,
-} from '../../lib/request-admin';
+import { formatWhen, labelForSlug, requestAdminClient, waitingText } from '../../lib/request-admin';
+import { toneForStatus } from '../../lib/status-tone';
+import { DetailLayout, EmptyState, ErrorState, KeyFacts, LoadingRows, PageHeader, Panel, StatusBadge, Timeline } from '../admin-ui';
 import { RequestActions } from './request-actions';
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="space-y-3 rounded-2xl border border-border bg-card p-4">
-      <h2 className="text-base font-extrabold">{title}</h2>
-      {children}
-    </section>
+    <Panel title={title}>
+      <div className="space-y-3">{children}</div>
+    </Panel>
   );
 }
 
@@ -40,8 +35,8 @@ function Empty({ text }: { text: string }) {
 
 function Row({ left, right }: { left: ReactNode; right?: ReactNode }) {
   return (
-    <li className="flex flex-wrap items-start justify-between gap-2 rounded-xl border border-border/60 bg-card-muted/50 px-3 py-2.5 text-sm">
-      <div>{left}</div>
+    <li className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 rounded-xl border border-border/60 bg-card-muted/40 px-3.5 py-3 text-sm">
+      <div className="min-w-0 break-words">{left}</div>
       {right ? <div className="text-right text-xs text-muted-foreground">{right}</div> : null}
     </li>
   );
@@ -73,18 +68,12 @@ export function RequestDetailPage({ requestId }: { requestId: string }) {
   }, [load]);
 
   if (!configured) {
-    return (
-      <p className="rounded-2xl border border-dashed border-border bg-card p-6 text-sm text-muted-foreground">
-        This build is not connected to Supabase, so there is no real request to show.
-      </p>
-    );
+    return <EmptyState title="Not connected" description="This build is not connected to Supabase, so there is no real request to show." />;
   }
   if (error) {
     return (
       <div className="space-y-4">
-        <p role="alert" className="rounded-2xl border border-danger/40 bg-card p-4 text-sm text-danger">
-          {error}
-        </p>
+        <ErrorState message={error} onRetry={() => void load()} />
         <Button href="/requests/" variant="secondary">
           Back to the queue
         </Button>
@@ -92,38 +81,56 @@ export function RequestDetailPage({ requestId }: { requestId: string }) {
     );
   }
   if (!detail) {
-    return <div className="h-40 animate-pulse rounded-2xl bg-card-muted" aria-busy="true" />;
+    return <LoadingRows rows={4} label="Loading request" />;
   }
 
   const items = Array.isArray(detail.need.items) ? detail.need.items : [];
   const summary = typeof detail.need.summary === 'string' ? detail.need.summary : null;
   const waiting = detail.is_waiting ? waitingText(hoursSince(detail.waiting_since)) : null;
 
-  return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Request</p>
-          <h1 className="text-3xl font-extrabold tracking-tight">{detail.reference}</h1>
-          <p className="mt-2 text-sm text-muted-foreground">
-            {labelForSlug(detail.category_slug)}
-            {detail.type_slug ? ` · ${labelForSlug(detail.type_slug)}` : ''} · {labelForSlug(detail.area_slug)}
-          </p>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {requestSourceLabel(detail.source)} · Buyer {maskedBuyer(detail.buyer_last4)} · Sent{' '}
-            {formatWhen(detail.created_at)}
-          </p>
-        </div>
-        <div className="flex flex-col items-end gap-1.5">
-          <span className={cn('rounded-full px-3 py-1 text-xs font-bold', requestStatusClass(detail.status))}>
+  const header = (
+    <PageHeader
+      hero
+      back={{ href: '/requests/', label: 'Back to the queue' }}
+      eyebrow="Request"
+      title={detail.reference}
+      description={
+        <>
+          {labelForSlug(detail.category_slug)}
+          {detail.type_slug ? ` · ${labelForSlug(detail.type_slug)}` : ''} · {labelForSlug(detail.area_slug)}
+        </>
+      }
+      badges={
+        <>
+          <StatusBadge tone={toneForStatus(detail.status)}>
             {detail.lifecycle ? lifecycleLabel(detail.lifecycle) : requestStatusLabel(detail.status)}
-          </span>
-          {waiting ? <span className="text-xs font-semibold text-muted-foreground">{waiting}</span> : null}
-          <span className="text-xs text-muted-foreground">{inspectionStateLabel(detail.inspection_state)}</span>
-        </div>
-      </div>
+          </StatusBadge>
+          {waiting ? <StatusBadge tone="warning">{waiting}</StatusBadge> : null}
+          <StatusBadge tone="info" className="!bg-surface/15 !text-surface">
+            {inspectionStateLabel(detail.inspection_state)}
+          </StatusBadge>
+        </>
+      }
+    >
+      <KeyFacts
+        onDark
+        columns={4}
+        items={[
+          { label: 'Source', value: requestSourceLabel(detail.source) },
+          { label: 'Buyer', value: maskedBuyer(detail.buyer_last4) },
+          { label: 'Sent', value: formatWhen(detail.created_at) },
+          { label: 'Quotes', value: String(detail.quote_list.length) },
+        ]}
+      />
+    </PageHeader>
+  );
 
-      <RequestActions detail={detail} onDone={() => void load()} />
+  return (
+    <DetailLayout
+      header={header}
+      aside={<RequestActions detail={detail} onDone={() => void load()} />}
+      main={
+        <>
 
       <Section title="What the buyer asked for">
         {summary ? <p className="text-sm">{summary}</p> : null}
@@ -460,26 +467,20 @@ export function RequestDetailPage({ requestId }: { requestId: string }) {
       </Section>
 
       <Section title="Timeline">
-        <ol className="space-y-2">
-          {detail.timeline.map((entry, index) => (
-            <Row
-              key={`${entry.at}-${entry.kind}-${index}`}
-              left={
-                <>
-                  <p className="font-semibold">{timelineLabel(entry.kind)}</p>
-                  {entry.detail ? <p className="text-xs text-muted-foreground">{entry.detail}</p> : null}
-                </>
-              }
-              right={<p>{formatWhen(entry.at)}</p>}
-            />
-          ))}
-        </ol>
+        <Timeline
+          empty="No events yet."
+          items={detail.timeline.map((entry, index) => ({
+            key: `${entry.at}-${entry.kind}-${index}`,
+            title: timelineLabel(entry.kind),
+            meta: formatWhen(entry.at),
+            detail: entry.detail ?? undefined,
+          }))}
+        />
       </Section>
 
-      <Button href="/requests/" variant="secondary">
-        Back to the queue
-      </Button>
-    </div>
+        </>
+      }
+    />
   );
 }
 
