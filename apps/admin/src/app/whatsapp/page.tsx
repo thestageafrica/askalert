@@ -690,16 +690,16 @@ export default function LiveWhatsAppPage() {
   const showConversation = Boolean(selectedId);
 
   return (
-    <div className="-mx-4 -my-4 flex min-h-[calc(100dvh-4.25rem)] max-w-none flex-1 flex-col gap-2 overflow-hidden px-3 py-2 sm:-mx-6 sm:-my-6 sm:px-4 sm:py-2 lg:-mx-8 lg:-my-8 lg:min-h-0 lg:px-5">
-      <header className="shrink-0 rounded-2xl border border-border/60 bg-card px-3 py-2 sm:px-4">
+    <div className="-mx-4 -my-4 flex min-h-[calc(100dvh-4.25rem)] max-w-none flex-1 flex-col gap-2 overflow-clip px-3 py-2 sm:-mx-6 sm:-my-6 sm:px-4 sm:py-2 lg:-mx-8 lg:-my-8 lg:min-h-0 lg:px-5">
+      <header className="shrink-0 rounded-2xl border border-border/60 bg-card px-3 py-1.5 sm:px-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-3">
-            <span aria-hidden className="flex size-9 items-center justify-center rounded-xl bg-navy-950 text-orange-400">
+            <span aria-hidden className="flex size-8 items-center justify-center rounded-xl bg-navy-950 text-orange-400">
               <SendIcon className="size-4" />
             </span>
             <div className="min-w-0">
               <h1 className="text-lg font-extrabold leading-tight text-foreground sm:text-xl">Live WhatsApp</h1>
-              <p className="hidden text-xs text-muted-foreground sm:block">Every buyer and vendor conversation, with the bot and the team.</p>
+              <p className="hidden text-xs text-muted-foreground [@media(min-height:820px)]:block">Every buyer and vendor conversation, with the bot and the team.</p>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -837,64 +837,37 @@ export default function LiveWhatsAppPage() {
             </div>
           ) : (
             <>
-              <div className="shrink-0 space-y-2.5 border-b border-border/60 px-4 py-3 sm:px-5">
+              <div className="shrink-0 space-y-2 border-b border-border/60 px-4 py-2.5 sm:px-5">
                 <BackButton className="lg:hidden" onClick={clearSelection} />
-                <div className="flex flex-wrap items-center gap-3">
+                <div className="flex items-center gap-3">
                   <ContactAvatar
                     name={selected.profileName || `Contact ··${selected.phoneLast4}`}
                     vendor={selected.partyRole === 'vendor'}
-                    size="lg"
                   />
                   <div className="min-w-0 flex-1">
-                    <h2 className="truncate text-lg font-extrabold leading-tight text-foreground">
+                    <h2 className="truncate text-base font-extrabold leading-tight text-foreground">
                       {selected.profileName || `Contact ··${selected.phoneLast4}`}
                     </h2>
-                    <p className="text-xs text-muted-foreground">
+                    <p className="truncate text-xs text-muted-foreground">
                       ··{selected.phoneLast4} · {selected.partyRole === 'vendor' ? 'Vendor' : 'Buyer'} · step {selected.captureStep ?? '—'}
                     </p>
                   </div>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <StatusBadge tone={deskTone(selected.deskStatus)}>{deskStatusLabel(selected.deskStatus)}</StatusBadge>
-                    <StatusBadge tone={windowOpen ? 'success' : 'warning'}>
-                      {windowOpen ? `Reply window ${formatCountdown(windowMs)}` : 'Window closed'}
-                    </StatusBadge>
-                  </div>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span
-                    className={cn(
-                      'inline-flex min-h-8 items-center gap-1.5 rounded-full px-3 text-xs font-bold',
-                      selected.humanControlled ? 'bg-orange-500/15 text-orange-text' : 'bg-navy-950 text-orange-400',
-                    )}
-                  >
-                    <span aria-hidden className="size-1.5 rounded-full bg-current" />
-                    {selected.humanControlled ? 'A person is replying' : 'The bot is replying'}
-                  </span>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    className="min-h-9 px-3 text-xs"
-                    disabled={busy || readOnly || Boolean(adminId && selected.assignedTo === adminId)}
-                    onClick={() => void onAssignToMe()}
-                  >
-                    {adminId && selected.assignedTo === adminId ? 'Assigned to you' : 'Assign to me'}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    className="min-h-9 px-3 text-xs"
-                    disabled={busy || readOnly}
-                    onClick={() => void onToggleResolve()}
-                  >
-                    {selected.deskStatus === 'resolved' ? 'Reopen' : 'Resolve'}
-                  </Button>
                   <button
                     type="button"
-                    className="min-h-11 text-xs font-bold text-orange-text lg:hidden"
+                    className="min-h-11 shrink-0 text-xs font-bold text-orange-text lg:hidden"
                     onClick={() => setMobileContextOpen((open) => !open)}
                   >
-                    {mobileContextOpen ? 'Hide details' : 'Details'}
+                    {mobileContextOpen ? 'Hide' : 'Details'}
                   </button>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <StatusBadge tone={deskTone(selected.deskStatus)}>{deskStatusLabel(selected.deskStatus)}</StatusBadge>
+                  <StatusBadge tone={windowOpen ? 'success' : 'warning'}>
+                    {windowOpen ? `Window ${formatCountdown(windowMs)}` : 'Window closed'}
+                  </StatusBadge>
+                  <StatusBadge tone={selected.humanControlled ? 'accent' : 'neutral'}>
+                    {selected.humanControlled ? 'A person is replying' : 'Bot is replying'}
+                  </StatusBadge>
                 </div>
               </div>
 
@@ -1089,7 +1062,7 @@ export default function LiveWhatsAppPage() {
                             });
                           }
                         }}
-                        rows={2}
+                        rows={1}
                         disabled={busy || readOnly}
                         placeholder={
                           confirmTakeover
@@ -1098,7 +1071,7 @@ export default function LiveWhatsAppPage() {
                               ? 'Write the message the buyer should receive…'
                               : 'Take over & send — write your reply…'
                         }
-                        className="max-h-24 min-h-[2.75rem] w-full resize-y rounded-2xl border border-border bg-surface py-2 pl-3 pr-14 text-sm outline-none ring-orange-500/30 focus:ring-2"
+                        className="max-h-24 min-h-[2.75rem] w-full resize-none rounded-2xl border border-border bg-surface py-2 pl-3 pr-14 text-sm outline-none ring-orange-500/30 focus:ring-2"
                       />
                       <button
                         type="button"
