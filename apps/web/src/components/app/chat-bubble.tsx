@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import { cn } from '@askalert/ui';
 import { Avatar } from './avatar';
 import { ChatMessageBody, chatBodyIsStructured } from './chat-message-body';
@@ -116,12 +115,12 @@ export function ChatBubble({
         ) : null}
         {requestRef ? (
           requestHref ? (
-            <Link
+            <a
               href={requestHref}
               className="mb-1.5 inline-flex min-h-8 items-center gap-1 rounded-full border border-border/70 bg-card px-2.5 text-[11px] font-bold text-foreground hover:border-orange-500/50"
             >
               Request {requestRef} ›
-            </Link>
+            </a>
           ) : (
             <span className="mb-1.5 inline-flex min-h-8 items-center rounded-full border border-border/70 bg-card px-2.5 text-[11px] font-bold text-foreground">
               Request {requestRef}
