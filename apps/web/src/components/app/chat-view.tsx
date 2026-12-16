@@ -590,7 +590,7 @@ export function ChatView({ chatId }: { chatId: string }) {
         </p>
       ) : null}
 
-      <div className="shrink-0 space-y-2 border-t border-border/80 bg-card/95 px-3 py-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur lg:bg-background/95 lg:px-4 lg:py-3 lg:pb-3">
+      <div className="shrink-0 space-y-2 border-t border-border/70 bg-card/95 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2.5 backdrop-blur lg:bg-card lg:px-4 lg:pb-3">
         {pendingMedia.length ? (
           <div className="flex gap-2 overflow-x-auto">
             {pendingMedia.map((item) => (
@@ -615,7 +615,7 @@ export function ChatView({ chatId }: { chatId: string }) {
             <button
               key={reply}
               type="button"
-              className="shrink-0 rounded-full border border-border bg-card px-3 py-2 text-xs font-semibold text-foreground"
+              className="min-h-9 shrink-0 rounded-full border border-border/70 bg-surface-subtle px-3.5 text-xs font-semibold text-foreground transition hover:border-orange-500/50 hover:bg-orange-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
               onClick={() => send(reply)}
             >
               {reply}
@@ -624,7 +624,7 @@ export function ChatView({ chatId }: { chatId: string }) {
           {!isLiveHub ? (
             <button
               type="button"
-              className="shrink-0 rounded-full border border-border bg-card px-3 py-2 text-xs font-semibold text-foreground"
+              className="min-h-9 shrink-0 rounded-full border border-border/70 bg-surface-subtle px-3.5 text-xs font-semibold text-foreground transition hover:border-orange-500/50 hover:bg-orange-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
               onClick={() => {
                 void (async () => {
                   const entitlement = await consume('send_whatsapp');
@@ -645,7 +645,7 @@ export function ChatView({ chatId }: { chatId: string }) {
           ) : null}
         </div>
         <form
-          className="flex gap-2"
+          className="flex items-end gap-1.5 rounded-[1.75rem] border border-border/70 bg-surface-subtle/80 p-1.5 shadow-sm transition focus-within:border-orange-500/50 focus-within:ring-2 focus-within:ring-orange-500/25"
           onSubmit={(event) => {
             event.preventDefault();
             send(draft);
@@ -663,7 +663,7 @@ export function ChatView({ chatId }: { chatId: string }) {
           />
           <button
             type="button"
-            className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full border border-border/70 bg-card text-muted-foreground transition hover:border-orange-500/40 hover:text-orange-text"
+            className="flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground transition hover:bg-orange-500/10 hover:text-orange-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
             onClick={() => fileRef.current?.click()}
             aria-label="Attach photo"
           >
@@ -676,7 +676,7 @@ export function ChatView({ chatId }: { chatId: string }) {
             rows={1}
             aria-label="Message"
             placeholder={isLiveHub ? 'Message AskAlert…' : 'Type a message'}
-            className="min-h-[2.75rem] flex-1 resize-none overflow-y-auto rounded-2xl border border-border/70 bg-surface-subtle/90 px-3.5 py-2.5 text-sm leading-relaxed text-foreground placeholder:text-muted-foreground/80 focus:border-orange-500/50 focus:outline-none focus:ring-2 focus:ring-orange-500/30"
+            className="min-h-11 flex-1 resize-none overflow-y-auto bg-transparent px-2 py-2.5 text-[15px] leading-relaxed text-foreground placeholder:text-muted-foreground/80 focus:outline-none"
             style={{ maxHeight: '8rem' }}
             value={draft}
             onChange={(event) => {
@@ -695,7 +695,7 @@ export function ChatView({ chatId }: { chatId: string }) {
           <button
             type="submit"
             disabled={!draft.trim() && pendingMedia.length === 0}
-            className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full bg-orange-500 text-navy-900 shadow-[0_4px_14px_color-mix(in_srgb,var(--orange-500)_40%,transparent)] transition hover:bg-orange-400 disabled:opacity-40"
+            className="flex size-11 shrink-0 items-center justify-center rounded-full bg-orange-500 text-navy-900 shadow-[0_4px_14px_color-mix(in_srgb,var(--orange-500)_40%,transparent)] transition hover:bg-orange-400 active:scale-95 disabled:bg-border disabled:text-muted-foreground disabled:shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
             aria-label="Send message"
           >
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden>

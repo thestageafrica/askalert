@@ -310,14 +310,14 @@ export function VendorChatView({ conversationId }: { conversationId: string }) {
               <button
                 key={reply}
                 type="button"
-                className="shrink-0 rounded-full border border-border bg-card px-3 py-2 text-xs font-semibold text-foreground hover:border-orange-500/40 hover:text-orange-text"
+                className="min-h-9 shrink-0 rounded-full border border-border/70 bg-surface-subtle px-3.5 text-xs font-semibold text-foreground transition hover:border-orange-500/50 hover:bg-orange-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
                 onClick={() => setDraft(reply)}
               >
                 {reply}
               </button>
             ))}
           </div>
-          <div className="flex items-end gap-2">
+          <div className="flex items-end gap-1.5 rounded-[1.75rem] border border-border/70 bg-surface-subtle/80 p-1.5 shadow-sm transition focus-within:border-orange-500/50 focus-within:ring-2 focus-within:ring-orange-500/25">
             <textarea
               ref={inputRef}
               rows={1}
@@ -335,7 +335,7 @@ export function VendorChatView({ conversationId }: { conversationId: string }) {
                 }
               }}
               placeholder="Write a reply…"
-              className="min-h-[2.75rem] flex-1 resize-none overflow-y-auto rounded-2xl border border-border/70 bg-surface-subtle/90 px-3.5 py-2.5 text-sm leading-relaxed text-foreground placeholder:text-muted-foreground/80 focus:border-orange-500/50 focus:outline-none focus:ring-2 focus:ring-orange-500/30 disabled:opacity-50"
+              className="min-h-11 flex-1 resize-none overflow-y-auto bg-transparent px-3 py-2.5 text-[15px] leading-relaxed text-foreground placeholder:text-muted-foreground/80 focus:outline-none disabled:opacity-50"
               style={{ maxHeight: '8rem' }}
               disabled={busy || !hub.ready}
               aria-label="Message"
@@ -344,7 +344,7 @@ export function VendorChatView({ conversationId }: { conversationId: string }) {
               type="button"
               disabled={busy || !hub.ready || !draft.trim()}
               onClick={send}
-              className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full bg-orange-500 text-navy-900 shadow-[0_4px_14px_color-mix(in_srgb,var(--orange-500)_40%,transparent)] transition hover:bg-orange-400 disabled:opacity-40"
+              className="flex size-11 shrink-0 items-center justify-center rounded-full bg-orange-500 text-navy-900 shadow-[0_4px_14px_color-mix(in_srgb,var(--orange-500)_40%,transparent)] transition hover:bg-orange-400 active:scale-95 disabled:bg-border disabled:text-muted-foreground disabled:shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
               aria-label="Send message"
             >
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden>

@@ -690,7 +690,7 @@ export default function LiveWhatsAppPage() {
   const showConversation = Boolean(selectedId);
 
   return (
-    <div className="-mx-4 -my-4 flex min-h-[calc(100dvh-4.25rem)] max-w-none flex-1 flex-col gap-2 overflow-clip px-3 py-2 sm:-mx-6 sm:-my-6 sm:px-4 sm:py-2 lg:-mx-8 lg:-my-8 lg:min-h-0 lg:px-5">
+    <div className="flex min-h-[calc(100dvh-8rem)] max-w-none flex-1 flex-col gap-3 overflow-clip lg:min-h-0">
       <header className="shrink-0 rounded-2xl border border-border/60 bg-card px-3 py-1.5 sm:px-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-3">
