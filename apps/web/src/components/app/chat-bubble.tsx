@@ -54,7 +54,6 @@ export function ChatBubble({
   const structured = chatBodyIsStructured(text);
 
   const tightTop = group === 'middle' || group === 'end';
-  const tightBottom = group === 'start' || group === 'middle';
   const radiusMine =
     group === 'single'
       ? 'rounded-[1.25rem] rounded-br-md'
@@ -78,8 +77,8 @@ export function ChatBubble({
       className={cn(
         'flex gap-2',
         mine ? 'justify-end' : 'justify-start',
-        tightTop ? '-mt-1' : 'mt-0',
-        tightBottom ? 'mb-0' : 'mb-1',
+        // Bubbles from one sender in a row sit close; a new sender or a pause opens a clear gap.
+        tightTop ? 'mt-1' : 'mt-4 first:mt-0',
       )}
     >
       {!mine && !system ? (
