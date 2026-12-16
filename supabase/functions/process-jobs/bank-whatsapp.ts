@@ -7,6 +7,7 @@
  */
 import { findBanks } from '../_shared/bank-match.ts';
 import { nameMatch } from '../_shared/bank-match.ts';
+import { buildSubaccountBody } from '../_shared/bank-subaccount.ts';
 
 // deno-lint-ignore no-explicit-any
 type JobClient = any;
@@ -110,17 +111,10 @@ export function createBankDeps(client: JobClient, log: SafeLog, siteUrl: string)
 
       // Only a matching name gets a provider account, and it stays pending until the vendor says yes.
       if (m.result === 'match') {
-        const sub = await flw('/subaccounts', key, {
-          account_bank: pick.code,
-          account_number: input.accountNumber,
-          business_name: String(ctx.business_name ?? 'AskAlert vendor'),
-          business_mobile: String(ctx.phone ?? ''),
-          split_type: 'percentage',
-          split_value: 0.1,
-        });
+        const sub = await flw('/subaccounts', key, buildSubaccountBody(ctx, pick.code, input.accountNumber));
         const subRef = typeof sub.data?.subaccount_id === 'string' ? (sub.data.subaccount_id as string) : '';
         if (!sub.ok || !subRef) {
-          log({ event: 'bank_wa_subaccount_failed', checkId });
+          log({ event: 'bank_wa_subaccount_failed', checkId, httpStatus: sub.httpStatus, reason: sub.reason });
           return { status: 'error' as const };
         }
         const ben = await flw('/beneficiaries', key, {
@@ -166,17 +160,10 @@ export function createBankDeps(client: JobClient, log: SafeLog, siteUrl: string)
       if (!key) return { status: 'error' as const };
       const again = await flw('/accounts/resolve', key, { account_number: input.accountNumber, account_bank: String(c.bank_code) });
       if (!again.ok || again.data?.account_name !== c.resolved_name) return { status: 'account_changed' as const };
-      const sub = await flw('/subaccounts', key, {
-        account_bank: String(c.bank_code),
-        account_number: input.accountNumber,
-        business_name: String(ctx.business_name ?? 'AskAlert vendor'),
-        business_mobile: String(ctx.phone ?? ''),
-        split_type: 'percentage',
-        split_value: 0.1,
-      });
+      const sub = await flw('/subaccounts', key, buildSubaccountBody(ctx, String(c.bank_code), input.accountNumber));
       const ref = typeof sub.data?.subaccount_id === 'string' ? (sub.data.subaccount_id as string) : '';
       if (!sub.ok || !ref) {
-        log({ event: 'bank_wa_subaccount_failed', checkId: input.checkId });
+        log({ event: 'bank_wa_subaccount_failed', checkId: input.checkId, httpStatus: sub.httpStatus, reason: sub.reason });
         return { status: 'error' as const };
       }
       const done = await client.rpc('service_vendor_bank_confirm', { p_check_id: input.checkId, p_subaccount_ref: ref });

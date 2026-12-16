@@ -14,6 +14,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 import { preflight, jsonCors } from '../_shared/cors.ts';
 import { verifyUser } from '../_shared/auth.ts';
 import { nameMatch } from '../_shared/bank-match.ts';
+import { buildSubaccountBody } from '../_shared/bank-subaccount.ts';
 
 const FLW = 'https://api.flutterwave.com/v3';
 const BANK_REFRESH_MS = 7 * 24 * 3600 * 1000;
@@ -142,15 +143,7 @@ Deno.serve(async (req: Request) => {
     if (!again.ok || again.data?.account_name !== c.resolved_name) {
       return jsonCors({ code: 'account_changed' }, 409, req);
     }
-    const sub = await flw('/subaccounts', key, {
-      account_bank: c.bank_code,
-      account_number: account,
-      business_name: String(ctx.business_name ?? 'AskAlert vendor'),
-      // Sent only when we hold one: an empty string fails the provider's validation.
-      ...(typeof ctx.phone === 'string' && ctx.phone.trim() ? { business_mobile: ctx.phone.trim() } : {}),
-      split_type: 'percentage',
-      split_value: 0.1,
-    });
+    const sub = await flw('/subaccounts', key, buildSubaccountBody(ctx, String(c.bank_code), account));
     const ref = typeof sub.data?.subaccount_id === 'string' ? (sub.data.subaccount_id as string) : '';
     if (!sub.ok || !ref) {
       // Why, without any number or name: the provider's reason has its digits masked.
