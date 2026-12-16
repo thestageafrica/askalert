@@ -148,7 +148,7 @@ function AdminShellFrame({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div className="min-h-screen bg-[radial-gradient(90%_60%_at_0%_0%,_color-mix(in_srgb,var(--orange-500)_10%,transparent),_transparent_50%),radial-gradient(70%_50%_at_100%_0%,_color-mix(in_srgb,var(--navy-700)_12%,transparent),_transparent_45%),var(--surface-subtle)] lg:grid lg:h-dvh lg:grid-cols-[16.5rem_1fr] lg:overflow-hidden">
+    <div className="min-h-screen bg-[radial-gradient(90%_60%_at_0%_0%,_color-mix(in_srgb,var(--orange-500)_10%,transparent),_transparent_50%),radial-gradient(70%_50%_at_100%_0%,_color-mix(in_srgb,var(--navy-700)_12%,transparent),_transparent_45%),var(--surface-subtle)] lg:grid lg:h-screen lg:grid-cols-[16.5rem_1fr] lg:overflow-hidden">
       <aside className="relative hidden border-r border-navy-700/60 bg-navy-950 text-surface lg:flex lg:h-full lg:min-h-0 lg:flex-col lg:overflow-y-auto aa-scroll">
         <div
           className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_70%_40%_at_0%_0%,_var(--glow-orange-strong),_transparent_55%)]"
