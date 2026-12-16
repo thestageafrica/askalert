@@ -408,24 +408,26 @@ export function describeRequestError(message: string): string {
 // Replies from the database. Checked with Zod before the screens use them.
 // ---------------------------------------------------------------------------
 
+/** A row with a missing text value still shows, as an empty string. */
+const textOrEmpty = z.string().nullable().transform((v) => v ?? '');
 export const requestRowSchema = z.object({
-  id: z.string().uuid(),
-  reference: z.string(),
-  source: z.string(),
-  category_slug: z.string(),
-  type_slug: z.string().nullable(),
-  service_slugs: z.array(z.string()),
-  area_slug: z.string(),
-  status: z.string(),
+  id: z.string(),
+  reference: textOrEmpty,
+  source: textOrEmpty,
+  category_slug: textOrEmpty,
+  type_slug: z.string().nullish().transform((v) => v ?? null),
+  service_slugs: z.array(z.string()).nullable().transform((v) => v ?? []),
+  area_slug: textOrEmpty,
+  status: textOrEmpty,
   lifecycle: z.string().nullable().optional(),
   created_at: z.string(),
-  last_activity_at: z.string().nullable(),
-  quotes: z.number().int(),
-  inspection_state: z.string().nullable(),
-  buyer_last4: z.string().nullable(),
-  is_stuck: z.boolean(),
-  waiting_hours: z.number().int().nullable(),
-  total_count: z.number().int(),
+  last_activity_at: z.string().nullish().transform((v) => v ?? null),
+  quotes: z.coerce.number().int().catch(0),
+  inspection_state: z.string().nullish().transform((v) => v ?? null),
+  buyer_last4: z.string().nullish().transform((v) => v ?? null),
+  is_stuck: z.boolean().nullable().transform((v) => v ?? false),
+  waiting_hours: z.number().nullable().transform((v) => (v === null ? null : Math.round(v))),
+  total_count: z.coerce.number().int(),
 });
 export type AdminRequestRow = z.infer<typeof requestRowSchema>;
 
@@ -436,7 +438,7 @@ export const requestDetailSchema = z.object({
   reference: z.string(),
   source: z.string(),
   category_slug: z.string(),
-  type_slug: z.string().nullable(),
+  type_slug: z.string().nullish().transform((v) => v ?? null),
   service_slugs: z.array(z.string()),
   area_slug: z.string(),
   status: z.string(),
@@ -444,10 +446,10 @@ export const requestDetailSchema = z.object({
   /** Prompt 81 shared lifecycle. Optional until every desk call fills it in. */
   lifecycle: z.string().nullable().optional(),
   created_at: z.string(),
-  last_activity_at: z.string().nullable(),
+  last_activity_at: z.string().nullish().transform((v) => v ?? null),
   quotes: z.number().int(),
-  inspection_state: z.string().nullable(),
-  buyer_last4: z.string().nullable(),
+  inspection_state: z.string().nullish().transform((v) => v ?? null),
+  buyer_last4: z.string().nullish().transform((v) => v ?? null),
   waiting_since: z.string().nullable(),
   is_waiting: z.boolean(),
   budget_min_minor: z.number().int().nullable(),
