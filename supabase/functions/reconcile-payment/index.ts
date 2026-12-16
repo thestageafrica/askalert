@@ -20,6 +20,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 import { preflight, jsonCors } from '../_shared/cors.ts';
 import { verifyUser } from '../_shared/auth.ts';
+import { applyArgs, readFlwVerify, type FlwReading, type FlwVerifyData } from '../_shared/flw-verify.ts';
 
 const STALE_ATTEMPT_SECONDS = 15 * 60; // 15 minutes
 
@@ -33,14 +34,7 @@ function log(event: string, fields: Record<string, unknown> = {}): void {
 
 type FlwVerifyResponse = {
   status: string;
-  data?: {
-    status?: string;
-    amount?: number;
-    currency?: string;
-    tx_ref?: string;
-    flw_ref?: string;
-    id?: number;
-  };
+  data?: FlwVerifyData;
   message?: string;
 };
 
@@ -273,7 +267,7 @@ Deno.serve(async (request: Request) => {
     let flwStatus = 'unknown';
     let flwAmountMinor = 0;
     let flwCurrency = 'NGN';
-    let flwRef = '';
+    let reading: FlwReading | null = null;
     let flwId: number | null = attempt.flw_tx_id ?? null;
     let flwTxRef = attempt.tx_ref;
     let flwHttpStatus = 0;
@@ -292,7 +286,7 @@ Deno.serve(async (request: Request) => {
         flwCurrency    = String(vd.currency ?? 'NGN').toUpperCase();
         flwId          = vd.id ?? flwId;
         flwTxRef       = String(vd.tx_ref ?? attempt.tx_ref);
-        flwRef         = String(vd.flw_ref ?? vd.id ?? '');
+        reading        = readFlwVerify(vd);
         log('reconcile_flw_verify_ok', {
           payment_id: paymentId,
           tx_ref_suffix: attempt.tx_ref.slice(-16),
@@ -336,7 +330,7 @@ Deno.serve(async (request: Request) => {
 
     const eventId = `flutterwave:charge.completed:${flwId ?? flwTxRef}`;
 
-    if (flwStatus === 'successful' || flwStatus === 'completed') {
+    if ((flwStatus === 'successful' || flwStatus === 'completed') && reading) {
       log('reconcile_apply_start', {
         payment_id: paymentId,
         tx_ref_suffix: flwTxRef.slice(-16),
@@ -348,14 +342,7 @@ Deno.serve(async (request: Request) => {
 
       const { data: applyResult, error: applyErr } = await svc.rpc(
         'service_apply_flutterwave_charge',
-        {
-          p_tx_ref:            flwTxRef,
-          p_provider_ref:      flwRef,
-          p_provider_event_id: eventId,
-          p_amount_minor:      flwAmountMinor,
-          p_currency:          flwCurrency,
-          p_flw_status:        flwStatus,
-        },
+        applyArgs(reading, flwTxRef, eventId, paymentId),
       );
 
       if (applyErr) {

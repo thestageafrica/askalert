@@ -146,12 +146,20 @@ Deno.serve(async (req: Request) => {
       account_bank: c.bank_code,
       account_number: account,
       business_name: String(ctx.business_name ?? 'AskAlert vendor'),
-      business_mobile: String(ctx.phone ?? ''),
+      // Sent only when we hold one: an empty string fails the provider's validation.
+      ...(typeof ctx.phone === 'string' && ctx.phone.trim() ? { business_mobile: ctx.phone.trim() } : {}),
       split_type: 'percentage',
       split_value: 0.1,
     });
     const ref = typeof sub.data?.subaccount_id === 'string' ? (sub.data.subaccount_id as string) : '';
-    if (!sub.ok || !ref) return jsonCors({ code: 'subaccount_failed' }, 502, req);
+    if (!sub.ok || !ref) {
+      // Why, without any number or name: the provider's reason has its digits masked.
+      console.log(JSON.stringify({
+        event: 'bank_subaccount_failed', checkId, httpStatus: sub.httpStatus, reason: sub.reason,
+        sandbox: settings?.sandbox ?? true, hasPhone: Boolean(ctx.phone),
+      }));
+      return jsonCors({ code: 'subaccount_failed' }, 502, req);
+    }
 
     const done = await admin.rpc('service_vendor_bank_confirm', { p_check_id: checkId, p_subaccount_ref: ref });
     if (done.error) {

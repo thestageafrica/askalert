@@ -1,0 +1,73 @@
+/**
+ * One reading of a Flutterwave verify response, shared by verify-payment, reconcile-payment and the
+ * webhook job, so the three never disagree about which field goes where.
+ *
+ *   providerRef   flw_ref as text; the numeric id as text only when no flw_ref came; otherwise null.
+ *                 Never an empty string (payments.provider_ref is unique).
+ *   flwTxId       the numeric transaction id, or null. Never derived from providerRef.
+ *   fees/settled  evidence only, in kobo. Expected settlement comes from our own split amounts.
+ */
+export type FlwVerifyData = {
+  status?: string;
+  amount?: number;
+  currency?: string;
+  tx_ref?: string;
+  flw_ref?: string;
+  id?: number;
+  app_fee?: number;
+  merchant_fee?: number;
+  amount_settled?: number;
+};
+
+export type FlwReading = {
+  status: string;
+  amountMinor: number;
+  currency: string;
+  txRef: string | null;
+  providerRef: string | null;
+  flwTxId: number | null;
+  appFeeMinor: number | null;
+  merchantFeeMinor: number | null;
+  settledMinor: number | null;
+};
+
+function toMinor(v: unknown): number | null {
+  if (v === null || v === undefined || v === '') return null;
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) : null;
+}
+
+export function readFlwVerify(vd: FlwVerifyData): FlwReading {
+  const flwRef = typeof vd.flw_ref === 'string' ? vd.flw_ref.trim() : '';
+  const idNum = Number(vd.id);
+  const flwTxId = Number.isSafeInteger(idNum) && idNum > 0 ? idNum : null;
+  const providerRef = flwRef || (flwTxId !== null ? String(flwTxId) : null);
+  return {
+    status: String(vd.status ?? 'failed').toLowerCase(),
+    amountMinor: toMinor(vd.amount) ?? 0,
+    currency: String(vd.currency ?? 'NGN').toUpperCase(),
+    txRef: typeof vd.tx_ref === 'string' && vd.tx_ref ? vd.tx_ref : null,
+    providerRef,
+    flwTxId,
+    appFeeMinor: toMinor(vd.app_fee),
+    merchantFeeMinor: toMinor(vd.merchant_fee),
+    settledMinor: toMinor(vd.amount_settled),
+  };
+}
+
+/** The named arguments for service_apply_flutterwave_charge that come from a reading. */
+export function applyArgs(r: FlwReading, txRef: string, eventId: string, requestedPaymentId?: string) {
+  return {
+    p_tx_ref: txRef,
+    p_provider_ref: r.providerRef,
+    p_provider_event_id: eventId,
+    p_amount_minor: r.amountMinor,
+    p_currency: r.currency,
+    p_flw_status: r.status,
+    p_flw_tx_id: r.flwTxId,
+    p_app_fee_minor: r.appFeeMinor,
+    p_merchant_fee_minor: r.merchantFeeMinor,
+    p_amount_settled_minor: r.settledMinor,
+    p_requested_payment_id: requestedPaymentId ?? null,
+  };
+}

@@ -43,7 +43,7 @@ async function sendToProvider(svc: Svc, refundId: string, flwKey: string): Promi
 
   const { data: pay } = await svc
     .from('payments')
-    .select('provider, provider_ref')
+    .select('provider, provider_ref, flw_tx_id')
     .eq('id', refund.payment_id)
     .maybeSingle();
 
@@ -54,8 +54,11 @@ async function sendToProvider(svc: Svc, refundId: string, flwKey: string): Promi
     return { ok: true, status: 'succeeded', completed: data };
   }
 
-  const flwTxId = Number(pay?.provider_ref);
-  if (!flwKey || !Number.isInteger(flwTxId) || flwTxId <= 0) {
+  // The numeric id has its own column. Older rows only have it in provider_ref (webhook wrote the id
+  // there), so fall back to that when it is a short all-digit value, never to a flw_ref.
+  const fromRef = /^\d{1,15}$/.test(String(pay?.provider_ref ?? '')) ? Number(pay?.provider_ref) : 0;
+  const flwTxId = Number(pay?.flw_tx_id ?? 0) || fromRef;
+  if (!flwKey || !Number.isSafeInteger(flwTxId) || flwTxId <= 0) {
     await svc.rpc('service_fail_refund', { p_refund_id: refundId, p_reason: 'provider_not_ready' });
     return { ok: false, code: 'provider_not_ready' };
   }

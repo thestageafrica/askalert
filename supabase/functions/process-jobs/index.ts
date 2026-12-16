@@ -4,6 +4,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 import { createClaudeFreeTextClient } from './claude-client.ts';
 import { createSupabaseWhatsAppStore } from './supabase-store.ts';
+import { applyArgs, readFlwVerify, type FlwReading, type FlwVerifyData } from '../_shared/flw-verify.ts';
 import { createSupabaseOutboxStore } from './outbox-store.ts';
 import {
   assertLogSafe,
@@ -447,9 +448,7 @@ async function handleFlutterwaveWebhookJob(
     if (!txRef && !flwId) return;
 
     // Re-verify via Flutterwave API — never trust webhook payload amounts
-    let verifiedStatus = 'failed';
-    let verifiedAmountMinor = 0;
-    let verifiedCurrency = 'NGN';
+    let reading: FlwReading | null = null;
 
     if (flwId) {
       // Use sandbox key when payment_provider_settings.sandbox = true.
@@ -474,13 +473,9 @@ async function handleFlutterwaveWebhookJob(
           if (verifyRes.ok) {
             const verifyJson = (await verifyRes.json()) as {
               status?: string;
-              data?: { status?: string; amount?: number; currency?: string; tx_ref?: string };
+              data?: FlwVerifyData;
             };
-            const vd = verifyJson.data ?? {};
-            verifiedStatus = String(vd.status ?? 'failed').toLowerCase();
-            const amountMajor = Number(vd.amount ?? 0);
-            verifiedAmountMinor = Number.isFinite(amountMajor) ? Math.round(amountMajor * 100) : 0;
-            verifiedCurrency = String(vd.currency ?? 'NGN');
+            reading = readFlwVerify(verifyJson.data ?? {});
           }
         } catch {
           // FLW verify unreachable — fall through with failed status
@@ -488,14 +483,11 @@ async function handleFlutterwaveWebhookJob(
       }
     }
 
-    const { error: payError } = await client.rpc('service_apply_flutterwave_charge', {
-      p_tx_ref: txRef,
-      p_provider_ref: providerRef || null,
-      p_provider_event_id: eventId,
-      p_amount_minor: verifiedAmountMinor,
-      p_currency: verifiedCurrency,
-      p_flw_status: verifiedStatus,
-    });
+    // Same reading as verify-payment and reconcile; an unverified webhook is applied as failed.
+    const { error: payError } = await client.rpc(
+      'service_apply_flutterwave_charge',
+      applyArgs(reading ?? readFlwVerify({ status: 'failed' }), txRef, eventId),
+    );
     if (payError) {
       throw new Error(payError.message ?? 'flutterwave_charge_apply_failed');
     }

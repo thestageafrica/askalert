@@ -19,6 +19,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 import { preflight, jsonCors } from '../_shared/cors.ts';
 import { verifyUser } from '../_shared/auth.ts';
+import { applyArgs, readFlwVerify, type FlwReading, type FlwVerifyData } from '../_shared/flw-verify.ts';
 
 function json(data: unknown, status = 200, req?: Request): Response {
   return jsonCors(data, status, req);
@@ -26,14 +27,7 @@ function json(data: unknown, status = 200, req?: Request): Response {
 
 type FlwVerifyResponse = {
   status: string;
-  data?: {
-    status?: string;
-    amount?: number;
-    currency?: string;
-    tx_ref?: string;
-    flw_ref?: string;
-    id?: number;
-  };
+  data?: FlwVerifyData;
 };
 
 Deno.serve(async (request: Request) => {
@@ -147,12 +141,9 @@ Deno.serve(async (request: Request) => {
     return json({ code: 'payments_not_configured' }, 503, request);
   }
 
-  let verifiedStatus = 'pending';
-  let verifiedAmountMinor = 0;
-  let verifiedCurrency = 'NGN';
+  let reading: FlwReading | null = null;
   let verifiedFlwId = flwTxId;
   let verifiedTxRef = txRef;
-  let providerRef = '';
 
   try {
     // Prefer flw_id verification if already known (more reliable than tx_ref lookup)
@@ -166,14 +157,9 @@ Deno.serve(async (request: Request) => {
 
     if (verifyRes.ok) {
       const verifyJson = (await verifyRes.json()) as FlwVerifyResponse;
-      const vd = verifyJson.data ?? {};
-      verifiedStatus       = String(vd.status ?? 'failed').toLowerCase();
-      const amountMajor    = Number(vd.amount ?? 0);
-      verifiedAmountMinor  = Number.isFinite(amountMajor) ? Math.round(amountMajor * 100) : 0;
-      verifiedCurrency     = String(vd.currency ?? 'NGN');
-      verifiedFlwId        = vd.id ?? verifiedFlwId;
-      verifiedTxRef        = String(vd.tx_ref ?? txRef);
-      providerRef          = String(vd.flw_ref ?? vd.id ?? '');
+      reading = readFlwVerify(verifyJson.data ?? {});
+      verifiedFlwId = reading.flwTxId ?? verifiedFlwId;
+      verifiedTxRef = reading.txRef ?? txRef;
     } else {
       // FLW API down: return current status, do not apply
       return json({
@@ -193,18 +179,13 @@ Deno.serve(async (request: Request) => {
   }
 
   // ── 7. Apply via the shared service function ───────────────────────────────
+  if (!reading) return json({ ok: false, code: 'flw_verify_error', status: payRow.status }, 200, request);
   const eventId = `flutterwave:charge.completed:${verifiedFlwId ?? txRef}`;
 
   const { data: applyResult, error: applyErr } = await svc.rpc(
     'service_apply_flutterwave_charge',
-    {
-      p_tx_ref:            verifiedTxRef,
-      p_provider_ref:      providerRef,
-      p_provider_event_id: eventId,
-      p_amount_minor:      verifiedAmountMinor,
-      p_currency:          verifiedCurrency,
-      p_flw_status:        verifiedStatus,
-    },
+    // paymentId is passed so a tx_ref that belongs to another payment is refused in the database.
+    applyArgs(reading, verifiedTxRef, eventId, paymentId),
   );
 
   if (applyErr) {
@@ -250,6 +231,7 @@ function reasonMessage(reason: string): string {
     case 'amount_mismatch':  return 'Payment amount did not match the invoice. Contact support.';
     case 'flw_status_not_successful': return 'Flutterwave reported the payment as unsuccessful.';
     case 'payment_not_found': return 'Payment record not found.';
+    case 'payment_mismatch': return 'That reference belongs to a different payment.';
     default: return 'Verification could not be applied.';
   }
 }
