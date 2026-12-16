@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { Button, Input, Skeleton } from '@askalert/ui';
 import { findBanks } from '@askalert/payments/browser';
 import { authClient } from '../../lib/auth/supabase-auth';
+import { BankAccountCard } from './bank-account-card';
+import { CheckIcon, ClockIcon, ShieldAlertIcon } from '../support/icons';
 import {
   bankErrorText,
   confirmBankAccount,
@@ -113,118 +115,168 @@ export function PayoutAccountView() {
 
   if (!state) {
     return (
-      <div className="mx-auto max-w-md p-4">
-        <Skeleton className="h-40 w-full" />
+      <div className="mx-auto max-w-md space-y-4 p-4">
+        <Skeleton className="aspect-[1.586/1] w-full rounded-[1.5rem]" />
+        <Skeleton className="h-32 w-full" />
       </div>
     );
   }
 
   const pausedUntil = state.account?.paused_until ?? null;
   const approved = state.review?.status === 'approved' && !state.review.expired;
+  const pendingReview = state.review?.status === 'pending_review';
+
+  // The card at the top shows what is true now, or a preview of what the vendor is adding.
+  const typing = Boolean(bank) || number.length > 0 || Boolean(found);
+  const card = typing ? (
+    <BankAccountCard
+      status="preview"
+      bankName={bank?.name ?? null}
+      last4={numberOk ? number.slice(-4) : null}
+      holderName={found?.account_name ?? null}
+    />
+  ) : state.account ? (
+    <BankAccountCard
+      status={pausedUntil ? 'paused' : 'confirmed'}
+      bankName={state.account.bank_name}
+      last4={state.account.last4}
+      holderName={state.account.account_name}
+    />
+  ) : pendingReview && state.review ? (
+    <BankAccountCard status="review" bankName={state.review.bank_name} last4={state.review.last4} holderName={state.review.resolved_name} />
+  ) : (
+    <BankAccountCard status="empty" />
+  );
 
   return (
-    <div className="mx-auto flex max-w-md flex-col gap-4 p-4">
-      <h1 className="text-xl font-semibold text-foreground">Bank account for earnings</h1>
+    <div className="mx-auto flex max-w-md flex-col gap-5 p-4">
+      <header>
+        <h1 className="text-xl font-extrabold text-foreground">Bank account for earnings</h1>
+        <p className="mt-1 text-sm text-muted-foreground">This is where AskAlert sends what you earn.</p>
+      </header>
 
-      {notice ? <p role="status" className="rounded-xl border border-border bg-surface p-3 text-sm">{notice}</p> : null}
-      {message ? <p role="alert" className="rounded-xl border border-border bg-surface p-3 text-sm text-danger">{message}</p> : null}
+      {card}
 
-      {state.account ? (
-        <section className="rounded-xl border border-border bg-surface p-4 text-sm">
-          <p className="font-medium text-foreground">{state.account.bank_name}</p>
-          <p className="text-muted-foreground">{state.account.account_name}</p>
-          <p className="text-muted-foreground">Account ending {state.account.last4}</p>
-          {pausedUntil ? (
-            <p className="mt-2 rounded-lg bg-surface-muted p-2">
+      {notice ? (
+        <p role="status" className="flex gap-2 rounded-xl border border-success/40 bg-success/10 p-3 text-sm text-foreground">
+          <CheckIcon size={18} className="mt-0.5 shrink-0 text-success" />
+          <span>{notice}</span>
+        </p>
+      ) : null}
+      {message ? (
+        <p role="alert" className="flex gap-2 rounded-xl border border-danger/40 bg-danger/10 p-3 text-sm text-foreground">
+          <ShieldAlertIcon size={18} className="mt-0.5 shrink-0 text-danger" />
+          <span>{message}</span>
+        </p>
+      ) : null}
+
+      {state.account && pausedUntil ? (
+        <section className="rounded-xl border border-warning/50 bg-warning/10 p-4 text-sm text-foreground">
+          <p className="flex gap-2">
+            <ClockIcon size={18} className="mt-0.5 shrink-0" />
+            <span>
               Payments to you are paused until {when(pausedUntil)} because this account was changed. If this was not you,
               tell us now.
-            </p>
-          ) : null}
-          {pausedUntil ? (
-            askNotMe ? (
-              <div className="mt-2 flex flex-wrap gap-2">
-                <Button type="button" className="min-h-11" loading={busy} onClick={() => void notMe()}>
-                  Yes, this was not me
-                </Button>
-                <Button type="button" variant="ghost" className="min-h-11" disabled={busy} onClick={() => setAskNotMe(false)}>
-                  Cancel
-                </Button>
-              </div>
-            ) : (
-              <Button type="button" variant="secondary" className="mt-2 min-h-11" onClick={() => setAskNotMe(true)}>
-                This was not me
+            </span>
+          </p>
+          {askNotMe ? (
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Button type="button" className="min-h-11" loading={busy} onClick={() => void notMe()}>
+                Yes, this was not me
               </Button>
-            )
-          ) : null}
+              <Button type="button" variant="ghost" className="min-h-11" disabled={busy} onClick={() => setAskNotMe(false)}>
+                Cancel
+              </Button>
+            </div>
+          ) : (
+            <Button type="button" variant="secondary" className="mt-3 min-h-11" onClick={() => setAskNotMe(true)}>
+              This was not me
+            </Button>
+          )}
         </section>
       ) : null}
 
-      {state.review?.status === 'pending_review' ? (
-        <p className="rounded-xl border border-border bg-surface p-3 text-sm">
-          We are checking the account ending {state.review.last4}. The name on it is not the same as your verified name.
+      {pendingReview ? (
+        <p className="rounded-xl border border-border bg-card-muted p-3 text-sm text-foreground">
+          We are checking the account ending {state.review?.last4}. The name on it is not the same as your verified name.
         </p>
       ) : null}
       {state.review?.status === 'rejected' ? (
-        <p className="rounded-xl border border-border bg-surface p-3 text-sm">
+        <p className="rounded-xl border border-danger/40 bg-danger/10 p-3 text-sm text-foreground">
           We could not approve the account ending {state.review.last4}. Use an account in your own name or your business name.
         </p>
       ) : null}
       {approved ? (
-        <p className="rounded-xl border border-border bg-surface p-3 text-sm">
+        <p className="rounded-xl border border-success/40 bg-success/10 p-3 text-sm text-foreground">
           The account ending {state.review?.last4} is approved. Choose the bank and enter the number again to finish.
         </p>
       ) : null}
 
       {!state.identity_ok ? (
-        <p className="rounded-xl border border-border bg-surface p-3 text-sm">
+        <p className="rounded-xl border border-border bg-card-muted p-3 text-sm text-foreground">
           Finish your identity check first. Then you can add your payout account.
         </p>
       ) : (
-        <section className="flex flex-col gap-3">
-          <h2 className="text-base font-medium text-foreground">{state.account ? 'Change account' : 'Add account'}</h2>
-          {bank ? (
-            <div className="flex items-center justify-between rounded-xl border border-border bg-surface p-3 text-sm">
-              <span>{bank.name}</span>
-              <Button size="md" variant="secondary" onClick={() => { setBank(null); startAgain(); }}>Change bank</Button>
-            </div>
-          ) : (
-            <>
-              <Input label="Bank" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search your bank" autoComplete="off" />
-              <ul className="flex flex-col gap-1">
-                {matches.map((b) => (
-                  <li key={b.code}>
-                    <button type="button" className="min-h-11 w-full rounded-lg border border-border bg-surface px-3 text-left text-sm" onClick={() => setBank(b)}>
-                      {b.name}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-          <Input
-            label="Account number"
-            inputMode="numeric"
-            maxLength={10}
-            value={number}
-            onChange={(e) => { setNumber(e.target.value.replace(/\D/g, '')); setFound(null); }}
-            autoComplete="off"
-          />
+        <section aria-labelledby="add-title" className="flex flex-col gap-4 rounded-[1.5rem] border border-border/70 bg-card p-5 shadow-sm">
+          <h2 id="add-title" className="text-base font-extrabold text-foreground">
+            {state.account ? 'Change account' : 'Add account'}
+          </h2>
+
+          <div className="flex flex-col gap-2">
+            <p className="text-xs font-bold uppercase tracking-wide text-muted-foreground">1 · Bank</p>
+            {bank ? (
+              <div className="flex min-h-11 items-center justify-between gap-2 rounded-xl border border-border bg-card-muted px-3 py-2 text-sm">
+                <span className="font-bold text-foreground">{bank.name}</span>
+                <Button size="md" variant="secondary" onClick={() => { setBank(null); startAgain(); }}>Change bank</Button>
+              </div>
+            ) : (
+              <>
+                <Input label="Bank" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search your bank" autoComplete="off" />
+                <ul className="flex flex-col gap-1">
+                  {matches.map((b) => (
+                    <li key={b.code}>
+                      <button
+                        type="button"
+                        className="min-h-11 w-full rounded-xl border border-border bg-card px-3 text-left text-sm font-medium text-foreground hover:bg-card-muted"
+                        onClick={() => setBank(b)}
+                      >
+                        {b.name}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <p className="text-xs font-bold uppercase tracking-wide text-muted-foreground">2 · Account number</p>
+            <Input
+              label="Account number"
+              inputMode="numeric"
+              maxLength={10}
+              value={number}
+              onChange={(e) => { setNumber(e.target.value.replace(/\D/g, '')); setFound(null); }}
+              autoComplete="off"
+            />
+          </div>
+
           {!found ? (
             <Button size="lg" variant="primary" disabled={!bank || !numberOk || busy} onClick={() => void check()}>
               {busy ? 'Checking…' : 'Check account'}
             </Button>
           ) : (
-            <div className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-4">
-              <p className="text-sm text-muted-foreground">Is this your account?</p>
-              <p className="text-lg font-semibold text-foreground">{found.account_name}</p>
+            <div className="flex flex-col gap-3 rounded-xl border border-border bg-card-muted p-4">
+              <p className="text-xs font-bold uppercase tracking-wide text-muted-foreground">3 · Is this your account?</p>
+              <p className="text-lg font-extrabold text-foreground">{found.account_name}</p>
               {found.match === 'review' ? (
-                <p className="text-sm">
+                <p className="text-sm text-foreground">
                   This name is not the same as your verified name. If you say yes, we will check it before we use it.
                 </p>
               ) : null}
               <div className="flex gap-2">
-                <Button size="lg" variant="primary" disabled={busy} onClick={() => void confirm()}>Yes, it is mine</Button>
-                <Button size="lg" variant="secondary" disabled={busy} onClick={startAgain}>No</Button>
+                <Button size="lg" variant="primary" className="min-h-11" disabled={busy} onClick={() => void confirm()}>Yes, it is mine</Button>
+                <Button size="lg" variant="secondary" className="min-h-11" disabled={busy} onClick={startAgain}>No</Button>
               </div>
             </div>
           )}
