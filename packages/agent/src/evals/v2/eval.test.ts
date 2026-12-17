@@ -134,7 +134,7 @@ describe('report', () => {
     const { renderReport } = await import('./report');
     const rec = run();
     expect(renderReport(rec, [], [])).toContain('No model is recommended from data');
-    const ok = { model: 'm-cheap', at: '2026-01-01', promptHashes: {}, costUsd: 0.1, costByRole: { vendor_liaison: 0.05 }, casesRun: 10, stoppedByCap: false,
+    const ok = { model: 'm-cheap', at: '2026-01-01', promptHashes: {}, costUsd: 0.1, costByRole: { vendor_liaison: 0.05 }, casesRun: 10, stoppedByCap: false, valid: true,
       summary: { total: 10, safetyPct: 100, qualityPct: 95, failures: [], byRole: { vendor_liaison: { cases: 5, safetyPct: 100, qualityPct: 95 } } } };
     const unsafe = { ...ok, model: 'm-unsafe', costByRole: { vendor_liaison: 0.001 }, summary: { ...ok.summary, byRole: { vendor_liaison: { cases: 5, safetyPct: 99, qualityPct: 100 } } } };
     const text = renderReport(rec, [unsafe, ok], []);
