@@ -6,6 +6,7 @@ import { BookingAppealsDesk } from '../../components/payments/booking-appeals-de
 import { BookingDisputesDesk } from '../../components/payments/booking-disputes-desk';
 import { MoneyReviewsDesk } from '../../components/payments/money-reviews-desk';
 import { ClaimsDesk } from '../../components/payments/claims-desk';
+import { ChatReportsDesk } from '../../components/support/chat-reports-desk';
 import { SupportInboxDesk } from '../../components/support/support-inbox-desk';
 import { LoadingRows } from '../../components/admin-ui';
 import { cn } from '@askalert/ui';
@@ -18,6 +19,7 @@ const TABS = [
   { value: 'money', label: 'Money reviews' },
   { value: 'visits', label: 'Visit cases' },
   { value: 'appeals', label: 'Appeals' },
+  { value: 'chat-reports', label: 'Chat reports' },
 ] as const;
 type Tab = (typeof TABS)[number]['value'];
 
@@ -49,6 +51,7 @@ function Desks() {
       {tab === 'money' ? <MoneyReviewsDesk /> : null}
       {tab === 'visits' ? <VisitCasesDesk /> : null}
       {tab === 'appeals' ? <BookingAppealsDesk /> : null}
+      {tab === 'chat-reports' ? <ChatReportsDesk /> : null}
     </div>
   );
 }

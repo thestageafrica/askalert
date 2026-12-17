@@ -101,6 +101,32 @@ function parseChatBody(raw: string): ParsedBlock[] {
   return parts.map((text) => ({ kind: 'paragraph', text }));
 }
 
+const ANY_URL_RE = /(https?:\/\/[^\s]+)/g;
+
+/** Turns plain links into tappable ones that wrap inside the bubble instead of running past it. */
+function linkify(text: string): ReactNode[] {
+  return text.split(ANY_URL_RE).map((part, i) => {
+    if (i % 2 === 0) {
+      return part;
+    }
+    const trimmed = part.replace(/[.,;:!?)]+$/, '');
+    const tail = part.slice(trimmed.length);
+    return (
+      <span key={i}>
+        <a
+          href={trimmed}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="font-semibold underline underline-offset-2 [overflow-wrap:anywhere]"
+        >
+          {trimmed}
+        </a>
+        {tail}
+      </span>
+    );
+  });
+}
+
 export function ChatMessageBody({
   text,
   variant,
@@ -115,7 +141,7 @@ export function ChatMessageBody({
   const blocks = parseChatBody(text);
 
   return (
-    <div className="space-y-2">
+    <div className="min-w-0 space-y-2 [overflow-wrap:anywhere]">
       {blocks.map((block, index) => {
         if (block.kind === 'request-card') {
           return (
@@ -178,8 +204,8 @@ export function ChatMessageBody({
           );
         }
         return (
-          <p key={index} className="whitespace-pre-wrap text-sm leading-relaxed">
-            {block.text}
+          <p key={index} className="whitespace-pre-wrap text-sm leading-relaxed [overflow-wrap:anywhere]">
+            {linkify(block.text)}
           </p>
         );
       })}

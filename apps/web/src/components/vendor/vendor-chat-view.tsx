@@ -3,15 +3,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Button, Input, cn } from '@askalert/ui';
+import { Button, cn } from '@askalert/ui';
 import { Avatar } from '../app/avatar';
 import { ChatBubble, ChatDayPill } from '../app/chat-bubble';
 import { ChatBackButton } from '../app/chat-back-button';
+import { ChatReportSheet } from '../app/chat-report-sheet';
 import { buildChatTimeline } from '../../lib/app/chat-timeline';
 import {
   hubMarkRead,
   isUuid,
-  reportConversationAbuse,
 } from '../../lib/app/conversation-remote';
 import { useConversations } from '../../lib/app/use-conversations';
 import { useConversationHub } from '../../lib/app/use-conversation-hub';
@@ -51,7 +51,6 @@ export function VendorChatView({ conversationId }: { conversationId: string }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [maskNotice, setMaskNotice] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
-  const [reportReason, setReportReason] = useState('');
   const [busy, setBusy] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -137,24 +136,6 @@ export function VendorChatView({ conversationId }: { conversationId: string }) {
       inputRef.current?.focus();
       // Refresh plan state so the counter updates immediately without a page reload.
       void refreshPlan();
-    });
-  };
-
-  const onReport = () => {
-    const reason = reportReason.trim();
-    if (!reason) {
-      return;
-    }
-    setBusy(true);
-    void reportConversationAbuse(conversationId, reason).then((result) => {
-      setBusy(false);
-      if (!result.ok) {
-        setNotice(result.error ?? 'Could not send the report.');
-        return;
-      }
-      setReportOpen(false);
-      setReportReason('');
-      setNotice('Thanks — our team will review this chat.');
     });
   };
 
@@ -271,7 +252,7 @@ export function VendorChatView({ conversationId }: { conversationId: string }) {
           ) : null}
         </div>
 
-        <div className="aa-scroll min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-4 lg:px-5">
+        <div className="aa-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 py-4 lg:px-5">
           {timeline.map((item) =>
             item.kind === 'day' ? (
               <ChatDayPill key={item.key} label={item.label} />
@@ -359,7 +340,7 @@ export function VendorChatView({ conversationId }: { conversationId: string }) {
                 'min-h-11 rounded-xl px-3 text-xs font-bold text-muted-foreground',
                 reportOpen && 'text-orange-text',
               )}
-              onClick={() => setReportOpen((open) => !open)}
+              onClick={() => setReportOpen(true)}
             >
               Report abuse
             </button>
@@ -372,19 +353,15 @@ export function VendorChatView({ conversationId }: { conversationId: string }) {
               </Link>
             ) : null}
           </div>
-          {reportOpen ? (
-            <div className="mt-2 space-y-2 rounded-2xl border border-border/60 bg-surface-subtle p-3">
-              <Input
-                value={reportReason}
-                onChange={(event) => setReportReason(event.target.value)}
-                placeholder="What went wrong?"
-                className="min-h-11"
-              />
-              <Button className="min-h-11" disabled={busy || !reportReason.trim()} onClick={onReport}>
-                Submit report
-              </Button>
-            </div>
-          ) : null}
+          <ChatReportSheet
+            conversationId={conversationId}
+            open={reportOpen}
+            onClose={() => setReportOpen(false)}
+            onSent={() => {
+              setReportOpen(false);
+              setNotice('Thanks. Our team will review this chat.');
+            }}
+          />
         </div>
       </div>
     </div>

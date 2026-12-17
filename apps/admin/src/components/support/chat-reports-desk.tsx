@@ -1,0 +1,248 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Button, cn } from '@askalert/ui';
+import { adminBrowserClient } from '../../lib/supabase-browser';
+import { adminRpc } from '../../lib/admin-rpc';
+import { useAdminStore } from '../../lib/admin-store';
+import {
+  categoryLabel,
+  reportErrorText,
+  reportListSchema,
+  sortReports,
+  type ChatReportRow,
+  type ReportView,
+} from '../../lib/chat-reports';
+import type { Tone } from '../../lib/status-tone';
+import { EmptyState, ErrorState, FilterChips, LoadingRows, Notice, PageHeader, StatGrid, StatTile, StatusBadge } from '../admin-ui';
+
+const STATUS_TONE: Record<ChatReportRow['status'], Tone> = {
+  open: 'warning',
+  reviewing: 'accent',
+  resolved: 'success',
+  dismissed: 'neutral',
+};
+const STATUS_WORD: Record<ChatReportRow['status'], string> = {
+  open: 'New',
+  reviewing: 'Reviewing',
+  resolved: 'Resolved',
+  dismissed: 'Dismissed',
+};
+const urgent = (r: ChatReportRow) => r.category === 'harassment' || r.category === 'scam';
+const when = (iso: string) => new Date(iso).toLocaleString('en-NG', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Lagos' });
+const roleWord = (role: string | null) => (role === 'vendor' ? 'Vendor' : role === 'buyer' ? 'Buyer' : 'Someone');
+const speaker = (role: string) => (role === 'buyer' ? 'Buyer' : role === 'vendor' ? 'Vendor' : role === 'admin' ? 'Team' : 'AskAlert');
+
+export function ChatReportsDesk() {
+  const { role } = useAdminStore();
+  const mayAct = role === 'super_admin' || role === 'operations' || role === 'support';
+  const [view, setView] = useState<ReportView>('open');
+  const [rows, setRows] = useState<ChatReportRow[] | null | undefined>(undefined);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    const db = adminBrowserClient();
+    if (!db) {
+      setRows(null);
+      return;
+    }
+    const res = await adminRpc(db, 'admin_list_chat_reports', { p_status: view });
+    const parsed = reportListSchema.safeParse(res.data);
+    setRows(!res.error && parsed.success ? sortReports(parsed.data) : null);
+  }, [view]);
+
+  useEffect(() => {
+    setRows(undefined);
+    void load();
+  }, [load]);
+
+  const counts = useMemo(() => {
+    const list = rows ?? [];
+    return { total: list.length, urgent: list.filter((r) => urgent(r) && (r.status === 'open' || r.status === 'reviewing')).length };
+  }, [rows]);
+
+  return (
+    <div className="space-y-5">
+      <PageHeader
+        eyebrow="Trust and safety"
+        title="Chat reports"
+        description="Buyers and vendors flag chats from the app. Read the last messages, decide, and leave a note. The reporter is not shown to the other side."
+      />
+      {notice ? <Notice tone="success">{notice}</Notice> : null}
+      <StatGrid>
+        <StatTile label={view === 'open' ? 'Waiting' : view === 'done' ? 'Closed' : 'All reports'} value={rows ? counts.total : '—'} loading={rows === undefined} />
+        <StatTile label="Safety issues waiting" value={rows ? counts.urgent : '—'} tone={counts.urgent > 0 ? 'danger' : 'neutral'} hint="Threats and scams" loading={rows === undefined} />
+      </StatGrid>
+      <FilterChips
+        label="Show"
+        value={view}
+        onChange={setView}
+        options={[
+          { value: 'open', label: 'Needs a decision' },
+          { value: 'done', label: 'Closed' },
+          { value: 'all', label: 'All' },
+        ]}
+      />
+      {rows === undefined ? <LoadingRows rows={3} /> : null}
+      {rows === null ? <ErrorState message="Could not load chat reports." onRetry={() => void load()} /> : null}
+      {rows && rows.length === 0 ? <EmptyState title={view === 'open' ? 'No reports waiting' : 'Nothing here'} description="Reports from the buyer and vendor chat appear here." /> : null}
+      <ul className="space-y-3">
+        {(rows ?? []).map((r) => (
+          <ReportCard
+            key={r.id}
+            row={r}
+            open={openId === r.id}
+            onToggle={() => setOpenId(openId === r.id ? null : r.id)}
+            mayAct={mayAct}
+            onChanged={(message) => {
+              setNotice(message);
+              void load();
+            }}
+          />
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function ReportCard({
+  row,
+  open,
+  onToggle,
+  mayAct,
+  onChanged,
+}: {
+  row: ChatReportRow;
+  open: boolean;
+  onToggle: () => void;
+  mayAct: boolean;
+  onChanged: (message: string) => void;
+}) {
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const waiting = row.status === 'open' || row.status === 'reviewing';
+
+  const set = async (status: ChatReportRow['status'], message: string) => {
+    if ((status === 'resolved' || status === 'dismissed') && !note.trim()) {
+      setError('Add a short note before closing a report.');
+      return;
+    }
+    const db = adminBrowserClient();
+    if (!db) return;
+    setBusy(true);
+    setError(null);
+    const res = await adminRpc(db, 'admin_set_chat_report_status', { p_report_id: row.id, p_status: status, p_note: note.trim() || null });
+    setBusy(false);
+    if (res.error) {
+      setError(reportErrorText(res.error.message));
+      return;
+    }
+    setNote('');
+    onChanged(message);
+  };
+
+  return (
+    <li className={cn('overflow-hidden rounded-2xl border bg-card shadow-sm', urgent(row) && waiting ? 'border-danger/40' : 'border-border/70')}>
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={open}
+        className="flex min-h-14 w-full items-start gap-3 px-4 py-3 text-left transition hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-orange-500"
+      >
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <StatusBadge tone={STATUS_TONE[row.status]}>{STATUS_WORD[row.status]}</StatusBadge>
+            <StatusBadge tone={urgent(row) ? 'danger' : 'neutral'}>{categoryLabel(row.category)}</StatusBadge>
+            {row.request_ref ? <span className="text-xs font-bold text-orange-text">{row.request_ref}</span> : null}
+          </div>
+          <p className="line-clamp-2 text-sm font-semibold text-foreground [overflow-wrap:anywhere]">{row.reason}</p>
+          <p className="text-xs text-muted-foreground">
+            {roleWord(row.reporter_role)} reported · {when(row.created_at)}
+          </p>
+        </div>
+        <span aria-hidden className={cn('mt-1 text-muted-foreground transition', open && 'rotate-180')}>
+          ▾
+        </span>
+      </button>
+
+      {open ? (
+        <div className="space-y-4 border-t border-border/60 px-4 py-4">
+          {row.reported_message ? (
+            <div className="rounded-xl border border-danger/30 bg-danger/5 px-3 py-2.5">
+              <p className="text-[11px] font-bold uppercase tracking-wide text-danger">Message they flagged</p>
+              <p className="mt-1 text-sm text-foreground [overflow-wrap:anywhere]">{row.reported_message}</p>
+            </div>
+          ) : null}
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Last messages in the chat</p>
+            {row.recent_messages.length === 0 ? (
+              <p className="mt-1 text-sm text-muted-foreground">No messages.</p>
+            ) : (
+              <ul className="mt-2 space-y-2">
+                {row.recent_messages.map((m) => (
+                  <li key={m.id} className="rounded-xl bg-surface-subtle px-3 py-2">
+                    <p className="text-[11px] font-bold text-muted-foreground">
+                      {speaker(m.role)} · {when(m.at)}
+                    </p>
+                    <p className="mt-0.5 text-sm text-foreground [overflow-wrap:anywhere]">{m.body || '(no text)'}</p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          {row.request_id ? (
+            <a href={`/requests/detail/?id=${encodeURIComponent(row.request_id)}`} className="inline-flex min-h-11 items-center text-sm font-bold text-orange-text underline underline-offset-2">
+              Open the request
+            </a>
+          ) : null}
+
+          {waiting ? (
+            mayAct ? (
+              <div className="space-y-3 rounded-2xl border border-border/60 bg-surface-subtle p-3">
+                <label htmlFor={`note-${row.id}`} className="text-sm font-bold text-foreground">
+                  Your note <span className="font-normal text-muted-foreground">(needed to close)</span>
+                </label>
+                <textarea
+                  id={`note-${row.id}`}
+                  rows={2}
+                  maxLength={500}
+                  value={note}
+                  onChange={(event) => setNote(event.target.value)}
+                  placeholder="What did you check, and what did you decide?"
+                  className="w-full resize-none rounded-xl border border-border/70 bg-card px-3 py-2 text-sm placeholder:text-muted-foreground focus:border-orange-500/50 focus:outline-none focus:ring-2 focus:ring-orange-500/25"
+                />
+                {error ? (
+                  <p className="text-sm font-semibold text-danger" role="alert">
+                    {error}
+                  </p>
+                ) : null}
+                <div className="flex flex-wrap gap-2">
+                  {row.status === 'open' ? (
+                    <Button variant="secondary" className="min-h-11" disabled={busy} onClick={() => void set('reviewing', 'Marked as being reviewed.')}>
+                      Start review
+                    </Button>
+                  ) : null}
+                  <Button className="min-h-11" disabled={busy} onClick={() => void set('resolved', 'Report resolved.')}>
+                    Resolve
+                  </Button>
+                  <Button variant="secondary" className="min-h-11" disabled={busy} onClick={() => void set('dismissed', 'Report dismissed.')}>
+                    Dismiss
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <Notice tone="info">Your role can read reports but not decide them.</Notice>
+            )
+          ) : (
+            <div className="rounded-xl bg-surface-subtle px-3 py-2.5">
+              <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Decision{row.resolved_at ? ` · ${when(row.resolved_at)}` : ''}</p>
+              <p className="mt-1 text-sm text-foreground [overflow-wrap:anywhere]">{row.resolution_note ?? 'No note.'}</p>
+            </div>
+          )}
+        </div>
+      ) : null}
+    </li>
+  );
+}

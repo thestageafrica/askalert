@@ -93,7 +93,7 @@ export function ChatBubble({
       ) : null}
       <div
         className={cn(
-          'max-w-[min(100%,20rem)] px-3.5 py-2.5 text-sm leading-relaxed shadow-sm lg:max-w-[min(72%,26rem)]',
+          'min-w-0 max-w-[min(100%,20rem)] overflow-hidden px-3.5 py-2.5 text-sm leading-relaxed shadow-sm lg:max-w-[min(72%,26rem)]',
           system
             ? 'w-full rounded-2xl bg-card-muted/80 text-center text-muted-foreground'
             : mine

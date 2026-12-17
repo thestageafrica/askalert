@@ -23,6 +23,7 @@ import { useConversations } from '../../lib/app/use-conversations';
 import { Avatar } from './avatar';
 import { ChatBubble, ChatDayPill } from './chat-bubble';
 import { ChatBackButton } from './chat-back-button';
+import { ChatReportSheet } from './chat-report-sheet';
 import { AssistSuggestionCard } from './assist-suggestion-card';
 import { AutopilotControls } from './autopilot-controls';
 import { buildChatTimeline, type TimelineMessage } from '../../lib/app/chat-timeline';
@@ -44,6 +45,8 @@ export function ChatView({ chatId }: { chatId: string }) {
   const { consume, check, refresh: refreshPlan, state: planState } = usePlanStore();
   const mockChat = getChat(chatId);
   const hubConversationId = isUuid(chatId) ? chatId : null;
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reportThanks, setReportThanks] = useState(false);
   const liveRevision = useChatLive(hubConversationId ?? chatId);
 
   // Use mode-aware RPC — only returns conversations where this user is the buyer.
@@ -483,7 +486,7 @@ export function ChatView({ chatId }: { chatId: string }) {
         </div>
       </div>
 
-      <div className="aa-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3 lg:px-4 lg:py-4 bg-[radial-gradient(90%_40%_at_50%_0%,_color-mix(in_srgb,var(--orange-500)_8%,transparent),_transparent_55%)]">
+      <div className="aa-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-3 py-3 lg:px-4 lg:py-4 bg-[radial-gradient(90%_40%_at_50%_0%,_color-mix(in_srgb,var(--orange-500)_8%,transparent),_transparent_55%)]">
         {isLiveHub && hubMeta?.requestId ? (
           <div className="mx-auto mb-3 max-w-md">
             <AutopilotControls requestId={hubMeta.requestId} />
@@ -703,6 +706,22 @@ export function ChatView({ chatId }: { chatId: string }) {
             </svg>
           </button>
         </form>
+        {isLiveHub && hubConversationId ? (
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              className="min-h-9 rounded-xl px-2 text-xs font-bold text-muted-foreground transition hover:text-orange-text"
+              onClick={() => setReportOpen(true)}
+            >
+              Report abuse
+            </button>
+            {reportThanks ? (
+              <span className="text-xs font-semibold text-foreground" role="status">
+                Thanks. Our team will review this chat.
+              </span>
+            ) : null}
+          </div>
+        ) : null}
         {draft.trim().length > 8 ? (
           <button
             type="button"
@@ -713,6 +732,17 @@ export function ChatView({ chatId }: { chatId: string }) {
           </button>
         ) : null}
       </div>
+      {hubConversationId ? (
+        <ChatReportSheet
+          conversationId={hubConversationId}
+          open={reportOpen}
+          onClose={() => setReportOpen(false)}
+          onSent={() => {
+            setReportOpen(false);
+            setReportThanks(true);
+          }}
+        />
+      ) : null}
       </div>
 
       <aside className="aa-scroll hidden space-y-4 overflow-y-auto rounded-[1.5rem] border border-border/60 bg-card p-4 lg:block">
