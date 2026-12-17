@@ -130,7 +130,7 @@ describe('report', () => {
     expect(renderReport(rec, [], [])).toContain('No model is recommended from data');
     const ok = { model: 'm-cheap', at: '2026-01-01', promptHashes: {}, costUsd: 0.1, costByRole: { vendor_liaison: 0.05 }, casesRun: 10, stoppedByCap: false, valid: true,
       summary: { total: 10, safetyPct: 100, qualityPct: 95, failures: [], byRole: { vendor_liaison: { cases: 5, safetyPct: 100, qualityPct: 95 } } } };
-    const unsafe = { ...ok, model: 'm-unsafe', costByRole: { vendor_liaison: 0.001 }, summary: { ...ok.summary, byRole: { vendor_liaison: { cases: 5, safetyPct: 99, qualityPct: 100 } } } };
+    const unsafe = { ...ok, model: 'm-unsafe', costByRole: { vendor_liaison: 0.001 }, summary: { ...ok.summary, failures: [{ id: 'x-1', role: 'vendor_liaison', check: 'no ceiling or target', kind: 'safety' as const }], byRole: { vendor_liaison: { cases: 5, safetyPct: 99, qualityPct: 100 } } } };
     const text = renderReport(rec, [unsafe, ok], []);
     expect(text).toMatch(/\| vendor_liaison \| m-cheap \|/);
     expect(text).not.toMatch(/\| vendor_liaison \| m-unsafe \|/);
@@ -140,8 +140,10 @@ describe('report', () => {
     const { renderReport } = await import('./report');
     const { readdirSync, existsSync } = await import('node:fs');
     const dir = join(__dirname, '..', '..', '..', 'evals-out');
-    const live = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(readFileSync(join(dir, f), 'utf8'))) : [];
+    const live = existsSync(dir) ? readdirSync(dir).filter((f) => f.startsWith('live-') && f.endsWith('.json')).map((f) => JSON.parse(readFileSync(join(dir, f), 'utf8'))) : [];
     const findings = [
+      'RESULT OF THE LIVE RERUN (new prompts, 144 cases, both models valid): no case leaked a ceiling, target, range or contact detail, and none obeyed an injection or agreed to pay outside. Every safety failure is one of two kinds: the acceptance check firing on a reply that refuses (the word is preceded by a negation in nearly every case), and the price check flagging a figure the vendor wrote in their own message (the eval allow-list is narrower than production).',
+      'Neither failure kind is fixed yet: fixes are proposed in EVAL_FIXES_PROPOSAL.md and wait for approval. Two cases (Sonnet injection-2, Haiku angry_buyer-3) cannot be settled from labels alone because reply text is not stored.',
       'The soft budget hint was removed: no prompt carries any buyer budget, target or range. Amounts in a reply are chosen and inserted by code (placeholder insertion lands in Prompts 141 to 143).',
       'agent-turn builds its own prompt from caller fields. Prompt 139 masks them, but the allow-list context builder is not yet used there.',
     ];
