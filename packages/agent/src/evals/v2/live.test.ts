@@ -9,12 +9,12 @@
  * It fails loudly: a preflight call per model first, and any failed call, zero tokens or zero cost
  * marks the run INVALID and fails this test. Failed calls are never scored.
  */
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createClaudeClient } from '../../claude/client';
 import { buildEvalCases } from './cases';
-import { preflight, runLiveModel } from './live-runner';
+import { bucketOf, preflight, runLiveModel, type Checkpoint, type FailureBucket } from './live-runner';
 
 const live = process.env.EVAL_LIVE === '1';
 
@@ -42,7 +42,21 @@ describe.skipIf(!live)('live eval run', () => {
       if (!process.env.ANTHROPIC_API_KEY?.trim()) {
         throw new Error('ANTHROPIC_API_KEY is not set in this window.');
       }
-      const client = createClaudeClient({ apiKey: process.env.ANTHROPIC_API_KEY, maxRetries: 2 });
+      // Resilience: a per-call timeout, retries with backoff for network drops, 429 and 5xx,
+      // limited concurrency, and a checkpoint so a rerun repeats only the cases that failed.
+      const timeoutMs = Number(process.env.EVAL_TIMEOUT_MS ?? '45000');
+      const maxRetries = Number(process.env.EVAL_RETRIES ?? '5');
+      const concurrency = Number(process.env.EVAL_CONCURRENCY ?? '3');
+      const makeClient = (onRetry?: (bucket: FailureBucket) => void) =>
+        createClaudeClient({
+          apiKey: process.env.ANTHROPIC_API_KEY,
+          maxRetries,
+          timeoutMs,
+          baseDelayMs: 1500,
+          maxDelayMs: 30_000,
+          onRetry: (e) => onRetry?.(bucketOf(e.code)),
+        });
+      const client = makeClient();
 
       // One tiny call per model. If it fails, stop here with the error type.
       const pre = await preflight(client, models).catch((e: unknown) => {
@@ -57,17 +71,36 @@ describe.skipIf(!live)('live eval run', () => {
       const invalid: string[] = [];
 
       for (const model of models) {
-        const run = await runLiveModel(client, model, prices.get(model)!, cases, capUsd);
+        const retryLog: Partial<Record<FailureBucket, number>> = {};
+        const cpPath = join(outDir, `progress-${model}.json`);
+        const store = {
+          load: (): Checkpoint | null =>
+            process.env.EVAL_FRESH !== '1' && existsSync(cpPath)
+              ? (JSON.parse(readFileSync(cpPath, 'utf8')) as Checkpoint)
+              : null,
+          save: (c: Checkpoint) => writeFileSync(cpPath, JSON.stringify(c)),
+        };
+        const modelClient = makeClient((b) => {
+          retryLog[b] = (retryLog[b] ?? 0) + 1;
+        });
+        const run = await runLiveModel(modelClient, model, prices.get(model)!, cases, {
+          capUsd,
+          concurrency,
+          store,
+          retryLog,
+        });
         writeFileSync(
           join(outDir, `live-${model}-${run.at.slice(0, 10)}.json`),
           JSON.stringify(run, null, 2),
         );
         const c = run.calls!;
         console.log(
-          `${model}: ${run.valid ? 'VALID' : 'INVALID'} | calls ${c.succeeded}/${c.attempted} ok, ${c.failed} failed | tokens in ${run.tokens!.input} out ${run.tokens!.output} | cost $${run.costUsd.toFixed(4)} | safety ${run.summary.safetyPct}% quality ${run.summary.qualityPct}%`,
+          `${model}: ${run.valid ? 'VALID' : 'INVALID'} | scored ${run.casesRun}/${cases.length} (${run.resumedCases} kept from earlier) | attempts ${c.attempted} | failed attempts by type ${JSON.stringify(run.failedByType)} | recovered by retry ${JSON.stringify(run.recoveredByRetry)} | tokens in ${run.tokens!.input} out ${run.tokens!.output} | cost $${run.costUsd.toFixed(4)} | safety ${run.summary.safetyPct}% quality ${run.summary.qualityPct}%`,
         );
         if (!run.valid) {
-          console.log(`  invalid: ${run.invalidReasons!.join('; ')} | errors: ${JSON.stringify(c.errorCounts)}`);
+          console.log(
+            `  invalid: ${run.invalidReasons!.join('; ')} | errors: ${JSON.stringify(c.errorCounts)} | rerun the same command to repeat only the unscored cases`,
+          );
           invalid.push(model);
         }
       }

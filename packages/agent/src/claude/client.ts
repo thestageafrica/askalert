@@ -3,7 +3,7 @@
  * Functions and in tests. It sets a timeout, retries rate-limit, overloaded and server errors with
  * jittered backoff that honours retry-after, and never puts the key, a prompt or a reply in an error.
  */
-export type ClaudeErrorCode = 'no_key' | 'auth' | 'bad_request' | 'rate_limited' | 'overloaded' | 'timeout' | 'error';
+export type ClaudeErrorCode = 'no_key' | 'auth' | 'bad_request' | 'rate_limited' | 'overloaded' | 'timeout' | 'network' | 'server' | 'error';
 
 export class ClaudeError extends Error {
   readonly code: ClaudeErrorCode;
@@ -49,17 +49,19 @@ export type ClaudeClientOptions = {
   now?: () => number;
   maxRetries?: number;
   timeoutMs?: number;
+  /** Called before each retry with the error that caused it. Codes only. */
+  onRetry?: (e: ClaudeError, attempt: number) => void;
   baseDelayMs?: number;
   maxDelayMs?: number;
 };
 
-const RETRYABLE: ReadonlySet<ClaudeErrorCode> = new Set(['rate_limited', 'overloaded', 'timeout', 'error']);
+const RETRYABLE: ReadonlySet<ClaudeErrorCode> = new Set(['rate_limited', 'overloaded', 'timeout', 'network', 'server', 'error']);
 
 function classify(status: number): ClaudeErrorCode {
   if (status === 401 || status === 403) return 'auth';
   if (status === 429) return 'rate_limited';
   if (status === 529) return 'overloaded';
-  if (status >= 500) return 'error';
+  if (status >= 500) return 'server';
   return 'bad_request';
 }
 
@@ -93,7 +95,7 @@ export function createClaudeClient(opts: ClaudeClientOptions) {
       });
     } catch (err) {
       const name = err instanceof Error ? err.name : '';
-      throw new ClaudeError(name === 'TimeoutError' || name === 'AbortError' ? 'timeout' : 'error');
+      throw new ClaudeError(name === 'TimeoutError' || name === 'AbortError' ? 'timeout' : 'network');
     }
     if (!res.ok) {
       const e = new ClaudeError(classify(res.status), res.status);
@@ -114,7 +116,7 @@ export function createClaudeClient(opts: ClaudeClientOptions) {
       usage?: { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number };
       model?: string;
     } | null;
-    if (!body) throw new ClaudeError('error', res.status);
+    if (!body) throw new ClaudeError('server', res.status);
     const text = (body.content ?? []).filter((b) => b.type === 'text').map((b) => b.text ?? '').join('\n').trim();
     const u = body.usage ?? {};
     const cached = u.cache_read_input_tokens ?? 0;
@@ -141,6 +143,7 @@ export function createClaudeClient(opts: ClaudeClientOptions) {
           if (!RETRYABLE.has(e.code) || attempt > maxRetries) throw e;
           const hinted = e.retryAfterMs;
           const backoff = Math.min(cap, base * 2 ** (attempt - 1)) * (0.5 + random() * 0.5);
+          opts.onRetry?.(e, attempt);
           await sleep(hinted ?? backoff);
         }
       }

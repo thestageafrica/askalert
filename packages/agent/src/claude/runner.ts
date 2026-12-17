@@ -93,7 +93,7 @@ export function createRoleRunner(deps: { client: ClaudeClient; db: RunnerDb }) {
       let model = gate.model;
       let messages = req.messages;
       let first = await attempt(model, req, gate, messages);
-      if (!first.ok && gate.fallback_model && (first.e.code === 'overloaded' || first.e.code === 'error' || first.e.code === 'timeout')) {
+      if (!first.ok && gate.fallback_model && (first.e.code === 'overloaded' || first.e.code === 'error' || first.e.code === 'server' || first.e.code === 'network' || first.e.code === 'timeout')) {
         model = gate.fallback_model;
         first = await attempt(model, req, gate, messages);
       }

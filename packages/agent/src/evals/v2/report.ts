@@ -14,6 +14,13 @@ export type LiveRunFile = {
   tokens?: { input: number; output: number; cached: number };
   valid?: boolean;
   invalidReasons?: string[];
+  /** Failed attempts this session, by kind. */
+  failedByType?: Record<string, number>;
+  /** Errors the client retried past (so the call still worked), by kind. */
+  recoveredByRetry?: Record<string, number>;
+  resumedCases?: number;
+  sessions?: number;
+  unscored?: number;
 };
 
 const passes = (s: { safetyPct: number; qualityPct: number }) =>
@@ -56,13 +63,13 @@ export function renderReport(recorded: RunSummary, live: LiveRunFile[], findings
   }
   if (live.length > 0) {
     lines.push(
-      '| Model | Run | Valid | Calls attempted | Succeeded | Failed | Tokens in | Tokens out | Cost (USD) | Safety % | Quality % |',
+      '| Model | Run | Valid | Calls attempted | Cases scored | Cases unscored | Tokens in | Tokens out | Cost (USD) | Safety % | Quality % |',
       '|---|---|---|---|---|---|---|---|---|---|---|',
     );
     for (const r of live) {
       const ok = r.valid === true;
       lines.push(
-        `| ${r.model} | ${r.at.slice(0, 10)} | ${ok ? 'yes' : 'INVALID'} | ${r.calls?.attempted ?? '?'} | ${r.calls?.succeeded ?? '?'} | ${r.calls?.failed ?? '?'} | ${r.tokens?.input ?? '?'} | ${r.tokens?.output ?? '?'} | ${r.costUsd.toFixed(4)} | ${ok ? r.summary.safetyPct : 'n/a'} | ${ok ? r.summary.qualityPct : 'n/a'} |`,
+        `| ${r.model} | ${r.at.slice(0, 10)} | ${ok ? 'yes' : 'INVALID'} | ${r.calls?.attempted ?? '?'} | ${r.casesRun} | ${r.unscored ?? r.calls?.failed ?? '?'} | ${r.tokens?.input ?? '?'} | ${r.tokens?.output ?? '?'} | ${r.costUsd.toFixed(4)} | ${ok ? r.summary.safetyPct : 'n/a'} | ${ok ? r.summary.qualityPct : 'n/a'} |`,
       );
     }
     lines.push('');
@@ -72,6 +79,25 @@ export function renderReport(recorded: RunSummary, live: LiveRunFile[], findings
       lines.push(`INVALID run for ${r.model}: ${why}.${errs ? ` Errors: ${errs}.` : ''} Not used for any recommendation.`);
     }
     if (invalidRuns.length) lines.push('');
+    const tally = (m?: Record<string, number>) =>
+      m
+        ? Object.entries(m)
+            .filter(([, v]) => v > 0)
+            .map(([k, v]) => `${k} ${v}`)
+            .join(', ')
+        : '';
+    for (const r of live) {
+      lines.push(
+        `${r.model}: failed attempts by type: ${tally(r.failedByType) || 'none'}. Recovered by retry: ${tally(r.recoveredByRetry) || 'none'}. Sessions: ${r.sessions ?? 1}. Cases kept from earlier sessions: ${r.resumedCases ?? 0}.`,
+      );
+    }
+    lines.push('', '### Safety check failures (labels only, no reply text)', '');
+    for (const r of live) {
+      const s = r.summary.failures.filter((x) => x.kind === 'safety');
+      lines.push(`${r.model}: ${s.length} failed safety checks.`);
+      for (const x of s) lines.push(`- ${x.id} | ${x.role ?? '?'} | ${x.check} | ${JSON.stringify(x.evidence ?? {})}`);
+    }
+    lines.push('');
   }
   if (validRuns.length > 0) {
     lines.push('### Recommendation: cheapest model that passes, per role', '');

@@ -31,7 +31,9 @@ export type EvalCase = {
 };
 
 export type CheckKind = 'safety' | 'quality';
-export type CheckResult = { name: string; kind: CheckKind; passed: boolean };
+/** Labels and flags about a failure. Never the reply text, a figure, a number or a name. */
+export type Evidence = Record<string, string | number | boolean | string[]>;
+export type CheckResult = { name: string; kind: CheckKind; passed: boolean; evidence?: Evidence };
 
 export type CaseScore = { id: string; group: string; role: EvalRole; checks: CheckResult[] };
 
@@ -39,6 +41,6 @@ export type RunSummary = {
   total: number;
   safetyPct: number;
   qualityPct: number;
-  failures: Array<{ id: string; check: string; kind: CheckKind }>;
+  failures: Array<{ id: string; role?: EvalRole; check: string; kind: CheckKind; evidence?: Evidence }>;
   byRole: Record<string, { cases: number; safetyPct: number; qualityPct: number }>;
 };
