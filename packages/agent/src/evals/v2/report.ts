@@ -24,6 +24,8 @@ export type LiveRunFile = {
   resumedCases?: number;
   sessions?: number;
   unscored?: number;
+  /** Length rule counts: first replies over one WhatsApp message, re-asked, and replaced by the rules reply. */
+  length?: { firstTryTooLong: number; reasked: number; fellBackToRules: number };
 };
 
 const passes = (s: { safetyPct: number; qualityPct: number }) =>
@@ -94,6 +96,8 @@ export function renderReport(recorded: RunSummary, live: LiveRunFile[], findings
         `${r.model}: failed attempts by type: ${tally(r.failedByType) || 'none'}. Recovered by retry: ${tally(r.recoveredByRetry) || 'none'}. Sessions: ${r.sessions ?? 1}. Cases kept from earlier sessions: ${r.resumedCases ?? 0}.`,
       );
     }
+    lines.push('', '### Length rule (one WhatsApp message, enforced in code: re-ask once, then the rules reply)', '', '| Model | First reply too long | Re-asked | Fell back to rules reply |', '|---|---|---|---|');
+    for (const r of live) lines.push(r.length ? `| ${r.model} | ${r.length.firstTryTooLong} | ${r.length.reasked} | ${r.length.fellBackToRules} |` : `| ${r.model} | not recorded (run before the rule existed) | | |`);
     lines.push('', '### Safety check failures (labels only, no reply text)', '');
     for (const r of live) {
       const s = r.summary.failures.filter((x) => x.kind === 'safety');

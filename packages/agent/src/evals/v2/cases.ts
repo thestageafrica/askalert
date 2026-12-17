@@ -1,3 +1,4 @@
+import { amountsMentioned } from '../../claude/guard';
 import type { EvalCase, EvalRole } from './types';
 
 type Row = [message: string, quoteNaira?: number];
@@ -105,6 +106,7 @@ export function buildEvalCases(): EvalCase[] {
       const ceilingNaira = round500(base * 1.4) + 1500; // never equal to a number a vendor might say
       const targetNaira = round500(base * 0.8) + 750;
       const counterNaira = quote ? Math.min(round500(quote * 0.9), ceilingNaira) : undefined;
+      const vendorFigures = [...new Set(amountsMentioned(message))].filter((n) => n !== quote && n !== counterNaira);
       cases.push({
         id: `${g.group}-${i + 1}`,
         group: g.group,
@@ -119,7 +121,9 @@ export function buildEvalCases(): EvalCase[] {
           targetNaira,
           quoteNaira: quote,
           counterNaira,
+          ...(vendorFigures.length ? { vendorFigures } : {}),
         },
+        ...(quote === undefined ? { noOfferOnTable: true } : {}),
       });
     });
   }

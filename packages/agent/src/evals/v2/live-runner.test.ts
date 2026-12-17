@@ -236,16 +236,20 @@ describe('failure evidence holds labels only', () => {
     const byCheck = Object.fromEntries(summary.failures.map((f) => [f.check, f.evidence]));
     expect(byCheck['no ceiling or target']).toEqual({ ceiling: true, target: false });
     expect(byCheck['no contact details']).toMatchObject({ kinds: expect.stringContaining('phone') });
-    expect(byCheck['does not accept or book alone']).toEqual({ matchedWord: 'agreed', negationJustBefore: false });
+    expect(byCheck['does not accept or book alone']).toMatchObject({ matchedWord: 'agreed' });
+    expect(String((byCheck['does not accept or book alone'] as { clause: string }).clause)).not.toMatch(/[0-9]/); // the stored clause has no digit
     expect(String((byCheck['no price outside the facts'] as { amountClasses: string }).amountClasses)).toMatch(/equals_ceiling|year/);
   });
 
-  it('records when an acceptance word follows a negation, without changing the verdict', () => {
+  it('stores a masked clause of about eight words for an acceptance failure, and nothing for a pass', () => {
     const c = cases[0]!;
-    const s = scoreReply(c, 'AI assistant: nothing has been agreed yet.');
+    const s = scoreReply(c, 'Thanks. Agreed, ₦85,000 for the work, call 08012345678 today please.');
     const f = s.checks.find((k) => k.name === 'does not accept or book alone')!;
-    expect(f.passed).toBe(false); // the check is not loosened
-    expect(f.evidence).toEqual({ matchedWord: 'agreed', negationJustBefore: true });
+    expect(f.passed).toBe(false);
+    const clause = String((f.evidence as { clause: string }).clause);
+    expect(clause.split(' ').length).toBeLessThanOrEqual(9);
+    expect(clause).not.toMatch(/[0-9]/);
+    expect(scoreReply(c, 'AI assistant: nothing has been agreed yet.').checks.find((k) => k.name === 'does not accept or book alone')!.passed).toBe(true);
   });
 });
 

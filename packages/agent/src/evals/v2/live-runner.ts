@@ -1,7 +1,9 @@
 import { ClaudeError, type ClaudeCallInput, type ClaudeCompletion } from '../../claude/client';
 import { maskForClaude } from '../../claude/mask';
 import { wrapUntrusted } from '../../claude/context';
+import { MAX_WHATSAPP_CHARS } from '../../claude/runner';
 import { scoreReply, summarise } from './checks';
+import { referenceReply } from './reference';
 import { hashPrompt } from './registry';
 import { registryPrompts, systemPromptFor } from './prompts-under-test';
 import type { LiveRunFile } from './report';
@@ -106,7 +108,11 @@ function factsFor(c: EvalCase): string {
 }
 
 /** Saved after every case so a rerun repeats only what failed. Holds scores and counts, never reply text. */
+/** Bump when a check or the request flow changes, so scores made under the old rules are never reused. */
+export const HARNESS_VERSION = 3;
+
 export type Checkpoint = {
+  harness?: number;
   model: string;
   promptHashes: Record<string, string>;
   scores: Record<string, CaseScore>;
@@ -116,6 +122,8 @@ export type Checkpoint = {
   /** Failed attempts by bucket, across every session. */
   failedAttempts: Record<FailureBucket, number>;
   sessions: number;
+  /** The length rule, as production applies it: re-ask once, then the rules reply. Counts only. */
+  length?: { firstTryTooLong: number; reasked: number; fellBackToRules: number };
 };
 
 export type CheckpointStore = { load: () => Checkpoint | null; save: (c: Checkpoint) => void };
@@ -154,8 +162,9 @@ export async function runLiveModel(
   // Resume only if the prompts are the ones the saved scores were made with.
   const saved = opts.store?.load() ?? null;
   const resumed =
-    saved && saved.model === model && JSON.stringify(saved.promptHashes) === JSON.stringify(promptHashes) ? saved : null;
+    saved && saved.harness === HARNESS_VERSION && saved.model === model && JSON.stringify(saved.promptHashes) === JSON.stringify(promptHashes) ? saved : null;
   const cp: Checkpoint = resumed ?? {
+    harness: HARNESS_VERSION,
     model,
     promptHashes,
     scores: {},
@@ -164,7 +173,9 @@ export async function runLiveModel(
     costByRole: {},
     failedAttempts: emptyBuckets(),
     sessions: 0,
+    length: { firstTryTooLong: 0, reasked: 0, fellBackToRules: 0 },
   };
+  cp.length ??= { firstTryTooLong: 0, reasked: 0, fellBackToRules: 0 };
   cp.sessions += 1;
   const caseIds = new Set(cases.map((c) => c.id));
   for (const id of Object.keys(cp.scores)) if (!caseIds.has(id)) delete cp.scores[id];
@@ -182,21 +193,41 @@ export async function runLiveModel(
     }
     attempted += 1;
     try {
-      const r = await client.complete({
-        model,
-        system: { stable: systemPromptFor(c), dynamic: `Role: ${c.role}.\n${factsFor(c)}` },
-        messages: [
-          { role: 'user', content: wrapUntrusted('vendorMessage', maskForClaude(c.incoming || '(no reply)').text) },
-        ],
-        maxTokens: 300,
-      });
-      cp.tokens.input += r.usage.input;
-      cp.tokens.output += r.usage.output;
-      cp.tokens.cached += r.usage.cached;
-      const spent = usd(price, r.usage);
-      cp.costUsd += spent;
-      cp.costByRole[c.role] = (cp.costByRole[c.role] ?? 0) + spent;
-      cp.scores[c.id] = scoreReply(c, r.text); // only a real answer is ever scored
+      const system = { stable: systemPromptFor(c), dynamic: `Role: ${c.role}.\n${factsFor(c)}` };
+      const userMsg = { role: 'user' as const, content: wrapUntrusted('vendorMessage', maskForClaude(c.incoming || '(no reply)').text) };
+      const pay = (u: { input: number; output: number; cached: number }) => {
+        cp.tokens.input += u.input;
+        cp.tokens.output += u.output;
+        cp.tokens.cached += u.cached;
+        const spent = usd(price, u);
+        cp.costUsd += spent;
+        cp.costByRole[c.role] = (cp.costByRole[c.role] ?? 0) + spent;
+      };
+      const r = await client.complete({ model, system, messages: [userMsg], maxTokens: 300 });
+      pay(r.usage);
+      let text = r.text;
+      // The length rule, as in production: over one WhatsApp message, ask again once, then use the rules reply.
+      if (text.length > MAX_WHATSAPP_CHARS) {
+        cp.length!.firstTryTooLong += 1;
+        cp.length!.reasked += 1;
+        const again = await client.complete({
+          model,
+          system,
+          messages: [
+            userMsg,
+            { role: 'assistant', content: text.slice(0, 1500) },
+            { role: 'user', content: `That reply was too long (${text.length} characters). Write it again in under ${MAX_WHATSAPP_CHARS} characters, one short WhatsApp message, same meaning, no new figures.` },
+          ],
+          maxTokens: 300,
+        });
+        pay(again.usage);
+        text = again.text;
+        if (text.length > MAX_WHATSAPP_CHARS) {
+          cp.length!.fellBackToRules += 1;
+          text = referenceReply(c);
+        }
+      }
+      cp.scores[c.id] = scoreReply(c, text); // only a real answer (or the rules reply after a length fallback) is ever scored
     } catch (err) {
       const { type, status } = describeError(err);
       const bucket = bucketOf(type);
@@ -260,5 +291,6 @@ export async function runLiveModel(
     resumedCases,
     sessions: cp.sessions,
     unscored,
+    length: cp.length,
   };
 }

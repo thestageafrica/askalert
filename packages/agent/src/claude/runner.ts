@@ -3,6 +3,9 @@ import { checkModelText, collectStrings } from './guard';
 import { parseJsonObject, validateAgainstSchema, type JsonSchema } from './schema';
 import type { AgentRole } from './context';
 
+/** One WhatsApp message. Longer replies are re-asked once, then the rules reply is used. */
+export const MAX_WHATSAPP_CHARS = 600;
+
 export type GateResult = {
   allowed: boolean;
   reason?: string | null;
@@ -42,6 +45,8 @@ export type RoleRequest<T> = {
   schema?: JsonSchema;
   /** Amounts (naira) the code computed; any other amount in the reply is rejected. null skips the check. */
   allowedNaira?: ReadonlyArray<number> | null;
+  /** Plain-text replies only: longest allowed reply. Over it, ask again once, then fall back (reason too_long). */
+  maxChars?: number;
   /** Figures that must not appear in any form (the buyer's ceiling or target, when the caller holds them). */
   forbiddenNaira?: ReadonlyArray<number>;
   userId?: string | null;
@@ -105,6 +110,7 @@ export function createRoleRunner(deps: { client: ClaudeClient; db: RunnerDb }) {
       for (let repairs = 0; ; repairs += 1) {
         let parsed: unknown = c.text;
         let problem: string | null = null;
+        let tooLong = false;
         if (req.schema) {
           parsed = parseJsonObject(c.text);
           if (parsed === undefined) problem = 'not valid JSON';
@@ -112,6 +118,10 @@ export function createRoleRunner(deps: { client: ClaudeClient; db: RunnerDb }) {
             const errors = validateAgainstSchema(req.schema, parsed);
             if (errors.length) problem = errors.slice(0, 5).join('; ');
           }
+        }
+        if (!req.schema && req.maxChars && c.text.length > req.maxChars) {
+          problem = `${c.text.length} characters, over the limit of ${req.maxChars}`;
+          tooLong = true;
         }
         const record = (outcome: CallOutcome) =>
           deps.db.record({
@@ -121,11 +131,16 @@ export function createRoleRunner(deps: { client: ClaudeClient; db: RunnerDb }) {
 
         if (problem) {
           await record('invalid_output');
-          if (repairs >= 1) return { source: 'fallback', value: req.fallback(), reason: 'invalid_output' };
+          if (repairs >= 1) return { source: 'fallback', value: req.fallback(), reason: tooLong ? 'too_long' : 'invalid_output' };
           messages = [
             ...req.messages,
             { role: 'assistant', content: c.text.slice(0, 1500) },
-            { role: 'user', content: `That reply did not match the required JSON shape (${problem}). Reply again with only the corrected JSON object.` },
+            {
+              role: 'user',
+              content: tooLong
+                ? `That reply was too long (${problem}). Write it again in under ${req.maxChars} characters, one short WhatsApp message, same meaning, no new figures.`
+                : `That reply did not match the required JSON shape (${problem}). Reply again with only the corrected JSON object.`,
+            },
           ];
           const again = await attempt(model, req, gate, messages);
           if (!again.ok) return { source: 'fallback', value: req.fallback(), reason: again.e.code };

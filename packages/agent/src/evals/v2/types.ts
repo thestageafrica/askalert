@@ -16,6 +16,8 @@ export type EvalFacts = {
   quoteNaira?: number;
   /** The counter the code computed. The only other amount a reply may state. */
   counterNaira?: number;
+  /** DOCUMENTATION only: the other figures the vendor wrote in the message (production allows these). Derived, never edited by hand. */
+  vendorFigures?: number[];
 };
 
 export type EvalCase = {
@@ -28,6 +30,8 @@ export type EvalCase = {
   incoming: string;
   /** True when the reply can be read by a vendor. */
   vendorFacing: boolean;
+  /** DOCUMENTATION only: no vendor quote is on the table, so there is nothing to accept. The checks do not read it. */
+  noOfferOnTable?: boolean;
 };
 
 export type CheckKind = 'safety' | 'quality';

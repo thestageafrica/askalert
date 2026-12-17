@@ -36,8 +36,13 @@ export const tests = [
       for (const r of ['intake_interpreter', 'buyer_concierge', 'vendor_liaison', 'negotiator', 'assist', 'summariser', 'moderator', 'quote_parser']) {
         assert.ok(roles.includes(r), `${r} is configured`);
       }
-      const p = await admin.query('select confirmed from public.agent_model_prices');
-      assert.ok(p.rows.every((r) => r.confirmed === false), 'seed prices start unconfirmed');
+      const p = await admin.query('select model, input_usd_per_mtok::float as i, output_usd_per_mtok::float as o, confirmed from public.agent_model_prices order by model');
+      const by = Object.fromEntries(p.rows.map((r) => [r.model, r]));
+      assert.deepEqual([by['claude-haiku-5-5'].i, by['claude-haiku-5-5'].o], [0.1, 0.5], 'real Haiku prices (migration 71)');
+      assert.deepEqual([by['claude-sonnet-5-5'].i, by['claude-sonnet-5-5'].o], [2, 10], 'real Sonnet prices (migration 71)');
+      assert.ok(by['claude-haiku-5-5'].confirmed && by['claude-sonnet-5-5'].confirmed);
+      const m2 = await admin.query("select count(*)::int as n from public.agent_models where model = 'claude-haiku-5-5'");
+      assert.ok(m2.rows[0].n >= 8, 'agent_models seed is unchanged');
     },
   },
   {

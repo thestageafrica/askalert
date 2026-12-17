@@ -4,7 +4,7 @@
  * Anthropic key stays server-side only. Metering via consume_entitlement.
  */
 import { createClient } from '@supabase/supabase-js';
-import { allowedAmountsForTurn, assembleTurnSystem, maskForClaude, prepareTurnMessages, wrapUntrusted } from '../_shared/claude/index.ts';
+import { MAX_WHATSAPP_CHARS, allowedAmountsForTurn, assembleTurnSystem, maskForClaude, prepareTurnMessages, wrapUntrusted } from '../_shared/claude/index.ts';
 import { createEdgeRunner } from '../_shared/claude/supabase-db.ts';
 
 // Model names live in the agent_models table (admin Agent page), never in code.
@@ -303,6 +303,7 @@ Deno.serve(async (request) => {
     system: { stable: system },
     messages,
     allowedNaira,
+    maxChars: MAX_WHATSAPP_CHARS, // over one WhatsApp message: ask again once, then the rules reply
     userId,
     requestId: body.requestId ?? null,
     conversationId,
