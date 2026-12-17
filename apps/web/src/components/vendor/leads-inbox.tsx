@@ -326,7 +326,6 @@ function LeadCardBody({ lead, nowMs }: { lead: VendorLead; nowMs: number }) {
         { label: 'Service', value: askSummaryServices(lead.summary) },
         { label: 'Needed', value: askSummaryField(lead.summary, 'Needed') },
         { label: 'Area', value: placeName(lead.area) },
-        { label: 'Budget', value: lead.budgetMinor > 0 ? formatNaira(createMoney(lead.budgetMinor)) : 'Not set' },
         { label: 'Your quote', value: lead.activeQuote ? formatNaira(createMoney(lead.activeQuote.amountMinor)) : null },
       ]}
       progress={step === null ? null : { label: 'Lead progress', steps: LEAD_STEPS, current: step }}

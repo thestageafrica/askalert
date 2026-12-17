@@ -42,8 +42,6 @@ const remoteLeadRowSchema = z.object({
   updated_at: z.string().optional(),
   category_slug: z.string().nullable().optional(),
   area_slug: z.string().nullable().optional(),
-  budget_min_minor: z.number().int().nullable().optional(),
-  budget_max_minor: z.number().int().nullable().optional(),
   currency: z.string().optional(),
   active_quote: activeQuoteSchema,
 });
@@ -86,8 +84,6 @@ const leadDetailSchema = z.object({
     .object({
       category_slug: z.string().nullable().optional(),
       area_slug: z.string().nullable().optional(),
-      budget_min_minor: z.number().int().nullable().optional(),
-      budget_max_minor: z.number().int().nullable().optional(),
       currency: z.string().optional(),
       need_payload: z.record(z.string(), z.unknown()).optional(),
     })
@@ -213,13 +209,6 @@ export function remoteLeadToVendorLead(row: z.infer<typeof remoteLeadRowSchema>)
     row.category_slug ??
     (typeof payload.categorySlug === 'string' ? payload.categorySlug : 'service');
   const categoryName = categorySlug.replace(/-/g, ' ');
-  const budgetMax =
-    row.budget_max_minor ??
-    (typeof payload.budgetMaxMinor === 'number' ? payload.budgetMaxMinor : null);
-  const budgetMin =
-    row.budget_min_minor ??
-    (typeof payload.budgetMinMinor === 'number' ? payload.budgetMinMinor : null);
-  const budget = budgetMax ?? budgetMin ?? 0;
   const activeQuote = row.active_quote
     ? {
         id: row.active_quote.id,
@@ -240,9 +229,6 @@ export function remoteLeadToVendorLead(row: z.infer<typeof remoteLeadRowSchema>)
       (typeof payload.areaSlug === 'string'
         ? payload.areaSlug.replace(/^lagos:/, '')
         : 'Lekki'),
-    budgetMinor: budget,
-    budgetMinMinor: budgetMin,
-    budgetMaxMinor: budgetMax,
     summary,
     status: mapDbLeadStatus(row.status, activeQuote),
     createdAt: row.created_at,
@@ -306,8 +292,6 @@ export async function getRemoteVendorLead(
     updated_at: row.updated_at,
     category_slug: row.request?.category_slug ?? null,
     area_slug: row.request?.area_slug ?? null,
-    budget_min_minor: row.request?.budget_min_minor ?? null,
-    budget_max_minor: row.request?.budget_max_minor ?? null,
     currency: row.request?.currency,
     active_quote: active
       ? {

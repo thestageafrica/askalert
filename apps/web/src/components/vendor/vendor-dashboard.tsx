@@ -32,15 +32,6 @@ function greeting(): string {
   return 'Good evening';
 }
 
-function budgetBand(minor: number): string {
-  const naira = minor / 100;
-  if (naira < 10_000) return '< ₦10k';
-  if (naira < 50_000) return '₦10k–50k';
-  if (naira < 200_000) return '₦50k–200k';
-  if (naira < 500_000) return '₦200k–500k';
-  return '₦500k+';
-}
-
 type AvailabilityStatus = 'available' | 'busy' | 'away';
 
 const AVAILABILITY_OPTIONS: { value: AvailabilityStatus; label: string }[] = [
@@ -345,7 +336,6 @@ export function VendorDashboard() {
                       </p>
                       <p className="mt-0.5 text-xs text-muted-foreground">
                         {lead.area}
-                        {lead.budgetMinor > 0 ? ` · ${budgetBand(lead.budgetMinor)}` : ''}
                         {lead.createdAt ? ` · ${timeAgo(lead.createdAt)}` : ''}
                       </p>
                     </div>

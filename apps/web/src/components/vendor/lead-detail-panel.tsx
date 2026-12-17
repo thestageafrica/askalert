@@ -102,7 +102,7 @@ export function LeadDetailPanel({
       return;
     }
     const priced = rateCardPriceForLead(draft, lead);
-    setQuoteMinor(priced?.amountMinor ?? lead.budgetMinor);
+    setQuoteMinor(priced?.amountMinor ?? 0);
   }, [draft, lead, mode]);
 
   useEffect(() => {
@@ -326,16 +326,6 @@ export function LeadDetailPanel({
 
       <dl className="mt-4 grid gap-3 sm:grid-cols-2">
         <Meta label="Area" value={detail.area} />
-        <Meta
-          label="Budget"
-          value={
-            detail.budgetMinMinor &&
-            detail.budgetMaxMinor &&
-            detail.budgetMinMinor !== detail.budgetMaxMinor
-              ? `${formatNaira(createMoney(detail.budgetMinMinor))} – ${formatNaira(createMoney(detail.budgetMaxMinor))}`
-              : formatNaira(createMoney(detail.budgetMinor))
-          }
-        />
         <Meta label="Buyer" value={detail.buyerAlias ?? 'Buyer'} />
         <Meta
           label="Deadline"
@@ -596,7 +586,7 @@ export function LeadDetailPanel({
                   variant="secondary"
                   disabled={busy}
                   onClick={() => {
-                    setQuoteMinor(detail.budgetMinor || rateCard?.amountMinor || 0);
+                    setQuoteMinor(rateCard?.amountMinor ?? 0);
                     setMode('custom');
                   }}
                 >
@@ -610,12 +600,12 @@ export function LeadDetailPanel({
                       {
                         id: '1',
                         label: 'Labour',
-                        amountMinor: Math.round((detail.budgetMinor || 0) * 0.7),
+                        amountMinor: 0,
                       },
                       {
                         id: '2',
                         label: 'Materials',
-                        amountMinor: Math.round((detail.budgetMinor || 0) * 0.3),
+                        amountMinor: 0,
                       },
                     ]);
                     setMode('itemised');

@@ -17,7 +17,6 @@ function lead(partial: Partial<VendorLead> & Pick<VendorLead, 'id' | 'status'>):
     categoryName: 'Home care',
     title: 'Test lead',
     area: 'Lekki',
-    budgetMinor: 50_000_00,
     summary: 'Fix a leak',
     createdAt: '2026-12-06T10:00:00.000Z',
     ...partial,
@@ -93,7 +92,6 @@ describe('quote persistence mapping', () => {
       created_at: '2026-12-06T10:00:00.000Z',
       category_slug: 'home-care',
       area_slug: 'lekki-phase-1',
-      budget_max_minor: 50_000_00,
       active_quote: {
         id: '22222222-2222-2222-2222-222222222222',
         status: 'sent',

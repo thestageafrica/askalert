@@ -257,9 +257,6 @@ export type VendorLead = {
   categoryName: string;
   title: string;
   area: string;
-  budgetMinor: number;
-  budgetMinMinor?: number | null;
-  budgetMaxMinor?: number | null;
   summary: string;
   status: VendorLeadStatus;
   /** A dispute on the lead's booking is open or being reviewed. */

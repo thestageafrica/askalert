@@ -24,7 +24,7 @@ const structured = (slug, name, extra = {}) => ({
 
 export const tests = [
   {
-    name: 'the summary names the service, the problem, the date, the place and the budget',
+    name: 'the summary names the service, the problem, the date and the place, and never the budget',
     async run(ctx) {
       const s = (await one(ctx, 'select public.request_build_summary($1,$2,$3,$4::jsonb) as s',
         ['home-care', 'lagos:lekki', 4500000, JSON.stringify({ categoryName: 'Home care', structured: structured('plumbing', 'Plumbing') })])).s;
@@ -35,7 +35,7 @@ export const tests = [
       assert.ok(lines.includes('Needed: 10 Dec 2026, 09:00'));
       assert.ok(lines.includes('Lekki Phase 1, Lagos'));
       assert.ok(!/Admiralty/.test(s), 'the street address stays private');
-      assert.ok(lines.includes('Budget: ₦45,000'));
+      assert.ok(!/budget|45,000/i.test(s), 'the buyer\'s limit is not in the text vendors read');
       assert.ok(!s.includes('inspection_date') && !/Inspection/.test(s), 'internal fields stay out');
     },
   },
@@ -46,7 +46,7 @@ export const tests = [
         ['beauty-at-home', 'lagos:victoria-island', null, JSON.stringify({ structured: structured('barbing', 'Barbing / Haircut', { typeName: 'Everyday', budgetMaxMinor: null, attributes: {} }) })])).s;
       assert.match(b, /^Beauty at home|^Beauty At Home/);
       assert.ok(b.includes('Barbing / Haircut × 1'));
-      assert.ok(b.includes('Budget: not set'));
+      assert.ok(!/budget/i.test(b));
       const none = (await one(ctx, 'select public.request_build_summary($1,$2,$3,$4::jsonb) as s', ['home-care', 'lagos:lekki', null, '{}'])).s;
       assert.equal(none, null);
     },

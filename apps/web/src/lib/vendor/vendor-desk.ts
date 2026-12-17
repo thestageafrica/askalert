@@ -170,9 +170,6 @@ export function rateCardPriceForLead(
   if (legacy?.startingPriceMinor) {
     return { amountMinor: legacy.startingPriceMinor, card: null };
   }
-  if (lead.budgetMinor > 0) {
-    return { amountMinor: lead.budgetMinor, card: active ?? null };
-  }
   return null;
 }
 

@@ -27,9 +27,6 @@ export function buildVendorLeadCard(input: VendorLeadCardInput): CaptureOutbound
     guests != null ? `Guests/qty: ${guests}` : null,
     `Date: ${draft.startDate ?? '—'}`,
     `Location: ${input.locationName ?? draft.locationSlug ?? '—'}`,
-    draft.budgetMaxMinor != null
-      ? `Budget: ₦${Math.round(draft.budgetMaxMinor / 100).toLocaleString('en-NG')}`
-      : 'Budget: not set',
   ]
     .filter(Boolean)
     .join('\n');
