@@ -381,6 +381,26 @@ export function createSupabaseWhatsAppStore(
       await client.rpc('whatsapp_pending_clear', { p_identity_id: identityId });
     },
 
+    async relayReply(input: { identityId: string; body: string; contextWamid?: string | null; conversationId?: string | null }) {
+      const { data, error } = await client.rpc('whatsapp_relay_inbound', {
+        p_identity_id: input.identityId,
+        p_body: input.body,
+        p_context_wamid: input.contextWamid ?? null,
+        p_conversation_id: input.conversationId ?? null,
+      });
+      if (error) {
+        log({ event: 'relay_reply_error', code: error.code ?? 'unknown' });
+        return { status: 'none' as const };
+      }
+      const row = data as { status?: string; role?: string; filtered?: boolean; is_vendor?: boolean } | null;
+      return {
+        status: (row?.status ?? 'none') as 'sent' | 'refused' | 'failed' | 'closed' | 'none',
+        role: row?.role as 'buyer' | 'vendor' | undefined,
+        filtered: Boolean(row?.filtered),
+        isVendor: Boolean(row?.is_vendor),
+      };
+    },
+
     async isRelayRefused(body: string) {
       const { data, error } = await client.rpc('relay_text_refused', { p_body: body });
       if (error) log({ event: 'relay_precheck_error', code: error.code ?? 'unknown' });

@@ -46,6 +46,7 @@ const metaReactionSchema = z
 const metaMessageSchema = z
   .object({
     from: z.string(),
+    context: z.object({ id: z.string().optional() }).passthrough().optional(),
     id: z.string(),
     timestamp: z.string(),
     type: z.string().optional(),
@@ -151,6 +152,7 @@ function mapMessage(
     timestamp: parseTimestamp(message.timestamp),
     phoneNumberId,
     profileName,
+    ...(message.context?.id ? { contextWamid: message.context.id } : {}),
   };
 
   if (type === 'text') {

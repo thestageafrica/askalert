@@ -194,6 +194,13 @@ export type WhatsAppStore = {
     payload: Record<string, unknown>,
   ) => Promise<void>;
   clearPendingAction?: (identityId: string) => Promise<void>;
+  /** A typed reply in a buyer and vendor chat: the database finds the chat, checks the side and sends it. */
+  relayReply?: (input: {
+    identityId: string;
+    body: string;
+    contextWamid?: string | null;
+    conversationId?: string | null;
+  }) => Promise<RelayReplyResult>;
   /** Would the chat refuse this text? Asked before an unsent text is parked for the lead pick. */
   isRelayRefused?: (body: string) => Promise<boolean>;
   /** Prompt 101: ensure buyer_vendor + send. The body is as typed: the database judges it, then masks it. */
@@ -413,6 +420,26 @@ function isDownloadableKind(
 ): kind is 'image' | 'audio' | 'document' | 'video' {
   return kind === 'image' || kind === 'audio' || kind === 'document' || kind === 'video';
 }
+
+type RelayReplyResult = {
+  status: 'sent' | 'refused' | 'failed' | 'closed' | 'none';
+  role?: 'buyer' | 'vendor';
+  filtered?: boolean;
+  isVendor?: boolean;
+};
+
+const RELAY_BUTTON = /^relay:reply:([0-9a-f-]{36})$/i;
+
+const VENDOR_NOT_SENT_COPY =
+  'I did not send that to anyone. Tap Reply on a buyer message, or Quote or Ask on a lead. To request a service yourself, send menu.';
+
+const relayResultReply = (result: RelayReplyResult): string => {
+  if (result.status === 'refused') return MESSAGE_REFUSED_COPY;
+  if (result.status === 'closed') return 'That chat is no longer open.';
+  if (result.status === 'failed') return 'Could not send that. Try again in the app.';
+  const to = result.role === 'vendor' ? 'buyer' : 'vendor';
+  return result.filtered ? `Sent to the ${to}. We hid contact details.` : `Sent to the ${to}.`;
+};
 
 /** What a sender reads when the chat refuses a message. The web app says the same. */
 const MESSAGE_REFUSED_COPY = "This message can't be sent. Please keep payments and contact details inside AskAlert.";
@@ -957,6 +984,14 @@ async function processInboundEvent(
       return { outbox };
     }
 
+    // The Reply button on a relayed message.
+    const replyTo = event.replyId ? RELAY_BUTTON.exec(event.replyId) : null;
+    if (replyTo?.[1] && store.setPendingAction && store.relayReply) {
+      await store.setPendingAction(identity.id, 'relay_reply', { conversationId: replyTo[1] });
+      if (await writeOutbox(store, config, identity, thread.id, `relay-reply:${event.wamid}`, 'Type your reply. No phone numbers or payment details.')) outbox += 1;
+      return { outbox };
+    }
+
     // Prompt 101: vendor lead Ask button.
     const leadAsk = event.replyId ? parseLeadAskButtonReply(event.replyId) : null;
     if (leadAsk && store.setPendingAction) {
@@ -1084,6 +1119,17 @@ async function processInboundEvent(
         return { outbox };
       }
     }
+    if (pending?.kind === 'relay_reply' && store.relayReply && store.clearPendingAction) {
+      const result = await store.relayReply({
+        identityId: identity.id,
+        body: inboundText,
+        conversationId: String(pending.payload.conversationId ?? ''),
+      });
+      await store.clearPendingAction(identity.id);
+      if (result.role === 'vendor') await enterVendorMode();
+      if (await writeOutbox(store, config, identity, thread.id, `relay-reply-send:${event.wamid}`, relayResultReply(result))) outbox += 1;
+      return { outbox };
+    }
     if (pending && store.relayAskMessage && store.clearPendingAction) {
       const masked = maskContactDetails(inboundText);
       if (pending.kind === 'buyer_ask_prompt') {
@@ -1133,7 +1179,7 @@ async function processInboundEvent(
           const body = relayed.ok
             ? relayed.filtered || masked.masked
               ? 'Sent — we hid contact details. The buyer will see your question.'
-              : 'Question sent to the buyer. Their answer will show here and in /vendor/chat.'
+              : `Question sent to the buyer. Their answer will show here and in the app: ${config.siteUrl.replace(/\/$/, '')}/vendor/chat/`
             : relayFailureReply(relayed, 'Could not send. Try again in the app.');
           const inserted = await writeOutbox(
             store,
@@ -1217,6 +1263,18 @@ async function processInboundEvent(
     if (thread.humanControlled) {
       store.log(assertLogSafe({ event: 'human_controlled_skip', threadId: thread.id }));
       return { outbox };
+    }
+
+    // A typed reply to an open buyer and vendor chat, before anything else can take it (an unfinished request draft).
+    let vendorText = false;
+    if (store.relayReply && inboundText && !event.replyId && !keyword && identity.identityState !== 'vendor_intake') {
+      const result = await store.relayReply({ identityId: identity.id, body: inboundText, contextWamid: event.contextWamid ?? null });
+      if (result.status !== 'none') {
+        if (result.role === 'vendor') await enterVendorMode();
+        if (await writeOutbox(store, config, identity, thread.id, `relay-text:${event.wamid}`, relayResultReply(result))) outbox += 1;
+        return { outbox };
+      }
+      vendorText = result.isVendor === true;
     }
 
     // Prompt 101: vendor free text → buyer_vendor when linked (after commands / human).
@@ -1332,6 +1390,13 @@ async function processInboundEvent(
         formatOpenRequestsStatus(openReqs, config.siteUrl, fcConfig),
       );
       if (inserted) outbox += 1;
+      return { outbox };
+    }
+
+    // A vendor's text with nowhere to go is answered, never dropped. Someone part way through a request of their own carries on.
+    if (vendorText && !(await store.loadConversationState(thread.id)).session) {
+      await enterVendorMode();
+      if (await writeOutbox(store, config, identity, thread.id, `vendor-nowhere:${event.wamid}`, VENDOR_NOT_SENT_COPY)) outbox += 1;
       return { outbox };
     }
 

@@ -43,7 +43,7 @@ const rpcClient = (as) => ({
   },
 });
 
-async function world(admin, as) {
+export async function world(admin, as) {
   const buyer = randomUUID();
   await admin.query('insert into auth.users (id, email) values ($1, $2)', [buyer, `${buyer}@p144.test`]);
   await admin.query(`insert into public.profiles (id, display_name, phone_e164) values ($1, 'P144 Buyer', $2) on conflict (id) do nothing`, [buyer, `+2348${Math.floor(10000000 + Math.random() * 89999999)}`]);
@@ -67,7 +67,7 @@ async function world(admin, as) {
 }
 
 /** process-job.ts with an in-memory store, except the relay calls, which are supabase-store.ts's own. */
-async function harness(admin, as, w) {
+export async function harness(admin, as, w) {
   const { processWhatsAppWebhookJob } = await load('supabase/functions/process-jobs/whatsapp-bundle.js');
   const { createSupabaseWhatsAppStore } = await load('supabase/functions/process-jobs/supabase-store.ts');
   const real = createSupabaseWhatsAppStore(rpcClient(as), () => {});
@@ -82,7 +82,7 @@ async function harness(admin, as, w) {
     findOrCreateThread: async () => thread, setHumanControlled: async () => {}, notifyHumanHandoff: async () => {},
     insertInboundMessage: async (m) => { state.stored.push(m.body ?? null); return { id: randomUUID(), inserted: true }; },
     updateMessageBody: async () => {}, markThreadInbound: async () => {}, markInboundVendorMode: async () => {},
-    loadConversationState: async () => null, saveConversationState: async () => {},
+    loadConversationState: async () => ({ session: null, draft: null, schemaVersion: 1 }), saveConversationState: async () => {},
     enqueueOutbox: async (o) => { state.out.push(o); return { inserted: true }; },
     createRequestFromCapture: async () => null, persistCatalogGaps: async () => {}, recordStatusEvent: async () => true,
     bumpInboundRate: async () => ({ allowed: true, noticeNeeded: false }),
@@ -94,6 +94,7 @@ async function harness(admin, as, w) {
     resolveLeadContext: async () => ({ leadId: w.leadId, requestId: w.requestId, vendorProfileId: w.vendor.profileId }),
     relayAskMessage: real.relayAskMessage,
     routeVendorInbound: real.routeVendorInbound,
+    relayReply: real.relayReply,
     ...(real.isRelayRefused ? { isRelayRefused: real.isRelayRefused } : {}),
   };
   const say = async (message) => {

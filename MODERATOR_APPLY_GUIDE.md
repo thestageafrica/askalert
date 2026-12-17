@@ -152,6 +152,29 @@ select to_regprocedure('public.relay_text_refused(text)') is not null as prechec
 ```
 Expected: all `true`.
 
+## 84 and 85 — buyer budget hidden from vendors, two-way WhatsApp chat
+Rollbacks: the matching `.down.sql` files. The rollback of 84 gives vendors the budget again.
+
+Apply 84 and 85, then deploy `process-jobs` and the web app.
+
+Check:
+```sql
+select has_function_privilege('authenticated', 'public.negotiation_settings_for(uuid)', 'execute') as settings_open,
+       (select count(*) from public.vendor_leads where payload::text ~* 'budget(minor|maxminor|minminor)|budget:') as leads_with_budget,
+       to_regprocedure('public.whatsapp_relay_inbound(uuid,text,text,uuid)') is not null as relay_exists;
+```
+Expected: `false`, `0`, `true`.
+
+### Manual test on two phones
+The buyer's plan must include WhatsApp chat (Buyer Free does not). Both phones must have messaged the number in the last 24 hours.
+1. Vendor: tap Ask on a lead, type a question. Buyer gets it with a Reply button and a full link.
+2. Buyer (with an unfinished request): type "Okay. That time works". The vendor gets it; no draft question.
+3. Vendor: swipe-reply to it. Buyer gets it.
+4. Buyer: tap Reply, type, send.
+5. Both: "Pay the rent to my account 0123456789" is refused with the neutral words.
+6. Vendor: type again with nothing open: an answer comes back, never silence.
+7. No message shows "lead:", a budget, or a link without the site name.
+
 ## After 74 to 83: turning the layer on (later, not now)
 1. Deploy the Edge Function `moderate-message` (`npx supabase functions deploy moderate-message --project-ref krrvatcjgytdbsiyvqyh --yes`) and set its secrets as your deploy notes say.
 2. Run the live role eval for both models and read the moderator false-positive rate (your decision before enforce).

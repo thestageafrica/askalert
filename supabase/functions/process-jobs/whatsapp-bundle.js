@@ -4075,6 +4075,7 @@ var metaReactionSchema = external_exports.object({
 }).passthrough();
 var metaMessageSchema = external_exports.object({
   from: external_exports.string(),
+  context: external_exports.object({ id: external_exports.string().optional() }).passthrough().optional(),
   id: external_exports.string(),
   timestamp: external_exports.string(),
   type: external_exports.string().optional(),
@@ -4138,7 +4139,8 @@ function mapMessage(message, phoneNumberId, profileName) {
     waId: message.from,
     timestamp: parseTimestamp(message.timestamp),
     phoneNumberId,
-    profileName
+    profileName,
+    ...message.context?.id ? { contextWamid: message.context.id } : {}
   };
   if (type === "text") {
     return { ...base, kind: "text", text: message.text?.body ?? "" };
@@ -12067,6 +12069,15 @@ async function enqueueOutboundList(store, config, identity, threadId, wamid, out
 function isDownloadableKind(kind) {
   return kind === "image" || kind === "audio" || kind === "document" || kind === "video";
 }
+var RELAY_BUTTON = /^relay:reply:([0-9a-f-]{36})$/i;
+var VENDOR_NOT_SENT_COPY = "I did not send that to anyone. Tap Reply on a buyer message, or Quote or Ask on a lead. To request a service yourself, send menu.";
+var relayResultReply = (result) => {
+  if (result.status === "refused") return MESSAGE_REFUSED_COPY;
+  if (result.status === "closed") return "That chat is no longer open.";
+  if (result.status === "failed") return "Could not send that. Try again in the app.";
+  const to = result.role === "vendor" ? "buyer" : "vendor";
+  return result.filtered ? `Sent to the ${to}. We hid contact details.` : `Sent to the ${to}.`;
+};
 var MESSAGE_REFUSED_COPY = "This message can't be sent. Please keep payments and contact details inside AskAlert.";
 var relayFailureReply = (relayed, fallback) => relayed.error === "moderator_blocked" ? MESSAGE_REFUSED_COPY : relayed.message ?? fallback;
 async function processInboundEvent(event, config, baseStore, claude, media) {
@@ -12525,6 +12536,12 @@ async function processInboundEvent(event, config, baseStore, claude, media) {
       if (inserted) outbox += 1;
       return { outbox };
     }
+    const replyTo = event.replyId ? RELAY_BUTTON.exec(event.replyId) : null;
+    if (replyTo?.[1] && store.setPendingAction && store.relayReply) {
+      await store.setPendingAction(identity.id, "relay_reply", { conversationId: replyTo[1] });
+      if (await writeOutbox(store, config, identity, thread.id, `relay-reply:${event.wamid}`, "Type your reply. No phone numbers or payment details.")) outbox += 1;
+      return { outbox };
+    }
     const leadAsk = event.replyId ? parseLeadAskButtonReply(event.replyId) : null;
     if (leadAsk && store.setPendingAction) {
       await enterVendorMode();
@@ -12627,6 +12644,17 @@ async function processInboundEvent(event, config, baseStore, claude, media) {
         return { outbox };
       }
     }
+    if (pending?.kind === "relay_reply" && store.relayReply && store.clearPendingAction) {
+      const result = await store.relayReply({
+        identityId: identity.id,
+        body: inboundText,
+        conversationId: String(pending.payload.conversationId ?? "")
+      });
+      await store.clearPendingAction(identity.id);
+      if (result.role === "vendor") await enterVendorMode();
+      if (await writeOutbox(store, config, identity, thread.id, `relay-reply-send:${event.wamid}`, relayResultReply(result))) outbox += 1;
+      return { outbox };
+    }
     if (pending && store.relayAskMessage && store.clearPendingAction) {
       const masked = maskContactDetails(inboundText);
       if (pending.kind === "buyer_ask_prompt") {
@@ -12665,7 +12693,7 @@ async function processInboundEvent(event, config, baseStore, claude, media) {
             senderRole: "vendor"
           });
           await store.clearPendingAction(identity.id);
-          const body = relayed.ok ? relayed.filtered || masked.masked ? "Sent \u2014 we hid contact details. The buyer will see your question." : "Question sent to the buyer. Their answer will show here and in /vendor/chat." : relayFailureReply(relayed, "Could not send. Try again in the app.");
+          const body = relayed.ok ? relayed.filtered || masked.masked ? "Sent \u2014 we hid contact details. The buyer will see your question." : `Question sent to the buyer. Their answer will show here and in the app: ${config.siteUrl.replace(/\/$/, "")}/vendor/chat/` : relayFailureReply(relayed, "Could not send. Try again in the app.");
           const inserted = await writeOutbox(
             store,
             config,
@@ -12738,6 +12766,16 @@ async function processInboundEvent(event, config, baseStore, claude, media) {
     if (thread.humanControlled) {
       store.log(assertLogSafe({ event: "human_controlled_skip", threadId: thread.id }));
       return { outbox };
+    }
+    let vendorText = false;
+    if (store.relayReply && inboundText && !event.replyId && !keyword && identity.identityState !== "vendor_intake") {
+      const result = await store.relayReply({ identityId: identity.id, body: inboundText, contextWamid: event.contextWamid ?? null });
+      if (result.status !== "none") {
+        if (result.role === "vendor") await enterVendorMode();
+        if (await writeOutbox(store, config, identity, thread.id, `relay-text:${event.wamid}`, relayResultReply(result))) outbox += 1;
+        return { outbox };
+      }
+      vendorText = result.isVendor === true;
     }
     if (store.routeVendorInbound && inboundText && !event.replyId && !keyword && identity.userId) {
       const routed = await store.routeVendorInbound({
@@ -12827,6 +12865,11 @@ async function processInboundEvent(event, config, baseStore, claude, media) {
         formatOpenRequestsStatus(openReqs, config.siteUrl, fcConfig)
       );
       if (inserted) outbox += 1;
+      return { outbox };
+    }
+    if (vendorText && !(await store.loadConversationState(thread.id)).session) {
+      await enterVendorMode();
+      if (await writeOutbox(store, config, identity, thread.id, `vendor-nowhere:${event.wamid}`, VENDOR_NOT_SENT_COPY)) outbox += 1;
       return { outbox };
     }
     if (fcConfig && event.replyId === FIRST_CONTACT_BUTTONS.VENDOR) {

@@ -23,6 +23,8 @@ export type InboundEvent = {
   timestamp: number;
   text?: string;
   replyId?: string;
+  /** The message they swiped to reply to. */
+  contextWamid?: string;
   mediaRef?: {
     id?: string;
     mimeType?: string;
