@@ -1,12 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { createClaudeClient } from './client';
-import { INTAKE_MAX_JSON_CHARS, INTAKE_SCHEMA, prepareIntakeRequest, sanitiseIntake } from './intake';
+import { INTAKE_MAX_JSON_CHARS, INTAKE_SCHEMA, prepareIntakeRequest, readAllowedOptions, sanitiseIntake } from './intake';
 import { maskForClaude } from './mask';
 import { buildMessagesRequest } from './request';
 import { createRoleRunner } from './runner';
 import { validateAgainstSchema } from './schema';
 
 const EMPTY = { categorySlug: '', typeSlug: '', items: [], startDate: '', stateSlug: '', locationSlug: '', budgetMaxMinor: 0, involvement: '' };
+/** The instructions as whatsapp-inbound builds them: one JSON array per line. */
+const SYSTEM = [
+  'Extract request fields.',
+  'Categories: ["property","home-services"]',
+  'Types: ["two-bedroom","ac-repair"]',
+  'Services: ["flat-rental","ac-repair","ok-service"]',
+  'Locations: ["lagos","lekki","victoria-island"]',
+].join('\n');
+const ALLOWED = readAllowedOptions(SYSTEM);
 const good = (over: Record<string, unknown> = {}) => ({ ...EMPTY, categorySlug: 'property', typeSlug: 'two-bedroom', locationSlug: 'lekki', ...over });
 
 /** Run the same path process-jobs uses: mask, prepare, runner (schema + guard), then sanitise. */
@@ -21,7 +30,7 @@ async function interpret(userText: string, replies: unknown[]): Promise<{ patch:
   const client = createClaudeClient({ apiKey: 'k', fetchImpl, sleep: async () => undefined });
   const db = { gate: async () => ({ allowed: true, model: 'claude-haiku-5-5', max_output_tokens: 500, temperature: 0.1 }), record: async () => undefined };
   const masked = maskForClaude(userText);
-  const prepared = prepareIntakeRequest('Extract request fields.', masked.text);
+  const prepared = prepareIntakeRequest(SYSTEM, masked.text);
   const result = await createRoleRunner({ client, db }).run<unknown>({
     role: 'intake_interpreter',
     system: { stable: prepared.system },
@@ -30,7 +39,7 @@ async function interpret(userText: string, replies: unknown[]): Promise<{ patch:
     allowedNaira: prepared.allowedNaira,
     fallback: () => null,
   });
-  return { patch: result.source === 'claude' ? sanitiseIntake(result.value, masked.text) : null, bodies, calls: i };
+  return { patch: result.source === 'claude' ? sanitiseIntake(result.value, masked.text, ALLOWED) : null, bodies, calls: i };
 }
 
 describe('intake_interpreter schema', () => {
@@ -108,18 +117,38 @@ describe('intake_interpreter output is validated before code uses it', () => {
 
 describe('sanitiseIntake on its own', () => {
   it('drops bad slugs and dates, bad quantities, autopilot, and an oversized answer; nothing usable gives null', () => {
-    expect(sanitiseIntake(good({ categorySlug: 'Property!', startDate: '2027-02-31', involvement: 'autopilot' }), 'x')).toEqual({ typeSlug: 'two-bedroom', locationSlug: 'lekki' });
-    expect(sanitiseIntake(good({ items: [{ serviceSlug: 'ok-service', quantity: -3 }, { serviceSlug: 'BAD SLUG', quantity: 2 }] }), 'x')).toMatchObject({ items: [{ serviceSlug: 'ok-service', quantity: null }] });
-    expect(sanitiseIntake({ ...EMPTY, note: 'x'.repeat(INTAKE_MAX_JSON_CHARS) }, 'x')).toBeNull();
-    expect(sanitiseIntake(EMPTY, 'x')).toBeNull();
-    expect(sanitiseIntake('text', 'x')).toBeNull();
-    expect(sanitiseIntake([EMPTY], 'x')).toBeNull();
+    expect(sanitiseIntake(good({ categorySlug: 'Property!', startDate: '2027-02-31', involvement: 'autopilot' }), 'x', ALLOWED)).toEqual({ typeSlug: 'two-bedroom', locationSlug: 'lekki' });
+    expect(sanitiseIntake(good({ items: [{ serviceSlug: 'ok-service', quantity: -3 }, { serviceSlug: 'BAD SLUG', quantity: 2 }] }), 'x', ALLOWED)).toMatchObject({ items: [{ serviceSlug: 'ok-service', quantity: null }] });
+    expect(sanitiseIntake({ ...EMPTY, note: 'x'.repeat(INTAKE_MAX_JSON_CHARS) }, 'x', ALLOWED)).toBeNull();
+    expect(sanitiseIntake(EMPTY, 'x', ALLOWED)).toBeNull();
+    expect(sanitiseIntake('text', 'x', ALLOWED)).toBeNull();
+    expect(sanitiseIntake([EMPTY], 'x', ALLOWED)).toBeNull();
   });
   it('keeps a budget only when it equals a figure the buyer wrote, in any money form, never a date or reference', () => {
-    expect(sanitiseIntake(good({ budgetMaxMinor: 45_000_000 }), 'budget ₦450,000')).toMatchObject({ budgetMaxMinor: 45_000_000 });
-    expect(sanitiseIntake(good({ budgetMaxMinor: 45_000_000 }), 'around 450k')).toMatchObject({ budgetMaxMinor: 45_000_000 });
-    expect(sanitiseIntake(good({ budgetMaxMinor: 45_000_000 }), 'budget 400k')).not.toHaveProperty('budgetMaxMinor');
-    expect(sanitiseIntake(good({ budgetMaxMinor: 202_700 }), 'start 2027')).not.toHaveProperty('budgetMaxMinor'); // 2,027 naira is a year
-    expect(sanitiseIntake(good({ budgetMaxMinor: 12.5 }), '12.5')).not.toHaveProperty('budgetMaxMinor');
+    expect(sanitiseIntake(good({ budgetMaxMinor: 45_000_000 }), 'budget ₦450,000', ALLOWED)).toMatchObject({ budgetMaxMinor: 45_000_000 });
+    expect(sanitiseIntake(good({ budgetMaxMinor: 45_000_000 }), 'around 450k', ALLOWED)).toMatchObject({ budgetMaxMinor: 45_000_000 });
+    expect(sanitiseIntake(good({ budgetMaxMinor: 45_000_000 }), 'budget 400k', ALLOWED)).not.toHaveProperty('budgetMaxMinor');
+    expect(sanitiseIntake(good({ budgetMaxMinor: 202_700 }), 'start 2027', ALLOWED)).not.toHaveProperty('budgetMaxMinor'); // 2,027 naira is a year
+    expect(sanitiseIntake(good({ budgetMaxMinor: 12.5 }), '12.5', ALLOWED)).not.toHaveProperty('budgetMaxMinor');
+  });
+});
+
+describe('ids are checked against the lists the model was offered', () => {
+  it('reads the four lists back from the instructions', () => {
+    expect([...ALLOWED.categories]).toEqual(['property', 'home-services']);
+    expect([...ALLOWED.types]).toContain('two-bedroom');
+    expect([...ALLOWED.services]).toContain('flat-rental');
+    expect([...ALLOWED.locations]).toContain('lekki');
+  });
+  it('drops an id the model made up, even when it looks like a good slug, and keeps the rest', () => {
+    const p = sanitiseIntake(good({ categorySlug: 'vehicles', locationSlug: 'mars', items: [{ serviceSlug: 'flat-rental', quantity: 1 }, { serviceSlug: 'made-up-service', quantity: 1 }] }), 'x', ALLOWED);
+    expect(p).toEqual({ typeSlug: 'two-bedroom', items: [{ serviceSlug: 'flat-rental', quantity: 1 }] });
+  });
+  it('a type id is not accepted as a category, and a category is not accepted as a service', () => {
+    expect(sanitiseIntake(good({ categorySlug: 'two-bedroom', items: [{ serviceSlug: 'property', quantity: 1 }] }), 'x', ALLOWED)).toEqual({ typeSlug: 'two-bedroom', locationSlug: 'lekki' });
+  });
+  it('fails closed: with no lists in the instructions every id is dropped and nothing usable is left', () => {
+    expect(sanitiseIntake(good(), 'x', readAllowedOptions('Extract request fields.'))).toBeNull();
+    expect(sanitiseIntake(good(), 'x', readAllowedOptions('Categories: [not json'))).toBeNull();
   });
 });

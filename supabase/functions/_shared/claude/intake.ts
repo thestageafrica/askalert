@@ -73,12 +73,43 @@ export function prepareIntakeRequest(system: string, maskedUserText: string): { 
   };
 }
 
+/** The ids the model was allowed to choose from. */
+export type AllowedOptions = { categories: ReadonlySet<string>; types: ReadonlySet<string>; services: ReadonlySet<string>; locations: ReadonlySet<string> };
+
+const LIST_LINE: Array<[keyof AllowedOptions, RegExp]> = [
+  ['categories', /^Categories: (\[.*\])\s*$/m],
+  ['types', /^Types: (\[.*\])\s*$/m],
+  ['services', /^Services: (\[.*\])\s*$/m],
+  ['locations', /^Locations: (\[.*\])\s*$/m],
+];
+
+/**
+ * The instructions already list the allowed ids, one JSON array per line ("Categories: [...]", "Types: [...]",
+ * "Services: [...]", "Locations: [...]"). Read the very same lists back, so the answer is checked against exactly what
+ * the model was offered, without importing the catalog. A list that is missing or unreadable comes back empty, so the
+ * ids of that kind are dropped (fail closed). A contract test in whatsapp-inbound pins the line format.
+ */
+export function readAllowedOptions(system: string): AllowedOptions {
+  const out: AllowedOptions = { categories: new Set(), types: new Set(), services: new Set(), locations: new Set() };
+  for (const [key, re] of LIST_LINE) {
+    const m = re.exec(system);
+    if (!m?.[1]) continue;
+    try {
+      const arr: unknown = JSON.parse(m[1]);
+      if (Array.isArray(arr)) out[key] = new Set(arr.filter((x): x is string => typeof x === 'string'));
+    } catch {
+      // unreadable: stays empty
+    }
+  }
+  return out;
+}
+
 const SLUG = /^[a-z0-9][a-z0-9_-]{0,59}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-function cleanSlug(v: unknown): string | undefined {
+function cleanSlug(v: unknown, allowed: ReadonlySet<string>): string | undefined {
   // No run of 4 or more digits: the amount guard reads a hyphen-joined number as a reference, so keep figures out of slugs here.
-  return typeof v === 'string' && SLUG.test(v) && !/\d{4,}/.test(v) ? v : undefined;
+  return typeof v === 'string' && SLUG.test(v) && !/\d{4,}/.test(v) && allowed.has(v) ? v : undefined;
 }
 
 function cleanDate(v: unknown): string | undefined {
@@ -91,20 +122,21 @@ function cleanDate(v: unknown): string | undefined {
  * The last check before code uses the output. Anything that does not hold is dropped field by field; an oversized
  * answer, or one with nothing usable, returns null so the caller keeps its rules-based parse.
  * The budget survives only if the buyer wrote that exact figure (so a model cannot invent or change one).
+ * Category, type, service and place ids survive only if they are in the lists the model was offered.
  */
-export function sanitiseIntake(value: unknown, buyerText: string): IntakePatch | null {
+export function sanitiseIntake(value: unknown, buyerText: string, allowed: AllowedOptions): IntakePatch | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   if (JSON.stringify(value).length > INTAKE_MAX_JSON_CHARS) return null;
   const v = value as Record<string, unknown>;
   const out: IntakePatch = {};
 
-  const categorySlug = cleanSlug(v.categorySlug);
+  const categorySlug = cleanSlug(v.categorySlug, allowed.categories);
   if (categorySlug) out.categorySlug = categorySlug;
-  const typeSlug = cleanSlug(v.typeSlug);
+  const typeSlug = cleanSlug(v.typeSlug, allowed.types);
   if (typeSlug) out.typeSlug = typeSlug;
-  const stateSlug = cleanSlug(v.stateSlug);
+  const stateSlug = cleanSlug(v.stateSlug, allowed.locations);
   if (stateSlug) out.stateSlug = stateSlug;
-  const locationSlug = cleanSlug(v.locationSlug);
+  const locationSlug = cleanSlug(v.locationSlug, allowed.locations);
   if (locationSlug) out.locationSlug = locationSlug;
   const startDate = cleanDate(v.startDate);
   if (startDate) out.startDate = startDate;
@@ -113,7 +145,7 @@ export function sanitiseIntake(value: unknown, buyerText: string): IntakePatch |
     const items: NonNullable<IntakePatch['items']> = [];
     for (const raw of v.items.slice(0, INTAKE_MAX_ITEMS)) {
       const r = raw as { serviceSlug?: unknown; quantity?: unknown } | null;
-      const serviceSlug = cleanSlug(r?.serviceSlug);
+      const serviceSlug = cleanSlug(r?.serviceSlug, allowed.services);
       if (!serviceSlug) continue;
       const q = r?.quantity;
       items.push({ serviceSlug, quantity: typeof q === 'number' && Number.isInteger(q) && q > 0 && q <= MAX_QUANTITY ? q : null });

@@ -18,7 +18,8 @@
     "test": "vitest run",
     "evals": "vitest run src/evals/runner.test.ts",
     "eval:agent": "vitest run src/evals",
-    "eval:agent:live": "vitest run src/evals/v2/live.test.ts"
+    "eval:agent:live": "vitest run src/evals/v2/live.test.ts",
+    "eval:roles:live": "vitest run src/evals/roles/live-roles.test.ts"
   },
   "dependencies": {
     "@askalert/core": "workspace:*",

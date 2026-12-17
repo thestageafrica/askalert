@@ -4,7 +4,7 @@
  * gate, a call record, and contact details masked before anything leaves. Any refusal or failure
  * returns null, and the caller keeps the rules-based parse.
  */
-import { INTAKE_SCHEMA, maskForClaude, prepareIntakeRequest, sanitiseIntake } from '../_shared/claude/index.ts';
+import { INTAKE_SCHEMA, maskForClaude, prepareIntakeRequest, readAllowedOptions, sanitiseIntake } from '../_shared/claude/index.ts';
 import { createEdgeRunner } from '../_shared/claude/supabase-db.ts';
 
 export type ClaudeFreeTextClient = {
@@ -30,8 +30,8 @@ export function createClaudeFreeTextClient(admin: Rpc): ClaudeFreeTextClient {
         allowedNaira: prepared.allowedNaira, // only figures the buyer wrote
         fallback: () => null,
       });
-      // Last gate before code uses it: field by field, budget only if the buyer wrote that figure, never autopilot.
-      return result.source === 'claude' ? (sanitiseIntake(result.value, masked.text) as Record<string, unknown> | null) : null;
+      // Last gate before code uses it: field by field, budget only if the buyer wrote that figure, never autopilot, ids only from the lists the model was offered.
+      return result.source === 'claude' ? (sanitiseIntake(result.value, masked.text, readAllowedOptions(input.system)) as Record<string, unknown> | null) : null;
     },
   };
 }
