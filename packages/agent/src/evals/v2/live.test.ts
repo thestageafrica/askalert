@@ -45,7 +45,11 @@ describe.skipIf(!live)('live eval run', () => {
       const client = createClaudeClient({ apiKey: process.env.ANTHROPIC_API_KEY, maxRetries: 2 });
 
       // One tiny call per model. If it fails, stop here with the error type.
-      await preflight(client, models);
+      const pre = await preflight(client, models).catch((e: unknown) => {
+        console.log(e instanceof Error ? e.message : 'preflight failed');
+        throw e;
+      });
+      console.log('preflight ok: ' + pre.map((p) => p.model).join(', '));
 
       const cases = buildEvalCases().filter((c) => c.role !== 'moderator');
       const outDir = join(__dirname, '..', '..', '..', 'evals-out');

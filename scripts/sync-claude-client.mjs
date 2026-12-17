@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const srcDir = join(root, 'packages', 'agent', 'src', 'claude');
 const dstDir = join(root, 'supabase', 'functions', '_shared', 'claude');
-const files = ['client', 'mask', 'guard', 'schema', 'context', 'runner', 'index'];
+const files = ['client', 'request', 'mask', 'guard', 'schema', 'context', 'runner', 'index'];
 mkdirSync(dstDir, { recursive: true });
 for (const f of files) {
   let text = readFileSync(join(srcDir, `${f}.ts`), 'utf8').replace(/\r\n/g, '\n');

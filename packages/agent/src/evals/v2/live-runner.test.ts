@@ -80,20 +80,31 @@ describe('live harness fails loudly', () => {
 });
 
 describe('preflight', () => {
-  it('stops after one call and names the error type and status', async () => {
-    const client = failing('bad_request', 404);
-    const err = (await preflight(client, ['claude-x', 'claude-y']).catch((e: unknown) => e)) as PreflightError;
+  it('tries every model separately and reports all results, with the API error fields', async () => {
+    const client: LiveClient = {
+      complete: vi.fn(async (i: ClaudeCallInput) => {
+        if (i.model === 'claude-ok') return good('ok');
+        const e = new ClaudeError('bad_request', 400);
+        e.detail = { type: 'invalid_request_error', message: `${i.model}: temperature may only be set to 1 call me 08012345678` };
+        throw e;
+      }),
+    };
+    const err = (await preflight(client, ['claude-x', 'claude-ok', 'claude-y']).catch((e: unknown) => e)) as PreflightError;
     expect(err).toBeInstanceOf(PreflightError);
-    expect(err.message).toBe('preflight failed for claude-x: bad_request (HTTP 404)');
-    expect(client.complete).toHaveBeenCalledTimes(1);
+    expect(client.complete).toHaveBeenCalledTimes(3);
+    expect(err.results.map((r) => r.ok)).toEqual([false, true, false]);
+    expect(err.message).toContain('claude-x: bad_request (HTTP 400) | api type: invalid_request_error | api message: claude-x: temperature may only be set to 1');
+    expect(err.message).toContain('claude-ok: ok');
+    expect(err.message).not.toContain('08012345678'); // masked
   });
 
-  it('passes when every model answers, with a tiny call each', async () => {
+  it('passes when every model answers, with a small call each', async () => {
     const seen: ClaudeCallInput[] = [];
     const client: LiveClient = { complete: async (i) => (seen.push(i), good('ok')) };
-    await preflight(client, ['a', 'b']);
+    const results = await preflight(client, ['a', 'b']);
+    expect(results.every((r) => r.ok)).toBe(true);
     expect(seen.map((s) => s.model)).toEqual(['a', 'b']);
-    expect(seen.every((s) => s.maxTokens <= 16)).toBe(true);
+    expect(seen.every((s) => s.maxTokens <= 64)).toBe(true);
   });
 });
 

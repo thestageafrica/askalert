@@ -65,6 +65,7 @@ export function createRoleRunner(deps: { client: ClaudeClient; db: RunnerDb }) {
         messages,
         maxTokens: gate.max_output_tokens ?? 500,
         temperature: gate.temperature,
+        schema: req.schema,
       });
       return { ok: true as const, c };
     } catch (err) {

@@ -11,6 +11,8 @@ export class ClaudeError extends Error {
   readonly status: number;
   /** From the retry-after header, when the provider sent one. */
   retryAfterMs?: number;
+  /** The API's own error type and message (they describe the request, hold no key or user data). Truncated. For preflight output only. */
+  detail?: { type: string; message: string };
   constructor(code: ClaudeErrorCode, status = 0) {
     super(`claude_${code}`); // a code only: never the response body, the prompt or the key
     this.name = 'ClaudeError';
@@ -23,13 +25,21 @@ export type ClaudeMessage = { role: 'user' | 'assistant'; content: string };
 export type ClaudeUsage = { input: number; output: number; cached: number };
 export type ClaudeCompletion = { text: string; usage: ClaudeUsage; model: string; latencyMs: number; attempts: number };
 
+import { buildMessagesRequest, RequestBuildError, type Effort } from './request.ts';
+import type { JsonSchema } from './schema.ts';
+
 export type ClaudeCallInput = {
   model: string;
   /** `stable` is cached between calls (rules, catalog); `dynamic` changes every call. */
   system: { stable: string; dynamic?: string };
   messages: ClaudeMessage[];
   maxTokens: number;
+  /** Ignored for current models, which reject non-default sampling. Older models only. */
   temperature?: number;
+  /** Thinking depth for current models. Default 'low' (short replies). */
+  effort?: Effort;
+  /** Asks for JSON through structured outputs (never prefill). */
+  schema?: JsonSchema;
 };
 
 export type ClaudeClientOptions = {
@@ -67,22 +77,19 @@ export function createClaudeClient(opts: ClaudeClientOptions) {
   async function once(input: ClaudeCallInput): Promise<{ completion: Omit<ClaudeCompletion, 'attempts' | 'latencyMs'> }> {
     const key = opts.apiKey?.trim();
     if (!key) throw new ClaudeError('no_key');
-    const system = [
-      { type: 'text', text: input.system.stable, cache_control: { type: 'ephemeral' } },
-      ...(input.system.dynamic ? [{ type: 'text', text: input.system.dynamic }] : []),
-    ];
     let res: Response;
+    let payload: string;
+    try {
+      payload = JSON.stringify(buildMessagesRequest(input));
+    } catch (err) {
+      if (err instanceof RequestBuildError) throw new ClaudeError('bad_request');
+      throw err;
+    }
     try {
       res = await doFetch('https://api.anthropic.com/v1/messages', {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01' },
-        body: JSON.stringify({
-          model: input.model,
-          max_tokens: input.maxTokens,
-          temperature: input.temperature ?? 0.3,
-          system,
-          messages: input.messages,
-        }),
+        body: payload,
         signal: AbortSignal.timeout(timeoutMs),
       });
     } catch (err) {
@@ -91,6 +98,13 @@ export function createClaudeClient(opts: ClaudeClientOptions) {
     }
     if (!res.ok) {
       const e = new ClaudeError(classify(res.status), res.status);
+      const errBody = (await res.json().catch(() => null)) as { error?: { type?: unknown; message?: unknown } } | null;
+      if (errBody?.error) {
+        e.detail = {
+          type: String(errBody.error.type ?? '').slice(0, 60),
+          message: String(errBody.error.message ?? '').slice(0, 300),
+        };
+      }
       const header = res.headers.get('retry-after');
       const seconds = header ? Number(header) : Number.NaN;
       e.retryAfterMs = Number.isFinite(seconds) ? Math.min(seconds, 30) * 1000 : undefined;

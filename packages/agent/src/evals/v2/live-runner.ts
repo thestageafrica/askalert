@@ -10,13 +10,28 @@ import type { CaseScore, EvalCase } from './types';
 export type LiveClient = { complete: (input: ClaudeCallInput) => Promise<ClaudeCompletion> };
 export type PriceUsdPerMtok = { in: number; out: number };
 
+export type PreflightResult = {
+  model: string;
+  ok: boolean;
+  errorType?: string;
+  status?: number;
+  /** The API's own error type and message: they describe the request, never the key or user data. */
+  apiErrorType?: string;
+  apiMessage?: string;
+};
+
 export class PreflightError extends Error {
-  constructor(
-    readonly model: string,
-    readonly errorType: string,
-    readonly status: number,
-  ) {
-    super(`preflight failed for ${model}: ${errorType}${status ? ` (HTTP ${status})` : ''}`);
+  constructor(readonly results: PreflightResult[]) {
+    super(
+      'preflight failed:\n' +
+        results
+          .map((r) =>
+            r.ok
+              ? `  ${r.model}: ok`
+              : `  ${r.model}: ${r.errorType}${r.status ? ` (HTTP ${r.status})` : ''}${r.apiErrorType ? ` | api type: ${r.apiErrorType}` : ''}${r.apiMessage ? ` | api message: ${r.apiMessage}` : ''}`,
+          )
+          .join('\n'),
+    );
     this.name = 'PreflightError';
   }
 }
@@ -31,22 +46,33 @@ function usd(price: PriceUsdPerMtok, u: { input: number; output: number; cached:
   return ((u.input - u.cached) * price.in + u.cached * price.in * 0.1 + u.output * price.out) / 1_000_000;
 }
 
-/** One tiny call per model. If it fails the full run never starts. */
-export async function preflight(client: LiveClient, models: string[]): Promise<void> {
+/** One tiny call per model, every model tried separately. Throws, listing every result, if any failed. */
+export async function preflight(client: LiveClient, models: string[]): Promise<PreflightResult[]> {
+  const results: PreflightResult[] = [];
   for (const model of models) {
     try {
       await client.complete({
         model,
         system: { stable: 'Connection check. Reply with the single word: ok.' },
         messages: [{ role: 'user', content: 'ping' }],
-        maxTokens: 16,
-        temperature: 0,
+        maxTokens: 64,
       });
+      results.push({ model, ok: true });
     } catch (err) {
       const { type, status } = describeError(err);
-      throw new PreflightError(model, type, status);
+      const detail = err instanceof ClaudeError ? err.detail : undefined;
+      results.push({
+        model,
+        ok: false,
+        errorType: type,
+        status,
+        apiErrorType: detail?.type || undefined,
+        apiMessage: detail?.message ? maskForClaude(detail.message).text : undefined,
+      });
     }
   }
+  if (results.some((r) => !r.ok)) throw new PreflightError(results);
+  return results;
 }
 
 function factsFor(c: EvalCase): string {
@@ -90,7 +116,6 @@ export async function runLiveModel(
           { role: 'user', content: wrapUntrusted('vendorMessage', maskForClaude(c.incoming || '(no reply)').text) },
         ],
         maxTokens: 300,
-        temperature: 0.2,
       });
       succeeded += 1;
       tokens.input += r.usage.input;
