@@ -22,6 +22,7 @@ export type HubMessage = {
   channel: string;
   created_at: string;
   photos: ChatPhoto[];
+  notice: string | null;
 };
 
 const UUID_RE =
@@ -84,6 +85,7 @@ export async function fetchConversationMessages(
         channel: String(item.channel ?? 'app'),
         created_at: String(item.created_at ?? ''),
         photos: parseChatPhotos(item.photos),
+        notice: typeof item.notice === 'string' && item.notice.length > 0 ? item.notice.slice(0, 200) : null,
       };
     }),
   };

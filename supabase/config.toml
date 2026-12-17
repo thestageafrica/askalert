@@ -92,3 +92,7 @@ verify_jwt = false
 # Preflight carries no token; admin_super is checked inside. Never returns the key.
 [functions.claude-test-connection]
 verify_jwt = false
+
+# Cron secret or service key is checked inside. Called by the database after a chat message is stored, and every minute by the sweep.
+[functions.moderate-message]
+verify_jwt = false

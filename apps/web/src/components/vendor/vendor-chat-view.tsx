@@ -98,6 +98,7 @@ export function VendorChatView({ conversationId }: { conversationId: string }) {
       createdAtIso: message.created_at ?? undefined,
       filtered: message.filtered,
       photos: message.photos,
+      notice: message.notice,
       deliveredAt: message.created_at
         ? new Date(message.created_at).toLocaleTimeString('en-NG', {
             hour: '2-digit',

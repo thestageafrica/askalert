@@ -1,6 +1,6 @@
 # Moderator: measured baseline and a design for a model-based second layer
 
-Proposal only. Nothing in this file is applied: no SQL, no edge function and no flag was changed.
+Status (2026-12-17): built and committed locally, nothing applied or deployed. Sections 1 to 3 are the design and the measured baseline. Section 4 is what was built, the decisions taken on the three open questions, and what is left before the switch is turned on.
 
 ## 1. What the production rules do today (measured)
 
@@ -108,3 +108,34 @@ Haiku 5.5 at about 300 input and 60 output tokens costs roughly $0.00006 per mes
 1. May residual message text (what the filter did not catch) go to the model, masked as above?
 2. Should every message wait for the model (strictest, adds the delay), or only messages the rules cannot call obviously clean? The design above is the strictest; a cheap "obviously clean" shortcut would cut cost and delay but is a place a gap can hide.
 3. Who owns the review queue and what is the time limit before an admin is paged?
+
+## 4. What was built (decisions taken, and what to do next)
+
+### 4.1 Decisions
+1. Residual text may go to the model after contact masking. Anthropic is a processor for this: list it for your lawyer (what is sent: the masked message text only, no names, ids or numbers; what comes back: flags and a yes or no; the call record keeps ids, token counts, cost and an outcome code, never text).
+2. In the pilot every relayed message between a buyer and a vendor goes to the model (no "obviously clean" shortcut). If the model fails with no success for 5 minutes, the chat switches by itself to rules only and admins are alerted; a probe once a minute switches it back when the model answers. Messages already waiting are not released by the outage: they go to a person.
+3. The review queue is owned by the user. Each message that needs a person pages `admin_support` at once, `admin_operations` when it is 15 minutes overdue and `admin_super` after that (three pages at most). The 15 minutes count between 08:00 and 20:00 Lagos; outside those hours the clock starts at 08:00. Senders see "Your message is being checked." outside hours and "...and will be delivered shortly." inside. Nothing auto-releases.
+
+### 4.2 The pieces
+| Piece | Where |
+|---|---|
+| One rule list for SQL and TypeScript | `packages/agent/src/moderation/rules.json`, migration 73, `scripts/sync-moderation-rules.mjs` |
+| Switch `off` / `shadow` / `enforce`, outage state | `app_settings` keys `moderator.mode` and `moderator.state` (migration 74); admin page "Messages under review" |
+| Delivery gate | `conversation_send` wrapper, a before-insert trigger on `messages`, and wrappers that skip the notification and assistant turn for a waiting message |
+| Where a waiting message's text lives | `moderation_reviews.held_body`; `messages.body` is empty until release; only the sender and admins can read it (read policy and `conversation_get_messages`) |
+| The model call | Edge Function `moderate-message` (role `moderator`, the shared runner, gate, caps and kill switch) and `packages/agent/src/claude/moderation.ts` |
+| Checks | scenario 143 (13 checks, every row of the table in 3.3, the outage rule, the ladder, the hours), `moderation.test.ts`, the rules parity test and scenario 142 |
+
+### 4.3 How a message moves in `enforce`
+rules and contact filter first (a block there is refused as before) -> stored as `under_review` with an empty body -> `moderate-message` asks the model -> `allow` with no flag: released (text restored, other side notified, WhatsApp queued) | `block` flags (scam, injection, off-platform payment): stopped, admin told | anything else, or a failure after 3 tries, or a kill switch, cap or disabled role: to a person.
+
+### 4.4 Known limits
+- The unread counter and the chat list "last message" of the receiving side can briefly show an empty message while it waits. The row itself and its text are hidden.
+- In `shadow` mode the text of each checked message sits in `held_body` until the model has answered, then it is cleared.
+- Only buyer to vendor and vendor to buyer messages sent through `conversation_send` are covered. WhatsApp inbound messages from vendors enter through the same function and are covered; messages from staff are not checked.
+- The ~20 extra cases in section 2 are not written yet. Add them and run the live role eval before turning on `enforce`.
+
+### 4.5 Order to turn it on (all yours to do)
+1. Apply migrations 73 and 74, deploy `moderate-message` (`npx supabase functions deploy moderate-message --project-ref krrvatcjgytdbsiyvqyh --yes`). It needs the existing `ANTHROPIC_API_KEY` and `CRON_SHARED_SECRET` secrets, and the `functions_base_url` row in `app_runtime_config` (the same one `process-jobs` uses).
+2. Open Messages under review, set the mode to Test (`shadow`), and read the counts for a week.
+3. Add the extra cases, run the live role eval, then set the mode to On (`enforce`) for the pilot.

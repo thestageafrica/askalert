@@ -185,6 +185,7 @@ export function ChatView({ chatId }: { chatId: string }) {
         createdAtIso: message.created_at ?? undefined,
         filtered: message.filtered,
         photos: message.photos,
+        notice: message.notice,
       }));
     }
     return chat?.messages ?? [];

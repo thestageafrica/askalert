@@ -172,7 +172,9 @@ export const tests = [
       }
       const x = await paidViewing(ctx, { code: false });
       const conv = (await call(ctx.as, x.buyer, 'select public.booking_open_chat($1) as r', [x.bookingId])).rows[0].r.conversation_id;
-      await call(ctx.as, x.vendor, 'select public.conversation_send($1, $2)', [conv, 'Send deposit to my account 0123456789']);
+      // "Send deposit to my account ..." is now refused outright by the moderator rules (migration 73), which is stronger than
+      // flagging, so it never reaches the flag. This wording is still delivered (the number is hidden) and flagged.
+      await call(ctx.as, x.vendor, 'select public.conversation_send($1, $2)', [conv, 'Pay the rent to my account 0123456789']);
       const list = (await call(ctx.as, x.w.ops, 'select public.admin_list_payment_flags() as r', [])).rows[0].r;
       assert.ok(list.length >= 1);
       assert.doesNotMatch(list[0].message, /0123456789/, 'the account number stays hidden');

@@ -69,6 +69,8 @@ export type ChatMessage = {
   media?: ChatMedia[];
   /** Photos sent in a live chat. They open only once the safety check has passed. */
   photos?: ChatPhoto[];
+  /** Shown under a message the sender sent that is being checked, or was not sent. */
+  notice?: string | null;
 };
 
 export type ChatPhoto = {

@@ -152,4 +152,12 @@ export const tests = [
       assert.ok(n.rows[0].n >= 30);
     },
   },
+  {
+    name: 'clean up: remove the catalog this scenario published, so later scenarios start without one',
+    async run({ admin }) {
+      await admin.query("delete from public.catalog_versions where change_note = 'p142 moderator'");
+      await admin.query("delete from public.catalog_drafts where category_slug like 'p142-%'");
+      await admin.query("delete from public.catalog_service_rules where category_slug like 'p142-%'");
+    },
+  },
 ];

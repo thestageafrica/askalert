@@ -155,6 +155,7 @@ export function ChatBubble({
         {message.filtered ? (
           <p className="mt-1 text-[10px] font-semibold opacity-80">Contact details hidden</p>
         ) : null}
+        {message.notice ? <p className="mt-1 text-xs font-semibold">{message.notice}</p> : null}
         {!system ? (
           <p
             className={cn(
@@ -163,7 +164,7 @@ export function ChatBubble({
             )}
           >
             <span>{message.at}</span>
-            {mine ? (
+            {mine && !message.notice ? (
               <span
                 aria-label={message.readAt ? 'Read' : message.deliveredAt ? 'Delivered' : 'Sent'}
                 className={cn(message.readAt ? 'text-orange-400' : 'opacity-60')}
