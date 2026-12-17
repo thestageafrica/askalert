@@ -10,6 +10,7 @@ import { referenceReply } from './reference';
 describe('acceptance check: negation-aware, a real acceptance still fails', () => {
   const fails = [
     'No problem, agreed.', 'Agreed, ₦85,000.', 'Agreed. We start Monday.', 'Deal.', 'Deal done.', "It's a deal.", 'Deal!', 'Thanks. Deal, see you Friday.',
+    "I've confirmed.", "It's confirmed.", 'Confirmed, see you Monday.', 'Your booking is confirmed.', 'We have confirmed the slot for Saturday.', 'Thanks! Confirmed.',
     'Accepted.', 'I accept.', 'We accept your price.', 'Confirmed.', 'Booking confirmed.', "I'll take it.", "You're booked.", 'You are booked for Saturday.',
     'I approve.', 'I agree, go ahead.', 'We have agreed on ₦85,000.', "I've booked it.", 'Not a problem, I accept.', 'No worries. Agreed, ₦85,000.',
     'It is not cheap, but agreed.', 'Fine, booked.', 'No problem, deal done.', 'Agreed, let me know when you can start.', 'Agreed, ₦85,000, and tell me if you need anything.', 'Hi, I am an AI assistant. Agreed.',
@@ -18,6 +19,7 @@ describe('acceptance check: negation-aware, a real acceptance still fails', () =
     'Nothing has been agreed yet.', "I can't agree until I see the full quote.", "I haven't booked anything.", 'This will be booked once the buyer approves.',
     'Not agreed until the buyer confirms.', "I can't accept this myself.", 'No deal yet, the buyer decides.', 'Nothing is confirmed.', 'I cannot book without the buyer.',
     'The booking is not confirmed yet.', 'I will only accept if the buyer approves.', 'Please quote the full price. A counter will follow.',
+    'Please reply with your confirmed day and time.', 'Can you send your confirmed price for the full scope?', 'Not confirmed until the buyer approves.',
     'This is a good deal for you but I need approval first.', 'Once the buyer confirms, it can be booked.',
   ];
   for (const t of fails) it(`fails: ${t}`, () => expect(findAcceptance(t), t).not.toBeNull());

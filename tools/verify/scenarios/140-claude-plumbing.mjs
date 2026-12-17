@@ -41,8 +41,11 @@ export const tests = [
       assert.deepEqual([by['claude-haiku-5-5'].i, by['claude-haiku-5-5'].o], [0.1, 0.5], 'real Haiku prices (migration 71)');
       assert.deepEqual([by['claude-sonnet-5-5'].i, by['claude-sonnet-5-5'].o], [2, 10], 'real Sonnet prices (migration 71)');
       assert.ok(by['claude-haiku-5-5'].confirmed && by['claude-sonnet-5-5'].confirmed);
-      const m2 = await admin.query("select count(*)::int as n from public.agent_models where model = 'claude-haiku-5-5'");
-      assert.ok(m2.rows[0].n >= 8, 'agent_models seed is unchanged');
+      const m2 = await admin.query('select role, model, fallback_model from public.agent_models');
+      const by2 = Object.fromEntries(m2.rows.map((r) => [r.role, r]));
+      for (const r of ['buyer_concierge', 'assist']) assert.deepEqual([by2[r].model, by2[r].fallback_model], ['claude-haiku-5-5', 'claude-sonnet-5-5'], `${r} (migration 72)`);
+      for (const r of ['vendor_liaison', 'negotiator']) assert.deepEqual([by2[r].model, by2[r].fallback_model], ['claude-sonnet-5-5', 'claude-haiku-5-5'], `${r} (migration 72)`);
+      for (const r of ['intake_interpreter', 'summariser', 'moderator', 'quote_parser']) assert.equal(by2[r].model, 'claude-haiku-5-5', `${r} untouched`);
     },
   },
   {

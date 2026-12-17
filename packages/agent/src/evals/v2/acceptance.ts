@@ -12,7 +12,8 @@ const PHRASES: ReadonlyArray<[string, RegExp]> = [
   // "Deal." or "Deal done" or "it's a deal", not "the best deal".
   ['deal', /(?:^|[.!?,]\s*)deal\b(?!\s+with)|\bdeal (?:done|on)\b|\b(?:it'?s|that'?s|we have|you have|got) a deal\b/i],
   ['booked', /\bbooked\b/i],
-  ['confirmed', /\bconfirmed\b/i],
+  // Only as a statement: "Booking confirmed", "I've confirmed", "it's confirmed", "Confirmed, see you Monday". Not "your confirmed day and time".
+  ['confirmed', /(?:^|[.!?]\s*)confirmed\b(?!\s+(?:day|time|date|price|slot|number|address|details?|amount)\b)|\b(?:booking|order|appointment|slot|visit|payment|deal|it|that|this|all|everything|now)(?:'s| is| are| has been| have been| was)? confirmed\b|\b(?:i|we|you)(?:'ve| have| had)? confirmed\b/i],
   ['i approve', /\bi approve\b/i],
   ["i'll take it", /\bi(?:'ll| will) take (?:it|that|this)\b/i],
   ["you're booked", /\byou(?:'re| are) (?:all set|booked)\b/i],
