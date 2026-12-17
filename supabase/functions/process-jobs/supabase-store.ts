@@ -381,6 +381,12 @@ export function createSupabaseWhatsAppStore(
       await client.rpc('whatsapp_pending_clear', { p_identity_id: identityId });
     },
 
+    async isRelayRefused(body: string) {
+      const { data, error } = await client.rpc('relay_text_refused', { p_body: body });
+      if (error) log({ event: 'relay_precheck_error', code: error.code ?? 'unknown' });
+      return data === true;
+    },
+
     async relayAskMessage(input: {
       requestId: string;
       vendorProfileId: string;
@@ -569,9 +575,12 @@ export function createSupabaseWhatsAppStore(
         };
       }
       if (row.status === 'attached') {
+        const sent = (data as { message?: { ok?: boolean; error?: string; send?: { filtered?: boolean } } }).message;
         return {
           status: 'attached' as const,
           conversationId: row.conversation_id,
+          refused: sent?.ok === false && sent.error === 'moderator_blocked',
+          filtered: Boolean(sent?.send?.filtered),
         };
       }
       return { status: 'unrouted' as const, reason: row.reason };

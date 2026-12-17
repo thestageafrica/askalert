@@ -194,7 +194,9 @@ export type WhatsAppStore = {
     payload: Record<string, unknown>,
   ) => Promise<void>;
   clearPendingAction?: (identityId: string) => Promise<void>;
-  /** Prompt 101: ensure buyer_vendor + send masked relay. */
+  /** Would the chat refuse this text? Asked before an unsent text is parked for the lead pick. */
+  isRelayRefused?: (body: string) => Promise<boolean>;
+  /** Prompt 101: ensure buyer_vendor + send. The body is as typed: the database judges it, then masks it. */
   relayAskMessage?: (input: {
     requestId: string;
     vendorProfileId: string;
@@ -227,6 +229,9 @@ export type WhatsAppStore = {
   }) => Promise<{
     status: 'attached' | 'ambiguous' | 'unrouted';
     conversationId?: string;
+    /** The chat refused the text: nothing reached the buyer. */
+    refused?: boolean;
+    filtered?: boolean;
     options?: Array<{ lead_id: string; label?: string; lead_ref?: string }>;
     prompt?: string;
     reason?: string;
@@ -408,6 +413,12 @@ function isDownloadableKind(
 ): kind is 'image' | 'audio' | 'document' | 'video' {
   return kind === 'image' || kind === 'audio' || kind === 'document' || kind === 'video';
 }
+
+/** What a sender reads when the chat refuses a message. The web app says the same. */
+const MESSAGE_REFUSED_COPY = "This message can't be sent. Please keep payments and contact details inside AskAlert.";
+
+const relayFailureReply = (relayed: { error: string; message?: string }, fallback: string): string =>
+  relayed.error === 'moderator_blocked' ? MESSAGE_REFUSED_COPY : (relayed.message ?? fallback);
 
 async function processInboundEvent(
   event: InboundEvent,
@@ -999,19 +1010,18 @@ async function processInboundEvent(
             ? prior.payload.pendingBody
             : null;
         if (pendingBody && store.relayAskMessage && store.clearPendingAction) {
-          const masked = maskContactDetails(pendingBody);
           const relayed = await store.relayAskMessage({
             requestId: lead.requestId,
             vendorProfileId: lead.vendorProfileId,
-            body: masked.text,
+            body: pendingBody,
             senderRole: 'vendor',
           });
           await store.clearPendingAction(identity.id);
           const body = relayed.ok
-            ? masked.masked
+            ? relayed.filtered || maskContactDetails(pendingBody).masked
               ? 'Sent — we hid contact details. The buyer will see your question.'
               : 'Question sent to the buyer.'
-            : relayed.message ?? 'Could not send. Check your chat allowance in the app.';
+            : relayFailureReply(relayed, 'Could not send. Try again in the app.');
           const inserted = await writeOutbox(
             store,
             config,
@@ -1083,16 +1093,15 @@ async function processInboundEvent(
           const relayed = await store.relayAskMessage({
             requestId,
             vendorProfileId,
-            body: masked.text,
+            body: inboundText,
             senderRole: 'buyer',
           });
           await store.clearPendingAction(identity.id);
           const body = relayed.ok
-            ? masked.masked
+            ? relayed.filtered || masked.masked
               ? 'Sent — we hid contact details. The vendor will reply in chat.'
               : 'Sent to the vendor. You will see the reply here or in the app.'
-            : relayed.message ??
-              'Could not send that question. Check your relay allowance in the app.';
+            : relayFailureReply(relayed, 'Could not send that question. Try again in the app.');
           const inserted = await writeOutbox(
             store,
             config,
@@ -1117,16 +1126,15 @@ async function processInboundEvent(
           const relayed = await store.relayAskMessage({
             requestId,
             vendorProfileId,
-            body: masked.text,
+            body: inboundText,
             senderRole: 'vendor',
           });
           await store.clearPendingAction(identity.id);
           const body = relayed.ok
-            ? masked.masked
+            ? relayed.filtered || masked.masked
               ? 'Sent — we hid contact details. The buyer will see your question.'
               : 'Question sent to the buyer. Their answer will show here and in /vendor/chat.'
-            : relayed.message ??
-              'Could not send. Check your chat allowance in the app.';
+            : relayFailureReply(relayed, 'Could not send. Try again in the app.');
           const inserted = await writeOutbox(
             store,
             config,
@@ -1142,8 +1150,13 @@ async function processInboundEvent(
         if (store.listOpenVendorLeads) {
           const leads = await store.listOpenVendorLeads(identity.id);
           if (leads.length > 1) {
+            if (await store.isRelayRefused?.(inboundText)) {
+              await store.clearPendingAction(identity.id);
+              if (await writeOutbox(store, config, identity, thread.id, `vendor-ask-refused:${event.wamid}`, MESSAGE_REFUSED_COPY)) outbox += 1;
+              return { outbox };
+            }
             await store.setPendingAction?.(identity.id, 'vendor_lead_pick', {
-              pendingBody: masked.text,
+              pendingBody: redactAccountNumbers(masked.text).text,
             });
             const buttons = leads.slice(0, 3).map((lead, index) => ({
               id: `lead:pick:${lead.leadId}`,
@@ -1222,12 +1235,16 @@ async function processInboundEvent(
         await enterVendorMode();
       }
       if (routed.status === 'ambiguous' && routed.options?.length) {
+        if (await store.isRelayRefused?.(inboundText)) {
+          if (await writeOutbox(store, config, identity, thread.id, `vendor-route-refused:${event.wamid}`, MESSAGE_REFUSED_COPY)) outbox += 1;
+          return { outbox };
+        }
         const buttons = routed.options.slice(0, 3).map((opt, index) => ({
           id: `lead:pick:${opt.lead_id}`,
           title: (opt.label || opt.lead_ref || `Lead ${index + 1}`).slice(0, 20),
         }));
         await store.setPendingAction?.(identity.id, 'vendor_lead_pick', {
-          pendingBody: inboundText,
+          pendingBody: redactAccountNumbers(inboundText).text,
         });
         const inserted = await store.enqueueOutbox({
           identityId: identity.id,
@@ -1252,9 +1269,11 @@ async function processInboundEvent(
           identity,
           thread.id,
           `vendor-route:${event.wamid}`,
-          masked.masked
-            ? 'Relayed to the buyer (contact details hidden).'
-            : 'Relayed to the buyer.',
+          routed.refused
+            ? MESSAGE_REFUSED_COPY
+            : routed.filtered || masked.masked
+              ? 'Relayed to the buyer (contact details hidden).'
+              : 'Relayed to the buyer.',
         );
         if (inserted) outbox += 1;
         return { outbox };

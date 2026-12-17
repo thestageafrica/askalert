@@ -5330,6 +5330,61 @@ var beauty_at_home_default = {
         "photoshoot"
       ],
       attributes: []
+    },
+    {
+      slug: "barbing",
+      name: "Barbing / Haircut",
+      pricing_model: "flat",
+      dimension: "items",
+      default_bands: [
+        {
+          dimMin: 1,
+          dimMax: 1,
+          basis: "total",
+          priceMinor: 5e5,
+          currency: "NGN"
+        }
+      ],
+      packages: [],
+      status: "active",
+      sort: 6,
+      allow_custom_bands: false,
+      requires_inspection: false,
+      default_lead_time_hours: 6,
+      regulated: false,
+      required_documents: [],
+      aliases: [
+        {
+          alias: "haircut",
+          language: "en"
+        },
+        {
+          alias: "hair cut",
+          language: "en"
+        },
+        {
+          alias: "barber",
+          language: "en"
+        },
+        {
+          alias: "barbing",
+          language: "pcm"
+        },
+        {
+          alias: "shape up",
+          language: "en"
+        },
+        {
+          alias: "low cut",
+          language: "en"
+        }
+      ],
+      type_slugs: [
+        "bridal",
+        "everyday",
+        "photoshoot"
+      ],
+      attributes: []
     }
   ],
   attributes: [],
@@ -12012,7 +12067,21 @@ async function enqueueOutboundList(store, config, identity, threadId, wamid, out
 function isDownloadableKind(kind) {
   return kind === "image" || kind === "audio" || kind === "document" || kind === "video";
 }
-async function processInboundEvent(event, config, store, claude, media) {
+var MESSAGE_REFUSED_COPY = "This message can't be sent. Please keep payments and contact details inside AskAlert.";
+var relayFailureReply = (relayed, fallback) => relayed.error === "moderator_blocked" ? MESSAGE_REFUSED_COPY : relayed.message ?? fallback;
+async function processInboundEvent(event, config, baseStore, claude, media) {
+  let vendorMode = false;
+  const enterVendorMode = async () => {
+    if (vendorMode) return;
+    vendorMode = true;
+    await baseStore.markInboundVendorMode?.(event.wamid);
+  };
+  const store = {
+    ...baseStore,
+    enqueueOutbox: (input) => baseStore.enqueueOutbox(
+      vendorMode ? { ...input, payload: { ...input.payload, party_mode: "vendor" } } : input
+    )
+  };
   const phoneE164 = normalizeWaIdToE164(event.waId);
   if (!phoneE164) {
     store.log(assertLogSafe({ event: "skip_bad_wa_id", wamid: event.wamid }));
@@ -12458,6 +12527,7 @@ async function processInboundEvent(event, config, store, claude, media) {
     }
     const leadAsk = event.replyId ? parseLeadAskButtonReply(event.replyId) : null;
     if (leadAsk && store.setPendingAction) {
+      await enterVendorMode();
       const lead = store.resolveLeadContext ? await store.resolveLeadContext({
         leadId: leadAsk.leadId,
         identityId: identity.id
@@ -12486,6 +12556,7 @@ async function processInboundEvent(event, config, store, claude, media) {
     }
     const leadPick = event.replyId ? parseLeadPickButtonReply(event.replyId) : null;
     if (leadPick) {
+      await enterVendorMode();
       const lead = store.resolveLeadContext ? await store.resolveLeadContext({
         leadId: leadPick.leadId,
         identityId: identity.id
@@ -12494,15 +12565,14 @@ async function processInboundEvent(event, config, store, claude, media) {
         const prior = store.getPendingAction != null ? await store.getPendingAction(identity.id) : null;
         const pendingBody = prior?.kind === "vendor_lead_pick" && typeof prior.payload.pendingBody === "string" ? prior.payload.pendingBody : null;
         if (pendingBody && store.relayAskMessage && store.clearPendingAction) {
-          const masked = maskContactDetails(pendingBody);
           const relayed = await store.relayAskMessage({
             requestId: lead.requestId,
             vendorProfileId: lead.vendorProfileId,
-            body: masked.text,
+            body: pendingBody,
             senderRole: "vendor"
           });
           await store.clearPendingAction(identity.id);
-          const body = relayed.ok ? masked.masked ? "Sent \u2014 we hid contact details. The buyer will see your question." : "Question sent to the buyer." : relayed.message ?? "Could not send. Check your chat allowance in the app.";
+          const body = relayed.ok ? relayed.filtered || maskContactDetails(pendingBody).masked ? "Sent \u2014 we hid contact details. The buyer will see your question." : "Question sent to the buyer." : relayFailureReply(relayed, "Could not send. Try again in the app.");
           const inserted = await writeOutbox(
             store,
             config,
@@ -12566,11 +12636,11 @@ async function processInboundEvent(event, config, store, claude, media) {
           const relayed = await store.relayAskMessage({
             requestId,
             vendorProfileId,
-            body: masked.text,
+            body: inboundText,
             senderRole: "buyer"
           });
           await store.clearPendingAction(identity.id);
-          const body = relayed.ok ? masked.masked ? "Sent \u2014 we hid contact details. The vendor will reply in chat." : "Sent to the vendor. You will see the reply here or in the app." : relayed.message ?? "Could not send that question. Check your relay allowance in the app.";
+          const body = relayed.ok ? relayed.filtered || masked.masked ? "Sent \u2014 we hid contact details. The vendor will reply in chat." : "Sent to the vendor. You will see the reply here or in the app." : relayFailureReply(relayed, "Could not send that question. Try again in the app.");
           const inserted = await writeOutbox(
             store,
             config,
@@ -12584,17 +12654,18 @@ async function processInboundEvent(event, config, store, claude, media) {
         }
       }
       if (pending.kind === "vendor_ask_prompt") {
+        await enterVendorMode();
         const requestId = pending.payload.requestId ? String(pending.payload.requestId) : null;
         const vendorProfileId = pending.payload.vendorProfileId ? String(pending.payload.vendorProfileId) : null;
         if (requestId && vendorProfileId) {
           const relayed = await store.relayAskMessage({
             requestId,
             vendorProfileId,
-            body: masked.text,
+            body: inboundText,
             senderRole: "vendor"
           });
           await store.clearPendingAction(identity.id);
-          const body = relayed.ok ? masked.masked ? "Sent \u2014 we hid contact details. The buyer will see your question." : "Question sent to the buyer. Their answer will show here and in /vendor/chat." : relayed.message ?? "Could not send. Check your chat allowance in the app.";
+          const body = relayed.ok ? relayed.filtered || masked.masked ? "Sent \u2014 we hid contact details. The buyer will see your question." : "Question sent to the buyer. Their answer will show here and in /vendor/chat." : relayFailureReply(relayed, "Could not send. Try again in the app.");
           const inserted = await writeOutbox(
             store,
             config,
@@ -12609,8 +12680,13 @@ async function processInboundEvent(event, config, store, claude, media) {
         if (store.listOpenVendorLeads) {
           const leads = await store.listOpenVendorLeads(identity.id);
           if (leads.length > 1) {
+            if (await store.isRelayRefused?.(inboundText)) {
+              await store.clearPendingAction(identity.id);
+              if (await writeOutbox(store, config, identity, thread.id, `vendor-ask-refused:${event.wamid}`, MESSAGE_REFUSED_COPY)) outbox += 1;
+              return { outbox };
+            }
             await store.setPendingAction?.(identity.id, "vendor_lead_pick", {
-              pendingBody: masked.text
+              pendingBody: redactAccountNumbers(masked.text).text
             });
             const buttons = leads.slice(0, 3).map((lead, index) => ({
               id: `lead:pick:${lead.leadId}`,
@@ -12668,13 +12744,20 @@ async function processInboundEvent(event, config, store, claude, media) {
         identityId: identity.id,
         body: inboundText
       });
+      if (routed.status === "ambiguous" && routed.options?.length || routed.status === "attached") {
+        await enterVendorMode();
+      }
       if (routed.status === "ambiguous" && routed.options?.length) {
+        if (await store.isRelayRefused?.(inboundText)) {
+          if (await writeOutbox(store, config, identity, thread.id, `vendor-route-refused:${event.wamid}`, MESSAGE_REFUSED_COPY)) outbox += 1;
+          return { outbox };
+        }
         const buttons = routed.options.slice(0, 3).map((opt, index) => ({
           id: `lead:pick:${opt.lead_id}`,
           title: (opt.label || opt.lead_ref || `Lead ${index + 1}`).slice(0, 20)
         }));
         await store.setPendingAction?.(identity.id, "vendor_lead_pick", {
-          pendingBody: inboundText
+          pendingBody: redactAccountNumbers(inboundText).text
         });
         const inserted = await store.enqueueOutbox({
           identityId: identity.id,
@@ -12699,7 +12782,7 @@ async function processInboundEvent(event, config, store, claude, media) {
           identity,
           thread.id,
           `vendor-route:${event.wamid}`,
-          masked.masked ? "Relayed to the buyer (contact details hidden)." : "Relayed to the buyer."
+          routed.refused ? MESSAGE_REFUSED_COPY : routed.filtered || masked.masked ? "Relayed to the buyer (contact details hidden)." : "Relayed to the buyer."
         );
         if (inserted) outbox += 1;
         return { outbox };
@@ -12747,6 +12830,7 @@ async function processInboundEvent(event, config, store, claude, media) {
       return { outbox };
     }
     if (fcConfig && event.replyId === FIRST_CONTACT_BUTTONS.VENDOR) {
+      await enterVendorMode();
       if (store.updateIdentityState) {
         await store.updateIdentityState(identity.id, "vendor_intake");
       }
@@ -12766,6 +12850,7 @@ async function processInboundEvent(event, config, store, claude, media) {
       return { outbox };
     }
     if (fcConfig && identity.identityState === "vendor_intake" && event.replyId !== FIRST_CONTACT_BUTTONS.MAKE_REQUEST) {
+      await enterVendorMode();
       const existingDraft = await store.loadVendorIntakeDraft?.(identity.id) ?? startVendorIntake(fcConfig).draft;
       const stepRes = advanceVendorIntake(existingDraft, {
         replyId: event.replyId,

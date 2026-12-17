@@ -1,4 +1,4 @@
-# Apply guide: migrations 73 to 82 (moderator rules and model layer)
+# Apply guide: migrations 73 to 83 (moderator rules and model layer)
 
 Nothing here has been applied. These are the steps for you to run, in this order, after you have pushed.
 Migrations 78 to 81 are newer than your first list (78 hides six extra contact forms; 79 moves the checker to Sonnet; 80 adds the POS and cash-collection rules; 81 adds the checker's own spend cap). Apply in numeric order.
@@ -137,7 +137,22 @@ select pg_get_functiondef('public.conversation_send(uuid,text,text,text)'::regpr
 ```
 Expected: both `true`.
 
-## After 74 to 82: turning the layer on (later, not now)
+## 83 — `20261211000083_whatsapp_relay_refusal.sql`
+Rollback: `supabase/rollbacks/20261211000083_whatsapp_relay_refusal.down.sql`
+
+What changes for users: a refused message on the vendor's WhatsApp, or in the "ask the buyer" form, is now said to be refused. Before, the sender was told it was sent and the lead was marked as asked, although the buyer got nothing.
+
+Apply 82 and 83 first, then deploy `process-jobs` (it carries the WhatsApp half of the fix).
+
+Check:
+```sql
+select to_regprocedure('public.relay_text_refused(text)') is not null as precheck_exists,
+       pg_get_functiondef('public.service_relay_ask_message(uuid,uuid,text,text,text)'::regprocedure) like '%A refusal is passed on%' as relay_reports_refusal,
+       pg_get_functiondef('public.vendor_ask_question(uuid,uuid,text)'::regprocedure) like '%A refusal is passed on%' as ask_reports_refusal;
+```
+Expected: all `true`.
+
+## After 74 to 83: turning the layer on (later, not now)
 1. Deploy the Edge Function `moderate-message` (`npx supabase functions deploy moderate-message --project-ref krrvatcjgytdbsiyvqyh --yes`) and set its secrets as your deploy notes say.
 2. Run the live role eval for both models and read the moderator false-positive rate (your decision before enforce).
 3. As admin_super, set the mode to `shadow` first (the model runs and is recorded; delivery is unchanged), look at the queue, then `enforce`.
