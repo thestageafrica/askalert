@@ -10,6 +10,7 @@ import {
   type AutopilotStatus,
 } from '../../lib/app/conversation-remote';
 import { webSupabaseEnabled } from '../../lib/supabase-browser';
+import { useAutopilotEnabled } from '../../lib/app/use-autopilot-enabled';
 
 export function AutopilotControls({
   requestId,
@@ -24,6 +25,7 @@ export function AutopilotControls({
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [estimateLine, setEstimateLine] = useState<string | null>(null);
+  const autopilotOn = useAutopilotEnabled();
 
   const refresh = async () => {
     if (!webSupabaseEnabled() || !requestId) return;
@@ -37,6 +39,10 @@ export function AutopilotControls({
   }, [requestId]);
 
   if (!webSupabaseEnabled()) {
+    return null;
+  }
+  // Off for everyone: hide it, unless a mission already exists, so the buyer can still pause or stop it.
+  if (autopilotOn !== true && !status?.control_state) {
     return null;
   }
 

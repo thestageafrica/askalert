@@ -118,6 +118,11 @@ export const tests = [
   {
     name: 'A–J loop gate v2 slices (desk, notify, relay, assist, autopilot, money, failures, privacy)',
     async run({ admin, as }) {
+      // Autopilot is off by default; this slice exercises it, so switch it on.
+      await admin.query(
+        `insert into public.app_settings (key, value) values ('AGENT_AUTOPILOT_ENABLED', '{"enabled": true}'::jsonb)
+         on conflict (key) do update set value = excluded.value`,
+      );
       const evidence = {
         whatsappMode: 'allowlist',
         harness: 'tools/verify (DB + Edge stubs; fake Graph; Flutterwave sandbox RPCs)',

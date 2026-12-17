@@ -15,6 +15,7 @@ import { createPaymentInvoice } from '../../lib/checkout-remote';
 import { authClient } from '../../lib/auth/supabase-auth';
 import { webSupabaseEnabled } from '../../lib/supabase-browser';
 import { navigateStatic } from '../../lib/app/static-nav';
+import { useAutopilotEnabled } from '../../lib/app/use-autopilot-enabled';
 
 const DEV_SANDBOX = process.env.NEXT_PUBLIC_DEV_SANDBOX_CHECKOUT === 'true';
 
@@ -99,6 +100,7 @@ function AllowanceBar({
 }
 
 export function PlanView({ mode = 'buyer' }: { mode?: 'buyer' | 'vendor' }) {
+  const autopilotOn = useAutopilotEnabled();
   const {
     state,
     planName,
@@ -290,11 +292,13 @@ export function PlanView({ mode = 'buyer' }: { mode?: 'buyer' | 'vendor' }) {
                   unlimited={Boolean(limits?.whatsappEnabled)}
                   disabled={!limits?.whatsappEnabled}
                 />
-                <AllowanceBar
-                  label="Autopilot"
-                  unlimited={Boolean(plan?.features.autopilotEnabled)}
-                  disabled={!plan?.features.autopilotEnabled}
-                />
+                {autopilotOn === true ? (
+                  <AllowanceBar
+                    label="Autopilot"
+                    unlimited={Boolean(plan?.features.autopilotEnabled)}
+                    disabled={!plan?.features.autopilotEnabled}
+                  />
+                ) : null}
               </>
             )}
           </ul>

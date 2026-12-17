@@ -39,6 +39,7 @@ import {
 } from '../../lib/app/buyer-matching';
 import { webSupabaseEnabled } from '../../lib/supabase-browser';
 import { involvementOptions } from '../../lib/app/involvement';
+import { useAutopilotEnabled } from '../../lib/app/use-autopilot-enabled';
 import { useMockStore } from '../../lib/app/mock-store';
 import { usePlanStore } from '../../lib/app/plan-store';
 import { draftFromServicePrefill, readServicePrefill } from '../../lib/app/service-search';
@@ -91,6 +92,13 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
   );
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const autopilotOn = useAutopilotEnabled();
+  useEffect(() => {
+    // Autopilot is off: a draft that picked it falls back to Assist.
+    if (autopilotOn === false) {
+      setDraft((d) => (d.involvement === 'autopilot' ? { ...d, involvement: 'assist' } : d));
+    }
+  }, [autopilotOn]);
 
   useEffect(() => {
     // "Start request" on a service opens the flow with that service already picked.
@@ -532,6 +540,7 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
               <InvolvementStep
                 value={draft.involvement}
                 onChange={(involvement) => patchDraft({ involvement })}
+                showAutopilot={autopilotOn === true}
               />
             ) : null}
 
@@ -955,9 +964,11 @@ function BudgetStep({
 function InvolvementStep({
   value,
   onChange,
+  showAutopilot,
 }: {
   value: InvolvementMode;
   onChange: (value: InvolvementMode) => void;
+  showAutopilot: boolean;
 }) {
   return (
     <div>
@@ -966,7 +977,9 @@ function InvolvementStep({
         body="Choose how much of the chase you want us to handle."
       />
       <div className="space-y-2">
-        {involvementOptions.map((option) => (
+        {involvementOptions
+          .filter((option) => option.id !== 'autopilot' || showAutopilot)
+          .map((option) => (
           <button
             key={option.id}
             type="button"

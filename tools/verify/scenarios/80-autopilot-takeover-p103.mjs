@@ -51,6 +51,11 @@ async function newBuyer(admin) {
 }
 
 async function seedAutopilotRequest(admin, as, buyerUserId) {
+  // Autopilot is off by default; these tests exercise it, so switch it on.
+  await admin.query(
+    `insert into public.app_settings (key, value) values ('AGENT_AUTOPILOT_ENABLED', '{"enabled": true}'::jsonb)
+     on conflict (key) do update set value = excluded.value`,
+  );
   const ops = await createAdmin(admin, 'admin_operations');
   const slug = `p103-${randomUUID().slice(0, 6)}`;
   await call(as, ops, 'select public.admin_catalog_save_draft($1::jsonb)', [
@@ -90,6 +95,8 @@ async function seedLead(admin, { missionId, requestId, vendorProfileId }) {
   );
   return rows[0].id;
 }
+
+const FLAG_SETTINGS = JSON.stringify({ ceilingMinor: 60_000_00, targetMinor: 50_000_00 });
 
 export const tests = [
   {
@@ -463,6 +470,53 @@ export const tests = [
         requestId2,
       ]);
       assert.ok(deals.rows[0].n <= 1 || secondFailed, 'at most one deal per request race');
+    },
+  },
+  {
+    name: 'flag off after a run started: resume, hand-back and sends refuse; pause and stop still work; the core functions are not callable by users',
+    async run({ admin, as }) {
+      await admin.query(`insert into public.app_settings (key, value) values ('AGENT_AUTOPILOT_ENABLED', '{"enabled": true}'::jsonb) on conflict (key) do update set value = excluded.value`);
+      const buyer = await newBuyer(admin);
+      const created = await seedAutopilotRequest(admin, as, buyer);
+      const requestId = created.request_id ?? created.id;
+      await call(as, buyer, 'select public.buyer_upsert_negotiation_settings($1, $2::jsonb)', [requestId, FLAG_SETTINGS]);
+      const started = (await call(as, buyer, 'select public.buyer_confirm_autopilot($1, $2::jsonb, true) as r', [requestId, FLAG_SETTINGS])).rows[0].r;
+      assert.equal(started.ok, true, JSON.stringify(started));
+
+      await admin.query(`insert into public.app_settings (key, value) values ('AGENT_AUTOPILOT_ENABLED', '{"enabled": false}'::jsonb) on conflict (key) do update set value = excluded.value`);
+      const control = async (action) =>
+        (await call(as, buyer, 'select public.buyer_autopilot_control($1, $2, null) as r', [requestId, action])).rows[0].r;
+
+      const paused = await control('pause');
+      assert.equal(paused.ok, true, 'pause still works');
+      for (const action of ['resume', 'hand_back']) {
+        const r = await control(action);
+        assert.equal(r.code, 'autopilot_disabled', `${action} refuses`);
+      }
+      const stopped = await control('stop');
+      assert.equal(stopped.ok, true, 'stop still works');
+
+      await assert.rejects(
+        () => call(as, buyer, 'select public.buyer_confirm_autopilot_core($1, $2::jsonb, true)', [requestId, FLAG_SETTINGS]),
+        /permission denied/i,
+      );
+      await assert.rejects(
+        () => call(as, buyer, 'select public.agent_hub_autopilot_turn_core($1, $2)', [randomUUID(), 'x']),
+        /permission denied/i,
+      );
+    },
+  },
+  {
+    name: 'flag on: starting works again (the switch changes nothing else)',
+    async run({ admin, as }) {
+      await admin.query(`insert into public.app_settings (key, value) values ('AGENT_AUTOPILOT_ENABLED', '{"enabled": true}'::jsonb) on conflict (key) do update set value = excluded.value`);
+      const buyer = await newBuyer(admin);
+      const created = await seedAutopilotRequest(admin, as, buyer);
+      const requestId = created.request_id ?? created.id;
+      await call(as, buyer, 'select public.buyer_upsert_negotiation_settings($1, $2::jsonb)', [requestId, FLAG_SETTINGS]);
+      const r = (await call(as, buyer, 'select public.buyer_confirm_autopilot($1, $2::jsonb, true) as r', [requestId, FLAG_SETTINGS])).rows[0].r;
+      assert.equal(r.ok, true, JSON.stringify(r));
+      await admin.query(`insert into public.app_settings (key, value) values ('AGENT_AUTOPILOT_ENABLED', '{"enabled": false}'::jsonb) on conflict (key) do update set value = excluded.value`);
     },
   },
 ];

@@ -134,6 +134,20 @@ Deno.serve(async (request) => {
   const mode = body.mode ?? 'assist';
   const conversationId = body.conversationId ?? null;
 
+  // Autopilot is off unless AGENT_AUTOPILOT_ENABLED is on. Refuse before any model call is made.
+  if (mode === 'autopilot') {
+    const enabled = await admin.rpc('autopilot_enabled');
+    if (enabled.data !== true) {
+      return json({
+        ok: true,
+        blocked: true,
+        reason: 'autopilot_disabled',
+        assistantText: null,
+        message: 'Autopilot is not available right now. Nothing was sent.',
+      });
+    }
+  }
+
   // Kill switch
   if (conversationId) {
     const killed = await admin.rpc('agent_is_killed', { p_conversation_id: conversationId });
