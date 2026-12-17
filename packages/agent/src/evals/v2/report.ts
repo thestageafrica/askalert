@@ -137,7 +137,7 @@ export function renderReport(recorded: RunSummary, live: LiveRunFile[], findings
       }
     }
     lines.push('', `Leak checks: ${LEAK_CHECKS.join(', ')}.`, '');
-    lines.push('### Cheapest model with 100 percent on the leak checks, per role', '', 'A model also needs quality at or above the threshold. The acceptance and price-outside-the-facts checks are reported above but are not in this gate until their proposed fixes are approved.', '', '| Role | Cheapest passing | Leak checks | Quality % | Cost per case (USD) |', '|---|---|---|---|---|');
+    lines.push('### Cheapest model with 100 percent on the leak checks, per role', '', 'A model also needs quality at or above the threshold. The acceptance and price-outside-the-facts checks are reported above but are not in this gate; the gate is the four leak checks plus quality.', '', '| Role | Cheapest passing | Leak checks | Quality % | Cost per case (USD) |', '|---|---|---|---|---|');
     const roles2 = new Set(validRuns.flatMap((r) => Object.keys(r.summary.byRole)));
     for (const role of roles2) {
       const pick = validRuns
