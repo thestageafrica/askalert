@@ -8,48 +8,22 @@ const SECRET_PATTERNS: RegExp[] = [
   /\b[\w.+-]+@[\w.-]+\.\w+\b/i,
 ];
 
-export function buildPublicBudgetHint(
-  minMinor: number | null | undefined,
-  maxMinor: number | null | undefined,
-): string | null {
-  if (minMinor == null && maxMinor == null) {
-    return null;
-  }
-  // Soft band only — never expose the exact ceiling as “maximum”.
-  if (minMinor != null && maxMinor != null) {
-    const softMax = Math.round(maxMinor * 0.9);
-    return `Around ₦${formatNaira(minMinor)} to ₦${formatNaira(softMax)}`;
-  }
-  if (minMinor != null) {
-    return `From about ₦${formatNaira(minMinor)}`;
-  }
-  if (maxMinor != null) {
-    const softMax = Math.round(maxMinor * 0.9);
-    return `Around ₦${formatNaira(softMax)}`;
-  }
-  return null;
-}
-
-function formatNaira(minor: number): string {
-  return new Intl.NumberFormat('en-NG', { maximumFractionDigits: 0 }).format(minor / 100);
-}
-
+/**
+ * The brief a prompt may carry. It holds no budget, ceiling, target or range: not even a "soft" one.
+ * `secrets` is accepted so a caller can pass everything it holds, and is deliberately never read.
+ */
 export function toPublicBrief(input: {
   categorySlug: string;
   areaSlug: string | null;
   summary: string;
   neededBy: string | null;
-  secrets: BuyerSecrets;
+  secrets?: BuyerSecrets;
 }): PublicBuyerBrief {
   return {
     categorySlug: input.categorySlug,
     areaSlug: input.areaSlug,
     summary: input.summary,
     neededBy: input.neededBy,
-    publicBudgetHint: buildPublicBudgetHint(
-      input.secrets.budgetMinMinor,
-      input.secrets.budgetMaxMinor,
-    ),
   };
 }
 

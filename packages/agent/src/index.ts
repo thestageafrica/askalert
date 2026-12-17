@@ -14,7 +14,6 @@ export {
 export { IMMUTABLE_GUARDRAILS, assembleSystemPrompt, assembleVendorFacingSystemNote } from './prompts';
 export { resolveAgentMode, toolsAllowedForMode, type ModeGateResult } from './modes';
 export {
-  buildPublicBudgetHint,
   looksLikeSecretLeak,
   stripSecretsFromVendorPrompt,
   toPublicBrief,

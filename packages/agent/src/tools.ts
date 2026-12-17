@@ -11,8 +11,6 @@ export const searchVendorsArgsSchema = z.object({
   areaSlug: z.string().nullable().optional(),
   capacity: z.number().positive().nullable().optional(),
   neededBy: z.string().nullable().optional(),
-  /** Soft public band only — handlers must ignore hard ceilings here. */
-  publicBudgetHint: z.string().nullable().optional(),
 });
 
 export const parseQuoteArgsSchema = z.object({
@@ -75,7 +73,6 @@ export const AGENT_TOOL_DEFINITIONS: ToolDefinition[] = [
         areaSlug: { type: ['string', 'null'] },
         capacity: { type: ['number', 'null'] },
         neededBy: { type: ['string', 'null'] },
-        publicBudgetHint: { type: ['string', 'null'] },
       },
       required: ['categorySlug'],
     },

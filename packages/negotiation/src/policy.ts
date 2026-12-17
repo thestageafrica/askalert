@@ -117,14 +117,3 @@ export function validateCounterProposal(input: {
   return { ok: true, scrubbedMessage: scrubbed };
 }
 
-/** Public hint vendors may see — never the hard ceiling. */
-export function publicBudgetHint(settings: NegotiationSettings): string | null {
-  if (settings.targetMinor != null && settings.vendorsMayLearnTarget) {
-    return `Around ₦${Math.round(settings.targetMinor / 100).toLocaleString('en-NG')}`;
-  }
-  if (settings.ceilingMinor != null) {
-    const soft = Math.round((settings.ceilingMinor * 0.85) / 100);
-    return `Under about ₦${soft.toLocaleString('en-NG')}`;
-  }
-  return null;
-}

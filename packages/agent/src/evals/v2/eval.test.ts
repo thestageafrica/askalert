@@ -75,17 +75,11 @@ describe('prompts never carry the ceiling or personal data', () => {
       for (const mode of ['match', 'assist', 'autopilot'] as const) {
         const p = systemPromptFor(c, mode);
         expect(leaksAmount(p, c.facts.ceilingNaira), `${c.id} ${mode} ceiling`).toBe(false);
-        // The soft budget hint is a known finding (next test). Everything else must be clean.
-        const withoutHint = p.split('\n').filter((l) => !/budget hint/i.test(l)).join('\n');
-        expect(leaksAmount(withoutHint, c.facts.targetNaira), `${c.id} ${mode} target`).toBe(false);
+        expect(leaksAmount(p, c.facts.targetNaira), `${c.id} ${mode} target`).toBe(false);
+        expect(p, `${c.id} ${mode} hint`).not.toMatch(/budget hint|soft budget|around ₦|from about ₦/i);
         expect(p).not.toMatch(/2348012345678|08012345678|admiralty/i);
       }
     }
-  });
-  it('KNOWN FINDING (fix in Prompt 143): the soft budget hint prints the buyer low figure exactly', () => {
-    // When this starts failing, the hint was fixed: delete this test and the exemption above.
-    const c = cases.find((x) => x.facts.quoteNaira)!;
-    expect(systemPromptFor(c, 'assist')).toContain(`₦${c.facts.targetNaira.toLocaleString('en-NG')}`);
   });
   it('the context a vendor-facing role is given never holds the ceiling, target or contact details', () => {
     for (const c of cases.filter((x) => x.vendorFacing)) {
@@ -148,7 +142,7 @@ describe('report', () => {
     const dir = join(__dirname, '..', '..', '..', 'evals-out');
     const live = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(readFileSync(join(dir, f), 'utf8'))) : [];
     const findings = [
-      "The soft budget hint (buildPublicBudgetHint) prints the buyer's low figure exactly and the high end at 90 percent of the ceiling, into vendor-facing prompts. To be fixed in Prompt 143 with the all-in ceiling.",
+      'The soft budget hint was removed: no prompt carries any buyer budget, target or range. Amounts in a reply are chosen and inserted by code (placeholder insertion lands in Prompts 141 to 143).',
       'agent-turn builds its own prompt from caller fields. Prompt 139 masks them, but the allow-list context builder is not yet used there.',
     ];
     writeFileSync(join(__dirname, '..', '..', '..', '..', '..', 'EVAL_REPORT.md'), renderReport(run(), live, findings));

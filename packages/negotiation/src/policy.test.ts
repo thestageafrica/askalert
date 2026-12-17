@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  publicBudgetHint,
   stepCounterAmount,
   validateCounterProposal,
 } from './policy';
@@ -73,11 +72,6 @@ describe('negotiation policy', () => {
     expect(verdict.code).toBe('leak');
   });
 
-  it('never puts the ceiling in the public hint', () => {
-    const hint = publicBudgetHint(settings);
-    expect(hint).toBeTruthy();
-    expect(hint).not.toContain('60,000');
-  });
 
   it('steps counters toward the target without exceeding the ceiling', () => {
     const next = stepCounterAmount({

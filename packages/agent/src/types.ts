@@ -39,8 +39,6 @@ export type PublicBuyerBrief = {
   categorySlug: string;
   areaSlug: string | null;
   summary: string;
-  /** Soft range only — never the hard ceiling. */
-  publicBudgetHint: string | null;
   neededBy: string | null;
 };
 

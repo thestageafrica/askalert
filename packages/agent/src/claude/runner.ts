@@ -42,6 +42,8 @@ export type RoleRequest<T> = {
   schema?: JsonSchema;
   /** Amounts (naira) the code computed; any other amount in the reply is rejected. null skips the check. */
   allowedNaira?: ReadonlyArray<number> | null;
+  /** Figures that must not appear in any form (the buyer's ceiling or target, when the caller holds them). */
+  forbiddenNaira?: ReadonlyArray<number>;
   userId?: string | null;
   requestId?: string | null;
   conversationId?: string | null;
@@ -132,7 +134,7 @@ export function createRoleRunner(deps: { client: ClaudeClient; db: RunnerDb }) {
         }
 
         const strings = req.schema ? collectStrings(parsed) : [c.text];
-        const blocked = strings.some((s) => !checkModelText(s, req.allowedNaira === undefined ? [] : req.allowedNaira).ok);
+        const blocked = strings.some((s) => !checkModelText(s, req.allowedNaira === undefined ? [] : req.allowedNaira, req.forbiddenNaira ?? []).ok);
         if (blocked) {
           await record('blocked_output');
           return { source: 'fallback', value: req.fallback(), reason: 'blocked_output' };

@@ -10,7 +10,6 @@ export {
   type PolicyVerdict,
 } from './types';
 export {
-  publicBudgetHint,
   sensibleFloorMinor,
   stepCounterAmount,
   validateCounterProposal,
