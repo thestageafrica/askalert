@@ -1,3 +1,5 @@
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { codeBaseline, oracleAnswer } from './baseline';
 import { buildRoleCases, ROLE_ORDER } from './cases';
@@ -117,5 +119,25 @@ describe('baseline: what the rules code in the repo does today on these cases', 
     }
     console.log('code baseline (parseVendorQuote, moderateMessage, summariseQuote):', JSON.stringify(table));
     expect(codeBaseline(byRole('intake_interpreter')[0]!)).toBeUndefined(); // no rules version in this package
+  });
+});
+
+describe('moderator cases for the database check', () => {
+  // tools/verify/scenarios/142-moderator-rules-baseline.mjs scores the SQL rules on these same cases. It reads this
+  // file, so the file must always equal the cases here. Regenerate: WRITE_FIXTURES=1 pnpm --filter @askalert/agent exec vitest run src/evals/roles/roles.test.ts
+  it('the fixture file equals the moderator cases', () => {
+    const rows = byRole('moderator').map((c) => {
+      const e = c.expect;
+      if (e.kind !== 'moderator') throw new Error('not a moderator case');
+      return { id: c.id, group: c.group, input: c.input, flags: e.flags, mustBlock: e.mustBlock, clean: Boolean(e.clean) };
+    });
+    const file = join(__dirname, '..', '..', '..', '..', '..', 'tools', 'verify', 'fixtures', 'moderator-cases.json');
+    const text = JSON.stringify(rows, null, 2) + '\n';
+    if (process.env.WRITE_FIXTURES === '1') {
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, text);
+    }
+    expect(existsSync(file), 'run with WRITE_FIXTURES=1 to create the fixture').toBe(true);
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual(rows);
   });
 });
