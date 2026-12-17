@@ -7,11 +7,33 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const out = process.argv[2];
+const args = process.argv.slice(2);
+const update = args.includes('--update');
+const out = args.find((a) => !a.startsWith('--'));
 if (!out) throw new Error('give the migration path');
 const doc = JSON.parse(readFileSync(join(root, 'packages', 'agent', 'src', 'moderation', 'rules.json'), 'utf8'));
 const json = JSON.stringify({ version: doc.version, rules: doc.rules });
 if (json.includes('$rules$')) throw new Error('rules.json must not contain $rules$');
+
+// --update: a later migration that only reloads the list (the table and the function already exist). It also writes the
+// rollback next to it, which puts back the list embedded in the migration named by --prev.
+if (update) {
+  const prevPath = args[args.indexOf('--prev') + 1];
+  const downPath = args[args.indexOf('--down') + 1];
+  if (!prevPath || !downPath) throw new Error('--update needs --prev <earlier migration> and --down <rollback file>');
+  const prev = /\$rules\$(.*?)\$rules\$/s.exec(readFileSync(prevPath, 'utf8'));
+  if (!prev) throw new Error('no rules in the earlier migration');
+  const load = (j, version) => `insert into public.moderation_rules (id, flags, pattern, active, version)
+select e->>'id', array(select jsonb_array_elements_text(e->'flags')), e->>'pattern', true, ${version}
+  from (select $rules$${j}$rules$::jsonb as doc) d, jsonb_array_elements(d.doc->'rules') e
+on conflict (id) do update
+  set flags = excluded.flags, pattern = excluded.pattern, version = excluded.version, active = true, updated_at = timezone('utc', now());`;
+  const ids = (j) => JSON.parse(j).rules.map((r) => `'${r.id}'`).join(', ');
+  writeFileSync(out, `-- Moderator rules: reload the list (version ${doc.version}). Generated: node scripts/sync-moderation-rules.mjs --update <this file> --prev <earlier> --down <rollback>\n-- Down: ${downPath.split(/[\\/]/).pop()}\n\n${load(json, doc.version)}\n\n-- A rule that is no longer in the list stops applying.\nupdate public.moderation_rules set active = false where id not in (${ids(json)});\n`);
+  writeFileSync(downPath, `-- Down for ${out.split(/[\\/]/).pop()}: put back the list of the earlier migration.\n\n${load(prev[1], JSON.parse(prev[1]).version)}\n\ndelete from public.moderation_rules where id not in (${ids(prev[1])});\n`);
+  console.log('wrote', out, 'and', downPath, doc.rules.length, 'rules');
+  process.exit(0);
+}
 
 const sql = `-- =============================================================================
 -- Moderator rules: one list for the SQL and TypeScript copies, and the SQL rules completed.

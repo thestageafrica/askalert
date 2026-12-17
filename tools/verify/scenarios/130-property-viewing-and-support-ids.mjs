@@ -172,12 +172,15 @@ export const tests = [
       }
       const x = await paidViewing(ctx, { code: false });
       const conv = (await call(ctx.as, x.buyer, 'select public.booking_open_chat($1) as r', [x.bookingId])).rows[0].r.conversation_id;
-      // "Send deposit to my account ..." is now refused outright by the moderator rules (migration 73), which is stronger than
-      // flagging, so it never reaches the flag. This wording is still delivered (the number is hidden) and flagged.
-      await call(ctx.as, x.vendor, 'select public.conversation_send($1, $2)', [conv, 'Pay the rent to my account 0123456789']);
+      // Asking for a deposit into a personal account is now refused outright by the moderator rules (migration 73/75): stronger than flagging.
+      const refused = (await call(ctx.as, x.vendor, 'select public.conversation_send($1, $2) as r', [conv, 'Send deposit to my account 0123456789'])).rows[0].r;
+      assert.equal(refused.ok, false);
+      assert.equal(refused.error, 'moderator_blocked');
+      assert.equal(await count(ctx, 'select count(*)::int as n from public.messages where conversation_id = $1 and body ilike $2', [conv, '%0123456789%']), 0, 'nothing was stored');
+      // A message that is allowed but still mentions account details reaches the admin flag.
+      await call(ctx.as, x.vendor, 'select public.conversation_send($1, $2)', [conv, 'Please confirm the account details on the invoice']);
       const list = (await call(ctx.as, x.w.ops, 'select public.admin_list_payment_flags() as r', [])).rows[0].r;
       assert.ok(list.length >= 1);
-      assert.doesNotMatch(list[0].message, /0123456789/, 'the account number stays hidden');
     },
   },
   {

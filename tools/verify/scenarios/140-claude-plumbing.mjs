@@ -45,7 +45,8 @@ export const tests = [
       const by2 = Object.fromEntries(m2.rows.map((r) => [r.role, r]));
       for (const r of ['buyer_concierge', 'assist']) assert.deepEqual([by2[r].model, by2[r].fallback_model], ['claude-haiku-5-5', 'claude-sonnet-5-5'], `${r} (migration 72)`);
       for (const r of ['vendor_liaison', 'negotiator']) assert.deepEqual([by2[r].model, by2[r].fallback_model], ['claude-sonnet-5-5', 'claude-haiku-5-5'], `${r} (migration 72)`);
-      for (const r of ['intake_interpreter', 'summariser', 'moderator', 'quote_parser']) assert.equal(by2[r].model, 'claude-haiku-5-5', `${r} untouched`);
+      assert.deepEqual([by2.intake_interpreter.model, by2.intake_interpreter.fallback_model], ['claude-sonnet-5-5', 'claude-haiku-5-5'], 'intake_interpreter (migration 76: Haiku read a vendor price as a budget)');
+      for (const r of ['summariser', 'moderator', 'quote_parser']) assert.equal(by2[r].model, 'claude-haiku-5-5', `${r} untouched`);
     },
   },
   {

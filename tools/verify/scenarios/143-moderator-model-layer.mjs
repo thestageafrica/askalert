@@ -346,8 +346,46 @@ export const tests = [
     },
   },
   {
-    name: 'clean up: remove the catalog this scenario published, so later scenarios start without one',
+    name: 'chat list and unread count: no preview and no unread for the other side while a message is under review; both appear on release',
+    async run({ admin, as }) {
+      await setMode(admin, 'enforce');
+      await resetState(admin);
+      const t = await setup(admin, as);
+      const listOf = async (who, mode) => {
+        const rows = (await call(as, who, 'select public.hub_list_conversations($1) as r', [mode])).rows[0].r;
+        const row = rows.find((x) => x.id === t.conversationId || x.conversation_id === t.conversationId);
+        assert.ok(row, 'the conversation is listed');
+        const total = (await call(as, who, 'select public.hub_unread_total($1) as n', [mode])).rows[0].n;
+        return { row, total };
+      };
+      const before = await listOf(t.buyer, 'buyer');
+      const text = 'I will bring the receipt on Friday morning';
+      const m = await send(as, t.vendor, t.conversationId, text);
+      const during = await listOf(t.buyer, 'buyer');
+      assert.notEqual(during.row.last_body, text, 'no preview of a message that is being checked');
+      assert.equal(during.row.last_body, before.row.last_body);
+      assert.equal(during.row.unread_count, before.row.unread_count, 'no new unread for the buyer');
+      assert.equal(during.total, before.total);
+      assert.equal((await listOf(t.vendor, 'vendor')).row.last_body, text, 'the sender still sees their own message');
+      const rv = await review(admin, m.message_id);
+      await svc(as, 'select public.moderation_model_result($1, $2, $3::text[], $4)', [rv.id, 'allow', [], 'model_allow']);
+      const after = await listOf(t.buyer, 'buyer');
+      assert.equal(after.row.last_body, text);
+      assert.equal(after.row.unread_count, before.row.unread_count + 1);
+      assert.equal(after.total, before.total + 1);
+      // A stopped message never appears for the buyer.
+      const s = await send(as, t.vendor, t.conversationId, 'Meet me at the gate and we sort it out there');
+      await svc(as, 'select public.moderation_model_result($1, $2, $3::text[], $4)', [(await review(admin, s.message_id)).id, 'block', ['off_platform_pay'], 'model_block']);
+      const stopped = await listOf(t.buyer, 'buyer');
+      assert.equal(stopped.row.last_body, text);
+      assert.equal(stopped.row.unread_count, after.row.unread_count);
+    },
+  },
+  {
+    name: 'clean up: switch the checker off again and remove the catalog this scenario published, so later scenarios start as they were',
     async run({ admin }) {
+      await setMode(admin, 'off');
+      await resetState(admin);
       await admin.query("delete from public.catalog_versions where change_note = 'p143 moderator'");
       await admin.query("delete from public.catalog_drafts where category_slug like 'p143-%'");
       await admin.query("delete from public.catalog_service_rules where category_slug like 'p143-%'");

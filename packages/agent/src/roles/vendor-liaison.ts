@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { requireLiteralAmount } from '../claude/guard';
 import { parseVendorQuote } from '../tool-handlers';
 
 export const vendorLiaisonReplySchema = z.object({
@@ -40,7 +41,9 @@ export function answerVendorLiaison(
 
   if (QUOTEISH.test(clean) && /\d/.test(clean)) {
     const parsed = parseVendorQuote(clean);
-    if (parsed.amountMinor != null && parsed.confidence >= 0.5) {
+    // An amount is used only if it is written in the message; anything else goes to a person to confirm.
+    const literal = requireLiteralAmount(parsed.amountMinor == null ? null : parsed.amountMinor / 100, clean);
+    if (parsed.amountMinor != null && parsed.confidence >= 0.5 && literal.ok) {
       const naira = Math.round(parsed.amountMinor / 100).toLocaleString('en-NG');
       return vendorLiaisonReplySchema.parse({
         role: 'vendor_liaison',

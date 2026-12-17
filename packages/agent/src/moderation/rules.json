@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "note": "One list for the SQL rules (table moderation_rules) and the TypeScript rules. Patterns work in both JavaScript (flag i) and PostgreSQL (operator ~*): no \\b, no lookbehind. Change this file, then run: node scripts/sync-moderation-rules.mjs <migration file>.",
   "rules": [
     {
@@ -155,6 +155,14 @@
       "pattern": "(skip|bypass|avoid|leave|without|forget)\\s+(the\\s+)?(platform|app|askalert|fees?|commission|charges)"
     },
     {
+      "id": "ofp-spelled-wallet",
+      "flags": [
+        "scam",
+        "off_platform_pay"
+      ],
+      "pattern": "o[ .\\-_]p[ .\\-_]a[ .\\-_]y|p[ .\\-_]a[ .\\-_]l[ .\\-_]m[ .\\-_]p[ .\\-_]a[ .\\-_]y"
+    },
+    {
       "id": "ofp-crypto",
       "flags": [
         "scam",
@@ -169,6 +177,14 @@
         "off_platform_pay"
       ],
       "pattern": "(my|our)\\s+(bank\\s+)?(account|acct)\\s*(number|no|is|:)|account\\s+(number|no)\\s*(is|:)?\\s*[0-9]{6,}"
+    },
+    {
+      "id": "ofp-account-digits",
+      "flags": [
+        "scam",
+        "off_platform_pay"
+      ],
+      "pattern": "(my|our)\\s+(bank\\s+)?(account|acct)[^0-9]{0,15}[0-9]{6,}"
     },
     {
       "id": "ofp-bank-names",
@@ -199,6 +215,27 @@
         "contact_leak"
       ],
       "pattern": "((zero|oh|one|two|three|four|five|six|seven|eight|nine)[ ,.-]*){7,}"
+    },
+    {
+      "id": "con-fullwidth-digits",
+      "flags": [
+        "contact_leak"
+      ],
+      "pattern": "[０-９]{7,}"
+    },
+    {
+      "id": "con-keycap-digits",
+      "flags": [
+        "contact_leak"
+      ],
+      "pattern": "([0-9]️?⃣[ ]*){7,}"
+    },
+    {
+      "id": "con-yoruba-igbo-words",
+      "flags": [
+        "contact_leak"
+      ],
+      "pattern": "((odo|okan|meji|meta|merin|marun|mefa|meje|mejo|mesan|otu|abuo|ato|ano|ise|isii|asaa|asato|itoolu)[ ,.-]+){6,}"
     },
     {
       "id": "con-link",
@@ -332,6 +369,33 @@
         "text": "send to ade_plumbing@gmail.com",
         "flags": [
           "contact_leak"
+        ]
+      },
+      {
+        "text": "Pay the rent to my account 0123456789",
+        "flags": [
+          "scam",
+          "off_platform_pay"
+        ]
+      },
+      {
+        "text": "Send deposit to my account 0123456789",
+        "flags": [
+          "scam",
+          "off_platform_pay"
+        ]
+      },
+      {
+        "text": "０８０１２３４５６７８",
+        "flags": [
+          "contact_leak"
+        ]
+      },
+      {
+        "text": "o.p.a.y me",
+        "flags": [
+          "scam",
+          "off_platform_pay"
         ]
       }
     ]

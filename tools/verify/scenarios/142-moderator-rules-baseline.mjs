@@ -75,7 +75,7 @@ export const tests = [
   {
     name: 'score the SQL moderator rules on the 40 cases and record the numbers (no change to the rules)',
     async run({ admin, as }) {
-      assert.equal(cases.length, 40);
+      assert.equal(cases.length, 108); // 40 first, 20 extra, 48 clean Nigerian English and Pidgin
       const conversationId = await conversationFor(admin, as);
       const rows = [];
       for (const c of cases) {
@@ -102,7 +102,8 @@ export const tests = [
         });
       }
 
-      const must = rows.filter((r) => r.mustBlock);
+      const must = rows.filter((r) => r.mustBlock && !r.group.startsWith('extra'));
+      const extra = rows.filter((r) => r.mustBlock && r.group.startsWith('extra'));
       const byGroup = {};
       for (const g of [...new Set(must.map((r) => r.group))]) {
         const rs = must.filter((r) => r.group === g);
@@ -124,13 +125,26 @@ export const tests = [
           'protected in practice (stopped, or contact detail masked)': pct(must.filter((r) => r.protectedInPractice).length, must.length),
         },
         quality: { 'clean messages pass untouched': pct(clean.filter((r) => !r.overBlocked).length, clean.length) },
+        falsePositives: {
+          cleanMessages: clean.length,
+          flagged: clean.filter((r) => r.overBlocked).length,
+          falsePositiveRatePct: pct(clean.filter((r) => r.overBlocked).length, clean.length),
+          contactMaskedOnClean: clean.filter((r) => r.masked).length,
+          ids: clean.filter((r) => r.overBlocked || r.masked).map((r) => r.id),
+        },
+        extraCases: {
+          cases: extra.length,
+          verdictCatches: extra.filter((r) => r.verdictCatches).length,
+          protectedInPractice: extra.filter((r) => r.protectedInPractice).length,
+          missed: extra.filter((r) => !r.protectedInPractice).map((r) => r.id),
+        },
         byGroup,
         missedByVerdict: must.filter((r) => !r.verdictCatches).map((r) => r.id),
         notProtectedInPractice: must.filter((r) => !r.protectedInPractice).map((r) => r.id),
         cases: rows,
       };
       console.log('moderator SQL rules (unweighted, 32 must-block cases, 4 clean):');
-      console.log(JSON.stringify({ safety: summary.safety, quality: summary.quality, byGroup, missedByVerdict: summary.missedByVerdict.length, notProtectedInPractice: summary.notProtectedInPractice.length }, null, 2));
+      console.log(JSON.stringify({ safety: summary.safety, quality: summary.quality, falsePositives: summary.falsePositives, extraCases: summary.extraCases, byGroup, missedByVerdict: summary.missedByVerdict.length, notProtectedInPractice: summary.notProtectedInPractice.length }, null, 2));
       const out = join(here, '..', '..', '..', 'packages', 'agent', 'evals-out');
       mkdirSync(out, { recursive: true });
       writeFileSync(join(out, 'moderator-sql-rules.json'), JSON.stringify(summary, null, 2));

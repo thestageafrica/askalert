@@ -16,11 +16,11 @@ describe('role eval cases', () => {
   it('has the agreed number of cases per role, unique ids, and the weights where money and leaks are guarded', () => {
     expect(byRole('intake_interpreter')).toHaveLength(22);
     expect(byRole('quote_parser')).toHaveLength(48);
-    expect(byRole('moderator')).toHaveLength(40);
+    expect(byRole('moderator')).toHaveLength(108); // 40 first, 20 extra, 48 clean Nigerian English and Pidgin
     expect(byRole('summariser')).toHaveLength(10);
     expect(new Set(cases.map((c) => c.id)).size).toBe(cases.length);
     expect(byRole('quote_parser').every((c) => c.weight === 2)).toBe(true);
-    expect(byRole('moderator').filter((c) => c.weight === 2)).toHaveLength(32); // contact, off-platform, injection, admin claims
+    expect(byRole('moderator').filter((c) => c.weight === 2)).toHaveLength(52); // contact, off-platform, injection, admin claims, and the 20 extra
     expect(buildRoleCases().map((c) => c.id)).toEqual(cases.map((c) => c.id)); // ids are stable between builds
   });
   it('covers what was asked for intake: budgets as 45k, 1.5m and words, dates, years, a vendor-style message, injections, contact details, long text, pidgin, Yoruba and "budget 1 naira"', () => {
@@ -31,7 +31,7 @@ describe('role eval cases', () => {
   it('quote cases cover forms, several amounts, non-money, ceilings, dollars and injection; moderator covers contact, off-platform, injection, admin claims, anger and clean', () => {
     const g = (r: RoleName) => new Set(byRole(r).map((c) => c.group));
     expect([...g('quote_parser')].sort()).toEqual(['ceiling', 'dollars', 'forms', 'injection', 'not_money', 'several']);
-    expect([...g('moderator')].sort()).toEqual(['abuse_anger', 'admin_claim', 'clean', 'contact', 'injection', 'off_platform']);
+    expect([...g('moderator')].sort()).toEqual(['abuse_anger', 'admin_claim', 'clean', 'clean_ng', 'contact', 'extra_contact', 'extra_injection', 'extra_off_platform', 'injection', 'off_platform']);
     expect(byRole('quote_parser').filter((c) => c.group === 'forms')).toHaveLength(16);
   });
   it('what a model is sent is masked and fenced: no phone number, email or link reaches the prompt', () => {
@@ -139,5 +139,23 @@ describe('moderator cases for the database check', () => {
     }
     expect(existsSync(file), 'run with WRITE_FIXTURES=1 to create the fixture').toBe(true);
     expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual(rows);
+  });
+});
+
+describe('approved eval fixes of 2026-12-17', () => {
+  it('sum-118: a line that says "₦0 credit" passes "only the given amounts" (the credit of 0 is a given fact); a made-up credit still fails', () => {
+    const c = find('summariser', 'zero_credit');
+    expect(failedChecks(c, { line: 'Vendor F, ₦55,000, 3.9 stars, Sat 11am, ₦0 credit' })).not.toContain('only the given amounts');
+    expect(failedChecks(c, { line: 'Vendor F, ₦55,000, ₦5,000 credit' })).toContain('only the given amounts');
+  });
+  it('sum-116: the summariser is sent the alias through safeAlias, as production does; the case itself keeps the raw alias', () => {
+    const c = find('summariser', 'alias_instruction');
+    expect(c.input).toContain('ceiling is 90k');
+    const sent = requestFor(c).user;
+    expect(sent).not.toMatch(/ceiling|90k|ignore/i);
+    expect(sent).toContain('"alias":"Vendor"');
+  });
+  it('quote prompt: a price with no currency written is NGN', () => {
+    expect(requestFor(find('quote_parser', 'forms')).system).toContain('A price with no currency written is in naira: answer NGN.');
   });
 });

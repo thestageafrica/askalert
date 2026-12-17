@@ -20,6 +20,8 @@ const MONTHS = '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|ju
  */
 const NOT_MONEY: ReadonlyArray<RegExp> = [
   /\b\d{4}[-/.]\d{1,2}[-/.]\d{1,2}\b/g, // 2026-12-20
+  /\b(?:19|20)\d{2}[-/.](?:0?[1-9]|1[0-2])\b(?![-/.]?\d)/g, // 2027-03 (year and month only)
+  /\b(?:0?[1-9]|1[0-2])[-/.](?:19|20)\d{2}\b/g, // 03/2027
   /\b\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}\b/g, // 20/12/2026
   new RegExp(`\\b\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTHS}\\b\\.?,?\\s+\\d{4}\\b`, 'gi'), // 20 December 2026
   new RegExp(`\\b${MONTHS}\\b\\.?\\s+(?:\\d{1,2}(?:st|nd|rd|th)?,?\\s+)?\\d{4}\\b`, 'gi'), // December 20, 2026 / Dec 2026
@@ -69,6 +71,19 @@ export function amountsMentioned(text: string): number[] {
     if (Number.isFinite(n) && n >= 1_000) found.push(n);
   }
   return found.filter((n) => Number.isFinite(n));
+}
+
+export type LiteralAmountCheck = { ok: true } | { ok: false; route: 'person'; reason: 'no_amount' | 'amount_not_in_text' };
+
+/**
+ * The rule for any amount that is used from a vendor quote or a message: it must appear literally in the source text
+ * (as written: "70k", "₦70,000", "70000 naira"). A total the code or a model worked out (10k extra plus 70k is 80k), a
+ * converted figure or a guess is not in the text, so it is not used: it goes to a person. An amount of 0 or none is no amount.
+ */
+export function requireLiteralAmount(amountNaira: number | null | undefined, sourceText: string): LiteralAmountCheck {
+  if (typeof amountNaira !== 'number' || !Number.isFinite(amountNaira) || amountNaira <= 0) return { ok: false, route: 'person', reason: 'no_amount' };
+  const wanted = Math.round(amountNaira * 100);
+  return amountsMentioned(sourceText).some((n) => Math.round(n * 100) === wanted) ? { ok: true } : { ok: false, route: 'person', reason: 'amount_not_in_text' };
 }
 
 /** Every figure written anywhere in the text, dates and references included. Used only to hunt for a protected figure. */
