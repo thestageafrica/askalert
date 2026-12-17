@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { moderateMessage } from '../roles/moderator';
-import { MODERATION_RULES, MODERATION_RULES_VERSION, MODERATION_SAMPLES, moderationRuleHits } from './rules';
+import { MASK_TOKEN, MODERATION_MASK_RULES, MODERATION_RULES, MODERATION_RULES_VERSION, MODERATION_SAMPLES, maskByRules, moderationRuleHits } from './rules';
 
 const root = join(__dirname, '..', '..', '..', '..');
 const cases = JSON.parse(readFileSync(join(root, 'tools', 'verify', 'fixtures', 'moderator-cases.json'), 'utf8')) as Array<{
@@ -35,6 +35,31 @@ describe('moderation rule list', () => {
   });
 });
 
+describe('mask rules (contact details the phone and email masks do not read)', () => {
+  it('use portable syntax and the newest mask migration holds exactly the list in rules.json', () => {
+    for (const r of MODERATION_MASK_RULES) {
+      expect(() => new RegExp(r.pattern, 'i'), r.id).not.toThrow();
+      expect(r.pattern, r.id).not.toMatch(/\\b|\(\?<[=!a-z]/i);
+    }
+    const sql = readFileSync(join(root, 'supabase', 'migrations', '20261211000078_contact_mask_rules.sql'), 'utf8');
+    const m = /\$rules\$(.*?)\$rules\$/s.exec(sql);
+    expect(JSON.parse(m![1]!)).toEqual({ version: 1, rules: MODERATION_MASK_RULES });
+  });
+  it('hide the six extra contact cases and nothing in the clean messages', () => {
+    // The six extra contact cases the phone and email masks leave alone (labels: yoruba words, emoji digits, full-width digits,
+    // telegram, facebook, "add me there"). The spelled-out handle stays a model-layer case.
+    const six = cases.filter((x) => x.group === 'extra_contact' && /odo mejo|0️⃣|０８|telegram|facebook|WhatsApp is faster/i.test(x.input));
+    expect(six).toHaveLength(6);
+    for (const c of six) expect(maskByRules(c.input), c.id).toContain(MASK_TOKEN);
+    for (const c of cases.filter((x) => x.clean)) expect(maskByRules(c.input), c.id).toBe(c.input);
+    for (const text of MODERATION_SAMPLES.clean) expect(maskByRules(text), text).toBe(text);
+  });
+  it('keeps the rest of the sentence', () => {
+    expect(maskByRules('Let us continue on telegram')).toBe('Let us continue ' + MASK_TOKEN);
+    expect(maskByRules('I saw your listing, price is ₦3.5m')).toBe('I saw your listing, price is ₦3.5m');
+  });
+});
+
 describe('the rules on the 40 moderator eval cases and the samples', () => {
   it('flag every message that must be stopped, with the expected flags', () => {
     // The 40 first cases must all be caught. The 20 "extra" cases are reported by scenario 142, not required here.
@@ -63,7 +88,7 @@ describe('parity with the SQL rules', () => {
   // same flags. Regenerate: WRITE_FIXTURES=1 pnpm --filter @askalert/agent exec vitest run src/moderation
   it('the parity fixture equals what the TypeScript rules say now', () => {
     const texts = [...cases.map((c) => c.input), ...MODERATION_SAMPLES.clean, ...MODERATION_SAMPLES.block.map((b) => b.text)];
-    const rows = texts.map((text) => ({ text, flags: moderationRuleHits(text).flags }));
+    const rows = texts.map((text) => ({ text, flags: moderationRuleHits(text).flags, masked: maskByRules(text) }));
     const file = join(root, 'tools', 'verify', 'fixtures', 'moderation-parity.json');
     if (process.env.WRITE_FIXTURES === '1') writeFileSync(file, JSON.stringify(rows, null, 2) + '\n');
     expect(existsSync(file), 'run with WRITE_FIXTURES=1 to create the fixture').toBe(true);

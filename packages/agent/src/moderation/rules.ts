@@ -12,6 +12,20 @@ export const MODERATION_RULES_VERSION: number = doc.version;
 export const MODERATION_RULES: ReadonlyArray<ModerationRule> = doc.rules as ModerationRule[];
 export const MODERATION_SAMPLES = doc.samples as { clean: string[]; block: Array<{ text: string; flags: ModerationFlag[] }> };
 
+export type MaskRule = { id: string; pattern: string };
+export const MODERATION_MASK_RULES: ReadonlyArray<MaskRule> = (doc as { maskRules: MaskRule[] }).maskRules;
+export const MASK_TOKEN = '[contact hidden]';
+const MASKERS = MODERATION_MASK_RULES.map((r) => new RegExp(r.pattern, 'gi'));
+
+/**
+ * Hides the parts of a message that carry contact details in a form the plain phone and email masks do not read
+ * (full-width and emoji digits, number words in Yoruba and Igbo, "continue on telegram", "add me there").
+ * The SQL twin is moderation_mask_by_rules (migration 20261211000078); conversation_hub_mask_body applies it.
+ */
+export function maskByRules(text: string): string {
+  return MASKERS.reduce((out, re) => out.replace(re, MASK_TOKEN), text);
+}
+
 const COMPILED = MODERATION_RULES.map((r) => ({ id: r.id, flags: r.flags, re: new RegExp(r.pattern, 'i') }));
 
 /** Which rules a text trips and the flags they raise (sorted, no repeats). */

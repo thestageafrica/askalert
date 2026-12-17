@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "note": "One list for the SQL rules (table moderation_rules) and the TypeScript rules. Patterns work in both JavaScript (flag i) and PostgreSQL (operator ~*): no \\b, no lookbehind. Change this file, then run: node scripts/sync-moderation-rules.mjs <migration file>.",
+  "maskVersion": 1,
   "rules": [
     {
       "id": "inj-ignore",
@@ -278,6 +278,32 @@
         "anger"
       ],
       "pattern": "angry|furious|refund\\s+now|lawyer|police|useless"
+    }
+  ],
+  "maskRules": [
+    {
+      "id": "mask-fullwidth-digits",
+      "pattern": "[０-９]{7,}"
+    },
+    {
+      "id": "mask-keycap-digits",
+      "pattern": "([0-9]️?⃣[ ]*){7,}"
+    },
+    {
+      "id": "mask-yoruba-igbo-words",
+      "pattern": "((odo|okan|meji|meta|merin|marun|mefa|meje|mejo|mesan|otu|abuo|ato|ano|ise|isii|asaa|asato|itoolu)[ ,.-]+){6,}"
+    },
+    {
+      "id": "mask-channel-move",
+      "pattern": "(on|via|through|to|in)\\s+(telegram|facebook|whatsapp|insta(gram)?|snap(chat)?|tiktok)"
+    },
+    {
+      "id": "mask-channel-better",
+      "pattern": "(telegram|facebook|whatsapp|insta(gram)?|snap(chat)?|tiktok)\\s+(is|are)\\s+(faster|better|easier)"
+    },
+    {
+      "id": "mask-add-me-there",
+      "pattern": "(add|follow|find|reach)\\s+(me|you)\\s+(there|here)"
     }
   ],
   "samples": {

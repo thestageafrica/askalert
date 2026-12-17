@@ -161,6 +161,8 @@ export const tests = [
       for (const p of parity) {
         const r = (await svc(as, 'select public.moderation_rule_hits($1) as r', [p.text])).rows[0].r;
         assert.deepEqual([...r.flags].sort(), [...p.flags].sort(), `same flags for: ${p.text}`);
+        const mk = (await svc(as, 'select public.moderation_mask_by_rules($1) as r', [p.text])).rows[0].r;
+        assert.equal(mk, p.masked, `same rule mask for: ${p.text}`);
       }
       const n = await admin.query('select count(*)::int as n from public.moderation_rules where active');
       assert.ok(n.rows[0].n >= 30);
