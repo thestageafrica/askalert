@@ -6,3 +6,4 @@ export * from './schema';
 export * from './context';
 export * from './runner';
 export * from './turn-prompt';
+export * from './connection-test';

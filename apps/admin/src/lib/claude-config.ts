@@ -40,7 +40,19 @@ export type AiCostRow = {
   cost_kobo: number;
   avg_latency_ms: number | null;
 };
-export type ConnectionTest = { ok: boolean; model?: string; latencyMs?: number; code?: string };
+export type ConnectionTest = {
+  ok: boolean;
+  model?: string;
+  latencyMs?: number;
+  code?: string;
+  /** HTTP status from Anthropic, or 0 when the call never reached it. */
+  status?: number;
+  apiType?: string | null;
+  /** Anthropic's own message, at most 300 characters, phone-style numbers masked. */
+  apiMessage?: string | null;
+  /** Names of the request fields that were sent. No values. */
+  requestFields?: string[];
+};
 
 function client() {
   const c = adminBrowserClient();
@@ -104,15 +116,36 @@ export async function testClaudeConnection(role = 'moderator'): Promise<Connecti
   return (data ?? { ok: false, code: 'error' }) as ConnectionTest;
 }
 
+/** One message per outcome, from the HTTP status first, so a 404 is never reported as a bad key or a bad name. */
 export function connectionText(t: ConnectionTest): string {
   if (t.ok) return `Connected. ${t.model} answered in ${t.latencyMs} ms.`;
-  switch (t.code) {
-    case 'no_key': return 'No key is set. Add ANTHROPIC_API_KEY as a Supabase secret.';
-    case 'auth': return 'The key was refused. Check the secret.';
-    case 'bad_request': return 'The model name was refused. Check the model table.';
-    case 'rate_limited': return 'Rate limited. Try again shortly.';
-    case 'timeout': return 'No answer in time.';
-    case 'no_model': return 'No model is set for that role.';
-    default: return 'The test did not work.';
-  }
+  if (t.code === 'unreachable') return 'Could not reach the test function. Check that claude-test-connection is deployed.';
+  if (t.code === 'no_key') return 'No key is set. Add ANTHROPIC_API_KEY as a Supabase secret.';
+  if (t.code === 'no_model') return 'No model is set for that role.';
+  if (t.code === 'timeout') return 'No answer from Anthropic in time.';
+  if (t.code === 'network') return 'The function could not reach Anthropic (network).';
+  const s = t.status ?? 0;
+  let text: string;
+  if (s === 400) text = 'Anthropic rejected the request (400). The details below say which part.';
+  else if (s === 401) text = 'Anthropic does not accept this key (401). Check the ANTHROPIC_API_KEY secret.';
+  else if (s === 403) text = 'This key is not allowed to do this (403). Check the key and its workspace permissions.';
+  else if (s === 404) text = 'Anthropic cannot find that model for this key (404). The model name may be wrong, or this key\'s workspace may not have it.';
+  else if (s === 413) text = 'The request was too large (413).';
+  else if (s === 422) text = 'Anthropic could not process the request (422). The details below say why.';
+  else if (s === 429) text = 'Rate limited (429). Try again shortly.';
+  else if (s === 529) text = 'Anthropic is overloaded (529). Try again shortly.';
+  else if (s >= 500) text = `Anthropic had a server error (${s}). Try again shortly.`;
+  else if (t.code === 'bad_request') text = 'The function refused to build the request, so nothing was sent.';
+  else text = 'The test did not work.';
+  return `${text}${connectionDetails(t)}`;
+}
+
+/** Status, API error type and message, and the names of the fields sent. Values are never shown. */
+export function connectionDetails(t: ConnectionTest): string {
+  const parts: string[] = [];
+  if (t.status) parts.push(`HTTP ${t.status}`);
+  if (t.apiType) parts.push(`type: ${t.apiType}`);
+  if (t.apiMessage) parts.push(`message: ${t.apiMessage}`);
+  if (t.requestFields?.length) parts.push(`fields sent: ${t.requestFields.join(', ')}`);
+  return parts.length ? ` [${parts.join(' | ')}]` : '';
 }

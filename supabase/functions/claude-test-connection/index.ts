@@ -6,7 +6,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 import { preflight, jsonCors } from '../_shared/cors.ts';
 import { verifyUser } from '../_shared/auth.ts';
-import { ClaudeError, createClaudeClient } from '../_shared/claude/index.ts';
+import { buildMessagesRequest, connectionTestInput, createClaudeClient, describeConnectionFailure } from '../_shared/claude/index.ts';
 import { createSupabaseRunnerDb } from '../_shared/claude/supabase-db.ts';
 
 Deno.serve(async (request: Request) => {
@@ -40,18 +40,24 @@ Deno.serve(async (request: Request) => {
 
   const client = createClaudeClient({ apiKey: Deno.env.get('ANTHROPIC_API_KEY'), maxRetries: 0, timeoutMs: 15_000 });
   const db = createSupabaseRunnerDb(svc);
+  const input = connectionTestInput(row.model as string);
+  // Field names only, so an admin can see what was sent without seeing any value.
+  let requestFields: string[] = [];
   try {
-    const c = await client.complete({
-      model: row.model as string,
-      system: { stable: 'Connection test. Reply with the single word: ok.' },
-      messages: [{ role: 'user', content: 'ping' }],
-      maxTokens: 16,
-    });
+    requestFields = Object.keys(buildMessagesRequest(input));
+  } catch {
+    requestFields = [];
+  }
+  try {
+    const c = await client.complete(input);
     await db.record({ role: 'moderator', model: c.model, usage: c.usage, latencyMs: c.latencyMs, outcome: 'ok', attempts: c.attempts, userId: auth.userId });
     return jsonCors({ ok: true, model: c.model, latencyMs: c.latencyMs }, 200, request);
   } catch (error) {
-    const code = error instanceof ClaudeError ? error.code : 'error';
+    const failure = describeConnectionFailure(error);
+    const { code } = failure;
+    // Function log: codes, status, the API's own error type and its masked, truncated message. Never the key, headers or request text.
+    console.error(JSON.stringify({ fn: 'claude-test-connection', model: row.model, ...failure, requestFields }));
     await db.record({ role: 'moderator', model: row.model as string, usage: { input: 0, output: 0, cached: 0 }, latencyMs: null, outcome: code === 'timeout' ? 'timeout' : 'error', errorCode: code, attempts: 1, userId: auth.userId });
-    return jsonCors({ ok: false, code, model: row.model }, 200, request);
+    return jsonCors({ ok: false, model: row.model, ...failure, requestFields }, 200, request);
   }
 });

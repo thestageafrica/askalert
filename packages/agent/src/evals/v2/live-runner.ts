@@ -1,4 +1,5 @@
 import { ClaudeError, type ClaudeCallInput, type ClaudeCompletion } from '../../claude/client';
+import { connectionTestInput, describeConnectionFailure } from '../../claude/connection-test';
 import { maskForClaude } from '../../claude/mask';
 import { wrapUntrusted } from '../../claude/context';
 import { MAX_WHATSAPP_CHARS } from '../../claude/runner';
@@ -73,24 +74,11 @@ export async function preflight(client: LiveClient, models: string[]): Promise<P
   const results: PreflightResult[] = [];
   for (const model of models) {
     try {
-      await client.complete({
-        model,
-        system: { stable: 'Connection check. Reply with the single word: ok.' },
-        messages: [{ role: 'user', content: 'ping' }],
-        maxTokens: 64,
-      });
+      await client.complete(connectionTestInput(model));
       results.push({ model, ok: true });
     } catch (err) {
-      const { type, status } = describeError(err);
-      const detail = err instanceof ClaudeError ? err.detail : undefined;
-      results.push({
-        model,
-        ok: false,
-        errorType: type,
-        status,
-        apiErrorType: detail?.type || undefined,
-        apiMessage: detail?.message ? maskForClaude(detail.message).text : undefined,
-      });
+      const f = describeConnectionFailure(err);
+      results.push({ model, ok: false, errorType: f.code, status: f.status, apiErrorType: f.apiType ?? undefined, apiMessage: f.apiMessage ?? undefined });
     }
   }
   if (results.some((r) => !r.ok)) throw new PreflightError(results);
