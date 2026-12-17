@@ -23,6 +23,8 @@ export function useConversationHub(input: {
   sendHubMessage: (
     body: string,
   ) => Promise<{ ok: boolean; filtered?: boolean; error?: string; planBlocked?: boolean }>;
+  /** Fetch the messages again, for example after a photo was sent. */
+  refreshMessages: () => Promise<void>;
 } {
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [hubMessages, setHubMessages] = useState<HubMessage[]>([]);
@@ -86,6 +88,18 @@ export function useConversationHub(input: {
     void refresh(conversationId);
   }, [conversationId, ready, input.revision, refresh]);
 
+  // A photo is checked for viruses after it is sent. Look again until the check is done.
+  const photosChecking = hubMessages.some(
+    (message) => message.photos.some((photo) => photo.status === 'scanning') && Date.now() - new Date(message.created_at).getTime() < 10 * 60 * 1000,
+  );
+  useEffect(() => {
+    if (!conversationId || !ready || !photosChecking) {
+      return;
+    }
+    const timer = setTimeout(() => void refresh(conversationId), 4000);
+    return () => clearTimeout(timer);
+  }, [conversationId, ready, photosChecking, hubMessages, refresh]);
+
   const sendHubMessage = useCallback(
     async (body: string) => {
       if (!conversationId) {
@@ -100,5 +114,11 @@ export function useConversationHub(input: {
     [conversationId, refresh],
   );
 
-  return { ready, conversationId, hubMessages, sendHubMessage };
+  const refreshMessages = useCallback(async () => {
+    if (conversationId) {
+      await refresh(conversationId);
+    }
+  }, [conversationId, refresh]);
+
+  return { ready, conversationId, hubMessages, sendHubMessage, refreshMessages };
 }

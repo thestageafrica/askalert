@@ -1,6 +1,6 @@
 const ALLOWED = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const MAX_BYTES = 3 * 1024 * 1024;
-const MAX_PER_THREAD = 5;
+const MAX_PER_THREAD = 20;
 
 export type PreparedChatImage = {
   mime: 'image/jpeg' | 'image/png' | 'image/webp';
@@ -12,12 +12,13 @@ export function countThreadImages(mediaCounts: number[]): number {
   return mediaCounts.reduce((sum, n) => sum + n, 0);
 }
 
-export async function prepareChatImage(
+/** Shrinks a photo to a size that is quick to send. Returns the file itself, not a link to it. */
+export async function compressChatImage(
   file: File,
   existingCount: number,
-): Promise<{ ok: true; image: PreparedChatImage } | { ok: false; error: string }> {
+): Promise<{ ok: true; blob: Blob; mime: PreparedChatImage['mime'] } | { ok: false; error: string }> {
   if (existingCount >= MAX_PER_THREAD) {
-    return { ok: false, error: 'This chat already has 5 photos.' };
+    return { ok: false, error: 'This chat already has the most photos it can hold.' };
   }
   if (!ALLOWED.has(file.type)) {
     return { ok: false, error: 'Use JPEG, PNG or WebP only.' };
@@ -53,15 +54,22 @@ export async function prepareChatImage(
     if (blob.size > MAX_BYTES) {
       return { ok: false, error: 'Photo is still over 3 MB after compress.' };
     }
-    return {
-      ok: true,
-      image: {
-        mime,
-        url: URL.createObjectURL(blob),
-        bytes: blob.size,
-      },
-    };
+    return { ok: true, blob, mime };
   } catch {
     return { ok: false, error: 'Could not read that photo.' };
   }
+}
+
+export async function prepareChatImage(
+  file: File,
+  existingCount: number,
+): Promise<{ ok: true; image: PreparedChatImage } | { ok: false; error: string }> {
+  const compressed = await compressChatImage(file, existingCount);
+  if (!compressed.ok) {
+    return compressed;
+  }
+  return {
+    ok: true,
+    image: { mime: compressed.mime, url: URL.createObjectURL(compressed.blob), bytes: compressed.blob.size },
+  };
 }

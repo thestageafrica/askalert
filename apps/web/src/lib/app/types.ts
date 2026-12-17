@@ -67,6 +67,14 @@ export type ChatMessage = {
   deliveredAt?: string;
   readAt?: string;
   media?: ChatMedia[];
+  /** Photos sent in a live chat. They open only once the safety check has passed. */
+  photos?: ChatPhoto[];
+};
+
+export type ChatPhoto = {
+  id: string;
+  status: 'scanning' | 'clean' | 'rejected' | 'not_scanned';
+  path: string | null;
 };
 
 export type AppRequestItem = {

@@ -1,5 +1,5 @@
 /**
- * The scan_case_photo job: a photo sent with a dispute or support message.
+ * The scan_case_photo job: a photo sent with a dispute or support message, or in a buyer or vendor chat.
  * It can be opened only after the scanner says it is clean. If the scanner cannot answer, it is
  * "not scanned" and stays with AskAlert staff and its sender.
  * Never log names, paths or file contents here.
@@ -9,11 +9,13 @@ import { callVendorScanner, ScannerError, scanWithColdStart } from './vendor-sca
 
 type JobClient = ReturnType<typeof createClient>;
 
-const BUCKET = 'case-evidence';
+type Source = { table: 'case_attachments' | 'chat_attachments'; bucket: string; record: string };
+const CASE: Source = { table: 'case_attachments', bucket: 'case-evidence', record: 'record_case_photo_scan' };
+const CHAT: Source = { table: 'chat_attachments', bucket: 'chat-media', record: 'record_chat_photo_scan' };
 
-async function record(client: JobClient, photoId: string, status: 'clean' | 'rejected' | 'not_scanned'): Promise<void> {
-  const { error } = await client.rpc('record_case_photo_scan', { p_photo_id: photoId, p_status: status });
-  if (error) throw new Error('record_case_photo_scan_failed');
+async function record(client: JobClient, source: Source, photoId: string, status: 'clean' | 'rejected' | 'not_scanned'): Promise<void> {
+  const { error } = await client.rpc(source.record, { p_photo_id: photoId, p_status: status });
+  if (error) throw new Error('record_photo_scan_failed');
 }
 
 async function scannerEndpoint(client: JobClient): Promise<{ url: string; token: string } | null> {
@@ -34,22 +36,28 @@ export async function runScanCasePhotoJob(
   photoId: string,
   attempt: { number: number; max: number },
 ): Promise<{ state: 'clean' | 'rejected' | 'not_scanned' | 'skipped' }> {
-  const { data: row, error: lookupError } = await client
-    .from('case_attachments')
+  let source = CASE;
+  let { data: row, error: lookupError } = await client
+    .from(source.table)
     .select('status, storage_path')
     .eq('id', photoId)
     .maybeSingle();
   if (lookupError) throw new Error('case_photo_lookup_failed');
+  if (!row) {
+    source = CHAT;
+    ({ data: row, error: lookupError } = await client.from(source.table).select('status, storage_path').eq('id', photoId).maybeSingle());
+    if (lookupError) throw new Error('chat_photo_lookup_failed');
+  }
   const photo = row as { status: string; storage_path: string } | null;
   if (!photo || photo.status !== 'scanning') return { state: 'skipped' };
 
   try {
     const endpoint = await scannerEndpoint(client);
     if (!endpoint) {
-      await record(client, photoId, 'not_scanned');
+      await record(client, source, photoId, 'not_scanned');
       return { state: 'not_scanned' };
     }
-    const { data, error } = await client.storage.from(BUCKET).download(photo.storage_path);
+    const { data, error } = await client.storage.from(source.bucket).download(photo.storage_path);
     if (error || !data) throw new Error('case_photo_download_failed');
     const bytes = new Uint8Array(await data.arrayBuffer());
     const reply = await scanWithColdStart({
@@ -58,12 +66,12 @@ export async function runScanCasePhotoJob(
       now: () => Date.now(),
     });
     const state = reply.clean ? 'clean' : 'rejected';
-    await record(client, photoId, state);
+    await record(client, source, photoId, state);
     return { state };
   } catch (error) {
     // The scanner was already retried; anything else is tried again by the queue.
     if (!(error instanceof ScannerError) && attempt.number < attempt.max) throw error;
-    await record(client, photoId, 'not_scanned');
+    await record(client, source, photoId, 'not_scanned');
     return { state: 'not_scanned' };
   }
 }

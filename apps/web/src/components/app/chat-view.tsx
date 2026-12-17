@@ -24,6 +24,7 @@ import { Avatar } from './avatar';
 import { ChatBubble, ChatDayPill } from './chat-bubble';
 import { ChatBackButton } from './chat-back-button';
 import { ChatReportSheet } from './chat-report-sheet';
+import { PendingPhotoStrip, PhotoPickButton, useChatPhotoDraft } from './chat-photos';
 import { AssistSuggestionCard } from './assist-suggestion-card';
 import { AutopilotControls } from './autopilot-controls';
 import { buildChatTimeline, type TimelineMessage } from '../../lib/app/chat-timeline';
@@ -104,6 +105,9 @@ export function ChatView({ chatId }: { chatId: string }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const photoDraft = useChatPhotoDraft(hubConversationId, () => {
+    void hub.refreshMessages();
+  });
 
   const chat = useMemo(() => {
     if (mockChat) {
@@ -180,6 +184,7 @@ export function ChatView({ chatId }: { chatId: string }) {
           : '',
         createdAtIso: message.created_at ?? undefined,
         filtered: message.filtered,
+        photos: message.photos,
       }));
     }
     return chat?.messages ?? [];
@@ -225,7 +230,16 @@ export function ChatView({ chatId }: { chatId: string }) {
 
   const send = (text: string) => {
     const trimmed = text.trim();
-    if (!trimmed && pendingMedia.length === 0) {
+    if (!trimmed && pendingMedia.length === 0 && photoDraft.pending.length === 0) {
+      return;
+    }
+    if (hub.ready && hubConversationId && photoDraft.pending.length > 0) {
+      void photoDraft.send(trimmed).then((sent) => {
+        if (sent) {
+          setDraft('');
+          void refreshPlan();
+        }
+      });
       return;
     }
     void (async () => {
@@ -594,6 +608,8 @@ export function ChatView({ chatId }: { chatId: string }) {
       ) : null}
 
       <div className="shrink-0 space-y-2 border-t border-border/70 bg-card/95 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2.5 backdrop-blur lg:bg-card lg:px-4 lg:pb-3">
+        <PendingPhotoStrip items={photoDraft.pending} onRemove={photoDraft.remove} sending={photoDraft.sending} />
+        {photoDraft.error ? <p className="text-xs font-medium text-warning" role="alert">{photoDraft.error}</p> : null}
         {pendingMedia.length ? (
           <div className="flex gap-2 overflow-x-auto">
             {pendingMedia.map((item) => (
@@ -654,26 +670,32 @@ export function ChatView({ chatId }: { chatId: string }) {
             send(draft);
           }}
         >
-          <input
-            ref={fileRef}
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            className="hidden"
-            onChange={(event) => {
-              void onPickPhoto(event.target.files?.[0]);
-              event.target.value = '';
-            }}
-          />
-          <button
-            type="button"
-            className="flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground transition hover:bg-orange-500/10 hover:text-orange-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
-            onClick={() => fileRef.current?.click()}
-            aria-label="Attach photo"
-          >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden>
-              <path d="M4 15.5A2.5 2.5 0 0 1 6.5 13h11a2.5 2.5 0 0 1 2.5 2.5V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2.5ZM8 7h8M12 4v6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-            </svg>
-          </button>
+          {isLiveHub ? (
+            <PhotoPickButton onPick={photoDraft.add} disabled={photoDraft.sending || photoDraft.full} />
+          ) : (
+            <>
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              className="hidden"
+              onChange={(event) => {
+                void onPickPhoto(event.target.files?.[0]);
+                event.target.value = '';
+              }}
+            />
+            <button
+              type="button"
+              className="flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground transition hover:bg-orange-500/10 hover:text-orange-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
+              onClick={() => fileRef.current?.click()}
+              aria-label="Attach photo"
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden>
+                <path d="M4 15.5A2.5 2.5 0 0 1 6.5 13h11a2.5 2.5 0 0 1 2.5 2.5V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2.5ZM8 7h8M12 4v6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+              </svg>
+            </button>
+            </>
+          )}
           <textarea
             ref={textareaRef}
             rows={1}
@@ -697,7 +719,7 @@ export function ChatView({ chatId }: { chatId: string }) {
           />
           <button
             type="submit"
-            disabled={!draft.trim() && pendingMedia.length === 0}
+            disabled={photoDraft.sending || (!draft.trim() && pendingMedia.length === 0 && photoDraft.pending.length === 0)}
             className="flex size-11 shrink-0 items-center justify-center rounded-full bg-orange-500 text-navy-900 shadow-[0_4px_14px_color-mix(in_srgb,var(--orange-500)_40%,transparent)] transition hover:bg-orange-400 active:scale-95 disabled:bg-border disabled:text-muted-foreground disabled:shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
             aria-label="Send message"
           >

@@ -94,4 +94,35 @@ export const tests = [
       assert.ok(audit.rows.length >= 2);
     },
   },
+  {
+    name: 'the reporter is told when review starts and when it is resolved, and the notice carries the team note',
+    async run({ admin, buyer, conversationId }) {
+      const { rows } = await admin.query(
+        "select title, body, url, mode from public.notifications where user_id = $1 and event_type = 'chat_report_update' order by created_at",
+        [buyer.userId],
+      );
+      assert.equal(rows.length, 2);
+      assert.match(rows[0].title, /reviewing/i);
+      assert.match(rows[1].title, /resolved/i);
+      assert.ok(rows[1].body.includes('Warned the vendor.'), 'the note is in the notice');
+      assert.equal(rows[1].url, `/app/chat/open/?id=${conversationId}`);
+      assert.equal(rows[1].mode, 'buyer');
+    },
+  },
+  {
+    name: 'the admin list shows who reported, and a dismissal tells the reporter too',
+    async run({ as, admin, ops, buyer, conversationId }) {
+      await admin.query("update public.profiles set display_name = 'Ada Buyer', phone_e164 = '+2348031234567' where id = $1", [buyer.userId]);
+      const { rows } = await call(as, ops, "select public.admin_list_chat_reports('all') as r");
+      const mine = rows[0].r.filter((r) => r.conversation_id === conversationId);
+      assert.equal(mine[0].reporter_name, 'Ada Buyer');
+      assert.ok(String(mine[0].reporter_email).endsWith('@buyer.test'));
+      assert.equal(mine[0].reporter_phone, '+2348031234567');
+      assert.ok(Number(mine[0].reporter_report_count) >= 5);
+      const open = mine.find((r) => r.status === 'open');
+      await call(as, ops, "select public.admin_set_chat_report_status($1, 'dismissed', 'No breach found.')", [open.id]);
+      const note = await admin.query("select body from public.notifications where user_id = $1 and event_type = 'chat_report_update' and title ilike '%reviewed%'", [buyer.userId]);
+      assert.ok(note.rows[0].body.includes('No breach found.'));
+    },
+  },
 ];

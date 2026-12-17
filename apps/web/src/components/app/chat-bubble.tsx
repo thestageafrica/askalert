@@ -3,6 +3,8 @@
 import { cn } from '@askalert/ui';
 import { Avatar } from './avatar';
 import { ChatMessageBody, chatBodyIsStructured } from './chat-message-body';
+import { ChatPhotoGrid } from './chat-photos';
+import { PHOTO_ONLY_TEXT } from '../../lib/app/chat-photo';
 import type { TimelineMessage } from '../../lib/app/chat-timeline';
 
 export function ChatDayPill({ label }: { label: string }) {
@@ -50,7 +52,9 @@ export function ChatBubble({
   const staff = message.from === 'staff';
   const refMatch = REQUEST_LINE.exec(message.text);
   const requestRef = refMatch ? (refMatch[1] ?? '').trim() : null;
-  const text = refMatch ? message.text.slice(refMatch[0].length) : message.text;
+  const rawText = refMatch ? message.text.slice(refMatch[0].length) : message.text;
+  const hasPhotos = Boolean(message.photos?.length);
+  const text = hasPhotos && rawText.trim() === PHOTO_ONLY_TEXT ? '' : rawText;
   const structured = chatBodyIsStructured(text);
 
   const tightTop = group === 'middle' || group === 'end';
@@ -137,6 +141,11 @@ export function ChatBubble({
                 className="max-h-52 w-full rounded-xl object-cover"
               />
             ))}
+          </div>
+        ) : null}
+        {hasPhotos ? (
+          <div className={cn(text ? 'mb-2' : 'mb-0.5')}>
+            <ChatPhotoGrid photos={message.photos ?? []} />
           </div>
         ) : null}
         <ChatMessageBody

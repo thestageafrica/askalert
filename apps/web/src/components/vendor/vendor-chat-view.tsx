@@ -8,6 +8,7 @@ import { Avatar } from '../app/avatar';
 import { ChatBubble, ChatDayPill } from '../app/chat-bubble';
 import { ChatBackButton } from '../app/chat-back-button';
 import { ChatReportSheet } from '../app/chat-report-sheet';
+import { PendingPhotoStrip, PhotoPickButton, useChatPhotoDraft } from '../app/chat-photos';
 import { buildChatTimeline } from '../../lib/app/chat-timeline';
 import {
   hubMarkRead,
@@ -54,6 +55,10 @@ export function VendorChatView({ conversationId }: { conversationId: string }) {
   const [busy, setBusy] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const photoDraft = useChatPhotoDraft(isUuid(conversationId) ? conversationId : null, () => {
+    void hub.refreshMessages();
+    void refreshPlan();
+  });
 
   // Refresh inbox when live revision changes (new messages arrived).
   useEffect(() => {
@@ -92,6 +97,7 @@ export function VendorChatView({ conversationId }: { conversationId: string }) {
         : '',
       createdAtIso: message.created_at ?? undefined,
       filtered: message.filtered,
+      photos: message.photos,
       deliveredAt: message.created_at
         ? new Date(message.created_at).toLocaleTimeString('en-NG', {
             hour: '2-digit',
@@ -118,7 +124,19 @@ export function VendorChatView({ conversationId }: { conversationId: string }) {
 
   const send = () => {
     const trimmed = draft.trim();
-    if (!trimmed || busy) {
+    if (busy || photoDraft.sending) {
+      return;
+    }
+    if (photoDraft.pending.length > 0) {
+      void photoDraft.send(trimmed).then((sent) => {
+        if (sent) {
+          setDraft('');
+          setNotice(null);
+        }
+      });
+      return;
+    }
+    if (!trimmed) {
       return;
     }
     setBusy(true);
@@ -298,7 +316,10 @@ export function VendorChatView({ conversationId }: { conversationId: string }) {
               </button>
             ))}
           </div>
+          <PendingPhotoStrip items={photoDraft.pending} onRemove={photoDraft.remove} sending={photoDraft.sending} />
+          {photoDraft.error ? <p className="mb-2 text-xs font-medium text-warning" role="alert">{photoDraft.error}</p> : null}
           <div className="flex items-end gap-1.5 rounded-[1.75rem] border border-border/70 bg-surface-subtle/80 p-1.5 shadow-sm transition focus-within:border-orange-500/50 focus-within:ring-2 focus-within:ring-orange-500/25">
+            <PhotoPickButton onPick={photoDraft.add} disabled={photoDraft.sending || photoDraft.full || busy || !hub.ready} />
             <textarea
               ref={inputRef}
               rows={1}
@@ -323,7 +344,7 @@ export function VendorChatView({ conversationId }: { conversationId: string }) {
             />
             <button
               type="button"
-              disabled={busy || !hub.ready || !draft.trim()}
+              disabled={busy || photoDraft.sending || !hub.ready || (!draft.trim() && photoDraft.pending.length === 0)}
               onClick={send}
               className="flex size-11 shrink-0 items-center justify-center rounded-full bg-orange-500 text-navy-900 shadow-[0_4px_14px_color-mix(in_srgb,var(--orange-500)_40%,transparent)] transition hover:bg-orange-400 active:scale-95 disabled:bg-border disabled:text-muted-foreground disabled:shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
               aria-label="Send message"

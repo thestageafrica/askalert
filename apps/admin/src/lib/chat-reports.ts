@@ -1,5 +1,6 @@
 /** Chat reports: what buyers and vendors flag from the in-app chat, and the team's decision. */
 import { z } from 'zod';
+import { photosSchema } from './chat-photos';
 
 export const reportRowSchema = z.object({
   id: z.string(),
@@ -9,6 +10,12 @@ export const reportRowSchema = z.object({
   created_at: z.string(),
   reporter_role: z.string().nullable().default(null),
   reporter_name: z.string().nullable().default(null),
+  reporter_user_id: z.string().nullable().default(null),
+  reporter_email: z.string().nullable().default(null),
+  reporter_phone: z.string().nullable().default(null),
+  reporter_business: z.string().nullable().default(null),
+  reporter_joined_at: z.string().nullable().default(null),
+  reporter_report_count: z.coerce.number().default(1),
   resolution_note: z.string().nullable().default(null),
   resolved_at: z.string().nullable().default(null),
   conversation_id: z.string(),
@@ -17,7 +24,7 @@ export const reportRowSchema = z.object({
   request_ref: z.string().nullable().default(null),
   reported_message: z.string().nullable().default(null),
   recent_messages: z
-    .array(z.object({ id: z.string(), role: z.string(), body: z.string().nullable().default(''), at: z.string() }))
+    .array(z.object({ id: z.string(), role: z.string(), body: z.string().nullable().default(''), at: z.string(), photos: photosSchema }))
     .default([]),
 });
 export type ChatReportRow = z.infer<typeof reportRowSchema>;

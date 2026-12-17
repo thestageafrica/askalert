@@ -14,6 +14,8 @@ import {
   type ReportView,
 } from '../../lib/chat-reports';
 import type { Tone } from '../../lib/status-tone';
+import { AdminChatPhotos } from './admin-chat-photos';
+import { showsText } from '../../lib/chat-photos';
 import { EmptyState, ErrorState, FilterChips, LoadingRows, Notice, PageHeader, StatGrid, StatTile, StatusBadge } from '../admin-ui';
 
 const STATUS_TONE: Record<ChatReportRow['status'], Tone> = {
@@ -106,6 +108,37 @@ export function ChatReportsDesk() {
   );
 }
 
+function ReporterBlock({ row }: { row: ChatReportRow }) {
+  const name = row.reporter_business ?? row.reporter_name ?? 'No name on file';
+  const facts: Array<[string, string]> = [
+    ['Role', roleWord(row.reporter_role)],
+    ['Email', row.reporter_email ?? 'None'],
+    ['Phone', row.reporter_phone ?? 'None'],
+    ['Joined', row.reporter_joined_at ? when(row.reporter_joined_at) : 'Unknown'],
+    ['Reports sent', String(row.reporter_report_count)],
+  ];
+  return (
+    <div className="rounded-xl border border-border/60 bg-surface-subtle px-3 py-3">
+      <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Reported by</p>
+      <p className="mt-1 text-sm font-extrabold text-foreground [overflow-wrap:anywhere]">
+        {name}
+        {row.reporter_business && row.reporter_name ? <span className="font-normal text-muted-foreground"> · {row.reporter_name}</span> : null}
+      </p>
+      <dl className="mt-2 grid gap-x-4 gap-y-1.5 text-sm sm:grid-cols-2">
+        {facts.map(([label, value]) => (
+          <div key={label} className="min-w-0">
+            <dt className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">{label}</dt>
+            <dd className="text-foreground [overflow-wrap:anywhere]">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {row.reporter_report_count > 3 ? (
+        <p className="mt-2 text-xs font-semibold text-warning">This person has sent several reports. Check the pattern before deciding.</p>
+      ) : null}
+    </div>
+  );
+}
+
 function ReportCard({
   row,
   open,
@@ -126,7 +159,7 @@ function ReportCard({
 
   const set = async (status: ChatReportRow['status'], message: string) => {
     if ((status === 'resolved' || status === 'dismissed') && !note.trim()) {
-      setError('Add a short note before closing a report.');
+      setError('Add a short note before closing a report. The reporter will see it.');
       return;
     }
     const db = adminBrowserClient();
@@ -159,7 +192,7 @@ function ReportCard({
           </div>
           <p className="line-clamp-2 text-sm font-semibold text-foreground [overflow-wrap:anywhere]">{row.reason}</p>
           <p className="text-xs text-muted-foreground">
-            {roleWord(row.reporter_role)} reported · {when(row.created_at)}
+            {row.reporter_business ?? row.reporter_name ?? roleWord(row.reporter_role)} reported · {when(row.created_at)}
           </p>
         </div>
         <span aria-hidden className={cn('mt-1 text-muted-foreground transition', open && 'rotate-180')}>
@@ -169,6 +202,7 @@ function ReportCard({
 
       {open ? (
         <div className="space-y-4 border-t border-border/60 px-4 py-4">
+          <ReporterBlock row={row} />
           {row.reported_message ? (
             <div className="rounded-xl border border-danger/30 bg-danger/5 px-3 py-2.5">
               <p className="text-[11px] font-bold uppercase tracking-wide text-danger">Message they flagged</p>
@@ -186,7 +220,10 @@ function ReportCard({
                     <p className="text-[11px] font-bold text-muted-foreground">
                       {speaker(m.role)} · {when(m.at)}
                     </p>
-                    <p className="mt-0.5 text-sm text-foreground [overflow-wrap:anywhere]">{m.body || '(no text)'}</p>
+                    {showsText(m.body, m.photos) || m.photos.length === 0 ? (
+                      <p className="mt-0.5 text-sm text-foreground [overflow-wrap:anywhere]">{m.body || '(no text)'}</p>
+                    ) : null}
+                    <AdminChatPhotos photos={m.photos} />
                   </li>
                 ))}
               </ul>
@@ -202,7 +239,7 @@ function ReportCard({
             mayAct ? (
               <div className="space-y-3 rounded-2xl border border-border/60 bg-surface-subtle p-3">
                 <label htmlFor={`note-${row.id}`} className="text-sm font-bold text-foreground">
-                  Your note <span className="font-normal text-muted-foreground">(needed to close)</span>
+                  Your note <span className="font-normal text-muted-foreground">(needed to close; the reporter sees it)</span>
                 </label>
                 <textarea
                   id={`note-${row.id}`}

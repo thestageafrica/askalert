@@ -1,6 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { AskAlertSupabase } from '@askalert/db';
 import { authClient } from '../auth/supabase-auth';
+import { parseChatPhotos } from './chat-photo';
+import type { ChatPhoto } from './types';
 import { webSupabaseEnabled } from '../supabase-browser';
 
 function remote(client: AskAlertSupabase): SupabaseClient {
@@ -19,6 +21,7 @@ export type HubMessage = {
   filtered: boolean;
   channel: string;
   created_at: string;
+  photos: ChatPhoto[];
 };
 
 const UUID_RE =
@@ -80,6 +83,7 @@ export async function fetchConversationMessages(
         filtered: Boolean(item.filtered),
         channel: String(item.channel ?? 'app'),
         created_at: String(item.created_at ?? ''),
+        photos: parseChatPhotos(item.photos),
       };
     }),
   };

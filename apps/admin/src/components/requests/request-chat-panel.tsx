@@ -8,9 +8,17 @@ import { adminBrowserClient } from '../../lib/supabase-browser';
 import { useAdminStore } from '../../lib/admin-store';
 import { formatWhen } from '../../lib/request-admin';
 import { EmptyState, Panel } from '../admin-ui';
+import { AdminChatPhotos } from '../support/admin-chat-photos';
+import { photosSchema, showsText } from '../../lib/chat-photos';
 
 const listSchema = z.array(
-  z.object({ id: z.string(), role: z.string(), body: z.string().nullish().transform((v) => v ?? ''), created_at: z.string() }),
+  z.object({
+    id: z.string(),
+    role: z.string(),
+    body: z.string().nullish().transform((v) => v ?? ''),
+    created_at: z.string(),
+    photos: photosSchema,
+  }),
 );
 type Line = z.infer<typeof listSchema>[number];
 
@@ -66,7 +74,8 @@ export function RequestChatPanel({ requestId }: { requestId: string }) {
                     mine ? 'rounded-tr-md border border-orange-500/25 bg-orange-500/12' : 'rounded-tl-md border border-border/60 bg-card-muted',
                   )}
                 >
-                  {m.body}
+                  {showsText(m.body, m.photos) ? m.body : null}
+                  <AdminChatPhotos photos={m.photos} />
                 </p>
               </li>
             );
