@@ -46,7 +46,6 @@ Deno.serve(async (request: Request) => {
       system: { stable: 'Connection test. Reply with the single word: ok.' },
       messages: [{ role: 'user', content: 'ping' }],
       maxTokens: 16,
-      temperature: 0,
     });
     await db.record({ role: 'moderator', model: c.model, usage: c.usage, latencyMs: c.latencyMs, outcome: 'ok', attempts: c.attempts, userId: auth.userId });
     return jsonCors({ ok: true, model: c.model, latencyMs: c.latencyMs }, 200, request);

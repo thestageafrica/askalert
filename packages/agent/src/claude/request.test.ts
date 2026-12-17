@@ -109,3 +109,30 @@ describe('the client sends exactly what the builder builds (one path for product
     expect(JSON.stringify(err) + err.message).not.toContain('sk-ant-SECRET');
   });
 });
+
+describe('no code path sends a temperature to a generation 5 model', () => {
+  it('the runner passes the gate temperature, the claude-test-connection call passes none, and the body has no temperature either way', async () => {
+    const { createRoleRunner } = await import('./runner');
+    for (const model of ['claude-haiku-5-5', 'claude-sonnet-5-5']) {
+      const bodies: Array<Record<string, unknown>> = [];
+      const fetchImpl = (async (_u: unknown, init?: RequestInit) => {
+        bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+        return new Response(JSON.stringify({ content: [{ type: 'text', text: 'ok' }], usage: { input_tokens: 1, output_tokens: 1 } }), { status: 200 });
+      }) as unknown as typeof fetch;
+      const client = createClaudeClient({ apiKey: 'k', fetchImpl, sleep: async () => undefined });
+      const db = { gate: async () => ({ allowed: true, model, max_output_tokens: 100, temperature: 0.3 }), record: async () => undefined };
+      await createRoleRunner({ client, db }).run({ role: 'vendor_liaison', system: { stable: 's' }, messages: [{ role: 'user', content: 'q' }], fallback: () => null });
+      await client.complete({ model, system: { stable: 's' }, messages: [{ role: 'user', content: 'ping' }], maxTokens: 16 });
+      await client.complete({ model, system: { stable: 's' }, messages: [{ role: 'user', content: 'ping' }], maxTokens: 16, temperature: 0 });
+      expect(bodies).toHaveLength(3);
+      for (const b of bodies) {
+        expect(Object.keys(b)).not.toContain('temperature');
+        expect(Object.keys(b)).not.toContain('top_p');
+        expect(Object.keys(b)).not.toContain('top_k');
+      }
+    }
+  });
+  it('an older model still gets its temperature', () => {
+    expect(buildMessagesRequest({ model: 'claude-haiku-4-5', system: { stable: 's' }, messages: [{ role: 'user', content: 'q' }], maxTokens: 10, temperature: 0.3 })).toMatchObject({ temperature: 0.3 });
+  });
+});

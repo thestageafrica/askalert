@@ -11,6 +11,7 @@ import {
   saveAgentModel,
   saveAgentPrice,
   testClaudeConnection,
+  usesTemperature,
   type AgentCaps,
   type AgentConfig,
   type AgentFx,
@@ -173,7 +174,11 @@ function ModelRow({ row, disabled, onSave }: { row: AgentModelRow; disabled: boo
       <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={r.enabled} onChange={(e) => setR({ ...r, enabled: e.target.checked })} />On</label>
       <input aria-label={`${r.role} max input tokens`} type="number" className={INPUT} value={r.max_input_tokens} onChange={(e) => setR({ ...r, max_input_tokens: Number(e.target.value) })} />
       <input aria-label={`${r.role} max output tokens`} type="number" className={INPUT} value={r.max_output_tokens} onChange={(e) => setR({ ...r, max_output_tokens: Number(e.target.value) })} />
-      <input aria-label={`${r.role} temperature`} type="number" step="0.1" min={0} max={1} className={INPUT} value={r.temperature} onChange={(e) => setR({ ...r, temperature: Number(e.target.value) })} />
+      {usesTemperature(r.model) ? (
+        <input aria-label={`${r.role} temperature`} type="number" step="0.1" min={0} max={1} className={INPUT} value={r.temperature} onChange={(e) => setR({ ...r, temperature: Number(e.target.value) })} />
+      ) : (
+        <p className="flex min-h-11 items-center text-xs text-muted-foreground" data-testid={`${r.role}-temperature-note`}>Temperature is not used for this model. It is never sent.</p>
+      )}
       <div className="sm:col-span-3"><Button disabled={disabled} onClick={() => onSave(r)}>Save</Button></div>
     </div>
   );

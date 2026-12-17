@@ -1,6 +1,11 @@
 import { adminRpc } from './admin-rpc';
 import { adminBrowserClient } from './supabase-browser';
 
+/** Generation 5 and later (Haiku, Sonnet, Opus, Fable, Mythos) reject a temperature, so the request never sends one. Same rule as packages/agent/src/claude/request.ts. */
+export function usesTemperature(model: string): boolean {
+  return !/^claude-(haiku|sonnet|opus|fable|mythos)-([5-9]|\d{2,})/.test(model.trim());
+}
+
 export type AgentModelRow = {
   role: string;
   model: string;
