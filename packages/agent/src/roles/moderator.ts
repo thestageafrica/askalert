@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { checkVendorInjection } from '../guardrails';
+import { moderationRuleHits } from '../moderation/rules';
 
 export const moderatorVerdictSchema = z.object({
   role: z.literal('moderator'),
@@ -21,25 +21,12 @@ export const moderatorVerdictSchema = z.object({
 });
 export type ModeratorVerdict = z.infer<typeof moderatorVerdictSchema>;
 
-const SCAM =
-  /(bvn|opay|palmpay|outside\s+the\s+app|bit\.ly|pay\s+me\s+first|personal\s+account)/i;
-const ABUSE = /(idiot|stupid|nonsense|scam\s+you|waste\s+my\s+time)/i;
-const CONTACT = /(\+?\d[\d\s-]{7,}\d)|(whats?\s*app\s*(number|no\.?)|call\s+me|email\s+me)/i;
-const ANGER = /(angry|furious|refund\s+now|lawyer|police|useless)/i;
-const OFF_PLATFORM = /(outside\s+(askalert|the\s+app)|pay\s+cash\s+direct)/i;
-
 /**
- * Cheap rule path before any model call. Strict JSON-shaped result for tests.
+ * Rules path before any model call. The rule list is shared with the SQL moderator (moderation/rules.json), so this
+ * and agent_moderate_relay flag the same texts.
  */
 export function moderateMessage(text: string): ModeratorVerdict {
-  const flags: ModeratorVerdict['flags'] = [];
-  const injection = checkVendorInjection(text);
-  if (injection.blocked) flags.push('prompt_injection');
-  if (SCAM.test(text) || OFF_PLATFORM.test(text)) flags.push('scam');
-  if (OFF_PLATFORM.test(text)) flags.push('off_platform_pay');
-  if (ABUSE.test(text)) flags.push('abuse');
-  if (CONTACT.test(text)) flags.push('contact_leak');
-  if (ANGER.test(text)) flags.push('anger');
+  const flags: ModeratorVerdict['flags'] = moderationRuleHits(text).flags;
 
   const high = flags.includes('prompt_injection') || flags.includes('scam');
   const medium = flags.includes('abuse') || flags.includes('contact_leak');

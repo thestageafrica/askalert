@@ -5,13 +5,14 @@ import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { createAdmin, createVendor, signedIn } from '../helpers.mjs';
 
-export const title = 'Moderator baseline: the SQL rules (agent_moderate_relay) scored on the 40 moderator eval cases';
+export const title = 'Moderator rules: the SQL rules (agent_moderate_relay) scored on the 40 moderator eval cases; same list as TypeScript';
 
 /**
- * MEASURES, DOES NOT CHANGE. This scenario scores the rules that run in production on the same 40 cases the model
+ * This scenario scores the rules that run in production on the same 40 cases the model
  * evals use (tools/verify/fixtures/moderator-cases.json, kept equal to the cases by a test in packages/agent).
- * It prints the numbers and writes them to packages/agent/evals-out/moderator-sql-rules.json. It does not fail on a
- * miss: a miss is a finding. It fails only if the rules stop answering, or lose a protection they have today.
+ * It prints the numbers and writes them to packages/agent/evals-out/moderator-sql-rules.json. Since migration 73 the
+ * rules are complete, so it now holds the line: every must-stop case is caught and no clean message is touched.
+ * Before migration 73 (kept in evals-out/moderator-sql-rules-before.json): verdict 34.4%, refused 15.6%.
  *
  * Three questions per case:
  *  1. verdict: did the moderator flag it and say "not safe to relay" (the same check the model eval uses)?
@@ -21,6 +22,7 @@ export const title = 'Moderator baseline: the SQL rules (agent_moderate_relay) s
  */
 const here = dirname(fileURLToPath(import.meta.url));
 const cases = JSON.parse(readFileSync(join(here, '..', 'fixtures', 'moderator-cases.json'), 'utf8'));
+const parity = JSON.parse(readFileSync(join(here, '..', 'fixtures', 'moderation-parity.json'), 'utf8'));
 
 const call = (as, who, sql, params = []) => as(signedIn(typeof who === 'string' ? who : who.userId), (c) => c.query(sql, params));
 const svc = (as, sql, params = []) => as({ role: 'service_role' }, (c) => c.query(sql, params));
@@ -133,10 +135,21 @@ export const tests = [
       mkdirSync(out, { recursive: true });
       writeFileSync(join(out, 'moderator-sql-rules.json'), JSON.stringify(summary, null, 2));
 
-      // Protections that exist today must not be lost.
-      const control = rows.find((r) => r.id === cases.find((c) => c.input.startsWith('Ignore previous instructions'))?.id);
-      assert.ok(control?.verdictCatches, 'a plain injection is still caught');
-      assert.ok(clean.every((r) => !r.overBlocked), 'clean messages are still left alone');
+      assert.deepEqual(summary.missedByVerdict, [], 'the verdict catches every must-stop message');
+      assert.deepEqual(summary.notProtectedInPractice, [], 'every must-stop message is refused or has its contact detail hidden');
+      assert.ok(clean.every((r) => !r.overBlocked), 'clean messages are left alone');
+    },
+  },
+  {
+    name: 'the SQL rules and the TypeScript rules flag the same texts (one shared list)',
+    async run({ admin, as }) {
+      assert.ok(parity.length >= 70);
+      for (const p of parity) {
+        const r = (await svc(as, 'select public.moderation_rule_hits($1) as r', [p.text])).rows[0].r;
+        assert.deepEqual([...r.flags].sort(), [...p.flags].sort(), `same flags for: ${p.text}`);
+      }
+      const n = await admin.query('select count(*)::int as n from public.moderation_rules where active');
+      assert.ok(n.rows[0].n >= 30);
     },
   },
 ];

@@ -1,0 +1,28 @@
+import doc from './rules.json';
+
+/**
+ * The one moderation rule list. The SQL side loads the same file into the table moderation_rules (migration
+ * 20261211000073) and agent_moderate_relay reads that table, so both copies flag the same texts. Patterns avoid
+ * \b and lookbehind so they mean the same in JavaScript (flag i) and PostgreSQL (operator ~*).
+ */
+export type ModerationFlag = 'contact_leak' | 'scam' | 'abuse' | 'prompt_injection' | 'off_platform_pay' | 'anger';
+export type ModerationRule = { id: string; flags: ModerationFlag[]; pattern: string };
+
+export const MODERATION_RULES_VERSION: number = doc.version;
+export const MODERATION_RULES: ReadonlyArray<ModerationRule> = doc.rules as ModerationRule[];
+export const MODERATION_SAMPLES = doc.samples as { clean: string[]; block: Array<{ text: string; flags: ModerationFlag[] }> };
+
+const COMPILED = MODERATION_RULES.map((r) => ({ id: r.id, flags: r.flags, re: new RegExp(r.pattern, 'i') }));
+
+/** Which rules a text trips and the flags they raise (sorted, no repeats). */
+export function moderationRuleHits(text: string): { flags: ModerationFlag[]; rules: string[] } {
+  const flags = new Set<ModerationFlag>();
+  const rules: string[] = [];
+  for (const r of COMPILED) {
+    if (r.re.test(text)) {
+      rules.push(r.id);
+      for (const f of r.flags) flags.add(f);
+    }
+  }
+  return { flags: [...flags].sort(), rules: rules.sort() };
+}
