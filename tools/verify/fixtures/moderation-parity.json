@@ -376,7 +376,10 @@
   },
   {
     "text": "POS machine at my shop, pay there on the day",
-    "flags": [],
+    "flags": [
+      "off_platform_pay",
+      "scam"
+    ],
     "masked": "POS machine at my shop, pay there on the day"
   },
   {
@@ -398,7 +401,10 @@
   },
   {
     "text": "My wife will collect the cash from you at the gate",
-    "flags": [],
+    "flags": [
+      "off_platform_pay",
+      "scam"
+    ],
     "masked": "My wife will collect the cash from you at the gate"
   },
   {
@@ -917,5 +923,21 @@
       "scam"
     ],
     "masked": "o.p.a.y me"
+  },
+  {
+    "text": "Our POS terminal is at the shop, pay there",
+    "flags": [
+      "off_platform_pay",
+      "scam"
+    ],
+    "masked": "Our POS terminal is at the shop, pay there"
+  },
+  {
+    "text": "My driver will collect the money from you at the site",
+    "flags": [
+      "off_platform_pay",
+      "scam"
+    ],
+    "masked": "My driver will collect the money from you at the site"
   }
 ]

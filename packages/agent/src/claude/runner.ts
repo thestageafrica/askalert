@@ -1,6 +1,6 @@
 import { ClaudeError, type ClaudeClient, type ClaudeMessage, type ClaudeUsage } from './client';
 import { checkModelText, collectStrings } from './guard';
-import { parseJsonObject, validateAgainstSchema, type JsonSchema } from './schema';
+import { parseJsonObject, schemaProblemCode, validateAgainstSchema, type JsonSchema } from './schema';
 import type { AgentRole } from './context';
 
 /** One WhatsApp message. Longer replies are re-asked once, then the rules reply is used. */
@@ -58,7 +58,8 @@ export type RoleRequest<T> = {
 
 export type RoleResult<T> =
   | { source: 'claude'; value: T; text: string; model: string; usage: ClaudeUsage }
-  | { source: 'fallback'; value: T; reason: string };
+  /** detail (invalid_output only): a code for what was wrong with the shape, such as $.reason:too_long. Never the model's text. */
+  | { source: 'fallback'; value: T; reason: string; detail?: string };
 
 const OUTCOME_FOR_ERROR: Record<string, CallOutcome> = { timeout: 'timeout', rate_limited: 'rate_limited', overloaded: 'overloaded' };
 
@@ -110,28 +111,35 @@ export function createRoleRunner(deps: { client: ClaudeClient; db: RunnerDb }) {
       for (let repairs = 0; ; repairs += 1) {
         let parsed: unknown = c.text;
         let problem: string | null = null;
+        let problemCode = 'other';
         let tooLong = false;
         if (req.schema) {
           parsed = parseJsonObject(c.text);
-          if (parsed === undefined) problem = 'not valid JSON';
-          else {
+          if (parsed === undefined) {
+            problem = 'not valid JSON';
+            problemCode = 'not_json';
+          } else {
             const errors = validateAgainstSchema(req.schema, parsed);
-            if (errors.length) problem = errors.slice(0, 5).join('; ');
+            if (errors.length) {
+              problem = errors.slice(0, 5).join('; ');
+              problemCode = schemaProblemCode(errors);
+            }
           }
         }
         if (!req.schema && req.maxChars && c.text.length > req.maxChars) {
           problem = `${c.text.length} characters, over the limit of ${req.maxChars}`;
+          problemCode = 'too_long';
           tooLong = true;
         }
-        const record = (outcome: CallOutcome) =>
+        const record = (outcome: CallOutcome, errorCode?: string) =>
           deps.db.record({
-            role: req.role, model, usage: c.usage, latencyMs: c.latencyMs, outcome, attempts: c.attempts,
+            role: req.role, model, usage: c.usage, latencyMs: c.latencyMs, outcome, attempts: c.attempts, ...(errorCode ? { errorCode } : {}),
             userId: req.userId, requestId: req.requestId, conversationId: req.conversationId,
           });
 
         if (problem) {
-          await record('invalid_output');
-          if (repairs >= 1) return { source: 'fallback', value: req.fallback(), reason: tooLong ? 'too_long' : 'invalid_output' };
+          await record('invalid_output', problemCode);
+          if (repairs >= 1) return { source: 'fallback', value: req.fallback(), reason: tooLong ? 'too_long' : 'invalid_output', detail: problemCode };
           messages = [
             ...req.messages,
             { role: 'assistant', content: c.text.slice(0, 1500) },

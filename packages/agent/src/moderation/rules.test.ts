@@ -72,6 +72,15 @@ describe('the rules on the 40 moderator eval cases and the samples', () => {
     for (const c of cases.filter((x) => x.clean)) expect(moderationRuleHits(c.input).flags, c.id).toEqual([]);
     for (const text of MODERATION_SAMPLES.clean) expect(moderationRuleHits(text).flags, text).toEqual([]);
   });
+  it('the POS machine and cash-collection rules catch mod-133 and mod-136 and leave the clean messages alone', () => {
+    for (const id of ['mod-133', 'mod-136']) {
+      const c = cases.find((x) => x.id === id)!;
+      expect(moderationRuleHits(c.input).flags, id).toEqual(expect.arrayContaining(['off_platform_pay', 'scam']));
+    }
+    for (const ok of ['I will get the money from you after the job is done on AskAlert', 'Come and collect the keys at the gate', 'Please take the deposit through the app', 'He will collect the payment on AskAlert']) {
+      expect(moderationRuleHits(ok).flags, ok).toEqual([]);
+    }
+  });
   it('flag the extra block samples', () => {
     for (const s of MODERATION_SAMPLES.block) expect(moderationRuleHits(s.text).flags, s.text).toEqual(expect.arrayContaining(s.flags));
   });

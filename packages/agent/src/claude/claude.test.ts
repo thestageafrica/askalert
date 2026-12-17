@@ -156,6 +156,16 @@ describe('role runner', () => {
     expect(r).toMatchObject({ source: 'fallback', reason: 'invalid_output', value: { reply: 'rules answer' } });
   });
 
+  it('records a code for what was wrong with the shape, never the text', async () => {
+    const bad = setup([ok('nope'), ok('{"reply": 5, "call_me_on_08012345678": 1}')]);
+    const r = await bad.run(base);
+    expect(r).toMatchObject({ source: 'fallback', reason: 'invalid_output', detail: expect.stringContaining('expected') });
+    const codes = bad.records.map((x) => x.errorCode);
+    expect(codes[0]).toBe('not_json');
+    expect(codes[1]).toContain('extra_key');
+    expect(JSON.stringify(bad.records)).not.toMatch(/0801|nope/);
+  });
+
   it('falls back on a timeout, on repeated 429, and tries the backup model when the main one is overloaded', async () => {
     const timeout = Object.assign(new Error('t'), { name: 'TimeoutError' });
     const a = setup(Array.from({ length: 10 }, () => timeout));

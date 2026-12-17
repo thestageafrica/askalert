@@ -1,7 +1,7 @@
-# Apply guide: migrations 73 to 78 (moderator rules and model layer)
+# Apply guide: migrations 73 to 81 (moderator rules and model layer)
 
 Nothing here has been applied. These are the steps for you to run, in this order, after you have pushed.
-Migration 78 is new since your request (it hides the six extra contact cases); it is last in the order.
+Migrations 78 to 81 are newer than your first list (78 hides six extra contact forms; 79 moves the checker to Sonnet; 80 adds the POS and cash-collection rules; 81 adds the checker's own spend cap). Apply in numeric order.
 
 Rules for the whole list:
 - Apply in numeric order. 75 needs 73's table, 77 needs 74's function `moderation_can_see`, 78 stands alone but is last.
@@ -88,7 +88,44 @@ select count(*) filter (where active) as mask_rules,
 ```
 Expected: `mask_rules = 6`, `sample = Let us continue [contact hidden]`.
 
-## After 74 to 78: turning the layer on (later, not now)
+## 79 — `20261211000079_moderator_to_sonnet.sql`
+Rollback: `supabase/rollbacks/20261211000079_moderator_to_sonnet.down.sql`
+
+What changes for users the moment it is applied: nothing visible. The checker's model becomes Sonnet 5.5, with no fallback model (Haiku is kept out of the release path). It matters only once the mode is `shadow` or `enforce`.
+
+Check:
+```sql
+select model, fallback_model from public.agent_models where role = 'moderator';
+```
+Expected: `claude-sonnet-5-5` and an empty fallback.
+
+## 80 — `20261211000080_moderation_rules_update2.sql`
+Rollback: `supabase/rollbacks/20261211000080_moderation_rules_update2.down.sql`
+
+What changes for users the moment it is applied, in every mode: a message about a POS machine or POS terminal at a shop or office, or about money or cash being collected by someone, from you or at a gate, door, site, house, shop or office, is refused as off-platform payment. Nothing else changes (0 of 52 clean test messages flagged).
+
+Check:
+```sql
+select count(*) filter (where active) as active_rules, max(version) as version,
+       bool_or(id = 'ofp-pos') as has_pos_rule, bool_or(id = 'ofp-cash-collect') as has_cash_rule
+  from public.moderation_rules;
+```
+Expected: `active_rules = 40`, `version = 3`, both `true`.
+
+## 81 — `20261211000081_moderator_spend_cap.sql`
+Rollback: `supabase/rollbacks/20261211000081_moderator_spend_cap.down.sql`
+
+What changes for users the moment it is applied: nothing visible. Admin-side: the checker has its own daily cap (default N10,000, `moderator.spend_cap`). Its calls stop counting towards the shared daily agent cap, and the shared caps no longer stop the checker. At 80 percent of its cap admins get one alert a day. At 100 percent the chat switches to rules only at once, admins are alerted, the messages already waiting go to a person, and later messages are decided by the rules. The checker comes back by itself when the cap resets (next UTC day) or an admin raises it (`admin_set_moderator_cap`, admin_super). It matters only once the mode is `shadow` or `enforce`.
+
+Check:
+```sql
+select (select value->>'day_kobo' from public.app_settings where key = 'moderator.spend_cap') as day_cap_kobo,
+       pg_get_functiondef('public.service_claude_gate(text,uuid,text)'::regprocedure) like '%cap_moderator%' as gate_has_cap,
+       exists (select 1 from pg_proc where proname = 'moderation_report_cap') as has_cap_switch;
+```
+Expected: `day_cap_kobo = 1000000`, `gate_has_cap = true`, `has_cap_switch = true`.
+
+## After 74 to 81: turning the layer on (later, not now)
 1. Deploy the Edge Function `moderate-message` (`npx supabase functions deploy moderate-message --project-ref krrvatcjgytdbsiyvqyh --yes`) and set its secrets as your deploy notes say.
 2. Run the live role eval for both models and read the moderator false-positive rate (your decision before enforce).
 3. As admin_super, set the mode to `shadow` first (the model runs and is recorded; delivery is unchanged), look at the queue, then `enforce`.

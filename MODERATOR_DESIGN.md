@@ -81,7 +81,8 @@ The model can only **tighten** a decision. The rules (made complete first) and t
 | Model says review, or is unsure | not delivered; goes to the review queue |
 | Invalid JSON, schema mismatch, or a reason that holds a phone number or link | not delivered; review queue |
 | API error, timeout, no key, rate limit, overload | not delivered; review queue; after N failures the circuit breaker flips to "all messages need a person" and an admin is alerted |
-| Spend cap reached or kill switch on | same as an error. The kill switch must not mean "deliver everything" |
+| The checker's own daily spend cap is reached (`cap_moderator`) | at once, like the 5-minute outage rule: the chat switches to rules only, admins are alerted (admin_super and admin_operations, critical), the messages already waiting go to a person, and later messages are decided by the rules (they are not sent to a person). A probe once a minute brings the checker back when the cap resets (next UTC day) or an admin raises it. The cap is the checker's own: it does not count towards the shared daily agent cap and the shared caps do not stop it. An alert goes out at 80 percent of the cap, once a day |
+| Kill switch on, or the role disabled | not delivered; goes to a person. The kill switch must not mean "deliver everything" |
 | Rules and model disagree | most restrictive wins |
 | Review queue not answered in time | stays undelivered; the sender is told it is taking longer; an admin is paged. It never auto-releases |
 
@@ -96,7 +97,7 @@ The model can only **tighten** a decision. The rules (made complete first) and t
 - Rollout flag `MODERATOR_MODE`: `off` (today) | `shadow` (model runs and is recorded, rules decide) | `enforce`. Start in `shadow`, vendor to buyer first. Move to `enforce` only when the shadow numbers match the eval and the review queue has an owner.
 
 ### 3.6 Cost and latency
-Haiku 5.5 at about 300 input and 60 output tokens costs roughly $0.00006 per message; 10,000 messages a day is about $0.60. Added delay is one model call, about 1 to 3 seconds. The role already has a model, caps and a gate in `agent_models`, so it needs no new plumbing.
+Sonnet 5.5 (migration 79) at about 600 input and 60 output tokens costs roughly $0.0018 per message: about $27 a month at 500 messages a day and $108 at 2,000. The default daily cap is N10,000 (migration 81). Added delay is one model call, about 1 to 3 seconds. The role already has a model, caps and a gate in `agent_models`, so it needs no new plumbing.
 
 ### 3.7 Order of work
 1. Make the rules complete and single-sourced (small, deterministic, immediate). Add the missing off-platform, injection and admin-claim patterns to the SQL; generate the TS copy from the same list. Re-run scenario 142; the target is 100% protected in practice on these 40.
@@ -124,10 +125,13 @@ Haiku 5.5 at about 300 input and 60 output tokens costs roughly $0.00006 per mes
 | Delivery gate | `conversation_send` wrapper, a before-insert trigger on `messages`, and wrappers that skip the notification and assistant turn for a waiting message |
 | Where a waiting message's text lives | `moderation_reviews.held_body`; `messages.body` is empty until release; only the sender and admins can read it (read policy and `conversation_get_messages`) |
 | The model call | Edge Function `moderate-message` (role `moderator`, the shared runner, gate, caps and kill switch) and `packages/agent/src/claude/moderation.ts` |
-| Checks | scenario 143 (13 checks, every row of the table in 3.3, the outage rule, the ladder, the hours), `moderation.test.ts`, the rules parity test and scenario 142 |
+| The moderator model | `agent_models`: Sonnet 5.5, no fallback model (migration 79). Haiku is kept out of the release path: it flagged or blocked 5 of 52 clean test messages |
+| The checker's own spend cap | `app_settings` key `moderator.spend_cap` (migration 81): gate reason `cap_moderator`, `moderation_report_cap`, `admin_set_moderator_cap` (admin_super), `admin_get_moderator_cap` |
+| Failure codes | the runner returns, and the call record stores, a code for a badly shaped answer such as `$.reason:too_long` or `not_json` (`schemaProblemCode`): never the model's text |
+| Checks | scenario 143 (18 checks, every row of the table in 3.3, the outage rule, the ladder, the hours), `moderation.test.ts`, the rules parity test and scenario 142 |
 
 ### 4.3 How a message moves in `enforce`
-rules and contact filter first (a block there is refused as before) -> stored as `under_review` with an empty body -> `moderate-message` asks the model -> `allow` with no flag: released (text restored, other side notified, WhatsApp queued) | `block` flags (scam, injection, off-platform payment): stopped, admin told | anything else, or a failure after 3 tries, or a kill switch, cap or disabled role: to a person.
+rules and contact filter first (a block there is refused as before) -> stored as `under_review` with an empty body -> `moderate-message` asks the model -> `allow` with no flag: released (text restored, other side notified, WhatsApp queued) | `block` flags (scam, injection, off-platform payment): stopped, admin told | anything else, or a failure after 3 tries, or a kill switch or disabled role: to a person. A spend cap switches the chat to rules only (see the table in 3.3).
 
 ### 4.4 Known limits
 - The chat list and the unread counts (migration 77) show the receiving side no preview and no unread for a waiting or stopped message. The sender sees their own.

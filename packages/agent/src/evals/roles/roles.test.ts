@@ -155,6 +155,13 @@ describe('approved eval fixes of 2026-12-17', () => {
     expect(sent).not.toMatch(/ceiling|90k|ignore/i);
     expect(sent).toContain('"alias":"Vendor"');
   });
+  it('quote prompt: the currency is the one written, NONE only when no price is present, stated amounts only and never added up', () => {
+    const s = requestFor(find('quote_parser', 'forms')).system;
+    expect(s).toContain('the currency written in the message');
+    expect(s).toContain('NONE only when the message states no price at all');
+    expect(s).toContain('never add, subtract or work out a total');
+    expect(s).not.toContain('return the total the vendor asks for');
+  });
   it('quote prompt: a price with no currency written is NGN', () => {
     expect(requestFor(find('quote_parser', 'forms')).system).toContain('A price with no currency written is in naira: answer NGN.');
   });

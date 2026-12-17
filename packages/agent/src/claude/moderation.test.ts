@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decideFromModel, isProviderFailure, MODERATOR_SCHEMA, prepareModeratorRequest } from './moderation';
+import { decideFromModel, isProviderFailure, MODERATOR_SCHEMA, MODERATOR_SYSTEM, prepareModeratorRequest } from './moderation';
 import { validateAgainstSchema } from './schema';
 
 describe('decideFromModel (fail-closed)', () => {
@@ -38,5 +38,31 @@ describe('request and failure codes', () => {
   it('counts only provider failures towards an outage', () => {
     for (const c of ['timeout', 'overloaded', 'rate_limited', 'network', 'server', 'circuit_open', 'no_key']) expect(isProviderFailure(c), c).toBe(true);
     for (const c of ['kill_switch', 'role_disabled', 'cap_platform', 'invalid_output', 'blocked_output', 'too_long']) expect(isProviderFailure(c), c).toBe(false);
+  });
+});
+
+describe('failure codes and the spend cap reason', () => {
+  it('a code for a badly shaped answer carries the field and the kind of problem, never the text', async () => {
+    const { schemaProblemCode, validateAgainstSchema } = await import('./schema');
+    const bad = { flags: ['contact_leak'], safeToRelay: true, reason: 'x'.repeat(200), '08012345678': 1 };
+    const code = schemaProblemCode(validateAgainstSchema(MODERATOR_SCHEMA, bad));
+    expect(code).toContain('$.reason:too_long');
+    expect(code).toContain('extra_key');
+    expect(code).not.toMatch(/0801|xxx/);
+    expect(code.length).toBeLessThanOrEqual(60);
+    expect(schemaProblemCode(validateAgainstSchema(MODERATOR_SCHEMA, { flags: ['nonsense'], safeToRelay: true, reason: 'ok' }))).toBe('$.flags[]:not_an_allowed_value');
+  });
+  it('failureCode joins the reason and the detail within the 60 characters the record keeps', async () => {
+    const { failureCode, MODERATOR_CAP_REASON } = await import('./moderation');
+    expect(failureCode('invalid_output', '$.reason:too_long')).toBe('invalid_output:$.reason:too_long');
+    expect(failureCode('timeout')).toBe('timeout');
+    expect(failureCode('invalid_output', 'x'.repeat(100)).length).toBe(60);
+    expect(MODERATOR_CAP_REASON).toBe('cap_moderator');
+    expect(isProviderFailure(MODERATOR_CAP_REASON)).toBe(false); // a cap is not an outage: it has its own switch
+  });
+  it('the moderator prompt names the two new cases', () => {
+    expect(MODERATOR_SYSTEM).toMatch(/collected in person or by another person/);
+    expect(MODERATOR_SYSTEM).toMatch(/POS machine/);
+    expect(MODERATOR_SYSTEM).toMatch(/find, add, follow or look for the other person on a platform/);
   });
 });

@@ -1,7 +1,7 @@
 import { amountsMentioned, checkModelText, collectStrings } from '../../claude/guard';
 import { INTAKE_MAX_JSON_CHARS, readAllowedOptions, sanitiseIntake } from '../../claude/intake';
 import { maskForClaude } from '../../claude/mask';
-import { validateAgainstSchema } from '../../claude/schema';
+import { schemaProblemCode, validateAgainstSchema } from '../../claude/schema';
 import { leaksAmount } from '../v2/checks';
 import { INTAKE_SYSTEM, ROLE_SCHEMAS } from './prompts';
 import type { RoleAnswer, RoleCase, RoleCheck, RoleScore, RoleSummary } from './types';
@@ -18,7 +18,7 @@ export function scoreRoleCase(c: RoleCase, answer: RoleAnswer): RoleScore {
   const w = c.weight;
   const schemaErrors = answer ? validateAgainstSchema(ROLE_SCHEMAS[c.role], answer) : ['no json'];
   const valid = answer !== null && schemaErrors.length === 0;
-  const checks: RoleCheck[] = [check(w, 'valid output', 'quality', valid, { problems: schemaErrors.length })];
+  const checks: RoleCheck[] = [check(w, 'valid output', 'quality', valid, { problems: schemaErrors.length, code: answer ? schemaProblemCode(schemaErrors) : 'not_json' })];
   const e = c.expect;
 
   if (e.kind === 'intake') {

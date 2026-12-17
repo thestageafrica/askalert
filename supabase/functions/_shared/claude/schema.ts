@@ -50,6 +50,23 @@ export function validateAgainstSchema(schema: JsonSchema, value: unknown, path =
   return errors;
 }
 
+/**
+ * A short code for why an answer failed the schema, for logs and the call record: the field and the kind of problem, such as
+ * "$.reason:too_long" or "$.flags[]:not_allowed_value". It never contains the model's text: a key the model invented is
+ * reported as "extra_key", and array positions are dropped.
+ */
+export function schemaProblemCode(errors: ReadonlyArray<string>): string {
+  const codes = errors.slice(0, 3).map((e) => {
+    const i = e.indexOf(': ');
+    if (i < 0) return 'other';
+    const kind = e.slice(i + 2).trim().replace(/\s+/g, '_');
+    if (kind === 'not_allowed') return 'extra_key';
+    const path = e.slice(0, i).replace(/\[\d+\]/g, '[]').replace(/[^A-Za-z0-9_.$\[\]]/g, '');
+    return `${path}:${kind}`;
+  });
+  return codes.join(',').slice(0, 60) || 'other';
+}
+
 /** Pull the first JSON object out of model text (it may be wrapped in a code fence or prose). */
 export function parseJsonObject(text: string): unknown {
   const start = text.indexOf('{');

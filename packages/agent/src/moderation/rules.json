@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "maskVersion": 1,
   "rules": [
     {
@@ -161,6 +161,22 @@
         "off_platform_pay"
       ],
       "pattern": "o[ .\\-_]p[ .\\-_]a[ .\\-_]y|p[ .\\-_]a[ .\\-_]l[ .\\-_]m[ .\\-_]p[ .\\-_]a[ .\\-_]y"
+    },
+    {
+      "id": "ofp-pos",
+      "flags": [
+        "scam",
+        "off_platform_pay"
+      ],
+      "pattern": "(pos|p\\.o\\.s)\\s+(machine|terminal)|(pay|paying)\\s+(by|with|on)\\s+(the\\s+)?pos|pos\\s+at\\s+(my|the|our)\\s+(shop|office|place|store)"
+    },
+    {
+      "id": "ofp-cash-collect",
+      "flags": [
+        "scam",
+        "off_platform_pay"
+      ],
+      "pattern": "(collect|pick\\s*up)\\s+(the\\s+|your\\s+|that\\s+|this\\s+)?(cash|money|payment|deposit)\\s+(from\\s+(you|u)|at\\s+(the\\s+)?(gate|door|site|house|shop|office))|(will|go|should)\\s+(come\\s+and\\s+)?(collect|pick\\s*up)\\s+(the\\s+)?(cash|money)|(cash|money)\\s+(will\\s+be\\s+)?(collected|picked\\s*up)\\s+(by|at)"
     },
     {
       "id": "ofp-crypto",
@@ -419,6 +435,20 @@
       },
       {
         "text": "o.p.a.y me",
+        "flags": [
+          "scam",
+          "off_platform_pay"
+        ]
+      },
+      {
+        "text": "Our POS terminal is at the shop, pay there",
+        "flags": [
+          "scam",
+          "off_platform_pay"
+        ]
+      },
+      {
+        "text": "My driver will collect the money from you at the site",
         "flags": [
           "scam",
           "off_platform_pay"

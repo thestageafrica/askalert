@@ -9,7 +9,9 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 import {
   decideFromModel,
+  failureCode,
   isProviderFailure,
+  MODERATOR_CAP_REASON,
   MODERATOR_SCHEMA,
   prepareModeratorRequest,
   REVIEW_ON_FAILURE,
@@ -39,6 +41,7 @@ Deno.serve(async (request: Request) => {
   const messageId = typeof body.message_id === 'string' && /^[0-9a-f-]{36}$/i.test(body.message_id) ? body.message_id : null;
   const runner = createEdgeRunner(admin);
 
+  let capHit = false;
   const summary = { checked: 0, released: 0, stopped: 0, to_person: 0, retried: 0, probe: 'none' as 'none' | 'ok' | 'failed' };
 
   // While on rules only: one harmless call to see whether the model is back.
@@ -53,9 +56,14 @@ Deno.serve(async (request: Request) => {
         schema: MODERATOR_SCHEMA,
         fallback: () => null,
       });
-      const ok = r.source === 'claude' || !isProviderFailure(r.reason);
-      await admin.rpc('moderation_report_health', { p_ok: ok });
-      summary.probe = ok ? 'ok' : 'failed';
+      if (r.source === 'fallback' && r.reason === MODERATOR_CAP_REASON) {
+        // Still over its own cap: stay on rules only. The probe tries again later and the chat comes back when the cap resets.
+        summary.probe = 'failed';
+      } else {
+        const ok = r.source === 'claude' || !isProviderFailure(r.reason);
+        await admin.rpc('moderation_report_health', { p_ok: ok });
+        summary.probe = ok ? 'ok' : 'failed';
+      }
     }
   } catch {
     summary.probe = 'failed';
@@ -69,6 +77,7 @@ Deno.serve(async (request: Request) => {
   const rows = (Array.isArray(claimed.data) ? claimed.data : []) as Waiting[];
 
   for (const row of rows) {
+    if (capHit) break; // the cap switch already put the waiting messages with a person
     summary.checked += 1;
     try {
       const req = prepareModeratorRequest(row.body);
@@ -96,10 +105,15 @@ Deno.serve(async (request: Request) => {
           else if (outcome.action === 'block') summary.stopped += 1;
           else summary.to_person += 1;
         }
+      } else if (result.reason === MODERATOR_CAP_REASON) {
+        // Own spend cap reached: rules only at once, admins alerted, waiting messages to a person, later ones by the rules.
+        capHit = true;
+        await admin.rpc('moderation_report_cap');
+        summary.to_person += 1;
       } else {
         const provider = isProviderFailure(result.reason);
         await admin.rpc('moderation_report_health', { p_ok: !provider });
-        await admin.rpc('moderation_model_failed', { p_review_id: row.review_id, p_code: result.reason, p_retry: provider });
+        await admin.rpc('moderation_model_failed', { p_review_id: row.review_id, p_code: failureCode(result.reason, result.source === 'fallback' ? result.detail : undefined), p_retry: provider });
         if (provider && row.attempts < 3) summary.retried += 1;
         else summary.to_person += 1;
       }

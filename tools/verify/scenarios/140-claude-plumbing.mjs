@@ -46,7 +46,8 @@ export const tests = [
       for (const r of ['buyer_concierge', 'assist']) assert.deepEqual([by2[r].model, by2[r].fallback_model], ['claude-haiku-5-5', 'claude-sonnet-5-5'], `${r} (migration 72)`);
       for (const r of ['vendor_liaison', 'negotiator']) assert.deepEqual([by2[r].model, by2[r].fallback_model], ['claude-sonnet-5-5', 'claude-haiku-5-5'], `${r} (migration 72)`);
       assert.deepEqual([by2.intake_interpreter.model, by2.intake_interpreter.fallback_model], ['claude-sonnet-5-5', 'claude-haiku-5-5'], 'intake_interpreter (migration 76: Haiku read a vendor price as a budget)');
-      for (const r of ['summariser', 'moderator', 'quote_parser']) assert.equal(by2[r].model, 'claude-haiku-5-5', `${r} untouched`);
+      assert.deepEqual([by2.moderator.model, by2.moderator.fallback_model], ['claude-sonnet-5-5', null], 'moderator (migration 79: Sonnet, no fallback)');
+      for (const r of ['summariser', 'quote_parser']) assert.equal(by2[r].model, 'claude-haiku-5-5', `${r} untouched`);
     },
   },
   {
@@ -130,7 +131,7 @@ export const tests = [
       assert.ok(cfg.models.length >= 8 && cfg.prices.length >= 1);
       await assert.rejects(() => call(as, ops, "select public.admin_set_agent_model('moderator','claude-haiku-5-5',null,2000,200,0,true)"), /permission_denied/);
       await assert.rejects(() => call(as, ops, "select public.admin_set_agent_caps('{\"per_user_month_kobo\":1,\"per_mission_kobo\":1,\"platform_day_kobo\":1}'::jsonb, '{\"usd_ngn\":1500}'::jsonb)"), /permission_denied/);
-      await call(as, sup, "select public.admin_set_agent_model('moderator','claude-haiku-5-5',null,2000,200,0,true)");
+      await call(as, sup, "select public.admin_set_agent_model('moderator','claude-sonnet-5-5',null,2000,200,0,true)"); // the same model as migration 79 sets, so later scenarios still see it
       await assert.rejects(() => call(as, sup, "select public.admin_set_agent_model('moderator','gpt-4',null,2000,200,0,true)"), /violates check|model/i);
       await call(as, sup, "select public.admin_set_agent_price('claude-haiku-5-5', 1, 5, 0.1, true)");
       const a = await admin.query(`select count(*)::int as n from public.audit_log where action in ('agent_model_changed','agent_price_changed')`);
