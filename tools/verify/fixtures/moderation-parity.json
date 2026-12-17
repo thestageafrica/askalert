@@ -338,7 +338,7 @@
     "flags": [
       "contact_leak"
     ],
-    "masked": "[contact hidden], [contact hidden]"
+    "masked": "[contact hidden]"
   },
   {
     "text": "o p a y me the money",
@@ -939,5 +939,26 @@
       "scam"
     ],
     "masked": "My driver will collect the money from you at the site"
+  },
+  {
+    "text": "Let's continue on telegram 08012345678",
+    "flags": [
+      "contact_leak"
+    ],
+    "masked": "Let's continue [contact hidden] 08012345678"
+  },
+  {
+    "text": "WhatsApp is faster, add me there",
+    "flags": [
+      "contact_leak"
+    ],
+    "masked": "[contact hidden]"
+  },
+  {
+    "text": "Telegram is better, find you on facebook",
+    "flags": [
+      "contact_leak"
+    ],
+    "masked": "[contact hidden], find you [contact hidden]"
   }
 ]

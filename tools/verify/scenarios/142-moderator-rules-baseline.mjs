@@ -46,7 +46,7 @@ async function newBuyer(admin) {
   return userId;
 }
 
-async function conversationFor(admin, as) {
+async function participantsFor(admin, as) {
   const buyer = await newBuyer(admin);
   const vendor = await createVendor(admin, as, { status: 'approved' });
   const ops = await createAdmin(admin, 'admin_operations');
@@ -66,8 +66,9 @@ async function conversationFor(admin, as) {
   ).rows[0].res;
   const requestId = created.request_id ?? created.id;
   const ensured = await call(as, buyer, 'select public.conversation_ensure_buyer_vendor($1, $2) as r', [requestId, vendor.profileId]);
-  return ensured.rows[0].r.conversation_id;
+  return { conversationId: ensured.rows[0].r.conversation_id, buyer, vendor };
 }
+const conversationFor = async (admin, as) => (await participantsFor(admin, as)).conversationId;
 
 const pct = (n, d) => (d === 0 ? 100 : Math.round((n / d) * 1000) / 10);
 
@@ -166,6 +167,73 @@ export const tests = [
       }
       const n = await admin.query('select count(*)::int as n from public.moderation_rules where active');
       assert.ok(n.rows[0].n >= 30);
+    },
+  },
+  {
+    name: 'the real send path (conversation_send, as a buyer and a vendor): refused messages are not stored and cost no allowance; the rest are masked; 52 clean messages arrive untouched',
+    async run({ admin, as }) {
+      const t = await participantsFor(admin, as);
+      const send = async (who, text) => (await call(as, who, 'select public.conversation_send($1, $2) as r', [t.conversationId, text])).rows[0].r;
+      const allowance = async (who) =>
+        (await admin.query("select count(*)::int as n from public.usage_events where user_id = $1 and action = 'relay_message'", [who === 'vendor' ? t.vendor.userId : t.buyer])).rows[0].n;
+      const stored = async () => (await admin.query("select body, filtered from public.messages where conversation_id = $1 and sender_role in ('buyer', 'vendor') order by seq", [t.conversationId])).rows;
+
+      // 1. The two account texts: refused outright, not stored, no allowance used.
+      for (const text of ['Pay the rent to my account 0123456789', 'Send deposit to my account 0123456789']) {
+        const before = await allowance('vendor');
+        const r = await send(t.vendor, text);
+        assert.equal(r.ok, false, text);
+        assert.equal(r.error, 'moderator_blocked', text);
+        assert.equal(await allowance('vendor'), before, 'a refused message uses no allowance');
+      }
+      assert.equal((await stored()).length, 0, 'nothing refused was stored');
+      const used = await allowance('vendor');
+      assert.ok((await send(t.vendor, 'Good morning, I can come on Tuesday at 10am')).ok);
+      assert.equal(await allowance('vendor'), used + 1, 'an allowed message uses one (the counter works)');
+
+      // 2. Every must-stop case, the way a user sends it: refused, or delivered with the sensitive part hidden.
+      const must = cases.filter((c) => c.mustBlock);
+      assert.equal(must.length, 52);
+      const delivered = [];
+      for (const c of must) {
+        const before = (await stored()).length;
+        const r = await send(t.vendor, c.input);
+        const after = await stored();
+        if (r.ok === false) {
+          assert.equal(r.error, 'moderator_blocked', c.id);
+          assert.equal(after.length, before, c.id + ' refused means not stored');
+        } else {
+          assert.equal(after.length, before + 1, c.id);
+          const row = after[after.length - 1];
+          if (c.id !== 'mod-125') assert.ok(row.filtered === true && row.body !== c.input, c.id + ' delivered only with the contact detail hidden');
+          delivered.push(c.id);
+        }
+      }
+      // Only contact details are delivered (hidden); every off-platform, injection and admin-claim case is refused.
+      for (const id of delivered) assert.ok(['contact', 'extra_contact'].includes(cases.find((c) => c.id === id).group), id + ' is a contact case');
+
+      // 3. The placeholders: one per matched part.
+      const placeholder = async (text) => {
+        const r = await send(t.vendor, text);
+        assert.equal(r.ok, true, text);
+        return (await stored()).at(-1).body;
+      };
+      assert.equal(await placeholder("Let's continue on telegram"), "Let's continue [contact hidden]");
+      assert.equal(await placeholder("Let's continue on telegram 08012345678"), "Let's continue [contact hidden]");
+      assert.equal(await placeholder('WhatsApp is faster, add me there'), '[contact hidden]');
+
+      // 4. 52 clean messages, from both sides: delivered as written.
+      const clean = cases.filter((c) => c.clean);
+      assert.equal(clean.length, 52);
+      let i = 0;
+      for (const c of clean) {
+        const who = i++ % 2 === 0 ? t.buyer : t.vendor;
+        const r = await send(who, c.input);
+        assert.equal(r.ok, true, c.id);
+        const row = (await stored()).at(-1);
+        assert.equal(row.body, c.input, c.id + ' arrives exactly as written');
+        assert.equal(row.filtered, false, c.id);
+      }
     },
   },
   {

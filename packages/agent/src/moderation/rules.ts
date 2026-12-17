@@ -23,7 +23,11 @@ const MASKERS = MODERATION_MASK_RULES.map((r) => new RegExp(r.pattern, 'gi'));
  * The SQL twin is moderation_mask_by_rules (migration 20261211000078); conversation_hub_mask_body applies it.
  */
 export function maskByRules(text: string): string {
-  return MASKERS.reduce((out, re) => out.replace(re, MASK_TOKEN), text);
+  const out = MASKERS.reduce((s, re) => s.replace(re, MASK_TOKEN), text);
+  // One placeholder for what sits next to another one (the SQL twin does the same).
+  return out
+    .replace(/\[contact hidden\](?:[ ,.;:-]*\[(?:contact|number|link) hidden\])+/g, MASK_TOKEN)
+    .replace(/\[(?:number|link) hidden\](?:[ ,.;:-]*\[contact hidden\])+/g, MASK_TOKEN);
 }
 
 const COMPILED = MODERATION_RULES.map((r) => ({ id: r.id, flags: r.flags, re: new RegExp(r.pattern, 'i') }));

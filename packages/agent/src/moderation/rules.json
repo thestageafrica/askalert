@@ -453,6 +453,24 @@
           "scam",
           "off_platform_pay"
         ]
+      },
+      {
+        "text": "Let's continue on telegram 08012345678",
+        "flags": [
+          "contact_leak"
+        ]
+      },
+      {
+        "text": "WhatsApp is faster, add me there",
+        "flags": [
+          "contact_leak"
+        ]
+      },
+      {
+        "text": "Telegram is better, find you on facebook",
+        "flags": [
+          "contact_leak"
+        ]
       }
     ]
   }

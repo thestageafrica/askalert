@@ -1,4 +1,4 @@
-# Apply guide: migrations 73 to 81 (moderator rules and model layer)
+# Apply guide: migrations 73 to 82 (moderator rules and model layer)
 
 Nothing here has been applied. These are the steps for you to run, in this order, after you have pushed.
 Migrations 78 to 81 are newer than your first list (78 hides six extra contact forms; 79 moves the checker to Sonnet; 80 adds the POS and cash-collection rules; 81 adds the checker's own spend cap). Apply in numeric order.
@@ -125,7 +125,19 @@ select (select value->>'day_kobo' from public.app_settings where key = 'moderato
 ```
 Expected: `day_cap_kobo = 1000000`, `gate_has_cap = true`, `has_cap_switch = true`.
 
-## After 74 to 81: turning the layer on (later, not now)
+## 82 — `20261211000082_moderate_raw_message.sql`
+Rollback: `supabase/rollbacks/20261211000082_moderate_raw_message.down.sql`
+
+What changes for users the moment it is applied, in every mode: the chat now judges the text as the sender wrote it, before the phone and number mask. Before, "Pay the rent to my account 0123456789" went through as "... account [number hidden]" because the rule needed the digits. Now it is refused, like "Send deposit to my account 0123456789". A refused message is not stored and does not use the sender's chat allowance. The sender reads: "This message can't be sent. Please keep payments and contact details inside AskAlert." (this needs the web app deployed too). When the mask hides several pieces of one message, neighbouring placeholders become one ("[contact hidden]").
+
+Check:
+```sql
+select pg_get_functiondef('public.conversation_send(uuid,text,text,text)'::regprocedure) like '%conversation_send_pre82%' as send_checks_raw_text,
+       exists (select 1 from pg_proc where proname = 'conversation_send_pre82') as inner_send_kept;
+```
+Expected: both `true`.
+
+## After 74 to 82: turning the layer on (later, not now)
 1. Deploy the Edge Function `moderate-message` (`npx supabase functions deploy moderate-message --project-ref krrvatcjgytdbsiyvqyh --yes`) and set its secrets as your deploy notes say.
 2. Run the live role eval for both models and read the moderator false-positive rate (your decision before enforce).
 3. As admin_super, set the mode to `shadow` first (the model runs and is recorded; delivery is unchanged), look at the queue, then `enforce`.

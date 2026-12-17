@@ -91,6 +91,14 @@ export async function fetchConversationMessages(
   };
 }
 
+/** What the sender reads when the chat refuses a message (payment outside AskAlert, contact details, instructions to the assistant). */
+export const MESSAGE_REFUSED_COPY = "This message can't be sent. Please keep payments and contact details inside AskAlert.";
+
+/** The refusal code the database returns in place of a message id. Everything else keeps its own handling. */
+export function refusalCopy(code: unknown): string | undefined {
+  return code === 'moderator_blocked' ? MESSAGE_REFUSED_COPY : undefined;
+}
+
 export async function sendConversationMessage(
   conversationId: string,
   body: string,
@@ -114,8 +122,10 @@ export async function sendConversationMessage(
       planBlocked,
     };
   }
-  const payload = data as { ok?: boolean; filtered?: boolean } | null;
-  return { ok: Boolean(payload?.ok ?? true), filtered: Boolean(payload?.filtered) };
+  const payload = data as { ok?: boolean; filtered?: boolean; error?: string } | null;
+  const ok = Boolean(payload?.ok ?? true);
+  const refused = ok ? undefined : refusalCopy(payload?.error);
+  return { ok, filtered: Boolean(payload?.filtered), ...(refused ? { error: refused } : {}) };
 }
 
 /** The chat of a closed booking can be locked, read-only or limited; say which in plain words. */
@@ -170,7 +180,7 @@ export async function vendorAskQuestion(
   if (payload && payload.ok === false) {
     return {
       ok: false,
-      error: payload.message ?? payload.error ?? 'Could not send your question.',
+      error: refusalCopy(payload.error) ?? payload.message ?? payload.error ?? 'Could not send your question.',
       planBlocked: payload.error === 'plan_limit_reached' || payload.error === 'rate_limited',
     };
   }
