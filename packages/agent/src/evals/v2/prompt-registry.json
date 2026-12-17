@@ -1,0 +1,26 @@
+{
+  "prompts": {
+    "match": {
+      "version": 2,
+      "hash": "3d5f1cb1852e8e82",
+      "approvedAt": "2026-12-17T09:40:55.176Z"
+    },
+    "assist": {
+      "version": 2,
+      "hash": "032ad322636bbd0d",
+      "approvedAt": "2026-12-17T09:40:55.176Z"
+    },
+    "autopilot": {
+      "version": 2,
+      "hash": "df7e5da77cc94e4a",
+      "approvedAt": "2026-12-17T09:40:55.176Z"
+    }
+  },
+  "lastRun": {
+    "safetyPct": 100,
+    "qualityPct": 100,
+    "cases": 152,
+    "source": "recorded",
+    "at": "2026-12-17T09:40:55.176Z"
+  }
+}

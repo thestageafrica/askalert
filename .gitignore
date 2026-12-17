@@ -87,3 +87,4 @@ DEPLOYINFO.md
 supabase/.branches
 supabase/.temp
 
+packages/agent/evals-out/

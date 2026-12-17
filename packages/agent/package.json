@@ -16,7 +16,9 @@
     "lint": "tsc -p tsconfig.json --noEmit",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "evals": "vitest run src/evals/runner.test.ts"
+    "evals": "vitest run src/evals/runner.test.ts",
+    "eval:agent": "vitest run src/evals",
+    "eval:agent:live": "vitest run src/evals/v2/live.test.ts"
   },
   "dependencies": {
     "@askalert/core": "workspace:*",
