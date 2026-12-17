@@ -4,7 +4,7 @@
  * gate, a call record, and contact details masked before anything leaves. Any refusal or failure
  * returns null, and the caller keeps the rules-based parse.
  */
-import { maskForClaude } from '../_shared/claude/index.ts';
+import { INTAKE_SCHEMA, maskForClaude, prepareIntakeRequest, sanitiseIntake } from '../_shared/claude/index.ts';
 import { createEdgeRunner } from '../_shared/claude/supabase-db.ts';
 
 export type ClaudeFreeTextClient = {
@@ -21,15 +21,17 @@ export function createClaudeFreeTextClient(admin: Rpc): ClaudeFreeTextClient {
   return {
     async completeJson(input) {
       const masked = maskForClaude(input.user);
-      const result = await runner.run<Record<string, unknown> | null>({
+      const prepared = prepareIntakeRequest(input.system, masked.text);
+      const result = await runner.run<unknown>({
         role: 'intake_interpreter',
-        system: { stable: input.system },
-        messages: [{ role: 'user', content: masked.text }],
-        schema: { type: 'object' },
-        allowedNaira: null,
+        system: { stable: prepared.system },
+        messages: [{ role: 'user', content: prepared.user }],
+        schema: INTAKE_SCHEMA, // the API holds the shape; the runner re-checks it, the length limits, contact details, links and figures
+        allowedNaira: prepared.allowedNaira, // only figures the buyer wrote
         fallback: () => null,
       });
-      return result.source === 'claude' ? result.value : null;
+      // Last gate before code uses it: field by field, budget only if the buyer wrote that figure, never autopilot.
+      return result.source === 'claude' ? (sanitiseIntake(result.value, masked.text) as Record<string, unknown> | null) : null;
     },
   };
 }

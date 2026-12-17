@@ -8,3 +8,4 @@ export * from './context.ts';
 export * from './runner.ts';
 export * from './turn-prompt.ts';
 export * from './connection-test.ts';
+export * from './intake.ts';
