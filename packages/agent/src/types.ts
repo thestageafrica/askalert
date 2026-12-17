@@ -57,6 +57,7 @@ export type AgentModelConfig = {
 };
 
 export const DEFAULT_AGENT_MODEL_CONFIG: AgentModelConfig = {
-  routineModel: 'claude-haiku-4-5-20251001',
-  hardModel: 'claude-sonnet-4-5-20250929',
+  // Labels only: real model names live in the agent_models table.
+  routineModel: 'agent_models:routine',
+  hardModel: 'agent_models:hard',
 };

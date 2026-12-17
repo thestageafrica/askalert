@@ -88,3 +88,7 @@ verify_jwt = false
 
 [functions.vendor-bank]
 verify_jwt = false
+
+# Preflight carries no token; admin_super is checked inside. Never returns the key.
+[functions.claude-test-connection]
+verify_jwt = false

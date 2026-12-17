@@ -25,7 +25,8 @@
     "bank-match:sync-edge": "node scripts/sync-bank-match.mjs",
     "emails:sync-edge": "node scripts/sync-auth-email-shared.mjs",
     "whatsapp:bundle-edge": "node scripts/bundle-whatsapp-process.mjs",
-    "whatsapp:bundle-outbound": "node scripts/bundle-whatsapp-outbound.mjs"
+    "whatsapp:bundle-outbound": "node scripts/bundle-whatsapp-outbound.mjs",
+    "claude-client:sync-edge": "node scripts/sync-claude-client.mjs"
   },
   "devDependencies": {
     "prettier": "^3.5.3",

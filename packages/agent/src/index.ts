@@ -111,3 +111,4 @@ export {
   parseAutopilotControlButtonReply,
   type AutopilotControlButtonAction,
 } from './autopilot';
+export * from './claude';

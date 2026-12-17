@@ -1021,7 +1021,7 @@ Deno.serve(async (request) => {
       };
     }
     store.bank = createBankDeps(client, safeLog, config.siteUrl);
-    const claude = createClaudeFreeTextClient(Deno.env.get('ANTHROPIC_API_KEY'));
+    const claude = createClaudeFreeTextClient(client as never);
     const gateForMedia = loadSendGateAndGraph();
     const mediaRuntime =
       gateForMedia.graph.accessToken && gateForMedia.graph.phoneNumberId

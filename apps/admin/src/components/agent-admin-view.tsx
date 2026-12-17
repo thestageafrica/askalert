@@ -7,6 +7,7 @@ import {
   setAgentKillSwitch,
   type AgentAdminSnapshot,
 } from '../lib/agent-admin';
+import { ClaudeConfigPanel } from './claude-config-panel';
 import { useAdminStore } from '../lib/admin-store';
 import { canManageSettings } from '../lib/roles';
 
@@ -223,6 +224,7 @@ export function AgentAdminView() {
           )}
         </div>
       </section>
+      <ClaudeConfigPanel canEdit={canEdit} />
     </div>
   );
 }

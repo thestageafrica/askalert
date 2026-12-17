@@ -1,4 +1,11 @@
-/** Optional Anthropic client for messy WhatsApp free-text (Prompt 53). */
+/**
+ * Claude for messy WhatsApp free text (Prompt 53), now on the one shared client (Prompt 139):
+ * model from the agent_models table, timeout and retries, spend caps and kill switches through the
+ * gate, a call record, and contact details masked before anything leaves. Any refusal or failure
+ * returns null, and the caller keeps the rules-based parse.
+ */
+import { maskForClaude } from '../_shared/claude/index.ts';
+import { createEdgeRunner } from '../_shared/claude/supabase-db.ts';
 
 export type ClaudeFreeTextClient = {
   completeJson: (input: {
@@ -7,47 +14,22 @@ export type ClaudeFreeTextClient = {
   }) => Promise<Record<string, unknown> | null>;
 };
 
-export function createClaudeFreeTextClient(
-  apiKey: string | undefined,
-): ClaudeFreeTextClient | null {
-  if (!apiKey?.trim()) {
-    return null;
-  }
-  const key = apiKey.trim();
-  const model = Deno.env.get('AGENT_ROUTINE_MODEL') ?? 'claude-haiku-4-5-20251001';
+type Rpc = Parameters<typeof createEdgeRunner>[0];
 
+export function createClaudeFreeTextClient(admin: Rpc): ClaudeFreeTextClient {
+  const runner = createEdgeRunner(admin);
   return {
     async completeJson(input) {
-      const response = await fetch('https://api.anthropic.com/v1/messages', {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          'x-api-key': key,
-          'anthropic-version': '2023-06-01',
-        },
-        body: JSON.stringify({
-          model,
-          max_tokens: 512,
-          system: input.system,
-          messages: [{ role: 'user', content: input.user }],
-        }),
+      const masked = maskForClaude(input.user);
+      const result = await runner.run<Record<string, unknown> | null>({
+        role: 'intake_interpreter',
+        system: { stable: input.system },
+        messages: [{ role: 'user', content: masked.text }],
+        schema: { type: 'object' },
+        allowedNaira: null,
+        fallback: () => null,
       });
-      if (!response.ok) {
-        return null;
-      }
-      const body = (await response.json()) as {
-        content?: Array<{ type?: string; text?: string }>;
-      };
-      const text = body.content?.find((part) => part.type === 'text')?.text ?? '';
-      const match = text.match(/\{[\s\S]*\}/);
-      if (!match) {
-        return null;
-      }
-      try {
-        return JSON.parse(match[0]) as Record<string, unknown>;
-      } catch {
-        return null;
-      }
+      return result.source === 'claude' ? result.value : null;
     },
   };
 }
