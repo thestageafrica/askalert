@@ -11765,6 +11765,8 @@ async function handleBankButton(deps, input) {
 var BOOKING_PENDING_KIND = "booking_input";
 var PENDING_TTL_MS = 30 * 60 * 1e3;
 var MAX_TRIES2 = 3;
+var QUOTE_TTL_MS = 10 * 60 * 1e3;
+var QUOTE_MAX_TRIES = 2;
 var text2 = (body) => ({ kind: "text", body });
 function outcomeReplies(result, deps) {
   switch (result.status) {
@@ -11950,8 +11952,8 @@ async function handleQuoteButton(deps, input) {
         kind: "buttons",
         body: "How do you want to quote this job?",
         buttons: [
-          { id: `lead:qtype:fixed:${leadId}`, title: "Fixed price" },
-          { id: `lead:qtype:inspection:${leadId}`, title: "Inspection first" }
+          { id: `lead:qtype:fixed:${leadId}`, title: "Send quote" },
+          { id: `lead:qtype:inspection:${leadId}`, title: "Inspection offer" }
         ]
       }
     ];
@@ -11959,7 +11961,7 @@ async function handleQuoteButton(deps, input) {
   if (type === "fixed" && !opts.allow_fixed || type === "inspection" && !opts.allow_inspection) {
     return [text2("That quote type is not available for this service.")];
   }
-  const pending = { leadId, type, expiresAtMs: now + PENDING_TTL_MS, tries: 0 };
+  const pending = { leadId, type, expiresAtMs: now + QUOTE_TTL_MS, tries: 0 };
   await deps.setPending(input.identityId, QUOTE_PENDING_KIND, pending);
   return [text2(quotePrompt(type, opts))];
 }
@@ -11973,9 +11975,13 @@ async function handleQuoteText(deps, input) {
     await deps.clearPending(input.identityId);
     return null;
   }
+  if (input.text.trim().toLowerCase() === "cancel") {
+    await deps.clearPending(input.identityId);
+    return [text2("Quote cancelled. Tap Quote on the lead when you are ready.")];
+  }
   const tries = (p.tries ?? 0) + 1;
   const again = async (message) => {
-    if (tries >= MAX_TRIES2) {
+    if (tries >= QUOTE_MAX_TRIES) {
       await deps.clearPending(input.identityId);
       return [text2(`We could not read that. You can send your quote in the app: ${bookingLatestUrl(deps.siteUrl)}`)];
     }
@@ -12044,7 +12050,15 @@ async function sendQuote(deps, input, p, f) {
   }
   await deps.clearPending(input.identityId);
   if (result.status === "ok" || result.status === "duplicate") {
-    return [text2(`Quote sent: ${money0(f.amountMinor)}. We will tell you when the buyer replies.`)];
+    return [
+      text2(`${p.type === "inspection" ? "Inspection offer" : "Quote"} sent: ${money0(f.amountMinor)}. We will tell you when the buyer replies.`),
+      {
+        kind: "cta_url",
+        body: "Add the items and a note to this quote in the app. Optional.",
+        displayText: "Add items and a note",
+        url: `${deps.siteUrl.replace(/\/$/, "")}/vendor/leads/?lead=${encodeURIComponent(p.leadId)}`
+      }
+    ];
   }
   return [text2(`That quote did not go through. You can send it in the app: ${bookingLatestUrl(deps.siteUrl)}`)];
 }
