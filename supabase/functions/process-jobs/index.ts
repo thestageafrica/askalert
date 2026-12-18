@@ -1159,10 +1159,16 @@ Deno.serve(async (request) => {
           if (waveErr) throw new Error(waveErr.message ?? 'request_second_wave_failed');
           await client.rpc('ack_askalert_job', { p_msg_id: job.msg_id });
           processed += 1;
-        } else if (jobType === 'request_nudge' || jobType === 'request_escalate') {
-          // request_schedule_timers books these two, and no action is defined for either yet. They are acknowledged on
-          // purpose and logged by name, so they stop landing in the dead letters. Build the action before relying on them.
-          safeLog({ event: 'job_type_not_implemented', type: jobType });
+        } else if (jobType === 'request_escalate' || jobType === 'request_nudge') {
+          // 6 hours: an admin alert when the request is still open with no quote. 42 hours: an in-app notice to the buyer
+          // under the same test. Each is done once however many times the job runs.
+          const reqId = String(message.requestId ?? '');
+          if (!reqId) throw new Error(jobType + '_missing_request_id');
+          const { error: timerErr } = await client.rpc(
+            jobType === 'request_escalate' ? 'request_run_escalate' : 'request_run_nudge',
+            { p_request_id: reqId },
+          );
+          if (timerErr) throw new Error(timerErr.message ?? jobType + '_failed');
           await client.rpc('ack_askalert_job', { p_msg_id: job.msg_id });
           processed += 1;
         } else {
