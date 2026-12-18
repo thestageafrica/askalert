@@ -53,6 +53,8 @@ export type EmailSendInput = {
   replyTo?: string;
   /** Sender override: notices use the notifications address, sign-in mail the provider default. */
   from?: string;
+  /** Extra headers, e.g. List-Unsubscribe and List-Unsubscribe-Post on a notice that can be switched off. */
+  headers?: Record<string, string>;
 };
 
 export type EmailSendResult =

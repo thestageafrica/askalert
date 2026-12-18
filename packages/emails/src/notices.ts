@@ -61,6 +61,8 @@ export type BuyerNoticeInput = {
   /** Site path. Old shapes are repaired; anything not served falls back to the request page. */
   path?: string | null;
   requestId: string;
+  /** The unsubscribe page for this notice's group. Absent for a notice that cannot be switched off. */
+  unsubscribeUrl?: string | null;
   logoUrl: string;
   siteUrl?: string;
   supportEmail?: string;
@@ -409,6 +411,7 @@ export function renderBuyerNoticeEmail(input: BuyerNoticeInput): BrandedEmail {
     button: { label: copy.button, path: safeWebPath(input.path, webLinks.request(input.requestId)) },
     footnote: copy.footnote,
     manage: 'buyer',
+    unsubscribeUrl: input.unsubscribeUrl ?? undefined,
     logoUrl: input.logoUrl,
     siteUrl: input.siteUrl,
     supportEmail: input.supportEmail,

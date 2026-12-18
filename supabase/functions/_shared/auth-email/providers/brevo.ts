@@ -48,6 +48,7 @@ export class BrevoEmailProvider implements EmailProvider {
           htmlContent: input.html,
           textContent: input.text,
           headers: {
+            ...(input.headers ?? {}),
             'X-AskAlert-Idempotency-Key': input.idempotencyKey.slice(0, 256),
           },
         }),

@@ -26,6 +26,8 @@ export type RenderEmailInput = {
   footnote: string;
   /** Which notification settings page the footer links to. Internal admin alerts leave it out. */
   manage?: 'buyer' | 'vendor';
+  /** One-click unsubscribe page for this person, mode and group. Never set for a message that cannot be switched off. */
+  unsubscribeUrl?: string;
   logoUrl: string;
   siteUrl?: string;
   supportEmail?: string;
@@ -112,6 +114,7 @@ export function renderEmail(input: RenderEmailInput): BrandedEmail {
         ? input.button.absoluteUrl
         : absoluteWebUrl(input.button.path ?? '/app/', siteUrl),
     footerNote: clean(input.footnote),
+    unsubscribeUrl: input.unsubscribeUrl && /^https:\/\//.test(input.unsubscribeUrl) ? input.unsubscribeUrl : undefined,
     manageUrl: input.manage ? `${siteUrl}${NOTIFICATION_SETTINGS_PATH[input.manage]}` : undefined,
     supportEmail: input.supportEmail ?? DEFAULT_SUPPORT_EMAIL,
   };

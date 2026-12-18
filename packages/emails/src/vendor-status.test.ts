@@ -26,7 +26,7 @@ describe('renderVendorStatusEmail', () => {
       intro: input.body,
       label: 'Action needed',
       summary: [{ label: 'What happens next', value: 'Send the missing items so we can finish the check.' }],
-      manageUrl: 'https://www.askalert.com/vendor/notifications/',
+      manageUrl: 'https://www.askalert.com/vendor/notifications/settings/',
       supportEmail: 'support@askalert.com',
       ctaLabel: 'Fix this',
       ctaUrl: 'https://www.askalert.com/vendor/onboarding/',

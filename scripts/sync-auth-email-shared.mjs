@@ -18,6 +18,7 @@ const files = [
   'vendor-events.ts',
   'money.ts',
   'quote-moment.ts',
+  'unsubscribe.ts',
   'confirmation-url.ts',
   'render.ts',
   'vendor-status.ts',

@@ -53,6 +53,7 @@ export class ResendEmailProvider implements EmailProvider {
           subject: input.subject,
           html: input.html,
           text: input.text,
+          ...(input.headers ? { headers: input.headers } : {}),
         }),
       });
 

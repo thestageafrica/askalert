@@ -26,6 +26,7 @@ export const SERVED_PATHS: readonly string[] = [
   '/app/invoices/',
   '/app/menu/',
   '/app/notifications/',
+  '/app/notifications/settings/',
   '/app/payment/return/',
   '/app/plan/',
   '/app/request/done/',
@@ -34,6 +35,7 @@ export const SERVED_PATHS: readonly string[] = [
   '/app/saved/',
   '/app/services/',
   '/checkout/',
+  '/unsubscribe/',
   '/vendor/',
   '/vendor/account/',
   '/vendor/account/payout/',
@@ -49,6 +51,7 @@ export const SERVED_PATHS: readonly string[] = [
   '/vendor/leads/',
   '/vendor/menu/',
   '/vendor/notifications/',
+  '/vendor/notifications/settings/',
   '/vendor/onboarding/',
   '/vendor/plan/',
   '/vendor/profile/',
@@ -59,8 +62,8 @@ export const SERVED_PATHS: readonly string[] = [
 
 /** Notification settings for each side. This is the "Manage notifications" link in every email footer. */
 export const NOTIFICATION_SETTINGS_PATH = {
-  buyer: '/app/notifications/',
-  vendor: '/vendor/notifications/',
+  buyer: '/app/notifications/settings/',
+  vendor: '/vendor/notifications/settings/',
 } as const;
 
 export const webLinks = {

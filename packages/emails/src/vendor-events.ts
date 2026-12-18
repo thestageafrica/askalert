@@ -470,6 +470,8 @@ export type VendorEventEmailInput = {
   facts?: unknown;
   /** The notice's event_type, so the email can tell "payout sent" from "payout failed". Facts may carry it too. */
   eventType?: string;
+  /** The unsubscribe page for this notice's group. Absent for a notice that cannot be switched off. */
+  unsubscribeUrl?: string | null;
   logoUrl: string;
   siteUrl?: string;
   supportEmail?: string;
@@ -493,6 +495,7 @@ export function renderVendorEventEmail(input: VendorEventEmailInput): BrandedEma
     button: { label: built.button, path: vendorEventTarget(kind, facts, input.path) },
     footnote: VFOOT,
     manage: 'vendor',
+    unsubscribeUrl: input.unsubscribeUrl ?? undefined,
     logoUrl: input.logoUrl,
     siteUrl: input.siteUrl,
     supportEmail: input.supportEmail,

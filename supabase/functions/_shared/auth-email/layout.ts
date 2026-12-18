@@ -15,6 +15,8 @@ export type LayoutInput = {
   summary?: ReadonlyArray<{ label: string; value: string }>;
   /** "Manage notifications" link in the footer (absolute URL). */
   manageUrl?: string;
+  /** "Unsubscribe" link in the footer (absolute URL). Left out for messages that cannot be switched off. */
+  unsubscribeUrl?: string;
   /** Support address shown in the footer. */
   supportEmail?: string;
 };
@@ -67,6 +69,11 @@ export function renderAuthEmailHtml(input: LayoutInput): string {
 
   const manageLink = input.manageUrl
     ? `<a href="${escapeHtml(input.manageUrl)}" style="color:#8a90b0;text-decoration:underline;">Manage notifications</a>
+                  ·
+                  `
+    : '';
+  const unsubscribeLink = input.unsubscribeUrl
+    ? `<a href="${escapeHtml(input.unsubscribeUrl)}" style="color:#8a90b0;text-decoration:underline;">Unsubscribe from these emails</a>
                   ·
                   `
     : '';
@@ -139,7 +146,7 @@ ${BRANDED_MARKER_HTML}
                   ${FOOTER_TAGLINE}
                 </p>
                 <p style="margin:0;font-size:11px;line-height:1.5;color:#8a90b0;">
-                  ${manageLink}${supportLink}AskAlert Technologies Limited ·
+                  ${manageLink}${unsubscribeLink}${supportLink}AskAlert Technologies Limited ·
                   <a href="${siteUrl}" style="color:#8a90b0;text-decoration:underline;">${siteUrl.replace(/^https?:\/\//, '')}</a>
                   ·
                   <a href="${siteUrl}/privacy/" style="color:#8a90b0;text-decoration:underline;">Privacy</a>
@@ -178,6 +185,9 @@ export function renderAuthEmailText(input: LayoutInput): string {
   lines.push(input.footerNote, '', 'AskAlert · Lagos Nigeria');
   if (input.manageUrl) {
     lines.push(`Manage notifications: ${input.manageUrl}`);
+  }
+  if (input.unsubscribeUrl) {
+    lines.push(`Unsubscribe from these emails: ${input.unsubscribeUrl}`);
   }
   if (input.supportEmail) {
     lines.push(`Support: ${input.supportEmail}`);

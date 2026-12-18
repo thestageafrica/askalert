@@ -24,6 +24,18 @@ export {
   type RenderEmailInput,
 } from './email';
 export { NOT_BRANDED, sendEmail } from './send';
+export {
+  UNSUBSCRIBE_GROUPS,
+  UNSUBSCRIBE_TTL_MS,
+  signUnsubscribeToken,
+  unsubscribeHeaders,
+  unsubscribeLinks,
+  verifyUnsubscribeToken,
+  type UnsubscribeGroup,
+  type UnsubscribeMode,
+  type UnsubscribePayload,
+  type UnsubscribeVerdict,
+} from './unsubscribe';
 export { SENDER_SECRETS, addressOf, resolveNotificationSender, type NotificationSender, type SenderEnv } from './senders';
 export {
   BUYER_NOTICE_MILESTONES,
