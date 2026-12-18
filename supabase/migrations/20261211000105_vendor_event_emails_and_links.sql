@@ -57,6 +57,11 @@ begin
   if coalesce(new.mode, '') <> 'vendor' and coalesce(new.url, '') not like '/vendor/%' then
     return new;
   end if;
+  -- A row marked mode 'vendor' whose link opens the buyer's app (a vendor reply shown to the buyer) is the buyer's notice,
+  -- not the vendor's. It has its own buyer email path.
+  if coalesce(new.url, '') like '/app/%' then
+    return new;
+  end if;
   if new.user_id !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
     return new;
   end if;

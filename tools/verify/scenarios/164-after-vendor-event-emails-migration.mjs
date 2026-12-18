@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { createVendor } from '../helpers.mjs';
 import { JOB, call, makeWorld, seedLead } from '../p13x-fixtures.mjs';
 import { world } from './144-moderator-whatsapp-path.mjs';
@@ -35,10 +36,11 @@ export const tests = [
     },
   },
   {
-    name: 'a vendor quote still gives the buyer one offer notice (in-app, push, WhatsApp), a second from the same vendor waits once, and no vendor email is queued for the buyer',
+    name: 'a vendor quote still gives the buyer one offer notice (in-app, push, WhatsApp; email only from the second offer on), the per-vendor index allows one waiting notice per vendor, and no vendor email is queued for the buyer',
     async run({ admin, as }) {
       await admin.query(read('20261211000100_vendor_offer_notice.sql'));
       await admin.query(read('20261211000105_vendor_event_emails_and_links.sql'));
+      await admin.query(read('20261211000106_vendor_offer_email.sql'));
       const w = await world(admin, as);
       await admin.query('delete from public.buyer_update_deliveries');
       await admin.query("update public.requests set status = 'active' where id = $1", [w.requestId]);
@@ -46,12 +48,26 @@ export const tests = [
       const send = (amount) => svc(as, "select public.vendor_send_quote_internal($1, 'custom', $2, '{}'::jsonb, '', null, 48, 'system', null) as r", [w.leadId, amount]);
       await send(4500000);
       const rows = (await admin.query("select channel, status from public.buyer_update_deliveries where request_id = $1 and milestone = 'vendor_offer' order by channel", [w.requestId])).rows;
-      assert.deepEqual(rows.map((r) => `${r.channel}:${r.status}`), ['in_app:sent', 'push:queued', 'whatsapp:queued']);
-      await send(4600000);
-      const waiting = (await admin.query("select count(*)::int as n from public.buyer_update_deliveries where request_id = $1 and milestone = 'vendor_offer' and channel = 'whatsapp' and status = 'queued'", [w.requestId])).rows[0].n;
-      assert.equal(waiting, 1, 'the per-vendor queue index still allows one waiting notice per vendor');
-      const mine = (await admin.query("select count(*)::int as n from public.vendor_status_emails where user_id = $1", [w.buyer])).rows[0].n;
-      assert.equal(mine, 0, 'a buyer notice is never queued as a vendor email');
+      assert.deepEqual(rows.map((r) => `${r.channel}:${r.status}`), ['email:skipped', 'in_app:sent', 'push:queued', 'whatsapp:queued']);
+      assert.equal((await admin.query("select reason from public.buyer_update_deliveries where request_id = $1 and milestone = 'vendor_offer' and channel = 'email'", [w.requestId])).rows[0].reason, 'first_quote_email', 'the first offer keeps its first_quote email');
+      const quoteId = (await admin.query('select id from public.quotes where request_id = $1 limit 1', [w.requestId])).rows[0].id;
+      await admin.query("update public.buyer_update_deliveries set created_at = created_at - interval '11 minutes' where request_id = $1 and milestone = 'vendor_offer'", [w.requestId]);
+      await svc(as, "select public.request_record_event($1, 'quote_received', 'app', $2, $3::jsonb)",
+        [w.requestId, w.vendor.userId, JSON.stringify({ quoteId, leadId: w.leadId, kind: 'custom', amountMinor: 4200000, updated: true, revision: 2 })]);
+      const em = (await admin.query("select status, body from public.buyer_update_deliveries where request_id = $1 and milestone = 'vendor_offer' and channel = 'email' order by created_at", [w.requestId])).rows;
+      assert.deepEqual(em.map((r) => r.status), ['skipped', 'queued'], 'an updated quote queues its own email');
+      assert.match(em[1].body, /^Updated quote from/);
+      assert.ok(!/budget|\+234|@/i.test(em[1].body), 'no contact detail or budget');
+      const [v1, v2] = [randomUUID(), randomUUID()];
+      const add = (vendor, body) => admin.query(
+        `insert into public.buyer_update_deliveries (request_id, buyer_user_id, milestone, channel, status, title, body, payload)
+         values ($1, $2, 'vendor_offer', 'whatsapp', 'queued', 't', $3, $4::jsonb)`, [w.requestId, w.buyer, body, JSON.stringify({ vendorProfileId: vendor })]);
+      await admin.query("delete from public.buyer_update_deliveries where milestone = 'vendor_offer'");
+      await add(v1, 'one');
+      await add(v2, 'two');
+      await assert.rejects(() => add(v1, 'again'), /unique|duplicate/i, 'the per-vendor queue index still allows one waiting notice per vendor');
+      const mine = (await admin.query("select e.kind, n.event_type, n.mode, n.url from public.vendor_status_emails e join public.notifications n on n.id = e.notification_id where e.user_id = $1", [w.buyer])).rows;
+      assert.deepEqual(mine, [], 'a buyer notice is never queued as a vendor email');
       await admin.query('delete from public.buyer_update_deliveries');
     },
   },
