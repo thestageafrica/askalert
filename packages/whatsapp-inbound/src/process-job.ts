@@ -6,7 +6,7 @@ import {
   parseLeadAskButtonReply,
   parseLeadPickButtonReply,
 } from '@askalert/channels';
-import { parseAskQuestionButtonReply, parseChooseButtonReply } from '@askalert/core';
+import { parseAskQuestionButtonReply, parseChooseButtonReply, webLinks } from '@askalert/core';
 import {
   advanceCapture,
   buildCreateRequestRow,
@@ -180,7 +180,7 @@ export type WhatsAppStore = {
     requestId: string;
     choice: number;
     buyerUserId: string;
-  }) => Promise<{ ok: true; bookingId?: string | null } | { ok: false; error: string }>;
+  }) => Promise<{ ok: true; bookingId?: string | null; notice?: string | null } | { ok: false; error: string }>;
   /** Prompt 134: booking buttons and the typed answers to the questions they ask. */
   booking?: Omit<BookingInboundDeps, 'getPending' | 'setPending' | 'clearPending'>;
   /** The vendor's payout account on WhatsApp (Yes / No on the name). */
@@ -1184,9 +1184,25 @@ async function processInboundEventInner(
         choice: choose.choice,
         buyerUserId: identity.userId,
       });
-      // A choice that went through sends nothing from here: the booking records ONE payment_due notice ("You chose ...
-      // Pay ...") and the delivery drain sends it on every channel. Only a refusal is answered here.
-      if (!result.ok) {
+      // The booking records ONE payment_due notice ("You chose ... Pay ..."). In-app, push and email go out through the
+      // delivery drain. The WhatsApp copy is sent here, at once, so the buyer is not left waiting for the drain, and the
+      // database marks the queued WhatsApp delivery of that notice as skipped so it is never sent twice. The database gives
+      // no notice for a muted request, an opted-out buyer or a repeated tap, so none is sent for those.
+      if (result.ok) {
+        if (result.notice && !identity.optedOutAt) {
+          const link = `${config.siteUrl.replace(/\/$/, '')}${webLinks.request(choose.requestId)}`;
+          const inserted = await writeOutbox(
+            store,
+            config,
+            identity,
+            thread.id,
+            `choose-notice:${event.wamid}`,
+            `${result.notice}\n\nOpen: ${link}`,
+            { notificationEvent: 'payment_due' },
+          );
+          if (inserted) outbox += 1;
+        }
+      } else {
         const inserted = await writeOutbox(
           store,
           config,

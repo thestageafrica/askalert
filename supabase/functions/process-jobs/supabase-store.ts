@@ -343,7 +343,11 @@ export function createSupabaseWhatsAppStore(
         data && typeof data === 'object' && 'booking_id' in data
           ? ((data as { booking_id?: string | null }).booking_id ?? null)
           : null;
-      return { ok: true as const, bookingId };
+      const notice =
+        data && typeof data === 'object' && typeof (data as { notice?: unknown }).notice === 'string'
+          ? (data as { notice: string }).notice
+          : null;
+      return { ok: true as const, bookingId, notice };
     },
 
     async getPendingAction(identityId: string) {

@@ -12009,6 +12009,7 @@ async function finish(deps, input, p, fields) {
 var QUOTE_PENDING_KIND = "vendor_quote_input";
 var QUOTE_ID = /^lead:(quote|qtype:(fixed|inspection)):([0-9a-f-]{36})$/i;
 var money0 = (minor) => money(minor);
+var feeRangeMessage = (minMinor, maxMinor) => `The inspection fee must be between ${money0(minMinor)} and ${money0(maxMinor)}.`;
 function quotePrompt(type, opts) {
   return type === "fixed" ? "Reply with your price, and say if materials and transport are included, and when you can start. A voice note is fine. Example: \u20A645,000, materials included, transport not, can start tomorrow." : `Reply with your inspection fee, between ${money0(opts.fee_min_minor)} and ${money0(opts.fee_max_minor)}. Example: ${money0(opts.fee_default_minor)}. Next you pick the visit day and time.`;
 }
@@ -12118,7 +12119,7 @@ async function handleInspectionStepText(deps, input, p, again) {
   const opts = await deps.quote.options(input.userId, p.leadId);
   if (opts.status !== "ok") return [text2(`That request is no longer open. See it here: ${bookingLatestUrl(deps.siteUrl)}`)];
   if (parsed.amountMinor < opts.fee_min_minor || parsed.amountMinor > opts.fee_max_minor) {
-    return again(`The inspection fee must be between ${money0(opts.fee_min_minor)} and ${money0(opts.fee_max_minor)}. Reply with a fee in that range.`);
+    return again(feeRangeMessage(opts.fee_min_minor, opts.fee_max_minor));
   }
   await deps.setPending(input.identityId, QUOTE_PENDING_KIND, { ...p, expiresAtMs: now + QUOTE_TTL_MS, step: "day", feeMinor: parsed.amountMinor, tries: 0 });
   return [dayList(p.leadId, now, `Fee: ${money0(parsed.amountMinor)}. Which day can you visit?`)];
@@ -12239,11 +12240,7 @@ async function sendQuote(deps, input, p, f) {
     tokenHash: `quote:${p.leadId}:${input.wamid}`
   });
   if (result.status === "error" && result.code === "fee_out_of_range") {
-    return [
-      text2(
-        `The inspection fee must be between ${money0(result.min_minor ?? 0)} and ${money0(result.max_minor ?? 0)}. Reply with a fee in that range.`
-      )
-    ];
+    return [text2(feeRangeMessage(result.min_minor ?? 0, result.max_minor ?? 0))];
   }
   await deps.clearPending(input.identityId);
   if (result.status === "ok" || result.status === "duplicate") {
@@ -12887,7 +12884,23 @@ async function processInboundEventInner(event, config, baseStore, ctx, claude, m
         choice: choose.choice,
         buyerUserId: identity.userId
       });
-      if (!result.ok) {
+      if (result.ok) {
+        if (result.notice && !identity.optedOutAt) {
+          const link = `${config.siteUrl.replace(/\/$/, "")}${webLinks.request(choose.requestId)}`;
+          const inserted = await writeOutbox(
+            store,
+            config,
+            identity,
+            thread.id,
+            `choose-notice:${event.wamid}`,
+            `${result.notice}
+
+Open: ${link}`,
+            { notificationEvent: "payment_due" }
+          );
+          if (inserted) outbox += 1;
+        }
+      } else {
         const inserted = await writeOutbox(
           store,
           config,
