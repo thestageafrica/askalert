@@ -5,7 +5,7 @@ import { Button } from '@askalert/ui';
 import { z } from 'zod';
 import { adminBrowserClient } from '../lib/supabase-browser';
 import { adminRpc } from '../lib/admin-rpc';
-import { ConfirmDialog, EmptyState, FILTER_FIELD_CLASS, LoadingRows, Notice, Panel, StatGrid, StatTile, StatusBadge } from './admin-ui';
+import { ConfirmDialog, EmptyState, LoadingRows, Notice, Panel, StatGrid, StatTile, StatusBadge } from './admin-ui';
 
 const queueSchema = z.object({
   mode: z.enum(['off', 'shadow', 'enforce']),
@@ -45,12 +45,6 @@ const queueSchema = z.object({
 });
 type Queue = z.infer<typeof queueSchema>;
 
-const MODE_TEXT: Record<Queue['mode'], string> = {
-  off: 'Off: the rules and the contact filter only',
-  shadow: 'Test: the checker runs and is recorded, the rules decide',
-  enforce: 'On: a message is delivered only after the checker allows it',
-};
-
 const FLAG_TEXT: Record<string, string> = {
   contact_leak: 'Contact detail',
   scam: 'Scam',
@@ -71,7 +65,6 @@ export function ModerationQueue() {
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState<{ id: string; action: 'release' | 'block' } | null>(null);
-  const [mode, setMode] = useState<Queue['mode']>('off');
 
   const load = useCallback(async () => {
     const sb = adminBrowserClient();
@@ -81,7 +74,6 @@ export function ModerationQueue() {
     const parsed = queueSchema.safeParse(res.data);
     if (!parsed.success) { setNotice('Could not read the queue.'); return; }
     setData(parsed.data);
-    setMode(parsed.data.mode);
   }, []);
 
   useEffect(() => {
@@ -101,16 +93,6 @@ export function ModerationQueue() {
     if (res.error) setNotice(res.error.message.includes('permission_denied') ? 'Your role cannot do this.' : 'Could not save.');
     else if (res.data && res.data.ok === false) setNotice('Someone already dealt with this one.');
     else setNotice(confirm.action === 'release' ? 'Delivered.' : 'Stopped. The sender sees that it was not sent.');
-    await load();
-  }
-
-  async function saveMode() {
-    const sb = adminBrowserClient();
-    if (!sb) { setNotice('Sign in required.'); return; }
-    setBusy(true);
-    const res = await adminRpc(sb, 'admin_set_moderator_mode', { p_mode: mode });
-    setBusy(false);
-    setNotice(res.error ? (res.error.message.includes('permission_denied') ? 'Only the super admin can change this.' : 'Could not save.') : 'Saved.');
     await load();
   }
 
@@ -163,24 +145,6 @@ export function ModerationQueue() {
             ))}
           </ul>
         )}
-      </Panel>
-
-      <Panel id="mode" title="Message checker" description="A model reads each message between a buyer and a vendor before the other side sees it. Only the super admin can change this.">
-        <div className="flex flex-wrap items-end gap-3">
-          <label className="block text-sm font-semibold text-foreground">
-            Mode
-            <select className={`${FILTER_FIELD_CLASS} mt-1 block min-h-11`} value={mode} onChange={(e) => setMode(e.target.value as Queue['mode'])} disabled={busy}>
-              {(Object.keys(MODE_TEXT) as Array<Queue['mode']>).map((m) => (
-                <option key={m} value={m}>{MODE_TEXT[m]}</option>
-              ))}
-            </select>
-          </label>
-          <Button type="button" variant="primary" disabled={busy || mode === data.mode} onClick={() => void saveMode()}>Save</Button>
-        </div>
-        <p className="mt-3 text-sm text-muted-foreground">
-          The checker sends the message text, with contact details already hidden, to Anthropic. If it fails for 5 minutes the chat
-          switches to the rules only and you are alerted.
-        </p>
       </Panel>
 
       {data.recent.length > 0 ? (
