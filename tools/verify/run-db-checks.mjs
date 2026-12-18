@@ -117,6 +117,8 @@ try {
 
   const files = readdirSync(migrationsDir)
     .filter((name) => name.endsWith('.sql'))
+    // VERIFY_SKIP_MIGRATIONS=a,b leaves out files whose name contains a or b, to prove a migration stands alone.
+    .filter((name) => !(process.env.VERIFY_SKIP_MIGRATIONS ?? '').split(',').filter(Boolean).some((part) => name.includes(part)))
     .sort();
   say(`Replaying ${files.length} migrations…`);
   for (const file of files) {

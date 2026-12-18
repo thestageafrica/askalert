@@ -1,9 +1,15 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { createVendor } from '../helpers.mjs';
 import {
   FEE, JOB, addQuote, call, inspectionBookingWithFeePaid, makeWorld, seedLead, sendJobPrice, visitDone,
 } from '../p13x-fixtures.mjs';
+
+const repo = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+const read = (dir, name) => readFileSync(join(repo, 'supabase', dir, name), 'utf8');
 
 export const title = 'Quote unification: lead status rule, one job price and one inspection offer per lead, updates, lines';
 
@@ -150,6 +156,64 @@ export const tests = [
       const before = await count();
       await call(ctx.as, vendor, "select public.vendor_revise_quote($1, $2, $3::jsonb, '', 'app')", [sent.quote_id, JOB + 1, JSON.stringify({ lines: [{ name: 'Labour', amount_minor: JOB + 1 }] })]);
       assert.equal(await count(), before, 'an update adds no new notification');
+    },
+  },
+  {
+    name: 'migration 97 rolls back with data in place (blocked while a lead holds two open quotes), and applies again',
+    async run(ctx) {
+      const { admin } = ctx;
+      const up = read('migrations', '20261211000097_quote_unification.sql');
+      const down = read('rollbacks', '20261211000097_quote_unification.down.sql');
+      const world = await makeWorld(ctx);
+      const { vendor, leadId } = await vendorWithLead(ctx, world);
+      const offer = await send(ctx.as, vendor, leadId, 'inspection_offer', FEE, { visitAt: '2030-01-01T09:00:00Z', validHours: 48 });
+      const price = await send(ctx.as, vendor, leadId, 'custom', 150000, { lines: [{ name: 'Labour', amount_minor: 100000 }, { name: 'Parts', amount_minor: 50000 }], validHours: 48 });
+      await call(ctx.as, vendor, "select public.vendor_revise_quote($1, $2, $3::jsonb, 'Parts up', 'app')", [
+        price.quote_id, 170000, JSON.stringify({ lines: [{ name: 'Labour', amount_minor: 100000 }, { name: 'Parts', amount_minor: 70000 }] })]);
+      const exists = async (sql) => (await admin.query(sql)).rows[0].f;
+      const timeline = async () => (await call(ctx.as, world.buyer, 'select public.buyer_list_request_timeline($1) as r', [world.created.request_id])).rows[0].r.events.map((e) => e.label);
+
+      // 1. Two open quotes on a lead: the rollback refuses, and changes nothing.
+      await assert.rejects(() => admin.query(down), /rollback_blocked/);
+      assert.ok(await exists("select to_regclass('public.quotes_one_open_inspection_offer_per_lead_idx') as f"), 'still applied after a blocked rollback');
+      assert.ok(await exists("select to_regprocedure('public.vendor_revise_quote_pre97(uuid, integer, jsonb, text, text)') as f"));
+
+      // 2. One of them withdrawn: the rollback runs.
+      // Every lead in the database with two open quotes (the earlier tests left some) has its inspection offer withdrawn.
+      await admin.query(`update public.quotes set status = 'withdrawn'
+         where kind = 'inspection_offer' and status not in ('withdrawn', 'declined', 'expired')
+           and lead_id in (select lead_id from public.quotes where status not in ('withdrawn', 'declined', 'expired') group by lead_id having count(*) > 1)`);
+      assert.equal((await admin.query('select status from public.quotes where id = $1', [offer.quote_id])).rows[0].status, 'withdrawn');
+      await admin.query(down);
+      assert.equal(await exists("select to_regclass('public.quotes_one_open_inspection_offer_per_lead_idx') as f"), null);
+      assert.equal(await exists("select to_regclass('public.quotes_one_open_job_price_per_lead_idx') as f"), null);
+      assert.ok(await exists("select to_regclass('public.quotes_one_open_per_lead_idx') as f"), 'one open quote per lead is back');
+      assert.equal(await exists("select to_regprocedure('public.vendor_lead_mark_quoted(uuid)') as f"), null);
+      assert.equal(await exists("select to_regprocedure('public.vendor_revise_quote_pre97(uuid, integer, jsonb, text, text)') as f"), null);
+      assert.equal(await exists("select to_regprocedure('public.buyer_list_request_timeline_pre97(uuid)') as f"), null);
+      assert.equal((await admin.query("select count(*)::int as n from pg_trigger where tgname in ('quotes_mark_lead_quoted','quotes_clean_lines','booking_job_quotes_mark_lead_quoted')")).rows[0].n, 0);
+      // The data stays: the revised quote with its lines, the withdrawn offer.
+      const kept = (await admin.query('select revision, amount_minor, breakdown from public.quotes where id = $1', [price.quote_id])).rows[0];
+      assert.equal(kept.revision, 2);
+      assert.equal(kept.amount_minor, 170000);
+      assert.equal(kept.breakdown.lines.length, 2);
+      // Earlier behaviour: the timeline still reads, an inspection offer next to the open job price is refused.
+      assert.ok((await timeline()).includes('Quote received'));
+      await assert.rejects(() => send(ctx.as, vendor, leadId, 'inspection_offer', FEE, { visitAt: '2030-01-01T09:00:00Z' }), /quote_already_open/);
+
+      // 3. It applies again and the data and behaviour are back.
+      await admin.query(up);
+      assert.ok(await exists("select to_regclass('public.quotes_one_open_inspection_offer_per_lead_idx') as f"));
+      assert.equal(await exists("select to_regclass('public.quotes_one_open_per_lead_idx') as f"), null);
+      const again = (await admin.query('select revision, amount_minor, breakdown from public.quotes where id = $1', [price.quote_id])).rows[0];
+      assert.deepEqual(again, kept);
+      const second = await send(ctx.as, vendor, leadId, 'inspection_offer', FEE, { visitAt: '2030-01-01T09:00:00Z' });
+      assert.ok(second.quote_id, 'one job price and one inspection offer are allowed again');
+      await call(ctx.as, vendor, "select public.vendor_revise_quote($1, $2, $3::jsonb, '', 'app')", [price.quote_id, 171000, JSON.stringify({ lines: [{ name: 'All', amount_minor: 171000 }] })]);
+      assert.ok((await timeline()).includes('Quote updated'));
+      await admin.query("update public.vendor_leads set status = 'sent' where id = $1", [leadId]);
+      await call(ctx.as, vendor, "select public.vendor_revise_quote($1, $2, $3::jsonb, '', 'app')", [price.quote_id, 172000, JSON.stringify({ lines: [{ name: 'All', amount_minor: 172000 }] })]);
+      assert.equal(await leadStatus(admin, leadId), 'quoted', 'the lead rule works again after re-applying');
     },
   },
   {
