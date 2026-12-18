@@ -266,6 +266,8 @@ export type WhatsAppQuoteCard = {
 
 /** Top 3 quote cards. WA allows 3 reply buttons — See all goes in the body link. */
 export function buildWhatsAppQuoteCard(input: {
+  /** When the message is built (Unix ms). Each button then names its quote and this moment, so a tap on an older message can be told from one on the newest. */
+  sentAtMs?: number;
   requestId: string;
   options: QuoteCardOption[];
   compareUrl: string;
@@ -284,8 +286,12 @@ export function buildWhatsAppQuoteCard(input: {
     `See all: ${input.compareUrl}`,
   ].join('\n');
 
-  const buttons = top.map((_, index) => ({
-    id: `bf:choose:${input.requestId}:${index + 1}`,
+  const stamp = input.sentAtMs != null ? Math.floor(input.sentAtMs / 1000) : null;
+  const buttons = top.map((opt, index) => ({
+    id:
+      stamp != null && opt.quoteId
+        ? `bf:choose:${input.requestId}:${index + 1}:${opt.quoteId}:${stamp}`
+        : `bf:choose:${input.requestId}:${index + 1}`,
     title: `Choose ${index + 1}`,
   }));
 
@@ -297,13 +303,23 @@ export function buildWhatsAppQuoteCard(input: {
   };
 }
 
-/** Parse `bf:choose:{requestId}:{n}` from a WhatsApp button reply. */
-export function parseChooseButtonReply(replyId: string): { requestId: string; choice: number } | null {
-  const match = /^bf:choose:([0-9a-f-]{36}):([123])$/i.exec(replyId.trim());
+/**
+ * Parse `bf:choose:{requestId}:{n}` or `bf:choose:{requestId}:{n}:{quoteId}:{unixSeconds}` from a WhatsApp button reply.
+ * The long form names the quote the button showed and when the message was built; the short form is from messages sent earlier.
+ */
+export function parseChooseButtonReply(
+  replyId: string,
+): { requestId: string; choice: number; quoteId: string | null; listAtSeconds: number | null } | null {
+  const match = /^bf:choose:([0-9a-f-]{36}):([123])(?::([0-9a-f-]{36}):(\d{1,12}))?$/i.exec(replyId.trim());
   if (!match) {
     return null;
   }
-  return { requestId: match[1]!, choice: Number(match[2]) };
+  return {
+    requestId: match[1]!,
+    choice: Number(match[2]),
+    quoteId: match[3] ?? null,
+    listAtSeconds: match[4] ? Number(match[4]) : null,
+  };
 }
 
 /** Parse `bf:ask:{requestId}:{quoteId}` — hub relay lands in Prompt 101. */

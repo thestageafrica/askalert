@@ -38,6 +38,7 @@ const clearTier = async (ctx, w) => call(ctx.as, w.ops, "select public.admin_set
 // ---- Choose ----------------------------------------------------------------------------------------------------------
 async function setup(admin, as, { optedOut = false, muted = false } = {}) {
   await admin.query(read('20261211000109_fee_limits_one_source_and_choose_notice.sql')); // scenario 165 puts 107's accept function back
+  await admin.query(read('20261211000111_stale_choose_guard.sql')); // and its three-argument Choose function
   const w = await world(admin, as);
   await admin.query("update public.requests set status = 'active', need_payload = coalesce(need_payload, '{}'::jsonb) || '{\"title\":\"Generator repair\"}'::jsonb where id = $1", [w.requestId]);
   await admin.query('update public.vendor_leads set mission_id = (select m.id from public.missions m where m.request_id = $1 limit 1) where id = $2', [w.requestId, w.leadId]);

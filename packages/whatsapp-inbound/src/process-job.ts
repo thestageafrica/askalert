@@ -180,6 +180,8 @@ export type WhatsAppStore = {
     requestId: string;
     choice: number;
     buyerUserId: string;
+    quoteId?: string | null;
+    listAtSeconds?: number | null;
   }) => Promise<{ ok: true; bookingId?: string | null; notice?: string | null } | { ok: false; error: string }>;
   /** Prompt 134: booking buttons and the typed answers to the questions they ask. */
   booking?: Omit<BookingInboundDeps, 'getPending' | 'setPending' | 'clearPending'>;
@@ -1183,6 +1185,8 @@ async function processInboundEventInner(
         requestId: choose.requestId,
         choice: choose.choice,
         buyerUserId: identity.userId,
+        quoteId: choose.quoteId,
+        listAtSeconds: choose.listAtSeconds,
       });
       // The booking records ONE payment_due notice ("You chose ... Pay ..."). In-app, push and email go out through the
       // delivery drain. The WhatsApp copy is sent here, at once, so the buyer is not left waiting for the drain, and the
@@ -1203,13 +1207,18 @@ async function processInboundEventInner(
           if (inserted) outbox += 1;
         }
       } else {
+        // An offer that changed since the message was sent is never booked. Say so and give the current options.
+        const changed = result.error === 'offer_changed';
+        const link = `${config.siteUrl.replace(/\/$/, '')}${webLinks.request(choose.requestId)}`;
         const inserted = await writeOutbox(
           store,
           config,
           identity,
           thread.id,
           `choose:${event.wamid}`,
-          'That option is no longer available. Open the app to compare the others.',
+          changed
+            ? `That offer has changed since this message was sent, so nothing was booked. See the current options: ${link}`
+            : 'That option is no longer available. Open the app to compare the others.',
         );
         if (inserted) outbox += 1;
       }

@@ -110,6 +110,7 @@ export function buyerQuoteOutboxPayload(input: {
 }
 
 export function buildBuyerQuoteCardPayload(input: {
+  sentAtMs?: number;
   requestId: string;
   deliveryId: string;
   options: QuoteCardOption[];
@@ -121,6 +122,7 @@ export function buildBuyerQuoteCardPayload(input: {
   quoteIds: string[];
 } {
   const card = buildWhatsAppQuoteCard({
+    sentAtMs: input.sentAtMs,
     requestId: input.requestId,
     options: input.options,
     compareUrl: input.compareUrl,

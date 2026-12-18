@@ -330,14 +330,23 @@ export function createSupabaseWhatsAppStore(
       requestId: string;
       choice: number;
       buyerUserId: string;
+      quoteId?: string | null;
+      listAtSeconds?: number | null;
     }) {
       const { data, error } = await client.rpc('service_buyer_accept_quote_choice', {
         p_request_id: input.requestId,
         p_choice: input.choice,
         p_buyer_user_id: input.buyerUserId,
+        p_quote_id: input.quoteId ?? null,
+        p_list_at_s: input.listAtSeconds ?? null,
       });
       if (error) {
         return { ok: false as const, error: error.message };
+      }
+      // The database refuses an offer that is no longer the current open one; nothing was booked.
+      if (data && typeof data === 'object' && (data as { ok?: unknown }).ok === false) {
+        const reason = (data as { reason?: unknown }).reason;
+        return { ok: false as const, error: typeof reason === 'string' ? reason : 'offer_changed' };
       }
       const bookingId =
         data && typeof data === 'object' && 'booking_id' in data

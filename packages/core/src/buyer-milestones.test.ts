@@ -121,6 +121,8 @@ describe('WhatsApp quote cards', () => {
     expect(parsed).toEqual({
       requestId: '11111111-1111-4111-8111-111111111111',
       choice: 2,
+      quoteId: null,
+      listAtSeconds: null,
     });
     expect(parseChooseButtonReply('other')).toBeNull();
   });

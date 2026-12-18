@@ -76,3 +76,35 @@ describe('Choose on WhatsApp sends the one confirmation at once', () => {
     expect(t.bodies().some((b) => b.includes('You chose'))).toBe(false);
   });
 });
+
+describe('a Choose on an offer that has changed', () => {
+  const sendChoose = async (accept: () => Promise<{ ok: true; bookingId?: string | null; notice?: string | null } | { ok: false; error: string }>, replyId: string) => {
+    const t = await linkedBuyer(accept);
+    const wamid = 'wamid_stale';
+    await processWhatsAppWebhookJob({ config, payload: message(wamid, { type: 'button', id: replyId }), eventIds: [wamid], store: t.store });
+    return t;
+  };
+
+  it('books nothing, says the offer has changed, and gives the link to the current options', async () => {
+    const t = await sendChoose(async () => ({ ok: false, error: 'offer_changed' }), `bf:choose:${REQUEST}:1`);
+    expect(t.bodies().filter((b) => !b.startsWith('What do you need'))).toEqual([`That offer has changed since this message was sent, so nothing was booked. See the current options: https://askalert.example/app/request/open/?id=${REQUEST}`]);
+  });
+
+  it('passes the offer and the time named by the button to the database', async () => {
+    const seen: unknown[] = [];
+    const t = await linkedBuyer(async () => ({ ok: false, error: 'offer_changed' }));
+    const original = t.store.acceptQuoteChoice!;
+    t.store.acceptQuoteChoice = async (input) => {
+      seen.push(input);
+      return original(input);
+    };
+    const quote = '66666666-6666-4666-8666-666666666666';
+    await processWhatsAppWebhookJob({ config, payload: message('wamid_c2', { type: 'button', id: `bf:choose:${REQUEST}:2:${quote}:1700000000` }), eventIds: ['wamid_c2'], store: t.store });
+    expect(seen).toEqual([{ requestId: REQUEST, choice: 2, buyerUserId: 'buyer-user', quoteId: quote, listAtSeconds: 1700000000 }]);
+  });
+
+  it('other failures keep the earlier wording', async () => {
+    const t = await sendChoose(async () => ({ ok: false, error: 'quote_not_found' }), `bf:choose:${REQUEST}:1`);
+    expect(t.bodies().filter((b) => !b.startsWith('What do you need'))).toEqual(['That option is no longer available. Open the app to compare the others.']);
+  });
+});
