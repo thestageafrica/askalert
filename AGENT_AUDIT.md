@@ -2,6 +2,8 @@
 
 Date: 2026-12-17. Read-only: no code was changed. No secret was found or printed.
 
+**Since this audit (later the same day):** it is a snapshot from before the work on Prompts 139 to 143. In particular, the `AGENT_AUTOPILOT_ENABLED` flag it reports as missing is added by migration 66 (default off, and `agent-turn` refuses Autopilot while it is off). Check the code before acting on any other row.
+
 **Scope and honesty note.** This is a code-reading audit. I read the two Claude call sites in full, the agent package layout, and the signatures and key parts of the p85, p86, p102 and p103 migrations. I did not read every line of the large SQL functions (`agent_hub_assist_turn`, `agent_hub_autopilot_turn`, `negotiation_propose_counter`). Rows marked "check" need a second look. **Step 7 (10 live calls per role, 2,000 naira cap) was NOT run**: no `ANTHROPIC_API_KEY` is available in this environment, and I will not print or handle the key. The cost table below is therefore empty.
 
 ## 1. Where Claude is called

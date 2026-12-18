@@ -1,6 +1,6 @@
 # Moderator: measured baseline and a design for a model-based second layer
 
-Status (2026-12-17): built and committed locally, nothing applied or deployed. Sections 1 to 3 are the design and the measured baseline. Section 4 is what was built, the decisions taken on the three open questions, and what is left before the switch is turned on.
+Status (2026-12-18): built and committed. Per the owner: migrations 73 to 78 are applied, 79 to 85 are being applied, 86 to 88 are not yet applied. The `moderate-message` function is not deployed and the moderator mode is `off`; `shadow` comes next and `enforce` is not to be used yet. Sections 1 to 3 are the design and the measured baseline. Section 4 is what was built, the decisions taken on the three open questions, and what is left before the switch is turned on.
 
 ## 1. What the production rules do today (measured)
 

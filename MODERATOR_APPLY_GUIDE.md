@@ -1,6 +1,6 @@
-# Apply guide: migrations 73 to 83 (moderator rules and model layer)
+# Apply guide: migrations 73 to 85 (moderator rules and model layer)
 
-Nothing here has been applied. These are the steps for you to run, in this order, after you have pushed.
+These are the steps for you to run, in this order. As of 2026-12-17, by the owner: 73 to 78 are applied, 79 to 85 are being applied, `moderate-message` is not deployed. Later migrations (86 to 88) are in the last section.
 Migrations 78 to 81 are newer than your first list (78 hides six extra contact forms; 79 moves the checker to Sonnet; 80 adds the POS and cash-collection rules; 81 adds the checker's own spend cap). Apply in numeric order.
 
 Rules for the whole list:
@@ -179,3 +179,16 @@ The buyer's plan must include WhatsApp chat (Buyer Free does not). Both phones m
 1. Deploy the Edge Function `moderate-message` (`npx supabase functions deploy moderate-message --project-ref krrvatcjgytdbsiyvqyh --yes`) and set its secrets as your deploy notes say.
 2. Run the live role eval for both models and read the moderator false-positive rate (your decision before enforce).
 3. As admin_super, set the mode to `shadow` first (the model runs and is recorded; delivery is unchanged), look at the queue, then `enforce`.
+
+## Newer: 86 to 88 (not applied)
+Apply in order with `pnpm db:push`, then deploy `process-jobs` and the web app. Rollbacks are the matching `.down.sql` files, newest first.
+
+- **86** finds each request's budget figure in text vendors can read, in any common format, and hides it. It rewrites rows as it applies and keeps the old values in `budget_scrub86_backup` (admin SQL only). Drop that table once you are satisfied. Messages already sent on WhatsApp are only counted.
+- **87** lets a vendor's message reach a buyer without WhatsApp chat on WhatsApp inside an open 24-hour window only, with no template and no allowance.
+- **88** makes Decline and swipe-replies on a lead alert work, and shows a short lead code in the closed-window alert. No Meta template change.
+
+Counts after applying (no text, no names):
+```sql
+select jsonb_pretty(value) from public.app_settings where key = 'budget.scrub86';
+```
+`before` is what was found, `after` what remains. In `after`, no line should have `"kind": "to_scrub"`. `already_sent` is the number of WhatsApp messages that carried a figure and cannot be recalled. `buyer_typed` and `vendor_typed` are chat lines people wrote themselves, and `unlinked` rows name no request: none of those three is rewritten.
