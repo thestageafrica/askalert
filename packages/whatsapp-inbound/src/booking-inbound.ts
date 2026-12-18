@@ -98,6 +98,9 @@ export type BookingReply =
 export const BOOKING_PENDING_KIND = 'booking_input';
 const PENDING_TTL_MS = 30 * 60 * 1000;
 const MAX_TRIES = 3;
+/** The quote step waits 10 minutes, and one reminder for text that is not an amount. */
+const QUOTE_TTL_MS = 10 * 60 * 1000;
+const QUOTE_MAX_TRIES = 2;
 
 const text = (body: string): BookingReply => ({ kind: 'text', body });
 
@@ -291,7 +294,7 @@ async function finish(
 }
 
 // ---------------------------------------------------------------------------
-// Vendor quoting: Quote -> (Fixed price | Inspection first) -> typed or spoken answer.
+// Vendor quoting: Quote -> (Send quote | Inspection offer) -> typed or spoken answer.
 // The buyer's ceiling and target are never read here, and no model is involved.
 // ---------------------------------------------------------------------------
 export const QUOTE_PENDING_KIND = 'vendor_quote_input';
@@ -320,7 +323,7 @@ function quotePrompt(type: 'fixed' | 'inspection', opts: Extract<QuoteOptions, {
 
 const EARLIEST = /\b(today|tonight|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day|(?:in|within)\s+\d+\s+(?:hour|day|week)s?|next week|this week|this weekend)\b/i;
 
-/** A tap on Quote, or on the Fixed price / Inspection first choice. Null when not a quote button. */
+/** A tap on Quote, or on the Send quote / Inspection offer choice. Null when not a quote button. */
 export async function handleQuoteButton(
   deps: BookingInboundDeps,
   input: { userId: string; identityId: string; replyId: string },
@@ -344,8 +347,8 @@ export async function handleQuoteButton(
         kind: 'buttons',
         body: 'How do you want to quote this job?',
         buttons: [
-          { id: `lead:qtype:fixed:${leadId}`, title: 'Fixed price' },
-          { id: `lead:qtype:inspection:${leadId}`, title: 'Inspection first' },
+          { id: `lead:qtype:fixed:${leadId}`, title: 'Send quote' },
+          { id: `lead:qtype:inspection:${leadId}`, title: 'Inspection offer' },
         ],
       },
     ];
@@ -353,7 +356,7 @@ export async function handleQuoteButton(
   if ((type === 'fixed' && !opts.allow_fixed) || (type === 'inspection' && !opts.allow_inspection)) {
     return [text('That quote type is not available for this service.')];
   }
-  const pending: QuotePending = { leadId, type, expiresAtMs: now + PENDING_TTL_MS, tries: 0 };
+  const pending: QuotePending = { leadId, type, expiresAtMs: now + QUOTE_TTL_MS, tries: 0 };
   await deps.setPending(input.identityId, QUOTE_PENDING_KIND, pending);
   return [text(quotePrompt(type, opts))];
 }
@@ -372,9 +375,14 @@ export async function handleQuoteText(
     await deps.clearPending(input.identityId);
     return null;
   }
+  // "cancel" leaves the quote step. Nothing is sent.
+  if (input.text.trim().toLowerCase() === 'cancel') {
+    await deps.clearPending(input.identityId);
+    return [text('Quote cancelled. Tap Quote on the lead when you are ready.')];
+  }
   const tries = (p.tries ?? 0) + 1;
   const again = async (message: string): Promise<BookingReply[]> => {
-    if (tries >= MAX_TRIES) {
+    if (tries >= QUOTE_MAX_TRIES) {
       await deps.clearPending(input.identityId);
       return [text(`We could not read that. You can send your quote in the app: ${bookingLatestUrl(deps.siteUrl)}`)];
     }
@@ -452,7 +460,15 @@ async function sendQuote(
   }
   await deps.clearPending(input.identityId);
   if (result.status === 'ok' || result.status === 'duplicate') {
-    return [text(`Quote sent: ${money0(f.amountMinor)}. We will tell you when the buyer replies.`)];
+    return [
+      text(`${p.type === 'inspection' ? 'Inspection offer' : 'Quote'} sent: ${money0(f.amountMinor)}. We will tell you when the buyer replies.`),
+      {
+        kind: 'cta_url',
+        body: 'Add the items and a note to this quote in the app. Optional.',
+        displayText: 'Add items and a note',
+        url: `${deps.siteUrl.replace(/\/$/, '')}/vendor/leads/?lead=${encodeURIComponent(p.leadId)}`,
+      },
+    ];
   }
   return [text(`That quote did not go through. You can send it in the app: ${bookingLatestUrl(deps.siteUrl)}`)];
 }

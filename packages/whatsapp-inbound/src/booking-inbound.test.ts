@@ -151,12 +151,12 @@ describe('vendor quoting on WhatsApp', () => {
     return { ...base, sent };
   }
 
-  it('asks Fixed price or Inspection first by buttons when both are allowed', async () => {
+  it('asks Send quote or Inspection offer by buttons when both are allowed', async () => {
     const { deps } = quoteDeps(both);
     const r = await handleQuoteButton(deps, { userId: VENDOR, identityId: 'v1', replyId: `lead:quote:${LEAD}` });
     expect(r?.[0]).toMatchObject({ kind: 'buttons' });
     const buttons = (r?.[0] as { buttons: { id: string; title: string }[] }).buttons;
-    expect(buttons.map((b) => b.title)).toEqual(['Fixed price', 'Inspection first']);
+    expect(buttons.map((b) => b.title)).toEqual(['Send quote', 'Inspection offer']);
     expect(buttons.every((b) => b.title.length <= 20)).toBe(true);
   });
 
@@ -185,6 +185,9 @@ describe('vendor quoting on WhatsApp', () => {
     expect(sent[0]).toMatchObject({ type: 'fixed', amountMinor: 4500000, leadId: LEAD, tokenHash: `quote:${LEAD}:w1` });
     expect(sent[0]!.breakdown).toMatchObject({ includesMaterials: true, includesTransport: true, earliestAvailability: 'tomorrow' });
     expect((r?.[0] as { body: string }).body).toMatch(/Quote sent/);
+    // After sending: a link to add items and a note on the web composer (the lead page until the composer ships).
+    expect(r?.[1]).toMatchObject({ kind: 'cta_url', displayText: 'Add items and a note' });
+    expect((r?.[1] as { url: string }).url).toContain(`/vendor/leads/?lead=${LEAD}`);
   });
 
   it('asks one clarifying question when materials and transport are not said, then sends', async () => {
@@ -213,12 +216,37 @@ describe('vendor quoting on WhatsApp', () => {
     expect(sent).toHaveLength(0);
   });
 
-  it('gives up after three unreadable answers', async () => {
+  it('reminds once about text that is not an amount, then leaves the quote step', async () => {
     const { deps, sent, pending } = quoteDeps(both);
     await handleQuoteButton(deps, { userId: VENDOR, identityId: 'v1', replyId: `lead:qtype:fixed:${LEAD}` });
-    for (const w of ['a', 'b', 'c']) await handleQuoteText(deps, { userId: VENDOR, identityId: 'v1', wamid: w, text: 'hello there' });
+    const first = await handleQuoteText(deps, { userId: VENDOR, identityId: 'v1', wamid: 'a', text: 'hello there' });
+    expect((first?.[0] as { body: string }).body).not.toMatch(/app/);
+    expect(pending.has('v1')).toBe(true);
+    const second = await handleQuoteText(deps, { userId: VENDOR, identityId: 'v1', wamid: 'b', text: 'hello again' });
+    expect((second?.[0] as { body: string }).body).toMatch(/send your quote in the app/);
     expect(sent).toHaveLength(0);
     expect(pending.size).toBe(0);
+  });
+
+  it('cancel leaves the quote step and sends nothing', async () => {
+    const { deps, sent, pending } = quoteDeps(both);
+    await handleQuoteButton(deps, { userId: VENDOR, identityId: 'v1', replyId: `lead:qtype:fixed:${LEAD}` });
+    const r = await handleQuoteText(deps, { userId: VENDOR, identityId: 'v1', wamid: 'a', text: '  Cancel ' });
+    expect((r?.[0] as { body: string }).body).toMatch(/cancelled/i);
+    expect(sent).toHaveLength(0);
+    expect(pending.size).toBe(0);
+  });
+
+  it('the quote step expires after 10 minutes, and not before', async () => {
+    const { deps, sent } = quoteDeps(both);
+    await handleQuoteButton(deps, { userId: VENDOR, identityId: 'v1', replyId: `lead:qtype:fixed:${LEAD}` });
+    const late = { ...deps, nowMs: () => NOW + 11 * 60 * 1000 };
+    expect(await handleQuoteText(late, { userId: VENDOR, identityId: 'v1', wamid: 'a', text: '₦45,000, both, tomorrow' })).toBeNull();
+    expect(sent).toHaveLength(0);
+    await handleQuoteButton(deps, { userId: VENDOR, identityId: 'v1', replyId: `lead:qtype:fixed:${LEAD}` });
+    const soon = { ...deps, nowMs: () => NOW + 9 * 60 * 1000 };
+    await handleQuoteText(soon, { userId: VENDOR, identityId: 'v1', wamid: 'b', text: '₦45,000, materials included, transport included, tomorrow' });
+    expect(sent).toHaveLength(1);
   });
 });
 
