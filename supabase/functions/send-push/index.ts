@@ -8,6 +8,7 @@
  */
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 import webpush from 'https://esm.sh/web-push@3.6.7';
+import { safeWebPath } from '../_shared/auth-email/web-links.ts';
 
 const cors = {
   'access-control-allow-origin': '*',
@@ -116,7 +117,8 @@ Deno.serve(async (request) => {
   const payload = JSON.stringify({
     title: notification.title,
     body: notification.body,
-    url: notification.url,
+    // A notice stored before the link builder existed can hold an old shape (/app/request/<id>): repaired when sent.
+    url: safeWebPath(notification.url, '/app/'),
     notificationId: notification.id,
     mode: notification.mode ?? 'buyer',
   });
