@@ -152,10 +152,13 @@ export const tests = [
       const world = await makeWorld(ctx);
       const { vendor, leadId } = await vendorWithLead(ctx, world);
       const sent = await send(ctx.as, vendor, leadId, 'custom', JOB, { lines: [{ name: 'Labour', amount_minor: JOB }] });
-      const count = async () => Number((await ctx.admin.query('select count(*) from public.notifications where user_id = $1', [world.buyer])).rows[0].count);
+      const count = async () => Number((await ctx.admin.query('select count(*) from public.notifications where user_id = $1 and coalesce(data->>\'milestone\', \'\') <> \'vendor_offer\'', [world.buyer])).rows[0].count);
       const before = await count();
       await call(ctx.as, vendor, "select public.vendor_revise_quote($1, $2, $3::jsonb, '', 'app')", [sent.quote_id, JOB + 1, JSON.stringify({ lines: [{ name: 'Labour', amount_minor: JOB + 1 }] })]);
-      assert.equal(await count(), before, 'an update adds no new notification');
+      // The vendor_offer notice (migration 100) announces an update; first_quote and quotes_ready must not start again.
+      assert.equal(await count(), before, 'an update starts no first_quote or quotes_ready notice');
+      const started = await ctx.admin.query("select count(*)::int as n from public.notifications where user_id = $1 and data->>'milestone' in ('first_quote', 'quotes_ready')", [world.buyer]);
+      assert.equal(started.rows[0].n, 1, 'only the first quote started first_quote');
     },
   },
   {
