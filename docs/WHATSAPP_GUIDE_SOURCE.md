@@ -75,7 +75,7 @@ Copy is exact. "Sent to the buyer for <title> ✓" is built by `sentLine` (PJ:51
 
 | When | Copy | Code |
 |---|---|---|
-| A message was sent (buyer to vendor, or vendor to buyer) | `Sent to the buyer for <title> ✓` or `Sent to the vendor for <title> ✓`. Adds ` We hid contact details.` when numbers or links were removed. | PJ:513 |
+| A message was sent (buyer to vendor, or vendor to buyer) | `Sent to <vendor business name> for <title> ✓` for a buyer, `Sent to <buyer first name> for <title> ✓` for a vendor. If the name is not known: `Sent to the vendor for …` or `Sent to the buyer for …`. Never a phone number. Adds ` We hid contact details.` when numbers or links were removed. | PJ:513 |
 | The other side cannot get WhatsApp now | Adds ` They will see it in the app chat: they cannot get it on WhatsApp right now.` | PJ:504 |
 | The message is being checked first | Adds ` It is being checked first.` | PJ:507 |
 | Refused (payments or contact details) | `This message can't be sent. Please keep payments and contact details inside AskAlert.` | PJ:533 |
@@ -83,7 +83,7 @@ Copy is exact. "Sent to the buyer for <title> ✓" is built by `sentLine` (PJ:51
 | Plan allowance used up | `Your chat allowance is used up, so this was not sent. Open the AskAlert app to see your plan and how many messages you have left.` | PJ:496 |
 | Sending too fast (database) | `You are sending messages too fast. Wait a minute and try again.` | PJ:497 |
 | Other failure | `Could not send that. Try again in the app.` | PJ:498 |
-| Two chats within 30 minutes | `Which chat is this for?` with buttons (up to 3) or a list ("Choose chat") of chat titles | PJ:1545-1553 |
+| Two chats within 30 minutes | `Which chat is this for?`. Up to 3 chats: the message lists `1. <name>, <request title>` and each button is the name (the request title when two chats share a name). More than 3: a list ("Choose chat") with the name as the row title and the request title as its description. Names: a buyer sees vendor business names; a vendor sees buyer first names. | PJ:1545-1553 |
 | The which-chat answer came late | `That question has expired. Send your message again.` | PJ:521 |
 | Nothing to reply to (vendor) | `I did not send that to anyone. Tap Reply on a buyer message, or Quote or Ask on a lead. To request a service yourself, send menu.` | PJ:485 |
 | Which lead | `Which lead is this about?` | PJ:1455, `ask-relay.ts:116` |
@@ -106,8 +106,8 @@ Copy is exact. "Sent to the buyer for <title> ✓" is built by `sentLine` (PJ:51
 | System error | `Something went wrong on our side. Your message was not lost. Please try again in a minute.` | PJ:520 |
 | Help | `AskAlert WhatsApp commands:` list of MENU, HELP, RESTART, CANCEL, HUMAN, STOP / START | KW:50 |
 | Menu | `Choose: start a new request (send what you need), HELP for commands, or HUMAN for a person.` | KW:62 |
-| Relayed message to the buyer | `Question from <vendor first word>:` then the text, then `Tap Reply, or open the chat:` and a link | `20260392000001_vendor_ask_relay_p101.sql:444` |
-| Relayed message to the vendor | `Reply from Buyer · <first name>:` then the text, then `Open chat:` and a link | same file, line 447 |
+| Relayed message, vendor to buyer | `Message from <vendor business name>:` then the text. `Question from <vendor business name>:` only for the Ask flow (Ask button, swipe on a lead alert, in-app ask). Then `Tap Reply, or open the chat:` and a link. | `supabase/migrations/20261211000091_relay_message_labels.sql` (trigger `whatsapp_relay_label_shape`) |
+| Relayed message, buyer to vendor | `Message from <buyer first name>:`. `Reply from <buyer first name>:` only when it answers a vendor question. `Question from <buyer first name>:` for a buyer Ask. Then `Open chat:` and a link. | same file |
 | Done (booked) / not available | `Done — that quote is booked. Open the app to finish payment.` / `That option is no longer available. Open the app to compare the others.` | PJ:1065 |
 | Assist actions | `Sent as AskAlert assistant.` / `Skipped — nothing was sent to the vendor.` / `Sent your edited reply as AskAlert assistant.` | PJ:1115-1117, 1347 |
 

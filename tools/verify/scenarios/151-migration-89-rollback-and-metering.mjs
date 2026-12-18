@@ -131,6 +131,32 @@ export const tests = [
     },
   },
   {
+    name: 'migrations 90 and 91 roll back cleanly (labels, Ask wrappers, party names) and apply again',
+    async run({ admin }) {
+      const read = (dir, name) => readFileSync(join(repo, 'supabase', dir, name), 'utf8');
+      const exists = async (signature) => (await admin.query('select to_regprocedure($1) as f', [signature])).rows[0].f !== null;
+      const trigger = async () => (await admin.query("select count(*)::int as n from pg_trigger where tgname = 'whatsapp_outbox_relay_label'")).rows[0].n;
+
+      await admin.query(read('rollbacks', '20261211000091_relay_message_labels.down.sql'));
+      assert.equal(await trigger(), 0);
+      assert.equal(await exists('public.service_relay_ask_message_pre91(uuid, uuid, text, text, text)'), false);
+      assert.equal(await exists('public.vendor_ask_question_pre91(uuid, uuid, text)'), false);
+      // The originals are back with their callers: the service role for the relay function, signed-in users for the in-app ask.
+      const grants = (await admin.query(`select has_function_privilege('service_role', 'public.service_relay_ask_message(uuid, uuid, text, text, text)', 'execute') as relay,
+                                                has_function_privilege('authenticated', 'public.vendor_ask_question(uuid, uuid, text)', 'execute') as ask`)).rows[0];
+      assert.deepEqual([grants.relay, grants.ask], [true, true]);
+      await admin.query(read('rollbacks', '20261211000090_whatsapp_chat_party.down.sql'));
+      assert.equal(await exists('public.whatsapp_chat_party(uuid, text)'), false);
+      assert.equal(await exists('public.whatsapp_chat_party_for(uuid, uuid)'), false);
+
+      await admin.query(read('migrations', '20261211000090_whatsapp_chat_party.sql'));
+      await admin.query(read('migrations', '20261211000091_relay_message_labels.sql'));
+      assert.equal(await trigger(), 1);
+      assert.equal(await exists('public.whatsapp_chat_party(uuid, text)'), true);
+      assert.equal(await exists('public.service_relay_ask_message_pre91(uuid, uuid, text, text, text)'), true);
+    },
+  },
+  {
     name: 'cleanup',
     async run({ admin }) {
       await admin.query("delete from public.catalog_versions where change_note = 'p144 moderator'");

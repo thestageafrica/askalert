@@ -522,6 +522,41 @@ export const tests = [
     },
   },
   {
+    name: '18. a relayed message says what it is: Message from, Question from only for Ask, Reply from only when it answers a question',
+    async run({ admin, as }) {
+      const p = await pair(admin, as);
+      await admin.query("update public.vendor_profiles set business_name = 'Acme Repairs' where id = $1", [p.vendor.profileId]);
+      await admin.query("update public.profiles set display_name = 'Ada Obi' where id = $1", [p.buyer]);
+      const lastBody = async (identityId) =>
+        (await admin.query("select payload->>'body' as b from public.whatsapp_outbox where identity_id = $1 and idempotency_key like 'relay:%' order by created_at desc limit 1", [identityId])).rows[0].b;
+      const heading = (body) => body.split('\n')[0];
+
+      // An ordinary vendor message to the buyer is a message, not a question.
+      await say(admin, as, p.conversationId, 'vendor', 'I can come on Friday');
+      assert.equal(heading(await lastBody(p.buyerSide.identityId)), 'Message from Acme Repairs:');
+      // A buyer's plain reply to that is a message too, with the first name only.
+      await say(admin, as, p.conversationId, 'buyer', 'Friday is good');
+      assert.equal(heading(await lastBody(p.vendorSide.identityId)), 'Message from Ada:');
+
+      // The Ask flow is a question, and the answer to it is a reply.
+      await as({ role: 'service_role' }, (c) => c.query("select public.service_relay_ask_message($1, $2, 'What time on Friday?', 'vendor', 'whatsapp') as r", [p.requestId, p.vendor.profileId]));
+      assert.equal(heading(await lastBody(p.buyerSide.identityId)), 'Question from Acme Repairs:');
+      await say(admin, as, p.conversationId, 'buyer', 'Ten in the morning');
+      assert.equal(heading(await lastBody(p.vendorSide.identityId)), 'Reply from Ada:');
+      // Once the vendor writes something ordinary, the next buyer message is a message again.
+      await say(admin, as, p.conversationId, 'vendor', 'Noted');
+      await say(admin, as, p.conversationId, 'buyer', 'Thanks');
+      assert.equal(heading(await lastBody(p.vendorSide.identityId)), 'Message from Ada:');
+      // A buyer who asks through the Ask flow sends a question.
+      await as({ role: 'service_role' }, (c) => c.query("select public.service_relay_ask_message($1, $2, 'Do you bring tools?', 'buyer', 'whatsapp') as r", [p.requestId, p.vendor.profileId]));
+      assert.equal(heading(await lastBody(p.vendorSide.identityId)), 'Question from Ada:');
+      // The rest of the message is untouched: the text, then the Reply button and the link.
+      const full = await lastBody(p.vendorSide.identityId);
+      assert.match(full, /Do you bring tools\?/);
+      assert.match(full, /https:\/\/www\.askalert\.com\/vendor\/chat\/open\/\?id=/);
+    },
+  },
+  {
     name: 'cleanup',
     async run({ admin }) {
       await admin.query("update public.plan_versions set limits = jsonb_set(limits, '{whatsappEnabled}', 'false'::jsonb) where plan_id = 'plan_buyer_free'");
