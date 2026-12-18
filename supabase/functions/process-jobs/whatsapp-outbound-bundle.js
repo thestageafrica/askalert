@@ -5598,6 +5598,12 @@ function maskContactDetails(text) {
 function digits(value) {
   return value.replace(/\D/g, "");
 }
+function isAllowlisted(allowlist, phone) {
+  const want = digits(phone);
+  if (!want) return false;
+  for (const entry of allowlist) if (digits(entry) === want) return true;
+  return false;
+}
 function isWithinCustomerCareWindow(lastInboundAt, now = /* @__PURE__ */ new Date(), options) {
   if (!lastInboundAt) return false;
   const inbound = Date.parse(lastInboundAt);
@@ -5645,8 +5651,7 @@ function decideSendGate(input) {
     return { action: "shadow", body, masked: mask.masked };
   }
   if (config.replyMode === "allowlist") {
-    const allowed = config.allowlist.map(digits);
-    if (!allowed.includes(digits(identity.phoneE164))) {
+    if (!isAllowlisted(config.allowlist, identity.phoneE164)) {
       return { action: "skip", reason: "not_allowlisted", body, masked: mask.masked };
     }
     return { action: "send", mode: "allowlist", body, masked: mask.masked };
@@ -6310,7 +6315,7 @@ function decideBuyerQuoteDelivery(input) {
   if (input.replyMode === "off") {
     return { action: "skip", reason: "reply_mode_off" };
   }
-  if (input.replyMode === "allowlist" && !input.allowlist.has(input.phoneE164)) {
+  if (input.replyMode === "allowlist" && !isAllowlisted(input.allowlist, input.phoneE164)) {
     return { action: "skip", reason: "not_allowlisted" };
   }
   if (input.quietHours) {
@@ -7351,6 +7356,7 @@ export {
   decideVendorAlertDelivery,
   getPhoneNumberHealth,
   ingestInboundMedia,
+  isAllowlisted,
   isInQuietHours,
   isWithinCustomerCareWindow,
   lintTemplateContent,

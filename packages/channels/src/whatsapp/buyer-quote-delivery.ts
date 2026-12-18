@@ -6,7 +6,7 @@ import {
   parseAskQuestionButtonReply,
   type QuoteCardOption,
 } from '@askalert/core';
-import { isWithinCustomerCareWindow } from './send-gate';
+import { isAllowlisted, isWithinCustomerCareWindow } from './send-gate';
 import type { ReplyMode } from './send-gate';
 
 export { parseAskQuestionButtonReply };
@@ -20,7 +20,7 @@ export type BuyerQuoteDeliveryInput = {
   liveEnabled: boolean;
   replyMode: ReplyMode;
   phoneE164: string;
-  allowlist: Set<string>;
+  allowlist: Iterable<string>;
   quietHours: boolean;
 };
 
@@ -54,7 +54,7 @@ export function decideBuyerQuoteDelivery(
   if (input.replyMode === 'off') {
     return { action: 'skip', reason: 'reply_mode_off' };
   }
-  if (input.replyMode === 'allowlist' && !input.allowlist.has(input.phoneE164)) {
+  if (input.replyMode === 'allowlist' && !isAllowlisted(input.allowlist, input.phoneE164)) {
     return { action: 'skip', reason: 'not_allowlisted' };
   }
   if (input.quietHours) {

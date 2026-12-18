@@ -24,6 +24,18 @@ export function drainClient(admin, as, control) {
       }
     },
     from(table) {
+      if (table === 'whatsapp_identities') {
+        return {
+          select: () => ({
+            eq: (_column, id) => ({
+              async maybeSingle() {
+                const res = await admin.query('select phone_e164 from public.whatsapp_identities where id = $1', [id]);
+                return { data: res.rows[0] ?? null, error: null };
+              },
+            }),
+          }),
+        };
+      }
       assert.equal(table, 'whatsapp_outbox');
       return {
         async insert(row) {
@@ -141,6 +153,141 @@ export const tests = [
         }
       }
       assert.ok(calls >= 2, 'the check saw the calls');
+    },
+  },
+  {
+    name: 'one allowlist rule: the number the message goes to is compared by its digits, the same on the status, quote and offer paths',
+    async run({ admin, as }) {
+      const { drainBuyerUpdateDeliveries, } = await loadDrain();
+      const { decideBuyerQuoteDelivery, decideSendGate } = await import(pathToFileURL(join(repo, 'supabase/functions/process-jobs/whatsapp-outbound-bundle.js')).href);
+      // The quote decision used an exact string match. All of these are the same number to the send gate and now to it.
+      for (const entry of ['2348012345678', '+234 801 234 5678', '+2348012345678', '234-801-234-5678']) {
+        const d = decideBuyerQuoteDelivery({ lastInboundAt: new Date().toISOString(), whatsappEnabled: true, freeNudgeAvailable: false, liveEnabled: true, replyMode: 'allowlist', phoneE164: '+2348012345678', allowlist: new Set([entry]), quietHours: false });
+        assert.notEqual(d.reason, 'not_allowlisted', `"${entry}" is the same number`);
+      }
+      assert.equal(decideBuyerQuoteDelivery({ lastInboundAt: null, whatsappEnabled: true, freeNudgeAvailable: false, liveEnabled: true, replyMode: 'allowlist', phoneE164: '+2348012345678', allowlist: new Set(['2348012345679']), quietHours: false }).reason, 'not_allowlisted', 'another number stays out');
+
+      // The real drain: the identity phone is on the list in another format; the account phone on the profile is not on it.
+      const saved = { live: process.env.WHATSAPP_LIVE_ENABLED, mode: process.env.WHATSAPP_REPLY_MODE, list: process.env.WHATSAPP_ALLOWLIST };
+      try {
+        process.env.WHATSAPP_LIVE_ENABLED = 'true';
+        process.env.WHATSAPP_REPLY_MODE = 'allowlist';
+        const { w, identityId, id } = await setup(admin, as);
+        const phone = (await admin.query('select phone_e164 from public.whatsapp_identities where id = $1', [identityId])).rows[0].phone_e164;
+        await admin.query("update public.profiles set phone_e164 = '+2340000000000' where id = $1", [w.buyer]);
+        const client = drainClient(admin, as, {});
+        const asOffer = async () => {
+          await admin.query("update public.buyer_update_deliveries set milestone = 'vendor_offer', status = 'queued', not_before = null, claimed_at = null where id = $1", [id]);
+        };
+        const asStatus = async () => {
+          await admin.query("update public.buyer_update_deliveries set milestone = 'booking_confirmed', status = 'queued', not_before = null, claimed_at = null where id = $1", [id]);
+        };
+
+        // On the list (digits only, no plus): the status notice is queued to the outbox, the offer is not turned away.
+        process.env.WHATSAPP_ALLOWLIST = `+2349999999999 ${phone.replace('+', '')}`;
+        await asStatus();
+        assert.equal((await drainBuyerUpdateDeliveries(client, () => {})).sent, 1);
+        assert.equal((await state(admin, id)).status, 'sent');
+        await admin.query('delete from public.whatsapp_outbox where idempotency_key like $1', [`buyer-status:%:${id}`]);
+        await asOffer();
+        await drainBuyerUpdateDeliveries(client, () => {});
+        assert.notEqual((await state(admin, id)).reason, 'not_allowlisted', 'the offer path accepts the same number');
+
+        // Not on the list: both paths say so, nothing is queued.
+        process.env.WHATSAPP_ALLOWLIST = '2349999999999';
+        await asStatus();
+        await drainBuyerUpdateDeliveries(client, () => {});
+        assert.deepEqual([(await state(admin, id)).status, (await state(admin, id)).reason], ['skipped', 'not_allowlisted']);
+        await asOffer();
+        await drainBuyerUpdateDeliveries(client, () => {});
+        assert.deepEqual([(await state(admin, id)).status, (await state(admin, id)).reason], ['skipped', 'not_allowlisted']);
+        assert.equal((await admin.query("select count(*)::int as n from public.whatsapp_outbox where idempotency_key like $1", [`%${id}%`])).rows[0].n, 0);
+        await admin.query('delete from public.buyer_update_deliveries where request_id = $1', [w.requestId]);
+      } finally {
+        for (const [key, value] of [['WHATSAPP_LIVE_ENABLED', saved.live], ['WHATSAPP_REPLY_MODE', saved.mode], ['WHATSAPP_ALLOWLIST', saved.list]]) {
+          if (value === undefined) delete process.env[key]; else process.env[key] = value;
+        }
+      }
+    },
+  },
+  {
+    name: 'push: a buyer with no subscription is skipped once; a server fault is retried with a back-off, becomes failed after 5 tries, and raises one alert an hour with the code only',
+    async run({ admin, as }) {
+      const { drainBuyerUpdateDeliveries } = await loadDrain();
+      const env = { url: process.env.SUPABASE_URL, secret: process.env.CRON_SHARED_SECRET, key: process.env.SUPABASE_SERVICE_ROLE_KEY };
+      const realFetch = globalThis.fetch;
+      const calls = [];
+      let answer = { status: 200, body: { ok: true, sent: 0, removed: 0, failed: 0, subscriptionCount: 0 } };
+      globalThis.fetch = async (url, init) => {
+        calls.push({ url: String(url), headers: init?.headers ?? {} });
+        return new Response(JSON.stringify(answer.body), { status: answer.status, headers: { 'content-type': 'application/json' } });
+      };
+      try {
+        process.env.SUPABASE_URL = 'https://example.invalid';
+        process.env.CRON_SHARED_SECRET = 'test-secret';
+        process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-key';
+        const { w, id } = await setup(admin, as);
+        const note = (await admin.query("insert into public.notifications (user_id, event_type, title, body, url) values ($1, 'first_quote', 't', 'b', '/app/') returning id", [w.buyer])).rows[0].id;
+        const asPush = () => admin.query("update public.buyer_update_deliveries set channel = 'push', milestone = 'first_quote', notification_id = $2, status = 'queued', not_before = null, claimed_at = null, attempt_count = 0, reason = null where id = $1", [id, note]);
+        const client = drainClient(admin, as, {});
+        const alerts = async () => (await admin.query("select count(*)::int as n, min(body) as body from public.admin_notifications where dedupe_key like 'job-alert:buyer_push:%'")).rows[0];
+        await admin.query("delete from public.admin_notifications where dedupe_key like 'job-alert:buyer_push:%'");
+
+        // 1. No subscription: skipped once, never re-queued, no alert.
+        await asPush();
+        assert.equal((await drainBuyerUpdateDeliveries(client, () => {})).skipped, 1);
+        assert.deepEqual([(await state(admin, id)).status, (await state(admin, id)).reason], ['skipped', 'no_subscription']);
+        assert.equal((await drainBuyerUpdateDeliveries(client, () => {})).claimed, 0);
+        assert.equal((await alerts()).n, 0);
+        assert.match(String(calls[0].headers.authorization), /^Bearer /, 'the call carries an Authorization header for the gateway');
+        assert.equal(calls[0].headers['x-askalert-cron-secret'], 'test-secret');
+
+        // 2. A sent push.
+        answer = { status: 200, body: { ok: true, sent: 1, removed: 0, failed: 0, subscriptionCount: 1 } };
+        await asPush();
+        assert.equal((await drainBuyerUpdateDeliveries(client, () => {})).sent, 1);
+        assert.equal((await state(admin, id)).reason, 'push_sent');
+
+        // 3. Server fault: retried with a back-off, failed on the 5th try, one alert with the code only.
+        answer = { status: 500, body: { error: 'vapid_not_configured' } };
+        await asPush();
+        for (let attempt = 1; attempt <= 5; attempt += 1) {
+          const run = await drainBuyerUpdateDeliveries(client, () => {});
+          assert.equal(run.failed, 1, `attempt ${attempt}`);
+          const row = await state(admin, id);
+          assert.equal(row.attempt_count, attempt);
+          assert.equal(row.reason, 'push_failed');
+          assert.equal(row.status, attempt < 5 ? 'queued' : 'failed', `after attempt ${attempt}`);
+          if (attempt < 5) {
+            assert.equal((await drainBuyerUpdateDeliveries(client, () => {})).claimed, 0, 'not due yet: a back-off, not every minute');
+            await admin.query("update public.buyer_update_deliveries set not_before = now() - interval '1 minute' where id = $1", [id]);
+          }
+        }
+        assert.equal((await drainBuyerUpdateDeliveries(client, () => {})).claimed, 0, 'a failed notice is left alone');
+        const raised = await alerts();
+        assert.equal(raised.n, 1, 'one alert an hour, however many tries');
+        assert.match(raised.body, /vapid_not_configured/);
+
+        // 4. A gateway refusal (no code in the body) is a server fault with a plain code.
+        answer = { status: 401, body: { code: 401, message: 'Missing authorization header' } };
+        await asPush();
+        assert.equal((await drainBuyerUpdateDeliveries(client, () => {})).failed, 1);
+        assert.equal((await admin.query("select count(*)::int as n from public.admin_notifications where dedupe_key like 'job-alert:buyer_push:http_401:%'")).rows[0].n, 1);
+        assert.ok(!JSON.stringify((await admin.query("select body from public.admin_notifications where dedupe_key like 'job-alert:buyer_push:%'")).rows).includes('Missing authorization'), 'no text from the answer is kept');
+
+        // 5. Only dead subscriptions, all removed by send-push: nothing to retry.
+        answer = { status: 200, body: { ok: true, sent: 0, removed: 1, failed: 0, subscriptionCount: 1 } };
+        await asPush();
+        await drainBuyerUpdateDeliveries(client, () => {});
+        assert.deepEqual([(await state(admin, id)).status, (await state(admin, id)).reason], ['skipped', 'no_subscription']);
+        await admin.query("delete from public.admin_notifications where dedupe_key like 'job-alert:buyer_push:%'");
+        await admin.query('delete from public.buyer_update_deliveries where request_id = $1', [w.requestId]);
+      } finally {
+        globalThis.fetch = realFetch;
+        for (const [key, value] of [['SUPABASE_URL', env.url], ['CRON_SHARED_SECRET', env.secret], ['SUPABASE_SERVICE_ROLE_KEY', env.key]]) {
+          if (value === undefined) delete process.env[key]; else process.env[key] = value;
+        }
+      }
     },
   },
   {

@@ -1,7 +1,7 @@
 /**
  * Prompt 101: choose how to deliver a relayed Ask / chat message to the recipient.
  */
-import { isWithinCustomerCareWindow } from './send-gate';
+import { isAllowlisted, isWithinCustomerCareWindow } from './send-gate';
 import type { ReplyMode } from './send-gate';
 
 export type AskRelayDeliveryInput = {
@@ -12,7 +12,7 @@ export type AskRelayDeliveryInput = {
   liveEnabled: boolean;
   replyMode: ReplyMode;
   phoneE164: string;
-  allowlist: Set<string>;
+  allowlist: Iterable<string>;
   quietHours: boolean;
 };
 
@@ -41,7 +41,7 @@ export function decideAskRelayDelivery(
   if (input.replyMode === 'off') {
     return { action: 'fallback', channels: ['in_app', 'push'], reason: 'reply_mode_off' };
   }
-  if (input.replyMode === 'allowlist' && !input.allowlist.has(input.phoneE164)) {
+  if (input.replyMode === 'allowlist' && !isAllowlisted(input.allowlist, input.phoneE164)) {
     return { action: 'fallback', channels: ['in_app', 'push'], reason: 'not_allowlisted' };
   }
   if (input.quietHours) {

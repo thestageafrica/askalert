@@ -31,6 +31,17 @@ function digits(value: string): string {
   return value.replace(/\D/g, '');
 }
 
+/**
+ * The one allowlist rule, for the send gate and every delivery decision: a number is on the list when its digits equal
+ * the digits of an entry, so "+234 801 234 5678", "2348012345678" and "+2348012345678" are the same number.
+ */
+export function isAllowlisted(allowlist: Iterable<string>, phone: string): boolean {
+  const want = digits(phone);
+  if (!want) return false;
+  for (const entry of allowlist) if (digits(entry) === want) return true;
+  return false;
+}
+
 export function isWithinCustomerCareWindow(
   lastInboundAt: string | null,
   now = new Date(),
@@ -102,8 +113,7 @@ export function decideSendGate(input: {
   }
 
   if (config.replyMode === 'allowlist') {
-    const allowed = config.allowlist.map(digits);
-    if (!allowed.includes(digits(identity.phoneE164))) {
+    if (!isAllowlisted(config.allowlist, identity.phoneE164)) {
       return { action: 'skip', reason: 'not_allowlisted', body, masked: mask.masked };
     }
     return { action: 'send', mode: 'allowlist', body, masked: mask.masked };

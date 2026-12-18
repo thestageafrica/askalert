@@ -2,7 +2,7 @@
  * Prompt 59 / 99: choose how to deliver a vendor lead (interactive vs template),
  * build outbox payloads, and plan push/email fallbacks when WhatsApp cannot send.
  */
-import { isWithinCustomerCareWindow } from './send-gate';
+import { isAllowlisted, isWithinCustomerCareWindow } from './send-gate';
 import type { ReplyMode } from './send-gate';
 
 export type VendorLeadDeliveryInput = {
@@ -13,7 +13,7 @@ export type VendorLeadDeliveryInput = {
   liveEnabled: boolean;
   replyMode: ReplyMode;
   phoneE164: string;
-  allowlist: Set<string>;
+  allowlist: Iterable<string>;
 };
 
 export type VendorLeadDeliveryDecision =
@@ -51,7 +51,7 @@ export function decideVendorLeadDelivery(
   if (input.replyMode === 'off') {
     return { action: 'skip', reason: 'reply_mode_off' };
   }
-  if (input.replyMode === 'allowlist' && !input.allowlist.has(input.phoneE164)) {
+  if (input.replyMode === 'allowlist' && !isAllowlisted(input.allowlist, input.phoneE164)) {
     return { action: 'skip', reason: 'not_allowlisted' };
   }
 

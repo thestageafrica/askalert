@@ -28,6 +28,7 @@ export {
   decideSendGate,
   isWithinCustomerCareWindow,
   parseAllowlist,
+  isAllowlisted,
   parseReplyMode,
   type ReplyMode,
   type SendGateConfig,

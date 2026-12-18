@@ -3,6 +3,7 @@ export {
   reactToStatusEvent,
   decideSendGate,
   parseAllowlist,
+  isAllowlisted,
   parseReplyMode,
   getPhoneNumberHealth,
   postWhatsAppGraph,

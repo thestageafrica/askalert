@@ -6,12 +6,14 @@ import {
   buildBuyerQuoteCardPayload,
   buyerQuoteOutboxPayload,
   decideBuyerQuoteDelivery,
+  isAllowlisted,
   isInQuietHours,
   parseAllowlist,
   parseReplyMode,
 } from './whatsapp-outbound-bundle.js';
 
 import { raiseJobAlert } from './job-alert.ts';
+import { classifyPushResponse } from './push-result.ts';
 
 // deno-lint-ignore no-explicit-any
 type JobClient = any;
@@ -115,6 +117,23 @@ async function finish(
   });
 }
 
+/**
+ * The number the message will be sent to: the WhatsApp identity's, the same one the send gate checks. The account phone
+ * on the profile can be written differently (or be another number), so it is only the fallback.
+ */
+async function deliveryPhone(client: JobClient, row: ClaimedDelivery): Promise<string> {
+  if (row.whatsapp_identity_id) {
+    const { data } = await client
+      .from('whatsapp_identities')
+      .select('phone_e164')
+      .eq('id', row.whatsapp_identity_id)
+      .maybeSingle();
+    const phone = data && typeof data.phone_e164 === 'string' ? data.phone_e164.trim() : '';
+    if (phone) return phone;
+  }
+  return row.buyer_phone ?? '';
+}
+
 async function consumeWhatsApp(
   client: JobClient,
   userId: string,
@@ -192,6 +211,7 @@ async function enqueueVendorOffer(
     replyMode: ReturnType<typeof parseReplyMode>;
     allowlist: Set<string>;
     compareUrl: string;
+    phone: string;
   },
 ): Promise<'sent' | 'skipped' | 'failed' | 'held'> {
   const decision = decideBuyerQuoteDelivery({
@@ -200,7 +220,7 @@ async function enqueueVendorOffer(
     freeNudgeAvailable: false,
     liveEnabled: env.liveEnabled,
     replyMode: env.replyMode,
-    phoneE164: row.buyer_phone ?? '',
+    phoneE164: env.phone,
     allowlist: env.allowlist,
     quietHours: false,
   });
@@ -257,14 +277,21 @@ async function enqueueWhatsApp(
   const liveEnabled = (Deno.env.get('WHATSAPP_LIVE_ENABLED') ?? 'false').toLowerCase() === 'true';
   const replyMode = parseReplyMode(Deno.env.get('WHATSAPP_REPLY_MODE'));
   const allowlist = new Set(parseAllowlist(Deno.env.get('WHATSAPP_ALLOWLIST')));
-  const compareUrl = `${siteUrl()}/app/request/${row.request_id}`;
+  // The buyer's request page in the static export: a query-string page, never /app/request/<id>.
+  const compareUrl = `${siteUrl()}/app/request/open/?id=${row.request_id}`;
+  const phone = await deliveryPhone(client, row);
 
   if (row.milestone === 'vendor_offer') {
-    return enqueueVendorOffer(client, row, log, { liveEnabled, replyMode, allowlist, compareUrl });
+    return enqueueVendorOffer(client, row, log, { liveEnabled, replyMode, allowlist, compareUrl, phone });
   }
 
   // Status milestones (e.g. request_received): free-form AskAlert ops text, not quote cards.
   if (!QUOTE_MILESTONES.has(row.milestone)) {
+    // The same allowlist rule as the quote path and the send gate.
+    if (replyMode === 'allowlist' && !isAllowlisted(allowlist, phone)) {
+      await finish(client, row.id, 'skipped', 'not_allowlisted');
+      return 'skipped';
+    }
     const body = [row.title, row.body].filter(Boolean).join('\n\n') || row.body;
     const payload = {
       kind: 'text',
@@ -290,7 +317,7 @@ async function enqueueWhatsApp(
     freeNudgeAvailable: !row.free_nudge_used,
     liveEnabled,
     replyMode,
-    phoneE164: row.buyer_phone,
+    phoneE164: phone,
     allowlist,
     quietHours: false,
   });
@@ -414,30 +441,43 @@ async function sendPush(
     return 'skipped';
   }
 
+  const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
   try {
     const res = await fetch(`${supabaseUrl}/functions/v1/send-push`, {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
         'x-askalert-cron-secret': cronSecret,
+        // The Supabase gateway rejects a call with no Authorization header when the function verifies JWTs. send-push
+        // reads the cron secret first, so this header only gets the call through the gateway.
+        ...(serviceKey ? { authorization: `Bearer ${serviceKey}` } : {}),
       },
       body: JSON.stringify({ notificationId: row.notification_id }),
     });
-    if (res.status === 404) {
-      await finish(client, row.id, 'skipped', 'no_subscriptions');
+    const body = await res.json().catch(() => null);
+    const outcome = classifyPushResponse(res.status, body);
+    if (outcome.kind === 'sent') {
+      await finish(client, row.id, 'sent', 'push_sent');
+      return 'sent';
+    }
+    if (outcome.kind === 'skip') {
+      await finish(client, row.id, 'skipped', outcome.reason);
       return 'skipped';
     }
-    if (!res.ok) {
-      const text = await res.text().catch(() => '');
-      log({ event: 'buyer_delivery_push_failed', status: res.status, body: text.slice(0, 80) });
-      await finish(client, row.id, 'failed', 'push_failed');
+    if (outcome.kind === 'retry') {
+      await finish(client, row.id, 'failed', outcome.reason);
       return 'failed';
     }
-    await finish(client, row.id, 'sent', 'push_sent');
-    return 'sent';
+    // A server-side fault (gateway or secret, VAPID key, lookup): retried with a back-off, failed after 5 tries, and
+    // one admin alert per hour with the code only.
+    log({ event: 'buyer_delivery_push_failed', status: res.status, code: outcome.code });
+    await raiseJobAlert(client, 'buyer_push', outcome.code);
+    await finish(client, row.id, 'failed', outcome.reason);
+    return 'failed';
   } catch (err) {
     const code = err instanceof Error ? err.message : 'push_error';
     log({ event: 'buyer_delivery_push_error', code: code.slice(0, 80) });
+    await raiseJobAlert(client, 'buyer_push', 'push_error');
     await finish(client, row.id, 'failed', 'push_error');
     return 'failed';
   }
@@ -465,7 +505,7 @@ async function sendEmail(
     return 'skipped';
   }
 
-  const path = String(row.payload?.url ?? `/app/request/${row.request_id}`);
+  const path = String(row.payload?.url ?? `/app/request/open/?id=${row.request_id}`);
   const url = path.startsWith('http') ? path : `${siteUrl()}${path}`;
   try {
     const response = await fetch('https://api.resend.com/emails', {
