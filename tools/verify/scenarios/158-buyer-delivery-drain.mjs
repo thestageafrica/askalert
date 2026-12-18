@@ -11,7 +11,7 @@ const repo = join(import.meta.dirname, '..', '..', '..');
 const svc = (as, sql, params = []) => as({ role: 'service_role' }, (c) => c.query(sql, params));
 
 /** The part of supabase-js the drain uses: rpc(name, namedArgs) and from('whatsapp_outbox').insert(row). */
-function drainClient(admin, as, control) {
+export function drainClient(admin, as, control) {
   return {
     async rpc(fn, args = {}) {
       const keys = Object.keys(args);
@@ -60,7 +60,7 @@ async function setup(admin, as) {
   return { w, identityId, id };
 }
 
-async function loadDrain() {
+export async function loadDrain() {
   globalThis.Deno = { env: { get: (k) => process.env[k] } };
   return import(pathToFileURL(join(repo, 'supabase/functions/process-jobs/buyer-deliveries.ts')).href);
 }

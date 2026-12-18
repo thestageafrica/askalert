@@ -178,6 +178,57 @@ async function insertOutbox(
   return 'sent';
 }
 
+/**
+ * A new quote, an updated quote or an inspection offer. Free-form text inside the buyer's 24-hour window only: when the
+ * window is closed no template goes out (the in-app and push notices already did). The text was written when the offer
+ * was recorded (vendor name, request title, kind, total, item count, fee-credit wording); this adds the app link.
+ */
+async function enqueueVendorOffer(
+  client: JobClient,
+  row: ClaimedDelivery,
+  log: SafeLog,
+  env: {
+    liveEnabled: boolean;
+    replyMode: ReturnType<typeof parseReplyMode>;
+    allowlist: Set<string>;
+    compareUrl: string;
+  },
+): Promise<'sent' | 'skipped' | 'failed' | 'held'> {
+  const decision = decideBuyerQuoteDelivery({
+    lastInboundAt: row.last_inbound_at,
+    whatsappEnabled: true,
+    freeNudgeAvailable: false,
+    liveEnabled: env.liveEnabled,
+    replyMode: env.replyMode,
+    phoneE164: row.buyer_phone ?? '',
+    allowlist: env.allowlist,
+    quietHours: false,
+  });
+  if (decision.action === 'skip') {
+    await finish(client, row.id, 'skipped', decision.reason);
+    return 'skipped';
+  }
+  if (decision.action !== 'interactive') {
+    await finish(client, row.id, 'skipped', 'window_closed');
+    return 'skipped';
+  }
+  if (row.buyer_user_id) {
+    const meter = await consumeWhatsApp(client, row.buyer_user_id, 'send_whatsapp_service', `buyer-offer:${row.id}`);
+    if (!meter.allowed) {
+      await finish(client, row.id, 'skipped', 'entitlement_blocked');
+      return 'skipped';
+    }
+  }
+  return insertOutbox(
+    client,
+    row,
+    { kind: 'text', body: `${row.body}\n\nView and book: ${env.compareUrl}`, notificationEvent: 'vendor_offer' },
+    `buyer-offer:${row.id}`,
+    log,
+    { reason: 'vendor_offer' },
+  );
+}
+
 const QUOTE_MILESTONES = new Set([
   'first_quote',
   'quotes_ready',
@@ -207,6 +258,10 @@ async function enqueueWhatsApp(
   const replyMode = parseReplyMode(Deno.env.get('WHATSAPP_REPLY_MODE'));
   const allowlist = new Set(parseAllowlist(Deno.env.get('WHATSAPP_ALLOWLIST')));
   const compareUrl = `${siteUrl()}/app/request/${row.request_id}`;
+
+  if (row.milestone === 'vendor_offer') {
+    return enqueueVendorOffer(client, row, log, { liveEnabled, replyMode, allowlist, compareUrl });
+  }
 
   // Status milestones (e.g. request_received): free-form AskAlert ops text, not quote cards.
   if (!QUOTE_MILESTONES.has(row.milestone)) {
