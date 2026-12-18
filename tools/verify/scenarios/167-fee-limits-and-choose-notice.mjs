@@ -243,7 +243,7 @@ const allTests = [
       const stored = (await one(admin, "select url from public.notifications where user_id = $1 and data->>'milestone' = 'payment_due'", [String(w.buyer)])).url;
       assert.equal(stored, open, 'push notice stored in the served shape');
       await admin.query('set session_replication_role = replica');
-      const oldId = (await one(admin, "insert into public.notifications (user_id, event_type, title, body, url) values ($1, 'reminder', 'Old', 'Old notice', $2) returning id", [String(w.buyer), `/app/request/${w.requestId}`])).id;
+      const oldId = (await one(admin, "insert into public.notifications (user_id, event_type, title, body, url, mode) values ($1, 'reminder', 'Old', 'Old notice', $2, 'buyer') returning id", [String(w.buyer), `/app/request/${w.requestId}`])).id;
       await admin.query('set session_replication_role = origin');
       assert.equal((await one(admin, 'select url from public.notifications where id = $1', [oldId])).url, `/app/request/${w.requestId}`, 'an old notice exists');
       const links = await import(pathToFileURL(join(repo, 'supabase/functions/_shared/auth-email/web-links.ts')).href);
