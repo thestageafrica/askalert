@@ -298,6 +298,7 @@ export function remoteRequestToAppRequest(row: RemoteBuyerRequest): AppRequest {
       kind: quote.kind === 'inspection_offer' ? 'inspection' : 'price',
       quoteKind: quote.kind,
       breakdown: quote.breakdown,
+      revision: 'revision' in quote && typeof quote.revision === 'number' ? quote.revision : undefined,
       validUntil,
       badges,
       responseTimeMinutes: responseMins,

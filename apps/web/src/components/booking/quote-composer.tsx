@@ -4,23 +4,40 @@ import { useState } from 'react';
 import { formatNairaInput, parseNairaInput } from '@askalert/payments/browser';
 import { Button, Input } from '@askalert/ui';
 import { money } from '../../lib/app/booking-plan';
-import { readQuoteRows, type JobQuote, type JobQuoteItem, type QuoteRow } from '../../lib/app/job-quote';
+import { readQuoteRows, type JobQuoteItem, type QuoteRow } from '../../lib/app/job-quote';
+import { DEFAULT_VALID_HOURS, readValidHours, type QuoteSubmission } from '../../lib/app/quote-lines';
 
 type Props = {
-  /** The version being edited, or null for the first price. */
-  quote: JobQuote | null;
+  /** Rows to start from. Without any, one empty row: a single price is one line. */
+  initialItems?: JobQuoteItem[] | null;
+  initialNote?: string;
+  initialValidHours?: number;
+  /** Booking details have no validity of their own; the lead page does. */
+  showValidity?: boolean;
+  submitLabel: string;
   busy: boolean;
-  onSend: (items: JobQuoteItem[], note: string) => void;
+  onSubmit: (submission: QuoteSubmission) => void;
+  onCancel?: () => void;
 };
 
-/** One line per item with its price, a note to the buyer, and the total before sending. */
-export function JobQuoteForm({ quote, busy, onSend }: Props) {
+/** The one quote composer: Item and Price rows, Add item, a note, the total and how long it stands. */
+export function QuoteComposer({
+  initialItems,
+  initialNote = '',
+  initialValidHours = DEFAULT_VALID_HOURS,
+  showValidity = false,
+  submitLabel,
+  busy,
+  onSubmit,
+  onCancel,
+}: Props) {
   const [rows, setRows] = useState<QuoteRow[]>(() =>
-    quote
-      ? quote.items.map((i) => ({ name: i.name, amount: formatNairaInput(i.amount_minor) }))
+    initialItems && initialItems.length > 0
+      ? initialItems.map((i) => ({ name: i.name, amount: formatNairaInput(i.amount_minor) }))
       : [{ name: '', amount: '' }],
   );
-  const [note, setNote] = useState(quote?.note ?? '');
+  const [note, setNote] = useState(initialNote);
+  const [hours, setHours] = useState(String(initialValidHours));
   const [error, setError] = useState<string | null>(null);
 
   const total = rows.reduce((sum, r) => sum + (parseNairaInput(r.amount) ?? 0), 0);
@@ -33,8 +50,13 @@ export function JobQuoteForm({ quote, busy, onSend }: Props) {
       setError(read.error);
       return;
     }
+    const valid = showValidity ? readValidHours(hours) : ({ ok: true, hours: DEFAULT_VALID_HOURS } as const);
+    if (!valid.ok) {
+      setError(valid.error);
+      return;
+    }
     setError(null);
-    onSend(read.items, note.trim());
+    onSubmit({ items: read.items, note: note.trim(), validHours: valid.hours });
   };
 
   return (
@@ -68,6 +90,9 @@ export function JobQuoteForm({ quote, busy, onSend }: Props) {
         Add item
       </Button>
       <Input label="Additional note to buyer (optional)" value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} />
+      {showValidity ? (
+        <Input label="Valid for (hours)" inputMode="numeric" value={hours} maxLength={4} onChange={(e) => setHours(e.target.value.replace(/\D/g, ''))} />
+      ) : null}
       <p className="text-xs text-muted-foreground">Phone numbers, email addresses and links are hidden.</p>
       <p className="flex justify-between border-t border-border pt-2 text-sm font-extrabold text-foreground">
         <span>Total</span>
@@ -76,9 +101,16 @@ export function JobQuoteForm({ quote, busy, onSend }: Props) {
       {error ? (
         <p role="alert" className="text-sm font-medium text-danger">{error}</p>
       ) : null}
-      <Button type="button" className="min-h-11 w-full" disabled={busy} loading={busy} onClick={send}>
-        {quote ? 'Send new price' : 'Send'}
-      </Button>
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" className="min-h-11 flex-1" disabled={busy} loading={busy} onClick={send}>
+          {submitLabel}
+        </Button>
+        {onCancel ? (
+          <Button type="button" variant="ghost" className="min-h-11" disabled={busy} onClick={onCancel}>
+            Cancel
+          </Button>
+        ) : null}
+      </div>
     </div>
   );
 }

@@ -14,7 +14,7 @@ import {
   type BookingAction,
   type BookingPlan,
 } from '../../lib/app/booking-plan';
-import { JobQuoteForm } from './job-quote-form';
+import { QuoteComposer } from './quote-composer';
 
 type Props = {
   plan: BookingPlan;
@@ -161,11 +161,13 @@ export function NextActionCard({ plan, busy, error, notice, onRun }: Props) {
     if (kind === 'quote_lines') {
       return (
         <div className="mt-2 rounded-2xl border border-border/60 bg-card-muted p-3">
-          <JobQuoteForm
+          <QuoteComposer
             key={plan.job_quote?.version ?? 0}
-            quote={plan.job_quote ?? null}
+            initialItems={plan.job_quote?.items ?? null}
+            initialNote={plan.job_quote?.note ?? ''}
+            submitLabel={plan.job_quote ? 'Send new price' : 'Send'}
             busy={busy}
-            onSend={(items, note) => onRun(a, { items, text: note })}
+            onSubmit={({ items, note }) => onRun(a, { items, text: note })}
           />
         </div>
       );

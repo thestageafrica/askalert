@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Button, Input, cn } from '@askalert/ui';
 import { createMoney, formatNaira, formatNairaInput, parseNairaInput } from '@askalert/payments/browser';
-import type { VendorLead, VendorQuoteKind } from '../../lib/vendor/types';
+import type { VendorLead, VendorQuote, VendorQuoteKind } from '../../lib/vendor/types';
 import { useVendorStore } from '../../lib/vendor/vendor-store';
 import { authClient } from '../../lib/auth/supabase-auth';
 import { webSupabaseEnabled } from '../../lib/supabase-browser';
@@ -17,6 +17,15 @@ import {
 import { formatExpiryCountdown, rateCardPriceForLead, resolveLead } from '../../lib/vendor/vendor-desk';
 import { vendorAskQuestion } from '../../lib/app/conversation-remote';
 import { navigateStatic, vendorChatHref } from '../../lib/app/static-nav';
+import { QuoteComposer } from '../booking/quote-composer';
+import {
+  DEFAULT_VALID_HOURS,
+  inspectionBreakdown,
+  jobPriceBreakdown,
+  readBreakdownLines,
+  type QuoteSubmission,
+} from '../../lib/app/quote-lines';
+import { placeName } from '../../lib/app/list-cards';
 import { LeadSummaryCard } from './lead-summary-card';
 import { LeadBriefCard } from './lead-brief-card';
 import { ProgressSteps } from '../app/list-card';
@@ -25,9 +34,9 @@ import { LeadBookingCard } from './lead-booking-card';
 import { SupportId } from '../app/support-id';
 import { openLeadChat } from '../../lib/app/booking-links-remote';
 
-type QuoteMode = 'rate_card' | 'custom' | 'itemised' | 'inspection_offer' | 'revise' | null;
+type QuoteMode = 'send' | 'rate_card' | 'inspection_offer' | null;
 
-type LineItem = { id: string; label: string; amountMinor: number };
+const OPEN_QUOTE = ['sent', 'viewed', 'countered', 'accepted'];
 
 export function LeadDetailPanel({
   lead,
@@ -48,10 +57,6 @@ export function LeadDetailPanel({
   const [showDecline, setShowDecline] = useState(false);
   const [showAsk, setShowAsk] = useState(false);
   const [askBody, setAskBody] = useState('');
-  const [lineItems, setLineItems] = useState<LineItem[]>([
-    { id: '1', label: 'Labour', amountMinor: 0 },
-    { id: '2', label: 'Materials', amountMinor: 0 },
-  ]);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -61,22 +66,27 @@ export function LeadDetailPanel({
   const waiting = ['new', 'quoted', 'questioned'].includes(detail.status);
   const finished = Boolean(detail.closed);
   const rateCard = useMemo(() => rateCardPriceForLead(draft, detail), [draft, detail]);
-  const activeQuote =
-    detail.activeQuote ??
-    detail.quotes?.find((quote) =>
-      ['sent', 'viewed', 'countered', 'accepted'].includes(quote.status),
-    ) ??
-    null;
+  // One job price and one inspection offer can be open at the same time.
+  const openQuotes = (detail.quotes ?? []).filter((quote) => OPEN_QUOTE.includes(quote.status));
+  // The list view carries only a short active quote; it is widened here so old leads still show.
+  const shortActive: VendorQuote | null = detail.activeQuote
+    ? { ...detail.activeQuote, breakdown: {}, message: '', revision: 1, createdByChannel: 'app', createdAt: '', revisions: [] }
+    : null;
+  const jobQuote = openQuotes.find((quote) => quote.kind !== 'inspection_offer') ??
+    (shortActive && shortActive.kind !== 'inspection_offer' ? shortActive : null);
+  const inspectionOffer = openQuotes.find((quote) => quote.kind === 'inspection_offer') ??
+    (shortActive && shortActive.kind === 'inspection_offer' ? shortActive : null);
+  const activeQuote = jobQuote ?? inspectionOffer;
+  const editable = (quote: { status: string } | null) => quote !== null && ['sent', 'viewed', 'countered'].includes(quote.status);
   const progressStep = leadStep(detail.status, detail.closed);
-  const itemisedTotal = lineItems.reduce((sum, item) => sum + item.amountMinor, 0);
   const expiry = formatExpiryCountdown(detail.expiresAt, nowMs);
   const quoteHistory = detail.quotes ?? [];
   const canQuote =
     !finished &&
-    (detail.status === 'new' ||
-      detail.status === 'questioned' ||
-      detail.status === 'expired' ||
-      !activeQuote);
+    detail.status !== 'declined' &&
+    detail.status !== 'accepted' &&
+    detail.status !== 'booked' &&
+    !(jobQuote && jobQuote.status === 'accepted');
 
   // Opening a different lead starts a clean form. A refresh of the same lead must never wipe what the
   // vendor is typing, so this runs only when the lead id changes.
@@ -154,96 +164,125 @@ export function LeadDetailPanel({
     setLeadStatus(detail.id, 'quoted');
   };
 
-  const sendQuote = async (
-    kind: VendorQuoteKind,
-    amountMinor: number,
-    breakdown: Record<string, unknown>,
-  ) => {
-    if (amountMinor < 100_00 && kind !== 'inspection_offer') {
-      setMessage('Enter a valid amount (at least ₦100).');
-      return;
-    }
-    if (kind === 'inspection_offer' && amountMinor < 0) {
-      setMessage('Inspection fee cannot be negative.');
-      return;
-    }
-    setBusy(true);
-    setMessage(null);
+  const refreshLead = async () => {
+    await refreshDesk();
     const client = authClient();
-    if (webSupabaseEnabled() && client) {
-      const result = await sendRemoteVendorQuote(client, {
-        leadId: detail.id,
-        kind,
-        amountMinor,
-        breakdown,
-        message: note,
-        validHours: 48,
-        channel: 'app',
-      });
-      if (!result.ok) {
-        setBusy(false);
-        setMessage(result.error);
-        return;
-      }
-      applyLocalQuote(amountMinor, kind, result.quoteId);
-      await refreshDesk();
-    } else {
-      applyLocalQuote(amountMinor, kind);
-    }
-    setBusy(false);
-    setMode(null);
-    setMessage(`Quote of ${formatNaira(createMoney(amountMinor))} sent.`);
-  };
-
-  const onRevise = async () => {
-    if (!activeQuote) {
-      return;
-    }
-    if (quoteMinor < 100_00) {
-      setMessage('Enter a valid revised amount.');
-      return;
-    }
-    setBusy(true);
-    const client = authClient();
-    if (webSupabaseEnabled() && client) {
-      const result = await reviseRemoteVendorQuote(client, {
-        quoteId: activeQuote.id,
-        amountMinor: quoteMinor,
-        message: note,
-      });
-      if (!result.ok) {
-        setBusy(false);
-        setMessage(result.error);
-        return;
-      }
-      await refreshDesk();
+    if (client) {
       const refreshed = await getRemoteVendorLead(client, detail.id);
       if (refreshed.ok) {
         setDetail(refreshed.lead);
         upsertLead(refreshed.lead);
       }
+    }
+  };
+
+  /** Send quote and Rate-card quote: a new job price, or a revision of the one already open. */
+  const submitJobPrice = async (kind: 'custom' | 'rate_card', submission: QuoteSubmission) => {
+    const amountMinor = submission.items.reduce((sum, item) => sum + item.amount_minor, 0);
+    if (amountMinor < 100_00) {
+      setMessage('Enter a valid amount (at least ₦100).');
+      return;
+    }
+    const revising = jobQuote !== null && editable(jobQuote);
+    const breakdown = jobPriceBreakdown(submission.items, submission.validHours);
+    setBusy(true);
+    setMessage(null);
+    const client = authClient();
+    if (webSupabaseEnabled() && client) {
+      const result =
+        revising && jobQuote
+          ? await reviseRemoteVendorQuote(client, { quoteId: jobQuote.id, amountMinor, breakdown, message: submission.note })
+          : await sendRemoteVendorQuote(client, {
+              leadId: detail.id,
+              kind,
+              amountMinor,
+              breakdown,
+              message: submission.note,
+              validHours: submission.validHours,
+              channel: 'app',
+            });
+      if (!result.ok) {
+        setBusy(false);
+        setMessage(result.error);
+        return;
+      }
+      await refreshLead();
     } else {
-      applyLocalQuote(quoteMinor, activeQuote.kind, activeQuote.id);
+      applyLocalQuote(amountMinor, kind, jobQuote?.id);
     }
     setBusy(false);
     setMode(null);
-    setMessage('Quote revised.');
+    setMessage(
+      revising
+        ? `Quote updated to ${formatNaira(createMoney(amountMinor))}. The buyer sees it as updated.`
+        : `Quote of ${formatNaira(createMoney(amountMinor))} sent.`,
+    );
   };
 
-  const onWithdraw = async () => {
-    if (!activeQuote) {
+  /** Inspection offer: the visit fee and a visit time. Separate from the job price. */
+  const submitInspection = async () => {
+    const at = visitLocal ? new Date(visitLocal) : null;
+    if (!at || Number.isNaN(at.getTime())) {
+      setMessage('Choose the date and time of the inspection visit.');
       return;
     }
+    if (at.getTime() <= Date.now()) {
+      setMessage('The visit time must be in the future.');
+      return;
+    }
+    if (quoteMinor < 0) {
+      setMessage('Inspection fee cannot be negative.');
+      return;
+    }
+    const revising = inspectionOffer !== null && editable(inspectionOffer);
+    const breakdown = inspectionBreakdown(at.toISOString(), DEFAULT_VALID_HOURS);
+    setBusy(true);
+    setMessage(null);
+    const client = authClient();
+    if (webSupabaseEnabled() && client) {
+      const result =
+        revising && inspectionOffer
+          ? await reviseRemoteVendorQuote(client, { quoteId: inspectionOffer.id, amountMinor: quoteMinor, breakdown, message: note })
+          : await sendRemoteVendorQuote(client, {
+              leadId: detail.id,
+              kind: 'inspection_offer',
+              amountMinor: quoteMinor,
+              breakdown,
+              message: note,
+              validHours: DEFAULT_VALID_HOURS,
+              channel: 'app',
+            });
+      if (!result.ok) {
+        setBusy(false);
+        setMessage(result.error);
+        return;
+      }
+      await refreshLead();
+    } else {
+      applyLocalQuote(quoteMinor, 'inspection_offer', inspectionOffer?.id);
+    }
+    setBusy(false);
+    setMode(null);
+    setMessage(revising ? 'Inspection offer updated.' : 'Inspection offer sent.');
+  };
+
+  const onWithdraw = async (target: { id: string }) => {
     setBusy(true);
     const client = authClient();
     if (webSupabaseEnabled() && client) {
-      const result = await withdrawRemoteVendorQuote(client, activeQuote.id);
+      const result = await withdrawRemoteVendorQuote(client, target.id);
       if (!result.ok) {
         setBusy(false);
         setMessage(result.error);
         return;
       }
       await refreshDesk();
+      if ([jobQuote, inspectionOffer].some((quote) => quote && quote.id !== target.id && editable(quote))) {
+        await refreshLead();
+        setBusy(false);
+        setMessage('Quote withdrawn.');
+        return;
+      }
     }
     const next: VendorLead = {
       ...detail,
@@ -325,7 +364,7 @@ export function LeadDetailPanel({
       />
 
       <dl className="mt-4 grid gap-3 sm:grid-cols-2">
-        <Meta label="Area" value={detail.area} />
+        <Meta label="Area" value={placeName(detail.area) ?? detail.area} />
         <Meta label="Buyer" value={detail.buyerAlias ?? 'Buyer'} />
         <Meta
           label="Deadline"
@@ -364,20 +403,31 @@ export function LeadDetailPanel({
         </p>
       ) : null}
 
-      {activeQuote ? (
-        <div className="mt-5 rounded-2xl border border-orange-500/30 bg-orange-500/10 px-4 py-3">
-          <p className="text-xs font-bold uppercase tracking-wide text-orange-text">Active quote</p>
-          <p className="mt-1 text-lg font-extrabold text-foreground">
-            {formatNaira(createMoney(activeQuote.amountMinor))}
-          </p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {activeQuote.kind.replace('_', ' ')} · {activeQuote.status}
-            {activeQuote.validUntil
-              ? ` · valid until ${new Date(activeQuote.validUntil).toLocaleString('en-NG')}`
-              : ''}
-          </p>
-        </div>
-      ) : null}
+      {[jobQuote, inspectionOffer].map((quote) =>
+        quote ? (
+          <div key={quote.id} className="mt-5 rounded-2xl border border-orange-500/30 bg-orange-500/10 px-4 py-3">
+            <p className="text-xs font-bold uppercase tracking-wide text-orange-text">
+              {quote.kind === 'inspection_offer' ? 'Inspection offer' : 'Job price quote'}
+              {quote.revision > 1 ? ` · updated (r${quote.revision})` : ''}
+            </p>
+            <p className="mt-1 text-lg font-extrabold text-foreground">{formatNaira(createMoney(quote.amountMinor))}</p>
+            {readBreakdownLines(quote.breakdown).length > 1 ? (
+              <ul className="mt-1 text-sm text-foreground">
+                {readBreakdownLines(quote.breakdown).map((line, index) => (
+                  <li key={`${line.name}-${index}`} className="flex justify-between gap-3">
+                    <span className="min-w-0 break-words">{line.name}</span>
+                    <span className="shrink-0 tabular-nums">{formatNaira(createMoney(line.amount_minor))}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            <p className="mt-1 text-xs text-muted-foreground">
+              {quote.status}
+              {quote.validUntil ? ` · valid until ${new Date(quote.validUntil).toLocaleString('en-NG')}` : ''}
+            </p>
+          </div>
+        ) : null,
+      )}
 
       {quoteHistory.length > 0 ? (
         <div className="mt-4">
@@ -417,120 +467,51 @@ export function LeadDetailPanel({
         </p>
       ) : null}
 
-      {mode === 'rate_card' || mode === 'custom' || mode === 'inspection_offer' || mode === 'revise' ? (
-        <div className="mt-4 space-y-3">
-          <Input
-            label={mode === 'revise' ? 'Revised quote (₦)' : 'Your quote (₦)'}
-            value={formatNairaInput(quoteMinor)}
-            onChange={(event) => setQuoteMinor(parseNairaInput(event.target.value) || 0)}
+      {mode === 'send' || mode === 'rate_card' ? (
+        <div className="mt-4 rounded-2xl border border-border/60 p-3">
+          <p className="mb-3 text-sm font-extrabold">{mode === 'rate_card' ? 'Rate-card quote' : 'Send quote'}</p>
+          <QuoteComposer
+            key={mode}
+            initialItems={
+              mode === 'rate_card' && rateCard
+                ? [{ name: 'Rate card price', amount_minor: rateCard.amountMinor }]
+                : jobQuote
+                  ? readBreakdownLines(jobQuote.breakdown).length > 0
+                    ? readBreakdownLines(jobQuote.breakdown)
+                    : [{ name: 'Job price', amount_minor: jobQuote.amountMinor }]
+                  : null
+            }
+            initialNote={jobQuote?.message ?? ''}
+            initialValidHours={Number(jobQuote?.breakdown?.validHours) > 0 ? Number(jobQuote?.breakdown?.validHours) : DEFAULT_VALID_HOURS}
+            showValidity
+            submitLabel={editable(jobQuote) ? 'Update quote' : 'Send quote'}
+            busy={busy}
+            onSubmit={(submission) => void submitJobPrice(mode === 'rate_card' ? 'rate_card' : 'custom', submission)}
+            onCancel={() => setMode(null)}
           />
-          {mode === 'inspection_offer' ? (
-            <Input
-              label="Inspection date and time"
-              type="datetime-local"
-              value={visitLocal}
-              onChange={(event) => setVisitLocal(event.target.value)}
-            />
-          ) : null}
-          <Input
-            label="Note to buyer"
-            value={note}
-            onChange={(event) => setNote(event.target.value)}
-            placeholder="Optional"
-          />
-          <div className="flex flex-wrap gap-2">
-            <Button
-              disabled={busy}
-              onClick={() => {
-                if (mode === 'revise') {
-                  void onRevise();
-                  return;
-                }
-                if (mode === 'inspection_offer') {
-                  const at = visitLocal ? new Date(visitLocal) : null;
-                  if (!at || Number.isNaN(at.getTime())) {
-                    setMessage('Choose the date and time of the inspection visit.');
-                    return;
-                  }
-                  if (at.getTime() <= Date.now()) {
-                    setMessage('The visit time must be in the future.');
-                    return;
-                  }
-                  void sendQuote(mode, quoteMinor, { visitAt: at.toISOString() });
-                  return;
-                }
-                void sendQuote(mode, quoteMinor, {});
-              }}
-            >
-              {mode === 'revise' ? 'Send revision' : 'Send quote'}
-            </Button>
-            <Button variant="ghost" disabled={busy} onClick={() => setMode(null)}>
-              Cancel
-            </Button>
-          </div>
         </div>
       ) : null}
 
-      {mode === 'itemised' ? (
+      {mode === 'inspection_offer' ? (
         <div className="mt-4 space-y-3 rounded-2xl border border-border/60 p-3">
-          <p className="text-sm font-extrabold">Itemised quote</p>
-          {lineItems.map((item, index) => (
-            <div key={item.id} className="grid gap-2 sm:grid-cols-2">
-              <Input
-                label={`Line ${index + 1} label`}
-                value={item.label}
-                onChange={(event) => {
-                  const next = [...lineItems];
-                  next[index] = { ...item, label: event.target.value };
-                  setLineItems(next);
-                }}
-              />
-              <Input
-                label="Amount (₦)"
-                value={formatNairaInput(item.amountMinor)}
-                onChange={(event) => {
-                  const next = [...lineItems];
-                  next[index] = {
-                    ...item,
-                    amountMinor: parseNairaInput(event.target.value) || 0,
-                  };
-                  setLineItems(next);
-                }}
-              />
-            </div>
-          ))}
-          <Button
-            variant="ghost"
-            onClick={() =>
-              setLineItems([
-                ...lineItems,
-                { id: crypto.randomUUID(), label: '', amountMinor: 0 },
-              ])
-            }
-          >
-            Add line
-          </Button>
+          <p className="text-sm font-extrabold">Inspection offer</p>
           <Input
-            label="Note to buyer"
-            value={note}
-            onChange={(event) => setNote(event.target.value)}
+            label="Inspection fee (₦)"
+            value={formatNairaInput(quoteMinor)}
+            onChange={(event) => setQuoteMinor(parseNairaInput(event.target.value) || 0)}
           />
-          <p className="text-sm font-semibold">Total {formatNaira(createMoney(itemisedTotal))}</p>
+          <Input
+            label="Inspection date and time"
+            type="datetime-local"
+            value={visitLocal}
+            onChange={(event) => setVisitLocal(event.target.value)}
+          />
+          <Input label="Note to buyer" value={note} onChange={(event) => setNote(event.target.value)} placeholder="Optional" />
           <div className="flex flex-wrap gap-2">
-            <Button
-              disabled={busy}
-              onClick={() => {
-                const breakdown = Object.fromEntries(
-                  lineItems
-                    .filter((item) => item.label.trim() && item.amountMinor > 0)
-                    .map((item) => [item.label.trim(), item.amountMinor]),
-                );
-                void sendQuote('custom', itemisedTotal, breakdown);
-              }}
-            >
-              Send itemised quote
+            <Button className="min-h-11" disabled={busy} onClick={() => void submitInspection()}>
+              {editable(inspectionOffer) ? 'Update inspection offer' : 'Send inspection offer'}
             </Button>
-            <Button variant="ghost" disabled={busy} onClick={() => setMode(null)}>
+            <Button variant="ghost" className="min-h-11" disabled={busy} onClick={() => setMode(null)}>
               Cancel
             </Button>
           </div>
@@ -571,12 +552,21 @@ export function LeadDetailPanel({
             {canQuote ? (
               <>
                 <Button
+                  className="min-h-11"
+                  disabled={busy}
+                  onClick={() => {
+                    setMessage(null);
+                    setMode('send');
+                  }}
+                >
+                  Send quote
+                </Button>
+                <Button
+                  variant="secondary"
+                  className="min-h-11"
                   disabled={busy || !rateCard}
                   onClick={() => {
-                    if (!rateCard) {
-                      return;
-                    }
-                    setQuoteMinor(rateCard.amountMinor);
+                    setMessage(null);
                     setMode('rate_card');
                   }}
                 >
@@ -584,40 +574,11 @@ export function LeadDetailPanel({
                 </Button>
                 <Button
                   variant="secondary"
+                  className="min-h-11"
                   disabled={busy}
                   onClick={() => {
-                    setQuoteMinor(rateCard?.amountMinor ?? 0);
-                    setMode('custom');
-                  }}
-                >
-                  Custom quote
-                </Button>
-                <Button
-                  variant="secondary"
-                  disabled={busy}
-                  onClick={() => {
-                    setLineItems([
-                      {
-                        id: '1',
-                        label: 'Labour',
-                        amountMinor: 0,
-                      },
-                      {
-                        id: '2',
-                        label: 'Materials',
-                        amountMinor: 0,
-                      },
-                    ]);
-                    setMode('itemised');
-                  }}
-                >
-                  Itemised quote
-                </Button>
-                <Button
-                  variant="secondary"
-                  disabled={busy}
-                  onClick={() => {
-                    setQuoteMinor(5_000_00);
+                    setMessage(null);
+                    setQuoteMinor(inspectionOffer ? inspectionOffer.amountMinor : 5_000_00);
                     // Start from the time the buyer asked for; the vendor can change it.
                     const { inspectionDate, inspectionTime } = detail.brief ?? {};
                     if (!visitLocal && inspectionDate && inspectionTime) setVisitLocal(`${inspectionDate}T${inspectionTime}`);
@@ -629,21 +590,15 @@ export function LeadDetailPanel({
               </>
             ) : null}
 
-            {activeQuote && ['sent', 'viewed', 'countered'].includes(activeQuote.status) ? (
-              <>
-                <Button
-                  disabled={busy}
-                  onClick={() => {
-                    setQuoteMinor(activeQuote.amountMinor);
-                    setMode('revise');
-                  }}
-                >
-                  Revise quote
-                </Button>
-                <Button variant="secondary" disabled={busy} onClick={() => void onWithdraw()}>
-                  Withdraw
-                </Button>
-              </>
+            {jobQuote && editable(jobQuote) ? (
+              <Button variant="secondary" className="min-h-11" disabled={busy} onClick={() => void onWithdraw(jobQuote)}>
+                Withdraw quote
+              </Button>
+            ) : null}
+            {inspectionOffer && editable(inspectionOffer) ? (
+              <Button variant="secondary" className="min-h-11" disabled={busy} onClick={() => void onWithdraw(inspectionOffer)}>
+                Withdraw inspection offer
+              </Button>
             ) : null}
 
             {!finished &&

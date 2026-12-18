@@ -40,6 +40,8 @@ export type Quote = {
   kind?: 'price' | 'inspection';
   quoteKind?: 'instant' | 'rate_card' | 'custom' | 'inspection_offer';
   breakdown?: Record<string, unknown>;
+  /** 1 for the first version; higher when the vendor updated it. */
+  revision?: number;
   validUntil?: string | null;
   badges?: string[];
   responseTimeMinutes?: number | null;

@@ -13,6 +13,7 @@ import { askSummaryShortTitle } from '../../lib/format-ask-summary';
 import { EarningsSnapshot } from './earnings-snapshot';
 import { authClient } from '../../lib/auth/supabase-auth';
 import { getVendorBankState } from '../../lib/vendor/vendor-bank-remote';
+import { placeName } from '../../lib/app/list-cards';
 
 function timeAgo(iso: string): string {
   const diff = Date.now() - Date.parse(iso);
@@ -335,7 +336,7 @@ export function VendorDashboard() {
                         {askSummaryShortTitle(lead.summary, lead.categoryName || lead.title)}
                       </p>
                       <p className="mt-0.5 text-xs text-muted-foreground">
-                        {lead.area}
+                        {placeName(lead.area) ?? lead.area}
                         {lead.createdAt ? ` · ${timeAgo(lead.createdAt)}` : ''}
                       </p>
                     </div>

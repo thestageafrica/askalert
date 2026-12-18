@@ -12,6 +12,7 @@ import { VendorStatusPanel } from './vendor-status-panel';
 import { EmptyState } from '../app/empty-state';
 import { askSummaryShortTitle } from '../../lib/format-ask-summary';
 import type { VendorLead, VendorQuoteStatus } from '../../lib/vendor/types';
+import { placeName } from '../../lib/app/list-cards';
 
 type DealRow = ReturnType<typeof openQuotesAndDeals>[number];
 
@@ -185,7 +186,7 @@ function DealList({ rows }: { rows: DealRow[] }) {
                     </p>
                     <p className="mt-1 text-sm text-muted-foreground">
                       {formatNaira(createMoney(row.quote.amountMinor))}
-                      {row.lead.area ? ` · ${row.lead.area}` : ''}
+                      {row.lead.area ? ` · ${placeName(row.lead.area) ?? row.lead.area}` : ''}
                     </p>
                   </div>
                   <span
@@ -251,7 +252,7 @@ function DealList({ rows }: { rows: DealRow[] }) {
                     <p className="font-extrabold text-foreground">{buyerLabel(row.lead)}</p>
                     <p className="text-xs text-muted-foreground">
                       {askSummaryShortTitle(row.lead.summary, row.lead.title)}
-                      {row.lead.area ? ` · ${row.lead.area}` : ''}
+                      {row.lead.area ? ` · ${placeName(row.lead.area) ?? row.lead.area}` : ''}
                     </p>
                   </td>
                   <td className="px-4 py-3 font-semibold">

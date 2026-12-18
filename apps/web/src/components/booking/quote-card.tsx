@@ -7,6 +7,8 @@ import { authClient } from '../../lib/auth/supabase-auth';
 import { webSupabaseEnabled } from '../../lib/supabase-browser';
 import { fetchQuoteCard, localQuoteCard, type QuoteCardData } from '../../lib/app/quote-card';
 import type { Quote } from '../../lib/app/types';
+import { readBreakdownLines } from '../../lib/app/quote-lines';
+import { money } from '../../lib/app/booking-plan';
 
 const chip = 'rounded-full bg-card-muted px-3 py-1 text-xs font-semibold';
 
@@ -24,6 +26,8 @@ export function QuoteCard({
   onBook: (quote: Quote) => void;
 }) {
   const [card, setCard] = useState<QuoteCardData>(() => localQuoteCard(quote));
+  const [showItems, setShowItems] = useState(false);
+  const lines = quote.quoteKind === 'inspection_offer' ? [] : readBreakdownLines(quote.breakdown);
 
   useEffect(() => {
     const client = authClient();
@@ -76,10 +80,28 @@ export function QuoteCard({
         ) : null}
         {card.includes_materials ? <span className={chip}>Materials included</span> : null}
         {card.includes_transport ? <span className={chip}>Transport included</span> : null}
+        {(quote.revision ?? 1) > 1 ? <span className="rounded-full bg-orange-500/15 px-3 py-1 text-xs font-bold text-orange-text">Updated</span> : null}
         {quote.recommended ? (
           <span className="rounded-full bg-orange-500 px-3 py-1 text-xs font-bold text-navy-900">Recommended</span>
         ) : null}
       </div>
+      {lines.length > 1 ? (
+        <div className="mt-3">
+          <button type="button" aria-expanded={showItems} onClick={() => setShowItems((v) => !v)} className="min-h-11 text-sm font-semibold text-orange-text underline">
+            {showItems ? 'Hide items' : 'See items'}
+          </button>
+          {showItems ? (
+            <ul className="divide-y divide-border/60 text-sm">
+              {lines.map((line, i) => (
+                <li key={`${line.name}-${i}`} className="flex justify-between gap-3 py-1.5">
+                  <span className="min-w-0 break-words">{line.name}</span>
+                  <span className="shrink-0 tabular-nums">{money(line.amount_minor)}</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      ) : null}
       {card.conditions ? <p className="mt-2 text-xs text-muted-foreground">{card.conditions}</p> : null}
       {quote.reason ? <p className="mt-3 text-sm text-muted-foreground">{quote.reason}</p> : null}
 
