@@ -1,3 +1,4 @@
+import { STAGED_COPY } from '@askalert/core';
 import { Chip, Container } from '@askalert/ui';
 import { getWhatsAppUrl } from '../../lib/site';
 import { HeroBackgroundVideo } from './hero-background-video';
@@ -22,7 +23,7 @@ export function Hero() {
         <div className="grid items-center gap-10 lg:grid-cols-[1.05fr_0.95fr] lg:gap-12">
           <div className="text-center lg:text-left">
             <Chip statusDot className="mb-6 border-surface/15 bg-navy-900/60 text-surface">
-              Lagos · Verified vendors
+              {STAGED_COPY.heroChip}
             </Chip>
 
             <h1

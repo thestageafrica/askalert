@@ -1,3 +1,4 @@
+import { STAGED_COPY } from '@askalert/core';
 export type AdminAuthSlide = {
   id: string;
   kicker: string;
@@ -21,7 +22,7 @@ export const ADMIN_AUTH_SLIDES: AdminAuthSlide[] = [
     id: 'trust',
     kicker: 'Trust',
     headline: 'Verify vendors. Protect buyers.',
-    body: 'Keep Lagos quality high with clear checks and staged payouts.',
+    body: STAGED_COPY.adminSlideBody,
     imageSrc: '/brand/askalert-images-1.jpg',
     imageAlt: 'Verified marketplace activity',
   },

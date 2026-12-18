@@ -379,6 +379,8 @@ describe('rule 7: copy', () => {
       ...walk(join(ROOT, 'supabase/functions/_shared/auth-email'), (f) => f.endsWith('.ts')),
     ];
     for (const file of files) {
+      // staged-copy.ts is the one file that may hold the staged wording; it is switched by STAGED_STRATEGIES_ENABLED.
+      if (file.endsWith('staged-copy.ts')) continue;
       const text = readFileSync(file, 'utf8');
       expect(text, rel(file)).not.toMatch(/staged payouts?/i);
       expect(text, rel(file)).not.toMatch(/names stay private/i);

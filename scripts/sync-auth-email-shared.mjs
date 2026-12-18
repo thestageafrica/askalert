@@ -10,6 +10,7 @@ const files = [
   'types.ts',
   'layout.ts',
   'web-links.ts',
+  'staged-copy.ts',
   'email.ts',
   'senders.ts',
   'send.ts',
@@ -40,6 +41,22 @@ function toDenoImports(source) {
 // first, so the Edge Functions and the Node tests see the same file.
 writeFileSync(join(src, 'web-links.ts'), readFileSync(join(root, 'packages', 'core', 'src', 'web-links.ts'), 'utf8'));
 console.log('copied web-links.ts from core');
+// staged-copy.ts is the one place the staged-payment wording lives (STAGED_STRATEGIES_ENABLED). Same treatment.
+const stagedSource = readFileSync(join(root, 'packages', 'core', 'src', 'staged-copy.ts'), 'utf8');
+writeFileSync(join(src, 'staged-copy.ts'), stagedSource);
+console.log('copied staged-copy.ts from core');
+
+// The Supabase auth templates are static HTML, so their footer line is written from the same value here.
+const stagedOn = /export const STAGED_STRATEGIES_ENABLED\s*=\s*true\b/.test(stagedSource);
+const footerKey = stagedOn ? 'STAGED' : 'NEUTRAL';
+const footerLine = new RegExp(`const ${footerKey} = \\{[\\s\\S]*?footerTagline: '([^']+)'`).exec(stagedSource)[1];
+for (const name of ['confirm-signup', 'email-layout', 'magic-link', 'reset-password']) {
+  const file = join(root, 'supabase', 'templates', `${name}.html`);
+  const html = readFileSync(file, 'utf8');
+  const next = html.replace(/Lagos Nigeria · [^<\r\n]+/, footerLine);
+  if (next !== html) writeFileSync(file, next);
+}
+console.log(`templates footer: ${footerLine}`);
 
 mkdirSync(join(dst, 'providers'), { recursive: true });
 

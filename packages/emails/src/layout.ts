@@ -1,3 +1,4 @@
+import { STAGED_COPY } from './staged-copy';
 export type LayoutInput = {
   logoUrl: string;
   siteUrl: string;
@@ -31,7 +32,7 @@ export function hasBrandedMarker(html: string): boolean {
 
 export const DEFAULT_LABEL = 'Ask. Alert. Delivered.';
 /** Only claims we can make today. Payment-staging wording is left out until it is live and approved. */
-export const FOOTER_TAGLINE = 'Lagos Nigeria · Verified vendors';
+export const FOOTER_TAGLINE: string = STAGED_COPY.footerTagline;
 
 function escapeHtml(value: string): string {
   return value

@@ -5049,6 +5049,34 @@ var simulatedVendorsInputSchema = external_exports.object({
   now: external_exports.date().optional()
 }).strict();
 
+// packages/core/dist/staged-copy.js
+var STAGED_STRATEGIES_ENABLED = false;
+var NEUTRAL = {
+  footerTagline: "Lagos Nigeria \xB7 Verified vendors \xB7 Pay on AskAlert",
+  heroChip: "Lagos \xB7 Verified vendors \xB7 Pay on AskAlert",
+  trustTitle: "Paid on AskAlert",
+  trustBody: "Pay on AskAlert so what was agreed and what was paid is on record.",
+  payCardLine: "Paid on AskAlert.",
+  payBadge: "Paid on AskAlert",
+  freeAnswer: "Yes for buyers to ask. Vendors can join free. Any fees show before you pay.",
+  storySlideBody: "Your money, your rules \u2014 paid on AskAlert.",
+  storySlideAlt: "Booking confirmed and paid on AskAlert",
+  adminSlideBody: "Keep Lagos quality high with clear checks on every vendor."
+};
+var STAGED = {
+  footerTagline: "Lagos Nigeria \xB7 Verified vendors \xB7 Pay in stages",
+  heroChip: "Lagos \xB7 Verified vendors \xB7 Pay in stages",
+  trustTitle: "Pay in stages",
+  trustBody: "You choose how much is paid to the vendor now, and how much is paid after you confirm the job.",
+  payCardLine: "Paid on AskAlert, in stages.",
+  payBadge: "Pay in stages",
+  freeAnswer: "Yes for buyers to ask. Vendors can join free. If a booking is paid in stages, clear fees show before you pay.",
+  storySlideBody: "Your money, your rules \u2014 pay in stages.",
+  storySlideAlt: "Booking confirmed with staged payment",
+  adminSlideBody: "Keep Lagos quality high with clear checks and staged payments."
+};
+var STAGED_COPY = STAGED_STRATEGIES_ENABLED ? STAGED : NEUTRAL;
+
 // packages/core/dist/booking-copy.js
 function dueDay(iso) {
   return new Date(iso).toLocaleDateString("en-NG", { weekday: "short", day: "numeric", month: "short", timeZone: "Africa/Lagos" });
@@ -5109,7 +5137,7 @@ function actionCopy(plan, action) {
     case "pay_service":
       return {
         title: `Pay ${money(amount)}`,
-        body: credit > 0 ? `Your ${money(credit)} inspection fee is already credited.` : "Paid on AskAlert, in stages.",
+        body: credit > 0 ? `Your ${money(credit)} inspection fee is already credited.` : STAGED_COPY.payCardLine,
         button: `Pay ${money(amount)}`
       };
     case "pay_change_order":

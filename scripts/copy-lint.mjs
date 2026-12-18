@@ -11,7 +11,10 @@ import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+// COPY_LINT_ROOT lets the tests run the lint against a small temporary tree.
+const root = process.env.COPY_LINT_ROOT
+  ? path.resolve(process.env.COPY_LINT_ROOT)
+  : path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const COMING_SOON = 'Protected payments are coming soon';
 
 const ESCROW_BANNED_PATTERNS = [
@@ -46,14 +49,29 @@ const SCAN_ROOTS = [
  * and "Paid on AskAlert" are approved). Lift this only when the staged-payment flags are live and approved.
  */
 const LANDING_ROOTS = ['apps/web/src/components/landing'];
-const LANDING_BANNED_PATTERNS = [/\bstaged payouts?\b/i, /\bpaystack\b/i];
+const LANDING_BANNED_PATTERNS = [/\bpaystack\b/i];
+
+/**
+ * Staged wording is tied to ONE value: STAGED_STRATEGIES_ENABLED in packages/core/src/staged-copy.ts (the only file that may
+ * hold the wording). Off: the wording fails the lint in every scanned root. On: it is allowed.
+ */
+const STAGED_COPY_FILE = 'packages/core/src/staged-copy.ts';
+// A fee line item named "Staged payment fee" on an invoice, and admin console labels, name a fee or a setting, not a claim to buyers.
+const STAGED_WORDING_PATTERNS = [/\bstaged payouts?\b/i, /\bin stages\b/i, /\bstaged payments?\b(?! fees?\b)/i];
+const STAGED_EXEMPT_ROOTS = ['apps/admin/src'];
+async function stagedStrategiesEnabled() {
+  const source = await readFile(path.join(root, STAGED_COPY_FILE), 'utf8');
+  const match = /export const STAGED_STRATEGIES_ENABLED\s*=\s*(true|false)\b/.exec(source);
+  if (!match) throw new Error(`copy-lint: cannot read STAGED_STRATEGIES_ENABLED from ${STAGED_COPY_FILE}`);
+  return match[1] === 'true';
+}
 
 /**
  * Email copy is held to the stricter list in the project rules: no hold/held wording, no Paystack, and no payout-staging
  * claim until staged payouts are live and approved. Applied only to the email roots.
  */
 const EMAIL_ROOTS = ['packages/emails', 'supabase/functions/_shared/auth-email', 'supabase/templates'];
-const EMAIL_BANNED_PATTERNS = [/\bhold(?:s|ing)?\b/i, /\bheld\b/i, /\bpaystack\b/i, /\bstaged payouts?\b/i];
+const EMAIL_BANNED_PATTERNS = [/\bhold(?:s|ing)?\b/i, /\bheld\b/i, /\bpaystack\b/i];
 const SKIP_DIR_NAMES = new Set(['node_modules', 'dist', '.next', 'out', 'coverage', '.turbo']);
 
 function truthy(value) {
@@ -148,9 +166,10 @@ async function walk(dir) {
 }
 
 async function main() {
-  const banned = escrowWordingAllowed()
-    ? RETIRED_PATTERNS
-    : [...ESCROW_BANNED_PATTERNS, ...RETIRED_PATTERNS];
+  const stagedOn = await stagedStrategiesEnabled();
+  const banned = [
+    ...(escrowWordingAllowed() ? RETIRED_PATTERNS : [...ESCROW_BANNED_PATTERNS, ...RETIRED_PATTERNS]),
+  ];
 
   const hits = [];
   for (const rel of SCAN_ROOTS) {
@@ -162,8 +181,15 @@ async function main() {
       continue;
     }
     for (const file of files) {
+      // staged-copy.ts (and its generated mirrors) is the one place the staged wording may live.
+      if (path.basename(file) === 'staged-copy.ts') continue;
       const text = await readFile(file, 'utf8');
       for (const snippet of extractCopySnippets(text)) {
+        const stagedHit = stagedOn || STAGED_EXEMPT_ROOTS.includes(rel) ? null : STAGED_WORDING_PATTERNS.find((p) => p.test(snippet.text));
+        if (stagedHit) {
+          hits.push({ file: path.relative(root, file), line: lineNumberAt(text, snippet.index), pattern: stagedHit.source, excerpt: snippet.text.replace(/\s+/g, ' ').trim().slice(0, 140) });
+          continue;
+        }
         if (snippetAllowed(snippet.text)) {
           continue;
         }

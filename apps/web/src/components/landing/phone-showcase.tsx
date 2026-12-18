@@ -1,3 +1,4 @@
+import { STAGED_COPY } from '@askalert/core';
 import { Logo, Section, cn } from '@askalert/ui';
 import type { ReactNode } from 'react';
 
@@ -197,7 +198,7 @@ function CheckoutScreen() {
           <p className="text-sm font-extrabold text-surface">Confirm stay</p>
         </div>
         <span className="rounded-full bg-success/20 px-2 py-1 text-[9px] font-bold text-success">
-          Paid on AskAlert
+          {STAGED_COPY.payBadge}
         </span>
       </div>
 

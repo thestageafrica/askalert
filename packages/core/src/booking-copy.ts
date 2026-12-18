@@ -1,3 +1,4 @@
+import { STAGED_COPY } from './staged-copy';
 /**
  * Booking words: the plain text for stages, actions and timeline lines.
  *
@@ -305,7 +306,7 @@ export function actionCopy(plan: BookingPlan, action: BookingAction): ActionCopy
     case 'pay_service':
       return {
         title: `Pay ${money(amount)}`,
-        body: credit > 0 ? `Your ${money(credit)} inspection fee is already credited.` : 'Paid on AskAlert, in stages.',
+        body: credit > 0 ? `Your ${money(credit)} inspection fee is already credited.` : STAGED_COPY.payCardLine,
         button: `Pay ${money(amount)}`,
       };
     case 'pay_change_order':

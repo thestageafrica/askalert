@@ -1,3 +1,4 @@
+import { STAGED_COPY } from '@askalert/core';
 import { Card, Section } from '@askalert/ui';
 
 const items = [
@@ -6,8 +7,8 @@ const items = [
     body: 'We check who we alert so you are not starting from strangers every time.',
   },
   {
-    title: 'Paid on AskAlert',
-    body: 'Pay on AskAlert so what was agreed and what was paid is on record.',
+    title: STAGED_COPY.trustTitle,
+    body: STAGED_COPY.trustBody,
   },
   {
     title: 'Private contact details',

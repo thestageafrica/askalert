@@ -76,7 +76,7 @@ const SETTINGS: ReadonlyArray<{ key: SettingKey; label: string; help: string }> 
   { key: 'sandbox', label: 'Sandbox mode', help: 'On: payments use Flutterwave test keys and no real money moves. Off: real money moves.' },
   { key: 'flutterwaveHoldConfirmed', label: 'Flutterwave hold confirmed', help: 'Confirms the provider agreement for this payment flow is in place.' },
   { key: 'legalOpinionOnFile', label: 'Legal opinion on file', help: 'Confirms the written legal opinion is stored.' },
-  { key: 'strategyEnabled', label: 'Staged strategies', help: 'Lets buyers pay in stages where a booking allows it.' },
+  { key: 'strategyEnabled', label: 'Staged strategies', help: 'Lets buyers split a booking payment where a booking allows it.' },
 ];
 
 function Switch({ on, label, busy, onToggle }: { on: boolean; label: string; busy: boolean; onToggle: () => void }) {

@@ -250,3 +250,4 @@ export {
   safeWebPath,
   webLinks,
 } from './web-links';
+export { STAGED_COPY, STAGED_STRATEGIES_ENABLED } from './staged-copy';

@@ -1,3 +1,4 @@
+import { STAGED_COPY } from '@askalert/core';
 export type StorySlide = {
   id: string;
   kicker: string;
@@ -31,9 +32,9 @@ export const AUTH_STORY_SLIDES: StorySlide[] = [
     id: 'delivered',
     kicker: 'Delivered',
     headline: 'Pick the best. Pay safely. Done.',
-    body: 'Your money, your rules — with staged payouts.',
+    body: STAGED_COPY.storySlideBody,
     imageSrc: '/brand/askalert-images-3.jpg',
-    imageAlt: 'Booking confirmed with staged payout',
+    imageAlt: STAGED_COPY.storySlideAlt,
   },
   {
     id: 'control',

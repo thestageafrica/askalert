@@ -1,3 +1,4 @@
+import { STAGED_COPY } from '@askalert/core';
 import { Accordion, Section } from '@askalert/ui';
 import { plansFaqItems } from '../../lib/plan-marketing';
 
@@ -6,7 +7,7 @@ const items = [
     id: 'free',
     title: 'Is it free?',
     content:
-      'Yes for buyers to ask. Vendors can join free. Any fees show before you pay.',
+      STAGED_COPY.freeAnswer,
   },
   {
     id: 'whatsapp',
