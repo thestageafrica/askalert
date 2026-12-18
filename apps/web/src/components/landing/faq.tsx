@@ -6,7 +6,7 @@ const items = [
     id: 'free',
     title: 'Is it free?',
     content:
-      'Yes for buyers to ask. Vendors can join free. If a booking uses staged payout, clear fees show before you pay.',
+      'Yes for buyers to ask. Vendors can join free. Any fees show before you pay.',
   },
   {
     id: 'whatsapp',

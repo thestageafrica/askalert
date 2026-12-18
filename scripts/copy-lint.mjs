@@ -38,7 +38,15 @@ const SCAN_ROOTS = [
   'packages/emails',
   'supabase/functions/_shared/auth-email',
   'supabase/templates',
+  'apps/web/src/components/landing',
 ];
+
+/**
+ * The landing page may not claim staged payouts while they are off (written as the project rule: only "Pay in stages"
+ * and "Paid on AskAlert" are approved). Lift this only when the staged-payment flags are live and approved.
+ */
+const LANDING_ROOTS = ['apps/web/src/components/landing'];
+const LANDING_BANNED_PATTERNS = [/\bstaged payouts?\b/i, /\bpaystack\b/i];
 
 /**
  * Email copy is held to the stricter list in the project rules: no hold/held wording, no Paystack, and no payout-staging
@@ -160,7 +168,9 @@ async function main() {
           continue;
         }
         const emailRoot = EMAIL_ROOTS.some((r) => rel === r);
-        for (const pattern of emailRoot ? [...banned, ...EMAIL_BANNED_PATTERNS] : banned) {
+        const landingRoot = LANDING_ROOTS.some((r) => rel === r);
+        const extra = emailRoot ? EMAIL_BANNED_PATTERNS : landingRoot ? LANDING_BANNED_PATTERNS : [];
+        for (const pattern of [...banned, ...extra]) {
           if (pattern.test(snippet.text)) {
             hits.push({
               file: path.relative(root, file),

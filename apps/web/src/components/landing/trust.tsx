@@ -6,8 +6,8 @@ const items = [
     body: 'We check who we alert so you are not starting from strangers every time.',
   },
   {
-    title: 'Staged payouts',
-    body: 'You choose how much is paid to the vendor now, and how much is released after you confirm the job.',
+    title: 'Paid on AskAlert',
+    body: 'Pay on AskAlert so what was agreed and what was paid is on record.',
   },
   {
     title: 'Private contact details',

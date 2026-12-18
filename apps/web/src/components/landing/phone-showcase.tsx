@@ -197,7 +197,7 @@ function CheckoutScreen() {
           <p className="text-sm font-extrabold text-surface">Confirm stay</p>
         </div>
         <span className="rounded-full bg-success/20 px-2 py-1 text-[9px] font-bold text-success">
-          Staged payout
+          Paid on AskAlert
         </span>
       </div>
 
