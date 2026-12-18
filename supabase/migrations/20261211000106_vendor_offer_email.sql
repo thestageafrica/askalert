@@ -20,7 +20,7 @@ declare
   v_updated boolean := coalesce(p_data->>'updated', '') = 'true';
   v_inspection boolean;
   v_muted boolean;
-  v_url text := '/app/request/' || p_request_id::text;
+  v_url text := '/app/request/open/?id=' || p_request_id::text;
   v_payload jsonb;
   v_notification_id uuid;
   v_channel text;

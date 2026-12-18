@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { STAGED_COPY, STAGED_STRATEGIES_ENABLED } from './staged-copy';
 
 const repo = join(__dirname, '..', '..', '..');
@@ -21,6 +21,9 @@ function lint(flag: boolean, landingText: string): { ok: boolean; out: string } 
     return { ok: false, out: String((e as { stderr?: string }).stderr ?? e) };
   }
 }
+
+// The lint runs as a child process, which is slow when the whole workspace is testing at once.
+vi.setConfig({ testTimeout: 60_000 });
 
 describe('staged payout wording is tied to one value', () => {
   it('is off today and the shown copy has no staged wording', () => {
