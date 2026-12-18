@@ -14,7 +14,7 @@ begin
 end $$;
 
 drop function if exists public.buyer_list_request_timeline(uuid);
-alter function public.buyer_list_request_timeline_pre95(uuid) rename to buyer_list_request_timeline;
+alter function public.buyer_list_request_timeline_pre97(uuid) rename to buyer_list_request_timeline;
 revoke all on function public.buyer_list_request_timeline(uuid) from public, anon;
 grant execute on function public.buyer_list_request_timeline(uuid) to authenticated;
 
@@ -47,7 +47,7 @@ end;
 $$;
 
 drop function if exists public.vendor_revise_quote(uuid, integer, jsonb, text, text);
-alter function public.vendor_revise_quote_pre95(uuid, integer, jsonb, text, text) rename to vendor_revise_quote;
+alter function public.vendor_revise_quote_pre97(uuid, integer, jsonb, text, text) rename to vendor_revise_quote;
 revoke all on function public.vendor_revise_quote(uuid, integer, jsonb, text, text) from public, anon;
 grant execute on function public.vendor_revise_quote(uuid, integer, jsonb, text, text) to authenticated;
 

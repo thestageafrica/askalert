@@ -117,9 +117,9 @@ create trigger quotes_clean_lines
 
 -- 4. A revision is an update ------------------------------------------------------------
 alter function public.vendor_revise_quote(uuid, integer, jsonb, text, text)
-  rename to vendor_revise_quote_pre95;
-revoke all on function public.vendor_revise_quote_pre95(uuid, integer, jsonb, text, text) from public, anon, authenticated;
-grant execute on function public.vendor_revise_quote_pre95(uuid, integer, jsonb, text, text) to service_role;
+  rename to vendor_revise_quote_pre97;
+revoke all on function public.vendor_revise_quote_pre97(uuid, integer, jsonb, text, text) from public, anon, authenticated;
+grant execute on function public.vendor_revise_quote_pre97(uuid, integer, jsonb, text, text) to service_role;
 
 create or replace function public.vendor_revise_quote(
   p_quote_id uuid,
@@ -134,7 +134,7 @@ security definer
 set search_path = public
 as $$
 declare
-  v_res   jsonb := public.vendor_revise_quote_pre95(p_quote_id, p_amount_minor, p_breakdown, p_message, p_channel);
+  v_res   jsonb := public.vendor_revise_quote_pre97(p_quote_id, p_amount_minor, p_breakdown, p_message, p_channel);
   v_q     public.quotes;
   v_hours integer;
 begin
@@ -188,9 +188,9 @@ end;
 $$;
 
 -- 5. Timeline wording: first is received, later ones for the same lead and kind are updates ------
-alter function public.buyer_list_request_timeline(uuid) rename to buyer_list_request_timeline_pre95;
-revoke all on function public.buyer_list_request_timeline_pre95(uuid) from public, anon, authenticated;
-grant execute on function public.buyer_list_request_timeline_pre95(uuid) to service_role;
+alter function public.buyer_list_request_timeline(uuid) rename to buyer_list_request_timeline_pre97;
+revoke all on function public.buyer_list_request_timeline_pre97(uuid) from public, anon, authenticated;
+grant execute on function public.buyer_list_request_timeline_pre97(uuid) to service_role;
 
 create or replace function public.buyer_list_request_timeline(p_request_id uuid)
 returns jsonb
@@ -199,7 +199,7 @@ security definer
 set search_path = public
 as $$
 declare
-  v      jsonb := public.buyer_list_request_timeline_pre95(p_request_id);
+  v      jsonb := public.buyer_list_request_timeline_pre97(p_request_id);
   v_new  jsonb;
 begin
   select coalesce(jsonb_agg(
