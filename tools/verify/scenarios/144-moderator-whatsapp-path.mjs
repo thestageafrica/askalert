@@ -95,6 +95,9 @@ export async function harness(admin, as, w) {
     relayAskMessage: real.relayAskMessage,
     routeVendorInbound: real.routeVendorInbound,
     relayReply: real.relayReply,
+    // The confirmation line names the buyer and the request: the same two lookups the live store has.
+    chatTitle: real.chatTitle,
+    chatParty: real.chatParty,
     ...(real.isRelayRefused ? { isRelayRefused: real.isRelayRefused } : {}),
   };
   const say = async (message) => {
