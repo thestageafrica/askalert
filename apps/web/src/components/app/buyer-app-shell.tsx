@@ -96,9 +96,10 @@ function BuyerAppShellInner({ children }: { children: ReactNode }) {
       {!chatThread ? (
         <div className="lg:hidden">
           <BottomNav />
-          <PushPrompt />
         </div>
       ) : null}
+
+      {!chatThread ? <PushPrompt /> : null}
 
       {!chatThread ? <DesktopBuyerFooter /> : null}
     </div>
