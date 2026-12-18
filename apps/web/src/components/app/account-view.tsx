@@ -523,6 +523,9 @@ function AccountViewInner({
                   </label>
                 ))}
               </div>
+              <Button href="/app/notifications/settings/" variant="secondary" className="mt-3 w-full min-h-11">
+                Email, WhatsApp and push settings
+              </Button>
             </section>
 
             <section className="rounded-[1.5rem] border border-border/60 bg-card p-4 shadow-[0_10px_24px_color-mix(in_srgb,var(--navy-950)_6%,transparent)]">

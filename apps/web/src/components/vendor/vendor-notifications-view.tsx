@@ -44,6 +44,9 @@ export function VendorNotificationsView() {
           <p className="mt-0.5 text-sm text-muted-foreground">
             Updates on leads, bookings and your vendor account.
           </p>
+          <Link href="/vendor/notifications/settings/" className="mt-1 inline-flex min-h-11 items-center text-sm font-bold text-orange-600">
+            Notification settings
+          </Link>
         </div>
         {unreadCount > 0 ? (
           <button
