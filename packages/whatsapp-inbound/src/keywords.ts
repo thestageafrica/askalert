@@ -47,17 +47,26 @@ export function detectOptKeyword(text: string | undefined): 'stop' | 'start' | n
   return null;
 }
 
-export function helpBody(): string {
+export function helpBody(role: 'buyer' | 'vendor' = 'buyer'): string {
+  const chat =
+    role === 'vendor'
+      ? [
+          '• Answer a buyer: tap Reply on their message, swipe-reply to it, or just type. If two buyers wrote at about the same time I will ask which chat.',
+          '• New lead: tap Quote, Ask or Decline on the alert.',
+        ]
+      : [
+          '• Answer a vendor: tap Reply on their message, swipe-reply to it, or just type. If two vendors wrote at about the same time I will ask which chat.',
+          '• New request: tell me what you need.',
+        ];
   return [
-    'AskAlert WhatsApp commands:',
-    '• MENU — main options',
-    '• HELP — this message',
-    '• RESTART — start a new request',
-    '• CANCEL — cancel the current draft',
-    '• HUMAN — talk to a person',
-    '• STOP / START — opt out or back in',
-    '',
-    'Tell me what you need, or tap a list option.',
+    'AskAlert on WhatsApp',
+    ...chat,
+    '• MENU: main options. It also brings the assistant back after a support chat.',
+    '• HELP: this message.',
+    '• CONTINUE or CANCEL: finish or drop an unfinished request.',
+    '• RESTART: start a new request.',
+    '• SUPPORT (or HUMAN, AGENT): talk to a person.',
+    '• STOP / START: opt out or back in.',
   ].join('\n');
 }
 

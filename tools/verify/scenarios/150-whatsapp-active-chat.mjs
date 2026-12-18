@@ -56,7 +56,7 @@ async function phone(admin, as, who) {
     lastInboundAt: new Date().toISOString(), blocked: Boolean(who.blocked), unreachable: false, pilotCaptureOverride: true, linkOutSentAt: null,
     waProfileName: 'P150', ...(who.identityState ? { identityState: who.identityState } : {}),
   };
-  const state = { out: [], humanControlled: Boolean(who.humanControlled), rate: { allowed: true, noticeNeeded: false }, duplicate: false, relayThrows: false, handedBack: 0, swallow: false, draftAgeHours: 0 };
+  const state = { out: [], humanControlled: Boolean(who.humanControlled), rate: { allowed: true, noticeNeeded: false }, duplicate: false, relayThrows: false, handedBack: 0, swallow: false, draftAgeHours: 0, quoteLeads: [], holdExpired: false, expireCalls: [] };
   const draft = who.draft ? { step: who.draftStep ?? 'details', draft: { categorySlug: 'home-care', items: [] }, schemaVersion: 1, updatedAt: new Date().toISOString(), history: [], gaps: [], replyVersion: 1 } : null;
   const store = {
     lockIdentity: async () => {}, unlockIdentity: async () => {},
@@ -78,6 +78,24 @@ async function phone(admin, as, who) {
     relayAskMessage: real.relayAskMessage, routeVendorInbound: real.routeVendorInbound,
     relayReply: (input) => (state.relayThrows ? Promise.reject(new Error('relay_rpc_failed')) : real.relayReply(input)),
     isRelayRefused: real.isRelayRefused, declineLead: real.declineLead,
+    leadForWamid: real.leadForWamid, leadLabel: real.leadLabel, isVendorIdentity: real.isVendorIdentity,
+    expireHumanHold: async (_thread, hours) => {
+      state.expireCalls.push({ hours });
+      if (!state.holdExpired || !state.humanControlled) return false;
+      state.humanControlled = false;
+      return true;
+    },
+    ...(who.quoteSpy
+      ? {
+          booking: {
+            secret: 'p150', siteUrl: 'https://askalert.example', apply: async () => ({ status: 'error' }),
+            quote: {
+              options: async (_user, leadId) => { state.quoteLeads.push(leadId); return { status: 'ok', allow_fixed: true, allow_inspection: false, fee_min_minor: 0, fee_max_minor: 0, fee_default_minor: 0 }; },
+              send: async () => ({ status: 'sent' }),
+            },
+          },
+        }
+      : {}),
   };
   const say = async (message) => {
     state.out.length = 0;
@@ -93,6 +111,7 @@ async function phone(admin, as, who) {
     out: () => state.out,
     tap: (id) => say({ type: 'interactive', interactive: { type: 'button_reply', button_reply: { id, title: 'x' } } }),
     pick: (id) => say({ type: 'interactive', interactive: { type: 'list_reply', list_reply: { id, title: 'x' } } }),
+    button: (text, context) => say({ type: 'button', button: { text, payload: text }, ...(context ? { context: { id: context } } : {}) }),
     text: (body, context) => say({ type: 'text', text: { body }, ...(context ? { context: { id: context } } : {}) }),
   };
 }
@@ -554,6 +573,122 @@ export const tests = [
       const full = await lastBody(p.vendorSide.identityId);
       assert.match(full, /Do you bring tools\?/);
       assert.match(full, /https:\/\/www\.askalert\.com\/vendor\/chat\/open\/\?id=/);
+    },
+  },
+  {
+    name: '19. typed "quote" alone is a command, never relayed; a sentence with the word is relayed; Quote, rate card, Decline and Ask route to the right lead',
+    async run({ admin, as }) {
+      const p = await pair(admin, as);
+      const vendor = await phone(admin, as, { ...p.vendorSide, quoteSpy: true });
+      const quoted = () => vendor.state.quoteLeads;
+      const buyerMessages = async () => (await msgs(admin, p.conversationId)).filter((m) => m.r === 'vendor').length;
+      await say(admin, as, p.conversationId, 'buyer', 'Can you quote?');
+
+      // One open lead: "quote" opens the quote steps for it. Nothing reaches the buyer.
+      assert.match(await vendor.text('quote'), /Reply with your price/);
+      assert.deepEqual(quoted(), [p.leadId]);
+      assert.match(await vendor.text('  QUOTE '), /Reply with your price/);
+      assert.equal(await buyerMessages(), 0, 'the command was not relayed');
+      assert.equal((await outcomes(admin, p.vendorSide.identityId)).at(-1).outcome, 'answered');
+      // The quote steps are open, so the next typed message would be read as the price: close them to test plain relaying.
+      await admin.query('delete from public.whatsapp_pending_actions where identity_id = $1', [p.vendorSide.identityId]);
+      // A sentence that holds the word is a message to the buyer.
+      assert.match(await vendor.text('I will send the quote tomorrow'), SENT_BUYER);
+      assert.deepEqual((await msgs(admin, p.conversationId)).filter((m) => m.r === 'vendor').map((m) => m.body), ['I will send the quote tomorrow']);
+      // The same for the other command words: alone they are commands, inside a sentence they are messages.
+      assert.match(await vendor.text('Please send me the menu'), SENT_BUYER);
+      assert.match(await vendor.text('I need help with the address'), SENT_BUYER);
+      assert.equal(await buyerMessages(), 3);
+      assert.doesNotMatch(await vendor.text('menu'), /Sent to/);
+      assert.match(await vendor.text('help'), /AskAlert on WhatsApp/);
+      assert.equal(await buyerMessages(), 3, 'menu and help were not relayed');
+
+      // Two open leads: it asks which, with the buyer first name and the request title.
+      const second = await pair(admin, as, p.vendorSide);
+      await admin.query("update public.profiles set display_name = 'Ada Obi' where id = $1", [p.buyer]);
+      await admin.query("update public.profiles set display_name = 'Tunde Bello' where id = $1", [second.buyer]);
+      await admin.query("update public.requests set need_payload = jsonb_set(need_payload, '{title}', '\"Generator repair\"') where id = $1", [p.requestId]);
+      await admin.query("update public.requests set need_payload = jsonb_set(need_payload, '{title}', '\"Wedding photos\"') where id = $1", [second.requestId]);
+      const second_lead = (await admin.query(
+        `insert into public.vendor_leads (mission_id, request_id, vendor_profile_id, identity_id, lead_ref, status, payload, expires_at)
+         values (null, $1, $2, null, $3, 'sent', '{"summary":"p150"}'::jsonb, timezone('utc', now()) + interval '24 hours') returning id`,
+        [second.requestId, p.vendor.profileId, `lead:p150:${randomUUID().slice(0, 8)}`])).rows[0].id;
+      vendor.state.quoteLeads.length = 0;
+      const asked = await vendor.text('quote');
+      assert.match(asked, /^Which lead is this for\?/);
+      assert.match(asked, /Ada, Generator repair/);
+      assert.match(asked, /Tunde, Wedding photos/);
+      assert.ok(!/Obi|Bello/.test(JSON.stringify(vendor.out().at(-1).payload)));
+      assert.deepEqual(vendor.out().at(-1).payload.buttons.map((b) => b.title).sort(), ['Ada', 'Tunde']);
+      assert.match(await vendor.tap(`lead:pick:${second_lead}`), /Reply with your price/);
+      assert.deepEqual(quoted(), [second_lead]);
+
+      // The buttons. A Quote button scoped to a lead goes to that lead.
+      vendor.state.quoteLeads.length = 0;
+      await vendor.tap(`lead:quote:${p.leadId}`);
+      assert.deepEqual(quoted(), [p.leadId]);
+      // The closed-window alert's quick replies name no lead: the alert they answer says which.
+      const alert = async (leadId, wamid) => admin.query(
+        "insert into public.whatsapp_outbox (identity_id, idempotency_key, payload, status, provider_wamid) values ($1, $2, $3::jsonb, 'sent', $4)",
+        [p.vendorSide.identityId, `vendor-lead:${randomUUID()}`, JSON.stringify({ channel: 'whatsapp', kind: 'template', leadId }), wamid]);
+      await alert(second_lead, 'wamid.p150.alert2');
+      await alert(p.leadId, 'wamid.p150.alert1');
+      vendor.state.quoteLeads.length = 0;
+      await vendor.button('Quote', 'wamid.p150.alert2');
+      assert.deepEqual(quoted(), [second_lead]);
+      // "Use my rate card": rate-card quotes are not available on WhatsApp, so it says so and opens the normal quote.
+      vendor.state.quoteLeads.length = 0;
+      const rate = await vendor.button('Use my rate card', 'wamid.p150.alert1');
+      assert.match(rate, /rate card are not available on WhatsApp yet/);
+      assert.match(rate, /Reply with your price/);
+      assert.deepEqual(quoted(), [p.leadId]);
+      // Ask goes to the lead it names.
+      await vendor.tap(`lead:ask:${second_lead}`);
+      const pending = (await admin.query("select payload->>'leadId' as lead from public.whatsapp_pending_actions where identity_id = $1 and kind = 'vendor_ask_prompt'", [p.vendorSide.identityId])).rows[0];
+      assert.equal(pending.lead, second_lead);
+      // Decline from the alert declines the lead the alert was about, and only that one.
+      await vendor.button('Decline', 'wamid.p150.alert2');
+      const status = async (id) => (await admin.query('select status from public.vendor_leads where id = $1', [id])).rows[0].status;
+      assert.equal(await status(second_lead), 'declined');
+      assert.notEqual(await status(p.leadId), 'declined');
+
+      // One lead left, then none.
+      vendor.state.quoteLeads.length = 0;
+      assert.match(await vendor.text('quote'), /Reply with your price/);
+      assert.deepEqual(quoted(), [p.leadId]);
+      await admin.query("update public.vendor_leads set status = 'declined' where vendor_profile_id = $1", [p.vendor.profileId]);
+      assert.match(await vendor.text('quote'), /There is no open lead to quote\. When a new lead arrives, tap Quote on it\./);
+      assert.equal(await buyerMessages(), 3);
+      // A buyer who types the word is just talking.
+      const buyer = await phone(admin, as, p.buyerSide);
+      assert.match(await buyer.text('quote'), SENT_VENDOR);
+    },
+  },
+  {
+    name: '20. a hold for the team ends on its own with one notice; help is built from the real keywords for each role',
+    async run({ admin, as }) {
+      const p = await pair(admin, as);
+      await assignHighRequestPlan(admin, p.buyer);
+      // Held, and the 12 hours have passed: one notice, then the message is answered as normal.
+      const held = await phone(admin, as, { ...p.buyerSide, planOpen: true, humanControlled: true });
+      held.state.holdExpired = true;
+      const first = await held.text('Hello there');
+      assert.match(first, /Support chat closed\. Send menu to continue\./);
+      assert.doesNotMatch(first, /member of the AskAlert team/);
+      assert.equal(held.state.expireCalls.at(-1).hours, 12);
+      assert.doesNotMatch(await held.text('Hello again'), /Support chat closed/);
+      // Held and still inside the 12 hours: the team message stands, and nothing is closed.
+      const still = await phone(admin, as, { ...p.buyerSide, planOpen: true, humanControlled: true });
+      assert.match(await still.text('Hello there'), /member of the AskAlert team is handling your support chat/);
+      assert.doesNotMatch(still.out().map((o) => o.payload.body).join(' '), /Support chat closed/);
+
+      // help, for a buyer and for a vendor.
+      const buyerHelp = await (await phone(admin, as, p.buyerSide)).text('help');
+      for (const word of ['Answer a vendor', 'swipe-reply', 'MENU', 'CONTINUE or CANCEL', 'RESTART', 'SUPPORT (or HUMAN, AGENT)', 'STOP / START']) assert.ok(buyerHelp.includes(word), word);
+      assert.ok(!buyerHelp.includes('Quote, Ask or Decline'));
+      const vendorHelp = await (await phone(admin, as, p.vendorSide)).text('help');
+      for (const word of ['Answer a buyer', 'swipe-reply', 'Quote, Ask or Decline', 'MENU', 'SUPPORT (or HUMAN, AGENT)']) assert.ok(vendorHelp.includes(word), word);
+      assert.ok(!vendorHelp.includes('Answer a vendor'));
     },
   },
   {

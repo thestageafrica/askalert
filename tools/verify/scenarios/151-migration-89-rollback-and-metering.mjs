@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -154,6 +155,73 @@ export const tests = [
       assert.equal(await trigger(), 1);
       assert.equal(await exists('public.whatsapp_chat_party(uuid, text)'), true);
       assert.equal(await exists('public.service_relay_ask_message_pre91(uuid, uuid, text, text, text)'), true);
+    },
+  },
+  {
+    name: 'a team hold ends after 12 hours without desk activity, not before, and a team reply restarts the clock',
+    async run({ admin, as }) {
+      const w = await world(admin, as);
+      const service = (sql, values) => as({ role: 'service_role' }, (c) => c.query(sql, values));
+      const identityFor = async () => {
+        const id = randomUUID();
+        await admin.query('insert into public.whatsapp_identities (id, phone_e164, phone_hash, opted_in_at) values ($1, $2, $3, now())', [id, `+2348${Math.floor(10000000 + Math.random() * 89999999)}`, `p151-${id}`]);
+        return id;
+      };
+      const thread = async (hoursAgo) => (await admin.query(
+        `insert into public.threads (request_id, channel, status, whatsapp_identity_id, human_controlled, human_controlled_at, desk_status, needs_reply)
+         values ($1, 'whatsapp', 'open', $2, true, timezone('utc', now()) - make_interval(hours => $3), 'human_active', true) returning id`,
+        [`wa-pending:${randomUUID()}`, await identityFor(), hoursAgo])).rows[0].id;
+      const expire = async (id) => (await service('select public.whatsapp_expire_human_hold($1, 12) as r', [id])).rows[0].r;
+      const state = async (id) => (await admin.query('select human_controlled, desk_status, needs_reply from public.threads where id = $1', [id])).rows[0];
+
+      const old = await thread(13);
+      assert.equal(await expire(old), true);
+      assert.deepEqual(await state(old), { human_controlled: false, desk_status: 'bot_active', needs_reply: false });
+      assert.equal(await expire(old), false, 'nothing left to end');
+      const fresh = await thread(11);
+      assert.equal(await expire(fresh), false);
+      assert.equal((await state(fresh)).human_controlled, true);
+      // A reply from the team two hours ago keeps the hold open even though it began 13 hours ago.
+      const active = await thread(13);
+      await admin.query(
+        `insert into public.messages (thread_id, sender_role, author_admin_id, channel, direction, kind, body, status, created_at)
+         values ($1, 'admin', $2, 'whatsapp', 'out', 'text', 'p150 desk reply', 'sent', timezone('utc', now()) - interval '2 hours')`,
+        [active, w.buyer]);
+      assert.equal(await expire(active), false);
+      assert.equal((await state(active)).human_controlled, true);
+      await assert.rejects(() => as({ role: 'authenticated', sub: w.buyer }, (c) => c.query('select public.whatsapp_expire_human_hold($1, 12)', [active])), /service_role_only|permission denied/);
+    },
+  },
+  {
+    name: 'a lead is named for its vendor by the buyer first name and a request title without the budget; other vendors get nothing',
+    async run({ admin, as }) {
+      const w = await world(admin, as);
+      const other = await world(admin, as);
+      await admin.query("update public.profiles set display_name = 'Ada Obi' where id = $1", [w.buyer]);
+      await admin.query("update public.vendor_whatsapp_links set verified_at = now() where identity_id = $1", [w.identityId]);
+      await admin.query('insert into public.vendor_whatsapp_links (vendor_profile_id, identity_id, verified_at) values ($1, $2, now()) on conflict do nothing', [w.vendor.profileId, w.identityId]);
+      await admin.query("update public.requests set budget_max_minor = 5000000, need_payload = jsonb_set(need_payload, '{title}', '\"Generator repair, budget 50,000 naira\"') where id = $1", [w.requestId]);
+      const label = async (identity, lead) => (await as({ role: 'service_role' }, (c) => c.query('select public.whatsapp_lead_label_for($1, $2) as r', [identity, lead]))).rows[0].r;
+      const mine = await label(w.identityId, w.leadId);
+      assert.equal(mine.party, 'Ada');
+      assert.match(mine.title, /Generator repair/);
+      assert.doesNotMatch(JSON.stringify(mine), /50,000|50000|Obi/);
+      assert.equal(await label(w.identityId, other.leadId), null);
+    },
+  },
+  {
+    name: 'migrations 92 and 93 roll back cleanly and apply again',
+    async run({ admin }) {
+      const read = (dir, name) => readFileSync(join(repo, 'supabase', dir, name), 'utf8');
+      const exists = async (signature) => (await admin.query('select to_regprocedure($1) as f', [signature])).rows[0].f !== null;
+      await admin.query(read('rollbacks', '20261211000093_whatsapp_lead_label.down.sql'));
+      await admin.query(read('rollbacks', '20261211000092_human_hold_expiry.down.sql'));
+      assert.equal(await exists('public.whatsapp_lead_label_for(uuid, uuid)'), false);
+      assert.equal(await exists('public.whatsapp_expire_human_hold(uuid, integer)'), false);
+      await admin.query(read('migrations', '20261211000092_human_hold_expiry.sql'));
+      await admin.query(read('migrations', '20261211000093_whatsapp_lead_label.sql'));
+      assert.equal(await exists('public.whatsapp_lead_label_for(uuid, uuid)'), true);
+      assert.equal(await exists('public.whatsapp_expire_human_hold(uuid, integer)'), true);
     },
   },
   {

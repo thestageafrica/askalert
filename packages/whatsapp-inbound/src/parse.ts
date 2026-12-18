@@ -43,6 +43,15 @@ const metaReactionSchema = z
   })
   .passthrough();
 
+/** What each quick reply on the lead alert template does. */
+const TEMPLATE_BUTTON_IDS: Record<string, string> = {
+  quote: 'lead:quote',
+  'use my rate card': 'lead:rate_card',
+  'use rate card': 'lead:rate_card',
+  'rate card': 'lead:rate_card',
+  decline: 'lead:decline',
+};
+
 const metaMessageSchema = z
   .object({
     from: z.string(),
@@ -52,6 +61,8 @@ const metaMessageSchema = z
     type: z.string().optional(),
     text: metaTextSchema.optional(),
     interactive: metaInteractiveSchema.optional(),
+    /** A tap on a quick-reply button of a template message (the closed-window lead alert). */
+    button: z.object({ payload: z.string().optional(), text: z.string().optional() }).passthrough().optional(),
     image: metaMediaSchema.optional(),
     audio: metaMediaSchema.optional(),
     document: metaMediaSchema.optional(),
@@ -185,6 +196,16 @@ function mapMessage(
       };
     }
     return { ...base, kind: 'unsupported' };
+  }
+
+  if (type === 'button') {
+    // A quick reply on a template carries its text, or the payload the template was sent with. The lead alert template names
+    // no lead, so the tap is matched to the alert it answers by the message it replied to.
+    const payload = (message.button?.payload ?? '').trim();
+    const label = (message.button?.text ?? '').trim();
+    const known = TEMPLATE_BUTTON_IDS[label.toLowerCase()];
+    const replyId = payload.startsWith('lead:') ? payload : known ?? (payload || label);
+    return replyId ? { ...base, kind: 'interactive_button', replyId, text: label || undefined } : { ...base, kind: 'unsupported' };
   }
 
   if (type === 'image') {

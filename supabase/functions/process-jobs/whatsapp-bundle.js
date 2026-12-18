@@ -4073,6 +4073,13 @@ var metaReactionSchema = external_exports.object({
   message_id: external_exports.string().optional(),
   emoji: external_exports.string().optional()
 }).passthrough();
+var TEMPLATE_BUTTON_IDS = {
+  quote: "lead:quote",
+  "use my rate card": "lead:rate_card",
+  "use rate card": "lead:rate_card",
+  "rate card": "lead:rate_card",
+  decline: "lead:decline"
+};
 var metaMessageSchema = external_exports.object({
   from: external_exports.string(),
   context: external_exports.object({ id: external_exports.string().optional() }).passthrough().optional(),
@@ -4081,6 +4088,8 @@ var metaMessageSchema = external_exports.object({
   type: external_exports.string().optional(),
   text: metaTextSchema.optional(),
   interactive: metaInteractiveSchema.optional(),
+  /** A tap on a quick-reply button of a template message (the closed-window lead alert). */
+  button: external_exports.object({ payload: external_exports.string().optional(), text: external_exports.string().optional() }).passthrough().optional(),
   image: metaMediaSchema.optional(),
   audio: metaMediaSchema.optional(),
   document: metaMediaSchema.optional(),
@@ -4171,6 +4180,13 @@ function mapMessage(message, phoneNumberId, profileName) {
       };
     }
     return { ...base, kind: "unsupported" };
+  }
+  if (type === "button") {
+    const payload = (message.button?.payload ?? "").trim();
+    const label = (message.button?.text ?? "").trim();
+    const known = TEMPLATE_BUTTON_IDS[label.toLowerCase()];
+    const replyId = payload.startsWith("lead:") ? payload : known ?? (payload || label);
+    return replyId ? { ...base, kind: "interactive_button", replyId, text: label || void 0 } : { ...base, kind: "unsupported" };
   }
   if (type === "image") {
     return {
@@ -4381,17 +4397,23 @@ function detectCommandKeyword(text3) {
   }
   return null;
 }
-function helpBody() {
+function helpBody(role = "buyer") {
+  const chat = role === "vendor" ? [
+    "\u2022 Answer a buyer: tap Reply on their message, swipe-reply to it, or just type. If two buyers wrote at about the same time I will ask which chat.",
+    "\u2022 New lead: tap Quote, Ask or Decline on the alert."
+  ] : [
+    "\u2022 Answer a vendor: tap Reply on their message, swipe-reply to it, or just type. If two vendors wrote at about the same time I will ask which chat.",
+    "\u2022 New request: tell me what you need."
+  ];
   return [
-    "AskAlert WhatsApp commands:",
-    "\u2022 MENU \u2014 main options",
-    "\u2022 HELP \u2014 this message",
-    "\u2022 RESTART \u2014 start a new request",
-    "\u2022 CANCEL \u2014 cancel the current draft",
-    "\u2022 HUMAN \u2014 talk to a person",
-    "\u2022 STOP / START \u2014 opt out or back in",
-    "",
-    "Tell me what you need, or tap a list option."
+    "AskAlert on WhatsApp",
+    ...chat,
+    "\u2022 MENU: main options. It also brings the assistant back after a support chat.",
+    "\u2022 HELP: this message.",
+    "\u2022 CONTINUE or CANCEL: finish or drop an unfinished request.",
+    "\u2022 RESTART: start a new request.",
+    "\u2022 SUPPORT (or HUMAN, AGENT): talk to a person.",
+    "\u2022 STOP / START: opt out or back in."
   ].join("\n");
 }
 function menuBody() {
@@ -12122,6 +12144,10 @@ var DRAFT_OPEN_COPY = "You have an unfinished request. Reply Continue, Cancel or
 var BLOCKED_COPY = "This number cannot use AskAlert chat right now. Please contact support from the AskAlert app.";
 var FALLBACK_COPY = "Sorry, I could not handle that message. Send menu to start again.";
 var ERROR_COPY = "Something went wrong on our side. Your message was not lost. Please try again in a minute.";
+var HUMAN_HOLD_HOURS = 12;
+var HOLD_ENDED_COPY = "Support chat closed. Send menu to continue.";
+var LEAD_PICK_COPY = "Which lead is this for?";
+var RATE_CARD_COPY = "Quotes from your rate card are not available on WhatsApp yet. Here is the normal quote: send your price.";
 var CHAT_PICK_COPY = "Which chat is this for?";
 var PICK_EXPIRED_COPY = "That question has expired. Send your message again.";
 var pickTitles = (titles, max) => titles.map((raw, index) => {
@@ -12461,7 +12487,7 @@ async function processInboundEventInner(event, config, baseStore, ctx, claude, m
         identity,
         thread.id,
         `help:${event.wamid}`,
-        helpBody()
+        helpBody(store.isVendorIdentity && await store.isVendorIdentity(identity.id) ? "vendor" : "buyer")
       );
       if (inserted) outbox += 1;
       return { outbox };
@@ -12502,6 +12528,79 @@ async function processInboundEventInner(event, config, baseStore, ctx, claude, m
         }
         store.log(assertLogSafe({ event: "bank_inbound", wamid: event.wamid, replies: bankReplies.length }));
         return { outbox };
+      }
+    }
+    {
+      const typedWord = (event.text ?? "").trim().toLowerCase();
+      let leadCmd = event.replyId ? parseLeadActionButtonReply(event.replyId) : null;
+      let pickedFor = null;
+      const pickTap = event.replyId ? parseLeadPickButtonReply(event.replyId) : null;
+      if (pickTap && store.getPendingAction) {
+        const prior = await store.getPendingAction(identity.id);
+        const wanted = prior?.kind === "vendor_lead_pick" ? prior.payload.action : null;
+        if (wanted === "quote" || wanted === "rate_card" || wanted === "decline") {
+          leadCmd = { action: wanted, leadId: pickTap.leadId };
+          pickedFor = pickTap.leadId;
+          await store.clearPendingAction?.(identity.id);
+        }
+      }
+      const typedQuote = !event.replyId && !keyword && typedWord === "quote" && Boolean(store.isVendorIdentity && await store.isVendorIdentity(identity.id));
+      if (typedQuote) leadCmd = { action: "quote", leadId: null };
+      if (leadCmd && (typedQuote || pickedFor || leadCmd.leadId === null || leadCmd.action === "rate_card")) {
+        await enterVendorMode();
+        let leadId = leadCmd.leadId;
+        if (!leadId && event.contextWamid && store.leadForWamid) leadId = await store.leadForWamid(identity.id, event.contextWamid);
+        if (!leadId) {
+          const open = store.listOpenVendorLeads ? await store.listOpenVendorLeads(identity.id) : [];
+          if (open.length === 1) leadId = open[0].leadId;
+          else if (open.length === 0) {
+            const none = leadCmd.action === "decline" ? "There is no open lead to decline." : "There is no open lead to quote. When a new lead arrives, tap Quote on it. To answer a buyer, tap Reply on their message or type your message.";
+            ctx.outcome = "answered";
+            if (await writeOutbox(store, config, identity, thread.id, `lead-none:${event.wamid}`, none)) outbox += 1;
+            return { outbox };
+          } else if (store.setPendingAction) {
+            const labels = await Promise.all(
+              open.slice(0, 10).map(async (lead) => {
+                try {
+                  return await store.leadLabel?.({ identityId: identity.id, leadId: lead.leadId }) ?? null;
+                } catch {
+                  return null;
+                }
+              })
+            );
+            const counts = /* @__PURE__ */ new Map();
+            for (const l of labels) if (l?.party) counts.set(l.party, (counts.get(l.party) ?? 0) + 1);
+            const options = open.slice(0, 10).map((lead, i) => ({ lead, party: labels[i]?.party ?? null, title: labels[i]?.title ?? lead.label }));
+            const names = pickTitles(
+              options.map((o) => o.party && counts.get(o.party) === 1 ? o.party : o.title),
+              options.length <= 3 ? 20 : 24
+            );
+            await store.setPendingAction(identity.id, "vendor_lead_pick", { action: leadCmd.action }, CHAT_PICK_HOLD_MINUTES);
+            const askBody = [LEAD_PICK_COPY, ...options.map((o, i) => `${i + 1}. ${o.party ? `${o.party}, ` : ""}${o.title}`)].join("\n");
+            const asked = await store.enqueueOutbox({
+              identityId: identity.id,
+              threadId: thread.id,
+              idempotencyKey: `lead-which:${event.wamid}`,
+              payload: options.length <= 3 ? { channel: "whatsapp", kind: "interactive_buttons", body: askBody, buttons: options.map((o, i) => ({ id: `lead:pick:${o.lead.leadId}`, title: names[i] ?? `Lead ${i + 1}` })) } : {
+                channel: "whatsapp",
+                kind: "list",
+                body: LEAD_PICK_COPY,
+                buttonLabel: "Choose lead",
+                rows: options.map((o, i) => ({ id: `lead:pick:${o.lead.leadId}`, title: names[i] ?? `Lead ${i + 1}`, description: o.title.slice(0, 72) }))
+              },
+              status: initialOutboxStatus(config, identity.phoneE164)
+            });
+            if (asked.inserted) outbox += 1;
+            ctx.outcome = "ambiguous";
+            return { outbox };
+          }
+        }
+        if (leadId) {
+          if (leadCmd.action === "rate_card") {
+            if (await writeOutbox(store, config, identity, thread.id, `rate-card-note:${event.wamid}`, RATE_CARD_COPY)) outbox += 1;
+          }
+          event.replyId = `lead:${leadCmd.action === "decline" ? "decline" : "quote"}:${leadId}`;
+        }
       }
     }
     if (store.booking && identity.userId && store.getPendingAction && store.setPendingAction && store.clearPendingAction) {
@@ -12931,6 +13030,10 @@ async function processInboundEventInner(event, config, baseStore, ctx, claude, m
       );
       if (inserted) outbox += 1;
       return { outbox };
+    }
+    if (thread.humanControlled && store.expireHumanHold && await store.expireHumanHold(thread.id, HUMAN_HOLD_HOURS)) {
+      thread.humanControlled = false;
+      if (await writeOutbox(store, config, identity, thread.id, `hold-ended:${event.wamid}`, HOLD_ENDED_COPY)) outbox += 1;
     }
     if (thread.humanControlled && (keyword === "menu" || keyword === "restart")) {
       await store.setHumanControlled?.(thread.id, false);

@@ -204,6 +204,14 @@ export type WhatsAppStore = {
   /** The request's title as this person may read it, for "Sent to the buyer for <title> ✓". */
   chatTitle?: (input: { identityId: string; conversationId: string }) => Promise<string | null>;
   /** The other side of a chat as this phone may know it: a vendor's business name, or a buyer's first name. */
+  /** True when this number belongs to a vendor, so help can speak to a vendor. */
+  isVendorIdentity?: (identityId: string) => Promise<boolean>;
+  /** Ends a team hold that has had no desk activity for the given hours. True when it ended just now. */
+  expireHumanHold?: (threadId: string, hours: number) => Promise<boolean>;
+  /** The lead a template alert was about, found from the alert message the vendor replied to. */
+  leadForWamid?: (identityId: string, wamid: string) => Promise<string | null>;
+  /** A lead as its vendor may read it: the buyer's first name and the request title. */
+  leadLabel?: (input: { identityId: string; leadId: string }) => Promise<{ party: string | null; title: string | null } | null>;
   chatParty?: (input: { identityId: string; conversationId: string }) => Promise<string | null>;
   /** What happened to an inbound message. Ids and codes only. */
   recordOutcome?: (input: {
@@ -520,6 +528,11 @@ const DRAFT_OPEN_COPY = 'You have an unfinished request. Reply Continue, Cancel 
 const BLOCKED_COPY = 'This number cannot use AskAlert chat right now. Please contact support from the AskAlert app.';
 const FALLBACK_COPY = 'Sorry, I could not handle that message. Send menu to start again.';
 const ERROR_COPY = 'Something went wrong on our side. Your message was not lost. Please try again in a minute.';
+/** A hold for the team ends after this many hours with no desk activity. */
+const HUMAN_HOLD_HOURS = 12;
+const HOLD_ENDED_COPY = 'Support chat closed. Send menu to continue.';
+const LEAD_PICK_COPY = 'Which lead is this for?';
+const RATE_CARD_COPY = 'Quotes from your rate card are not available on WhatsApp yet. Here is the normal quote: send your price.';
 const CHAT_PICK_COPY = 'Which chat is this for?';
 const PICK_EXPIRED_COPY = 'That question has expired. Send your message again.';
 
@@ -959,7 +972,7 @@ async function processInboundEventInner(
         identity,
         thread.id,
         `help:${event.wamid}`,
-        helpBody(),
+        helpBody(store.isVendorIdentity && (await store.isVendorIdentity(identity.id)) ? 'vendor' : 'buyer'),
       );
       if (inserted) outbox += 1;
       return { outbox };
@@ -1006,6 +1019,90 @@ async function processInboundEventInner(
         }
         store.log(assertLogSafe({ event: 'bank_inbound', wamid: event.wamid, replies: bankReplies.length }));
         return { outbox };
+      }
+    }
+
+    // Quote, Use my rate card and Decline, from a button (scoped to a lead, or from the closed-window alert that names none)
+    // or the word "quote" typed alone. Whole message only: a sentence that holds the word is a message to the buyer.
+    {
+      const typedWord = (event.text ?? "").trim().toLowerCase();
+      let leadCmd = event.replyId ? parseLeadActionButtonReply(event.replyId) : null;
+      let pickedFor: string | null = null;
+      const pickTap = event.replyId ? parseLeadPickButtonReply(event.replyId) : null;
+      if (pickTap && store.getPendingAction) {
+        const prior = await store.getPendingAction(identity.id);
+        const wanted = prior?.kind === "vendor_lead_pick" ? prior.payload.action : null;
+        if (wanted === "quote" || wanted === "rate_card" || wanted === "decline") {
+          leadCmd = { action: wanted, leadId: pickTap.leadId };
+          pickedFor = pickTap.leadId;
+          await store.clearPendingAction?.(identity.id);
+        }
+      }
+      const typedQuote =
+        !event.replyId && !keyword && typedWord === "quote" && Boolean(store.isVendorIdentity && (await store.isVendorIdentity(identity.id)));
+      if (typedQuote) leadCmd = { action: "quote", leadId: null };
+      if (leadCmd && (typedQuote || pickedFor || leadCmd.leadId === null || leadCmd.action === "rate_card")) {
+        await enterVendorMode();
+        let leadId = leadCmd.leadId;
+        if (!leadId && event.contextWamid && store.leadForWamid) leadId = await store.leadForWamid(identity.id, event.contextWamid);
+        if (!leadId) {
+          const open = store.listOpenVendorLeads ? await store.listOpenVendorLeads(identity.id) : [];
+          if (open.length === 1) leadId = open[0]!.leadId;
+          else if (open.length === 0) {
+            const none =
+              leadCmd.action === "decline"
+                ? "There is no open lead to decline."
+                : "There is no open lead to quote. When a new lead arrives, tap Quote on it. To answer a buyer, tap Reply on their message or type your message.";
+            ctx.outcome = "answered";
+            if (await writeOutbox(store, config, identity, thread.id, `lead-none:${event.wamid}`, none)) outbox += 1;
+            return { outbox };
+          } else if (store.setPendingAction) {
+            const labels = await Promise.all(
+              open.slice(0, 10).map(async (lead) => {
+                try {
+                  return (await store.leadLabel?.({ identityId: identity.id, leadId: lead.leadId })) ?? null;
+                } catch {
+                  return null;
+                }
+              }),
+            );
+            const counts = new Map<string, number>();
+            for (const l of labels) if (l?.party) counts.set(l.party, (counts.get(l.party) ?? 0) + 1);
+            const options = open.slice(0, 10).map((lead, i) => ({ lead, party: labels[i]?.party ?? null, title: labels[i]?.title ?? lead.label }));
+            const names = pickTitles(
+              options.map((o) => (o.party && counts.get(o.party) === 1 ? o.party : o.title)),
+              options.length <= 3 ? 20 : 24,
+            );
+            await store.setPendingAction(identity.id, "vendor_lead_pick", { action: leadCmd.action }, CHAT_PICK_HOLD_MINUTES);
+            const askBody = [LEAD_PICK_COPY, ...options.map((o, i) => `${i + 1}. ${o.party ? `${o.party}, ` : ""}${o.title}`)].join("\n");
+            const asked = await store.enqueueOutbox({
+              identityId: identity.id,
+              threadId: thread.id,
+              idempotencyKey: `lead-which:${event.wamid}`,
+              payload:
+                options.length <= 3
+                  ? { channel: "whatsapp", kind: "interactive_buttons", body: askBody, buttons: options.map((o, i) => ({ id: `lead:pick:${o.lead.leadId}`, title: names[i] ?? `Lead ${i + 1}` })) }
+                  : {
+                      channel: "whatsapp",
+                      kind: "list",
+                      body: LEAD_PICK_COPY,
+                      buttonLabel: "Choose lead",
+                      rows: options.map((o, i) => ({ id: `lead:pick:${o.lead.leadId}`, title: names[i] ?? `Lead ${i + 1}`, description: o.title.slice(0, 72) })),
+                    },
+              status: initialOutboxStatus(config, identity.phoneE164),
+            });
+            if (asked.inserted) outbox += 1;
+            ctx.outcome = "ambiguous";
+            return { outbox };
+          }
+        }
+        if (leadId) {
+          if (leadCmd.action === "rate_card") {
+            if (await writeOutbox(store, config, identity, thread.id, `rate-card-note:${event.wamid}`, RATE_CARD_COPY)) outbox += 1;
+          }
+          // The same flows the scoped buttons already use: Quote opens the quote steps, Decline declines.
+          event.replyId = `lead:${leadCmd.action === "decline" ? "decline" : "quote"}:${leadId}`;
+        }
       }
     }
 
@@ -1511,6 +1608,12 @@ async function processInboundEventInner(
       );
       if (inserted) outbox += 1;
       return { outbox };
+    }
+
+    // A chat held for the team ends by itself after 12 hours without desk activity. Say so once, then carry on.
+    if (thread.humanControlled && store.expireHumanHold && (await store.expireHumanHold(thread.id, HUMAN_HOLD_HOURS))) {
+      thread.humanControlled = false;
+      if (await writeOutbox(store, config, identity, thread.id, `hold-ended:${event.wamid}`, HOLD_ENDED_COPY)) outbox += 1;
     }
 
     // "menu" and "restart" always hand a chat held by the team back to the assistant.

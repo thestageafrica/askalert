@@ -434,6 +434,42 @@ export function createSupabaseWhatsAppStore(
       return !error && typeof data === 'string' && data ? data : null;
     },
 
+    async leadForWamid(identityId: string, wamid: string) {
+      const { data } = await client
+        .from('whatsapp_outbox')
+        .select('payload')
+        .eq('identity_id', identityId)
+        .eq('provider_wamid', wamid)
+        .maybeSingle();
+      const id = (data?.payload as Record<string, unknown> | null | undefined)?.leadId;
+      return typeof id === 'string' ? id : null;
+    },
+
+    async leadLabel(input: { identityId: string; leadId: string }) {
+      const { data, error } = await client.rpc('whatsapp_lead_label_for', {
+        p_identity_id: input.identityId,
+        p_lead_id: input.leadId,
+      });
+      if (error || !data || typeof data !== 'object') return null;
+      const row = data as { party?: string | null; title?: string | null };
+      return { party: row.party ?? null, title: row.title ?? null };
+    },
+
+    async isVendorIdentity(identityId: string) {
+      const link = await client.from('vendor_whatsapp_links').select('identity_id').eq('identity_id', identityId).limit(1);
+      if ((link.data ?? []).length > 0) return true;
+      const wi = await client.from('whatsapp_identities').select('user_id').eq('id', identityId).maybeSingle();
+      const userId = wi.data?.user_id ? String(wi.data.user_id) : null;
+      if (!userId) return false;
+      const vp = await client.from('vendor_profiles').select('id').eq('user_id', userId).limit(1);
+      return (vp.data ?? []).length > 0;
+    },
+
+    async expireHumanHold(threadId: string, hours: number) {
+      const { data, error } = await client.rpc('whatsapp_expire_human_hold', { p_thread_id: threadId, p_hours: hours });
+      return !error && data === true;
+    },
+
     async chatParty(input: { identityId: string; conversationId: string }) {
       const { data, error } = await client.rpc('whatsapp_chat_party_for', {
         p_identity_id: input.identityId,
