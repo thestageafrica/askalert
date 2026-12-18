@@ -149,17 +149,20 @@ export const tests = [
           `select channel, status, milestone, notification_id
              from public.buyer_update_deliveries
             where request_id = $1
-              and milestone in ('first_quote', 'quotes_ready')
+              and milestone in ('first_quote', 'quotes_ready', 'vendor_offer')
               and channel in ('push', 'whatsapp', 'email')
             order by channel, milestone`,
           [created.request_id],
         )
       ).rows;
       assert.ok(queued.length >= 3, 'quote milestones queue push/wa/email');
+      // Migration 100: the vendor_offer notice carries push and WhatsApp for a quote; first_quote and quotes_ready keep email.
       assert.ok(
-        queued.every((r) => r.status === 'queued'),
-        'non-in_app channels start queued',
+        queued.every((r) => r.status === 'queued' || (r.milestone !== 'vendor_offer' && r.channel !== 'email' && r.status === 'skipped')),
+        'non-in_app channels start queued (or stand down for vendor_offer)',
       );
+      assert.ok(queued.some((r) => r.milestone === 'vendor_offer' && r.channel === 'whatsapp' && r.status === 'queued'), 'vendor_offer queues WhatsApp');
+      assert.ok(queued.filter((r) => r.channel === 'email' && r.milestone !== 'vendor_offer').every((r) => r.status === 'queued'), 'email stays queued');
       assert.ok(
         queued.some((r) => r.notification_id),
         'deliveries link to in-app notification',
