@@ -322,6 +322,10 @@ export function isQuoteButtonId(id: string): boolean {
 
 const money0 = (minor: number) => money(minor);
 
+/** The refusal for a fee outside the limits. The web app says the same words (vendor-quotes-remote.ts). */
+export const feeRangeMessage = (minMinor: number, maxMinor: number): string =>
+  `The inspection fee must be between ${money0(minMinor)} and ${money0(maxMinor)}.`;
+
 function quotePrompt(type: 'fixed' | 'inspection', opts: Extract<QuoteOptions, { status: 'ok' }>): string {
   return type === 'fixed'
     ? 'Reply with your price, and say if materials and transport are included, and when you can start. A voice note is fine. Example: ₦45,000, materials included, transport not, can start tomorrow.'
@@ -467,7 +471,7 @@ async function handleInspectionStepText(
   const opts = await deps.quote!.options(input.userId, p.leadId);
   if (opts.status !== 'ok') return [text(`That request is no longer open. See it here: ${bookingLatestUrl(deps.siteUrl)}`)];
   if (parsed.amountMinor < opts.fee_min_minor || parsed.amountMinor > opts.fee_max_minor) {
-    return again(`The inspection fee must be between ${money0(opts.fee_min_minor)} and ${money0(opts.fee_max_minor)}. Reply with a fee in that range.`);
+    return again(feeRangeMessage(opts.fee_min_minor, opts.fee_max_minor));
   }
   await deps.setPending(input.identityId, QUOTE_PENDING_KIND, { ...p, expiresAtMs: now + QUOTE_TTL_MS, step: 'day', feeMinor: parsed.amountMinor, tries: 0 });
   return [dayList(p.leadId, now, `Fee: ${money0(parsed.amountMinor)}. Which day can you visit?`)];
@@ -608,11 +612,7 @@ async function sendQuote(
   });
   if (result.status === 'error' && result.code === 'fee_out_of_range') {
     // Keep the question open so they can answer again.
-    return [
-      text(
-        `The inspection fee must be between ${money0(result.min_minor ?? 0)} and ${money0(result.max_minor ?? 0)}. Reply with a fee in that range.`,
-      ),
-    ];
+    return [text(feeRangeMessage(result.min_minor ?? 0, result.max_minor ?? 0))];
   }
   await deps.clearPending(input.identityId);
   if (result.status === 'ok' || result.status === 'duplicate') {

@@ -373,3 +373,47 @@ describe('the inspection offer in steps: fee, day, time, note', () => {
     expect(r?.[1]).toMatchObject({ kind: 'cta_url' });
   });
 });
+
+describe('inspection fee limits on WhatsApp are the limits the web uses, area tier included', () => {
+  const LEAD = '44444444-4444-4444-8444-444444444444';
+  // What booking_wa_quote_options returns for a lead in a premium area: the tier range, not the service's 5,000 to 10,000.
+  const tier = { status: 'ok' as const, allow_fixed: true, allow_inspection: true, fee_min_minor: 900000, fee_max_minor: 2000000, fee_default_minor: 900000 };
+  const WEB_WORDS = 'The inspection fee must be between ₦9,000 and ₦20,000.';
+
+  function setup(sendResult: { status: string; code?: string; min_minor?: number; max_minor?: number } = { status: 'ok' }) {
+    const base = makeDeps({ status: 'ok' });
+    base.deps.quote = { options: async () => tier, send: async () => sendResult };
+    return base;
+  }
+  const tap = (deps: BookingInboundDeps, replyId: string) => handleQuoteButton(deps, { userId: VENDOR, identityId: 'v1', replyId });
+  const say = (deps: BookingInboundDeps, text: string) => handleQuoteText(deps, { userId: VENDOR, identityId: 'v1', wamid: 'w', text });
+  const body = (r: Awaited<ReturnType<typeof say>>) => (r?.[0] as { body: string }).body;
+
+  it('the prompt shows the effective range for the lead', async () => {
+    const { deps } = setup();
+    const prompt = await tap(deps, `lead:qtype:inspection:${LEAD}`);
+    expect(body(prompt)).toContain('between ₦9,000 and ₦20,000');
+    expect(body(prompt)).not.toContain('₦5,000');
+  });
+
+  it('a fee inside the tier range (above the service range) is accepted', async () => {
+    const { deps, pending } = setup();
+    await tap(deps, `lead:qtype:inspection:${LEAD}`);
+    const r = await say(deps, '₦15,000');
+    expect(r?.[0]).toMatchObject({ kind: 'list' });
+    expect(pending.get('v1')?.payload).toMatchObject({ step: 'day', feeMinor: 1500000 });
+  });
+
+  it('a fee above the tier range is refused in the words the web uses', async () => {
+    const { deps, pending } = setup();
+    await tap(deps, `lead:qtype:inspection:${LEAD}`);
+    expect(body(await say(deps, '₦25,000'))).toBe(WEB_WORDS);
+    expect(pending.get('v1')?.payload).toMatchObject({ step: 'fee' });
+  });
+
+  it('the server refusing the fee gives the same words', async () => {
+    const { deps } = setup({ status: 'error', code: 'fee_out_of_range', min_minor: 900000, max_minor: 2000000 });
+    await tap(deps, `lead:qtype:inspection:${LEAD}`);
+    expect(body(await say(deps, '₦25,000'))).toBe(WEB_WORDS);
+  });
+});
