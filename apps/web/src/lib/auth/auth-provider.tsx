@@ -16,6 +16,7 @@ import {
   type ConsentInput,
   type UserRoleRecord,
 } from '@askalert/db';
+import { detachPushSubscription } from '../app/push-client';
 import { authClient, authRedirectTo } from './supabase-auth';
 import { PHONE_TAKEN_MESSAGE, phoneUniqueErrorMessage, toE164Phone } from './phone';
 
@@ -368,6 +369,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!client) {
           return;
         }
+        // Still signed in here, so the database knows whose subscription to remove.
+        await detachPushSubscription();
         await client.auth.signOut({
           scope: everywhere ? 'global' : 'local',
         });

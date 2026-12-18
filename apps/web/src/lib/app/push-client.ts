@@ -2,6 +2,10 @@
 
 import { webBrowserClient, webSupabaseEnabled } from '../supabase-browser';
 
+type RpcClient = {
+  rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: { message: string } | null }>;
+};
+
 export type PushPermissionState =
   | 'unsupported'
   | 'blocked'
@@ -128,29 +132,41 @@ async function savePushSubscription(
   }
 
   const { data: userData, error: userError } = await client.auth.getUser();
-  const userId = userData.user?.id;
-  if (userError || !userId) {
+  if (userError || !userData.user?.id) {
     return { ok: false, error: 'Sign in to enable push on this device.' };
   }
 
-  const row = {
-    user_id: userId,
-    endpoint: subscription.endpoint,
-    keys: {
-      p256dh: subscription.keys.p256dh,
-      auth: subscription.keys.auth,
-    },
-    device_label: navigator.userAgent.slice(0, 120),
-  };
-
-  const { error } = await client.from('push_subscriptions').upsert(row, {
-    onConflict: 'user_id,endpoint',
+  // The database saves it for this account, and moves it here if another account on this browser had it.
+  const { error } = await (client as unknown as RpcClient).rpc('save_push_subscription', {
+    p_endpoint: subscription.endpoint,
+    p_keys: { p256dh: subscription.keys.p256dh, auth: subscription.keys.auth },
+    p_device_label: navigator.userAgent.slice(0, 120),
   });
 
   if (error) {
-    return { ok: false, error: error.message };
+    return { ok: false, error: 'Could not turn on notifications. Please try again.' };
   }
   return { ok: true };
+}
+
+/**
+ * On sign-out, while still signed in: remove this browser's subscription from the account that is leaving, so the next
+ * person on this browser does not get that account's notifications. Never throws, never logs the endpoint.
+ */
+export async function detachPushSubscription(): Promise<void> {
+  try {
+    if (typeof window === 'undefined' || !('serviceWorker' in navigator) || !webSupabaseEnabled()) {
+      return;
+    }
+    const client = webBrowserClient();
+    if (!client) return;
+    const registration = await navigator.serviceWorker.getRegistration();
+    const subscription = await registration?.pushManager.getSubscription();
+    if (!subscription?.endpoint) return;
+    await (client as unknown as RpcClient).rpc('remove_push_subscription', { p_endpoint: subscription.endpoint });
+  } catch {
+    // Signing out must never wait on this.
+  }
 }
 
 export function pushStateLabel(state: PushPermissionState): string {
