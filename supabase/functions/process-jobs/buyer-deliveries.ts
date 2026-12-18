@@ -25,6 +25,12 @@ import {
 import { NOT_BRANDED, sendEmail as sendBrandedEmail } from '../_shared/auth-email/send.ts';
 import { resolveNotificationSender } from '../_shared/auth-email/senders.ts';
 import { classifyPushResponse } from './push-result.ts';
+import {
+  PREF_OFF,
+  checkNotificationPref,
+  unsubscribeFor,
+  type PrefVerdict,
+} from '../_shared/notification-prefs.ts';
 
 // deno-lint-ignore no-explicit-any
 type JobClient = any;
@@ -574,6 +580,7 @@ async function sendEmail(
   client: JobClient,
   row: ClaimedDelivery,
   log: SafeLog,
+  pref: PrefVerdict,
 ): Promise<'sent' | 'skipped' | 'failed' | 'held'> {
   if (quietNow(row.preferences)) {
     await finish(client, row.id, 'queued', 'quiet_hours', minutesUntilQuietEnd(row.preferences));
@@ -590,6 +597,17 @@ async function sendEmail(
   const sender = resolveNotificationSender({ get: (name) => Deno.env.get(name) });
   if (!key || !sender) {
     await finish(client, row.id, 'skipped', 'email_not_configured');
+    return 'skipped';
+  }
+
+  // Every email that can be switched off carries a one-click unsubscribe link and the List-Unsubscribe headers. One that
+  // cannot (payment due, account and safety notices) carries neither. No signing secret means no email without the link.
+  const unsub = row.buyer_user_id
+    ? await unsubscribeFor(pref, { userId: row.buyer_user_id, mode: 'buyer', siteUrl: siteUrl() }, Deno.env)
+    : null;
+  if (unsub === 'not_configured') {
+    log({ event: 'buyer_delivery_email_unsubscribe_not_configured' });
+    await finish(client, row.id, 'skipped', 'unsubscribe_not_configured');
     return 'skipped';
   }
 
@@ -629,6 +647,7 @@ async function sendEmail(
       claimKind: row.milestone === 'claim_update' && typeof payload.kind === 'string' ? payload.kind : null,
       claimStatus,
       path: typeof payload.url === 'string' ? payload.url : null,
+      unsubscribeUrl: unsub?.pageUrl ?? null,
       logoUrl: logoUrl(),
       siteUrl: siteUrl(),
       supportEmail: sender.supportEmail,
@@ -651,6 +670,7 @@ async function sendEmail(
         idempotencyKey: `buyer_update:${row.id}`,
         from: sender.from,
         replyTo: sender.replyTo,
+        ...(unsub ? { headers: unsub.headers } : {}),
       },
       async () => {
         await raiseJobAlert(client, 'buyer_email', NOT_BRANDED);
@@ -696,15 +716,36 @@ export async function drainBuyerUpdateDeliveries(
   const rows = asClaimed(claimed.data);
   result.claimed = rows.length;
 
+  const callRpc = async (fn: string, args: Record<string, unknown>): Promise<unknown> => {
+    const { data, error } = await client.rpc(fn, args);
+    return error ? null : data;
+  };
+
   for (const row of rows) {
     let outcome: 'sent' | 'skipped' | 'failed' | 'held' = 'skipped';
     try {
+      // The person's own switches for this mode, channel and kind of message. Added on top of every rule below: an opt-out,
+      // a muted request, the 24-hour window and the allowlist still apply exactly as before.
+      let pref: PrefVerdict = { allowed: true, group: 'locked', locked: true };
+      if (row.channel === 'whatsapp' || row.channel === 'push' || row.channel === 'email') {
+        pref = await checkNotificationPref(callRpc, {
+          userId: row.buyer_user_id,
+          mode: 'buyer',
+          channel: row.channel,
+          kind: row.milestone,
+        });
+      }
+      if (!pref.allowed) {
+        await finish(client, row.id, 'skipped', PREF_OFF);
+        result.skipped += 1;
+        continue;
+      }
       if (row.channel === 'whatsapp') {
         outcome = await enqueueWhatsApp(client, row, log);
       } else if (row.channel === 'push') {
         outcome = await sendPush(client, row, log);
       } else if (row.channel === 'email') {
-        outcome = await sendEmail(client, row, log);
+        outcome = await sendEmail(client, row, log, pref);
       } else {
         await finish(client, row.id, 'skipped', 'channel_unsupported');
         outcome = 'skipped';

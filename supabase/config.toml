@@ -96,3 +96,7 @@ verify_jwt = false
 # Cron secret or service key is checked inside. Called by the database after a chat message is stored, and every minute by the sweep.
 [functions.moderate-message]
 verify_jwt = false
+
+# Public by design: the token in the link is signed, expires and names one person, mode and group. Checked inside.
+[functions.unsubscribe]
+verify_jwt = false

@@ -35,6 +35,7 @@ import {
   sendEmail,
 } from '../_shared/auth-email/mod.ts';
 import { claimedVendorStatusEmailSchema, planVendorStatusEmail } from './delivery-bundle.js';
+import { PREF_OFF, checkNotificationPref, unsubscribeFor } from '../_shared/notification-prefs.ts';
 
 const SITE_URL = 'https://www.askalert.com';
 const BATCH_SIZE = 20;
@@ -194,6 +195,31 @@ Deno.serve(async (request) => {
       continue;
     }
 
+    // The vendor's own email switches (vendor mode). Review results are account notices: locked, never blocked, no unsubscribe
+    // link. Every other vendor email can be switched off and carries the one-click unsubscribe link and headers.
+    const isEvent = !STATUS_KINDS.has(row.kind);
+    let unsub: Awaited<ReturnType<typeof unsubscribeFor>> = null;
+    if (isEvent) {
+      const verdict = await checkNotificationPref(
+        async (fn, args) => {
+          const r = await rpc(fn, args);
+          return r.ok ? r.data : null;
+        },
+        { userId: row.user_id, mode: 'vendor', channel: 'email', kind: row.kind },
+      );
+      if (!verdict.allowed) {
+        await finish('skipped', PREF_OFF);
+        counts.skipped += 1;
+        continue;
+      }
+      unsub = await unsubscribeFor(verdict, { userId: row.user_id, mode: 'vendor', siteUrl: SITE_URL }, Deno.env);
+      if (unsub === 'not_configured') {
+        await finish('skipped', 'unsubscribe_not_configured');
+        counts.skipped += 1;
+        continue;
+      }
+    }
+
     // The facts for a vendor event email (service, area, time left, buyer first name ...). Looked up by the database, which
     // leaves out the buyer's budget, contact details and message text. A failed lookup sends the email without them.
     let facts: unknown = null;
@@ -220,6 +246,7 @@ Deno.serve(async (request) => {
             body: row.body,
             path: row.url,
             facts,
+            unsubscribeUrl: unsub?.pageUrl ?? null,
             logoUrl,
             siteUrl: SITE_URL,
             supportEmail: sender.supportEmail,
@@ -241,6 +268,7 @@ Deno.serve(async (request) => {
         idempotencyKey: `vendor_status:${row.outbox_id}`,
         from: sender.from,
         replyTo: sender.replyTo,
+        ...(unsub ? { headers: unsub.headers } : {}),
       },
       async () => {
         await rpc('ops_raise_job_alert', { p_queue: 'vendor_email', p_code: NOT_BRANDED });

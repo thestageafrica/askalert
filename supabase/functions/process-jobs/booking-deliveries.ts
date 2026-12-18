@@ -20,6 +20,8 @@ import {
   signBookingButton,
 } from './whatsapp-outbound-bundle.js';
 
+import { checkNotificationPref, recordPrefSkip, type RpcData } from '../_shared/notification-prefs.ts';
+
 // deno-lint-ignore no-explicit-any
 type JobClient = any;
 type SafeLog = (fields: Record<string, unknown>) => void;
@@ -47,6 +49,16 @@ type Claimed = {
   recipients: Recipient[];
 };
 
+/**
+ * The preference kind of a booking message. Payment notices and receipts are not switchable (they stay locked), a reminder is
+ * a reminder, everything else about a booking is "Booking and payments".
+ */
+export function prefKindForBookingRule(ruleKind: string): string {
+  if (/payment|paid|receipt|refund|dispute|claim|safety/i.test(ruleKind)) return 'payment_due';
+  if (/remind/i.test(ruleKind)) return 'visit_reminder';
+  return 'booking_update';
+}
+
 export async function drainBookingWhatsApp(
   client: JobClient,
   log: SafeLog,
@@ -66,6 +78,10 @@ export async function drainBookingWhatsApp(
   }
   const rows = (Array.isArray(claimed.data) ? claimed.data : []) as Claimed[];
   result.claimed = rows.length;
+  const callRpc: RpcData = async (fn, args) => {
+    const { data, error } = await client.rpc(fn, args);
+    return error ? null : data;
+  };
 
   for (const row of rows) {
     let ok = true;
@@ -76,6 +92,14 @@ export async function drainBookingWhatsApp(
         continue;
       }
       try {
+        // The person's own WhatsApp switches for this mode and kind of message, on top of the rules below.
+        const prefKind = prefKindForBookingRule(String(rule.kind));
+        const pref = await checkNotificationPref(callRpc, { userId: r.user_id, mode: r.role, channel: 'whatsapp', kind: prefKind });
+        if (!pref.allowed) {
+          await recordPrefSkip(callRpc, { userId: r.user_id, mode: r.role, channel: 'whatsapp', kind: prefKind, ref: row.event.id });
+          result.skipped += 1;
+          continue;
+        }
         const quiet = isInQuietHours(new Date(), { startHour: 21, endHour: 7 });
         const decision = decideBookingDelivery({
           lastInboundAt: r.last_inbound_at,

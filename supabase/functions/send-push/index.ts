@@ -9,6 +9,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 import webpush from 'https://esm.sh/web-push@3.6.7';
 import { safeWebPath } from '../_shared/auth-email/web-links.ts';
+import { PREF_OFF, checkNotificationPref, recordPrefSkip } from '../_shared/notification-prefs.ts';
 
 const PUSH_ICON_PATH = '/icons/icon-192.png';
 const PUSH_BADGE_PATH = '/icons/badge-96.png';
@@ -90,12 +91,14 @@ Deno.serve(async (request) => {
     body: string;
     url: string;
     mode: string | null;
+    event_type: string | null;
+    data: Record<string, unknown> | null;
   } | null = null;
 
   if (body.notificationId) {
     const { data, error } = await client
       .from('notifications')
-      .select('id, user_id, title, body, url, mode')
+      .select('id, user_id, title, body, url, mode, event_type, data')
       .eq('id', body.notificationId)
       .maybeSingle();
     if (error) {
@@ -106,6 +109,23 @@ Deno.serve(async (request) => {
 
   if (!notification) {
     return json({ error: 'notification_not_found' }, 404);
+  }
+
+  // The person's own push switch for this mode. Buyer notices carry their milestone in data; the kind decides the group, and a
+  // locked kind (payment due, receipts, account and safety notices) is always sent.
+  const pushMode: 'buyer' | 'vendor' = notification.mode === 'vendor' ? 'vendor' : 'buyer';
+  const pushKind =
+    typeof notification.data?.milestone === 'string' ? notification.data.milestone : (notification.event_type ?? '');
+  const callRpc = async (fn: string, args: Record<string, unknown>): Promise<unknown> => {
+    const { data, error } = await client.rpc(fn, args);
+    return error ? null : data;
+  };
+  if (/^[0-9a-f-]{36}$/i.test(notification.user_id)) {
+    const pref = await checkNotificationPref(callRpc, { userId: notification.user_id, mode: pushMode, channel: 'push', kind: pushKind });
+    if (!pref.allowed) {
+      await recordPrefSkip(callRpc, { userId: notification.user_id, mode: pushMode, channel: 'push', kind: pushKind, ref: notification.id });
+      return json({ ok: true, skipped: PREF_OFF, sent: 0, failed: 0, subscriptionCount: 0 });
+    }
   }
 
   const { data: subs, error: subError } = await client
