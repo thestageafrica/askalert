@@ -235,7 +235,8 @@ const allTests = [
       assert.equal(payMails.length, 1, 'one payment email');
       const sentMail = JSON.parse(payMails[0]);
       const mail = `${sentMail.html}\n${sentMail.text}`.replace(/&amp;/g, '&');
-      assert.ok(mail.includes(`${SITE}${open}`), 'email button is the open shape');
+      // The email layout pins the host to the public site, so the path is what is checked.
+      assert.ok(mail.includes(`https://www.askalert.com${open}`), 'email button is the open shape');
       assert.ok(!new RegExp(`/app/request/(?!open/)${w.requestId}`).test(mail), 'no old shape in the email');
 
       // Push reads the stored notification: new notices are repaired as they are stored; send-push repairs one already stored.
