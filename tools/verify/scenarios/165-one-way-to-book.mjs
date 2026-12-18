@@ -43,7 +43,17 @@ async function snapshot(admin, w) {
 const notices = async (admin, w, milestone) => (await admin.query(
   'select channel, status, title, body from public.buyer_update_deliveries where request_id = $1 and milestone = $2 order by channel', [w.requestId, milestone])).rows;
 
-export const tests = [
+
+// world() publishes a throwaway catalog. Leave the live catalog as it was, or later scenarios lose their categories.
+const cleanupWorld = async (admin) => {
+  await admin.query('delete from public.buyer_update_deliveries');
+  await admin.query("delete from public.catalog_versions where change_note = 'p144 moderator'");
+  await admin.query("delete from public.catalog_drafts where category_slug like 'p144-%'");
+  await admin.query("delete from public.catalog_service_rules where category_slug like 'p144-%'");
+};
+const cleaned = (tests) => tests.map((t) => ({ ...t, run: async (ctx) => { try { return await t.run(ctx); } finally { await cleanupWorld(ctx.admin); } } }));
+
+const allTests = [
   {
     name: 'a job quote chosen on WhatsApp ends in the same state as the app Book button',
     async run({ admin, as }) {
@@ -155,3 +165,4 @@ export const tests = [
     },
   },
 ];
+export const tests = cleaned(allTests);

@@ -17,7 +17,17 @@ const FUNCTIONS_105_MUST_NOT_REPLACE = [
   'finish_buyer_update_delivery', 'quotes_terms_follow_breakdown', 'vendor_revise_quote', 'vendor_send_quote_internal',
 ];
 
-export const tests = [
+
+// world() publishes a throwaway catalog. Leave the live catalog as it was, or later scenarios lose their categories.
+const cleanupWorld = async (admin) => {
+  await admin.query('delete from public.buyer_update_deliveries');
+  await admin.query("delete from public.catalog_versions where change_note = 'p144 moderator'");
+  await admin.query("delete from public.catalog_drafts where category_slug like 'p144-%'");
+  await admin.query("delete from public.catalog_service_rules where category_slug like 'p144-%'");
+};
+const cleaned = (tests) => tests.map((t) => ({ ...t, run: async (ctx) => { try { return await t.run(ctx); } finally { await cleanupWorld(ctx.admin); } } }));
+
+const allTests = [
   {
     name: '105 replaces only set_notification_setting, claim_vendor_status_emails and buyer_milestone_copy (each last changed before migration 97) and none of the fan-out, queue or quote functions',
     async run() {
@@ -87,3 +97,4 @@ export const tests = [
     },
   },
 ];
+export const tests = cleaned(allTests);

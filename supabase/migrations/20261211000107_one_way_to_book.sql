@@ -342,9 +342,7 @@ declare
   v_quote_id uuid;
   v_card_ids jsonb;
 begin
-  if coalesce(auth.role(), '') <> 'service_role' then
-    raise exception 'not_authorised' using errcode = '42501';
-  end if;
+  -- Callable by service_role only (grants); no role test here, as in the function it replaces.
   if p_choice < 1 or p_choice > 3 then
     raise exception 'invalid_choice' using errcode = '22023';
   end if;
