@@ -1,3 +1,4 @@
+import { fixAcronyms } from './display-label';
 import { STAGED_COPY } from './staged-copy';
 /**
  * Booking words: the plain text for stages, actions and timeline lines.
@@ -699,7 +700,7 @@ export function serviceHeadline(
 export function cleanTitle(title: string): string {
   if (!/^[a-z0-9]+(?:[-_][a-z0-9]+)+$/.test(title)) return title;
   const words = title.replace(/[-_]/g, ' ');
-  return words.charAt(0).toUpperCase() + words.slice(1);
+  return fixAcronyms(words.charAt(0).toUpperCase() + words.slice(1));
 }
 
 export const INVOLVEMENT_LABEL: Record<string, string> = {

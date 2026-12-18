@@ -354,6 +354,8 @@ export function composeBookingMessage(input: BookingMessageInput): BookingMessag
   const copy = next && !photoOnly ? actionCopy(plan, next) : null;
   const actions = photoOnly ? [] : waActions(plan);
   const lines: string[] = [];
+  // The arrival code instruction is given once: with the code itself when the message carries it, otherwise in the action text.
+  const showsArrivalCode = role === 'buyer' && Boolean(plan.arrival_code) && plan.current_stage === 'visit' && ARRIVAL_CODE_EVENTS.has(input.eventKey);
   if (input.serviceName) lines.push(serviceHeadline([{ name: input.serviceName, quantity: 1 }], input.serviceName));
   lines.push(headline);
   if (input.eventKey === 'visit_photo_requested' && role === 'vendor') {
@@ -366,10 +368,10 @@ export function composeBookingMessage(input: BookingMessageInput): BookingMessag
     else if (copy.title && !headline.includes(copy.title)) lines.push('', copy.title);
     // The app has a code box on the screen; in this chat there is a button.
     if (next.key === 'vendor_arrive') lines.push("When you arrive, tap Enter visit code and send the buyer's 4-digit code.");
-    else if (copy.body) lines.push(copy.body);
+    else if (copy.body && !(showsArrivalCode && /arrival code/i.test(copy.body))) lines.push(copy.body);
   }
   // The buyer's arrival code travels in the app and in this message only, never to the vendor.
-  if (role === 'buyer' && plan.arrival_code && plan.current_stage === 'visit' && ARRIVAL_CODE_EVENTS.has(input.eventKey)) {
+  if (showsArrivalCode) {
     lines.push('', `Arrival code: ${plan.arrival_code}. Give it to the vendor when they arrive.`);
   }
   return { body: lines.join('\n'), actions, infoOnly: actions.length === 0 };

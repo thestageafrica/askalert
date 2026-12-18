@@ -10,6 +10,7 @@ const files = [
   'types.ts',
   'layout.ts',
   'web-links.ts',
+  'display-label.ts',
   'staged-copy.ts',
   'email.ts',
   'senders.ts',
@@ -45,6 +46,9 @@ function toDenoImports(source) {
 // first, so the Edge Functions and the Node tests see the same file.
 writeFileSync(join(src, 'web-links.ts'), readFileSync(join(root, 'packages', 'core', 'src', 'web-links.ts'), 'utf8'));
 console.log('copied web-links.ts from core');
+// display-label.ts (AC, TV and other capitals in labels made from slugs) is owned by packages/core too.
+writeFileSync(join(src, 'display-label.ts'), readFileSync(join(root, 'packages', 'core', 'src', 'display-label.ts'), 'utf8'));
+console.log('copied display-label.ts from core');
 // staged-copy.ts is the one place the staged-payment wording lives (STAGED_STRATEGIES_ENABLED). Same treatment.
 const stagedSource = readFileSync(join(root, 'packages', 'core', 'src', 'staged-copy.ts'), 'utf8');
 writeFileSync(join(src, 'staged-copy.ts'), stagedSource);

@@ -10052,11 +10052,16 @@ var MILESTONE_NUDGE_INTERVAL_MS = {
   shortlist_ready: 60 * 60 * 1e3
 };
 function parseChooseButtonReply(replyId) {
-  const match = /^bf:choose:([0-9a-f-]{36}):([123])$/i.exec(replyId.trim());
+  const match = /^bf:choose:([0-9a-f-]{36}):([123])(?::([0-9a-f-]{36}):(\d{1,12}))?$/i.exec(replyId.trim());
   if (!match) {
     return null;
   }
-  return { requestId: match[1], choice: Number(match[2]) };
+  return {
+    requestId: match[1],
+    choice: Number(match[2]),
+    quoteId: match[3] ?? null,
+    listAtSeconds: match[4] ? Number(match[4]) : null
+  };
 }
 function parseAskQuestionButtonReply(replyId) {
   const match = /^bf:ask:([0-9a-f-]{36}):([0-9a-f-]{36})$/i.exec(replyId.trim());
@@ -10138,8 +10143,8 @@ var money = (minor) => {
 // packages/core/dist/web-links.js
 var encode = (value) => encodeURIComponent(value);
 var NOTIFICATION_SETTINGS_PATH = {
-  buyer: "/app/notifications/",
-  vendor: "/vendor/notifications/"
+  buyer: "/app/notifications/settings/",
+  vendor: "/vendor/notifications/settings/"
 };
 var webLinks = {
   request: (requestId) => `/app/request/open/?id=${encode(requestId)}`,
@@ -10169,6 +10174,8 @@ var webLinks = {
     plan: () => "/vendor/plan/",
     credits: () => "/vendor/credits/",
     profile: () => "/vendor/profile/",
+    account: () => "/vendor/account/",
+    onboarding: () => "/vendor/onboarding/",
     /** There is one help page, shared by buyers and vendors. */
     help: () => "/app/help/"
   }
@@ -12882,7 +12889,9 @@ async function processInboundEventInner(event, config, baseStore, ctx, claude, m
       const result = await store.acceptQuoteChoice({
         requestId: choose.requestId,
         choice: choose.choice,
-        buyerUserId: identity.userId
+        buyerUserId: identity.userId,
+        quoteId: choose.quoteId,
+        listAtSeconds: choose.listAtSeconds
       });
       if (result.ok) {
         if (result.notice && !identity.optedOutAt) {
@@ -12901,13 +12910,15 @@ Open: ${link}`,
           if (inserted) outbox += 1;
         }
       } else {
+        const changed = result.error === "offer_changed";
+        const link = `${config.siteUrl.replace(/\/$/, "")}${webLinks.request(choose.requestId)}`;
         const inserted = await writeOutbox(
           store,
           config,
           identity,
           thread.id,
           `choose:${event.wamid}`,
-          "That option is no longer available. Open the app to compare the others."
+          changed ? `That offer has changed since this message was sent, so nothing was booked. See the current options: ${link}` : "That option is no longer available. Open the app to compare the others."
         );
         if (inserted) outbox += 1;
       }

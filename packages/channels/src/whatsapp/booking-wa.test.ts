@@ -216,6 +216,21 @@ describe('the arrival code', () => {
     expect(composeBookingMessage({ ...base, eventKey: 'visit_reminder_2h', plan: p, role: 'buyer' }).body).toContain('4821');
   });
 
+  it('is explained once in the buyer message: the instruction is not given in the action text and again beside the code', () => {
+    const p = plan({ current_stage: 'visit', arrival_code: '4821', next_action: { key: 'waiting_for_visit', visit_at: '2026-12-20T09:00:00Z' } });
+    for (const eventKey of ['inspection_fee_paid', 'visit_reminder_24h', 'visit_reminder_2h']) {
+      const body = composeBookingMessage({ ...base, eventKey, plan: p, role: 'buyer' }).body;
+      expect(body.match(/arrival code/gi) ?? [], eventKey).toHaveLength(1);
+      expect(body).toContain('Arrival code: 4821. Give it to the vendor when they arrive.');
+    }
+  });
+
+  it('keeps the instruction in the action text when the message does not carry the code', () => {
+    const p = plan({ current_stage: 'job_price', next_action: { key: 'waiting_for_visit', visit_at: '2026-12-20T09:00:00Z' } });
+    const body = composeBookingMessage({ ...base, eventKey: 'visit_time_set', plan: p, role: 'buyer' }).body;
+    expect(body.match(/arrival code/gi) ?? []).toHaveLength(1);
+  });
+
   it('is never written into a message for the vendor, even if a plan carried it', () => {
     const p = plan({ current_stage: 'visit', caller_role: 'vendor', arrival_code: '4821', next_action: { key: 'waiting_for_visit' } });
     expect(composeBookingMessage({ ...base, plan: p, role: 'vendor' }).body).not.toContain('4821');

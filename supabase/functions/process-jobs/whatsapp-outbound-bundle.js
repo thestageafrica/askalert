@@ -4982,8 +4982,9 @@ function buildWhatsAppQuoteCard(input) {
     "",
     `See all: ${input.compareUrl}`
   ].join("\n");
-  const buttons = top.map((_, index) => ({
-    id: `bf:choose:${input.requestId}:${index + 1}`,
+  const stamp = input.sentAtMs != null ? Math.floor(input.sentAtMs / 1e3) : null;
+  const buttons = top.map((opt, index) => ({
+    id: stamp != null && opt.quoteId ? `bf:choose:${input.requestId}:${index + 1}:${opt.quoteId}:${stamp}` : `bf:choose:${input.requestId}:${index + 1}`,
     title: `Choose ${index + 1}`
   }));
   return {
@@ -5048,6 +5049,20 @@ var simulatedVendorsInputSchema = external_exports.object({
   seed: external_exports.string().optional(),
   now: external_exports.date().optional()
 }).strict();
+
+// packages/core/dist/display-label.js
+var ACRONYMS = [
+  [/\bAc\b/g, "AC"],
+  [/\bTv\b/g, "TV"],
+  [/\bCctv\b/g, "CCTV"],
+  [/\bDstv\b/g, "DSTV"]
+];
+function fixAcronyms(text) {
+  let out = text;
+  for (const [pattern, replacement] of ACRONYMS)
+    out = out.replace(pattern, replacement);
+  return out;
+}
 
 // packages/core/dist/staged-copy.js
 var STAGED_STRATEGIES_ENABLED = false;
@@ -5483,14 +5498,14 @@ function cleanTitle(title) {
   if (!/^[a-z0-9]+(?:[-_][a-z0-9]+)+$/.test(title))
     return title;
   const words = title.replace(/[-_]/g, " ");
-  return words.charAt(0).toUpperCase() + words.slice(1);
+  return fixAcronyms(words.charAt(0).toUpperCase() + words.slice(1));
 }
 
 // packages/core/dist/web-links.js
 var encode = (value) => encodeURIComponent(value);
 var NOTIFICATION_SETTINGS_PATH = {
-  buyer: "/app/notifications/",
-  vendor: "/vendor/notifications/"
+  buyer: "/app/notifications/settings/",
+  vendor: "/vendor/notifications/settings/"
 };
 var webLinks = {
   request: (requestId) => `/app/request/open/?id=${encode(requestId)}`,
@@ -5520,6 +5535,8 @@ var webLinks = {
     plan: () => "/vendor/plan/",
     credits: () => "/vendor/credits/",
     profile: () => "/vendor/profile/",
+    account: () => "/vendor/account/",
+    onboarding: () => "/vendor/onboarding/",
     /** There is one help page, shared by buyers and vendors. */
     help: () => "/app/help/"
   }
@@ -6468,6 +6485,7 @@ function buyerQuoteOutboxPayload(input) {
 }
 function buildBuyerQuoteCardPayload(input) {
   const card = buildWhatsAppQuoteCard({
+    sentAtMs: input.sentAtMs,
     requestId: input.requestId,
     options: input.options,
     compareUrl: input.compareUrl,
@@ -7314,6 +7332,7 @@ function composeBookingMessage(input) {
   const copy = next && !photoOnly ? actionCopy(plan, next) : null;
   const actions = photoOnly ? [] : waActions(plan);
   const lines = [];
+  const showsArrivalCode = role === "buyer" && Boolean(plan.arrival_code) && plan.current_stage === "visit" && ARRIVAL_CODE_EVENTS.has(input.eventKey);
   if (input.serviceName) lines.push(serviceHeadline([{ name: input.serviceName, quantity: 1 }], input.serviceName));
   lines.push(headline);
   if (input.eventKey === "visit_photo_requested" && role === "vendor") {
@@ -7325,9 +7344,9 @@ function composeBookingMessage(input) {
     if (breakdown.length > 0) lines.push("", ...breakdown);
     else if (copy.title && !headline.includes(copy.title)) lines.push("", copy.title);
     if (next.key === "vendor_arrive") lines.push("When you arrive, tap Enter visit code and send the buyer's 4-digit code.");
-    else if (copy.body) lines.push(copy.body);
+    else if (copy.body && !(showsArrivalCode && /arrival code/i.test(copy.body))) lines.push(copy.body);
   }
-  if (role === "buyer" && plan.arrival_code && plan.current_stage === "visit" && ARRIVAL_CODE_EVENTS.has(input.eventKey)) {
+  if (showsArrivalCode) {
     lines.push("", `Arrival code: ${plan.arrival_code}. Give it to the vendor when they arrive.`);
   }
   return { body: lines.join("\n"), actions, infoOnly: actions.length === 0 };

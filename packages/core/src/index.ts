@@ -250,4 +250,5 @@ export {
   safeWebPath,
   webLinks,
 } from './web-links';
+export { fixAcronyms, titleFromSlug } from './display-label';
 export { STAGED_COPY, STAGED_STRATEGIES_ENABLED } from './staged-copy';

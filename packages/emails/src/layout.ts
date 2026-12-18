@@ -1,3 +1,4 @@
+import { fixAcronyms } from './display-label';
 import { STAGED_COPY } from './staged-copy';
 export type LayoutInput = {
   logoUrl: string;
@@ -36,6 +37,18 @@ export const DEFAULT_LABEL = 'Ask. Alert. Delivered.';
 /** Only claims we can make today. Payment-staging wording is left out until it is live and approved. */
 export const FOOTER_TAGLINE: string = STAGED_COPY.footerTagline;
 
+/** AC, TV and the like in capitals, in every sentence of every email. */
+function withAcronyms(input: LayoutInput): LayoutInput {
+  return {
+    ...input,
+    headline: fixAcronyms(input.headline),
+    intro: fixAcronyms(input.intro),
+    preheader: fixAcronyms(input.preheader),
+    footerNote: fixAcronyms(input.footerNote),
+    summary: input.summary?.map((row) => ({ ...row, label: fixAcronyms(row.label), value: fixAcronyms(row.value) })),
+  };
+}
+
 function escapeHtml(value: string): string {
   return value
     .replaceAll('&', '&amp;')
@@ -44,7 +57,8 @@ function escapeHtml(value: string): string {
     .replaceAll('"', '&quot;');
 }
 
-export function renderAuthEmailHtml(input: LayoutInput): string {
+export function renderAuthEmailHtml(rawInput: LayoutInput): string {
+  const input = withAcronyms(rawInput);
   const logoUrl = escapeHtml(input.logoUrl);
   const siteUrl = escapeHtml(input.siteUrl);
   const headline = escapeHtml(input.headline);
@@ -163,7 +177,8 @@ ${BRANDED_MARKER_HTML}
 </html>`;
 }
 
-export function renderAuthEmailText(input: LayoutInput): string {
+export function renderAuthEmailText(rawInput: LayoutInput): string {
+  const input = withAcronyms(rawInput);
   const lines = [
     input.headline,
     '',

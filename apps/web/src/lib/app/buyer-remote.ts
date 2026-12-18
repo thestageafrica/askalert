@@ -1,3 +1,4 @@
+import { fixAcronyms } from '@askalert/core';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { AskAlertSupabase } from '@askalert/db';
 import { z } from 'zod';
@@ -324,7 +325,7 @@ export function remoteRequestToAppRequest(row: RemoteBuyerRequest): AppRequest {
         : typeof payload.typeSlug === 'string' && Array.isArray(payload.items) && payload.items.length > 0
         ? (() => {
             const toTitle = (slug: string) =>
-              slug.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+              fixAcronyms(slug.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()));
             const rawItems = payload.items as Array<{ serviceSlug: string; quantity: number; attributes?: Record<string, unknown> }>;
             return {
               catalogVersion: typeof payload.catalogVersion === 'number' ? payload.catalogVersion : 0,
