@@ -16,6 +16,12 @@ import { raiseJobAlert } from './job-alert.ts';
 import { EmailRenderError } from '../_shared/auth-email/email.ts';
 import { renderBuyerNoticeEmail } from '../_shared/auth-email/notices.ts';
 import { ResendEmailProvider } from '../_shared/auth-email/providers/resend.ts';
+import {
+  QUOTE_MOMENT_MILESTONES,
+  decideQuoteMomentEmail,
+  effectiveMilestone,
+  type OtherEmailDelivery,
+} from '../_shared/auth-email/quote-moment.ts';
 import { NOT_BRANDED, sendEmail as sendBrandedEmail } from '../_shared/auth-email/send.ts';
 import { resolveNotificationSender } from '../_shared/auth-email/senders.ts';
 import { classifyPushResponse } from './push-result.ts';
@@ -73,6 +79,63 @@ function logoUrl(): string {
     Deno.env.get('NEXT_PUBLIC_EMAIL_LOGO_URL') ??
     `${siteUrl()}/brand/askalert-logo-email.png`
   );
+}
+
+/**
+ * One email per moment. Six milestones can email when a quote arrives (first_quote, vendor_offer, updated_quote,
+ * negotiation_update, quotes_ready, shortlist_ready); the buyer gets the highest-priority one inside the window, see
+ * quote-moment.ts. Reads only the request's other email rows. A failed read does not block the email.
+ */
+async function sameMomentNote(client: JobClient, row: ClaimedDelivery): Promise<'same_moment' | null> {
+  const milestone = effectiveMilestone(row.milestone, row.payload);
+  if (!(QUOTE_MOMENT_MILESTONES as readonly string[]).includes(milestone)) return null;
+  try {
+    const { data } = await client
+      .from('buyer_update_deliveries')
+      .select('id, milestone, status, created_at, payload')
+      .eq('request_id', row.request_id)
+      .eq('channel', 'email')
+      .in('milestone', [...QUOTE_MOMENT_MILESTONES]);
+    const others: OtherEmailDelivery[] = (Array.isArray(data) ? data : []).map((d: Record<string, unknown>) => ({
+      id: String(d.id),
+      milestone: effectiveMilestone(String(d.milestone), (d.payload ?? null) as Record<string, unknown> | null),
+      status: String(d.status),
+      createdAt: String(d.created_at),
+    }));
+    const decision = decideQuoteMomentEmail({ id: row.id, milestone, createdAt: new Date().toISOString() }, others);
+    return decision.send ? null : decision.note;
+  } catch {
+    return null;
+  }
+}
+
+/** The claim's current status code, so the claim update can say what changed. Codes only, never claim text. */
+async function loadClaimStatus(client: JobClient, claimId: unknown): Promise<string | null> {
+  if (typeof claimId !== 'string' || !/^[0-9a-f-]{36}$/i.test(claimId)) return null;
+  try {
+    const { data } = await client.from('claims').select('status').eq('id', claimId).maybeSingle();
+    return typeof data?.status === 'string' ? data.status : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The soonest end of a live quote on this request, for the shortlist reminder. Null when none is known. */
+async function loadQuoteValidUntil(client: JobClient, requestId: string): Promise<string | null> {
+  try {
+    const { data } = await client
+      .from('quotes')
+      .select('valid_until')
+      .eq('request_id', requestId)
+      .in('status', ['sent', 'viewed', 'countered'])
+      .not('valid_until', 'is', null)
+      .order('valid_until', { ascending: true })
+      .limit(1);
+    const value = Array.isArray(data) ? data[0]?.valid_until : null;
+    return typeof value === 'string' ? value : null;
+  } catch {
+    return null;
+  }
 }
 
 /** The buyer's own request title for the summary line. Nothing else from the request is read. */
@@ -530,6 +593,12 @@ async function sendEmail(
     return 'skipped';
   }
 
+  const momentNote = await sameMomentNote(client, row);
+  if (momentNote) {
+    await finish(client, row.id, 'skipped', momentNote);
+    return 'skipped';
+  }
+
   // The link is repaired by the shared link builder: old shapes become /app/request/open/?id=<id>.
   const payload = row.payload ?? {};
   const options = Array.isArray(row.quote_options) ? row.quote_options : [];
@@ -537,6 +606,13 @@ async function sendEmail(
   const amountMinor = Number(payload.amountMinor ?? best?.amountMinor);
   const vendorName = typeof payload.vendorName === 'string' ? payload.vendorName : undefined;
   const requestTitle = await loadRequestTitle(client, row.request_id);
+  const quoteValidUntil = row.milestone === 'shortlist_reminder' ? await loadQuoteValidUntil(client, row.request_id) : null;
+  const claimStatus =
+    row.milestone === 'claim_update'
+      ? typeof payload.status === 'string'
+        ? payload.status
+        : await loadClaimStatus(client, payload.claimId)
+      : null;
   let mail: ReturnType<typeof renderBuyerNoticeEmail>;
   try {
     mail = renderBuyerNoticeEmail({
@@ -547,6 +623,11 @@ async function sendEmail(
       currency: typeof best?.currency === 'string' ? best.currency : 'NGN',
       vendorName,
       quoteCount: options.length || null,
+      updated: payload.updated === true,
+      offerKind: typeof payload.kind === 'string' ? payload.kind : null,
+      quoteValidUntil,
+      claimKind: row.milestone === 'claim_update' && typeof payload.kind === 'string' ? payload.kind : null,
+      claimStatus,
       path: typeof payload.url === 'string' ? payload.url : null,
       logoUrl: logoUrl(),
       siteUrl: siteUrl(),

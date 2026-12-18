@@ -1,4 +1,6 @@
 import { renderEmail, type BrandedEmail, type EmailSummaryRow } from './email.ts';
+import { formatMoneyMinor } from './money.ts';
+import { effectiveMilestone } from './quote-moment.ts';
 import { safeWebPath, webLinks } from './web-links.ts';
 
 /**
@@ -45,6 +47,17 @@ export type BuyerNoticeInput = {
   vendorName?: string | null;
   /** Number of quotes in the shortlist, when known. */
   quoteCount?: number | null;
+  /** True when the offer is a revised quote (a vendor_offer whose payload says updated). */
+  updated?: boolean;
+  /** Quote kind from the offer payload. 'inspection_offer' is a visit; every other kind is a job price. */
+  offerKind?: string | null;
+  /** When the shortlist's quotes stop being valid (the soonest valid_until), ISO. Used by the shortlist reminder. */
+  quoteValidUntil?: string | null;
+  /** Claim update: what changed. Both come from the claim event, never from free text. */
+  claimKind?: string | null;
+  claimStatus?: string | null;
+  /** Clock for the "valid until" wording, and for tests. */
+  now?: Date;
   /** Site path. Old shapes are repaired; anything not served falls back to the request page. */
   path?: string | null;
   requestId: string;
@@ -112,21 +125,21 @@ const BUYER_COPY: Record<BuyerNoticeMilestone, BuyerCopy> = {
     footnote: FOOT,
   },
   vendor_offer: {
-    subject: 'A vendor sent you an offer',
-    label: 'New offer',
-    heading: 'A vendor sent you an offer',
-    intro: 'A vendor replied to your request with a price.',
-    next: 'Open your request to read it. You can accept, ask a question or wait for more.',
-    button: 'See the offer',
+    subject: 'A vendor sent you a quote',
+    label: 'New quote',
+    heading: 'A vendor sent you a quote',
+    intro: 'A vendor replied to your request with a price for the job.',
+    next: 'Open your request to read it. You can accept it, ask a question or wait for more.',
+    button: 'See the quote',
     footnote: FOOT,
   },
   negotiation_update: {
-    subject: 'There is a new offer on your request',
-    label: 'Offer update',
-    heading: 'There is a new offer on your request',
-    intro: 'A vendor changed their offer after your last message.',
+    subject: 'There is a new quote on your request',
+    label: 'Quote update',
+    heading: 'There is a new quote on your request',
+    intro: 'A vendor changed their quote after your last message.',
     next: 'Open your request to see what changed.',
-    button: 'See the offer',
+    button: 'See the quote',
     footnote: FOOT,
   },
   updated_quote: {
@@ -224,7 +237,7 @@ const BUYER_COPY: Record<BuyerNoticeMilestone, BuyerCopy> = {
     label: 'Claim update',
     heading: 'An update on your claim',
     intro: 'There is news on your claim.',
-    next: 'Open the app to read it.',
+    next: 'Open your claim to read the full update.',
     button: 'Read the update',
     footnote: FOOT,
   },
@@ -233,17 +246,17 @@ const BUYER_COPY: Record<BuyerNoticeMilestone, BuyerCopy> = {
     label: 'Reminder',
     heading: 'Your shortlist is waiting',
     intro: 'Pick a vendor, or reopen it later.',
-    next: 'Quotes stay available for a limited time.',
+    next: 'Open your shortlist to see how long each quote is valid.',
     button: 'Open your shortlist',
     footnote: FOOT,
   },
   parked: {
-    subject: 'We parked your request',
-    label: 'Request parked',
-    heading: 'We parked your request',
-    intro: 'We parked this request after two reminders.',
-    next: 'Tap Reopen when you are ready.',
-    button: 'Reopen',
+    subject: 'We paused your request',
+    label: 'Request paused',
+    heading: 'We paused your request',
+    intro: 'We paused this request after two reminders.',
+    next: 'Open your request and tap Reopen when you are ready.',
+    button: 'Open your request',
     footnote: FOOT,
   },
   reopened: {
@@ -271,34 +284,124 @@ export function isBuyerNoticeMilestone(value: string): value is BuyerNoticeMiles
   return (BUYER_NOTICE_MILESTONES as readonly string[]).includes(value);
 }
 
-/** Naira total from kobo. Integers only. */
-export function formatMoneyMinor(amountMinor: number, currency = 'NGN'): string {
-  const major = Math.round(amountMinor) / 100;
-  try {
-    return new Intl.NumberFormat('en-NG', { style: 'currency', currency, maximumFractionDigits: 0 }).format(major);
-  } catch {
-    return `${currency} ${Math.round(major)}`;
-  }
+export { formatMoneyMinor };
+
+const OFFER_MILESTONES = ['vendor_offer', 'updated_quote', 'negotiation_update'];
+
+/** A visit is an "inspection offer"; a job price is a "quote". Only the offer milestones change with the kind. */
+const INSPECTION_COPY: Partial<Record<string, Partial<BuyerCopy>>> = {
+  vendor_offer: {
+    subject: 'A vendor sent you an inspection offer',
+    label: 'Inspection offer',
+    heading: 'A vendor sent you an inspection offer',
+    intro: 'A vendor offered to visit before pricing the job. You pay the inspection fee, and it is credited to the job if you hire this vendor.',
+    button: 'See the inspection offer',
+  },
+  updated_quote: {
+    subject: 'A vendor updated their inspection offer',
+    label: 'Updated inspection offer',
+    heading: 'A vendor updated their inspection offer',
+    intro: 'The inspection fee on one of your offers changed.',
+    button: 'See the updated inspection offer',
+  },
+  negotiation_update: {
+    subject: 'There is a new inspection offer on your request',
+    label: 'Inspection offer update',
+    heading: 'There is a new inspection offer on your request',
+    intro: 'A vendor changed their inspection offer after your last message.',
+    button: 'See the inspection offer',
+  },
+};
+
+/** "Thu 24 Dec, 17:00" in Lagos time. */
+export function lagosDateTime(iso: string): string | null {
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return null;
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+    timeZone: 'Africa/Lagos',
+  }).formatToParts(at);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
+  return `${get('weekday')} ${get('day')} ${get('month')}, ${get('hour')}:${get('minute')}`;
+}
+
+/** The shortlist reminder says how long the quotes really last, or sends the buyer to the page that does. */
+export function shortlistValidityLine(validUntil: string | null | undefined, now: Date = new Date()): string {
+  const at = validUntil ? new Date(validUntil) : null;
+  if (!at || Number.isNaN(at.getTime())) return 'Open your shortlist to see how long each quote is valid.';
+  if (at.getTime() <= now.getTime()) return 'Some of your quotes have run out. Open your shortlist to see which are still valid.';
+  return `Your quotes are valid until ${lagosDateTime(validUntil as string)}.`;
+}
+
+const CLAIM_KIND_TEXT: Record<string, string> = {
+  dispute: 'Your dispute',
+  warranty_fault_returned: 'Your warranty claim',
+  no_show: 'Your no-show report',
+  quality: 'Your quality claim',
+};
+const CLAIM_STATUS_TEXT: Record<string, { label: string; sentence: string }> = {
+  open: { label: 'Received', sentence: 'We received it and passed it to the vendor.' },
+  under_review: { label: 'In review', sentence: 'We are reviewing it.' },
+  resolved: { label: 'Resolved', sentence: 'It is resolved.' },
+  closed: { label: 'Closed', sentence: 'It is closed.' },
+};
+
+/** What changed on a claim. Only known codes produce words; anything else says there is news and links to the claim. */
+export function claimChange(kind?: string | null, status?: string | null): { intro: string; claim?: string; status?: string } {
+  const claim = kind ? CLAIM_KIND_TEXT[kind] : undefined;
+  const st = status ? CLAIM_STATUS_TEXT[status] : undefined;
+  if (!claim && !st) return { intro: 'There is news on your claim.' };
+  const subject = claim ?? 'Your claim';
+  return { intro: `${subject} changed. ${st ? st.sentence : 'Open it to see what changed.'}`, claim: claim, status: st?.label };
+}
+
+/** "Your first quote is in: Two-bedroom shortlet, Lekki". Capped so a long title cannot make an unreadable subject. */
+export function subjectWithTitle(subject: string, title?: string | null): string {
+  const t = title?.replace(/\s+/g, ' ').trim();
+  if (!t) return subject;
+  const joined = subject.endsWith('?') ? `${subject} ${t}` : `${subject}: ${t}`;
+  return joined.length <= 78 ? joined : `${joined.slice(0, 77).trimEnd()}…`;
 }
 
 export function renderBuyerNoticeEmail(input: BuyerNoticeInput): BrandedEmail {
-  const copy = isBuyerNoticeMilestone(input.milestone) ? BUYER_COPY[input.milestone] : GENERIC_BUYER;
+  // A revised quote is queued as a vendor_offer whose payload says updated; the copy treats it as updated_quote.
+  const milestone = effectiveMilestone(input.milestone, { updated: input.updated });
+  const base = isBuyerNoticeMilestone(milestone) ? BUYER_COPY[milestone] : GENERIC_BUYER;
+  const inspection = input.offerKind === 'inspection_offer' && OFFER_MILESTONES.includes(milestone);
+  let copy: BuyerCopy = inspection ? { ...base, ...INSPECTION_COPY[milestone] } : base;
   const rows: EmailSummaryRow[] = [];
   const title = input.requestTitle?.trim();
   if (title) rows.push({ label: 'Request', value: title.slice(0, 120) });
   const vendor = input.vendorName?.trim();
-  if (vendor && ['vendor_offer', 'updated_quote', 'negotiation_update', 'first_quote'].includes(input.milestone)) {
+  if (vendor && ['vendor_offer', 'updated_quote', 'negotiation_update', 'first_quote'].includes(milestone)) {
     rows.push({ label: 'From', value: vendor.slice(0, 80) });
   }
+
+  let nextValue = copy.next;
+  if (milestone === 'shortlist_reminder') {
+    nextValue = shortlistValidityLine(input.quoteValidUntil, input.now);
+  }
+  if (milestone === 'claim_update') {
+    const change = claimChange(input.claimKind, input.claimStatus);
+    copy = { ...copy, intro: change.intro };
+    if (change.claim) rows.push({ label: 'Claim', value: change.claim.replace(/^Your /, '') });
+    if (change.status) rows.push({ label: 'Status', value: change.status });
+  }
+
   if (typeof input.quoteTotalMinor === 'number' && Number.isInteger(input.quoteTotalMinor) && input.quoteTotalMinor > 0) {
-    rows.push({ label: 'Quote total', value: formatMoneyMinor(input.quoteTotalMinor, input.currency ?? 'NGN') });
+    rows.push({ label: inspection ? 'Inspection fee' : 'Quote total', value: formatMoneyMinor(input.quoteTotalMinor, input.currency ?? 'NGN') });
   } else if (typeof input.quoteCount === 'number' && input.quoteCount > 0) {
     rows.push({ label: 'Quotes', value: String(input.quoteCount) });
   }
-  rows.push({ label: 'What happens next', value: copy.next });
+  rows.push({ label: 'What happens next', value: nextValue });
 
   return renderEmail({
-    subject: copy.subject,
+    subject: subjectWithTitle(copy.subject, title),
     label: copy.label,
     heading: copy.heading,
     intro: copy.intro,
@@ -312,99 +415,14 @@ export function renderBuyerNoticeEmail(input: BuyerNoticeInput): BrandedEmail {
   });
 }
 
-/* ------------------------------------------------------------------ vendor */
-
-/**
- * Vendor events that get an email. `source` says where the event comes from, so the audit can say which had no email.
- * Any vendor notice not listed here still gets a branded generic email from its own title and body (kind "update"),
- * so no vendor event is left without one.
- */
-export const VENDOR_EVENT_KINDS = [
-  'new_lead',
-  'lead_reminder',
-  'buyer_message',
-  'quote_accepted',
-  'quote_closed',
-  'booking_confirmed',
-  'visit_reminder',
-  'payout',
-  'plan_allowance',
-  'account',
-  'update',
-] as const;
-export type VendorEventKind = (typeof VENDOR_EVENT_KINDS)[number];
-
-/** Map a notification's event type (and title, for reminders) to an email kind. Mirrors vendor_event_email_kind() in SQL. */
-export function vendorEventKind(eventType: string, title = ''): VendorEventKind {
-  const type = eventType.toLowerCase();
-  if (type === 'vendor_lead' || type === 'lead_alert') {
-    return /remind|still open|waiting/i.test(title) ? 'lead_reminder' : 'new_lead';
-  }
-  if (type === 'lead_reminder') return 'lead_reminder';
-  if (type === 'chat_message' || type === 'buyer_message' || type === 'vendor_replied') return 'buyer_message';
-  if (type === 'quote_accepted') return 'quote_accepted';
-  if (type === 'quote_closed' || type === 'request_cancelled') return 'quote_closed';
-  if (type === 'booking.paid' || type === 'booking_confirmed' || type.startsWith('booking_')) return 'booking_confirmed';
-  if (type.startsWith('visit_') || type.startsWith('inspection_')) return 'visit_reminder';
-  if (type.startsWith('payout.') || type === 'vendor.payout_sent') return 'payout';
-  if (type.startsWith('wa_allowance') || type.startsWith('admin.') || type === 'purchase.confirmed') return 'plan_allowance';
-  if (type.startsWith('vendor_bank_') || type.startsWith('avatar.')) return 'account';
-  return 'update';
-}
-
-type VendorCopy = { subject: string; label: string; button: string; next: string; footnote: string };
-
-const VFOOT = 'You are getting this because you have a vendor profile on AskAlert. You choose which updates reach you.';
-
-const VENDOR_COPY: Record<VendorEventKind, VendorCopy> = {
-  new_lead: { subject: 'New lead on AskAlert', label: 'New lead', button: 'Open the lead', next: 'Send a quote while the lead is open. Replying first helps.', footnote: VFOOT },
-  lead_reminder: { subject: 'A lead is still waiting for your quote', label: 'Lead reminder', button: 'Open the lead', next: 'The buyer is still choosing. Send your quote or pass.', footnote: VFOOT },
-  buyer_message: { subject: 'A buyer sent you a message', label: 'New message', button: 'Read the message', next: 'Reply in AskAlert so the chat stays in one place.', footnote: VFOOT },
-  quote_accepted: { subject: 'A buyer accepted your quote', label: 'Quote accepted', button: 'See the next step', next: 'The booking continues once payment is confirmed.', footnote: VFOOT },
-  quote_closed: { subject: 'An update on a request you quoted', label: 'Request update', button: 'Open your quotes', next: 'No action needed. New leads keep coming.', footnote: VFOOT },
-  booking_confirmed: { subject: 'Your booking is confirmed', label: 'Booking confirmed', button: 'Open the booking', next: 'The buyer’s details are on the booking page.', footnote: VFOOT },
-  visit_reminder: { subject: 'Reminder: a visit is coming up', label: 'Visit reminder', button: 'Open the booking', next: 'Be on time and ask the buyer for the check-in code.', footnote: VFOOT },
-  payout: { subject: 'An update on your payout', label: 'Payout', button: 'See your earnings', next: 'Payout details are on your earnings page.', footnote: VFOOT },
-  plan_allowance: { subject: 'An update on your plan', label: 'Plan and allowance', button: 'Open your plan', next: 'You can change your plan any time.', footnote: VFOOT },
-  account: { subject: 'An update on your account', label: 'Your account', button: 'Open your account', next: 'Check the details and fix anything that looks wrong.', footnote: VFOOT },
-  update: { subject: 'An update on AskAlert', label: 'Update', button: 'Open AskAlert', next: 'Open the app for the details.', footnote: VFOOT },
-};
-
-export type VendorEventEmailInput = {
-  kind: string;
-  /** The in-app notice title and body. The email says the same thing. */
-  title: string;
-  body: string;
-  /** Path inside the vendor area. Anything else goes to the vendor home. */
-  path: string;
-  logoUrl: string;
-  siteUrl?: string;
-  supportEmail?: string;
-};
-
-export function isVendorEventKind(value: string): value is VendorEventKind {
-  return (VENDOR_EVENT_KINDS as readonly string[]).includes(value);
-}
-
-/** Only links inside the vendor area are allowed. */
-function vendorPath(path: string): string {
-  const safe = safeWebPath(path, webLinks.vendor.home());
-  return safe.startsWith('/vendor/') ? safe : webLinks.vendor.home();
-}
-
-export function renderVendorEventEmail(input: VendorEventEmailInput): BrandedEmail {
-  const copy = VENDOR_COPY[isVendorEventKind(input.kind) ? input.kind : 'update'];
-  return renderEmail({
-    subject: copy.subject,
-    label: copy.label,
-    heading: input.title,
-    intro: input.body,
-    summary: [{ label: 'What happens next', value: copy.next }],
-    button: { label: copy.button, path: vendorPath(input.path) },
-    footnote: copy.footnote,
-    manage: 'vendor',
-    logoUrl: input.logoUrl,
-    siteUrl: input.siteUrl,
-    supportEmail: input.supportEmail,
-  });
-}
+export {
+  VENDOR_EVENT_KINDS,
+  isVendorEventKind,
+  parseVendorFacts,
+  renderVendorEventEmail,
+  vendorEventKind,
+  vendorEventTarget,
+  type VendorEventEmailInput,
+  type VendorEventFacts,
+  type VendorEventKind,
+} from './vendor-events.ts';

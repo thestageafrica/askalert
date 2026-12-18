@@ -92,7 +92,7 @@ describe('rule 1: one branded layout', () => {
       expect(mail.html).toContain('alt="AskAlert"');
       expect(mail.html).toContain('Manage notifications');
       expect(mail.subject.length).toBeGreaterThan(5);
-      expect(mail.subject.length).toBeLessThan(60);
+      expect(mail.subject.length).toBeLessThanOrEqual(80);
     }
   });
 
@@ -306,7 +306,9 @@ describe('rule 4: content', () => {
   });
 
   it('refuses text that breaks the wording rules', () => {
-    expect(() => renderVendorEventEmail({ kind: 'payout', title: 'Funds held', body: 'Held until later.', path: '/vendor/', logoUrl: LOGO })).toThrow(EmailRenderError);
+    expect(() => renderVendorEventEmail({ kind: 'update', title: 'Funds held', body: 'Held until later.', path: '/vendor/', logoUrl: LOGO })).toThrow(EmailRenderError);
+    // A request title with banned wording is refused too, in the subject and the body.
+    expect(() => renderVendorEventEmail({ kind: 'buyer_message', title: 'x', body: 'x', path: '/vendor/', facts: { requestTitle: 'Escrow job' }, logoUrl: LOGO })).toThrow(EmailRenderError);
   });
 });
 

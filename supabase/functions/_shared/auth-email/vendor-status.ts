@@ -27,6 +27,20 @@ const COPY: Record<VendorStatusKind, { subject: string; label: string; ctaLabel:
 const FOOTER_NOTE =
   'You are getting this because you have a vendor profile on AskAlert. Open the app to read the details.';
 
+/**
+ * Where each review result opens. Approved and reinstated vendors go to their leads. Every other result goes to the
+ * onboarding page, which shows the status panel and the fix-it steps (the same panel the leads page shows). The link
+ * stored on the notice is not used: it pointed approved vendors at the documents step.
+ */
+export const VENDOR_STATUS_TARGET: Readonly<Record<VendorStatusKind, string>> = {
+  submitted: webLinks.vendor.onboarding(),
+  needs_info: webLinks.vendor.onboarding(),
+  approved: webLinks.vendor.leads(),
+  reinstated: webLinks.vendor.leads(),
+  rejected: webLinks.vendor.onboarding(),
+  suspended: webLinks.vendor.onboarding(),
+};
+
 /** Only links inside the vendor area are allowed. Anything else goes to the vendor home. */
 const SAFE_DEEP_LINK = /^\/vendor\/[a-z0-9/_-]*(\?[a-z0-9_=&-]*)?$/;
 
@@ -40,7 +54,7 @@ export type VendorStatusEmailInput = {
   /** The in-app notification title and body. The email says the same thing. */
   title: string;
   body: string;
-  /** Path inside the app, such as /vendor/onboarding/?step=documents. */
+  /** The notice's stored link. Kept for the record; the button uses VENDOR_STATUS_TARGET. */
   deepLink: string;
   logoUrl: string;
   siteUrl?: string;
@@ -57,7 +71,7 @@ export function renderVendorStatusEmail(input: VendorStatusEmailInput): VendorSt
     heading: input.title,
     intro: input.body,
     summary: [{ label: 'What happens next', value: copy.next }],
-    button: { label: copy.ctaLabel, path: safeVendorDeepLink(input.deepLink) },
+    button: { label: copy.ctaLabel, path: VENDOR_STATUS_TARGET[input.kind] },
     footnote: FOOTER_NOTE,
     manage: 'vendor',
     logoUrl: input.logoUrl,

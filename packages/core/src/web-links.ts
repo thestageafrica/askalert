@@ -93,6 +93,8 @@ export const webLinks = {
     plan: (): string => '/vendor/plan/',
     credits: (): string => '/vendor/credits/',
     profile: (): string => '/vendor/profile/',
+    account: (): string => '/vendor/account/',
+    onboarding: (): string => '/vendor/onboarding/',
     /** There is one help page, shared by buyers and vendors. */
     help: (): string => '/app/help/',
   },

@@ -194,6 +194,14 @@ Deno.serve(async (request) => {
       continue;
     }
 
+    // The facts for a vendor event email (service, area, time left, buyer first name ...). Looked up by the database, which
+    // leaves out the buyer's budget, contact details and message text. A failed lookup sends the email without them.
+    let facts: unknown = null;
+    if (!STATUS_KINDS.has(row.kind)) {
+      const looked = await rpc('vendor_event_email_facts', { p_outbox_id: row.outbox_id });
+      facts = looked.ok ? looked.data : null;
+    }
+
     let mail: { subject: string; html: string; text: string };
     try {
       mail = STATUS_KINDS.has(row.kind)
@@ -211,6 +219,7 @@ Deno.serve(async (request) => {
             title: row.title,
             body: row.body,
             path: row.url,
+            facts,
             logoUrl,
             siteUrl: SITE_URL,
             supportEmail: sender.supportEmail,

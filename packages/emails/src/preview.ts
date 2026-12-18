@@ -3,10 +3,10 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   BUYER_NOTICE_MILESTONES,
-  VENDOR_EVENT_KINDS,
   renderBuyerNoticeEmail,
   renderVendorEventEmail,
 } from './notices';
+import { PREVIEW_NOW, PREVIEW_VENDOR_ROWS, PREVIEW_VENDOR_STATUS_ROWS } from './preview-rows';
 import { renderAuthEmails } from './render';
 import { VENDOR_STATUS_KINDS, renderVendorStatusEmail } from './vendor-status';
 import type { AuthEmailHookPayload, EmailActionType } from './types';
@@ -73,7 +73,7 @@ function writeNotice(name: string, mail: { subject: string; html: string; text: 
   noticeRows.push(`<li><a href="./notices/${name}.html">${name}: ${mail.subject}</a></li>`);
 }
 
-// Sample data only. No real names, numbers or addresses.
+// Example data only. No real names, numbers or addresses.
 for (const milestone of BUYER_NOTICE_MILESTONES) {
   writeNotice(
     `buyer-${milestone}`,
@@ -86,31 +86,50 @@ for (const milestone of BUYER_NOTICE_MILESTONES) {
         : null,
       vendorName: ['vendor_offer', 'updated_quote', 'first_quote'].includes(milestone) ? 'Lekki Stays' : null,
       quoteCount: milestone === 'shortlist_ready' ? 3 : null,
+      quoteValidUntil: milestone === 'shortlist_reminder' ? '2026-12-24T16:00:00Z' : null,
+      claimKind: milestone === 'claim_update' ? 'warranty_fault_returned' : null,
+      claimStatus: milestone === 'claim_update' ? 'under_review' : null,
+      now: PREVIEW_NOW,
       logoUrl: LOGO,
     }),
   );
 }
 
-for (const kind of VENDOR_EVENT_KINDS) {
+for (const row of PREVIEW_VENDOR_ROWS) {
   writeNotice(
-    `vendor-${kind}`,
+    `vendor-${row.kind}`,
     renderVendorEventEmail({
-      kind,
-      title: `Sample vendor notice: ${kind.replace(/_/g, ' ')}`,
-      body: 'This is the notice text exactly as it appears in the app.',
-      path: '/vendor/leads/?lead=lead_sample_01',
+      kind: row.kind,
+      eventType: row.eventType,
+      title: row.title,
+      body: row.body,
+      path: row.url,
+      facts: row.facts,
+      now: PREVIEW_NOW,
       logoUrl: LOGO,
     }),
   );
 }
+// The generic update email, for a notice the database cannot describe.
+writeNotice(
+  'vendor-update',
+  renderVendorEventEmail({
+    kind: 'update',
+    title: 'Your listing was updated',
+    body: 'We updated your listing details.',
+    path: '/vendor/profile/',
+    logoUrl: LOGO,
+  }),
+);
 
 for (const kind of VENDOR_STATUS_KINDS) {
+  const copy = PREVIEW_VENDOR_STATUS_ROWS[kind];
   writeNotice(
     `vendor-status-${kind}`,
     renderVendorStatusEmail({
       kind,
-      title: `Sample review result: ${kind.replace(/_/g, ' ')}`,
-      body: 'This is the notice text exactly as it appears in the app.',
+      title: copy.title,
+      body: copy.body,
       deepLink: '/vendor/onboarding/?step=documents',
       logoUrl: LOGO,
     }),

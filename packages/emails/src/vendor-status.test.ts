@@ -29,7 +29,7 @@ describe('renderVendorStatusEmail', () => {
       manageUrl: 'https://www.askalert.com/vendor/notifications/',
       supportEmail: 'support@askalert.com',
       ctaLabel: 'Fix this',
-      ctaUrl: 'https://www.askalert.com/vendor/onboarding/?step=documents',
+      ctaUrl: 'https://www.askalert.com/vendor/onboarding/',
       footerNote:
         'You are getting this because you have a vendor profile on AskAlert. Open the app to read the details.',
     };
@@ -43,7 +43,8 @@ describe('renderVendorStatusEmail', () => {
     expect(email.html).toContain('bgcolor="#ff7500"');
     expect(email.html).toContain('color:#0f1545');
     expect(email.text).toContain('Fix this');
-    expect(email.text).toContain('https://www.askalert.com/vendor/onboarding/?step=documents');
+    expect(email.text).toContain('https://www.askalert.com/vendor/onboarding/');
+    expect(email.text).not.toContain('step=documents');
   });
 
   it('has a short subject and a button label for every kind', () => {
@@ -56,7 +57,7 @@ describe('renderVendorStatusEmail', () => {
 
   it('always points the button at askalert.com, whatever site url it is given', () => {
     const email = renderVendorStatusEmail({ ...input, siteUrl: 'https://evil.example' });
-    expect(email.html).toContain('https://www.askalert.com/vendor/onboarding/?step=documents');
+    expect(email.html).toContain('https://www.askalert.com/vendor/onboarding/');
     expect(email.html).not.toContain('evil.example');
   });
 

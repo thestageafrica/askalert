@@ -32,11 +32,23 @@ export {
   isBuyerNoticeMilestone,
   renderBuyerNoticeEmail,
   renderVendorEventEmail,
+  parseVendorFacts,
   vendorEventKind,
+  vendorEventTarget,
   type BuyerNoticeInput,
   type VendorEventEmailInput,
+  type VendorEventFacts,
   type VendorEventKind,
 } from './notices';
+export {
+  QUOTE_MOMENT_MILESTONES,
+  QUOTE_MOMENT_WINDOW_MINUTES,
+  decideQuoteMomentEmail,
+  effectiveMilestone,
+  quoteMomentRank,
+  type OtherEmailDelivery,
+  type QuoteMomentDecision,
+} from './quote-moment';
 export {
   DEFAULT_SITE_URL,
   NOTIFICATION_SETTINGS_PATH,
@@ -52,6 +64,7 @@ export {
 export { renderAuthEmails } from './render';
 export {
   VENDOR_STATUS_KINDS,
+  VENDOR_STATUS_TARGET,
   renderVendorStatusEmail,
   safeVendorDeepLink,
   type VendorStatusEmail,

@@ -59,10 +59,13 @@ export function bannedEmailWording(text: string): string | null {
   return null;
 }
 
-export class EmailRenderError extends Error {
-  readonly code: 'empty_field' | 'too_many_summary_rows' | 'banned_wording';
+/** Preview and test text must never reach a real inbox. */
+const SAMPLE_PREFIX = /^\s*sample\b/i;
 
-  constructor(code: 'empty_field' | 'too_many_summary_rows' | 'banned_wording') {
+export class EmailRenderError extends Error {
+  readonly code: 'empty_field' | 'too_many_summary_rows' | 'banned_wording' | 'sample_text';
+
+  constructor(code: 'empty_field' | 'too_many_summary_rows' | 'banned_wording' | 'sample_text') {
     super(code);
     this.name = 'EmailRenderError';
     this.code = code;
@@ -86,6 +89,7 @@ export function renderEmail(input: RenderEmailInput): BrandedEmail {
   if (!subject || !heading || !intro || !label || !input.button.label.trim()) {
     throw new EmailRenderError('empty_field');
   }
+  if ([subject, heading, intro, label].some((part) => SAMPLE_PREFIX.test(part))) throw new EmailRenderError('sample_text');
   const everything = [subject, heading, intro, label, input.button.label, input.footnote, ...summary.map((r) => r.value)];
   // Internal admin alerts (full https button) quote what a buyer typed, so the wording rules do not apply to them.
   const internal = Boolean(input.button.absoluteUrl);
