@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { assignHighRequestPlan, signedIn } from '../helpers.mjs';
+import { assignHighRequestPlan, createVendor, signedIn } from '../helpers.mjs';
 import { world } from './144-moderator-whatsapp-path.mjs';
 
 export const title = 'WhatsApp replies without the Reply button: active chat, which-chat question, stale flows, never silent';
@@ -73,7 +73,7 @@ async function phone(admin, as, who) {
     bumpInboundRate: async () => state.rate, markLinkOutSent: async () => {},
     loadPlanState: async () => (who.planOpen ? openPlan(who.userId) : null), markWebhookProcessed: async () => {}, log: () => {},
     getPendingAction: real.getPendingAction, setPendingAction: real.setPendingAction, clearPendingAction: real.clearPendingAction,
-    chatTitle: real.chatTitle, flowYields: real.flowYields, setActiveChat: real.setActiveChat, recordOutcome: real.recordOutcome,
+    chatTitle: real.chatTitle, chatParty: real.chatParty, flowYields: real.flowYields, setActiveChat: real.setActiveChat, recordOutcome: real.recordOutcome,
     resolveLeadContext: real.resolveLeadContext, listOpenVendorLeads: real.listOpenVendorLeads,
     relayAskMessage: real.relayAskMessage, routeVendorInbound: real.routeVendorInbound,
     relayReply: (input) => (state.relayThrows ? Promise.reject(new Error('relay_rpc_failed')) : real.relayReply(input)),
@@ -123,8 +123,8 @@ const msgs = async (admin, conversationId) =>
   (await admin.query("select sender_role as r, body from public.messages where conversation_id = $1 and sender_role in ('buyer','vendor') order by seq", [conversationId])).rows;
 const outcomes = async (admin, identityId) =>
   (await admin.query('select outcome, route from public.whatsapp_inbound_outcomes where identity_id = $1 order by created_at, id', [identityId])).rows;
-const SENT_BUYER = /^Sent to the buyer for .+ ✓/;
-const SENT_VENDOR = /^Sent to the vendor for .+ ✓/;
+const SENT_BUYER = /^Sent to (the buyer|[^\n]+?) for .+ ✓/;
+const SENT_VENDOR = /^Sent to (the vendor|[^\n]+?) for .+ ✓/;
 
 export const tests = [
   {
@@ -189,12 +189,14 @@ export const tests = [
       const second = await pair(admin, as, first.vendorSide);
       await admin.query("update public.requests set need_payload = jsonb_set(need_payload, '{title}', '\"Generator repair\"') where id = $1", [second.requestId]);
       await admin.query("update public.requests set need_payload = jsonb_set(need_payload, '{title}', '\"Wedding photos\"') where id = $1", [first.requestId]);
+      // Two buyers with the same first name: the request titles tell the chats apart.
+      await admin.query("update public.profiles set display_name = 'Sam Obi' where id = any($1::uuid[])", [[first.buyer, second.buyer]]);
       const vendor = await phone(admin, as, first.vendorSide);
       await say(admin, as, first.conversationId, 'buyer', 'First chat question');
       await say(admin, as, second.conversationId, 'buyer', 'Second chat question');
 
       const asked = await vendor.text('Yes, I can');
-      assert.equal(asked, 'Which chat is this for?');
+      assert.match(asked, /^Which chat is this for\?/);
       const payload = vendor.out().at(-1).payload;
       assert.equal(payload.kind, 'interactive_buttons');
       assert.deepEqual(payload.buttons.map((b) => b.title).sort(), ['Generator repair', 'Wedding photos']);
@@ -205,17 +207,17 @@ export const tests = [
       assert.equal((await msgs(admin, second.conversationId)).filter((m) => m.r === 'vendor').length, 0);
 
       const answer = await vendor.tap(`relay:pick:${second.conversationId}`);
-      assert.match(answer, /^Sent to the buyer for Generator repair ✓/);
+      assert.match(answer, /^Sent to .+ for Generator repair ✓/);
       assert.deepEqual((await msgs(admin, second.conversationId)).at(-1), { r: 'vendor', body: 'Yes, I can' });
       assert.equal((await msgs(admin, first.conversationId)).filter((m) => m.r === 'vendor').length, 0);
 
       // The pick is the active chat until another counterpart message arrives: the next plain text goes there, no question.
-      assert.match(await vendor.text('See you'), /^Sent to the buyer for Generator repair ✓/);
+      assert.match(await vendor.text('See you'), /^Sent to .+ for Generator repair ✓/);
 
       // The hold runs out after 10 minutes: the held text is not sent, and the vendor is told.
       await say(admin, as, first.conversationId, 'buyer', 'And us?');
       await say(admin, as, second.conversationId, 'buyer', 'And us too?');
-      assert.equal(await vendor.text('Another answer'), 'Which chat is this for?');
+      assert.match(await vendor.text('Another answer'), /^Which chat is this for\?/);
       await admin.query("update public.whatsapp_pending_actions set expires_at = now() - interval '1 minute' where identity_id = $1", [first.vendorSide.identityId]);
       const count = (await msgs(admin, first.conversationId)).length + (await msgs(admin, second.conversationId)).length;
       assert.match(await vendor.tap(`relay:pick:${first.conversationId}`), /expired/);
@@ -445,6 +447,78 @@ export const tests = [
         const quietOnPurpose = ['duplicate', 'rate_limited', 'blocked'].includes(after.at(-1).outcome);
         assert.ok(answer.length > 0 || quietOnPurpose, `${who}: no answer and no reason (${after.at(-1).outcome})`);
       }
+    },
+  },
+  {
+    name: '15. a buyer with two vendors on one request, both heard from within 30 minutes: the question names the vendors, the answer routes, the confirmation names the vendor',
+    async run({ admin, as }) {
+      const p = await pair(admin, as);
+      const second = await createVendor(admin, as, { status: 'approved' });
+      const secondConversation = (await as(signedIn(p.buyer), (c) => c.query('select public.conversation_ensure_buyer_vendor($1, $2) as r', [p.requestId, second.profileId]))).rows[0].r.conversation_id;
+      await admin.query("update public.vendor_profiles set business_name = 'Acme Repairs' where id = $1", [p.vendor.profileId]);
+      await admin.query("update public.vendor_profiles set business_name = 'Bolt Electric' where id = $1", [second.profileId]);
+      await admin.query("update public.requests set need_payload = jsonb_set(need_payload, '{title}', '\"Generator repair\"') where id = $1", [p.requestId]);
+      const buyer = await phone(admin, as, p.buyerSide);
+      await say(admin, as, p.conversationId, 'vendor', 'Acme here, I can come Friday');
+      await say(admin, as, secondConversation, 'vendor', 'Bolt here, I can come Thursday');
+
+      const asked = await buyer.text('Thursday works');
+      assert.match(asked, /^Which chat is this for\?/);
+      assert.match(asked, /Acme Repairs, Generator repair/);
+      assert.match(asked, /Bolt Electric, Generator repair/);
+      const payload = buyer.out().at(-1).payload;
+      assert.deepEqual(payload.buttons.map((b) => b.title).sort(), ['Acme Repairs', 'Bolt Electric']);
+      assert.ok(!/\+?234\d{8,}/.test(JSON.stringify(payload)), 'no phone number in the question');
+
+      const answer = await buyer.tap(`relay:pick:${secondConversation}`);
+      assert.match(answer, /^Sent to Bolt Electric for Generator repair ✓/);
+      assert.deepEqual((await msgs(admin, secondConversation)).filter((m) => m.r === 'buyer').map((m) => m.body), ['Thursday works']);
+      assert.equal((await msgs(admin, p.conversationId)).filter((m) => m.r === 'buyer').length, 0);
+    },
+  },
+  {
+    name: '16. a vendor with two buyers on similar titles: the question names the buyers by first name, the confirmation names the buyer',
+    async run({ admin, as }) {
+      const first = await pair(admin, as);
+      const second = await pair(admin, as, first.vendorSide);
+      await admin.query("update public.profiles set display_name = 'Ada Obi' where id = $1", [first.buyer]);
+      await admin.query("update public.profiles set display_name = 'Tunde Bello' where id = $1", [second.buyer]);
+      await admin.query("update public.requests set need_payload = jsonb_set(need_payload, '{title}', '\"Generator repair\"') where id = $1", [first.requestId]);
+      await admin.query("update public.requests set need_payload = jsonb_set(need_payload, '{title}', '\"Generator repair in Lekki\"') where id = $1", [second.requestId]);
+      const vendor = await phone(admin, as, first.vendorSide);
+      await say(admin, as, first.conversationId, 'buyer', 'Ada here');
+      await say(admin, as, second.conversationId, 'buyer', 'Tunde here');
+
+      const asked = await vendor.text('Yes, I can come');
+      assert.match(asked, /^Which chat is this for\?/);
+      assert.match(asked, /Ada, Generator repair/);
+      assert.match(asked, /Tunde, Generator repair in Lekki/);
+      assert.deepEqual(vendor.out().at(-1).payload.buttons.map((b) => b.title).sort(), ['Ada', 'Tunde']);
+      assert.ok(!/Obi|Bello|\+?234\d{8,}/.test(JSON.stringify(vendor.out().at(-1).payload)), 'first names only, no phone numbers');
+
+      const answer = await vendor.tap(`relay:pick:${second.conversationId}`);
+      assert.match(answer, /^Sent to Tunde for Generator repair in Lekki ✓/);
+      assert.deepEqual((await msgs(admin, second.conversationId)).filter((m) => m.r === 'vendor').map((m) => m.body), ['Yes, I can come']);
+      assert.equal((await msgs(admin, first.conversationId)).filter((m) => m.r === 'vendor').length, 0);
+    },
+  },
+  {
+    name: '17. swipe-reply to one of two active chats goes to that chat with no question',
+    async run({ admin, as }) {
+      const first = await pair(admin, as);
+      const second = await pair(admin, as, first.vendorSide);
+      await admin.query("update public.profiles set display_name = 'Ada Obi' where id = $1", [first.buyer]);
+      await admin.query("update public.profiles set display_name = 'Tunde Bello' where id = $1", [second.buyer]);
+      const vendor = await phone(admin, as, first.vendorSide);
+      await say(admin, as, first.conversationId, 'buyer', 'Ada here');
+      await say(admin, as, second.conversationId, 'buyer', 'Tunde here');
+      await admin.query("update public.whatsapp_outbox set provider_wamid = 'wamid.p150.swipe' where identity_id = $1 and payload->>'conversationId' = $2", [first.vendorSide.identityId, first.conversationId]);
+
+      const answer = await vendor.text('Friday is fine', 'wamid.p150.swipe');
+      assert.match(answer, /^Sent to Ada for .+ ✓/);
+      assert.deepEqual((await msgs(admin, first.conversationId)).filter((m) => m.r === 'vendor').map((m) => m.body), ['Friday is fine']);
+      assert.equal((await msgs(admin, second.conversationId)).filter((m) => m.r === 'vendor').length, 0);
+      assert.ok(!vendor.out().some((o) => /Which chat/.test(JSON.stringify(o.payload))), 'no question was asked');
     },
   },
   {

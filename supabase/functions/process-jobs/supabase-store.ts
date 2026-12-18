@@ -434,6 +434,14 @@ export function createSupabaseWhatsAppStore(
       return !error && typeof data === 'string' && data ? data : null;
     },
 
+    async chatParty(input: { identityId: string; conversationId: string }) {
+      const { data, error } = await client.rpc('whatsapp_chat_party_for', {
+        p_identity_id: input.identityId,
+        p_conversation_id: input.conversationId,
+      });
+      return !error && typeof data === 'string' && data ? data : null;
+    },
+
     async flowYields(identityId: string) {
       const { data, error } = await client.rpc('whatsapp_flow_yields', { p_identity_id: identityId });
       return !error && data === true;

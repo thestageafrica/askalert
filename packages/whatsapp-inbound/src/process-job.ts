@@ -203,6 +203,8 @@ export type WhatsAppStore = {
   setActiveChat?: (input: { identityId: string; conversationId: string; source: 'reply_tap' | 'swipe' | 'pick' }) => Promise<void>;
   /** The request's title as this person may read it, for "Sent to the buyer for <title> ✓". */
   chatTitle?: (input: { identityId: string; conversationId: string }) => Promise<string | null>;
+  /** The other side of a chat as this phone may know it: a vendor's business name, or a buyer's first name. */
+  chatParty?: (input: { identityId: string; conversationId: string }) => Promise<string | null>;
   /** What happened to an inbound message. Ids and codes only. */
   recordOutcome?: (input: {
     identityId: string | null;
@@ -485,7 +487,7 @@ const TYPED_STEP_FRESH_KINDS = new Set(['bank_input', 'booking_input', 'vendor_q
 const VENDOR_NOT_SENT_COPY =
   'I did not send that to anyone. Tap Reply on a buyer message, or Quote or Ask on a lead. To request a service yourself, send menu.';
 
-const relayResultReply = (result: RelayReplyResult): string => {
+const relayResultReply = (result: RelayReplyResult, party: string): string => {
   if (result.status === 'refused') return MESSAGE_REFUSED_COPY;
   if (result.status === 'closed') return 'That chat is no longer open.';
   if (result.status === 'human_controlled') return HUMAN_WAIT_COPY;
@@ -496,9 +498,9 @@ const relayResultReply = (result: RelayReplyResult): string => {
     if (result.error === 'rate_limited') return 'You are sending messages too fast. Wait a minute and try again.';
     return 'Could not send that. Try again in the app.';
   }
-  const to = result.role === 'vendor' ? 'buyer' : 'vendor';
+  const to = party;
   const forTitle = result.title ? ` for ${result.title}` : '';
-  let text = `Sent to the ${to}${forTitle} ✓`;
+  let text = `Sent to ${to}${forTitle} ✓`;
   if (result.filtered) text += ' We hid contact details.';
   if (result.delivery === 'app') {
     text += ` They will see it in the app chat: they cannot get it on WhatsApp right now.`;
@@ -509,8 +511,8 @@ const relayResultReply = (result: RelayReplyResult): string => {
 };
 
 /** "Sent to the buyer for <title> ✓", the one confirmation line every routed message gets. */
-const sentLine = (to: 'buyer' | 'vendor', title: string | null | undefined, filtered: boolean): string =>
-  `Sent to the ${to}${title ? ` for ${title}` : ''} ✓${filtered ? ' We hid contact details.' : ''}`;
+const sentLine = (to: string, title: string | null | undefined, filtered: boolean): string =>
+  `Sent to ${to}${title ? ` for ${title}` : ''} ✓${filtered ? ' We hid contact details.' : ''}`;
 
 const HUMAN_WAIT_COPY =
   'A member of the AskAlert team is handling your support chat, so the assistant is paused. Send menu to go back to the assistant.';
@@ -518,6 +520,7 @@ const DRAFT_OPEN_COPY = 'You have an unfinished request. Reply Continue, Cancel 
 const BLOCKED_COPY = 'This number cannot use AskAlert chat right now. Please contact support from the AskAlert app.';
 const FALLBACK_COPY = 'Sorry, I could not handle that message. Send menu to start again.';
 const ERROR_COPY = 'Something went wrong on our side. Your message was not lost. Please try again in a minute.';
+const CHAT_PICK_COPY = 'Which chat is this for?';
 const PICK_EXPIRED_COPY = 'That question has expired. Send your message again.';
 
 /** Title for a button (20 chars) or a list row (24): cut cleanly and keep two chats with one title apart. */
@@ -689,6 +692,19 @@ async function processInboundEventInner(
       } catch {
         return null;
       }
+    };
+
+    /** Who the message went to: the vendor's business name or the buyer's first name, else "the vendor" or "the buyer". */
+    const partyFor = async (conversationId: string | undefined, fallback: 'buyer' | 'vendor'): Promise<string> => {
+      if (conversationId && store.chatParty) {
+        try {
+          const name = await store.chatParty({ identityId: identity.id, conversationId });
+          if (name) return name;
+        } catch {
+          // the role word is enough
+        }
+      }
+      return `the ${fallback}`;
     };
 
     let outbox = 0;
@@ -1206,7 +1222,7 @@ async function processInboundEventInner(
       if (picked.role === 'vendor') await enterVendorMode();
       ctx.conversationId = picked.conversationId ?? pickedChat[1];
       ctx.outcome = picked.status === 'sent' ? 'routed' : picked.status === 'refused' ? 'refused' : 'failed';
-      if (await writeOutbox(store, config, identity, thread.id, `relay-pick-send:${event.wamid}`, relayResultReply(picked))) outbox += 1;
+      if (await writeOutbox(store, config, identity, thread.id, `relay-pick-send:${event.wamid}`, relayResultReply(picked, await partyFor(picked.conversationId, picked.role === 'vendor' ? 'buyer' : 'vendor')))) outbox += 1;
       return { outbox };
     }
 
@@ -1286,7 +1302,7 @@ async function processInboundEventInner(
           });
           await store.clearPendingAction(identity.id);
           const body = relayed.ok
-            ? sentLine('buyer', await titleFor(relayed.conversationId), Boolean(relayed.filtered || maskContactDetails(pendingBody).masked))
+            ? sentLine(await partyFor(relayed.conversationId, 'buyer'), await titleFor(relayed.conversationId), Boolean(relayed.filtered || maskContactDetails(pendingBody).masked))
             : relayFailureReply(relayed, 'Could not send. Try again in the app.');
           const inserted = await writeOutbox(
             store,
@@ -1368,7 +1384,7 @@ async function processInboundEventInner(
       if (result.role === 'vendor') await enterVendorMode();
       ctx.conversationId = result.conversationId ?? (String(pending.payload.conversationId ?? '') || null);
       ctx.outcome = result.status === 'sent' ? 'routed' : result.status === 'refused' ? 'refused' : 'failed';
-      if (await writeOutbox(store, config, identity, thread.id, `relay-reply-send:${event.wamid}`, relayResultReply(result))) outbox += 1;
+      if (await writeOutbox(store, config, identity, thread.id, `relay-reply-send:${event.wamid}`, relayResultReply(result, await partyFor(result.conversationId, result.role === 'vendor' ? 'buyer' : 'vendor')))) outbox += 1;
       return { outbox };
     }
     if (pending && store.relayAskMessage && store.clearPendingAction) {
@@ -1385,7 +1401,7 @@ async function processInboundEventInner(
           });
           await store.clearPendingAction(identity.id);
           const body = relayed.ok
-            ? sentLine('vendor', await titleFor(relayed.conversationId), Boolean(relayed.filtered || masked.masked))
+            ? sentLine(await partyFor(relayed.conversationId, 'vendor'), await titleFor(relayed.conversationId), Boolean(relayed.filtered || masked.masked))
             : relayFailureReply(relayed, 'Could not send that question. Try again in the app.');
           const inserted = await writeOutbox(
             store,
@@ -1416,7 +1432,7 @@ async function processInboundEventInner(
           });
           await store.clearPendingAction(identity.id);
           const body = relayed.ok
-            ? sentLine('buyer', await titleFor(relayed.conversationId), Boolean(relayed.filtered || masked.masked))
+            ? sentLine(await partyFor(relayed.conversationId, 'buyer'), await titleFor(relayed.conversationId), Boolean(relayed.filtered || masked.masked))
             : relayFailureReply(relayed, 'Could not send. Try again in the app.');
           const inserted = await writeOutbox(
             store,
@@ -1532,7 +1548,28 @@ async function processInboundEventInner(
           CHAT_PICK_HOLD_MINUTES,
         );
         const options = result.options.slice(0, 10);
-        const titles = pickTitles(options.map((o) => o.title), options.length <= 3 ? 20 : 24);
+        // Tell the chats apart: the other side's name (a vendor's business, a buyer's first name) and the request title.
+        const parties = await Promise.all(
+          options.map(async (o) => {
+            try {
+              return (await store.chatParty?.({ identityId: identity.id, conversationId: o.conversationId })) ?? null;
+            } catch {
+              return null;
+            }
+          }),
+        );
+        const partyCounts = new Map<string, number>();
+        for (const name of parties) if (name) partyCounts.set(name, (partyCounts.get(name) ?? 0) + 1);
+        // Two chats with the same name (one vendor, two requests) are told apart by the request title.
+        const labelFor = (i: number): string => {
+          const name = parties[i];
+          return name && partyCounts.get(name) === 1 ? name : options[i]!.title;
+        };
+        const titles = pickTitles(options.map((_, i) => labelFor(i)), options.length <= 3 ? 20 : 24);
+        const askBody = [
+          CHAT_PICK_COPY,
+          ...options.map((o, i) => `${i + 1}. ${parties[i] ? `${parties[i]}, ` : ''}${o.title}`),
+        ].join('\n');
         const asked = await store.enqueueOutbox({
           identityId: identity.id,
           threadId: thread.id,
@@ -1542,15 +1579,19 @@ async function processInboundEventInner(
               ? {
                   channel: 'whatsapp',
                   kind: 'interactive_buttons',
-                  body: 'Which chat is this for?',
+                  body: askBody,
                   buttons: options.map((o, i) => ({ id: `relay:pick:${o.conversationId}`, title: titles[i] ?? `Chat ${i + 1}` })),
                 }
               : {
                   channel: 'whatsapp',
                   kind: 'list',
-                  body: 'Which chat is this for?',
+                  body: CHAT_PICK_COPY,
                   buttonLabel: 'Choose chat',
-                  rows: options.map((o, i) => ({ id: `relay:pick:${o.conversationId}`, title: titles[i] ?? `Chat ${i + 1}` })),
+                  rows: options.map((o, i) => ({
+                    id: `relay:pick:${o.conversationId}`,
+                    title: titles[i] ?? `Chat ${i + 1}`,
+                    description: o.title.slice(0, 72),
+                  })),
                 },
           status: initialOutboxStatus(config, identity.phoneE164),
         });
@@ -1567,7 +1608,7 @@ async function processInboundEventInner(
         const body = !relayed
           ? 'That request is no longer open.'
           : relayed.ok
-            ? sentLine('buyer', await titleFor(relayed.conversationId), Boolean(relayed.filtered || maskContactDetails(inboundText).masked))
+            ? sentLine(await partyFor(relayed.conversationId, 'buyer'), await titleFor(relayed.conversationId), Boolean(relayed.filtered || maskContactDetails(inboundText).masked))
             : relayFailureReply(relayed, 'Could not send. Try again in the app.');
         if (await writeOutbox(store, config, identity, thread.id, `lead-swipe:${event.wamid}`, body)) outbox += 1;
         return { outbox };
@@ -1575,7 +1616,7 @@ async function processInboundEventInner(
       if (result.status !== 'none') {
         if (result.role === 'vendor') await enterVendorMode();
         ctx.outcome = result.status === 'sent' ? 'routed' : result.status === 'refused' ? 'refused' : result.status === 'human_controlled' ? 'human_handoff' : 'failed';
-        if (await writeOutbox(store, config, identity, thread.id, `relay-text:${event.wamid}`, relayResultReply(result))) outbox += 1;
+        if (await writeOutbox(store, config, identity, thread.id, `relay-text:${event.wamid}`, relayResultReply(result, await partyFor(result.conversationId, result.role === 'vendor' ? 'buyer' : 'vendor')))) outbox += 1;
         return { outbox };
       }
       vendorText = result.isVendor === true;
@@ -1641,7 +1682,7 @@ async function processInboundEventInner(
           `vendor-route:${event.wamid}`,
           routed.refused
             ? MESSAGE_REFUSED_COPY
-            : sentLine('buyer', await titleFor(routed.conversationId), Boolean(routed.filtered || masked.masked)),
+            : sentLine(await partyFor(routed.conversationId, 'buyer'), await titleFor(routed.conversationId), Boolean(routed.filtered || masked.masked)),
         );
         if (inserted) outbox += 1;
         return { outbox };
