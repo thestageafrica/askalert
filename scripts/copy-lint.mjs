@@ -31,7 +31,21 @@ const ESCROW_BANNED_PATTERNS = [
 /** Wording we withdrew because it is untrue. Banned whatever the escrow flags say. */
 const RETIRED_PATTERNS = [/\bhelps? vendors stay realistic\b/i];
 
-const SCAN_ROOTS = ['apps/web/src', 'apps/admin/src', 'packages/ui/src', 'packages/emails'];
+const SCAN_ROOTS = [
+  'apps/web/src',
+  'apps/admin/src',
+  'packages/ui/src',
+  'packages/emails',
+  'supabase/functions/_shared/auth-email',
+  'supabase/templates',
+];
+
+/**
+ * Email copy is held to the stricter list in the project rules: no hold/held wording, no Paystack, and no payout-staging
+ * claim until staged payouts are live and approved. Applied only to the email roots.
+ */
+const EMAIL_ROOTS = ['packages/emails', 'supabase/functions/_shared/auth-email', 'supabase/templates'];
+const EMAIL_BANNED_PATTERNS = [/\bhold(?:s|ing)?\b/i, /\bheld\b/i, /\bpaystack\b/i, /\bstaged payouts?\b/i];
 const SKIP_DIR_NAMES = new Set(['node_modules', 'dist', '.next', 'out', 'coverage', '.turbo']);
 
 function truthy(value) {
@@ -145,7 +159,8 @@ async function main() {
         if (snippetAllowed(snippet.text)) {
           continue;
         }
-        for (const pattern of banned) {
+        const emailRoot = EMAIL_ROOTS.some((r) => rel === r);
+        for (const pattern of emailRoot ? [...banned, ...EMAIL_BANNED_PATTERNS] : banned) {
           if (pattern.test(snippet.text)) {
             hits.push({
               file: path.relative(root, file),

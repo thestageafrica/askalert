@@ -73,7 +73,11 @@ export async function startStatusEmailHarness({ admin, as }) {
         CRON_SHARED_SECRET: CRON_SECRET,
         RESEND_API_KEY: RESEND_TEST_KEY,
         RESEND_API_URL: resend.url,
-        EMAIL_FROM: 'AskAlert <notify@verify.test>',
+        // Sign-in mail keeps EMAIL_FROM. Notices must use the notifications sender and never this one.
+        EMAIL_FROM: 'AskAlert <auth@verify.test>',
+        EMAIL_NOTIFICATIONS_FROM: 'AskAlert <notify@verify.test>',
+        EMAIL_REPLY_TO: 'support@verify.test',
+        SUPPORT_EMAIL: 'support@verify.test',
         EMAIL_FALLBACK: 'none',
       },
       stdio: ['ignore', 'pipe', 'pipe'],

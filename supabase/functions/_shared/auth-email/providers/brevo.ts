@@ -1,3 +1,4 @@
+import { isBrandedBody } from '../email.ts';
 import type { EmailProvider, EmailSendInput, EmailSendResult } from '../types.ts';
 
 /** Brevo Transactional HTTP API — not SMTP. */
@@ -13,7 +14,16 @@ export class BrevoEmailProvider implements EmailProvider {
     private readonly timeoutMs = 4000,
   ) {}
 
+  private senderFor(input: EmailSendInput): { email: string; name: string } {
+    const match = (input.from ?? '').match(/^(.*?)\s*<([^>]+)>$/);
+    if (match) return { name: match[1]!.trim().replaceAll('"', '') || 'AskAlert', email: match[2]!.trim() };
+    return { email: this.fromEmail, name: this.fromName };
+  }
+
   async send(input: EmailSendInput): Promise<EmailSendResult> {
+    if (!isBrandedBody(input)) {
+      return { ok: false, errorCode: 'not_branded', provider: this.name };
+    }
     if (!this.apiKey) {
       return { ok: false, errorCode: 'brevo_missing_api_key', provider: this.name };
     }
@@ -31,7 +41,8 @@ export class BrevoEmailProvider implements EmailProvider {
           Accept: 'application/json',
         },
         body: JSON.stringify({
-          sender: { email: this.fromEmail, name: this.fromName },
+          sender: this.senderFor(input),
+          ...(input.replyTo ? { replyTo: { email: input.replyTo } } : {}),
           to: [{ email: input.to }],
           subject: input.subject,
           htmlContent: input.html,

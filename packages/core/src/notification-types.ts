@@ -9,6 +9,7 @@ export const notificationEventTypeSchema = z.enum([
   'reminder',
   'tip',
   'vendor_status',
+  'vendor_event',
 ]);
 
 export type NotificationEventType = z.infer<typeof notificationEventTypeSchema>;
@@ -54,6 +55,7 @@ export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = {
     tip: ['in_app'],
     // A vendor's review result. WhatsApp needs an approved template first, so it is not listed.
     vendor_status: ['in_app', 'email'],
+    vendor_event: ['in_app', 'email'],
   },
   quietHours: DEFAULT_QUIET_HOURS,
   smsAllowed: false,

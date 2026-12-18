@@ -5,7 +5,50 @@ export {
   publicSiteUrl,
   resolveAuthRedirectTo,
 } from './confirmation-url';
-export { renderAuthEmailHtml, renderAuthEmailText } from './layout';
+export {
+  BRANDED_MARKER,
+  BRANDED_MARKER_HTML,
+  FOOTER_TAGLINE,
+  hasBrandedMarker,
+  renderAuthEmailHtml,
+  renderAuthEmailText,
+} from './layout';
+export {
+  DEFAULT_SUPPORT_EMAIL,
+  EmailRenderError,
+  bannedEmailWording,
+  isBrandedBody,
+  renderEmail,
+  type BrandedEmail,
+  type EmailSummaryRow,
+  type RenderEmailInput,
+} from './email';
+export { NOT_BRANDED, sendEmail } from './send';
+export { SENDER_SECRETS, addressOf, resolveNotificationSender, type NotificationSender, type SenderEnv } from './senders';
+export {
+  BUYER_NOTICE_MILESTONES,
+  VENDOR_EVENT_KINDS,
+  formatMoneyMinor,
+  isBuyerNoticeMilestone,
+  renderBuyerNoticeEmail,
+  renderVendorEventEmail,
+  vendorEventKind,
+  type BuyerNoticeInput,
+  type VendorEventEmailInput,
+  type VendorEventKind,
+} from './notices';
+export {
+  DEFAULT_SITE_URL,
+  NOTIFICATION_SETTINGS_PATH,
+  OLD_LINK_SHAPES,
+  OLD_LINK_SHAPE_NAMES,
+  SERVED_PATHS,
+  absoluteWebUrl,
+  isServedPath,
+  normalizeWebPath,
+  safeWebPath,
+  webLinks,
+} from './web-links';
 export { renderAuthEmails } from './render';
 export {
   VENDOR_STATUS_KINDS,

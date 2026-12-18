@@ -72,7 +72,7 @@ export function resolveLink(
     case 'booking_detail':
       return id ? `/app/request/open/?id=${encodeURIComponent(id)}` : '/app/bookings/';
     case 'chat_thread':
-      return id ? `/app/chat/${encodeURIComponent(id)}/` : '/app/chats/';
+      return id ? `/app/chat/open/?id=${encodeURIComponent(id)}` : '/app/chats/';
     case 'payment_return':
       return txRef
         ? `/app/payment/return/?tx_ref=${encodeURIComponent(txRef)}`

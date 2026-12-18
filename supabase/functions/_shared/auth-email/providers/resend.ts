@@ -1,3 +1,4 @@
+import { isBrandedBody } from '../email.ts';
 import type { EmailProvider, EmailSendInput, EmailSendResult } from '../types.ts';
 
 const RESEND_ENDPOINT = 'https://api.resend.com/emails';
@@ -5,15 +6,30 @@ const RESEND_ENDPOINT = 'https://api.resend.com/emails';
 export class ResendEmailProvider implements EmailProvider {
   readonly name = 'resend';
 
+  // Plain fields, not constructor parameter properties: the Node-based pre-deploy check loads this file with type
+  // stripping, which does not support them.
+  private readonly apiKey: string;
+  private readonly from: string;
+  private readonly timeoutMs: number;
+  private readonly endpoint: string;
+
   constructor(
-    private readonly apiKey: string,
-    private readonly from: string,
-    private readonly timeoutMs = 4000,
+    apiKey: string,
+    from: string,
+    timeoutMs = 4000,
     /** Only the pre-deploy check changes this, so it can run without sending real mail. */
-    private readonly endpoint = RESEND_ENDPOINT,
-  ) {}
+    endpoint = RESEND_ENDPOINT,
+  ) {
+    this.apiKey = apiKey;
+    this.from = from;
+    this.timeoutMs = timeoutMs;
+    this.endpoint = endpoint;
+  }
 
   async send(input: EmailSendInput): Promise<EmailSendResult> {
+    if (!isBrandedBody(input)) {
+      return { ok: false, errorCode: 'not_branded', provider: this.name };
+    }
     if (!this.apiKey) {
       return { ok: false, errorCode: 'resend_missing_api_key', provider: this.name };
     }
@@ -31,7 +47,8 @@ export class ResendEmailProvider implements EmailProvider {
           'Idempotency-Key': input.idempotencyKey.slice(0, 256),
         },
         body: JSON.stringify({
-          from: this.from,
+          from: input.from ?? this.from,
+          ...(input.replyTo ? { reply_to: input.replyTo } : {}),
           to: [input.to],
           subject: input.subject,
           html: input.html,

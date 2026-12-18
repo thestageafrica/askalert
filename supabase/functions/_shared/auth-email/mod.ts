@@ -6,10 +6,15 @@
 export { buildConfirmationUrl, mapActionToTemplate } from './confirmation-url.ts';
 export { renderAuthEmails } from './render.ts';
 export { renderAuthEmailHtml, renderAuthEmailText } from './layout.ts';
+export { renderEmail, isBrandedBody, EmailRenderError } from './email.ts';
+export { sendEmail, NOT_BRANDED } from './send.ts';
+export { resolveNotificationSender, SENDER_SECRETS } from './senders.ts';
+export { renderBuyerNoticeEmail, renderVendorEventEmail, vendorEventKind, isBuyerNoticeMilestone } from './notices.ts';
+export { normalizeWebPath, safeWebPath, absoluteWebUrl, webLinks } from './web-links.ts';
 export { renderVendorStatusEmail, safeVendorDeepLink } from './vendor-status.ts';
 export type { VendorStatusKind } from './vendor-status.ts';
 export { BrevoEmailProvider } from './providers/brevo.ts';
 export { FallbackEmailProvider } from './providers/fallback.ts';
 export { ResendEmailProvider } from './providers/resend.ts';
 export { normalizeHookSecret, verifySendEmailHook } from './verify-hook.ts';
-export type { AuthEmailHookPayload, EmailProvider } from './types.ts';
+export type { AuthEmailHookPayload, EmailProvider, EmailSendInput } from './types.ts';

@@ -237,3 +237,16 @@ export {
   type PhoneSegment,
   type VisitChange,
 } from './booking-copy';
+
+export {
+  DEFAULT_SITE_URL as WEB_DEFAULT_SITE_URL,
+  NOTIFICATION_SETTINGS_PATH,
+  OLD_LINK_SHAPES,
+  OLD_LINK_SHAPE_NAMES,
+  SERVED_PATHS,
+  absoluteWebUrl,
+  isServedPath,
+  normalizeWebPath,
+  safeWebPath,
+  webLinks,
+} from './web-links';

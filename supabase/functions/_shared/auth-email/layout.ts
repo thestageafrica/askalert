@@ -8,7 +8,30 @@ export type LayoutInput = {
   ctaUrl?: string;
   code?: string;
   footerNote: string;
+  /** The small orange label above the heading. Defaults to the brand line. */
+  label?: string;
+  /** 2 to 4 short lines: request title, quote total, what happens next. */
+  summary?: ReadonlyArray<{ label: string; value: string }>;
+  /** "Manage notifications" link in the footer (absolute URL). */
+  manageUrl?: string;
+  /** Support address shown in the footer. */
+  supportEmail?: string;
 };
+
+/**
+ * Every email made by this layout carries this marker. The one send function refuses a body without it, so a plain
+ * text or hand-written HTML email cannot go out.
+ */
+export const BRANDED_MARKER = 'askalert-email:v1';
+export const BRANDED_MARKER_HTML = `<!--${BRANDED_MARKER}-->`;
+
+export function hasBrandedMarker(html: string): boolean {
+  return html.includes(BRANDED_MARKER_HTML);
+}
+
+export const DEFAULT_LABEL = 'Ask. Alert. Delivered.';
+/** Only claims we can make today. Payment-staging wording is left out until it is live and approved. */
+export const FOOTER_TAGLINE = 'Lagos Nigeria · Verified vendors';
 
 function escapeHtml(value: string): string {
   return value
@@ -25,6 +48,32 @@ export function renderAuthEmailHtml(input: LayoutInput): string {
   const intro = escapeHtml(input.intro);
   const footerNote = escapeHtml(input.footerNote);
   const preheader = escapeHtml(input.preheader);
+  const label = escapeHtml(input.label ?? DEFAULT_LABEL);
+
+  const summaryBlock =
+    input.summary && input.summary.length > 0
+      ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 22px 0;background:#f6f7fb;border-radius:12px;">
+          ${input.summary
+            .map(
+              (row) => `<tr>
+            <td style="padding:10px 14px;font-size:13px;color:#5b628a;width:38%;vertical-align:top;">${escapeHtml(row.label)}</td>
+            <td style="padding:10px 14px;font-size:14px;font-weight:600;color:#0f1545;vertical-align:top;">${escapeHtml(row.value)}</td>
+          </tr>`,
+            )
+            .join('\n          ')}
+        </table>`
+      : '';
+
+  const manageLink = input.manageUrl
+    ? `<a href="${escapeHtml(input.manageUrl)}" style="color:#8a90b0;text-decoration:underline;">Manage notifications</a>
+                  ·
+                  `
+    : '';
+  const supportLink = input.supportEmail
+    ? `<a href="mailto:${escapeHtml(input.supportEmail)}" style="color:#8a90b0;text-decoration:underline;">${escapeHtml(input.supportEmail)}</a>
+                  ·
+                  `
+    : '';
 
   const ctaBlock =
     input.ctaLabel && input.ctaUrl
@@ -50,6 +99,7 @@ export function renderAuthEmailHtml(input: LayoutInput): string {
     : '';
 
   return `<!DOCTYPE html>
+${BRANDED_MARKER_HTML}
 <html lang="en">
   <head>
     <meta charset="utf-8" />
@@ -71,10 +121,11 @@ export function renderAuthEmailHtml(input: LayoutInput): string {
             <tr>
               <td style="padding:28px;">
                 <p style="margin:0 0 8px 0;font-size:12px;font-weight:700;letter-spacing:0.16em;text-transform:uppercase;color:#ff7500;">
-                  Ask. Alert. Delivered.
+                  ${label}
                 </p>
                 <h1 style="margin:0 0 12px 0;font-size:24px;line-height:1.25;color:#0f1545;">${headline}</h1>
                 <p style="margin:0 0 20px 0;font-size:15px;line-height:1.6;color:#1d2468;">${intro}</p>
+                ${summaryBlock}
                 ${codeBlock}
                 ${ctaBlock}
                 <p style="margin:0;font-size:12px;line-height:1.55;color:#5b628a;">${footerNote}</p>
@@ -84,10 +135,10 @@ export function renderAuthEmailHtml(input: LayoutInput): string {
               <td style="padding:20px 28px 28px 28px;background:#f6f7fb;border-top:1px solid #e3e6f0;">
                 <p style="margin:0 0 6px 0;font-size:13px;font-weight:700;color:#0f1545;">AskAlert</p>
                 <p style="margin:0 0 10px 0;font-size:12px;line-height:1.5;color:#5b628a;">
-                  Lagos Nigeria · Verified vendors · Staged payouts
+                  ${FOOTER_TAGLINE}
                 </p>
                 <p style="margin:0;font-size:11px;line-height:1.5;color:#8a90b0;">
-                  AskAlert Technologies Limited ·
+                  ${manageLink}${supportLink}AskAlert Technologies Limited ·
                   <a href="${siteUrl}" style="color:#8a90b0;text-decoration:underline;">${siteUrl.replace(/^https?:\/\//, '')}</a>
                   ·
                   <a href="${siteUrl}/privacy/" style="color:#8a90b0;text-decoration:underline;">Privacy</a>
@@ -111,12 +162,25 @@ export function renderAuthEmailText(input: LayoutInput): string {
     input.intro,
     '',
   ];
+  for (const row of input.summary ?? []) {
+    lines.push(`${row.label}: ${row.value}`);
+  }
+  if (input.summary && input.summary.length > 0) {
+    lines.push('');
+  }
   if (input.code) {
     lines.push(`Code: ${input.code}`, '');
   }
   if (input.ctaUrl) {
     lines.push(`${input.ctaLabel ?? 'Continue'}: ${input.ctaUrl}`, '');
   }
-  lines.push(input.footerNote, '', 'AskAlert · Lagos Nigeria', input.siteUrl);
+  lines.push(input.footerNote, '', 'AskAlert · Lagos Nigeria');
+  if (input.manageUrl) {
+    lines.push(`Manage notifications: ${input.manageUrl}`);
+  }
+  if (input.supportEmail) {
+    lines.push(`Support: ${input.supportEmail}`);
+  }
+  lines.push(input.siteUrl);
   return lines.join('\n');
 }

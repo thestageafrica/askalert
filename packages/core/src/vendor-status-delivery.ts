@@ -55,7 +55,8 @@ export function preferencesFromRow(row: unknown): NotificationPreferences {
 export const claimedVendorStatusEmailSchema = z.object({
   outbox_id: z.string().uuid(),
   user_id: z.string().uuid(),
-  kind: z.enum(['submitted', 'needs_info', 'approved', 'reinstated', 'rejected', 'suspended']),
+  // A status kind (submitted, needs_info, approved, reinstated, rejected, suspended) or a vendor event kind (new_lead, ...).
+  kind: z.string().regex(/^[a-z_]{1,40}$/),
   title: z.string().min(1).max(200),
   body: z.string().min(1).max(500),
   url: z.string().max(300),
@@ -82,6 +83,8 @@ export function planVendorStatusEmail(input: {
   preferencesRow: unknown;
   emailVerified: boolean;
   emailEnabled: boolean;
+  /** Which preference row decides: a review result (the default) or any other vendor notice. */
+  notificationType?: 'vendor_status' | 'vendor_event';
   now?: Date;
 }): VendorStatusEmailPlan {
   if (!input.emailEnabled) {
@@ -93,7 +96,7 @@ export function planVendorStatusEmail(input: {
 
   const now = input.now ?? new Date();
   const plan = routeNotification(
-    { id: 'vendor_status', type: 'vendor_status', userId: input.userId },
+    { id: input.notificationType ?? 'vendor_status', type: input.notificationType ?? 'vendor_status', userId: input.userId },
     { userId: input.userId },
     {
       preferences: preferencesFromRow(input.preferencesRow),

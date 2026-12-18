@@ -36,10 +36,10 @@ import { drainBookingWhatsApp } from './booking-deliveries.ts';
 import { drainVendorAlerts } from './vendor-alert-deliveries.ts';
 import { runPayoutTransfers } from './payout-transfers.ts';
 import { createBankDeps, drainBankDecisions } from './bank-whatsapp.ts';
-import {
-  renderAuthEmailHtml,
-  renderAuthEmailText,
-} from '../_shared/auth-email/layout.ts';
+import { renderEmail } from '../_shared/auth-email/email.ts';
+import { ResendEmailProvider } from '../_shared/auth-email/providers/resend.ts';
+import { NOT_BRANDED, sendEmail as sendBrandedEmail } from '../_shared/auth-email/send.ts';
+import { resolveNotificationSender } from '../_shared/auth-email/senders.ts';
 
 const SITE_URL = (
   Deno.env.get('EMAIL_SITE_URL') ?? Deno.env.get('NEXT_PUBLIC_SITE_URL') ?? 'https://www.askalert.com'
@@ -271,7 +271,7 @@ function isEscalationEmail(value: unknown): value is EscalationEmailRow {
   );
 }
 
-function buildEscalationMail(row: EscalationEmailRow): { html: string; text: string; subject: string } {
+function buildEscalationMail(row: EscalationEmailRow, supportEmail: string): { html: string; text: string; subject: string } {
   const phone = (row.phoneLast4 ?? '').padStart(4, '·').slice(-4);
   const name = row.profileName?.trim() || 'Buyer';
   const threadId = row.threadId ?? '';
@@ -296,53 +296,53 @@ function buildEscalationMail(row: EscalationEmailRow): { html: string; text: str
     Deno.env.get('NEXT_PUBLIC_EMAIL_LOGO_URL') ??
     `${siteUrl}/brand/askalert-logo-email.png`;
 
-  const layout = {
+  const subjectPhone = phone && phone !== '····' ? ` ··${phone}` : '';
+  const mail = renderEmail({
+    subject: row.subject.includes('··') ? row.subject : `${row.subject}${subjectPhone}`,
+    label: 'Desk alert',
+    heading: 'A buyer is still waiting',
+    intro,
+    summary: [{ label: 'Buyer', value: `··${phone}` }],
+    button: { label: 'Open this chat', absoluteUrl: deepLink },
+    footnote:
+      'This alert was sent because a human WhatsApp request passed the desk waiting limit. Reply from the Live WhatsApp desk.',
     logoUrl,
     siteUrl,
+    supportEmail: supportEmail,
     preheader: `Buyer ··${phone} is waiting on the AskAlert desk`,
-    headline: 'A buyer is still waiting',
-    intro,
-    ctaLabel: 'Open this chat',
-    ctaUrl: deepLink,
-    footerNote:
-      'This alert was sent because a human WhatsApp request passed the desk waiting limit. Reply from the Live WhatsApp desk.',
-  };
-
-  const subjectPhone = phone && phone !== '····' ? ` ··${phone}` : '';
-  return {
-    subject: row.subject.includes('··') ? row.subject : `${row.subject}${subjectPhone}`,
-    html: renderAuthEmailHtml(layout),
-    text: renderAuthEmailText(layout),
-  };
+  });
+  return mail;
 }
 
 async function drainEscalationEmails(client: JobClient): Promise<{ sent: number; skipped: number }> {
   const pending = await client.rpc('desk_pending_escalation_emails');
   if (pending.error || !Array.isArray(pending.data)) return { sent: 0, skipped: 0 };
   const key = Deno.env.get('RESEND_API_KEY') ?? '';
-  const from = Deno.env.get('RESEND_FROM') ?? Deno.env.get('EMAIL_FROM') ?? '';
+  // Desk alerts use the notifications sender too. The sign-in (auth@) address is never used for them.
+  const sender = resolveNotificationSender({ get: (name) => Deno.env.get(name) });
   let sent = 0;
   let skipped = 0;
   for (const row of pending.data) {
     if (!isEscalationEmail(row)) continue;
     let status: 'sent' | 'skipped' = 'skipped';
-    if (key && from && row.toEmail.includes('@')) {
-      const mail = buildEscalationMail(row);
-      const response = await fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${key}`,
-          'content-type': 'application/json',
-        },
-        body: JSON.stringify({
-          from,
-          to: [row.toEmail],
+    if (key && sender && row.toEmail.includes('@')) {
+      const mail = buildEscalationMail(row, sender.supportEmail);
+      const result = await sendBrandedEmail(
+        new ResendEmailProvider(key, sender.from),
+        {
+          to: row.toEmail,
           subject: mail.subject,
           html: mail.html,
           text: mail.text,
-        }),
-      });
-      if (response.ok) status = 'sent';
+          idempotencyKey: `desk_escalation:${row.id}`,
+          from: sender.from,
+          replyTo: sender.replyTo,
+        },
+        async () => {
+          await raiseJobAlert(client, 'desk_email', NOT_BRANDED);
+        },
+      );
+      if (result.ok) status = 'sent';
     }
     await client.rpc('desk_mark_escalation_sent', { p_id: row.id, p_status: status });
     if (status === 'sent') sent += 1;

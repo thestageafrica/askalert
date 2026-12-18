@@ -13,6 +13,11 @@ import {
 } from './whatsapp-outbound-bundle.js';
 
 import { raiseJobAlert } from './job-alert.ts';
+import { EmailRenderError } from '../_shared/auth-email/email.ts';
+import { renderBuyerNoticeEmail } from '../_shared/auth-email/notices.ts';
+import { ResendEmailProvider } from '../_shared/auth-email/providers/resend.ts';
+import { NOT_BRANDED, sendEmail as sendBrandedEmail } from '../_shared/auth-email/send.ts';
+import { resolveNotificationSender } from '../_shared/auth-email/senders.ts';
 import { classifyPushResponse } from './push-result.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -60,6 +65,25 @@ function siteUrl(): string {
     Deno.env.get('NEXT_PUBLIC_SITE_URL') ??
     'https://www.askalert.com'
   ).replace(/\/$/, '');
+}
+
+function logoUrl(): string {
+  return (
+    Deno.env.get('EMAIL_LOGO_URL') ??
+    Deno.env.get('NEXT_PUBLIC_EMAIL_LOGO_URL') ??
+    `${siteUrl()}/brand/askalert-logo-email.png`
+  );
+}
+
+/** The buyer's own request title for the summary line. Nothing else from the request is read. */
+async function loadRequestTitle(client: JobClient, requestId: string): Promise<string | null> {
+  try {
+    const { data } = await client.from('requests').select('need_payload').eq('id', requestId).maybeSingle();
+    const title = data?.need_payload?.title;
+    return typeof title === 'string' && title.trim() ? title.trim().slice(0, 120) : null;
+  } catch {
+    return null;
+  }
 }
 
 function formatNaira(amountMinor: number): string {
@@ -499,31 +523,60 @@ async function sendEmail(
   }
 
   const key = Deno.env.get('RESEND_API_KEY') ?? '';
-  const from = Deno.env.get('RESEND_FROM') ?? Deno.env.get('EMAIL_FROM') ?? '';
-  if (!key || !from) {
+  // Notices use the notifications sender, never the sign-in (auth@) address. Not set means nothing is sent.
+  const sender = resolveNotificationSender({ get: (name) => Deno.env.get(name) });
+  if (!key || !sender) {
     await finish(client, row.id, 'skipped', 'email_not_configured');
     return 'skipped';
   }
 
-  const path = String(row.payload?.url ?? `/app/request/open/?id=${row.request_id}`);
-  const url = path.startsWith('http') ? path : `${siteUrl()}${path}`;
+  // The link is repaired by the shared link builder: old shapes become /app/request/open/?id=<id>.
+  const payload = row.payload ?? {};
+  const options = Array.isArray(row.quote_options) ? row.quote_options : [];
+  const best = options[0] as Record<string, unknown> | undefined;
+  const amountMinor = Number(payload.amountMinor ?? best?.amountMinor);
+  const vendorName = typeof payload.vendorName === 'string' ? payload.vendorName : undefined;
+  const requestTitle = await loadRequestTitle(client, row.request_id);
+  let mail: ReturnType<typeof renderBuyerNoticeEmail>;
   try {
-    const response = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${key}`,
-        'content-type': 'application/json',
-      },
-      body: JSON.stringify({
-        from,
-        to: [email],
-        subject: row.title || 'Quotes ready on AskAlert',
-        text: `${row.body}\n\nOpen: ${url}`,
-        html: `<p>${row.body}</p><p><a href="${url}">Review quotes</a></p>`,
-      }),
+    mail = renderBuyerNoticeEmail({
+      milestone: row.milestone,
+      requestId: row.request_id,
+      requestTitle,
+      quoteTotalMinor: Number.isInteger(amountMinor) && amountMinor > 0 ? amountMinor : null,
+      currency: typeof best?.currency === 'string' ? best.currency : 'NGN',
+      vendorName,
+      quoteCount: options.length || null,
+      path: typeof payload.url === 'string' ? payload.url : null,
+      logoUrl: logoUrl(),
+      siteUrl: siteUrl(),
+      supportEmail: sender.supportEmail,
     });
+  } catch (err) {
+    if (err instanceof EmailRenderError) {
+      await finish(client, row.id, 'skipped', 'copy_rule');
+      return 'skipped';
+    }
+    throw err;
+  }
+  try {
+    const response = await sendBrandedEmail(
+      new ResendEmailProvider(key, sender.from),
+      {
+        to: email,
+        subject: mail.subject,
+        html: mail.html,
+        text: mail.text,
+        idempotencyKey: `buyer_update:${row.id}`,
+        from: sender.from,
+        replyTo: sender.replyTo,
+      },
+      async () => {
+        await raiseJobAlert(client, 'buyer_email', NOT_BRANDED);
+      },
+    );
     if (!response.ok) {
-      await finish(client, row.id, 'failed', 'email_send_failed');
+      await finish(client, row.id, 'failed', response.errorCode === NOT_BRANDED ? NOT_BRANDED : 'email_send_failed');
       return 'failed';
     }
     await finish(client, row.id, 'sent', 'email_sent');

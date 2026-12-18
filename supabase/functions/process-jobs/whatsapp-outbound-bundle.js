@@ -4900,7 +4900,8 @@ var notificationEventTypeSchema = external_exports.enum([
   "payment_issue",
   "reminder",
   "tip",
-  "vendor_status"
+  "vendor_status",
+  "vendor_event"
 ]);
 var notificationPrioritySchema = external_exports.enum(["critical", "high", "normal", "low"]);
 var notificationChannelSchema = external_exports.enum([
@@ -4934,7 +4935,8 @@ var preferencesRowSchema = external_exports.object({
 var claimedVendorStatusEmailSchema = external_exports.object({
   outbox_id: external_exports.string().uuid(),
   user_id: external_exports.string().uuid(),
-  kind: external_exports.enum(["submitted", "needs_info", "approved", "reinstated", "rejected", "suspended"]),
+  // A status kind (submitted, needs_info, approved, reinstated, rejected, suspended) or a vendor event kind (new_lead, ...).
+  kind: external_exports.string().regex(/^[a-z_]{1,40}$/),
   title: external_exports.string().min(1).max(200),
   body: external_exports.string().min(1).max(500),
   url: external_exports.string().max(300),
@@ -5455,6 +5457,85 @@ function cleanTitle(title) {
   const words = title.replace(/[-_]/g, " ");
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
+
+// packages/core/dist/web-links.js
+var encode = (value) => encodeURIComponent(value);
+var NOTIFICATION_SETTINGS_PATH = {
+  buyer: "/app/notifications/",
+  vendor: "/vendor/notifications/"
+};
+var webLinks = {
+  request: (requestId) => `/app/request/open/?id=${encode(requestId)}`,
+  requestDone: (requestId, quoteId) => `/app/request/done/?id=${encode(requestId)}${quoteId ? `&quote=${encode(quoteId)}` : ""}`,
+  requests: () => "/app/requests/",
+  quote: (requestId, quoteId) => `/app/request/open/?id=${encode(requestId)}${quoteId ? `&quote=${encode(quoteId)}` : ""}`,
+  booking: (bookingId) => `/app/bookings/?id=${encode(bookingId)}`,
+  chat: (chatId) => `/app/chat/open/?id=${encode(chatId)}`,
+  payment: (reference) => `/app/payment/return/?tx_ref=${encode(reference)}`,
+  invoice: (paymentId) => `/checkout/?id=${encode(paymentId)}`,
+  review: (requestId) => `/app/request/done/?id=${encode(requestId)}`,
+  account: () => "/app/account/",
+  plan: () => "/app/plan/",
+  credits: () => "/app/credits/",
+  help: () => "/app/help/",
+  notificationSettings: (mode = "buyer") => NOTIFICATION_SETTINGS_PATH[mode],
+  vendor: {
+    home: () => "/vendor/",
+    lead: (leadId) => `/vendor/leads/?lead=${encode(leadId)}`,
+    leads: () => "/vendor/leads/",
+    quotes: () => "/vendor/quotes/",
+    booking: (bookingId) => `/vendor/bookings/detail/?id=${encode(bookingId)}`,
+    bookings: () => "/vendor/bookings/",
+    chat: (conversationId) => `/vendor/chat/open/?id=${encode(conversationId)}`,
+    earnings: () => "/vendor/earnings/",
+    payout: () => "/vendor/account/payout/",
+    plan: () => "/vendor/plan/",
+    credits: () => "/vendor/credits/",
+    profile: () => "/vendor/profile/",
+    /** There is one help page, shared by buyers and vendors. */
+    help: () => "/app/help/"
+  }
+};
+var UUID_OR_ID = "([A-Za-z0-9_-]{1,80})";
+var OLD_LINK_SHAPES = [
+  {
+    shape: "/app/request/<id>/success",
+    test: new RegExp(`^/app/request/${UUID_OR_ID}/success/?$`),
+    to: (m) => webLinks.requestDone(m[1])
+  },
+  {
+    shape: "/app/request/<id>",
+    test: new RegExp(`^/app/request/(?!open/?$|done/?$)${UUID_OR_ID}/?$`),
+    to: (m) => webLinks.request(m[1])
+  },
+  {
+    shape: "/app/chat/<id>",
+    test: new RegExp(`^/app/chat/(?!open/?$)${UUID_OR_ID}/?$`),
+    to: (m) => webLinks.chat(m[1])
+  },
+  {
+    // The id in this old link was a booking id, which cannot be turned into a request id without the database. The
+    // database repairs stored links properly (notification_fixed_link). A link already sent lands on the request list.
+    shape: "/app/requests/detail/?id=<booking>",
+    test: /^\/app\/requests\/detail\/?(\?|$)/,
+    to: () => webLinks.requests()
+  },
+  {
+    shape: "/app/invoice/?id=<payment>",
+    test: /^\/app\/invoice\/?\?id=([^&#]+)/,
+    to: (m) => `/checkout/?id=${m[1]}`
+  },
+  { shape: "/app/?tab=plan", test: /^\/app\/?\?tab=plan\b/, to: () => webLinks.plan() },
+  { shape: "/app/?tab=credits", test: /^\/app\/?\?tab=credits\b/, to: () => webLinks.credits() },
+  { shape: "/app/?help=1", test: /^\/app\/?\?help=/, to: () => webLinks.help() },
+  { shape: "/app/claims/", test: /^\/app\/claims\/?$/, to: () => "/app/disputes/" },
+  { shape: "/app/chats/<id>", test: new RegExp(`^/app/chats/${UUID_OR_ID}/?$`), to: (m) => webLinks.chat(m[1]) },
+  { shape: "/vendor/?tab=home", test: /^\/vendor\/?\?tab=home\b/, to: () => webLinks.vendor.home() },
+  { shape: "/vendor/?tab=profile", test: /^\/vendor\/?\?tab=profile\b/, to: () => webLinks.vendor.profile() },
+  { shape: "/vendor/bank-account/", test: /^\/vendor\/bank-account\/?$/, to: () => webLinks.vendor.payout() },
+  { shape: "/vendor/help/", test: /^\/vendor\/help\/?$/, to: () => webLinks.help() }
+];
+var OLD_LINK_SHAPE_NAMES = OLD_LINK_SHAPES.map((rule) => rule.shape);
 
 // packages/channels/src/mask-contact.ts
 var DIGIT_WORDS = {

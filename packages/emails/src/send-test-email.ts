@@ -7,6 +7,7 @@
  */
 import { ResendEmailProvider } from './providers/resend';
 import { renderAuthEmails } from './render';
+import { sendEmail } from './send';
 
 const apiKey = process.env.RESEND_API_KEY ?? '';
 const from = process.env.EMAIL_FROM ?? 'AskAlert <onboarding@resend.dev>';
@@ -51,7 +52,7 @@ if (!mail) {
 }
 
 const provider = new ResendEmailProvider(apiKey, from);
-const result = await provider.send({
+const result = await sendEmail(provider, {
   to: mail.to,
   subject: mail.subject,
   html: mail.html,

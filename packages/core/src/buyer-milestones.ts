@@ -74,7 +74,7 @@ const COPY: Readonly<Record<BuyerMilestone, MilestoneCopy>> = {
   },
   vendors_contacted: {
     title: 'Vendors contacted',
-    body: 'We asked vendors for quotes. Names stay private until you choose.',
+    body: 'We asked vendors for quotes. Contact details stay private until you book.',
     timelineLabel: 'Vendors contacted',
     notificationType: 'vendor_replied',
     preferredChannels: ['in_app', 'push', 'whatsapp'],

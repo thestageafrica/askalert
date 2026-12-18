@@ -9,8 +9,14 @@
  * delivery-bundle.js (node scripts/bundle-vendor-status.mjs). The layout and senders are the shared
  * auth-email modules (pnpm emails:sync-edge).
  *
- * Secrets (supabase secrets set): CRON_SHARED_SECRET, RESEND_API_KEY, EMAIL_FROM.
- * Optional: BREVO_API_KEY, EMAIL_LOGO_URL, EMAIL_FALLBACK=brevo|none.
+ * Review results (submitted, needs_info, approved, ...) and every other vendor notice (new lead, lead reminder, buyer
+ * message, quote accepted, booking, visit reminder, payout, plan and allowance) go through this one queue and the same
+ * rules: one row per notice, leased, back-off, five tries, a provider key per row. The body always comes from
+ * renderEmail, and the one sendEmail refuses anything else (not_branded, one admin alert per hour).
+ *
+ * Secrets (supabase secrets set): CRON_SHARED_SECRET, RESEND_API_KEY, EMAIL_NOTIFICATIONS_FROM, EMAIL_REPLY_TO.
+ * Optional: SUPPORT_EMAIL, BREVO_API_KEY, EMAIL_LOGO_URL, EMAIL_FALLBACK=brevo|none.
+ * EMAIL_FROM (the auth@ address) is for sign-in mail only and is never used here.
  * SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are set by Supabase.
  *
  * Never log email addresses, titles, bodies or links. Counts and codes only.
@@ -21,8 +27,12 @@
 import {
   BrevoEmailProvider,
   FallbackEmailProvider,
+  NOT_BRANDED,
+  renderVendorEventEmail,
   renderVendorStatusEmail,
+  resolveNotificationSender,
   ResendEmailProvider,
+  sendEmail,
 } from '../_shared/auth-email/mod.ts';
 import { claimedVendorStatusEmailSchema, planVendorStatusEmail } from './delivery-bundle.js';
 
@@ -64,7 +74,7 @@ function noteCode(value: string): string {
   return value.toLowerCase().replace(/[^a-z0-9_]/g, '_').slice(0, 60) || 'unknown';
 }
 
-type Rpc = (name: string, args: Record<string, unknown>) => Promise<{ ok: boolean; data: unknown }>;
+type Rpc = (name: string, args: Record<string, unknown>) => Promise<{ ok: boolean; data: unknown; code?: string }>;
 
 function makeRpc(baseUrl: string, serviceKey: string): Rpc {
   return async (name, args) => {
@@ -79,7 +89,10 @@ function makeRpc(baseUrl: string, serviceKey: string): Rpc {
         body: JSON.stringify(args),
       });
       if (!response.ok) {
-        return { ok: false, data: null };
+        // The database error code only (for example 40P01), never its message.
+        const body = (await response.json().catch(() => null)) as { code?: unknown } | null;
+        const code = typeof body?.code === 'string' ? body.code.replace(/[^A-Za-z0-9_]/g, '').slice(0, 20) : String(response.status);
+        return { ok: false, data: null, code };
       }
       const text = await response.text();
       return { ok: true, data: text ? JSON.parse(text) : null };
@@ -110,7 +123,11 @@ Deno.serve(async (request) => {
     return json({ error: 'not_configured' }, 503);
   }
 
-  const from = Deno.env.get('EMAIL_FROM') ?? 'AskAlert <auth@askalert.com>';
+  const sender = resolveNotificationSender({ get: (name) => Deno.env.get(name) });
+  if (!sender) {
+    return json({ error: 'sender_not_configured' }, 503);
+  }
+  const from = sender.from;
   const brevoKey = Deno.env.get('BREVO_API_KEY') ?? '';
   const fallbackMode = (Deno.env.get('EMAIL_FALLBACK') ?? 'brevo').toLowerCase();
   const logoUrl =
@@ -135,9 +152,11 @@ Deno.serve(async (request) => {
   });
 
   const rpc = makeRpc(supabaseUrl, serviceKey);
+  const STATUS_KINDS = new Set(['submitted', 'needs_info', 'approved', 'reinstated', 'rejected', 'suspended']);
 
   const claimed = await rpc('claim_vendor_status_emails', { p_limit: BATCH_SIZE });
   if (!claimed.ok) {
+    console.log(JSON.stringify({ event: 'vendor_status_email_claim_failed', code: claimed.code ?? 'unknown' }));
     return json({ error: 'claim_failed' }, 502);
   }
   const rows = claimedVendorStatusEmailSchema.array().safeParse(claimed.data ?? []);
@@ -161,6 +180,7 @@ Deno.serve(async (request) => {
       preferencesRow: row.preferences,
       emailVerified: row.email_verified && Boolean(row.email),
       emailEnabled: row.email_enabled,
+      notificationType: STATUS_KINDS.has(row.kind) ? 'vendor_status' : 'vendor_event',
     });
 
     if (plan.action === 'skip') {
@@ -174,22 +194,49 @@ Deno.serve(async (request) => {
       continue;
     }
 
-    const mail = renderVendorStatusEmail({
-      kind: row.kind,
-      title: row.title,
-      body: row.body,
-      deepLink: row.url,
-      logoUrl,
-      siteUrl: SITE_URL,
-    });
+    let mail: { subject: string; html: string; text: string };
+    try {
+      mail = STATUS_KINDS.has(row.kind)
+        ? renderVendorStatusEmail({
+            kind: row.kind as Parameters<typeof renderVendorStatusEmail>[0]['kind'],
+            title: row.title,
+            body: row.body,
+            deepLink: row.url,
+            logoUrl,
+            siteUrl: SITE_URL,
+            supportEmail: sender.supportEmail,
+          })
+        : renderVendorEventEmail({
+            kind: row.kind,
+            title: row.title,
+            body: row.body,
+            path: row.url,
+            logoUrl,
+            siteUrl: SITE_URL,
+            supportEmail: sender.supportEmail,
+          });
+    } catch {
+      // The notice text breaks a copy rule (for example it contains banned wording). Nothing is sent.
+      await finish('skipped', 'copy_rule');
+      counts.skipped += 1;
+      continue;
+    }
 
-    const result = await mailer.send({
-      to: row.email as string,
-      subject: mail.subject,
-      html: mail.html,
-      text: mail.text,
-      idempotencyKey: `vendor_status:${row.outbox_id}`,
-    });
+    const result = await sendEmail(
+      mailer,
+      {
+        to: row.email as string,
+        subject: mail.subject,
+        html: mail.html,
+        text: mail.text,
+        idempotencyKey: `vendor_status:${row.outbox_id}`,
+        from: sender.from,
+        replyTo: sender.replyTo,
+      },
+      async () => {
+        await rpc('ops_raise_job_alert', { p_queue: 'vendor_email', p_code: NOT_BRANDED });
+      },
+    );
 
     if (result.ok) {
       await finish('sent', noteCode(`sent_${result.provider}`));

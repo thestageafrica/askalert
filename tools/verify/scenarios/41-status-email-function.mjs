@@ -161,6 +161,10 @@ export const tests = [
       assert.equal(sent.idempotencyKey, `vendor_status:${row.id}`);
       assert.deepEqual(sent.body.to, [`${v.userId}@verify.test`]);
       assert.equal(sent.body.from, 'AskAlert <notify@verify.test>');
+      assert.equal(sent.body.reply_to, 'support@verify.test');
+      assert.ok(sent.body.html.includes('Manage notifications'), 'footer link to notification settings');
+      assert.ok(sent.body.html.includes('/vendor/notifications/'));
+      assert.ok(sent.body.html.includes('<!--askalert-email:v1-->'), 'built by the shared layout');
       assert.equal(sent.body.subject, 'We are checking your AskAlert profile');
       // The auth layout: navy header, orange pill button with navy text, text version too.
       assert.ok(sent.body.html.includes('#0a0f33'), 'navy header');
@@ -185,7 +189,7 @@ export const tests = [
       const { mail } = ctx;
       await arrange(ctx);
       const [a, b] = await Promise.all([mail.run(), mail.run()]);
-      assert.equal(a.json.sent + b.json.sent, 1);
+      assert.equal(a.json.sent + b.json.sent, 1, JSON.stringify([a, b]));
       assert.equal(mail.resend.requests.length, 1);
     },
   },

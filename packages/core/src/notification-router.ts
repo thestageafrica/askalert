@@ -22,6 +22,7 @@ const PRIORITY_BY_EVENT: Record<NotificationEventType, NotificationPriority> = {
   reminder: 'normal',
   tip: 'low',
   vendor_status: 'high',
+  vendor_event: 'normal',
 };
 
 /** Minutes to wait before escalating to the next paid channel. */

@@ -4402,7 +4402,8 @@ var notificationEventTypeSchema = external_exports.enum([
   "payment_issue",
   "reminder",
   "tip",
-  "vendor_status"
+  "vendor_status",
+  "vendor_event"
 ]);
 var notificationPrioritySchema = external_exports.enum(["critical", "high", "normal", "low"]);
 var notificationChannelSchema = external_exports.enum([
@@ -4426,7 +4427,8 @@ var DEFAULT_NOTIFICATION_PREFERENCES = {
     reminder: ["in_app"],
     tip: ["in_app"],
     // A vendor's review result. WhatsApp needs an approved template first, so it is not listed.
-    vendor_status: ["in_app", "email"]
+    vendor_status: ["in_app", "email"],
+    vendor_event: ["in_app", "email"]
   },
   quietHours: DEFAULT_QUIET_HOURS,
   smsAllowed: false
@@ -4448,7 +4450,8 @@ var PRIORITY_BY_EVENT = {
   lead_alert: "high",
   reminder: "normal",
   tip: "low",
-  vendor_status: "high"
+  vendor_status: "high",
+  vendor_event: "normal"
 };
 var ESCALATION_DELAY_MINUTES = {
   critical: 5,
@@ -4699,7 +4702,8 @@ function preferencesFromRow(row) {
 var claimedVendorStatusEmailSchema = external_exports.object({
   outbox_id: external_exports.string().uuid(),
   user_id: external_exports.string().uuid(),
-  kind: external_exports.enum(["submitted", "needs_info", "approved", "reinstated", "rejected", "suspended"]),
+  // A status kind (submitted, needs_info, approved, reinstated, rejected, suspended) or a vendor event kind (new_lead, ...).
+  kind: external_exports.string().regex(/^[a-z_]{1,40}$/),
   title: external_exports.string().min(1).max(200),
   body: external_exports.string().min(1).max(500),
   url: external_exports.string().max(300),
@@ -4717,7 +4721,7 @@ function planVendorStatusEmail(input) {
   }
   const now = input.now ?? /* @__PURE__ */ new Date();
   const plan = routeNotification(
-    { id: "vendor_status", type: "vendor_status", userId: input.userId },
+    { id: input.notificationType ?? "vendor_status", type: input.notificationType ?? "vendor_status", userId: input.userId },
     { userId: input.userId },
     {
       preferences: preferencesFromRow(input.preferencesRow),

@@ -1,7 +1,14 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  BUYER_NOTICE_MILESTONES,
+  VENDOR_EVENT_KINDS,
+  renderBuyerNoticeEmail,
+  renderVendorEventEmail,
+} from './notices';
 import { renderAuthEmails } from './render';
+import { VENDOR_STATUS_KINDS, renderVendorStatusEmail } from './vendor-status';
 import type { AuthEmailHookPayload, EmailActionType } from './types';
 
 const root = dirname(fileURLToPath(import.meta.url));
@@ -55,10 +62,65 @@ for (const action of actions) {
   });
 }
 
+const LOGO = 'https://www.askalert.com/brand/askalert-logo-email.png';
+const noticeRows: string[] = [];
+const noticeDir = join(outDir, 'notices');
+mkdirSync(noticeDir, { recursive: true });
+
+function writeNotice(name: string, mail: { subject: string; html: string; text: string }): void {
+  writeFileSync(join(noticeDir, `${name}.html`), mail.html, 'utf8');
+  writeFileSync(join(noticeDir, `${name}.txt`), mail.text, 'utf8');
+  noticeRows.push(`<li><a href="./notices/${name}.html">${name}: ${mail.subject}</a></li>`);
+}
+
+// Sample data only. No real names, numbers or addresses.
+for (const milestone of BUYER_NOTICE_MILESTONES) {
+  writeNotice(
+    `buyer-${milestone}`,
+    renderBuyerNoticeEmail({
+      milestone,
+      requestId: '3f2b7c1e-8a44-4d59-9f0e-5a7d2c9b1e60',
+      requestTitle: 'Two-bedroom shortlet, Lekki',
+      quoteTotalMinor: ['first_quote', 'quotes_ready', 'vendor_offer', 'updated_quote', 'negotiation_update'].includes(milestone)
+        ? 18500000
+        : null,
+      vendorName: ['vendor_offer', 'updated_quote', 'first_quote'].includes(milestone) ? 'Lekki Stays' : null,
+      quoteCount: milestone === 'shortlist_ready' ? 3 : null,
+      logoUrl: LOGO,
+    }),
+  );
+}
+
+for (const kind of VENDOR_EVENT_KINDS) {
+  writeNotice(
+    `vendor-${kind}`,
+    renderVendorEventEmail({
+      kind,
+      title: `Sample vendor notice: ${kind.replace(/_/g, ' ')}`,
+      body: 'This is the notice text exactly as it appears in the app.',
+      path: '/vendor/leads/?lead=lead_sample_01',
+      logoUrl: LOGO,
+    }),
+  );
+}
+
+for (const kind of VENDOR_STATUS_KINDS) {
+  writeNotice(
+    `vendor-status-${kind}`,
+    renderVendorStatusEmail({
+      kind,
+      title: `Sample review result: ${kind.replace(/_/g, ' ')}`,
+      body: 'This is the notice text exactly as it appears in the app.',
+      deepLink: '/vendor/onboarding/?step=documents',
+      logoUrl: LOGO,
+    }),
+  );
+}
+
 writeFileSync(
   join(outDir, 'index.html'),
-  `<!DOCTYPE html><html><body><h1>AskAlert auth email preview</h1><ul>${indexRows.join('')}</ul></body></html>`,
+  `<!DOCTYPE html><html><body><h1>AskAlert email preview</h1><h2>Sign-in</h2><ul>${indexRows.join('')}</ul><h2>Buyer and vendor notices</h2><ul>${noticeRows.join('')}</ul></body></html>`,
   'utf8',
 );
 
-console.log(`Wrote ${indexRows.length} preview files to ${outDir}`);
+console.log(`Wrote ${indexRows.length + noticeRows.length} preview emails to ${outDir}`);

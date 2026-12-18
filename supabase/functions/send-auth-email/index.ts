@@ -17,6 +17,7 @@ import {
   mapActionToTemplate,
   renderAuthEmails,
   ResendEmailProvider,
+  sendEmail,
   verifySendEmailHook,
 } from '../_shared/auth-email/mod.ts';
 
@@ -111,13 +112,18 @@ Deno.serve(async (request) => {
   for (const mail of mails) {
     // Never ship the local send-test prefix in production subjects.
     const subject = mail.subject.replace(/^\[AskAlert test\]\s*/i, '').trim() || mail.subject;
-    const result = await mailer.send({
-      to: mail.to,
-      subject,
-      html: mail.html,
-      text: mail.text,
-      idempotencyKey: mail.idempotencyKey,
-    });
+    // Sign-in mail only: it keeps the auth@ sender (EMAIL_FROM). Notices use EMAIL_NOTIFICATIONS_FROM elsewhere.
+    const result = await sendEmail(
+      mailer,
+      {
+        to: mail.to,
+        subject,
+        html: mail.html,
+        text: mail.text,
+        idempotencyKey: mail.idempotencyKey,
+      },
+      () => logCount('auth_email_refused', { errorCode: 'not_branded', action }),
+    );
     if (!result.ok) {
       logCount('auth_email_send_failed', {
         action,

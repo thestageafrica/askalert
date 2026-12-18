@@ -49,6 +49,10 @@ export type EmailSendInput = {
   html: string;
   text: string;
   idempotencyKey: string;
+  /** Where replies go. Notices come from a notifications address and reply to support. */
+  replyTo?: string;
+  /** Sender override: notices use the notifications address, sign-in mail the provider default. */
+  from?: string;
 };
 
 export type EmailSendResult =

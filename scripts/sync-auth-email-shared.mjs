@@ -9,6 +9,11 @@ const dst = join(root, 'supabase', 'functions', '_shared', 'auth-email');
 const files = [
   'types.ts',
   'layout.ts',
+  'web-links.ts',
+  'email.ts',
+  'senders.ts',
+  'send.ts',
+  'notices.ts',
   'confirmation-url.ts',
   'render.ts',
   'vendor-status.ts',
@@ -31,6 +36,11 @@ function toDenoImports(source) {
   );
 }
 
+// web-links.ts is owned by packages/core (the web app and channels import it from there). Copy it into the emails package
+// first, so the Edge Functions and the Node tests see the same file.
+writeFileSync(join(src, 'web-links.ts'), readFileSync(join(root, 'packages', 'core', 'src', 'web-links.ts'), 'utf8'));
+console.log('copied web-links.ts from core');
+
 mkdirSync(join(dst, 'providers'), { recursive: true });
 
 for (const file of files) {
@@ -47,13 +57,18 @@ const mod = `/**
 export { buildConfirmationUrl, mapActionToTemplate } from './confirmation-url.ts';
 export { renderAuthEmails } from './render.ts';
 export { renderAuthEmailHtml, renderAuthEmailText } from './layout.ts';
+export { renderEmail, isBrandedBody, EmailRenderError } from './email.ts';
+export { sendEmail, NOT_BRANDED } from './send.ts';
+export { resolveNotificationSender, SENDER_SECRETS } from './senders.ts';
+export { renderBuyerNoticeEmail, renderVendorEventEmail, vendorEventKind, isBuyerNoticeMilestone } from './notices.ts';
+export { normalizeWebPath, safeWebPath, absoluteWebUrl, webLinks } from './web-links.ts';
 export { renderVendorStatusEmail, safeVendorDeepLink } from './vendor-status.ts';
 export type { VendorStatusKind } from './vendor-status.ts';
 export { BrevoEmailProvider } from './providers/brevo.ts';
 export { FallbackEmailProvider } from './providers/fallback.ts';
 export { ResendEmailProvider } from './providers/resend.ts';
 export { normalizeHookSecret, verifySendEmailHook } from './verify-hook.ts';
-export type { AuthEmailHookPayload, EmailProvider } from './types.ts';
+export type { AuthEmailHookPayload, EmailProvider, EmailSendInput } from './types.ts';
 `;
 
 writeFileSync(join(dst, 'mod.ts'), mod);
