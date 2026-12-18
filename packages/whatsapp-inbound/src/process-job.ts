@@ -1139,6 +1139,15 @@ async function processInboundEventInner(
               status: initialOutboxStatus(config, identity.phoneE164),
             });
             if (inserted.inserted) outbox += 1;
+          } else if (reply.kind === 'list') {
+            const inserted = await store.enqueueOutbox({
+              identityId: identity.id,
+              threadId: thread.id,
+              idempotencyKey: key,
+              payload: { channel: 'whatsapp', kind: 'list', body: reply.body, buttonLabel: reply.buttonLabel, rows: reply.rows },
+              status: initialOutboxStatus(config, identity.phoneE164),
+            });
+            if (inserted.inserted) outbox += 1;
           } else {
             const inserted = await store.enqueueOutbox({
               identityId: identity.id,
@@ -1175,18 +1184,19 @@ async function processInboundEventInner(
         choice: choose.choice,
         buyerUserId: identity.userId,
       });
-      const body = result.ok
-        ? 'Done — that quote is booked. Open the app to finish payment.'
-        : 'That option is no longer available. Open the app to compare the others.';
-      const inserted = await writeOutbox(
-        store,
-        config,
-        identity,
-        thread.id,
-        `choose:${event.wamid}`,
-        body,
-      );
-      if (inserted) outbox += 1;
+      // A choice that went through sends nothing from here: the booking records ONE payment_due notice ("You chose ...
+      // Pay ...") and the delivery drain sends it on every channel. Only a refusal is answered here.
+      if (!result.ok) {
+        const inserted = await writeOutbox(
+          store,
+          config,
+          identity,
+          thread.id,
+          `choose:${event.wamid}`,
+          'That option is no longer available. Open the app to compare the others.',
+        );
+        if (inserted) outbox += 1;
+      }
       store.log(
         assertLogSafe({
           event: 'buyer_choose_quote',

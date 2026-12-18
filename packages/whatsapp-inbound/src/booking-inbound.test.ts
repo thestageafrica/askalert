@@ -272,3 +272,104 @@ describe('checking in with the arrival code', () => {
     expect(pending.has('v1')).toBe(false);
   });
 });
+
+describe('the inspection offer in steps: fee, day, time, note', () => {
+  const LEAD = '44444444-4444-4444-8444-444444444444';
+  const opts = { status: 'ok' as const, allow_fixed: true, allow_inspection: true, fee_min_minor: 500000, fee_max_minor: 1000000, fee_default_minor: 500000 };
+
+  function setup() {
+    const base = makeDeps({ status: 'ok' });
+    const sent: Array<Record<string, unknown>> = [];
+    base.deps.quote = { options: async () => opts, send: async (i) => (sent.push(i as unknown as Record<string, unknown>), { status: 'ok' }) };
+    return { ...base, sent };
+  }
+  const tap = (deps: BookingInboundDeps, replyId: string) => handleQuoteButton(deps, { userId: VENDOR, identityId: 'v1', replyId });
+  const say = (deps: BookingInboundDeps, text: string, wamid = 'w') => handleQuoteText(deps, { userId: VENDOR, identityId: 'v1', wamid, text });
+  const rows = (r: Awaited<ReturnType<typeof tap>>) => (r?.[0] as { rows: { id: string; title: string }[] }).rows;
+
+  it('walks fee, day, time and a typed note, and sends the visit time with the offer', async () => {
+    const { deps, sent } = setup();
+    await tap(deps, `lead:qtype:inspection:${LEAD}`);
+    const day = await say(deps, '₦7,000');
+    expect(day?.[0]).toMatchObject({ kind: 'list' });
+    expect(rows(day)).toHaveLength(7);
+    expect(rows(day)[0]!.title).toMatch(/^Today, /);
+    const time = await tap(deps, rows(day)[1]!.id);
+    expect(time?.[0]).toMatchObject({ kind: 'list' });
+    const slot = rows(time).find((r) => r.title === '10:00 AM')!;
+    const note = await tap(deps, slot.id);
+    expect(note?.[0]).toMatchObject({ kind: 'buttons' });
+    const done = await say(deps, 'Please clear the area under the sink');
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ type: 'inspection', amountMinor: 700000 });
+    // Tomorrow 10:00 Lagos is 09:00 UTC. NOW is 10 Dec, so the visit is 11 Dec 09:00Z.
+    expect(sent[0]!.breakdown).toMatchObject({ visitAt: '2026-12-11T09:00:00.000Z', conditions: 'Please clear the area under the sink' });
+    expect((done?.[0] as { body: string }).body).toMatch(/Inspection offer sent/);
+    expect(done?.some((r) => r.kind === 'cta_url')).toBe(false);
+  });
+
+  it('skips the note with the Skip button', async () => {
+    const { deps, sent } = setup();
+    await tap(deps, `lead:qtype:inspection:${LEAD}`);
+    const day = await say(deps, '₦5,000');
+    const time = await tap(deps, rows(day)[2]!.id);
+    await tap(deps, rows(time)[0]!.id);
+    await tap(deps, `qnote:skip:${LEAD}`);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.breakdown).toMatchObject({ conditions: '' });
+  });
+
+  it('refuses a fee outside the limits and keeps asking for the fee', async () => {
+    const { deps, sent, pending } = setup();
+    await tap(deps, `lead:qtype:inspection:${LEAD}`);
+    const r = await say(deps, '₦15,000');
+    expect((r?.[0] as { body: string }).body).toMatch(/between ₦5,000 and ₦10,000/);
+    expect(sent).toHaveLength(0);
+    expect(pending.get('v1')?.payload).toMatchObject({ step: 'fee' });
+  });
+
+  it('lists no past time today: at 11:00 Lagos the 8, 9 and 10 AM slots are gone', async () => {
+    const { deps } = setup();
+    await tap(deps, `lead:qtype:inspection:${LEAD}`);
+    const day = await say(deps, '₦6,000');
+    const time = await tap(deps, rows(day)[0]!.id);
+    const titles = rows(time).map((r) => r.title);
+    expect(titles).not.toContain('8:00 AM');
+    expect(titles).not.toContain('10:00 AM');
+    expect(titles[0]).toBe('12:00 PM');
+  });
+
+  it('refuses a time that has passed by the time it is tapped', async () => {
+    const { deps, sent, pending } = setup();
+    await tap(deps, `lead:qtype:inspection:${LEAD}`);
+    const day = await say(deps, '₦6,000');
+    const time = await tap(deps, rows(day)[0]!.id);
+    const slot = rows(time)[0]!.id;
+    // The step is still open (the vendor took long over the list), but the slot's time has gone by.
+    pending.get('v1')!.payload.expiresAtMs = NOW + 4 * 60 * 60 * 1000;
+    const later = { ...deps, nowMs: () => NOW + 2 * 60 * 60 * 1000 };
+    const r = await tap(later, slot);
+    expect((r?.[0] as { body: string }).body).toMatch(/passed/);
+    expect(sent).toHaveLength(0);
+    expect(pending.get('v1')?.payload).toMatchObject({ step: 'time' });
+  });
+
+  it('takes a note with a phone number only with the number removed', async () => {
+    const { deps, sent } = setup();
+    await tap(deps, `lead:qtype:inspection:${LEAD}`);
+    const day = await say(deps, '₦6,000');
+    const time = await tap(deps, rows(day)[3]!.id);
+    await tap(deps, rows(time)[0]!.id);
+    const r = await say(deps, 'Call me on 08012345678 before you come');
+    expect(JSON.stringify(sent[0]!.breakdown)).not.toMatch(/0801234/);
+    expect((r?.[0] as { body: string }).body).toMatch(/removed contact details/);
+  });
+
+  it('a fixed quote is unchanged: one typed message, then the link to add items', async () => {
+    const { deps, sent } = setup();
+    await tap(deps, `lead:qtype:fixed:${LEAD}`);
+    const r = await say(deps, '₦45,000, materials included, transport included');
+    expect(sent[0]).toMatchObject({ type: 'fixed' });
+    expect(r?.[1]).toMatchObject({ kind: 'cta_url' });
+  });
+});

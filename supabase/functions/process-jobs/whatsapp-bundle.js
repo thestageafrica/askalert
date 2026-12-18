@@ -12010,11 +12010,123 @@ var QUOTE_PENDING_KIND = "vendor_quote_input";
 var QUOTE_ID = /^lead:(quote|qtype:(fixed|inspection)):([0-9a-f-]{36})$/i;
 var money0 = (minor) => money(minor);
 function quotePrompt(type, opts) {
-  return type === "fixed" ? "Reply with your price, and say if materials and transport are included, and when you can start. A voice note is fine. Example: \u20A645,000, materials included, transport not, can start tomorrow." : `Reply with your inspection fee (between ${money0(opts.fee_min_minor)} and ${money0(opts.fee_max_minor)}) and when you can visit. Example: ${money0(opts.fee_default_minor)}, can visit tomorrow.`;
+  return type === "fixed" ? "Reply with your price, and say if materials and transport are included, and when you can start. A voice note is fine. Example: \u20A645,000, materials included, transport not, can start tomorrow." : `Reply with your inspection fee, between ${money0(opts.fee_min_minor)} and ${money0(opts.fee_max_minor)}. Example: ${money0(opts.fee_default_minor)}. Next you pick the visit day and time.`;
 }
 var EARLIEST = /\b(today|tonight|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day|(?:in|within)\s+\d+\s+(?:hour|day|week)s?|next week|this week|this weekend)\b/i;
+var STEP_ID = /^(qday|qtime|qnote):([0-9a-f-]{36}|skip:[0-9a-f-]{36}):?([0-9-]*)$/i;
+var LAGOS_OFFSET_MS = 60 * 60 * 1e3;
+var DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+var MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+var SLOT_HOURS = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17];
+var NOTE_MAX = 300;
+function lagosDate(ms) {
+  const d = new Date(ms + LAGOS_OFFSET_MS);
+  const pad = (n) => String(n).padStart(2, "0");
+  return {
+    key: `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`,
+    label: `${DAY_NAMES[d.getUTCDay()]} ${d.getUTCDate()} ${MONTH_NAMES[d.getUTCMonth()]}`
+  };
+}
+function slotMs(day, hour) {
+  return Date.parse(`${day}T${String(hour).padStart(2, "0")}:00:00+01:00`);
+}
+function hourLabel(hour) {
+  return `${hour % 12 === 0 ? 12 : hour % 12}:00 ${hour < 12 ? "AM" : "PM"}`;
+}
+function dayList(leadId, nowMs, intro) {
+  const rows = Array.from({ length: 7 }, (_, i) => {
+    const { key, label } = lagosDate(nowMs + i * 24 * 60 * 60 * 1e3);
+    return { id: `qday:${leadId}:${key}`, title: i === 0 ? `Today, ${label}` : i === 1 ? `Tomorrow, ${label}` : label };
+  });
+  return { kind: "list", body: intro, buttonLabel: "Pick a day", rows };
+}
+function timeList(leadId, day, nowMs) {
+  const rows = SLOT_HOURS.filter((h) => slotMs(day, h) > nowMs).map((h) => ({ id: `qtime:${leadId}:${day}-${String(h).padStart(2, "0")}`, title: hourLabel(h) }));
+  if (rows.length === 0) return null;
+  return { kind: "list", body: "What time can you visit? Times are Lagos time.", buttonLabel: "Pick a time", rows };
+}
+var NOTE_PROMPT = "Add a note for the buyer if you like, for example what to have ready. Or tap Skip.";
+var noteButtons = (leadId) => ({ kind: "buttons", body: NOTE_PROMPT, buttons: [{ id: `qnote:skip:${leadId}`, title: "Skip" }] });
+async function handleQuoteStepTap(deps, input) {
+  const m = STEP_ID.exec(input.replyId.trim());
+  if (!m || !deps.quote) return null;
+  const row = await deps.getPending(input.identityId);
+  const now = deps.nowMs?.() ?? Date.now();
+  const p = row && row.kind === QUOTE_PENDING_KIND ? row.payload : null;
+  if (!p || p.type !== "inspection" || p.expiresAtMs < now) {
+    if (p) await deps.clearPending(input.identityId);
+    return [text2("That offer has timed out. Tap Quote on the lead to start again.")];
+  }
+  const kind = m[1].toLowerCase();
+  const leadPart = m[2];
+  const leadId = leadPart.startsWith("skip:") ? leadPart.slice(5) : leadPart;
+  if (leadId !== p.leadId) return [text2("That is not the offer you are working on. Tap Quote on the lead to start again.")];
+  const keep = { ...p, expiresAtMs: now + QUOTE_TTL_MS };
+  if (kind === "qday" && p.step === "day") {
+    const day = m[3];
+    const allowed2 = Array.from({ length: 7 }, (_, i) => lagosDate(now + i * 24 * 60 * 60 * 1e3).key);
+    if (!allowed2.includes(day)) return [dayList(p.leadId, now, "Pick a day from the list.")];
+    const times = timeList(p.leadId, day, now);
+    if (!times) return [dayList(p.leadId, now, "No time is left on that day. Pick another day.")];
+    await deps.setPending(input.identityId, QUOTE_PENDING_KIND, { ...keep, step: "time", day });
+    return [times];
+  }
+  if (kind === "qtime" && p.step === "time" && p.day) {
+    const hour = Number(m[3].slice(-2));
+    if (!m[3].startsWith(p.day) || !SLOT_HOURS.includes(hour)) return [text2("Pick a time from the list.")];
+    if (slotMs(p.day, hour) <= now) {
+      const times = timeList(p.leadId, p.day, now);
+      return times ? [{ ...times, body: "That time has passed. Pick a later time." }] : [dayList(p.leadId, now, "That time has passed. Pick another day.")];
+    }
+    const visitAt = new Date(slotMs(p.day, hour)).toISOString();
+    await deps.setPending(input.identityId, QUOTE_PENDING_KIND, { ...keep, step: "note", visitAt });
+    return [noteButtons(p.leadId)];
+  }
+  if (kind === "qnote" && p.step === "note" && p.feeMinor != null && p.visitAt) {
+    return sendInspectionOffer(deps, { userId: input.userId, identityId: input.identityId, wamid: input.wamid ?? "tap" }, p, "");
+  }
+  return [text2("That step is no longer open. Tap Quote on the lead to start again.")];
+}
+async function sendInspectionOffer(deps, input, p, note) {
+  if (new Date(p.visitAt ?? "").getTime() <= (deps.nowMs?.() ?? Date.now())) {
+    const now = deps.nowMs?.() ?? Date.now();
+    await deps.setPending(input.identityId, QUOTE_PENDING_KIND, { ...p, step: "day", day: void 0, visitAt: void 0 });
+    return [dayList(p.leadId, now, "That time has passed. Pick a day again.")];
+  }
+  return sendQuote(deps, input, p, {
+    amountMinor: p.feeMinor ?? 0,
+    includesMaterials: false,
+    includesTransport: false,
+    conditions: note,
+    earliest: "",
+    visitAt: p.visitAt
+  });
+}
+async function handleInspectionStepText(deps, input, p, again) {
+  const now = deps.nowMs?.() ?? Date.now();
+  if (p.step === "day" || p.step === "time") {
+    return [text2("Pick from the list above, or type cancel to stop.")];
+  }
+  if (p.step === "note") {
+    const masked = maskContactDetails(input.text.trim());
+    const note = masked.text.slice(0, NOTE_MAX);
+    const replies = await sendInspectionOffer(deps, input, p, note);
+    return masked.masked ? [text2("We removed contact details from your note. Phone numbers and links are not shared before booking."), ...replies] : replies;
+  }
+  const parsed = parseBookingInput("counter_amount", input.text);
+  if (!parsed.ok || parsed.amountMinor == null) return again(BOOKING_PROMPT.counter_amount);
+  const opts = await deps.quote.options(input.userId, p.leadId);
+  if (opts.status !== "ok") return [text2(`That request is no longer open. See it here: ${bookingLatestUrl(deps.siteUrl)}`)];
+  if (parsed.amountMinor < opts.fee_min_minor || parsed.amountMinor > opts.fee_max_minor) {
+    return again(`The inspection fee must be between ${money0(opts.fee_min_minor)} and ${money0(opts.fee_max_minor)}. Reply with a fee in that range.`);
+  }
+  await deps.setPending(input.identityId, QUOTE_PENDING_KIND, { ...p, expiresAtMs: now + QUOTE_TTL_MS, step: "day", feeMinor: parsed.amountMinor, tries: 0 });
+  return [dayList(p.leadId, now, `Fee: ${money0(parsed.amountMinor)}. Which day can you visit?`)];
+}
 async function handleQuoteButton(deps, input) {
   if (!deps.quote) return null;
+  const stepTap = await handleQuoteStepTap(deps, input);
+  if (stepTap) return stepTap;
   const m = QUOTE_ID.exec(input.replyId.trim());
   if (!m) return null;
   const leadId = m[3];
@@ -12042,7 +12154,7 @@ async function handleQuoteButton(deps, input) {
   if (type === "fixed" && !opts.allow_fixed || type === "inspection" && !opts.allow_inspection) {
     return [text2("That quote type is not available for this service.")];
   }
-  const pending = { leadId, type, expiresAtMs: now + QUOTE_TTL_MS, tries: 0 };
+  const pending = { leadId, type, expiresAtMs: now + QUOTE_TTL_MS, tries: 0, ...type === "inspection" ? { step: "fee" } : {} };
   await deps.setPending(input.identityId, QUOTE_PENDING_KIND, pending);
   return [text2(quotePrompt(type, opts))];
 }
@@ -12086,6 +12198,9 @@ async function handleQuoteText(deps, input) {
       earliest: p.partial.earliest
     });
   }
+  if (p.type === "inspection") {
+    return handleInspectionStepText(deps, input, p, again);
+  }
   const parsed = parseBookingInput(p.type === "fixed" ? "price" : "counter_amount", input.text);
   if (!parsed.ok || parsed.amountMinor == null) {
     return again(p.type === "fixed" ? BOOKING_PROMPT.price : BOOKING_PROMPT.counter_amount);
@@ -12117,7 +12232,8 @@ async function sendQuote(deps, input, p, f) {
       includesMaterials: f.includesMaterials,
       includesTransport: f.includesTransport,
       earliestAvailability: f.earliest,
-      conditions: f.conditions
+      conditions: f.conditions,
+      ...f.visitAt ? { visitAt: f.visitAt } : {}
     },
     // One message sends one quote, even if the webhook arrives twice.
     tokenHash: `quote:${p.leadId}:${input.wamid}`
@@ -12131,8 +12247,10 @@ async function sendQuote(deps, input, p, f) {
   }
   await deps.clearPending(input.identityId);
   if (result.status === "ok" || result.status === "duplicate") {
+    const sent = text2(`${p.type === "inspection" ? "Inspection offer" : "Quote"} sent: ${money0(f.amountMinor)}. We will tell you when the buyer replies.`);
+    if (p.type === "inspection") return [sent];
     return [
-      text2(`${p.type === "inspection" ? "Inspection offer" : "Quote"} sent: ${money0(f.amountMinor)}. We will tell you when the buyer replies.`),
+      sent,
       {
         kind: "cta_url",
         body: "Add the items and a note to this quote in the app. Optional.",
@@ -12726,6 +12844,15 @@ async function processInboundEventInner(event, config, baseStore, ctx, claude, m
               status: initialOutboxStatus(config, identity.phoneE164)
             });
             if (inserted.inserted) outbox += 1;
+          } else if (reply.kind === "list") {
+            const inserted = await store.enqueueOutbox({
+              identityId: identity.id,
+              threadId: thread.id,
+              idempotencyKey: key,
+              payload: { channel: "whatsapp", kind: "list", body: reply.body, buttonLabel: reply.buttonLabel, rows: reply.rows },
+              status: initialOutboxStatus(config, identity.phoneE164)
+            });
+            if (inserted.inserted) outbox += 1;
           } else {
             const inserted = await store.enqueueOutbox({
               identityId: identity.id,
@@ -12744,7 +12871,7 @@ async function processInboundEventInner(event, config, baseStore, ctx, claude, m
     const choose = event.replyId ? parseChooseButtonReply(event.replyId) : null;
     if (choose) {
       if (!identity.userId || !store.acceptQuoteChoice) {
-        const inserted2 = await writeOutbox(
+        const inserted = await writeOutbox(
           store,
           config,
           identity,
@@ -12752,7 +12879,7 @@ async function processInboundEventInner(event, config, baseStore, ctx, claude, m
           `choose-link:${event.wamid}`,
           "Link your account in the app to accept a quote from WhatsApp, or open the compare page."
         );
-        if (inserted2) outbox += 1;
+        if (inserted) outbox += 1;
         return { outbox };
       }
       const result = await store.acceptQuoteChoice({
@@ -12760,16 +12887,17 @@ async function processInboundEventInner(event, config, baseStore, ctx, claude, m
         choice: choose.choice,
         buyerUserId: identity.userId
       });
-      const body = result.ok ? "Done \u2014 that quote is booked. Open the app to finish payment." : "That option is no longer available. Open the app to compare the others.";
-      const inserted = await writeOutbox(
-        store,
-        config,
-        identity,
-        thread.id,
-        `choose:${event.wamid}`,
-        body
-      );
-      if (inserted) outbox += 1;
+      if (!result.ok) {
+        const inserted = await writeOutbox(
+          store,
+          config,
+          identity,
+          thread.id,
+          `choose:${event.wamid}`,
+          "That option is no longer available. Open the app to compare the others."
+        );
+        if (inserted) outbox += 1;
+      }
       store.log(
         assertLogSafe({
           event: "buyer_choose_quote",
