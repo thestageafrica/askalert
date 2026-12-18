@@ -364,12 +364,13 @@ export function createSupabaseWhatsAppStore(
       identityId: string,
       kind: string,
       payload: Record<string, unknown>,
+      ttlMinutes?: number,
     ) {
       const { error } = await client.rpc('whatsapp_pending_set', {
         p_identity_id: identityId,
         p_kind: kind,
         p_payload: payload,
-        p_ttl_minutes: 30,
+        p_ttl_minutes: ttlMinutes ?? 30,
       });
       if (error) {
         // A refused pending state must not look like success: the next message would get no answer.
@@ -389,17 +390,71 @@ export function createSupabaseWhatsAppStore(
         p_conversation_id: input.conversationId ?? null,
       });
       if (error) {
+        // A system failure must not look like "nothing to do": throw, so the job retries and then dead-letters.
         log({ event: 'relay_reply_error', code: error.code ?? 'unknown' });
-        return { status: 'none' as const };
+        throw new Error('relay_rpc_failed');
       }
-      const row = data as { status?: string; role?: string; filtered?: boolean; is_vendor?: boolean; lead_id?: string } | null;
+      const row = data as {
+        status?: string;
+        role?: string;
+        filtered?: boolean;
+        is_vendor?: boolean;
+        lead_id?: string;
+        conversation_id?: string;
+        delivery?: string;
+        title?: string;
+        error?: string;
+        options?: { conversation_id?: string; title?: string }[];
+      } | null;
       return {
-        status: (row?.status ?? 'none') as 'sent' | 'refused' | 'failed' | 'closed' | 'none' | 'lead',
+        status: (row?.status ?? 'none') as 'sent' | 'refused' | 'failed' | 'closed' | 'none' | 'lead' | 'ask' | 'human_controlled',
         ...(row?.lead_id ? { leadId: row.lead_id } : {}),
+        ...(row?.conversation_id ? { conversationId: row.conversation_id } : {}),
+        ...(row?.delivery ? { delivery: row.delivery as 'whatsapp' | 'app' | 'review' } : {}),
+        ...(row?.title ? { title: row.title } : {}),
+        ...(row?.error ? { error: row.error } : {}),
+        ...(row?.options
+          ? {
+              options: row.options
+                .filter((o) => o.conversation_id)
+                .map((o) => ({ conversationId: String(o.conversation_id), title: String(o.title ?? '') })),
+            }
+          : {}),
         role: row?.role as 'buyer' | 'vendor' | undefined,
         filtered: Boolean(row?.filtered),
         isVendor: Boolean(row?.is_vendor),
       };
+    },
+
+    async flowYields(identityId: string) {
+      const { data, error } = await client.rpc('whatsapp_flow_yields', { p_identity_id: identityId });
+      return !error && data === true;
+    },
+
+    async setActiveChat(input: { identityId: string; conversationId: string; source: 'reply_tap' | 'swipe' | 'pick' }) {
+      await client.rpc('whatsapp_set_active_chat', {
+        p_identity_id: input.identityId,
+        p_conversation_id: input.conversationId,
+        p_source: input.source,
+      });
+    },
+
+    async recordOutcome(input: {
+      identityId: string | null;
+      messageId?: string | null;
+      outcome: string;
+      route?: string | null;
+      conversationId?: string | null;
+      errorCode?: string | null;
+    }) {
+      await client.rpc('whatsapp_record_inbound_outcome', {
+        p_identity_id: input.identityId,
+        p_message_id: input.messageId ?? null,
+        p_outcome: input.outcome,
+        p_route: input.route ?? null,
+        p_conversation_id: input.conversationId ?? null,
+        p_error_code: input.errorCode ?? null,
+      });
     },
 
     async declineLead(input: { identityId: string; leadId: string }) {

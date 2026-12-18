@@ -62,6 +62,11 @@ export type OutboxStore = {
     errorCode?: string;
   }) => Promise<void>;
   log: (fields: Record<string, unknown>) => void;
+  /**
+   * A relayed chat message was not sent to the recipient's WhatsApp (allowance used up, window closed, number not allowed).
+   * The store tells the sender it is waiting in the app chat, so nothing is dropped without the sender knowing.
+   */
+  onRelayNotDelivered?: (input: { idempotencyKey: string; reason: string }) => Promise<void>;
   /** Resolve private storage into a Graph media id before send. */
   preparePayload?: (
     row: OutboxRowClaim,
@@ -134,6 +139,15 @@ export async function processWhatsAppOutboxBatch(
       lastInboundAt: row.lastInboundAt,
     };
 
+    const tellSender = async (reason: string): Promise<void> => {
+      if (!row.idempotencyKey.startsWith('relay:') || !store.onRelayNotDelivered) return;
+      try {
+        await store.onRelayNotDelivered({ idempotencyKey: row.idempotencyKey, reason });
+      } catch {
+        store.log({ event: 'relay_not_delivered_notice_failed', id: row.id });
+      }
+    };
+
     const planState = store.loadPlanState ? await store.loadPlanState(row.identityId) : null;
     const rawBody = bodyFromPayload(row.payload);
     const gate = decideSendGate({
@@ -151,6 +165,7 @@ export async function processWhatsAppOutboxBatch(
       });
       result.skipped += 1;
       store.log({ event: 'outbox_skipped', reason: gate.reason, id: row.id });
+      await tellSender(gate.reason);
       continue;
     }
 
@@ -163,6 +178,7 @@ export async function processWhatsAppOutboxBatch(
       });
       result.skipped += 1;
       store.log({ event: 'outbox_skipped', reason: 'window_closed_service_only', id: row.id });
+      await tellSender('window_closed');
       continue;
     }
 
@@ -191,6 +207,7 @@ export async function processWhatsAppOutboxBatch(
         });
         result.skipped += 1;
         store.log({ event: 'outbox_skipped_no_template', id: row.id });
+        await tellSender('window_closed');
         continue;
       }
       row.payload = {
@@ -267,6 +284,7 @@ export async function processWhatsAppOutboxBatch(
           id: row.id,
           reason: metered.reason,
         });
+        await tellSender(metered.reason ?? 'entitlement_blocked');
         continue;
       }
     }

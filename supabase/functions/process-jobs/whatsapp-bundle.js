@@ -12090,17 +12090,91 @@ function isDownloadableKind(kind) {
   return kind === "image" || kind === "audio" || kind === "document" || kind === "video";
 }
 var RELAY_BUTTON = /^relay:reply:([0-9a-f-]{36})$/i;
+var RELAY_PICK = /^relay:pick:([0-9a-f-]{36})$/i;
+var CHAT_PICK_HOLD_MINUTES = 10;
+var TYPED_STEP_FRESH_KINDS = /* @__PURE__ */ new Set(["bank_input", "booking_input", "vendor_quote_input", "assist_edit_prompt", "vendor_lead_pick"]);
 var VENDOR_NOT_SENT_COPY = "I did not send that to anyone. Tap Reply on a buyer message, or Quote or Ask on a lead. To request a service yourself, send menu.";
 var relayResultReply = (result) => {
   if (result.status === "refused") return MESSAGE_REFUSED_COPY;
   if (result.status === "closed") return "That chat is no longer open.";
-  if (result.status === "failed") return "Could not send that. Try again in the app.";
+  if (result.status === "human_controlled") return HUMAN_WAIT_COPY;
+  if (result.status === "failed") {
+    if (result.error === "plan_limit_reached") {
+      return "Your chat allowance is used up, so this was not sent. Open the app to see your plan.";
+    }
+    if (result.error === "rate_limited") return "You are sending messages too fast. Wait a minute and try again.";
+    return "Could not send that. Try again in the app.";
+  }
   const to = result.role === "vendor" ? "buyer" : "vendor";
-  return result.filtered ? `Sent to the ${to}. We hid contact details.` : `Sent to the ${to}.`;
+  const forTitle = result.title ? ` for ${result.title}` : "";
+  let text3 = `Sent to the ${to}${forTitle} \u2713`;
+  if (result.filtered) text3 += " We hid contact details.";
+  if (result.delivery === "app") {
+    text3 += ` They will see it in the app chat: they cannot get it on WhatsApp right now.`;
+  } else if (result.delivery === "review") {
+    text3 += " It is being checked first.";
+  }
+  return text3;
 };
+var HUMAN_WAIT_COPY = "A member of the AskAlert team is handling this chat. They will reply here.";
+var FALLBACK_COPY = "Sorry, I could not handle that message. Send menu to start again.";
+var ERROR_COPY = "Something went wrong on our side. Your message was not lost. Please try again in a minute.";
+var PICK_EXPIRED_COPY = "That question has expired. Send your message again.";
+var pickTitles = (titles, max) => titles.map((raw, index) => {
+  const clean = raw.replace(/\s+/g, " ").trim() || `Chat ${index + 1}`;
+  const seen = titles.slice(0, index).filter((t) => t === raw).length;
+  const suffix = seen > 0 ? ` (${seen + 1})` : "";
+  return `${clean.slice(0, max - suffix.length)}${suffix}`;
+});
 var MESSAGE_REFUSED_COPY = "This message can't be sent. Please keep payments and contact details inside AskAlert.";
 var relayFailureReply = (relayed, fallback) => relayed.error === "moderator_blocked" ? MESSAGE_REFUSED_COPY : relayed.message ?? fallback;
 async function processInboundEvent(event, config, baseStore, claude, media) {
+  const ctx = {};
+  const record = async (outcome, errorCode) => {
+    try {
+      await baseStore.recordOutcome?.({
+        identityId: ctx.identity?.id ?? null,
+        messageId: ctx.messageId ?? null,
+        outcome,
+        route: ctx.route ?? null,
+        conversationId: ctx.conversationId ?? null,
+        errorCode: errorCode ?? null
+      });
+    } catch {
+      baseStore.log(assertLogSafe({ event: "outcome_record_failed" }));
+    }
+  };
+  const answer = async (key, body) => {
+    if (!ctx.identity || !ctx.threadId) return 0;
+    try {
+      return await writeOutbox(baseStore, config, ctx.identity, ctx.threadId, key, body) ? 1 : 0;
+    } catch {
+      return 0;
+    }
+  };
+  let result;
+  try {
+    result = await processInboundEventInner(event, config, baseStore, ctx, claude, media);
+  } catch (err) {
+    const errorCode = (err instanceof Error ? err.message : "inbound_failed").slice(0, 60);
+    await answer(`error:${event.wamid}`, ERROR_COPY);
+    await record("error", errorCode);
+    throw err;
+  }
+  if (result.retry) return result;
+  if (result.quiet) {
+    await record(result.quiet);
+    return result;
+  }
+  if (result.outbox === 0 && ctx.identity && ctx.threadId && Boolean((event.text ?? "").trim() || event.replyId)) {
+    const written = await answer(`fallback:${event.wamid}`, FALLBACK_COPY);
+    await record("fallback");
+    return { ...result, outbox: written };
+  }
+  await record(ctx.outcome ?? "answered");
+  return result;
+}
+async function processInboundEventInner(event, config, baseStore, ctx, claude, media) {
   let vendorMode = false;
   const enterVendorMode = async () => {
     if (vendorMode) return;
@@ -12109,14 +12183,28 @@ async function processInboundEvent(event, config, baseStore, claude, media) {
   };
   const store = {
     ...baseStore,
-    enqueueOutbox: (input) => baseStore.enqueueOutbox(
-      vendorMode ? { ...input, payload: { ...input.payload, party_mode: "vendor" } } : input
-    )
+    enqueueOutbox: (input) => {
+      if (!ctx.route) ctx.route = input.idempotencyKey.split(":")[0]?.slice(0, 40);
+      return baseStore.enqueueOutbox(
+        vendorMode ? { ...input, payload: { ...input.payload, party_mode: "vendor" } } : input
+      );
+    },
+    // A typed step older than 10 minutes, with a counterpart message delivered since, no longer holds the next text.
+    getPendingAction: baseStore.getPendingAction ? async (identityId) => {
+      const pendingNow = await baseStore.getPendingAction?.(identityId);
+      if (pendingNow && TYPED_STEP_FRESH_KINDS.has(pendingNow.kind) && baseStore.flowYields && baseStore.clearPendingAction) {
+        if (await baseStore.flowYields(identityId)) {
+          await baseStore.clearPendingAction(identityId);
+          return null;
+        }
+      }
+      return pendingNow ?? null;
+    } : void 0
   };
   const phoneE164 = normalizeWaIdToE164(event.waId);
   if (!phoneE164) {
     store.log(assertLogSafe({ event: "skip_bad_wa_id", wamid: event.wamid }));
-    return { outbox: 0 };
+    return { outbox: 0, quiet: "blocked" };
   }
   const phoneHash = await hashPhoneE164(phoneE164, config.phoneHashSecret);
   const inboundAt = new Date(event.timestamp * 1e3).toISOString();
@@ -12126,6 +12214,7 @@ async function processInboundEvent(event, config, baseStore, claude, media) {
     waProfileName: event.profileName,
     inboundAt
   });
+  ctx.identity = identity;
   await store.lockIdentity(identity.id);
   try {
     const buyerId = await store.ensureBuyer(identity.id, event.profileName ?? "");
@@ -12134,6 +12223,7 @@ async function processInboundEvent(event, config, baseStore, claude, media) {
     }
     const rate = await store.bumpInboundRate(identity.id, config.inboundRatePerMinute);
     const thread = await store.findOrCreateThread(identity.id);
+    ctx.threadId = thread.id;
     let outbox = 0;
     if (!rate.allowed) {
       if (rate.noticeNeeded) {
@@ -12154,7 +12244,7 @@ async function processInboundEvent(event, config, baseStore, claude, media) {
           wamid: event.wamid
         })
       );
-      return { outbox };
+      return { outbox, quiet: "rate_limited" };
     }
     const rawBody = event.text ?? (event.kind === "unsupported" ? "[unsupported]" : event.kind === "audio" ? "[voice note]" : null);
     let storedBody = rawBody;
@@ -12175,6 +12265,7 @@ async function processInboundEvent(event, config, baseStore, claude, media) {
       metaTimestamp: inboundAt,
       filtered
     });
+    ctx.messageId = messageInsert.id ?? null;
     if (!messageInsert.inserted) {
       store.log(assertLogSafe({ event: "duplicate_wamid", wamid: event.wamid }));
       if (config.mediaDownload && media && event.kind === "audio" && event.mediaRef?.id) {
@@ -12198,7 +12289,7 @@ async function processInboundEvent(event, config, baseStore, claude, media) {
           }
         }
       }
-      return { outbox: 0 };
+      return { outbox: 0, quiet: "duplicate" };
     }
     if (store.markThreadInbound) {
       await store.markThreadInbound({
@@ -12306,7 +12397,7 @@ async function processInboundEvent(event, config, baseStore, claude, media) {
     }
     if (identity.blocked) {
       store.log(assertLogSafe({ event: "blocked_identity", identity: phoneLogToken(phoneE164) }));
-      return { outbox };
+      return { outbox, quiet: "blocked" };
     }
     const verifyCode = detectPhoneVerifyCode(event.text);
     if (verifyCode && store.completePhoneVerification) {
@@ -12559,7 +12650,25 @@ async function processInboundEvent(event, config, baseStore, claude, media) {
     const replyTo = event.replyId ? RELAY_BUTTON.exec(event.replyId) : null;
     if (replyTo?.[1] && store.setPendingAction && store.relayReply) {
       await store.setPendingAction(identity.id, "relay_reply", { conversationId: replyTo[1] });
+      await store.setActiveChat?.({ identityId: identity.id, conversationId: replyTo[1], source: "reply_tap" });
+      ctx.conversationId = replyTo[1];
       if (await writeOutbox(store, config, identity, thread.id, `relay-reply:${event.wamid}`, "Type your reply. No phone numbers or payment details.")) outbox += 1;
+      return { outbox };
+    }
+    const pickedChat = event.replyId ? RELAY_PICK.exec(event.replyId) : null;
+    if (pickedChat?.[1] && store.relayReply && store.getPendingAction && store.clearPendingAction) {
+      const held = await store.getPendingAction(identity.id);
+      const heldBody = held?.kind === "relay_chat_pick" && typeof held.payload.body === "string" ? held.payload.body : null;
+      if (!heldBody) {
+        if (await writeOutbox(store, config, identity, thread.id, `relay-pick-expired:${event.wamid}`, PICK_EXPIRED_COPY)) outbox += 1;
+        return { outbox };
+      }
+      await store.clearPendingAction(identity.id);
+      const picked = await store.relayReply({ identityId: identity.id, body: heldBody, conversationId: pickedChat[1] });
+      if (picked.role === "vendor") await enterVendorMode();
+      ctx.conversationId = picked.conversationId ?? pickedChat[1];
+      ctx.outcome = picked.status === "sent" ? "routed" : picked.status === "refused" ? "refused" : "failed";
+      if (await writeOutbox(store, config, identity, thread.id, `relay-pick-send:${event.wamid}`, relayResultReply(picked))) outbox += 1;
       return { outbox };
     }
     const leadAction = event.replyId ? parseLeadActionButtonReply(event.replyId) : null;
@@ -12649,7 +12758,13 @@ async function processInboundEvent(event, config, baseStore, claude, media) {
       }
     }
     const inboundText = (event.text ?? "").trim();
-    const pending = store.getPendingAction && inboundText ? await store.getPendingAction(identity.id) : null;
+    let pending = store.getPendingAction && inboundText ? await store.getPendingAction(identity.id) : null;
+    if (pending && (pending.kind === "relay_reply" || pending.kind === "relay_chat_pick") && store.clearPendingAction) {
+      if (keyword || pending.kind === "relay_chat_pick" && !event.replyId) {
+        await store.clearPendingAction(identity.id);
+        pending = null;
+      }
+    }
     if (pending?.kind === "assist_edit_prompt" && store.resolveAssistSuggestion && store.clearPendingAction) {
       const suggestionId = String(pending.payload.suggestionId ?? "");
       if (suggestionId) {
@@ -12680,6 +12795,8 @@ async function processInboundEvent(event, config, baseStore, claude, media) {
       });
       await store.clearPendingAction(identity.id);
       if (result.role === "vendor") await enterVendorMode();
+      ctx.conversationId = result.conversationId ?? (String(pending.payload.conversationId ?? "") || null);
+      ctx.outcome = result.status === "sent" ? "routed" : result.status === "refused" ? "refused" : "failed";
       if (await writeOutbox(store, config, identity, thread.id, `relay-reply-send:${event.wamid}`, relayResultReply(result))) outbox += 1;
       return { outbox };
     }
@@ -12791,13 +12908,53 @@ async function processInboundEvent(event, config, baseStore, claude, media) {
       if (inserted) outbox += 1;
       return { outbox };
     }
-    if (thread.humanControlled) {
+    if (thread.humanControlled && !event.contextWamid) {
       store.log(assertLogSafe({ event: "human_controlled_skip", threadId: thread.id }));
-      return { outbox };
+      if (await writeOutbox(store, config, identity, thread.id, `human-wait:${identity.id}:${inboundAt.slice(0, 13)}`, HUMAN_WAIT_COPY)) outbox += 1;
+      return { outbox, quiet: "human_handoff" };
     }
     let vendorText = false;
-    if (store.relayReply && inboundText && !event.replyId && !keyword && identity.identityState !== "vendor_intake") {
+    const intakeYields = identity.identityState === "vendor_intake" && store.flowYields ? await store.flowYields(identity.id) : false;
+    if (store.relayReply && inboundText && !event.replyId && !keyword && (identity.identityState !== "vendor_intake" || intakeYields)) {
       const result = await store.relayReply({ identityId: identity.id, body: inboundText, contextWamid: event.contextWamid ?? null });
+      ctx.conversationId = result.conversationId ?? null;
+      if (result.status === "ask" && result.options?.length && store.setPendingAction) {
+        if (result.role === "vendor" || result.isVendor) await enterVendorMode();
+        if (await store.isRelayRefused?.(inboundText)) {
+          ctx.outcome = "refused";
+          if (await writeOutbox(store, config, identity, thread.id, `relay-ask-refused:${event.wamid}`, MESSAGE_REFUSED_COPY)) outbox += 1;
+          return { outbox };
+        }
+        await store.setPendingAction(
+          identity.id,
+          "relay_chat_pick",
+          { body: redactAccountNumbers(maskContactDetails(inboundText).text).text },
+          CHAT_PICK_HOLD_MINUTES
+        );
+        const options = result.options.slice(0, 10);
+        const titles = pickTitles(options.map((o) => o.title), options.length <= 3 ? 20 : 24);
+        const asked = await store.enqueueOutbox({
+          identityId: identity.id,
+          threadId: thread.id,
+          idempotencyKey: `relay-ask:${event.wamid}`,
+          payload: options.length <= 3 ? {
+            channel: "whatsapp",
+            kind: "interactive_buttons",
+            body: "Which chat is this for?",
+            buttons: options.map((o, i) => ({ id: `relay:pick:${o.conversationId}`, title: titles[i] ?? `Chat ${i + 1}` }))
+          } : {
+            channel: "whatsapp",
+            kind: "list",
+            body: "Which chat is this for?",
+            buttonLabel: "Choose chat",
+            rows: options.map((o, i) => ({ id: `relay:pick:${o.conversationId}`, title: titles[i] ?? `Chat ${i + 1}` }))
+          },
+          status: initialOutboxStatus(config, identity.phoneE164)
+        });
+        if (asked.inserted) outbox += 1;
+        ctx.outcome = "ambiguous";
+        return { outbox };
+      }
       if (result.status === "lead" && result.leadId && store.resolveLeadContext && store.relayAskMessage) {
         await enterVendorMode();
         const lead = await store.resolveLeadContext({ leadId: result.leadId, identityId: identity.id });
@@ -12808,6 +12965,7 @@ async function processInboundEvent(event, config, baseStore, claude, media) {
       }
       if (result.status !== "none") {
         if (result.role === "vendor") await enterVendorMode();
+        ctx.outcome = result.status === "sent" ? "routed" : result.status === "refused" ? "refused" : result.status === "human_controlled" ? "human_handoff" : "failed";
         if (await writeOutbox(store, config, identity, thread.id, `relay-text:${event.wamid}`, relayResultReply(result))) outbox += 1;
         return { outbox };
       }

@@ -5693,6 +5693,14 @@ async function processWhatsAppOutboxBatch(store, config) {
       unreachable: row.unreachable,
       lastInboundAt: row.lastInboundAt
     };
+    const tellSender = async (reason) => {
+      if (!row.idempotencyKey.startsWith("relay:") || !store.onRelayNotDelivered) return;
+      try {
+        await store.onRelayNotDelivered({ idempotencyKey: row.idempotencyKey, reason });
+      } catch {
+        store.log({ event: "relay_not_delivered_notice_failed", id: row.id });
+      }
+    };
     const planState = store.loadPlanState ? await store.loadPlanState(row.identityId) : null;
     const rawBody = bodyFromPayload(row.payload);
     const gate = decideSendGate({
@@ -5709,6 +5717,7 @@ async function processWhatsAppOutboxBatch(store, config) {
       });
       result.skipped += 1;
       store.log({ event: "outbox_skipped", reason: gate.reason, id: row.id });
+      await tellSender(gate.reason);
       continue;
     }
     const serviceWindowOnly = row.payload.serviceWindowOnly === true;
@@ -5719,6 +5728,7 @@ async function processWhatsAppOutboxBatch(store, config) {
       });
       result.skipped += 1;
       store.log({ event: "outbox_skipped", reason: "window_closed_service_only", id: row.id });
+      await tellSender("window_closed");
       continue;
     }
     const payloadKind = String(row.payload.kind ?? "text");
@@ -5740,6 +5750,7 @@ async function processWhatsAppOutboxBatch(store, config) {
         });
         result.skipped += 1;
         store.log({ event: "outbox_skipped_no_template", id: row.id });
+        await tellSender("window_closed");
         continue;
       }
       row.payload = {
@@ -5802,6 +5813,7 @@ async function processWhatsAppOutboxBatch(store, config) {
           id: row.id,
           reason: metered.reason
         });
+        await tellSender(metered.reason ?? "entitlement_blocked");
         continue;
       }
     }

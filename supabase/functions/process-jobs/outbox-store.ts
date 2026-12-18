@@ -88,6 +88,15 @@ export function createSupabaseOutboxStore(
       }
     },
 
+    /** A relayed message did not reach the recipient's WhatsApp: tell the sender it waits in the app. */
+    async onRelayNotDelivered(input: { idempotencyKey: string; reason: string }) {
+      const { error } = await client.rpc('whatsapp_relay_skipped_notice', {
+        p_idempotency_key: input.idempotencyKey,
+        p_reason: input.reason,
+      });
+      if (error) log({ event: 'relay_skipped_notice_error', code: error.message.slice(0, 80) });
+    },
+
     async markIdentityUnreachable(identityId: string) {
       await client
         .from('whatsapp_identities')
@@ -153,7 +162,15 @@ export function createSupabaseOutboxStore(
         key.includes('capture:') ||
         key.includes('linkout:') ||
         key.includes('media-confirm:') ||
-        key.includes('buyer-status:')
+        key.includes('buyer-status:') ||
+        // What the sender is told about their own message is never counted against their chat allowance.
+        key.includes('outbox:relay-') ||
+        key.includes('outbox:lead-swipe:') ||
+        key.includes('outbox:lead-decline:') ||
+        key.includes('outbox:fallback:') ||
+        key.includes('outbox:error:') ||
+        key.includes('outbox:human-wait:') ||
+        key.includes('outbox:rate:')
       ) {
         return { blocked: false };
       }

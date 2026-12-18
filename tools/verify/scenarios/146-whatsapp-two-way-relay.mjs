@@ -100,7 +100,7 @@ export const tests = [
       assert.deepEqual((await messages(admin, w)).at(-1), { r: 'vendor', body: '45,000 naira is my best price' });
 
       // 3. The buyer, with an unfinished draft, just types: it reaches the vendor, not the draft.
-      assert.equal(await buyer.text('Okay. That time works'), 'Sent to the vendor.');
+      assert.match(await buyer.text('Okay. That time works'), /^Sent to the vendor for .+ ✓/);
       assert.deepEqual((await messages(admin, w)).at(-1), { r: 'buyer', body: 'Okay. That time works' });
       const toVendor = await relayed(admin, w.identityId);
       assert.ok(toVendor.length >= 1);
@@ -115,7 +115,7 @@ export const tests = [
       // 5. The Reply button, tapped twice (a duplicate), then one message.
       assert.match(await buyer.tap(replyButton), /Type your reply/);
       assert.match(await buyer.tap(replyButton), /Type your reply/);
-      assert.equal(await buyer.text('Thank you'), 'Sent to the vendor.');
+      assert.match(await buyer.text('Thank you'), /^Sent to the vendor for .+ ✓/);
       assert.equal((await messages(admin, w)).filter((m) => m.body === 'Thank you').length, 1);
 
       // 6. Refusals, both directions: neutral words, nothing stored, no allowance.

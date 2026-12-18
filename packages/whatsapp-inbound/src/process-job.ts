@@ -193,8 +193,22 @@ export type WhatsAppStore = {
     identityId: string,
     kind: string,
     payload: Record<string, unknown>,
+    ttlMinutes?: number,
   ) => Promise<void>;
   clearPendingAction?: (identityId: string) => Promise<void>;
+  /** True when a counterpart message arrived after this person's last question and that question is stale. */
+  flowYields?: (identityId: string) => Promise<boolean>;
+  /** The Reply tap makes that chat the active one for this phone. */
+  setActiveChat?: (input: { identityId: string; conversationId: string; source: 'reply_tap' | 'swipe' | 'pick' }) => Promise<void>;
+  /** What happened to an inbound message. Ids and codes only. */
+  recordOutcome?: (input: {
+    identityId: string | null;
+    messageId?: string | null;
+    outcome: InboundOutcome;
+    route?: string | null;
+    conversationId?: string | null;
+    errorCode?: string | null;
+  }) => Promise<void>;
   /** A typed reply in a buyer and vendor chat: the database finds the chat, checks the side and sends it. */
   relayReply?: (input: {
     identityId: string;
@@ -424,16 +438,44 @@ function isDownloadableKind(
   return kind === 'image' || kind === 'audio' || kind === 'document' || kind === 'video';
 }
 
+export type InboundOutcome =
+  | 'answered'
+  | 'routed'
+  | 'refused'
+  | 'ambiguous'
+  | 'human_handoff'
+  | 'rate_limited'
+  | 'blocked'
+  | 'duplicate'
+  | 'error'
+  | 'fallback'
+  | 'failed';
+
 type RelayReplyResult = {
-  /** 'lead': a swipe-reply to a new-lead alert whose chat is not open yet. */
-  status: 'sent' | 'refused' | 'failed' | 'closed' | 'none' | 'lead';
+  /**
+   * 'lead': a swipe-reply to a new-lead alert whose chat is not open yet.
+   * 'ask': two or more chats heard from within 30 minutes, so the person is asked which one.
+   */
+  status: 'sent' | 'refused' | 'failed' | 'closed' | 'none' | 'lead' | 'ask' | 'human_controlled';
   leadId?: string;
   role?: 'buyer' | 'vendor';
   filtered?: boolean;
   isVendor?: boolean;
+  conversationId?: string;
+  /** Where it went: the other side's WhatsApp, their app chat only, or still being checked. */
+  delivery?: 'whatsapp' | 'app' | 'review';
+  /** The request's title as this person may read it. */
+  title?: string;
+  error?: string;
+  options?: { conversationId: string; title: string }[];
 };
 
 const RELAY_BUTTON = /^relay:reply:([0-9a-f-]{36})$/i;
+const RELAY_PICK = /^relay:pick:([0-9a-f-]{36})$/i;
+/** How long an unsent text waits for the answer to "Which chat is this for?". */
+const CHAT_PICK_HOLD_MINUTES = 10;
+/** A typed step older than this, with a counterpart message since, no longer holds the next text. */
+const TYPED_STEP_FRESH_KINDS = new Set(['bank_input', 'booking_input', 'vendor_quote_input', 'assist_edit_prompt', 'vendor_lead_pick']);
 
 const VENDOR_NOT_SENT_COPY =
   'I did not send that to anyone. Tap Reply on a buyer message, or Quote or Ask on a lead. To request a service yourself, send menu.';
@@ -441,10 +483,39 @@ const VENDOR_NOT_SENT_COPY =
 const relayResultReply = (result: RelayReplyResult): string => {
   if (result.status === 'refused') return MESSAGE_REFUSED_COPY;
   if (result.status === 'closed') return 'That chat is no longer open.';
-  if (result.status === 'failed') return 'Could not send that. Try again in the app.';
+  if (result.status === 'human_controlled') return HUMAN_WAIT_COPY;
+  if (result.status === 'failed') {
+    if (result.error === 'plan_limit_reached') {
+      return 'Your chat allowance is used up, so this was not sent. Open the app to see your plan.';
+    }
+    if (result.error === 'rate_limited') return 'You are sending messages too fast. Wait a minute and try again.';
+    return 'Could not send that. Try again in the app.';
+  }
   const to = result.role === 'vendor' ? 'buyer' : 'vendor';
-  return result.filtered ? `Sent to the ${to}. We hid contact details.` : `Sent to the ${to}.`;
+  const forTitle = result.title ? ` for ${result.title}` : '';
+  let text = `Sent to the ${to}${forTitle} ✓`;
+  if (result.filtered) text += ' We hid contact details.';
+  if (result.delivery === 'app') {
+    text += ` They will see it in the app chat: they cannot get it on WhatsApp right now.`;
+  } else if (result.delivery === 'review') {
+    text += ' It is being checked first.';
+  }
+  return text;
 };
+
+const HUMAN_WAIT_COPY = 'A member of the AskAlert team is handling this chat. They will reply here.';
+const FALLBACK_COPY = 'Sorry, I could not handle that message. Send menu to start again.';
+const ERROR_COPY = 'Something went wrong on our side. Your message was not lost. Please try again in a minute.';
+const PICK_EXPIRED_COPY = 'That question has expired. Send your message again.';
+
+/** Title for a button (20 chars) or a list row (24): cut cleanly and keep two chats with one title apart. */
+const pickTitles = (titles: string[], max: number): string[] =>
+  titles.map((raw, index) => {
+    const clean = raw.replace(/\s+/g, ' ').trim() || `Chat ${index + 1}`;
+    const seen = titles.slice(0, index).filter((t) => t === raw).length;
+    const suffix = seen > 0 ? ` (${seen + 1})` : '';
+    return `${clean.slice(0, max - suffix.length)}${suffix}`;
+  });
 
 /** What a sender reads when the chat refuses a message. The web app says the same. */
 const MESSAGE_REFUSED_COPY = "This message can't be sent. Please keep payments and contact details inside AskAlert.";
@@ -452,6 +523,29 @@ const MESSAGE_REFUSED_COPY = "This message can't be sent. Please keep payments a
 const relayFailureReply = (relayed: { error: string; message?: string }, fallback: string): string =>
   relayed.error === 'moderator_blocked' ? MESSAGE_REFUSED_COPY : (relayed.message ?? fallback);
 
+type InboundResult = {
+  outbox: number;
+  retry?: boolean;
+  errorCode?: string;
+  /** Silence that is on purpose (a blocked number, a repeated message, a rate limit already told). */
+  quiet?: InboundOutcome;
+};
+
+/** What the run learned about the message, for the outcome record and the never-silent answer. */
+type InboundContext = {
+  identity?: IdentityRecord;
+  threadId?: string;
+  messageId?: string | null;
+  route?: string;
+  outcome?: InboundOutcome;
+  conversationId?: string | null;
+};
+
+/**
+ * Every inbound message ends with a recorded outcome and an answer the sender can see, or on purpose with neither
+ * (blocked, repeated, rate-limited after the notice). A failure is answered once, recorded, then rethrown so the job
+ * retries and, if it keeps failing, reaches the dead letters and the admins.
+ */
 async function processInboundEvent(
   event: InboundEvent,
   config: WhatsAppInboundConfig,
@@ -459,6 +553,62 @@ async function processInboundEvent(
   claude?: ClaudeFreeTextClient | null,
   media?: InboundMediaHooks | null,
 ): Promise<{ outbox: number; retry?: boolean; errorCode?: string }> {
+  const ctx: InboundContext = {};
+  const record = async (outcome: InboundOutcome, errorCode?: string): Promise<void> => {
+    try {
+      await baseStore.recordOutcome?.({
+        identityId: ctx.identity?.id ?? null,
+        messageId: ctx.messageId ?? null,
+        outcome,
+        route: ctx.route ?? null,
+        conversationId: ctx.conversationId ?? null,
+        errorCode: errorCode ?? null,
+      });
+    } catch {
+      baseStore.log(assertLogSafe({ event: 'outcome_record_failed' }));
+    }
+  };
+  const answer = async (key: string, body: string): Promise<number> => {
+    if (!ctx.identity || !ctx.threadId) return 0;
+    try {
+      return (await writeOutbox(baseStore, config, ctx.identity, ctx.threadId, key, body)) ? 1 : 0;
+    } catch {
+      return 0;
+    }
+  };
+
+  let result: InboundResult;
+  try {
+    result = await processInboundEventInner(event, config, baseStore, ctx, claude, media);
+  } catch (err) {
+    const errorCode = (err instanceof Error ? err.message : 'inbound_failed').slice(0, 60);
+    await answer(`error:${event.wamid}`, ERROR_COPY);
+    await record('error', errorCode);
+    throw err;
+  }
+  if (result.retry) return result;
+  if (result.quiet) {
+    await record(result.quiet);
+    return result;
+  }
+  if (result.outbox === 0 && ctx.identity && ctx.threadId && Boolean((event.text ?? '').trim() || event.replyId)) {
+    // Nothing was said back and nothing was meant to be silent.
+    const written = await answer(`fallback:${event.wamid}`, FALLBACK_COPY);
+    await record('fallback');
+    return { ...result, outbox: written };
+  }
+  await record(ctx.outcome ?? 'answered');
+  return result;
+}
+
+async function processInboundEventInner(
+  event: InboundEvent,
+  config: WhatsAppInboundConfig,
+  baseStore: WhatsAppStore,
+  ctx: InboundContext,
+  claude?: ClaudeFreeTextClient | null,
+  media?: InboundMediaHooks | null,
+): Promise<InboundResult> {
   // One number can be a buyer and a vendor. Once this message is handled as a vendor's, the message and
   // every reply to it are tagged, so the buyer's in-app chat never shows them.
   let vendorMode = false;
@@ -469,15 +619,30 @@ async function processInboundEvent(
   };
   const store: WhatsAppStore = {
     ...baseStore,
-    enqueueOutbox: (input) =>
-      baseStore.enqueueOutbox(
+    enqueueOutbox: (input) => {
+      if (!ctx.route) ctx.route = input.idempotencyKey.split(':')[0]?.slice(0, 40);
+      return baseStore.enqueueOutbox(
         vendorMode ? { ...input, payload: { ...input.payload, party_mode: 'vendor' } } : input,
-      ),
+      );
+    },
+    // A typed step older than 10 minutes, with a counterpart message delivered since, no longer holds the next text.
+    getPendingAction: baseStore.getPendingAction
+      ? async (identityId: string) => {
+          const pendingNow = await baseStore.getPendingAction?.(identityId);
+          if (pendingNow && TYPED_STEP_FRESH_KINDS.has(pendingNow.kind) && baseStore.flowYields && baseStore.clearPendingAction) {
+            if (await baseStore.flowYields(identityId)) {
+              await baseStore.clearPendingAction(identityId);
+              return null;
+            }
+          }
+          return pendingNow ?? null;
+        }
+      : undefined,
   };
   const phoneE164 = normalizeWaIdToE164(event.waId);
   if (!phoneE164) {
     store.log(assertLogSafe({ event: 'skip_bad_wa_id', wamid: event.wamid }));
-    return { outbox: 0 };
+    return { outbox: 0, quiet: 'blocked' };
   }
 
   const phoneHash = await hashPhoneE164(phoneE164, config.phoneHashSecret);
@@ -490,6 +655,7 @@ async function processInboundEvent(
     inboundAt,
   });
 
+  ctx.identity = identity;
   await store.lockIdentity(identity.id);
   try {
     const buyerId = await store.ensureBuyer(identity.id, event.profileName ?? '');
@@ -500,6 +666,7 @@ async function processInboundEvent(
 
     const rate = await store.bumpInboundRate(identity.id, config.inboundRatePerMinute);
     const thread = await store.findOrCreateThread(identity.id);
+    ctx.threadId = thread.id;
 
     let outbox = 0;
 
@@ -522,7 +689,7 @@ async function processInboundEvent(
           wamid: event.wamid,
         }),
       );
-      return { outbox };
+      return { outbox, quiet: 'rate_limited' };
     }
 
     const rawBody =
@@ -559,6 +726,7 @@ async function processInboundEvent(
       filtered,
     });
 
+    ctx.messageId = messageInsert.id ?? null;
     if (!messageInsert.inserted) {
       store.log(assertLogSafe({ event: 'duplicate_wamid', wamid: event.wamid }));
       if (
@@ -587,7 +755,7 @@ async function processInboundEvent(
           }
         }
       }
-      return { outbox: 0 };
+      return { outbox: 0, quiet: 'duplicate' };
     }
 
     if (store.markThreadInbound) {
@@ -708,7 +876,7 @@ async function processInboundEvent(
 
     if (identity.blocked) {
       store.log(assertLogSafe({ event: 'blocked_identity', identity: phoneLogToken(phoneE164) }));
-      return { outbox };
+      return { outbox, quiet: 'blocked' };
     }
 
     const verifyCode = detectPhoneVerifyCode(event.text);
@@ -993,7 +1161,27 @@ async function processInboundEvent(
     const replyTo = event.replyId ? RELAY_BUTTON.exec(event.replyId) : null;
     if (replyTo?.[1] && store.setPendingAction && store.relayReply) {
       await store.setPendingAction(identity.id, 'relay_reply', { conversationId: replyTo[1] });
+      await store.setActiveChat?.({ identityId: identity.id, conversationId: replyTo[1], source: 'reply_tap' });
+      ctx.conversationId = replyTo[1];
       if (await writeOutbox(store, config, identity, thread.id, `relay-reply:${event.wamid}`, 'Type your reply. No phone numbers or payment details.')) outbox += 1;
+      return { outbox };
+    }
+
+    // The answer to "Which chat is this for?": the held text goes to the chat they picked.
+    const pickedChat = event.replyId ? RELAY_PICK.exec(event.replyId) : null;
+    if (pickedChat?.[1] && store.relayReply && store.getPendingAction && store.clearPendingAction) {
+      const held = await store.getPendingAction(identity.id);
+      const heldBody = held?.kind === 'relay_chat_pick' && typeof held.payload.body === 'string' ? held.payload.body : null;
+      if (!heldBody) {
+        if (await writeOutbox(store, config, identity, thread.id, `relay-pick-expired:${event.wamid}`, PICK_EXPIRED_COPY)) outbox += 1;
+        return { outbox };
+      }
+      await store.clearPendingAction(identity.id);
+      const picked = await store.relayReply({ identityId: identity.id, body: heldBody, conversationId: pickedChat[1] });
+      if (picked.role === 'vendor') await enterVendorMode();
+      ctx.conversationId = picked.conversationId ?? pickedChat[1];
+      ctx.outcome = picked.status === 'sent' ? 'routed' : picked.status === 'refused' ? 'refused' : 'failed';
+      if (await writeOutbox(store, config, identity, thread.id, `relay-pick-send:${event.wamid}`, relayResultReply(picked))) outbox += 1;
       return { outbox };
     }
 
@@ -1111,10 +1299,18 @@ async function processInboundEvent(
     // Prompt 101: continue pending Ask / relay next free-text message.
     // Prompt 102: Assist edit free-text → resolve suggestion with edited body.
     const inboundText = (event.text ?? '').trim();
-    const pending =
+    let pending =
       store.getPendingAction && inboundText
         ? await store.getPendingAction(identity.id)
         : null;
+    // "menu" and "restart" leave a relay step. So does a new typed message while a chat question waits:
+    // that message is routed afresh below.
+    if (pending && (pending.kind === 'relay_reply' || pending.kind === 'relay_chat_pick') && store.clearPendingAction) {
+      if (keyword || (pending.kind === 'relay_chat_pick' && !event.replyId)) {
+        await store.clearPendingAction(identity.id);
+        pending = null;
+      }
+    }
     if (pending?.kind === 'assist_edit_prompt' && store.resolveAssistSuggestion && store.clearPendingAction) {
       const suggestionId = String(pending.payload.suggestionId ?? '');
       if (suggestionId) {
@@ -1147,6 +1343,8 @@ async function processInboundEvent(
       });
       await store.clearPendingAction(identity.id);
       if (result.role === 'vendor') await enterVendorMode();
+      ctx.conversationId = result.conversationId ?? (String(pending.payload.conversationId ?? '') || null);
+      ctx.outcome = result.status === 'sent' ? 'routed' : result.status === 'refused' ? 'refused' : 'failed';
       if (await writeOutbox(store, config, identity, thread.id, `relay-reply-send:${event.wamid}`, relayResultReply(result))) outbox += 1;
       return { outbox };
     }
@@ -1280,15 +1478,69 @@ async function processInboundEvent(
       return { outbox };
     }
 
-    if (thread.humanControlled) {
+    // A team member has this chat. A swipe-reply to a relayed message still goes through; any other message gets one
+    // short notice an hour and a recorded outcome, never silence.
+    if (thread.humanControlled && !event.contextWamid) {
       store.log(assertLogSafe({ event: 'human_controlled_skip', threadId: thread.id }));
-      return { outbox };
+      if (await writeOutbox(store, config, identity, thread.id, `human-wait:${identity.id}:${inboundAt.slice(0, 13)}`, HUMAN_WAIT_COPY)) outbox += 1;
+      return { outbox, quiet: 'human_handoff' };
     }
 
-    // A typed reply to an open buyer and vendor chat, before anything else can take it (an unfinished request draft).
+    // A typed reply to an open buyer and vendor chat, before anything else can take it. An unfinished vendor intake only
+    // holds the text while its last question is fresh: a counterpart message that arrived since beats a stale draft.
     let vendorText = false;
-    if (store.relayReply && inboundText && !event.replyId && !keyword && identity.identityState !== 'vendor_intake') {
+    const intakeYields =
+      identity.identityState === 'vendor_intake' && store.flowYields ? await store.flowYields(identity.id) : false;
+    if (
+      store.relayReply &&
+      inboundText &&
+      !event.replyId &&
+      !keyword &&
+      (identity.identityState !== 'vendor_intake' || intakeYields)
+    ) {
       const result = await store.relayReply({ identityId: identity.id, body: inboundText, contextWamid: event.contextWamid ?? null });
+      ctx.conversationId = result.conversationId ?? null;
+      if (result.status === 'ask' && result.options?.length && store.setPendingAction) {
+        // Two or more chats heard from within 30 minutes: ask, and hold the text for 10.
+        if (result.role === 'vendor' || result.isVendor) await enterVendorMode();
+        if (await store.isRelayRefused?.(inboundText)) {
+          ctx.outcome = 'refused';
+          if (await writeOutbox(store, config, identity, thread.id, `relay-ask-refused:${event.wamid}`, MESSAGE_REFUSED_COPY)) outbox += 1;
+          return { outbox };
+        }
+        await store.setPendingAction(
+          identity.id,
+          'relay_chat_pick',
+          { body: redactAccountNumbers(maskContactDetails(inboundText).text).text },
+          CHAT_PICK_HOLD_MINUTES,
+        );
+        const options = result.options.slice(0, 10);
+        const titles = pickTitles(options.map((o) => o.title), options.length <= 3 ? 20 : 24);
+        const asked = await store.enqueueOutbox({
+          identityId: identity.id,
+          threadId: thread.id,
+          idempotencyKey: `relay-ask:${event.wamid}`,
+          payload:
+            options.length <= 3
+              ? {
+                  channel: 'whatsapp',
+                  kind: 'interactive_buttons',
+                  body: 'Which chat is this for?',
+                  buttons: options.map((o, i) => ({ id: `relay:pick:${o.conversationId}`, title: titles[i] ?? `Chat ${i + 1}` })),
+                }
+              : {
+                  channel: 'whatsapp',
+                  kind: 'list',
+                  body: 'Which chat is this for?',
+                  buttonLabel: 'Choose chat',
+                  rows: options.map((o, i) => ({ id: `relay:pick:${o.conversationId}`, title: titles[i] ?? `Chat ${i + 1}` })),
+                },
+          status: initialOutboxStatus(config, identity.phoneE164),
+        });
+        if (asked.inserted) outbox += 1;
+        ctx.outcome = 'ambiguous';
+        return { outbox };
+      }
       if (result.status === 'lead' && result.leadId && store.resolveLeadContext && store.relayAskMessage) {
         await enterVendorMode();
         const lead = await store.resolveLeadContext({ leadId: result.leadId, identityId: identity.id });
@@ -1307,6 +1559,7 @@ async function processInboundEvent(
       }
       if (result.status !== 'none') {
         if (result.role === 'vendor') await enterVendorMode();
+        ctx.outcome = result.status === 'sent' ? 'routed' : result.status === 'refused' ? 'refused' : result.status === 'human_controlled' ? 'human_handoff' : 'failed';
         if (await writeOutbox(store, config, identity, thread.id, `relay-text:${event.wamid}`, relayResultReply(result))) outbox += 1;
         return { outbox };
       }

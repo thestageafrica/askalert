@@ -55,3 +55,36 @@ describe('a relay to a buyer without WhatsApp chat', () => {
     expect(t.lookupTemplate).not.toHaveBeenCalled();
   });
 });
+
+describe('a relayed message that is not sent to the recipient', () => {
+  it('tells the sender when the recipient chat allowance is used up (window open, metering blocks)', async () => {
+    const t = setup(new Date(Date.now() - HOUR).toISOString());
+    const notices: Array<{ idempotencyKey: string; reason: string }> = [];
+    const claimed = await t.store.claimBatch(1, 60, 'w');
+    t.store.claimBatch = async () => claimed.map((row) => ({ ...row, payload: { kind: 'text', body: 'Hi' } }));
+    t.store.onRelayNotDelivered = async (input) => { notices.push(input); };
+    const result = await processWhatsAppOutboxBatch(t.store, t.config);
+    expect(result.skipped).toBe(1);
+    expect(t.statuses).toEqual([{ status: 'skipped', errorCode: 'plan_limit_reached' }]);
+    expect(notices).toEqual([{ idempotencyKey: 'relay:m1', reason: 'plan_limit_reached' }]);
+  });
+
+  it('tells the sender when the window is closed, and survives a notice that fails', async () => {
+    const t = setup(new Date(Date.now() - 30 * HOUR).toISOString());
+    let called = 0;
+    t.store.onRelayNotDelivered = async () => { called += 1; throw new Error('database down'); };
+    const result = await processWhatsAppOutboxBatch(t.store, t.config);
+    expect(result.skipped).toBe(1);
+    expect(called).toBe(1);
+  });
+
+  it('does not send a notice for a row that is not a relay', async () => {
+    const t = setup(new Date(Date.now() - 30 * HOUR).toISOString());
+    const claimed = await t.store.claimBatch(1, 60, 'w');
+    t.store.claimBatch = async () => claimed.map((row) => ({ ...row, idempotencyKey: 'relay-text:abc' }));
+    const notice = vi.fn(async () => {});
+    t.store.onRelayNotDelivered = notice;
+    await processWhatsAppOutboxBatch(t.store, t.config);
+    expect(notice).not.toHaveBeenCalled();
+  });
+});
