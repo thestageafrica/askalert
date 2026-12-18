@@ -265,7 +265,8 @@ export async function processWhatsAppOutboxBatch(
       continue;
     }
 
-    if (store.consumeEntitlement && !serviceWindowOnly) {
+    // An answer to a message the person just sent is never metered; only the relayed human message itself can be.
+    if (store.consumeEntitlement && !serviceWindowOnly && row.payload.replyToInbound !== true) {
       const isTemplate = String(row.payload.kind ?? '') === 'template';
       const metered = await store.consumeEntitlement({
         identityId: row.identityId,

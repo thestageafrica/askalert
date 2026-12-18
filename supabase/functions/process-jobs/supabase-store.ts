@@ -426,6 +426,14 @@ export function createSupabaseWhatsAppStore(
       };
     },
 
+    async chatTitle(input: { identityId: string; conversationId: string }) {
+      const { data, error } = await client.rpc('whatsapp_chat_title_for', {
+        p_identity_id: input.identityId,
+        p_conversation_id: input.conversationId,
+      });
+      return !error && typeof data === 'string' && data ? data : null;
+    },
+
     async flowYields(identityId: string) {
       const { data, error } = await client.rpc('whatsapp_flow_yields', { p_identity_id: identityId });
       return !error && data === true;
@@ -1174,13 +1182,14 @@ export function createSupabaseWhatsAppStore(
     async loadConversationState(threadId: string) {
       const { data } = await client
         .from('conversation_state')
-        .select('state, schema_version')
+        .select('state, schema_version, updated_at')
         .eq('thread_id', threadId)
         .maybeSingle();
       if (!data) return { session: null, schemaVersion: 1 };
       return {
         session: data.state ?? null,
         schemaVersion: Number(data.schema_version ?? 1),
+        updatedAt: data.updated_at ? String(data.updated_at) : null,
       };
     },
 

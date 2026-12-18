@@ -5794,7 +5794,7 @@ async function processWhatsAppOutboxBatch(store, config) {
       result.failed += 1;
       continue;
     }
-    if (store.consumeEntitlement && !serviceWindowOnly) {
+    if (store.consumeEntitlement && !serviceWindowOnly && row.payload.replyToInbound !== true) {
       const isTemplate = String(row.payload.kind ?? "") === "template";
       const metered = await store.consumeEntitlement({
         identityId: row.identityId,

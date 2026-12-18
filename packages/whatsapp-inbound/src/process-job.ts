@@ -11,6 +11,7 @@ import {
   advanceCapture,
   buildCreateRequestRow,
   confirmationMessage,
+  encodeReplyId,
   formatDraftSummaryLines,
   isSessionStale,
   promptResumeOrRestart,
@@ -200,6 +201,8 @@ export type WhatsAppStore = {
   flowYields?: (identityId: string) => Promise<boolean>;
   /** The Reply tap makes that chat the active one for this phone. */
   setActiveChat?: (input: { identityId: string; conversationId: string; source: 'reply_tap' | 'swipe' | 'pick' }) => Promise<void>;
+  /** The request's title as this person may read it, for "Sent to the buyer for <title> ✓". */
+  chatTitle?: (input: { identityId: string; conversationId: string }) => Promise<string | null>;
   /** What happened to an inbound message. Ids and codes only. */
   recordOutcome?: (input: {
     identityId: string | null;
@@ -295,6 +298,8 @@ export type WhatsAppStore = {
   loadConversationState: (threadId: string) => Promise<{
     session: CaptureSession | null;
     schemaVersion: number;
+    /** When the stored draft last changed. */
+    updatedAt?: string | null;
   }>;
   saveConversationState: (input: {
     threadId: string;
@@ -486,7 +491,7 @@ const relayResultReply = (result: RelayReplyResult): string => {
   if (result.status === 'human_controlled') return HUMAN_WAIT_COPY;
   if (result.status === 'failed') {
     if (result.error === 'plan_limit_reached') {
-      return 'Your chat allowance is used up, so this was not sent. Open the app to see your plan.';
+      return 'Your chat allowance is used up, so this was not sent. Open the AskAlert app to see your plan and how many messages you have left.';
     }
     if (result.error === 'rate_limited') return 'You are sending messages too fast. Wait a minute and try again.';
     return 'Could not send that. Try again in the app.';
@@ -503,7 +508,14 @@ const relayResultReply = (result: RelayReplyResult): string => {
   return text;
 };
 
-const HUMAN_WAIT_COPY = 'A member of the AskAlert team is handling this chat. They will reply here.';
+/** "Sent to the buyer for <title> ✓", the one confirmation line every routed message gets. */
+const sentLine = (to: 'buyer' | 'vendor', title: string | null | undefined, filtered: boolean): string =>
+  `Sent to the ${to}${title ? ` for ${title}` : ''} ✓${filtered ? ' We hid contact details.' : ''}`;
+
+const HUMAN_WAIT_COPY =
+  'A member of the AskAlert team is handling your support chat, so the assistant is paused. Send menu to go back to the assistant.';
+const DRAFT_OPEN_COPY = 'You have an unfinished request. Reply Continue, Cancel or Menu.';
+const BLOCKED_COPY = 'This number cannot use AskAlert chat right now. Please contact support from the AskAlert app.';
 const FALLBACK_COPY = 'Sorry, I could not handle that message. Send menu to start again.';
 const ERROR_COPY = 'Something went wrong on our side. Your message was not lost. Please try again in a minute.';
 const PICK_EXPIRED_COPY = 'That question has expired. Send your message again.';
@@ -571,7 +583,7 @@ async function processInboundEvent(
   const answer = async (key: string, body: string): Promise<number> => {
     if (!ctx.identity || !ctx.threadId) return 0;
     try {
-      return (await writeOutbox(baseStore, config, ctx.identity, ctx.threadId, key, body)) ? 1 : 0;
+      return (await writeOutbox(baseStore, config, ctx.identity, ctx.threadId, key, body, { replyToInbound: true })) ? 1 : 0;
     } catch {
       return 0;
     }
@@ -621,9 +633,12 @@ async function processInboundEventInner(
     ...baseStore,
     enqueueOutbox: (input) => {
       if (!ctx.route) ctx.route = input.idempotencyKey.split(':')[0]?.slice(0, 40);
-      return baseStore.enqueueOutbox(
-        vendorMode ? { ...input, payload: { ...input.payload, party_mode: 'vendor' } } : input,
-      );
+      // Everything queued while handling an inbound message is an answer to that message: free-form in their open
+      // window, never metered, never held back by their plan.
+      return baseStore.enqueueOutbox({
+        ...input,
+        payload: { ...input.payload, replyToInbound: true, ...(vendorMode ? { party_mode: 'vendor' } : {}) },
+      });
     },
     // A typed step older than 10 minutes, with a counterpart message delivered since, no longer holds the next text.
     getPendingAction: baseStore.getPendingAction
@@ -667,6 +682,14 @@ async function processInboundEventInner(
     const rate = await store.bumpInboundRate(identity.id, config.inboundRatePerMinute);
     const thread = await store.findOrCreateThread(identity.id);
     ctx.threadId = thread.id;
+    const titleFor = async (conversationId?: string): Promise<string | null> => {
+      if (!conversationId || !store.chatTitle) return null;
+      try {
+        return await store.chatTitle({ identityId: identity.id, conversationId });
+      } catch {
+        return null;
+      }
+    };
 
     let outbox = 0;
 
@@ -876,6 +899,8 @@ async function processInboundEventInner(
 
     if (identity.blocked) {
       store.log(assertLogSafe({ event: 'blocked_identity', identity: phoneLogToken(phoneE164) }));
+      // One short answer a day, so a blocked number is not left guessing and cannot be used to flood.
+      if (await writeOutbox(store, config, identity, thread.id, `blocked:${identity.id}:${inboundAt.slice(0, 10)}`, BLOCKED_COPY)) outbox += 1;
       return { outbox, quiet: 'blocked' };
     }
 
@@ -1261,9 +1286,7 @@ async function processInboundEventInner(
           });
           await store.clearPendingAction(identity.id);
           const body = relayed.ok
-            ? relayed.filtered || maskContactDetails(pendingBody).masked
-              ? 'Sent — we hid contact details. The buyer will see your question.'
-              : 'Question sent to the buyer.'
+            ? sentLine('buyer', await titleFor(relayed.conversationId), Boolean(relayed.filtered || maskContactDetails(pendingBody).masked))
             : relayFailureReply(relayed, 'Could not send. Try again in the app.');
           const inserted = await writeOutbox(
             store,
@@ -1362,9 +1385,7 @@ async function processInboundEventInner(
           });
           await store.clearPendingAction(identity.id);
           const body = relayed.ok
-            ? relayed.filtered || masked.masked
-              ? 'Sent — we hid contact details. The vendor will reply in chat.'
-              : 'Sent to the vendor. You will see the reply here or in the app.'
+            ? sentLine('vendor', await titleFor(relayed.conversationId), Boolean(relayed.filtered || masked.masked))
             : relayFailureReply(relayed, 'Could not send that question. Try again in the app.');
           const inserted = await writeOutbox(
             store,
@@ -1395,9 +1416,7 @@ async function processInboundEventInner(
           });
           await store.clearPendingAction(identity.id);
           const body = relayed.ok
-            ? relayed.filtered || masked.masked
-              ? 'Sent — we hid contact details. The buyer will see your question.'
-              : `Question sent to the buyer. Their answer will show here and in the app: ${config.siteUrl.replace(/\/$/, '')}/vendor/chat/`
+            ? sentLine('buyer', await titleFor(relayed.conversationId), Boolean(relayed.filtered || masked.masked))
             : relayFailureReply(relayed, 'Could not send. Try again in the app.');
           const inserted = await writeOutbox(
             store,
@@ -1478,12 +1497,10 @@ async function processInboundEventInner(
       return { outbox };
     }
 
-    // A team member has this chat. A swipe-reply to a relayed message still goes through; any other message gets one
-    // short notice an hour and a recorded outcome, never silence.
-    if (thread.humanControlled && !event.contextWamid) {
-      store.log(assertLogSafe({ event: 'human_controlled_skip', threadId: thread.id }));
-      if (await writeOutbox(store, config, identity, thread.id, `human-wait:${identity.id}:${inboundAt.slice(0, 13)}`, HUMAN_WAIT_COPY)) outbox += 1;
-      return { outbox, quiet: 'human_handoff' };
+    // "menu" and "restart" always hand a chat held by the team back to the assistant.
+    if (thread.humanControlled && (keyword === 'menu' || keyword === 'restart')) {
+      await store.setHumanControlled?.(thread.id, false);
+      thread.humanControlled = false;
     }
 
     // A typed reply to an open buyer and vendor chat, before anything else can take it. An unfinished vendor intake only
@@ -1550,9 +1567,7 @@ async function processInboundEventInner(
         const body = !relayed
           ? 'That request is no longer open.'
           : relayed.ok
-            ? relayed.filtered || maskContactDetails(inboundText).masked
-              ? 'Sent to the buyer. We hid contact details.'
-              : 'Sent to the buyer.'
+            ? sentLine('buyer', await titleFor(relayed.conversationId), Boolean(relayed.filtered || maskContactDetails(inboundText).masked))
             : relayFailureReply(relayed, 'Could not send. Try again in the app.');
         if (await writeOutbox(store, config, identity, thread.id, `lead-swipe:${event.wamid}`, body)) outbox += 1;
         return { outbox };
@@ -1564,6 +1579,14 @@ async function processInboundEventInner(
         return { outbox };
       }
       vendorText = result.isVendor === true;
+    }
+
+    // A team member holds this thread (a support request). Chat between a buyer and a vendor went through above, because it
+    // is human to human. Anything else gets an answer with the next step and a recorded outcome, never silence.
+    if (thread.humanControlled) {
+      store.log(assertLogSafe({ event: 'human_controlled_skip', threadId: thread.id }));
+      if (await writeOutbox(store, config, identity, thread.id, `human-wait:${event.wamid}`, HUMAN_WAIT_COPY)) outbox += 1;
+      return { outbox, quiet: 'human_handoff' };
     }
 
     // Prompt 101: vendor free text → buyer_vendor when linked (after commands / human).
@@ -1618,9 +1641,7 @@ async function processInboundEventInner(
           `vendor-route:${event.wamid}`,
           routed.refused
             ? MESSAGE_REFUSED_COPY
-            : routed.filtered || masked.masked
-              ? 'Relayed to the buyer (contact details hidden).'
-              : 'Relayed to the buyer.',
+            : sentLine('buyer', await titleFor(routed.conversationId), Boolean(routed.filtered || masked.masked)),
         );
         if (inserted) outbox += 1;
         return { outbox };
@@ -1905,25 +1926,38 @@ async function processInboundEventInner(
       return { outbox };
     }
 
-    if (sessionBase && isSessionStale(sessionBase) && !sessionBase.awaitingResumeChoice) {
-      const resume = promptResumeOrRestart(sessionBase);
-      const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
-      await store.saveConversationState({
-        threadId: thread.id,
-        session: resume.session,
-        draft: resume.session.draft,
-        schemaVersion: existing.schemaVersion || 1,
-        expiresAt,
-      });
-      outbox += await enqueueOutboundList(
-        store,
-        config,
-        identity,
-        thread.id,
-        event.wamid,
-        resume.outbound,
-      );
-      return { outbox };
+    // A draft nobody touched for 24 hours expires: it never takes a new message. The payload's own clock is not
+    // always there (older drafts), so the stored row's clock counts too.
+    const rowAgeMs = existing.updatedAt ? Date.now() - Date.parse(existing.updatedAt) : 0;
+    if (sessionBase && (isSessionStale(sessionBase) || rowAgeMs > 24 * 60 * 60 * 1000)) {
+      store.log(assertLogSafe({ event: 'draft_expired', threadId: thread.id }));
+      sessionBase = null;
+    }
+
+    // A draft open at its last step only takes the words that finish or change it. Any other typed text is not draft
+    // input: say so and give the way out, instead of letting it finish the request (and fail on an old date).
+    if (sessionBase && !sessionBase.awaitingResumeChoice && inboundText && !event.replyId && !keyword && sessionBase.step === 'confirm') {
+      const word = inboundText.toLowerCase().replace(/[^a-z]/g, '');
+      if (word === 'continue') {
+        const resume = promptResumeOrRestart(sessionBase);
+        const resumed = advanceCapture(resume.session, {
+          kind: 'tap',
+          id: encodeReplyId(resume.session.replyVersion, 'session:resume'),
+        });
+        await store.saveConversationState({
+          threadId: thread.id,
+          session: resumed.session,
+          draft: resumed.session.draft,
+          schemaVersion: existing.schemaVersion || 1,
+          expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+        });
+        outbox += await enqueueOutboundList(store, config, identity, thread.id, event.wamid, resumed.outbound);
+        return { outbox };
+      }
+      if (word !== 'submit' && word !== 'confirm' && word !== 'edit') {
+        if (await writeOutbox(store, config, identity, thread.id, `draft-open:${event.wamid}`, DRAFT_OPEN_COPY)) outbox += 1;
+        return { outbox };
+      }
     }
 
     let captureInbound =

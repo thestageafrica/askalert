@@ -88,3 +88,27 @@ describe('a relayed message that is not sent to the recipient', () => {
     expect(notice).not.toHaveBeenCalled();
   });
 });
+
+describe('an answer to a message the person just sent', () => {
+  it('is never metered and never held back by the plan, even when the allowance is used up', async () => {
+    const t = setup(new Date(Date.now() - HOUR).toISOString());
+    const claimed = await t.store.claimBatch(1, 60, 'w');
+    t.store.claimBatch = async () => claimed.map((row) => ({
+      ...row,
+      idempotencyKey: 'relay-text:abc',
+      payload: { kind: 'text', body: 'Sent to the buyer for Generator repair ✓', replyToInbound: true },
+    }));
+    const result = await processWhatsAppOutboxBatch(t.store, t.config);
+    expect(result.sent).toBe(1);
+    expect(t.consumeEntitlement).not.toHaveBeenCalled();
+  });
+
+  it('a relayed human message without that mark is still metered', async () => {
+    const t = setup(new Date(Date.now() - HOUR).toISOString());
+    const claimed = await t.store.claimBatch(1, 60, 'w');
+    t.store.claimBatch = async () => claimed.map((row) => ({ ...row, payload: { kind: 'text', body: 'Question from a buyer' } }));
+    const result = await processWhatsAppOutboxBatch(t.store, t.config);
+    expect(t.consumeEntitlement).toHaveBeenCalledTimes(1);
+    expect(result.skipped).toBe(1);
+  });
+});

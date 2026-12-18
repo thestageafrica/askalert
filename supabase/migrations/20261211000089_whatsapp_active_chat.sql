@@ -209,7 +209,6 @@ as $$
 declare
   v_user uuid;
   v_is_vendor boolean;
-  v_human boolean;
   v_conv uuid := p_conversation_id;
   v_source text := 'reply_tap';
   v_lead public.vendor_leads;
@@ -227,8 +226,6 @@ begin
   select wi.user_id into v_user from public.whatsapp_identities wi where wi.id = p_identity_id;
   v_is_vendor := exists (select 1 from public.vendor_whatsapp_links l where l.identity_id = p_identity_id)
               or exists (select 1 from public.vendor_profiles vp where v_user is not null and vp.user_id = v_user);
-  select coalesce(bool_or(t.human_controlled), false) into v_human
-    from public.threads t where t.whatsapp_identity_id = p_identity_id and t.channel = 'whatsapp' and t.status = 'open';
 
   -- An explicit target always wins: the message they swiped to reply to.
   if v_conv is null and p_context_wamid is not null then
@@ -258,9 +255,7 @@ begin
     end if;
   end if;
 
-  if v_conv is null and v_human then
-    return jsonb_build_object('status', 'human_controlled', 'is_vendor', v_is_vendor);
-  end if;
+  -- A chat message between a buyer and a vendor is human to human: a thread a team member holds does not stop it.
 
   -- No explicit target: the active chat, while the counterpart's last message is under 72 hours old.
   if v_conv is null then
@@ -302,6 +297,9 @@ begin
     return jsonb_build_object('status', 'closed');
   end if;
 
+  -- A reply typed on WhatsApp is inside the sender's open 24-hour window and is not metered for a vendor (Vendor Free
+  -- included), on the sending leg or the delivery leg. A plan can still refuse a buyer; the processor says so plainly.
+  perform set_config('askalert.wa_reply_unmetered', 'on', true);
   begin
     v_sent := public.conversation_send(v_conv, p_body, 'whatsapp', v_role);
   exception when others then
@@ -496,3 +494,63 @@ end;
 $$;
 revoke all on function public.whatsapp_relay_skipped_notice(text, text) from public, anon, authenticated;
 grant execute on function public.whatsapp_relay_skipped_notice(text, text) to service_role;
+
+-- 9. Vendor relay replies are not metered inside the open window (the switch is set only by whatsapp_relay_inbound).
+alter function public.consume_entitlement_or_raise(uuid, text, text, jsonb, text) rename to consume_entitlement_or_raise_pre89;
+revoke all on function public.consume_entitlement_or_raise_pre89(uuid, text, text, jsonb, text) from public, anon, authenticated;
+grant execute on function public.consume_entitlement_or_raise_pre89(uuid, text, text, jsonb, text) to service_role;
+create function public.consume_entitlement_or_raise(
+  p_user_id uuid, p_mode text, p_action text, p_context jsonb default '{}'::jsonb, p_idempotency_key text default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  -- Two exemptions, both for a vendor and both for a chat message between a buyer and a vendor. Everything else goes to
+  -- the original function, unchanged.
+  -- (a) the vendor's own reply typed on WhatsApp: service role, inside whatsapp_relay_inbound, switch set there.
+  if p_mode = 'vendor'
+     and p_action in ('relay_message', 'send_whatsapp_service')
+     and coalesce(auth.role(), '') = 'service_role'
+     and coalesce(current_setting('askalert.wa_reply_unmetered', true), '') = 'on' then
+    return jsonb_build_object('outcome', 'allow', 'unmetered', true, 'action', p_action);
+  end if;
+  -- (b) delivering a buyer's message to the vendor's WhatsApp, which conversation_notify_relay only does inside the
+  --     vendor's open 24-hour window. Its own key and context mark it.
+  if p_mode = 'vendor'
+     and p_action = 'send_whatsapp_service'
+     and coalesce(p_idempotency_key, '') like 'relay_notify_wa:%'
+     and coalesce(p_context->>'relay', '') = 'true' then
+    return jsonb_build_object('outcome', 'allow', 'unmetered', true, 'action', p_action);
+  end if;
+  return public.consume_entitlement_or_raise_pre89(p_user_id, p_mode, p_action, p_context, p_idempotency_key);
+end;
+$$;
+revoke all on function public.consume_entitlement_or_raise(uuid, text, text, jsonb, text) from public, anon;
+grant execute on function public.consume_entitlement_or_raise(uuid, text, text, jsonb, text) to authenticated, service_role;
+
+-- 10. The request title as this phone may read it, for the confirmation line.
+create or replace function public.whatsapp_chat_title_for(p_identity_id uuid, p_conversation_id uuid)
+returns text
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_role text;
+begin
+  if coalesce(auth.role(), '') <> 'service_role' then
+    raise exception 'service_role_only';
+  end if;
+  v_role := public.whatsapp_chat_role(p_identity_id, p_conversation_id);
+  if v_role is null then
+    return null;
+  end if;
+  return public.whatsapp_chat_title(p_conversation_id, v_role);
+end;
+$$;
+revoke all on function public.whatsapp_chat_title_for(uuid, uuid) from public, anon, authenticated;
+grant execute on function public.whatsapp_chat_title_for(uuid, uuid) to service_role;

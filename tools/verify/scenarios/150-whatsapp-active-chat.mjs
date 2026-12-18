@@ -2,12 +2,19 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { signedIn } from '../helpers.mjs';
+import { assignHighRequestPlan, signedIn } from '../helpers.mjs';
 import { world } from './144-moderator-whatsapp-path.mjs';
 
 export const title = 'WhatsApp replies without the Reply button: active chat, which-chat question, stale flows, never silent';
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+/** A fresh Free buyer plan with nothing used, so the request gate lets the message through to the draft. */
+const openPlan = (userId) => ({
+  userId, audience: 'buyer', planId: 'plan_buyer_free', planVersion: 1, status: 'active',
+  startsAt: new Date().toISOString(), endsAt: new Date(Date.now() + 30 * 86400000).toISOString(),
+  usage: { requests: 0, vendorContacts: 0, relayedMessages: 0, aiSuggestions: 0, whatsappMessages: 0, leadAlerts: 0, chatMessages: 0 },
+  bonusLeadAlerts: 0,
+});
 const load = (rel) => import(pathToFileURL(join(repo, rel)).href);
 const config = {
   phoneNumberId: 'PNID_P150', phoneHashSecret: 'p150', liveEnabled: true, replyMode: 'shadow', allowlist: [],
@@ -46,27 +53,27 @@ async function phone(admin, as, who) {
   const real = createSupabaseWhatsAppStore({ from: table, rpc }, () => {});
   const identity = {
     id: who.identityId, phoneE164: `+${who.waId}`, userId: who.userId, optedInAt: new Date().toISOString(), optedOutAt: null,
-    lastInboundAt: new Date().toISOString(), blocked: false, unreachable: false, pilotCaptureOverride: true, linkOutSentAt: null,
+    lastInboundAt: new Date().toISOString(), blocked: Boolean(who.blocked), unreachable: false, pilotCaptureOverride: true, linkOutSentAt: null,
     waProfileName: 'P150', ...(who.identityState ? { identityState: who.identityState } : {}),
   };
-  const state = { out: [], humanControlled: Boolean(who.humanControlled), rate: { allowed: true, noticeNeeded: false }, duplicate: false, relayThrows: false };
-  const draft = who.draft ? { step: 'details', draft: { categorySlug: 'home-care', items: [] }, schemaVersion: 1 } : null;
+  const state = { out: [], humanControlled: Boolean(who.humanControlled), rate: { allowed: true, noticeNeeded: false }, duplicate: false, relayThrows: false, handedBack: 0, swallow: false, draftAgeHours: 0 };
+  const draft = who.draft ? { step: who.draftStep ?? 'details', draft: { categorySlug: 'home-care', items: [] }, schemaVersion: 1, updatedAt: new Date().toISOString(), history: [], gaps: [], replyVersion: 1 } : null;
   const store = {
     lockIdentity: async () => {}, unlockIdentity: async () => {},
     upsertIdentity: async () => ({ identity, created: false }), ensureBuyer: async () => who.userId,
     recordConsent: async () => {}, setOptOut: async () => {}, setOptIn: async () => {},
     findOrCreateThread: async () => ({ id: who.threadId ?? (who.threadId = randomUUID()), identityId: who.identityId, humanControlled: state.humanControlled }),
-    setHumanControlled: async () => {}, notifyHumanHandoff: async () => {},
+    setHumanControlled: async (_id, on) => { if (!on) { state.handedBack += 1; state.humanControlled = false; } }, notifyHumanHandoff: async () => {},
     insertInboundMessage: async () => ({ id: randomUUID(), inserted: !state.duplicate }), updateMessageBody: async () => {},
     markThreadInbound: async () => {}, markInboundVendorMode: async () => {},
-    loadConversationState: async () => (draft ? { session: draft, draft: draft.draft, schemaVersion: 1 } : { session: null, draft: null, schemaVersion: 1 }),
+    loadConversationState: async () => (draft ? { session: draft, draft: draft.draft, schemaVersion: 1, updatedAt: new Date(Date.now() - state.draftAgeHours * 3600_000).toISOString() } : { session: null, draft: null, schemaVersion: 1 }),
     saveConversationState: async () => {},
-    enqueueOutbox: async (o) => { state.out.push(o); return { inserted: true }; },
+    enqueueOutbox: async (o) => { state.out.push(o); return { inserted: !(state.swallow && !o.idempotencyKey.startsWith('fallback:')) }; },
     createRequestFromCapture: async () => null, persistCatalogGaps: async () => {}, recordStatusEvent: async () => true,
     bumpInboundRate: async () => state.rate, markLinkOutSent: async () => {},
-    loadPlanState: async () => null, markWebhookProcessed: async () => {}, log: () => {},
+    loadPlanState: async () => (who.planOpen ? openPlan(who.userId) : null), markWebhookProcessed: async () => {}, log: () => {},
     getPendingAction: real.getPendingAction, setPendingAction: real.setPendingAction, clearPendingAction: real.clearPendingAction,
-    flowYields: real.flowYields, setActiveChat: real.setActiveChat, recordOutcome: real.recordOutcome,
+    chatTitle: real.chatTitle, flowYields: real.flowYields, setActiveChat: real.setActiveChat, recordOutcome: real.recordOutcome,
     resolveLeadContext: real.resolveLeadContext, listOpenVendorLeads: real.listOpenVendorLeads,
     relayAskMessage: real.relayAskMessage, routeVendorInbound: real.routeVendorInbound,
     relayReply: (input) => (state.relayThrows ? Promise.reject(new Error('relay_rpc_failed')) : real.relayReply(input)),
@@ -138,7 +145,7 @@ export const tests = [
       const p = await pair(admin, as);
       const vendor = await phone(admin, as, p.vendorSide);
       await vendor.tap(`lead:ask:${p.leadId}`);
-      assert.match(await vendor.text('What time should I come?'), /Question sent to the buyer/);
+      assert.match(await vendor.text('What time should I come?'), SENT_BUYER);
       await say(admin, as, p.conversationId, 'buyer', 'Any time after 2');
       const answer = await vendor.text('I will be there at 3');
       assert.match(answer, SENT_BUYER);
@@ -248,24 +255,26 @@ export const tests = [
     },
   },
   {
-    name: '8. every inbound path answers or records an outcome: human-controlled, rate limit, duplicate, error',
+    name: '8. every inbound path answers or records an outcome: human-controlled, blocked, rate limit, duplicate, error, fallback',
     async run({ admin, as }) {
       const p = await pair(admin, as);
       const vendor = await phone(admin, as, { ...p.vendorSide, humanControlled: true });
       await say(admin, as, p.conversationId, 'buyer', 'Hello');
-      // Human-controlled: a short answer (once an hour), and the outcome is recorded. Not the old silent skip.
-      assert.match(await vendor.text('Hi there'), /member of the AskAlert team/);
-      assert.equal((await outcomes(admin, p.vendorSide.identityId)).at(-1).outcome, 'human_handoff');
-      const waitKey = vendor.out().at(-1).idempotencyKey;
-      await vendor.text('Anyone?');
-      assert.equal(vendor.out().at(-1).idempotencyKey, waitKey, 'one notice an hour: the same key, so the outbox keeps one');
-      assert.equal((await outcomes(admin, p.vendorSide.identityId)).at(-1).outcome, 'human_handoff');
-      // A swipe on a relayed message still goes through.
-      await admin.query("update public.whatsapp_outbox set provider_wamid = 'wamid.p150.swipe' where identity_id = $1 and idempotency_key like 'relay:%'", [p.vendorSide.identityId]);
-      assert.match(await vendor.text('Swiped answer', 'wamid.p150.swipe'), SENT_BUYER);
+      // A team member holds the support thread, but a chat with a buyer is human to human: it goes through.
+      assert.match(await vendor.text('Hi there'), SENT_BUYER);
+      assert.equal((await outcomes(admin, p.vendorSide.identityId)).at(-1).outcome, 'routed');
+      // Nothing to route to: every message gets an answer with the next step, and an outcome.
+      await admin.query("update public.whatsapp_active_chat set counterpart_at = now() - interval '80 hours' where identity_id = $1", [p.vendorSide.identityId]);
+      await admin.query("update public.vendor_leads set status = 'declined' where id = $1", [p.leadId]);
+      for (const word of ['Anyone?', 'Hello']) {
+        assert.match(await vendor.text(word), /team is handling your support chat.*Send menu/);
+        assert.equal((await outcomes(admin, p.vendorSide.identityId)).at(-1).outcome, 'human_handoff');
+      }
+      // "menu" always gets out: the thread is handed back and the assistant answers.
+      assert.notEqual(await vendor.text('menu'), '');
+      assert.equal(vendor.state.handedBack, 1);
 
       // Rate limit: one notice, then a recorded outcome each time.
-      vendor.state.humanControlled = false;
       vendor.state.rate = { allowed: false, noticeNeeded: true };
       assert.match(await vendor.text('spam'), /./);
       vendor.state.rate = { allowed: false, noticeNeeded: false };
@@ -284,6 +293,19 @@ export const tests = [
       await assert.rejects(() => vendor.text('Will this go?'), /relay_rpc_failed/);
       assert.match(vendor.out().map((o) => o.payload.body).join(' '), /Something went wrong on our side/);
       assert.equal((await outcomes(admin, p.vendorSide.identityId)).at(-1).outcome, 'error');
+      vendor.state.relayThrows = false;
+
+      // The fallback: a text that got no answer from any path gets "Sorry, I could not handle that message".
+      vendor.state.swallow = true;
+      assert.match(await vendor.text('Something nobody handles'), /Sorry, I could not handle that message\. Send menu to start again\./);
+      assert.equal((await outcomes(admin, p.vendorSide.identityId)).at(-1).outcome, 'fallback');
+      vendor.state.swallow = false;
+
+      // A blocked number: one answer a day is queued, and the outcome is recorded.
+      await admin.query('update public.whatsapp_identities set blocked = true where id = $1', [p.vendorSide.identityId]);
+      const blocked = await phone(admin, as, { ...p.vendorSide, blocked: true });
+      assert.match(await blocked.text('Hello?'), /cannot use AskAlert chat/);
+      assert.equal((await outcomes(admin, p.vendorSide.identityId)).at(-1).outcome, 'blocked');
     },
   },
   {
@@ -340,9 +362,96 @@ export const tests = [
     },
   },
   {
+    name: '12. Vendor Free: a typed message and a Reply tap reach the buyer inside the open window with the monthly chat allowance at zero',
+    async run({ admin, as }) {
+      const p = await pair(admin, as);
+      try {
+      await admin.query("update public.plan_versions set limits = jsonb_set(limits, '{chatMessages}', '0'::jsonb) where plan_id = 'plan_vendor_free'");
+      const vendor = await phone(admin, as, p.vendorSide);
+      const counted = async () => Number((await admin.query("select count(*)::int as n from public.usage_events where user_id = $1", [p.vendorSide.userId])).rows[0].n);
+      const before = await counted();
+      await say(admin, as, p.conversationId, 'buyer', 'Can you quote?');
+      assert.match(await vendor.text('Yes, 40,000 for the job'), SENT_BUYER);
+      assert.match(await vendor.tap(`relay:reply:${p.conversationId}`), /Type your reply/);
+      assert.match(await vendor.text('Starting Monday'), SENT_BUYER);
+      assert.deepEqual((await msgs(admin, p.conversationId)).filter((m) => m.r === 'vendor').map((m) => m.body), ['Yes, 40,000 for the job', 'Starting Monday']);
+      assert.equal(await counted(), before, 'nothing was counted against the vendor');
+      // The buyer's WhatsApp reply to that vendor is delivered to the vendor's WhatsApp too, not held back by the allowance.
+      const buyer = await phone(admin, as, p.buyerSide);
+      assert.match(await buyer.text('Great, thanks'), SENT_VENDOR);
+      const toVendor = (await admin.query("select status from public.whatsapp_outbox where identity_id = $1 and idempotency_key like 'relay:%' order by created_at desc limit 1", [p.vendorSide.identityId])).rows[0];
+      assert.equal(toVendor.status, 'queued');
+      // The same vendor typing in the app, with no allowance, is still stopped: the in-app limit stands.
+      await assert.rejects(() => say(admin, as, p.conversationId, 'vendor', 'in the app'), /plan_limit_reached/);
+      } finally {
+        await admin.query("update public.plan_versions set limits = jsonb_set(limits, '{chatMessages}', '60'::jsonb) where plan_id = 'plan_vendor_free'");
+      }
+    },
+  },
+  {
+    name: '13. a buyer draft: expires after 24 hours, a vendor message beats it, other text gets "unfinished request", not the date error',
+    async run({ admin, as }) {
+      const p = await pair(admin, as);
+      await assignHighRequestPlan(admin, p.buyer);
+      // Draft open at its last step, nothing waiting from a vendor.
+      const buyer = await phone(admin, as, { ...p.buyerSide, planOpen: true, draft: true, draftStep: 'confirm' });
+      assert.equal(await buyer.text('Hi'), 'You have an unfinished request. Reply Continue, Cancel or Menu.');
+      assert.ok(!/date is in the past/.test(buyer.out().map((o) => o.payload.body).join(' ')));
+      assert.equal(await buyer.text('Okay'), 'You have an unfinished request. Reply Continue, Cancel or Menu.');
+      assert.notEqual(await buyer.text('Continue'), 'You have an unfinished request. Reply Continue, Cancel or Menu.');
+      // A vendor message is waiting: the typed text goes to the vendor, not the draft.
+      await say(admin, as, p.conversationId, 'vendor', 'I can come Friday');
+      assert.match(await buyer.text('Friday is fine'), SENT_VENDOR);
+      // 24 hours without touching it: the draft is gone and does not take the message (no "unfinished request" either).
+      const old = await phone(admin, as, { ...p.buyerSide, planOpen: true, draft: true, draftStep: 'confirm' });
+      await admin.query("update public.whatsapp_active_chat set counterpart_at = now() - interval '100 hours' where identity_id = $1", [p.buyerSide.identityId]);
+      old.state.draftAgeHours = 30;
+      const answer = await old.text('Hi');
+      assert.ok(!/unfinished request|date is in the past/.test(answer), answer);
+    },
+  },
+  {
+    name: '14. no inbound path ends with neither a visible answer nor an outcome row',
+    async run({ admin, as }) {
+      const p = await pair(admin, as);
+      await assignHighRequestPlan(admin, p.buyer);
+      const vendor = await phone(admin, as, p.vendorSide);
+      const buyer = await phone(admin, as, { ...p.buyerSide, planOpen: true, draft: true, draftStep: 'confirm' });
+      await say(admin, as, p.conversationId, 'buyer', 'Hello');
+      await say(admin, as, p.conversationId, 'vendor', 'Hi');
+      const stranger = randomUUID();
+      const probes = [
+        ['vendor', (ph) => ph.text('Hi')],
+        ['vendor', (ph) => ph.text('menu')],
+        ['vendor', (ph) => ph.text('help')],
+        ['vendor', (ph) => ph.tap(`relay:reply:${stranger}`)],
+        ['vendor', (ph) => ph.text('Hello after a closed chat')],
+        ['vendor', (ph) => ph.pick(`relay:pick:${stranger}`)],
+        ['vendor', (ph) => ph.tap('some:unknown:button')],
+        ['vendor', (ph) => ph.tap(`lead:decline:${p.leadId}`)],
+        ['vendor', (ph) => ph.text('Pay me on 0123456789')],
+        ['buyer', (ph) => ph.text('Hi')],
+        ['buyer', (ph) => ph.text('menu')],
+        ['buyer', (ph) => ph.tap('some:unknown:button')],
+        ['buyer', (ph) => ph.text('cancel')],
+      ];
+      for (const [who, send] of probes) {
+        const ph = who === 'vendor' ? vendor : buyer;
+        const identityId = who === 'vendor' ? p.vendorSide.identityId : p.buyerSide.identityId;
+        const before = (await outcomes(admin, identityId)).length;
+        const answer = await send(ph);
+        const after = await outcomes(admin, identityId);
+        assert.equal(after.length, before + 1, `${who}: one outcome row for every inbound message`);
+        const quietOnPurpose = ['duplicate', 'rate_limited', 'blocked'].includes(after.at(-1).outcome);
+        assert.ok(answer.length > 0 || quietOnPurpose, `${who}: no answer and no reason (${after.at(-1).outcome})`);
+      }
+    },
+  },
+  {
     name: 'cleanup',
     async run({ admin }) {
       await admin.query("update public.plan_versions set limits = jsonb_set(limits, '{whatsappEnabled}', 'false'::jsonb) where plan_id = 'plan_buyer_free'");
+      await admin.query("update public.plan_versions set limits = jsonb_set(limits, '{chatMessages}', '60'::jsonb) where plan_id = 'plan_vendor_free'");
       await admin.query("delete from public.catalog_versions where change_note = 'p144 moderator'");
       await admin.query("delete from public.catalog_drafts where category_slug like 'p144-%'");
       await admin.query("delete from public.catalog_service_rules where category_slug like 'p144-%'");

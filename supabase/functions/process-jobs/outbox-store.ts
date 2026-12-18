@@ -190,6 +190,10 @@ export function createSupabaseOutboxStore(
         .eq('user_id', userId)
         .maybeSingle();
       const mode = vendor.data?.id ? 'vendor' : 'buyer';
+      // A relayed chat message to a vendor, inside their open window, is not metered (Vendor Free included).
+      if (mode === 'vendor' && key.includes('outbox:relay:')) {
+        return { blocked: false };
+      }
       const { data, error } = await client.rpc('consume_entitlement', {
         p_user_id: userId,
         p_mode: mode,

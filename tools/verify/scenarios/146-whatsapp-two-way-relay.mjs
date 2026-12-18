@@ -46,7 +46,7 @@ async function buyerPhone(admin, as, w) {
     getPendingAction: async () => state.pending,
     setPendingAction: async (_id, kind, payload) => { state.pending = { kind, payload }; },
     clearPendingAction: async () => { state.pending = null; },
-    relayReply: real.relayReply,
+    relayReply: real.relayReply, chatTitle: real.chatTitle,
   };
   const say = async (message) => {
     state.out.length = 0;
@@ -96,7 +96,7 @@ export const tests = [
 
       // 2. The vendor types again without tapping anything: it goes through, and they are told.
       // Before the buyer has answered, this goes by the lead; afterwards by the chat.
-      assert.equal(await vendorText('45,000 naira is my best price'), 'Relayed to the buyer.');
+      assert.match(await vendorText('45,000 naira is my best price'), /^Sent to the buyer( for .+)? ✓/);
       assert.deepEqual((await messages(admin, w)).at(-1), { r: 'vendor', body: '45,000 naira is my best price' });
 
       // 3. The buyer, with an unfinished draft, just types: it reaches the vendor, not the draft.
