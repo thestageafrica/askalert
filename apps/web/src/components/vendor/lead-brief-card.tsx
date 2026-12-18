@@ -10,6 +10,11 @@ export function briefWhen(date: string | undefined, time: string | undefined): s
   return time ? `${day}, ${time}` : day;
 }
 
+/** The one line a vendor reads about an inspection: "Inspection first requested, preferred Thu 17 Dec 2026, 10:30". */
+export function inspectionLine(when: string | null): string {
+  return when ? `Inspection first requested, preferred ${when}` : 'Inspection first requested';
+}
+
 /** What the buyer wrote, when they want the job, and whether they asked for an inspection. */
 export function LeadBriefCard({ brief }: { brief: LeadBrief }) {
   const jobWhen = briefWhen(brief.jobDate, brief.jobTime);
@@ -25,10 +30,8 @@ export function LeadBriefCard({ brief }: { brief: LeadBrief }) {
       ) : null}
       {asked || oldPreference ? (
         <div className="mt-3 rounded-2xl border border-orange-500/40 bg-orange-500/10 px-3 py-2">
-          <p className="text-sm font-extrabold text-foreground">{asked ? 'Asked for an inspection' : 'Preferred time'}</p>
-          {inspectionWhen ? (
-            <p className="text-sm text-foreground">{asked ? `Preferred date and time: ${inspectionWhen}` : inspectionWhen}</p>
-          ) : null}
+          <p className="text-sm font-extrabold text-foreground">{asked ? inspectionLine(inspectionWhen) : 'Preferred time'}</p>
+          {!asked && inspectionWhen ? <p className="text-sm text-foreground">{inspectionWhen}</p> : null}
         </div>
       ) : brief.inspectionRequested === false ? (
         <p className="mt-3 text-sm text-muted-foreground">Did not ask for an inspection.</p>
