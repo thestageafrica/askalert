@@ -37,6 +37,23 @@ export async function recordPrefSkip(
   });
 }
 
+/**
+ * Is this notice let through during quiet hours? Payment due, booking confirmed, the check-in code and visit reminders always are,
+ * and so is anything for a request the buyer acted on in the last 30 minutes. The database decides (notification_quiet_exempt),
+ * so every sender agrees. A failed lookup holds the notice, as quiet hours always did.
+ */
+export async function isQuietExempt(
+  call: RpcData,
+  input: { requestId: string | null | undefined; buyerUserId: string | null | undefined; kind: string },
+): Promise<boolean> {
+  const data = await call('notification_quiet_exempt', {
+    p_request_id: input.requestId ?? null,
+    p_buyer_user_id: input.buyerUserId ?? null,
+    p_kind: input.kind,
+  });
+  return Boolean(data && typeof data === 'object' && (data as { exempt?: unknown }).exempt === true);
+}
+
 export type UnsubscribeEnv = { get(name: string): string | undefined };
 
 /**

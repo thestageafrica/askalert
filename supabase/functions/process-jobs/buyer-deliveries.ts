@@ -28,6 +28,7 @@ import { classifyPushResponse } from './push-result.ts';
 import {
   PREF_OFF,
   checkNotificationPref,
+  isQuietExempt,
   unsubscribeFor,
   type PrefVerdict,
 } from '../_shared/notification-prefs.ts';
@@ -180,6 +181,11 @@ function quietNow(prefs: ClaimedDelivery['preferences']): boolean {
     startHour: Number(qh.startHour ?? 21),
     endHour: Number(qh.endHour ?? 7),
   });
+}
+
+/** Held for quiet hours, unless the drain found this notice exempt (payment due, booking confirmed, check-in code, a request the buyer is working on). */
+function heldByQuietHours(row: ClaimedDelivery): boolean {
+  return !(row as { quiet_exempt?: boolean }).quiet_exempt && quietNow(row.preferences);
 }
 
 function minutesUntilQuietEnd(prefs: ClaimedDelivery['preferences']): number {
@@ -362,7 +368,7 @@ async function enqueueWhatsApp(
     await finish(client, row.id, 'skipped', 'no_identity');
     return 'skipped';
   }
-  if (quietNow(row.preferences)) {
+  if (heldByQuietHours(row)) {
     await finish(client, row.id, 'queued', 'quiet_hours', minutesUntilQuietEnd(row.preferences));
     return 'held';
   }
@@ -427,7 +433,9 @@ async function enqueueWhatsApp(
   };
 
   if (decision.action === 'interactive') {
+    const sentAtMs = Date.now();
     const built = buildBuyerQuoteCardPayload({
+      sentAtMs,
       requestId: row.request_id,
       deliveryId: row.id,
       options,
@@ -462,11 +470,24 @@ async function enqueueWhatsApp(
         });
       }
     }
-    return insertOutbox(client, row, built.outbox, `buyer-quote:${row.id}`, log, {
+    const queued = await insertOutbox(client, row, built.outbox, `buyer-quote:${row.id}`, log, {
       free_nudge: false,
       reason: 'queued_outbox',
       quote_ids: built.quoteIds,
     });
+    if (queued === 'sent') {
+      // This is now the newest options message for the request: a Choose tap on an older one is refused.
+      const ids = built.quoteIds.filter((id) => id.length === 36);
+      if (ids.length > 0) {
+        const { error: listError } = await client.rpc('service_record_quote_list', {
+          p_request_id: row.request_id,
+          p_quote_ids: ids,
+          p_sent_at_ms: sentAtMs,
+        });
+        if (listError) log({ event: 'buyer_quote_list_record_failed', delivery_id: row.id });
+      }
+    }
+    return queued;
   }
 
   // Template path (window closed).
@@ -518,7 +539,7 @@ async function sendPush(
   row: ClaimedDelivery,
   log: SafeLog,
 ): Promise<'sent' | 'skipped' | 'failed' | 'held'> {
-  if (quietNow(row.preferences)) {
+  if (heldByQuietHours(row)) {
     await finish(client, row.id, 'queued', 'quiet_hours', minutesUntilQuietEnd(row.preferences));
     return 'held';
   }
@@ -582,7 +603,7 @@ async function sendEmail(
   log: SafeLog,
   pref: PrefVerdict,
 ): Promise<'sent' | 'skipped' | 'failed' | 'held'> {
-  if (quietNow(row.preferences)) {
+  if (heldByQuietHours(row)) {
     await finish(client, row.id, 'queued', 'quiet_hours', minutesUntilQuietEnd(row.preferences));
     return 'held';
   }
@@ -739,6 +760,14 @@ export async function drainBuyerUpdateDeliveries(
         await finish(client, row.id, 'skipped', PREF_OFF);
         result.skipped += 1;
         continue;
+      }
+      // Quiet hours do not hold the notices a buyer needs at once, or anything for a request they are working on.
+      if (row.channel !== 'in_app' && quietNow(row.preferences)) {
+        (row as { quiet_exempt?: boolean }).quiet_exempt = await isQuietExempt(callRpc, {
+          requestId: row.request_id,
+          buyerUserId: row.buyer_user_id,
+          kind: row.milestone,
+        });
       }
       if (row.channel === 'whatsapp') {
         outcome = await enqueueWhatsApp(client, row, log);

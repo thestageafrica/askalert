@@ -182,6 +182,8 @@ Deno.serve(async (request) => {
       emailVerified: row.email_verified && Boolean(row.email),
       emailEnabled: row.email_enabled,
       notificationType: STATUS_KINDS.has(row.kind) ? 'vendor_status' : 'vendor_event',
+      // A confirmed booking and a visit reminder are not held by quiet hours.
+      ignoreQuietHours: row.kind === 'booking_confirmed' || row.kind === 'visit_reminder',
     });
 
     if (plan.action === 'skip') {

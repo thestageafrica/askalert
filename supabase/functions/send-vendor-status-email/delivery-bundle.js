@@ -4734,6 +4734,9 @@ function planVendorStatusEmail(input) {
   if (email?.outcome === "send_now") {
     return { action: "send" };
   }
+  if (email?.outcome === "escalate_later" && input.ignoreQuietHours) {
+    return { action: "send" };
+  }
   if (email?.outcome === "escalate_later") {
     return { action: "hold", afterMinutes: email.afterMinutes ?? 60 };
   }

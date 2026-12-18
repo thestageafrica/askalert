@@ -85,6 +85,8 @@ export function planVendorStatusEmail(input: {
   emailEnabled: boolean;
   /** Which preference row decides: a review result (the default) or any other vendor notice. */
   notificationType?: 'vendor_status' | 'vendor_event';
+  /** A notice that quiet hours do not hold (booking confirmed, visit reminder). */
+  ignoreQuietHours?: boolean;
   now?: Date;
 }): VendorStatusEmailPlan {
   if (!input.emailEnabled) {
@@ -108,6 +110,9 @@ export function planVendorStatusEmail(input: {
 
   const email = plan.decisions.find((decision) => decision.channel === 'email');
   if (email?.outcome === 'send_now') {
+    return { action: 'send' };
+  }
+  if (email?.outcome === 'escalate_later' && input.ignoreQuietHours) {
     return { action: 'send' };
   }
   if (email?.outcome === 'escalate_later') {

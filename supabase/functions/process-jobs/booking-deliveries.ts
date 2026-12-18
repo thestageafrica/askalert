@@ -100,7 +100,16 @@ export async function drainBookingWhatsApp(
           result.skipped += 1;
           continue;
         }
-        const quiet = isInQuietHours(new Date(), { startHour: 21, endHour: 7 });
+        let quiet = isInQuietHours(new Date(), { startHour: 21, endHour: 7 });
+        if (quiet && !rule.urgent) {
+          // Payment due and visit reminders are not held by quiet hours; neither is anything on a request the buyer is working on.
+          const quietKind = String(rule.kind) === 'payment_due' ? 'payment_due' : /^visit_reminder/.test(String(row.event_key)) ? 'visit_reminder' : String(rule.kind);
+          if (quietKind === 'payment_due' || quietKind === 'visit_reminder') quiet = false;
+          else if (r.role === 'buyer') {
+            const exempt = await callRpc('notification_quiet_exempt_for_booking', { p_booking_id: row.booking_id, p_buyer_user_id: r.user_id, p_kind: quietKind });
+            if ((exempt as { exempt?: boolean } | null)?.exempt === true) quiet = false;
+          }
+        }
         const decision = decideBookingDelivery({
           lastInboundAt: r.last_inbound_at,
           optedOutAt: r.opted_out_at,
