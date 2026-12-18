@@ -22,6 +22,7 @@ import {
   DEFAULT_VALID_HOURS,
   inspectionBreakdown,
   jobPriceBreakdown,
+  quoteTerms,
   readBreakdownLines,
   type QuoteSubmission,
 } from '../../lib/app/quote-lines';
@@ -184,7 +185,10 @@ export function LeadDetailPanel({
       return;
     }
     const revising = jobQuote !== null && editable(jobQuote);
-    const breakdown = jobPriceBreakdown(submission.items, submission.validHours);
+    const breakdown = {
+      ...(revising && jobQuote ? quoteTerms(jobQuote.breakdown) : {}),
+      ...jobPriceBreakdown(submission.items, submission.validHours),
+    };
     setBusy(true);
     setMessage(null);
     const client = authClient();

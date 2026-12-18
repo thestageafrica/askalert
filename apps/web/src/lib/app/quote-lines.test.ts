@@ -40,3 +40,17 @@ describe('quote lines: one shape for every web quote', () => {
     ]);
   });
 });
+
+import { quoteTerms } from './quote-lines';
+
+describe('terms carried through a web revision', () => {
+  it('hands back only the four terms, never lines or validity', () => {
+    expect(quoteTerms({ lines: [{ name: 'a', amount_minor: 1 }], validHours: 48, conditions: 'workmanship not', includesMaterials: true, includesTransport: false, earliestAvailability: 'tomorrow', other: 1 }))
+      .toEqual({ conditions: 'workmanship not', includesMaterials: true, includesTransport: false, earliestAvailability: 'tomorrow' });
+  });
+  it('gives nothing for a quote with no terms', () => {
+    expect(quoteTerms({})).toEqual({});
+    expect(quoteTerms(null)).toEqual({});
+    expect(quoteTerms({ conditions: '' })).toEqual({});
+  });
+});

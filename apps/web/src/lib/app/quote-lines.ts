@@ -21,6 +21,21 @@ export function jobPriceBreakdown(items: JobQuoteItem[], validHours: number): Re
   return { lines: items.map((i) => ({ name: i.name, amount_minor: i.amount_minor })), validHours };
 }
 
+/**
+ * The terms a vendor typed on WhatsApp (what is included, when they can start, conditions). The database replaces a quote's
+ * terms with whatever a revision carries, and the web form has no field for them, so a web revision hands them back
+ * unchanged instead of wiping them.
+ */
+export function quoteTerms(breakdown: Record<string, unknown> | null | undefined): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  if (!breakdown) return out;
+  if (typeof breakdown.includesMaterials === 'boolean') out.includesMaterials = breakdown.includesMaterials;
+  if (typeof breakdown.includesTransport === 'boolean') out.includesTransport = breakdown.includesTransport;
+  if (typeof breakdown.earliestAvailability === 'string' && breakdown.earliestAvailability) out.earliestAvailability = breakdown.earliestAvailability;
+  if (typeof breakdown.conditions === 'string' && breakdown.conditions) out.conditions = breakdown.conditions;
+  return out;
+}
+
 /** An inspection offer carries the visit time and the validity; the fee is its amount. */
 export function inspectionBreakdown(visitAt: string, validHours: number): Record<string, unknown> {
   return { visitAt, validHours };
