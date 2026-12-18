@@ -1,5 +1,9 @@
 import type { NotificationEventType, PushPayload } from './push-types';
 
+/** Served paths under apps/web/public (static export). The badge is white on transparent. */
+const PUSH_ICON_PATH = '/icons/icon-192.png';
+const PUSH_BADGE_PATH = '/icons/badge-96.png';
+
 /**
  * Generic copy only — never names, prices, phones or addresses.
  */
@@ -42,6 +46,8 @@ export function buildPushPayload(input: {
     url: input.url,
     tag: input.eventType,
     notificationId: input.notificationId,
+    icon: PUSH_ICON_PATH,
+    badge: PUSH_BADGE_PATH,
   };
 }
 

@@ -10,6 +10,9 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 import webpush from 'https://esm.sh/web-push@3.6.7';
 import { safeWebPath } from '../_shared/auth-email/web-links.ts';
 
+const PUSH_ICON_PATH = '/icons/icon-192.png';
+const PUSH_BADGE_PATH = '/icons/badge-96.png';
+
 const cors = {
   'access-control-allow-origin': '*',
   'access-control-allow-headers':
@@ -121,6 +124,9 @@ Deno.serve(async (request) => {
     url: safeWebPath(notification.url, '/app/'),
     notificationId: notification.id,
     mode: notification.mode ?? 'buyer',
+    // Files served from apps/web/public/icons; the badge is a transparent white mask.
+    icon: PUSH_ICON_PATH,
+    badge: PUSH_BADGE_PATH,
   });
 
   let sent = 0;

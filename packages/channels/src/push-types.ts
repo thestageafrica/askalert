@@ -61,6 +61,8 @@ export type PushPayload = {
   url: string;
   tag?: string;
   notificationId?: string;
+  icon?: string;
+  badge?: string;
 };
 
 export type PushSendResult = {

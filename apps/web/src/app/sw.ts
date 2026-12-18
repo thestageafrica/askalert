@@ -34,6 +34,8 @@ serwist.addEventListeners();
 
 type PushData = {
   title?: string;
+  icon?: string;
+  badge?: string;
   body?: string;
   url?: string;
   notificationId?: string;
@@ -60,8 +62,9 @@ self.addEventListener('push', (event) => {
     self.registration.showNotification(title, {
       body,
       data: { url, notificationId: data.notificationId, mode },
-      badge: '/icons/icon-192.png',
-      icon: '/icons/icon-192.png',
+      // badge is a white-on-transparent 96px mask (Android reads only its alpha).
+      badge: data.badge?.startsWith('/') ? data.badge : '/icons/badge-96.png',
+      icon: data.icon?.startsWith('/') ? data.icon : '/icons/icon-192.png',
     }),
   );
 });
