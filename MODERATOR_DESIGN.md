@@ -144,3 +144,7 @@ rules and contact filter first (a block there is refused as before) -> stored as
 1. Apply migrations 73 and 74, deploy `moderate-message` (`npx supabase functions deploy moderate-message --project-ref krrvatcjgytdbsiyvqyh --yes`). It needs the existing `ANTHROPIC_API_KEY` and `CRON_SHARED_SECRET` secrets, and the `functions_base_url` row in `app_runtime_config` (the same one `process-jobs` uses).
 2. Open Messages under review, set the mode to Test (`shadow`), and read the counts for a week.
 3. Add the extra cases, run the live role eval, then set the mode to On (`enforce`) for the pilot.
+
+## 5. Rule for Autopilot (Prompt 143, not built)
+
+Autopilot counters must never be derived from the buyer's ceiling: no "ceiling minus ₦1,000", no percentage of the ceiling, no step towards it. They come from the target and the policy only. The ceiling is used for one thing, refusing an offer above it. A counter computed from the ceiling tells the vendor what the ceiling is, which is the leak migrations 84 and 86 close.

@@ -392,13 +392,27 @@ export function createSupabaseWhatsAppStore(
         log({ event: 'relay_reply_error', code: error.code ?? 'unknown' });
         return { status: 'none' as const };
       }
-      const row = data as { status?: string; role?: string; filtered?: boolean; is_vendor?: boolean } | null;
+      const row = data as { status?: string; role?: string; filtered?: boolean; is_vendor?: boolean; lead_id?: string } | null;
       return {
-        status: (row?.status ?? 'none') as 'sent' | 'refused' | 'failed' | 'closed' | 'none',
+        status: (row?.status ?? 'none') as 'sent' | 'refused' | 'failed' | 'closed' | 'none' | 'lead',
+        ...(row?.lead_id ? { leadId: row.lead_id } : {}),
         role: row?.role as 'buyer' | 'vendor' | undefined,
         filtered: Boolean(row?.filtered),
         isVendor: Boolean(row?.is_vendor),
       };
+    },
+
+    async declineLead(input: { identityId: string; leadId: string }) {
+      const { data, error } = await client.rpc('whatsapp_vendor_decline_lead', {
+        p_identity_id: input.identityId,
+        p_lead_id: input.leadId,
+      });
+      if (error) {
+        log({ event: 'lead_decline_error', code: error.code ?? 'unknown' });
+        return { status: 'failed' as const };
+      }
+      const status = (data as { status?: string } | null)?.status;
+      return { status: status === 'declined' ? ('declined' as const) : ('closed' as const) };
     },
 
     async isRelayRefused(body: string) {

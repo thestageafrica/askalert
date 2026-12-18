@@ -929,7 +929,7 @@ function BudgetStep({
     <div className="space-y-4">
       <StepIntro
         title="Budget (optional)"
-        body="Helps vendors stay realistic. You can leave this blank."
+        body="Vendors never see your budget. We use it only to shortlist quotes for you. Leave it blank if you prefer."
       />
       <Input
         label="Minimum (₦)"

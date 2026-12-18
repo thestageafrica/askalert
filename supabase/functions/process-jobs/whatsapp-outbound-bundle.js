@@ -5711,6 +5711,16 @@ async function processWhatsAppOutboxBatch(store, config) {
       store.log({ event: "outbox_skipped", reason: gate.reason, id: row.id });
       continue;
     }
+    const serviceWindowOnly = row.payload.serviceWindowOnly === true;
+    if (serviceWindowOnly && gate.action === "require_template") {
+      await store.markStatus(row.id, "skipped", {
+        errorCode: "window_closed_service_only",
+        releaseLease: true
+      });
+      result.skipped += 1;
+      store.log({ event: "outbox_skipped", reason: "window_closed_service_only", id: row.id });
+      continue;
+    }
     const payloadKind = String(row.payload.kind ?? "text");
     if (gate.action === "require_template" && (payloadKind === "image" || payloadKind === "document")) {
       await store.markStatus(row.id, "failed", {
@@ -5773,7 +5783,7 @@ async function processWhatsAppOutboxBatch(store, config) {
       result.failed += 1;
       continue;
     }
-    if (store.consumeEntitlement) {
+    if (store.consumeEntitlement && !serviceWindowOnly) {
       const isTemplate = String(row.payload.kind ?? "") === "template";
       const metered = await store.consumeEntitlement({
         identityId: row.identityId,

@@ -2,6 +2,7 @@ import {
   buildVendorAskTypePrompt,
   maskContactDetails,
   parseAssistSuggestionButtonReply,
+  parseLeadActionButtonReply,
   parseLeadAskButtonReply,
   parseLeadPickButtonReply,
 } from '@askalert/channels';
@@ -201,6 +202,8 @@ export type WhatsAppStore = {
     contextWamid?: string | null;
     conversationId?: string | null;
   }) => Promise<RelayReplyResult>;
+  /** The Decline button of a new-lead alert. */
+  declineLead?: (input: { identityId: string; leadId: string }) => Promise<{ status: 'declined' | 'closed' | 'failed' }>;
   /** Would the chat refuse this text? Asked before an unsent text is parked for the lead pick. */
   isRelayRefused?: (body: string) => Promise<boolean>;
   /** Prompt 101: ensure buyer_vendor + send. The body is as typed: the database judges it, then masks it. */
@@ -422,7 +425,9 @@ function isDownloadableKind(
 }
 
 type RelayReplyResult = {
-  status: 'sent' | 'refused' | 'failed' | 'closed' | 'none';
+  /** 'lead': a swipe-reply to a new-lead alert whose chat is not open yet. */
+  status: 'sent' | 'refused' | 'failed' | 'closed' | 'none' | 'lead';
+  leadId?: string;
   role?: 'buyer' | 'vendor';
   filtered?: boolean;
   isVendor?: boolean;
@@ -992,6 +997,21 @@ async function processInboundEvent(
       return { outbox };
     }
 
+    // Lead alert: Decline.
+    const leadAction = event.replyId ? parseLeadActionButtonReply(event.replyId) : null;
+    if (leadAction?.action === 'decline' && leadAction.leadId && store.declineLead) {
+      await enterVendorMode();
+      const { status } = await store.declineLead({ identityId: identity.id, leadId: leadAction.leadId });
+      const body =
+        status === 'declined'
+          ? 'Declined. We will not ask you about this request again.'
+          : status === 'closed'
+            ? 'That request is no longer open.'
+            : 'Could not decline it. Try again in the app.';
+      if (await writeOutbox(store, config, identity, thread.id, `lead-decline:${event.wamid}`, body)) outbox += 1;
+      return { outbox };
+    }
+
     // Prompt 101: vendor lead Ask button.
     const leadAsk = event.replyId ? parseLeadAskButtonReply(event.replyId) : null;
     if (leadAsk && store.setPendingAction) {
@@ -1269,6 +1289,22 @@ async function processInboundEvent(
     let vendorText = false;
     if (store.relayReply && inboundText && !event.replyId && !keyword && identity.identityState !== 'vendor_intake') {
       const result = await store.relayReply({ identityId: identity.id, body: inboundText, contextWamid: event.contextWamid ?? null });
+      if (result.status === 'lead' && result.leadId && store.resolveLeadContext && store.relayAskMessage) {
+        await enterVendorMode();
+        const lead = await store.resolveLeadContext({ leadId: result.leadId, identityId: identity.id });
+        const relayed = lead
+          ? await store.relayAskMessage({ requestId: lead.requestId, vendorProfileId: lead.vendorProfileId, body: inboundText, senderRole: 'vendor' })
+          : null;
+        const body = !relayed
+          ? 'That request is no longer open.'
+          : relayed.ok
+            ? relayed.filtered || maskContactDetails(inboundText).masked
+              ? 'Sent to the buyer. We hid contact details.'
+              : 'Sent to the buyer.'
+            : relayFailureReply(relayed, 'Could not send. Try again in the app.');
+        if (await writeOutbox(store, config, identity, thread.id, `lead-swipe:${event.wamid}`, body)) outbox += 1;
+        return { outbox };
+      }
       if (result.status !== 'none') {
         if (result.role === 'vendor') await enterVendorMode();
         if (await writeOutbox(store, config, identity, thread.id, `relay-text:${event.wamid}`, relayResultReply(result))) outbox += 1;

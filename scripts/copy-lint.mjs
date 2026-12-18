@@ -28,6 +28,9 @@ const ESCROW_BANNED_PATTERNS = [
   /\bprotect(?:ed|ing)? (?:your )?payment(?!s are coming soon)\b/i,
 ];
 
+/** Wording we withdrew because it is untrue. Banned whatever the escrow flags say. */
+const RETIRED_PATTERNS = [/\bhelps? vendors stay realistic\b/i];
+
 const SCAN_ROOTS = ['apps/web/src', 'apps/admin/src', 'packages/ui/src', 'packages/emails'];
 const SKIP_DIR_NAMES = new Set(['node_modules', 'dist', '.next', 'out', 'coverage', '.turbo']);
 
@@ -123,10 +126,9 @@ async function walk(dir) {
 }
 
 async function main() {
-  if (escrowWordingAllowed()) {
-    console.log('copy-lint: escrow wording allowed (live + partner details). OK');
-    return;
-  }
+  const banned = escrowWordingAllowed()
+    ? RETIRED_PATTERNS
+    : [...ESCROW_BANNED_PATTERNS, ...RETIRED_PATTERNS];
 
   const hits = [];
   for (const rel of SCAN_ROOTS) {
@@ -143,7 +145,7 @@ async function main() {
         if (snippetAllowed(snippet.text)) {
           continue;
         }
-        for (const pattern of ESCROW_BANNED_PATTERNS) {
+        for (const pattern of banned) {
           if (pattern.test(snippet.text)) {
             hits.push({
               file: path.relative(root, file),
@@ -159,7 +161,7 @@ async function main() {
 
   if (hits.length > 0) {
     console.error(
-      'copy-lint failed: escrow wording appears while ESCROW_ENABLED is not live-approved.\n',
+      'copy-lint failed: banned wording (escrow claims that are not live-approved, or retired copy).\n',
     );
     for (const hit of hits.slice(0, 50)) {
       console.error(`- ${hit.file}:${hit.line} [${hit.pattern}] ${hit.excerpt}`);
@@ -170,7 +172,7 @@ async function main() {
     process.exit(1);
   }
 
-  console.log('copy-lint: no banned escrow wording in user-facing sources. OK');
+  console.log('copy-lint: no banned wording in user-facing sources. OK');
 }
 
 main().catch((error) => {

@@ -154,6 +154,18 @@ export async function processWhatsAppOutboxBatch(
       continue;
     }
 
+    // A message allowed only inside the 24-hour window: never a template, and not metered.
+    const serviceWindowOnly = row.payload.serviceWindowOnly === true;
+    if (serviceWindowOnly && gate.action === 'require_template') {
+      await store.markStatus(row.id, 'skipped', {
+        errorCode: 'window_closed_service_only',
+        releaseLease: true,
+      });
+      result.skipped += 1;
+      store.log({ event: 'outbox_skipped', reason: 'window_closed_service_only', id: row.id });
+      continue;
+    }
+
     const payloadKind = String(row.payload.kind ?? 'text');
     if (
       gate.action === 'require_template' &&
@@ -236,7 +248,7 @@ export async function processWhatsAppOutboxBatch(
       continue;
     }
 
-    if (store.consumeEntitlement) {
+    if (store.consumeEntitlement && !serviceWindowOnly) {
       const isTemplate = String(row.payload.kind ?? '') === 'template';
       const metered = await store.consumeEntitlement({
         identityId: row.identityId,

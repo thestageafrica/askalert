@@ -10396,6 +10396,26 @@ function parseLeadPickButtonReply(replyId) {
   }
   return { leadId: match[1] };
 }
+function parseLeadActionButtonReply(replyId) {
+  const trimmed = replyId.trim();
+  const scoped = /^lead:(quote|decline|rate_card):([0-9a-f-]{36})$/i.exec(trimmed);
+  if (scoped) {
+    return {
+      action: scoped[1].toLowerCase(),
+      leadId: scoped[2]
+    };
+  }
+  if (trimmed === "lead:quote") {
+    return { action: "quote", leadId: null };
+  }
+  if (trimmed === "lead:decline") {
+    return { action: "decline", leadId: null };
+  }
+  if (trimmed === "lead:rate_card") {
+    return { action: "rate_card", leadId: null };
+  }
+  return null;
+}
 function buildVendorAskTypePrompt() {
   return "Type your question for the buyer. Keep it short \u2014 no phone numbers.";
 }
@@ -12542,6 +12562,14 @@ async function processInboundEvent(event, config, baseStore, claude, media) {
       if (await writeOutbox(store, config, identity, thread.id, `relay-reply:${event.wamid}`, "Type your reply. No phone numbers or payment details.")) outbox += 1;
       return { outbox };
     }
+    const leadAction = event.replyId ? parseLeadActionButtonReply(event.replyId) : null;
+    if (leadAction?.action === "decline" && leadAction.leadId && store.declineLead) {
+      await enterVendorMode();
+      const { status } = await store.declineLead({ identityId: identity.id, leadId: leadAction.leadId });
+      const body = status === "declined" ? "Declined. We will not ask you about this request again." : status === "closed" ? "That request is no longer open." : "Could not decline it. Try again in the app.";
+      if (await writeOutbox(store, config, identity, thread.id, `lead-decline:${event.wamid}`, body)) outbox += 1;
+      return { outbox };
+    }
     const leadAsk = event.replyId ? parseLeadAskButtonReply(event.replyId) : null;
     if (leadAsk && store.setPendingAction) {
       await enterVendorMode();
@@ -12770,6 +12798,14 @@ async function processInboundEvent(event, config, baseStore, claude, media) {
     let vendorText = false;
     if (store.relayReply && inboundText && !event.replyId && !keyword && identity.identityState !== "vendor_intake") {
       const result = await store.relayReply({ identityId: identity.id, body: inboundText, contextWamid: event.contextWamid ?? null });
+      if (result.status === "lead" && result.leadId && store.resolveLeadContext && store.relayAskMessage) {
+        await enterVendorMode();
+        const lead = await store.resolveLeadContext({ leadId: result.leadId, identityId: identity.id });
+        const relayed = lead ? await store.relayAskMessage({ requestId: lead.requestId, vendorProfileId: lead.vendorProfileId, body: inboundText, senderRole: "vendor" }) : null;
+        const body = !relayed ? "That request is no longer open." : relayed.ok ? relayed.filtered || maskContactDetails(inboundText).masked ? "Sent to the buyer. We hid contact details." : "Sent to the buyer." : relayFailureReply(relayed, "Could not send. Try again in the app.");
+        if (await writeOutbox(store, config, identity, thread.id, `lead-swipe:${event.wamid}`, body)) outbox += 1;
+        return { outbox };
+      }
       if (result.status !== "none") {
         if (result.role === "vendor") await enterVendorMode();
         if (await writeOutbox(store, config, identity, thread.id, `relay-text:${event.wamid}`, relayResultReply(result))) outbox += 1;
