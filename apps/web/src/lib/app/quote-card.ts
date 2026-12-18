@@ -30,6 +30,20 @@ export async function fetchQuoteCard(client: AskAlertSupabase, quoteId: string):
   return parsed.success ? parsed.data : null;
 }
 
+const str = (value: unknown): string | null => (typeof value === 'string' && value.trim() ? value.trim() : null);
+const bool = (value: unknown): boolean | null => (typeof value === 'boolean' ? value : null);
+
+/** The terms a vendor typed travel in the quote's breakdown; the card shows them even before the server card loads. */
+function termsFrom(quote: Quote): Pick<QuoteCardData, 'includes_materials' | 'includes_transport' | 'earliest_availability' | 'conditions'> {
+  const b = quote.breakdown ?? {};
+  return {
+    includes_materials: bool(b.includesMaterials),
+    includes_transport: bool(b.includesTransport),
+    earliest_availability: str(b.earliestAvailability),
+    conditions: str(b.conditions),
+  };
+}
+
 /** Used while the server card loads, or if it cannot: the same words, built from the quote on screen. */
 export function localQuoteCard(quote: Quote): QuoteCardData {
   const naira = (m: number) => formatNaira(createMoney(m));
@@ -45,6 +59,7 @@ export function localQuoteCard(quote: Quote): QuoteCardData {
       inspection_text: `Inspection ${naira(fee)}, credited to the job`,
       job_price_text: 'Job price after the visit',
       button_text: `Book inspection ${naira(fee)}`,
+      ...termsFrom(quote),
     };
   }
   return {
@@ -54,5 +69,6 @@ export function localQuoteCard(quote: Quote): QuoteCardData {
     price_minor: quote.priceMinor,
     price_text: `Fixed price ${naira(quote.priceMinor)}`,
     button_text: `Book for ${naira(quote.priceMinor)}`,
+    ...termsFrom(quote),
   };
 }

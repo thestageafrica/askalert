@@ -176,6 +176,11 @@ describe('what a person types back', () => {
     const r = parseBookingInput('price', '₦45,000 materials included, no transport');
     expect(r).toMatchObject({ ok: true, amountMinor: 4500000, includesMaterials: true, includesTransport: false, confidence: 'high' });
   });
+  it('reads the example the vendor is shown: "transport not" means transport is not included, and the rest is kept as terms', () => {
+    const r = parseBookingInput('price', '₦45,000, materials included, transport not, workmanship not, can start tomorrow');
+    expect(r).toMatchObject({ ok: true, amountMinor: 4500000, includesMaterials: true, includesTransport: false, confidence: 'high' });
+    expect(r.ok && r.conditions).toBe('materials included, transport not, workmanship not, can start tomorrow');
+  });
   it('asks one question when materials were not mentioned', () => {
     const r = parseBookingInput('price', '45k');
     expect(r.ok && r.confidence).toBe('low');

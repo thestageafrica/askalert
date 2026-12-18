@@ -102,7 +102,12 @@ export function QuoteCard({
           ) : null}
         </div>
       ) : null}
-      {card.conditions ? <p className="mt-2 text-xs text-muted-foreground">{card.conditions}</p> : null}
+      {card.conditions ? (
+        <p className="mt-3 text-sm text-foreground">
+          <span className="font-semibold">Vendor&apos;s terms: </span>
+          {card.conditions}
+        </p>
+      ) : null}
       {quote.reason ? <p className="mt-3 text-sm text-muted-foreground">{quote.reason}</p> : null}
 
       <Button className="mt-4 min-h-11 w-full" disabled={disabled} onClick={() => onBook(quote)}>

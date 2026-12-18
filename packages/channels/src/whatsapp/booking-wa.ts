@@ -589,7 +589,7 @@ function amountMinorFrom(text: string): number | null {
 function flag(text: string, topicRe: RegExp): boolean | null {
   const topic = { source: `(?:${topicRe.source})` };
   const t = text.toLowerCase();
-  const re = new RegExp(`(?:no|not|without|excluding|exclude|plus|extra)\\s+(?:\\w+\\s+){0,2}${topic.source}|${topic.source}\\s+(?:not\\s+included|excluded|extra)`);
+  const re = new RegExp(`(?:no|not|without|excluding|exclude|plus|extra)\\s+(?:\\w+\\s+){0,2}${topic.source}|${topic.source}\\s+(?:not\\s+included|excluded|extra)|${topic.source}\\s+(?:is\\s+|are\\s+)?not\\b(?!\\s+only)`);
   if (re.test(t)) return false;
   const inc = new RegExp(`(?:include[sd]?|with|inclusive of|incl\\.?)\\s+(?:\\w+\\s+){0,2}${topic.source}|${topic.source}\\s+(?:is\\s+|are\\s+)?included`);
   if (inc.test(t)) return true;
