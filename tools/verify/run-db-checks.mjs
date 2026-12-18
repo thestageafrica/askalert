@@ -88,6 +88,19 @@ export function makeCaller(client) {
   };
 }
 
+// A committed compiled bundle that is older than its source ships old behaviour. Fail before anything else runs.
+// VERIFY_SKIP_BUNDLE_CHECK=1 skips this while iterating on one scenario; the full run and the deploy stamp never skip it.
+if (process.env.VERIFY_SKIP_BUNDLE_CHECK !== '1') {
+  say('Checking the generated bundles are up to date…');
+  const bundles = spawnSync('node', [join(here, '..', '..', 'scripts', 'check-bundles.mjs')], { encoding: 'utf8' });
+  if (bundles.status !== 0) {
+    process.stdout.write(`${bundles.stdout ?? ''}${bundles.stderr ?? ''}`);
+    say('FAILED  a generated bundle is out of date (see above)');
+    process.exit(1);
+  }
+  say('  bundles are up to date');
+}
+
 let exitCode = 0;
 let admin = null;
 

@@ -26,6 +26,8 @@
     "emails:sync-edge": "node scripts/sync-auth-email-shared.mjs",
     "whatsapp:bundle-edge": "node scripts/bundle-whatsapp-process.mjs",
     "whatsapp:bundle-outbound": "node scripts/bundle-whatsapp-outbound.mjs",
+    "bundles:check": "node scripts/check-bundles.mjs",
+    "bundles:fix": "node scripts/check-bundles.mjs --fix",
     "claude-client:sync-edge": "node scripts/sync-claude-client.mjs",
     "eval:agent": "pnpm --filter @askalert/agent eval:agent"
   },

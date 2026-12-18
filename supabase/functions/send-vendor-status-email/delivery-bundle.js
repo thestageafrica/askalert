@@ -4096,11 +4096,13 @@ var entitlementActionSchema = external_exports.enum([
 ]);
 var usageEventTypeSchema = external_exports.enum([
   "ai_tokens",
+  "ai_call",
   "wa_service",
   "wa_utility",
   "wa_template",
   "sms",
   "stt",
+  "stt_minute",
   "places",
   "push",
   "email",
@@ -4108,6 +4110,8 @@ var usageEventTypeSchema = external_exports.enum([
   "vendor_contact",
   "relay_message",
   "ai_suggestion",
+  "assist_suggestion",
+  "autopilot_session",
   "lead_alert",
   "chat_message"
 ]);
@@ -4215,10 +4219,10 @@ var PLAN_CATALOGUE = [
     },
     features: {
       label: "Vendor Pro",
-      summary: "Unlimited lead alerts and verified tools (coming soon).",
-      enabled: false
+      summary: "Unlimited lead alerts, priority matching, more coverage.",
+      enabled: true
     },
-    disabled: true
+    disabled: false
   })
 ];
 function listPlans(includeDisabled = false) {

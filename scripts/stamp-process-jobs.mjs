@@ -1,10 +1,19 @@
 // Writes the current git commit into supabase/functions/process-jobs/build-info.ts so ?health=1 can say what is live.
 // Run it right before `supabase functions deploy process-jobs`. It refuses a dirty tree unless --allow-dirty.
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const root = join(import.meta.dirname, '..');
+
+// Never stamp a deploy whose compiled bundles are older than their source.
+if (!process.argv.includes('--allow-stale')) {
+  const check = spawnSync('node', ['scripts/check-bundles.mjs'], { cwd: root, stdio: 'inherit' });
+  if (check.status !== 0) {
+    console.error('Rebuild the generated files listed above, commit them, then stamp again (or pass --allow-stale).');
+    process.exit(1);
+  }
+}
 const git = (...a) => execFileSync('git', a, { cwd: root, encoding: 'utf8' }).trim();
 const sha = git('rev-parse', '--short=12', 'HEAD');
 const dirty = git('status', '--porcelain', '--', 'supabase/functions').length > 0;
