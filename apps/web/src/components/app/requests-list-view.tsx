@@ -12,6 +12,7 @@ import { filterRequests, requestServiceOptions, type Option } from '../../lib/ap
 import { REQUEST_STEPS, placeName, requestNote, requestStep, shortDate } from '../../lib/app/list-cards';
 import { useMockStore } from '../../lib/app/mock-store';
 import { requestHref } from '../../lib/app/static-nav';
+import { awaitingPayment } from '../../lib/app/awaiting-payment';
 import type { AppRequest, RequestStatus } from '../../lib/app/types';
 
 const REQUEST_STATUS_OPTIONS: Option[] = [
@@ -104,7 +105,7 @@ function RequestRow({ request }: { request: AppRequest }) {
       <ListCardBody
         eyebrow={request.categoryName}
         title={services || request.title}
-        badge={<StatusPill status={request.status} underReview={request.underReview} />}
+        badge={<StatusPill status={request.status} underReview={request.underReview} awaitingPayment={awaitingPayment(request)} />}
         facts={[
           { label: 'Area', value: placeName(request.payload?.location?.locationSlug) },
           { label: 'Needed', value: shortDate(request.payload?.startDate) },

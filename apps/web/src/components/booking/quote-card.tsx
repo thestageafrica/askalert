@@ -20,10 +20,13 @@ export function QuoteCard({
   quote,
   disabled,
   onBook,
+  chosen = false,
 }: {
   quote: Quote;
   disabled: boolean;
   onBook: (quote: Quote) => void;
+  /** The quote the buyer chose: shown as "Your quote" with no button. The pay step is the Next step card above. */
+  chosen?: boolean;
 }) {
   const [card, setCard] = useState<QuoteCardData>(() => localQuoteCard(quote));
   const [showItems, setShowItems] = useState(false);
@@ -110,9 +113,11 @@ export function QuoteCard({
       ) : null}
       {quote.reason ? <p className="mt-3 text-sm text-muted-foreground">{quote.reason}</p> : null}
 
-      <Button className="mt-4 min-h-11 w-full" disabled={disabled} onClick={() => onBook(quote)}>
-        {disabled ? 'Already booked' : card.button_text}
-      </Button>
+      {chosen ? null : (
+        <Button className="mt-4 min-h-11 w-full" disabled={disabled} onClick={() => onBook(quote)}>
+          {disabled ? 'Not chosen' : card.button_text}
+        </Button>
+      )}
     </article>
   );
 }

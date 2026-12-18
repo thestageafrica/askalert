@@ -23,6 +23,7 @@ import {
 import { requestHref } from '../../lib/app/static-nav';
 import { buyerTileAvailability } from '../../lib/buyer-categories';
 import { useCategories } from '../../lib/use-categories';
+import { awaitingPayment } from '../../lib/app/awaiting-payment';
 import type { AppRequest } from '../../lib/app/types';
 
 function relativeTime(iso: string): string {
@@ -356,7 +357,7 @@ export function HomeView() {
                         </p>
                       ) : null}
                     </div>
-                    <StatusPill status={request.status} underReview={request.underReview} />
+                    <StatusPill status={request.status} underReview={request.underReview} awaitingPayment={awaitingPayment(request)} />
                   </div>
                   <div className="mt-3 flex items-center justify-between gap-3">
                     <p className="text-xs text-muted-foreground">

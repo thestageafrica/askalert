@@ -17,12 +17,20 @@ const tones: Record<RequestStatus, string> = {
   completed: 'bg-success/25 text-navy-900 dark:bg-success/30 dark:text-surface',
 };
 
-export function StatusPill({ status, underReview = false, className }: { status: RequestStatus; underReview?: boolean; className?: string }) {
+export function StatusPill({ status, underReview = false, awaitingPayment = false, className }: { status: RequestStatus; underReview?: boolean; awaitingPayment?: boolean; className?: string }) {
   if (underReview) {
     return (
       <span className={cn('inline-flex items-center gap-1.5 rounded-full bg-warning/20 px-2.5 py-1 text-[11px] font-bold text-navy-900 dark:text-surface', className)}>
         <span className="size-1.5 rounded-full bg-warning" aria-hidden />
         Under review
+      </span>
+    );
+  }
+  if (awaitingPayment) {
+    return (
+      <span className={cn('inline-flex items-center gap-1.5 rounded-full bg-orange-500/15 px-2.5 py-1 text-[11px] font-bold text-orange-700', className)}>
+        <span className="size-1.5 rounded-full bg-orange-500" aria-hidden />
+        Awaiting payment
       </span>
     );
   }

@@ -30,6 +30,7 @@ import { authClient } from '../../lib/auth/supabase-auth';
 import { webSupabaseEnabled } from '../../lib/supabase-browser';
 import type { AppBooking, AppRequest, AppRequestDetail, AppRequestPayload, Quote, RequestStatus } from '../../lib/app/types';
 import { usePlanStore } from '../../lib/app/plan-store';
+import { chosenQuoteId } from '../../lib/app/awaiting-payment';
 
 const timeline: Array<{ id: RequestStatus; label: string }> = [
   { id: 'searching', label: 'Searching' },
@@ -161,6 +162,9 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
 
   const headline = serviceHeadline(requestDetail?.services, request.title);
   const booked = bookingState === 'booking' || request.status === 'booked' || request.status === 'completed';
+  const chosenId = booked ? chosenQuoteId(request) : null;
+  const chosenQuote = chosenId ? (sortedQuotes.find((q) => q.id === chosenId) ?? null) : null;
+  const otherQuotes = sortedQuotes.filter((q) => q.id !== chosenId);
 
   return (
     <div>
@@ -457,16 +461,26 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
         ) : null}
 
         {booked ? (
-          <details className="rounded-[1.5rem] border border-border/70 bg-card p-4">
-            <summary className="min-h-11 cursor-pointer text-sm font-bold text-foreground">
-              Other quotes ({Math.max(sortedQuotes.length - 1, 0)})
-            </summary>
-            <div className="mt-3 grid gap-3 sm:grid-cols-2">
-              {sortedQuotes.map((quote) => (
-                <QuoteCard key={quote.id} quote={quote} disabled onBook={() => undefined} />
-              ))}
-            </div>
-          </details>
+          <>
+            {chosenQuote ? (
+              <section aria-label="Your quote" className="space-y-2">
+                <h2 className="text-sm font-bold text-foreground">Your quote</h2>
+                <QuoteCard quote={chosenQuote} disabled chosen onBook={() => undefined} />
+              </section>
+            ) : null}
+            {otherQuotes.length > 0 ? (
+              <details className="rounded-[1.5rem] border border-border/70 bg-card p-4">
+                <summary className="min-h-11 cursor-pointer text-sm font-bold text-foreground">
+                  Other quotes ({otherQuotes.length})
+                </summary>
+                <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                  {otherQuotes.map((quote) => (
+                    <QuoteCard key={quote.id} quote={quote} disabled onBook={() => undefined} />
+                  ))}
+                </div>
+              </details>
+            ) : null}
+          </>
         ) : (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-2">
             {sortedQuotes.map((quote) => (
