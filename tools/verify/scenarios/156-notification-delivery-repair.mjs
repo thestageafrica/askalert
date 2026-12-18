@@ -17,7 +17,8 @@ export const tests = [
     name: 'the claim takes every queued push, WhatsApp and email notice, not only the four quote milestones',
     async run({ admin, as }) {
       const w = await world(admin, as);
-      await admin.query('delete from public.buyer_update_deliveries where request_id = $1', [w.requestId]);
+      // Isolated: notices left queued by earlier scenarios would be claimed or counted here too.
+      await admin.query('delete from public.buyer_update_deliveries');
       const ids = {};
       for (const [milestone, channel] of [['first_quote', 'push'], ['deal_agreed', 'email'], ['vendors_contacted', 'push'], ['booking_confirmed', 'whatsapp']]) {
         ids[milestone] = (await admin.query(
@@ -36,7 +37,8 @@ export const tests = [
       const w = await world(admin, as);
       const sup = await createAdmin(admin, 'admin_super');
       const ops = await createAdmin(admin, 'admin_operations');
-      await admin.query('delete from public.buyer_update_deliveries where request_id = $1', [w.requestId]);
+      // Isolated: notices left queued by earlier scenarios would be claimed or counted here too.
+      await admin.query('delete from public.buyer_update_deliveries');
       const add = async (milestone, channel, status, reason, created) => (await admin.query(
         `insert into public.buyer_update_deliveries (request_id, buyer_user_id, milestone, channel, status, reason, title, body, created_at)
          values ($1, $2, $3, $4, $5, $6, 't', 'b', ${created}) returning id`, [w.requestId, w.buyer, milestone, channel, status, reason])).rows[0].id;

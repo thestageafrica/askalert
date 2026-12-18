@@ -79,13 +79,12 @@ function asClaimed(raw: unknown): ClaimedDelivery[] {
 
 function quietNow(prefs: ClaimedDelivery['preferences']): boolean {
   const qh = prefs?.quiet_hours ?? { startHour: 21, endHour: 7 };
-  return isInQuietHours(
-    {
-      startHour: Number(qh.startHour ?? 21),
-      endHour: Number(qh.endHour ?? 7),
-    },
-    new Date(),
-  );
+  // isInQuietHours(now: Date, quiet): the clock first. These two were swapped, so every delivery threw
+  // "now.getUTCHours is not a function" and nothing was sent.
+  return isInQuietHours(new Date(), {
+    startHour: Number(qh.startHour ?? 21),
+    endHour: Number(qh.endHour ?? 7),
+  });
 }
 
 function minutesUntilQuietEnd(prefs: ClaimedDelivery['preferences']): number {
