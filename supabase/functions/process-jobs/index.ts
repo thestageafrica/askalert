@@ -1171,6 +1171,21 @@ Deno.serve(async (request) => {
           if (timerErr) throw new Error(timerErr.message ?? jobType + '_failed');
           await client.rpc('ack_askalert_job', { p_msg_id: job.msg_id });
           processed += 1;
+        } else if (jobType === 'payment_reminder') {
+          // 30 minutes and 24 hours after a booking is chosen: a reminder if it is still unpaid. Does nothing once paid,
+          // skipped or cancelled, and is safe to run twice.
+          const reqId = String(message.requestId ?? '');
+          if (!reqId) throw new Error('payment_reminder_missing_request_id');
+          const idOrNull = (value: unknown) => (typeof value === 'string' && value ? value : null);
+          const { error: remErr } = await client.rpc('payment_reminder_run', {
+            p_request_id: reqId,
+            p_booking_id: idOrNull(message.bookingId),
+            p_inspection_booking_id: idOrNull(message.inspectionBookingId),
+            p_which: String(message.which ?? '30m').slice(0, 8),
+          });
+          if (remErr) throw new Error(remErr.message ?? 'payment_reminder_failed');
+          await client.rpc('ack_askalert_job', { p_msg_id: job.msg_id });
+          processed += 1;
         } else {
           throw new Error('unknown_job_type');
         }

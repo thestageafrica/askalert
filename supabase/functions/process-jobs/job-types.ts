@@ -16,6 +16,7 @@ export const HANDLED_JOB_TYPES = [
   'process_avatar',
   'request_second_wave',
   'request_nudge',
+  'payment_reminder',
   'request_escalate',
 ] as const;
 
