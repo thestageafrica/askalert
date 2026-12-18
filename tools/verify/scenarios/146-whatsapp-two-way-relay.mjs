@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { world, harness } from './144-moderator-whatsapp-path.mjs';
@@ -105,6 +106,17 @@ export const tests = [
       const toVendor = await relayed(admin, w.identityId);
       assert.ok(toVendor.length >= 1);
       assert.match(toVendor.at(-1).payload.body, /https:\/\/www\.askalert\.com\/vendor\/chat/);
+      // The vendor can quote straight from the relayed message, after the back-and-forth, with no extra step.
+      const vendorButtons = toVendor.at(-1).payload.buttons;
+      assert.deepEqual(vendorButtons.map((b) => b.title), ['Reply', 'Send quote']);
+      assert.equal(vendorButtons[0].id, 'relay:reply:' + w.conversationId);
+      assert.equal(vendorButtons[1].id, 'lead:quote:' + w.leadId);
+      assert.match(toVendor.at(-1).payload.body, /Tap Reply to answer, Send quote to quote, or open the chat:/);
+      // The buyer's copy (step 1) has Reply only: no quote button for a buyer.
+      assert.deepEqual(box[0].payload.buttons.map((b) => b.title), ['Reply']);
+      // Same button id the lead alert uses, which the quote flow already handles (booking-inbound tests, scenario 149).
+      const alert = (await admin.query("select payload from public.whatsapp_outbox where idempotency_key like 'vendor-lead:%' and payload->>'leadId' = $1 limit 1", [w.leadId])).rows[0];
+      if (alert?.payload?.buttons) assert.ok(alert.payload.buttons.some((b) => b.id === vendorButtons[1].id));
 
       // 4. The vendor swipes to reply.
       await admin.query("update public.whatsapp_outbox set provider_wamid = 'wamid.swipe.1' where id = $1", [toVendor.at(-1).id]);
@@ -130,6 +142,18 @@ export const tests = [
       // 7. A button for a chat that is not theirs, or gone.
       assert.match(await buyer.tap(`relay:reply:${randomUUID()}`), /Type your reply/);
       assert.equal(await buyer.text('Hello'), 'That chat is no longer open.');
+    },
+  },
+  {
+    name: 'migration 99 rolls back to a single Reply button and applies again',
+    async run({ admin }) {
+      const read = (dir, name) => readFileSync(join(repo, 'supabase', dir, name), 'utf8');
+      const has = async () => (await admin.query("select pg_get_functiondef('public.whatsapp_outbox_shape()'::regprocedure) like '%Send quote%' as h")).rows[0].h;
+      assert.equal(await has(), true);
+      await admin.query(read('rollbacks', '20261211000099_relay_send_quote_button.down.sql'));
+      assert.equal(await has(), false);
+      await admin.query(read('migrations', '20261211000099_relay_send_quote_button.sql'));
+      assert.equal(await has(), true);
     },
   },
   {
