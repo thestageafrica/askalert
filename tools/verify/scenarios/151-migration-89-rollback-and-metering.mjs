@@ -210,16 +210,16 @@ export const tests = [
     },
   },
   {
-    name: 'migrations 92 and 93 roll back cleanly and apply again',
+    name: 'migrations 92 and 94 roll back cleanly and apply again',
     async run({ admin }) {
       const read = (dir, name) => readFileSync(join(repo, 'supabase', dir, name), 'utf8');
       const exists = async (signature) => (await admin.query('select to_regprocedure($1) as f', [signature])).rows[0].f !== null;
-      await admin.query(read('rollbacks', '20261211000093_whatsapp_lead_label.down.sql'));
+      await admin.query(read('rollbacks', '20261211000094_whatsapp_lead_label.down.sql'));
       await admin.query(read('rollbacks', '20261211000092_human_hold_expiry.down.sql'));
       assert.equal(await exists('public.whatsapp_lead_label_for(uuid, uuid)'), false);
       assert.equal(await exists('public.whatsapp_expire_human_hold(uuid, integer)'), false);
       await admin.query(read('migrations', '20261211000092_human_hold_expiry.sql'));
-      await admin.query(read('migrations', '20261211000093_whatsapp_lead_label.sql'));
+      await admin.query(read('migrations', '20261211000094_whatsapp_lead_label.sql'));
       assert.equal(await exists('public.whatsapp_lead_label_for(uuid, uuid)'), true);
       assert.equal(await exists('public.whatsapp_expire_human_hold(uuid, integer)'), true);
     },

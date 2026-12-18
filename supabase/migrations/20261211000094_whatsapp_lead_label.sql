@@ -1,6 +1,6 @@
 -- Name an open lead for the vendor who owns it: the buyer's first name and the request title as a vendor may read it
 -- (no budget figure, no phone number). Used by "Which lead is this for?".
--- Down: supabase/rollbacks/20261211000093_whatsapp_lead_label.down.sql
+-- Down: supabase/rollbacks/20261211000094_whatsapp_lead_label.down.sql
 create or replace function public.whatsapp_lead_label_for(p_identity_id uuid, p_lead_id uuid)
 returns jsonb
 language plpgsql
