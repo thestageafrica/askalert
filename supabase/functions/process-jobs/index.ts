@@ -29,6 +29,9 @@ import { runProcessAvatarJob } from './process-avatar-runtime.ts';
 import { runDeleteVisitPhotoJob, runScanVisitPhotoJob } from './visit-photo-runtime.ts';
 import { runScanCasePhotoJob } from './case-photo-runtime.ts';
 import { drainBuyerUpdateDeliveries } from './buyer-deliveries.ts';
+import { BUILD_COMMIT } from './build-info.ts';
+import { raiseJobAlert } from './job-alert.ts';
+import { HANDLED_JOB_TYPES } from './job-types.ts';
 import { drainBookingWhatsApp } from './booking-deliveries.ts';
 import { drainVendorAlerts } from './vendor-alert-deliveries.ts';
 import { runPayoutTransfers } from './payout-transfers.ts';
@@ -43,6 +46,8 @@ const SITE_URL = (
 ).replace(/\/$/, '');
 const BATCH_SIZE = 10;
 const MAX_ATTEMPTS = 5;
+/** A job type this deploy does not know yet waits this long, then is tried again. It is never dead-lettered for that. */
+const UNKNOWN_TYPE_RETRY_SECONDS = 15 * 60;
 /** Longer than a scan can take, including waiting for the scanner to wake. */
 const SCAN_HOLD_SECONDS = 300;
 
@@ -591,6 +596,7 @@ Deno.serve(async (request) => {
     if (!graph.accessToken || !graph.phoneNumberId) {
       return json({
         ok: false,
+        version: BUILD_COMMIT,
         error: 'whatsapp_credentials_missing',
         rollout: {
           liveEnabled: gate.liveEnabled,
@@ -611,6 +617,8 @@ Deno.serve(async (request) => {
     }
     return json({
       ok: health.ok,
+      version: BUILD_COMMIT,
+      jobTypes: HANDLED_JOB_TYPES,
       health,
       rollout: {
         liveEnabled: gate.liveEnabled,
@@ -1151,12 +1159,26 @@ Deno.serve(async (request) => {
           if (waveErr) throw new Error(waveErr.message ?? 'request_second_wave_failed');
           await client.rpc('ack_askalert_job', { p_msg_id: job.msg_id });
           processed += 1;
+        } else if (jobType === 'request_nudge' || jobType === 'request_escalate') {
+          // request_schedule_timers books these two, and no action is defined for either yet. They are acknowledged on
+          // purpose and logged by name, so they stop landing in the dead letters. Build the action before relying on them.
+          safeLog({ event: 'job_type_not_implemented', type: jobType });
+          await client.rpc('ack_askalert_job', { p_msg_id: job.msg_id });
+          processed += 1;
         } else {
           throw new Error('unknown_job_type');
         }
       } catch (err) {
         const code = err instanceof Error ? err.message : 'job_error';
         safeLog({ event: 'job_error', code: code.slice(0, 80), attempts });
+        if (code === 'unknown_job_type') {
+          // Probably a type enqueued by a migration that is live before this function is. Say so loudly, keep the job,
+          // and hide it for a while instead of counting an attempt: it must still be there once the type is deployed.
+          safeLog({ event: 'unknown_job_type', type: jobType.slice(0, 60), handled: HANDLED_JOB_TYPES.length });
+          await raiseJobAlert(client, 'askalert_jobs', 'unknown_job_type');
+          await client.rpc('extend_askalert_job', { p_msg_id: job.msg_id, p_vt_seconds: UNKNOWN_TYPE_RETRY_SECONDS });
+          continue;
+        }
         if (attempts >= MAX_ATTEMPTS) {
           await client.rpc('dead_letter_askalert_job', {
             p_msg_id: job.msg_id,
@@ -1215,6 +1237,7 @@ Deno.serve(async (request) => {
   } catch (err) {
     const code = err instanceof Error ? err.message : 'buyer_delivery_error';
     safeLog({ event: 'buyer_delivery_drain_error', code: code.slice(0, 80) });
+    await raiseJobAlert(client, 'buyer_update_deliveries', 'drain_error');
     buyerDeliveries = { ok: false, error: code.slice(0, 120) };
   }
 

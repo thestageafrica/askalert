@@ -11,6 +11,8 @@ import {
   parseReplyMode,
 } from './whatsapp-outbound-bundle.js';
 
+import { raiseJobAlert } from './job-alert.ts';
+
 // deno-lint-ignore no-explicit-any
 type JobClient = any;
 
@@ -459,6 +461,7 @@ export async function drainBuyerUpdateDeliveries(
       event: 'buyer_delivery_claim_failed',
       code: String(claimed.error.message ?? 'claim_failed').slice(0, 80),
     });
+    await raiseJobAlert(client, 'buyer_update_deliveries', 'claim_failed');
     return result;
   }
 
@@ -482,6 +485,7 @@ export async function drainBuyerUpdateDeliveries(
       const code = err instanceof Error ? err.message : 'drain_error';
       log({ event: 'buyer_delivery_error', code: code.slice(0, 80), id: row.id });
       await finish(client, row.id, 'failed', 'drain_error');
+      await raiseJobAlert(client, 'buyer_update_deliveries', 'drain_error');
       outcome = 'failed';
     }
 
