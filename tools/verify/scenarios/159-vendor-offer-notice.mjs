@@ -174,6 +174,54 @@ export const tests = [
     },
   },
   {
+    name: 'two vendors quoting in the same minute both reach the buyer; one vendor quoting twice waits once; other milestones keep one waiting notice',
+    async run({ admin, as }) {
+      const { w, identityId } = await setup(admin, as);
+      const [v1, v2] = [randomUUID(), randomUUID()];
+      const add = (milestone, channel, vendor, body) => admin.query(
+        `insert into public.buyer_update_deliveries (request_id, buyer_user_id, milestone, channel, status, title, body, payload)
+         values ($1, $2, $3, $4, 'queued', 't', $5, $6::jsonb)`,
+        [w.requestId, w.buyer, milestone, channel, body, JSON.stringify(vendor ? { vendorProfileId: vendor } : {})]);
+      await add('vendor_offer', 'whatsapp', v1, 'Quote from One for Generator repair. Total ₦10,000.');
+      await add('vendor_offer', 'whatsapp', v2, 'Quote from Two for Generator repair. Total ₦20,000.');
+      await add('vendor_offer', 'push', v1, 'p1');
+      await add('vendor_offer', 'push', v2, 'p2');
+      await assert.rejects(() => add('vendor_offer', 'whatsapp', v1, 'again'), /unique|duplicate/i, 'one vendor, one waiting WhatsApp');
+      await add('booking_confirmed', 'whatsapp', null, 'x');
+      await assert.rejects(() => add('booking_confirmed', 'whatsapp', null, 'y'), /unique|duplicate/i, 'other milestones: one waiting notice');
+      await admin.query("delete from public.buyer_update_deliveries where milestone = 'booking_confirmed'");
+      await drain(admin, as);
+      const sent = (await outbox(admin, identityId)).map((r) => r.payload.body.split('\n')[0]).sort();
+      assert.deepEqual(sent, ['Quote from One for Generator repair. Total ₦10,000.', 'Quote from Two for Generator repair. Total ₦20,000.']);
+      await cleanup(admin);
+    },
+  },
+  {
+    name: 'one vendor quoting twice in a minute: both are in the app, one push and one WhatsApp wait',
+    async run({ admin, as }) {
+      const { w } = await setup(admin, as);
+      await sendQuote(as, w, 'custom', 4500000);
+      await sendQuote(as, w, 'inspection_offer', 500000);
+      const rows = await offers(admin, w);
+      assert.equal(byChannel(rows, 'push').filter((r) => r.status === 'queued').length, 1);
+      assert.equal(byChannel(rows, 'whatsapp').filter((r) => r.status === 'queued').length, 1);
+      assert.equal((await admin.query("select count(*)::int as n from public.notifications where user_id = $1 and data->>'milestone' = 'vendor_offer'", [w.buyer])).rows[0].n, 2);
+      await cleanup(admin);
+    },
+  },
+  {
+    name: 'migration 101 rolls back (extra waiting offers are closed) and applies again',
+    async run({ admin, as }) {
+      const idx = async () => (await admin.query("select count(*)::int as n from pg_indexes where indexname = 'buyer_update_deliveries_offer_queued_uniq'")).rows[0].n;
+      assert.equal(await idx(), 1);
+      await admin.query(read('rollbacks', '20261211000101_vendor_offer_queue_per_vendor.down.sql'));
+      assert.equal(await idx(), 0);
+      await admin.query(read('migrations', '20261211000101_vendor_offer_queue_per_vendor.sql'));
+      assert.equal(await idx(), 1);
+      await cleanup(admin);
+    },
+  },
+  {
     name: 'migration 100 rolls back to migration 97 fan-out and applies again',
     async run({ admin, as }) {
       const has = async () => (await admin.query("select pg_get_functiondef('public.request_events_buyer_fanout()'::regprocedure) like '%vendor_offer%' as h")).rows[0].h;
