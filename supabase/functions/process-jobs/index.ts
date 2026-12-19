@@ -4,7 +4,10 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 import { createClaudeFreeTextClient } from './claude-client.ts';
 import { createSupabaseWhatsAppStore } from './supabase-store.ts';
-import { applyArgs, readFlwVerify, type FlwReading, type FlwVerifyData } from '../_shared/flw-verify.ts';
+import {
+  applyArgs, decideWebhookApply, readFlwVerify, verifyUrlFor,
+  type FlwReading, type FlwVerifyData,
+} from '../_shared/flw-verify.ts';
 import { createSupabaseOutboxStore } from './outbox-store.ts';
 import {
   assertLogSafe,
@@ -452,13 +455,14 @@ async function handleFlutterwaveWebhookJob(
   ) {
     if (!txRef && !flwId) return;
 
-    // Re-verify via Flutterwave API — never trust webhook payload amounts
+    // Re-verify via Flutterwave API — never trust webhook payload amounts. By numeric id when the
+    // webhook has one, else by our own reference.
     let reading: FlwReading | null = null;
+    const verifyUrl = verifyUrlFor(flwId, txRef);
 
-    if (flwId) {
+    if (verifyUrl) {
       // Use sandbox key when payment_provider_settings.sandbox = true.
-      // Verifying a sandbox transaction with the live key returns a failure
-      // and incorrectly marks the payment as failed.
+      // Verifying a sandbox transaction with the live key returns a failure.
       const { data: providerSettings } = await client
         .from('payment_provider_settings')
         .select('sandbox')
@@ -471,31 +475,43 @@ async function handleFlutterwaveWebhookJob(
 
       if (flwKey) {
         try {
-          const verifyRes = await fetch(
-            `https://api.flutterwave.com/v3/transactions/${flwId}/verify`,
-            { headers: { Authorization: `Bearer ${flwKey}` } },
-          );
+          const verifyRes = await fetch(verifyUrl, { headers: { Authorization: `Bearer ${flwKey}` } });
           if (verifyRes.ok) {
             const verifyJson = (await verifyRes.json()) as {
               status?: string;
               data?: FlwVerifyData;
             };
-            reading = readFlwVerify(verifyJson.data ?? {});
+            if (verifyJson.data) reading = readFlwVerify(verifyJson.data);
           }
         } catch {
-          // FLW verify unreachable — fall through with failed status
+          // FLW verify unreachable: no reading, handled below.
         }
       }
     }
 
-    // Same reading as verify-payment and reconcile; an unverified webhook is applied as failed.
-    const { error: payError } = await client.rpc(
+    const decision = decideWebhookApply(reading, txRef);
+    if (decision.kind === 'retry') {
+      // Nothing was read from Flutterwave, so nothing is known. Do not mark the payment failed and do
+      // not acknowledge the job: the queue delivers it again, and the return page can still confirm.
+      safeLog({ event: 'flw_webhook_no_reading', has_flw_id: Boolean(flwId), has_tx_ref: Boolean(txRef) });
+      throw new Error('flutterwave_verify_unavailable');
+    }
+    if (decision.kind === 'ignore') {
+      safeLog({ event: 'flw_webhook_ignored', reason: decision.reason });
+      return;
+    }
+
+    // Same reading as verify-payment and reconcile.
+    const { data: applied, error: payError } = await client.rpc(
       'service_apply_flutterwave_charge',
-      applyArgs(reading ?? readFlwVerify({ status: 'failed' }), txRef, eventId),
+      applyArgs(decision.reading, decision.txRef, eventId),
     );
     if (payError) {
       throw new Error(payError.message ?? 'flutterwave_charge_apply_failed');
     }
+    // A refusal (amount_mismatch, payment_not_found, flw_status_not_successful) used to vanish here.
+    const result = (applied ?? {}) as { ok?: boolean; reason?: string };
+    safeLog({ event: 'flw_webhook_applied', ok: result.ok === true, reason: result.reason ?? null, flw_status: decision.reading.status });
   } else if (
     eventName === 'transfer.completed' ||
     eventName === 'transfer.failed'

@@ -71,3 +71,36 @@ export function applyArgs(r: FlwReading, txRef: string, eventId: string, request
     p_requested_payment_id: requestedPaymentId ?? null,
   };
 }
+
+/**
+ * What the webhook job does with one verify reading. The webhook body is a hint; only the reading
+ * Flutterwave gives back for the transaction is believed.
+ *
+ *   retry   the verify call gave no reading (network, key, 5xx). Change nothing and let the queue deliver again.
+ *           The old code applied "failed" here, which marked a paid-at-Flutterwave payment as failed and
+ *           acknowledged the job, so the safety net never tried again.
+ *   ignore  the reading belongs to another tx_ref than the webhook named. Change nothing.
+ *   apply   hand the reading to service_apply_flutterwave_charge, which checks amount and currency
+ *           against our own payment row before anything is marked paid.
+ */
+export type WebhookDecision =
+  | { kind: 'apply'; reading: FlwReading; txRef: string }
+  | { kind: 'retry'; reason: 'no_reading' }
+  | { kind: 'ignore'; reason: 'tx_ref_mismatch' | 'no_tx_ref' };
+
+export function decideWebhookApply(reading: FlwReading | null, webhookTxRef: string): WebhookDecision {
+  if (!reading) return { kind: 'retry', reason: 'no_reading' };
+  if (webhookTxRef && reading.txRef && reading.txRef !== webhookTxRef) {
+    return { kind: 'ignore', reason: 'tx_ref_mismatch' };
+  }
+  const txRef = webhookTxRef || reading.txRef || '';
+  if (!txRef) return { kind: 'ignore', reason: 'no_tx_ref' };
+  return { kind: 'apply', reading, txRef };
+}
+
+/** The URL that re-reads one transaction: by numeric id when the webhook has it, else by our reference. */
+export function verifyUrlFor(flwId: string, txRef: string): string | null {
+  if (flwId) return `https://api.flutterwave.com/v3/transactions/${encodeURIComponent(flwId)}/verify`;
+  if (txRef) return `https://api.flutterwave.com/v3/transactions/verify_by_reference?tx_ref=${encodeURIComponent(txRef)}`;
+  return null;
+}
