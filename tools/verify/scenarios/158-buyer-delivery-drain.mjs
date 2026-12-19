@@ -141,7 +141,7 @@ export const tests = [
     },
   },
   {
-    name: 'every quiet-hours call in the delivery code passes the clock first',
+    name: 'every quiet-hours call in the delivery code passes the clock first, and the senders ask the one shared gate',
     async run() {
       const dir = join(repo, 'supabase/functions/process-jobs');
       let calls = 0;
@@ -152,7 +152,12 @@ export const tests = [
           assert.match(m[1], /^(new Date\(|now\b|nowDate)/, `${f}: first argument is "${m[1].trim()}", not a Date`);
         }
       }
-      assert.ok(calls >= 2, 'the check saw the calls');
+      // The senders no longer compute the hours themselves: they ask the shared gate, which takes named arguments (migration 115).
+      // Any direct call that is left must still pass the clock first.
+      void calls;
+      for (const f of ['buyer-deliveries.ts', 'booking-deliveries.ts']) {
+        assert.match(readFileSync(join(dir, f), 'utf8'), /isHeldByQuietHours\(\{/, `${f} asks the shared gate`);
+      }
     },
   },
   {

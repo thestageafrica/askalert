@@ -266,7 +266,8 @@ export const tests = guarded([
       assert.match(booking, /quietKind === 'payment_due' \|\| quietKind === 'visit_reminder'\) quiet = false/);
       assert.match(booking, /notification_quiet_exempt_for_booking/);
       const vendorEmail = source('supabase/functions/send-vendor-status-email/index.ts');
-      assert.match(vendorEmail, /ignoreQuietHours: row\.kind === 'booking_confirmed' \|\| row\.kind === 'visit_reminder'/);
+      // Since migration 115 the vendor email asks the shared gate, with these two kinds as its exemptions.
+      assert.match(vendorEmail, /exempt: row\.kind === 'booking_confirmed' \|\| row\.kind === 'visit_reminder'/);
     },
   },
   // ---- 5. Throttle ----------------------------------------------------------------------------------------------
