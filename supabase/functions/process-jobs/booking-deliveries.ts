@@ -16,11 +16,12 @@ import {
   buttonTitle,
   composeBookingMessage,
   decideBookingDelivery,
-  isInQuietHours,
+  isHeldByQuietHours,
   signBookingButton,
 } from './whatsapp-outbound-bundle.js';
 
 import { checkNotificationPref, recordPrefSkip, type RpcData } from '../_shared/notification-prefs.ts';
+import { loadGlobalSwitches } from '../_shared/global-switches.ts';
 
 // deno-lint-ignore no-explicit-any
 type JobClient = any;
@@ -82,6 +83,8 @@ export async function drainBookingWhatsApp(
     const { data, error } = await client.rpc(fn, args);
     return error ? null : data;
   };
+  // Quiet hours per channel: a super admin's switch, read at send time and cached up to 60 seconds.
+  const switches = rows.length > 0 ? await loadGlobalSwitches(callRpc) : null;
 
   for (const row of rows) {
     let ok = true;
@@ -100,7 +103,10 @@ export async function drainBookingWhatsApp(
           result.skipped += 1;
           continue;
         }
-        let quiet = isInQuietHours(new Date(), { startHour: 21, endHour: 7 });
+        // The shared gate: the WhatsApp switch, then this person's own hours (21:00 to 07:00 unless they chose others). The fixed
+        // hours that stood here are gone.
+        const personHours = switches?.quiet.whatsapp === false ? null : await callRpc('notification_person_quiet_hours', { p_user_id: r.user_id });
+        let quiet = isHeldByQuietHours({ channel: 'whatsapp', switches: switches?.quiet, quietHours: personHours as { startHour?: unknown; endHour?: unknown } | null });
         if (quiet && !rule.urgent) {
           // Payment due and visit reminders are not held by quiet hours; neither is anything on a request the buyer is working on.
           const quietKind = String(rule.kind) === 'payment_due' ? 'payment_due' : /^visit_reminder/.test(String(row.event_key)) ? 'visit_reminder' : String(rule.kind);

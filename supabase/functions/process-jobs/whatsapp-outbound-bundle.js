@@ -4923,6 +4923,42 @@ var ESCALATION_DELAY_MINUTES = {
   normal: 120,
   low: 24 * 60
 };
+function clockParts(now, timeZone) {
+  if (!timeZone) {
+    return { hour: now.getHours(), minute: now.getMinutes() };
+  }
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone,
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23"
+  }).formatToParts(now);
+  const read = (type) => Number(parts.find((part) => part.type === type)?.value ?? "0");
+  return { hour: read("hour"), minute: read("minute") };
+}
+function isWithinQuietHours(quietHours, now = /* @__PURE__ */ new Date(), timeZone) {
+  const { hour } = clockParts(now, timeZone);
+  const { startHour, endHour } = quietHours;
+  if (startHour === endHour) {
+    return false;
+  }
+  if (startHour > endHour) {
+    return hour >= startHour || hour < endHour;
+  }
+  return hour >= startHour && hour < endHour;
+}
+
+// packages/core/dist/quiet-hours-gate.js
+function isHeldByQuietHours(input) {
+  if (input.switches?.[input.channel] === false)
+    return false;
+  if (input.exempt === true)
+    return false;
+  const start = Number(input.quietHours?.startHour);
+  const end = Number(input.quietHours?.endHour);
+  const hours = Number.isInteger(start) && Number.isInteger(end) && start >= 0 && start <= 23 && end >= 0 && end <= 23 ? { startHour: start, endHour: end } : DEFAULT_QUIET_HOURS;
+  return isWithinQuietHours(hours, input.now ?? /* @__PURE__ */ new Date(), "Africa/Lagos");
+}
 
 // packages/core/dist/vendor-status-delivery.js
 var preferencesRowSchema = external_exports.object({
@@ -5065,8 +5101,7 @@ function fixAcronyms(text) {
 }
 
 // packages/core/dist/staged-copy.js
-var STAGED_STRATEGIES_ENABLED = false;
-var NEUTRAL = {
+var NEUTRAL_COPY = {
   footerTagline: "Lagos Nigeria \xB7 Verified vendors \xB7 Pay on AskAlert",
   heroChip: "Lagos \xB7 Verified vendors \xB7 Pay on AskAlert",
   trustTitle: "Paid on AskAlert",
@@ -5076,21 +5111,12 @@ var NEUTRAL = {
   freeAnswer: "Yes for buyers to ask. Vendors can join free. Any fees show before you pay.",
   storySlideBody: "Your money, your rules \u2014 paid on AskAlert.",
   storySlideAlt: "Booking confirmed and paid on AskAlert",
-  adminSlideBody: "Keep Lagos quality high with clear checks on every vendor."
+  adminSlideBody: "Keep Lagos quality high with clear checks on every vendor.",
+  heroFloatBadge: "Paid on AskAlert",
+  controlHeadline: "You stay in control.",
+  controlBody: "Compare offers and choose when you are ready to book.",
+  controlAlt: "Buyer reviewing offers"
 };
-var STAGED = {
-  footerTagline: "Lagos Nigeria \xB7 Verified vendors \xB7 Pay in stages",
-  heroChip: "Lagos \xB7 Verified vendors \xB7 Pay in stages",
-  trustTitle: "Pay in stages",
-  trustBody: "You choose how much is paid to the vendor now, and how much is paid after you confirm the job.",
-  payCardLine: "Paid on AskAlert, in stages.",
-  payBadge: "Pay in stages",
-  freeAnswer: "Yes for buyers to ask. Vendors can join free. If a booking is paid in stages, clear fees show before you pay.",
-  storySlideBody: "Your money, your rules \u2014 pay in stages.",
-  storySlideAlt: "Booking confirmed with staged payment",
-  adminSlideBody: "Keep Lagos quality high with clear checks and staged payments."
-};
-var STAGED_COPY = STAGED_STRATEGIES_ENABLED ? STAGED : NEUTRAL;
 
 // packages/core/dist/booking-copy.js
 function dueDay(iso) {
@@ -5128,7 +5154,7 @@ function autoConfirmIn(plan) {
   const hours = plan.auto_confirm_hours_left;
   return hours <= 0 ? " very soon" : ` (auto-confirms in ${hours}h)`;
 }
-function actionCopy(plan, action) {
+function actionCopy(plan, action, wording = NEUTRAL_COPY) {
   const amount = action.amount_minor;
   const fee = money(plan.inspection_fee_minor);
   const credit = plan.credited_fee_minor ?? 0;
@@ -5152,7 +5178,7 @@ function actionCopy(plan, action) {
     case "pay_service":
       return {
         title: `Pay ${money(amount)}`,
-        body: credit > 0 ? `Your ${money(credit)} inspection fee is already credited.` : STAGED_COPY.payCardLine,
+        body: credit > 0 ? `Your ${money(credit)} inspection fee is already credited.` : wording.payCardLine,
         button: `Pay ${money(amount)}`
       };
     case "pay_change_order":
@@ -7485,6 +7511,7 @@ export {
   getPhoneNumberHealth,
   ingestInboundMedia,
   isAllowlisted,
+  isHeldByQuietHours,
   isInQuietHours,
   isWithinCustomerCareWindow,
   lintTemplateContent,

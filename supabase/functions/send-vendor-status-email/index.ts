@@ -34,7 +34,8 @@ import {
   ResendEmailProvider,
   sendEmail,
 } from '../_shared/auth-email/mod.ts';
-import { claimedVendorStatusEmailSchema, planVendorStatusEmail } from './delivery-bundle.js';
+import { claimedVendorStatusEmailSchema, isHeldByQuietHours, planVendorStatusEmail } from './delivery-bundle.js';
+import { loadGlobalSwitches } from '../_shared/global-switches.ts';
 import { PREF_OFF, checkNotificationPref, unsubscribeFor } from '../_shared/notification-prefs.ts';
 
 const SITE_URL = 'https://www.askalert.com';
@@ -166,6 +167,13 @@ Deno.serve(async (request) => {
   }
 
   const counts = { sent: 0, skipped: 0, held: 0, failed: 0 };
+  // The global switches (email quiet hours, staged wording), read at send time and cached up to 60 seconds.
+  const switches = rows.data.length > 0
+    ? await loadGlobalSwitches(async (fn, args) => {
+        const r = await rpc(fn, args);
+        return r.ok ? r.data : null;
+      })
+    : null;
 
   for (const row of rows.data) {
     const finish = (result: string, note: string | null, holdMinutes: number | null = null) =>
@@ -182,8 +190,14 @@ Deno.serve(async (request) => {
       emailVerified: row.email_verified && Boolean(row.email),
       emailEnabled: row.email_enabled,
       notificationType: STATUS_KINDS.has(row.kind) ? 'vendor_status' : 'vendor_event',
-      // A confirmed booking and a visit reminder are not held by quiet hours.
-      ignoreQuietHours: row.kind === 'booking_confirmed' || row.kind === 'visit_reminder',
+      // The shared gate: the email switch, the exemptions (a confirmed booking and a visit reminder), then this vendor's own hours.
+      // When it says the notice is not held, the router's own quiet-hours wait is ignored.
+      ignoreQuietHours: !isHeldByQuietHours({
+        channel: 'email',
+        switches: switches?.quiet,
+        quietHours: (row.preferences as { quiet_hours?: { startHour?: unknown; endHour?: unknown } } | null)?.quiet_hours ?? null,
+        exempt: row.kind === 'booking_confirmed' || row.kind === 'visit_reminder',
+      }),
     });
 
     if (plan.action === 'skip') {
@@ -241,6 +255,7 @@ Deno.serve(async (request) => {
             logoUrl,
             siteUrl: SITE_URL,
             supportEmail: sender.supportEmail,
+            staged: switches?.stagedWording === true,
           })
         : renderVendorEventEmail({
             kind: row.kind,
@@ -252,6 +267,7 @@ Deno.serve(async (request) => {
             logoUrl,
             siteUrl: SITE_URL,
             supportEmail: sender.supportEmail,
+            staged: switches?.stagedWording === true,
           });
     } catch {
       // The notice text breaks a copy rule (for example it contains banned wording). Nothing is sent.

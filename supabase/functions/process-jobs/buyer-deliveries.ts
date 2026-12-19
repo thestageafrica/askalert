@@ -7,7 +7,7 @@ import {
   buyerQuoteOutboxPayload,
   decideBuyerQuoteDelivery,
   isAllowlisted,
-  isInQuietHours,
+  isHeldByQuietHours,
   parseAllowlist,
   parseReplyMode,
 } from './whatsapp-outbound-bundle.js';
@@ -25,6 +25,7 @@ import {
 import { NOT_BRANDED, sendEmail as sendBrandedEmail } from '../_shared/auth-email/send.ts';
 import { resolveNotificationSender } from '../_shared/auth-email/senders.ts';
 import { classifyPushResponse } from './push-result.ts';
+import { loadGlobalSwitches, type GlobalSwitches } from '../_shared/global-switches.ts';
 import {
   PREF_OFF,
   checkNotificationPref,
@@ -60,6 +61,10 @@ type ClaimedDelivery = {
   } | null;
   quote_options: Array<Record<string, unknown>>;
   free_nudge_used: boolean;
+  /** Set by the drain: the notice is one quiet hours never hold (see isQuietExempt). */
+  quiet_exempt?: boolean;
+  /** Set by the drain: the global switches read for this run (quiet hours per channel, staged wording). */
+  switches?: GlobalSwitches;
 };
 
 export type BuyerDeliveryDrainResult = {
@@ -173,19 +178,19 @@ function asClaimed(raw: unknown): ClaimedDelivery[] {
   });
 }
 
-function quietNow(prefs: ClaimedDelivery['preferences']): boolean {
-  const qh = prefs?.quiet_hours ?? { startHour: 21, endHour: 7 };
-  // isInQuietHours(now: Date, quiet): the clock first. These two were swapped, so every delivery threw
-  // "now.getUTCHours is not a function" and nothing was sent.
-  return isInQuietHours(new Date(), {
-    startHour: Number(qh.startHour ?? 21),
-    endHour: Number(qh.endHour ?? 7),
+/**
+ * Held for quiet hours? The shared gate decides (the channel's global switch, the exemptions, then the person's own hours).
+ * In-app is never held. The drain sets quiet_exempt for payment due, booking confirmed, check-in code, visit reminders and a
+ * request the buyer is working on.
+ */
+function heldByQuietHours(row: ClaimedDelivery, exempt: boolean = row.quiet_exempt === true): boolean {
+  if (row.channel !== 'whatsapp' && row.channel !== 'push' && row.channel !== 'email') return false;
+  return isHeldByQuietHours({
+    channel: row.channel,
+    switches: row.switches?.quiet,
+    quietHours: row.preferences?.quiet_hours,
+    exempt,
   });
-}
-
-/** Held for quiet hours, unless the drain found this notice exempt (payment due, booking confirmed, check-in code, a request the buyer is working on). */
-function heldByQuietHours(row: ClaimedDelivery): boolean {
-  return !(row as { quiet_exempt?: boolean }).quiet_exempt && quietNow(row.preferences);
 }
 
 function minutesUntilQuietEnd(prefs: ClaimedDelivery['preferences']): number {
@@ -672,6 +677,7 @@ async function sendEmail(
       logoUrl: logoUrl(),
       siteUrl: siteUrl(),
       supportEmail: sender.supportEmail,
+      staged: row.switches?.stagedWording === true,
     });
   } catch (err) {
     if (err instanceof EmailRenderError) {
@@ -741,6 +747,8 @@ export async function drainBuyerUpdateDeliveries(
     const { data, error } = await client.rpc(fn, args);
     return error ? null : data;
   };
+  // The global switches (quiet hours per channel, staged wording), read at send time and cached up to 60 seconds.
+  const switches = rows.length > 0 ? await loadGlobalSwitches(callRpc) : undefined;
 
   for (const row of rows) {
     let outcome: 'sent' | 'skipped' | 'failed' | 'held' = 'skipped';
@@ -762,8 +770,9 @@ export async function drainBuyerUpdateDeliveries(
         continue;
       }
       // Quiet hours do not hold the notices a buyer needs at once, or anything for a request they are working on.
-      if (row.channel !== 'in_app' && quietNow(row.preferences)) {
-        (row as { quiet_exempt?: boolean }).quiet_exempt = await isQuietExempt(callRpc, {
+      row.switches = switches;
+      if (heldByQuietHours(row, false)) {
+        row.quiet_exempt = await isQuietExempt(callRpc, {
           requestId: row.request_id,
           buyerUserId: row.buyer_user_id,
           kind: row.milestone,

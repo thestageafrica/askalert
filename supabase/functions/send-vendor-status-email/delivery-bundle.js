@@ -4669,6 +4669,16 @@ function createFreeSubscription(options) {
   };
 }
 
+// packages/core/src/quiet-hours-gate.ts
+function isHeldByQuietHours(input) {
+  if (input.switches?.[input.channel] === false) return false;
+  if (input.exempt === true) return false;
+  const start = Number(input.quietHours?.startHour);
+  const end = Number(input.quietHours?.endHour);
+  const hours = Number.isInteger(start) && Number.isInteger(end) && start >= 0 && start <= 23 && end >= 0 && end <= 23 ? { startHour: start, endHour: end } : DEFAULT_QUIET_HOURS;
+  return isWithinQuietHours(hours, input.now ?? /* @__PURE__ */ new Date(), "Africa/Lagos");
+}
+
 // packages/core/src/vendor-status-delivery.ts
 var VENDOR_STATUS_TIME_ZONE = "Africa/Lagos";
 var preferencesRowSchema = external_exports.object({
@@ -4745,6 +4755,7 @@ function planVendorStatusEmail(input) {
 export {
   VENDOR_STATUS_TIME_ZONE,
   claimedVendorStatusEmailSchema,
+  isHeldByQuietHours,
   planVendorStatusEmail,
   preferencesFromRow
 };
