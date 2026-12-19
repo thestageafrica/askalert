@@ -252,3 +252,4 @@ export {
 } from './web-links';
 export { fixAcronyms, titleFromSlug } from './display-label';
 export { NEUTRAL_COPY, stagedCopy, type StagedCopy } from './staged-copy';
+export { isHeldByQuietHours, DEFAULT_QUIET_SWITCHES, type QuietChannel, type QuietSwitches } from './quiet-hours-gate';

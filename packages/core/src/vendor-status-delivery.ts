@@ -120,3 +120,5 @@ export function planVendorStatusEmail(input: {
   }
   return { action: 'skip', reason: 'not_in_preferences' };
 }
+
+export { isHeldByQuietHours } from './quiet-hours-gate';
