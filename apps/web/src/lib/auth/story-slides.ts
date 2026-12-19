@@ -1,4 +1,4 @@
-import { STAGED_COPY } from '@askalert/core';
+import type { StagedCopy } from '@askalert/core';
 export type StorySlide = {
   id: string;
   kicker: string;
@@ -11,7 +11,8 @@ export type StorySlide = {
   imageAlt: string;
 };
 
-export const AUTH_STORY_SLIDES: StorySlide[] = [
+/** The slides for the current wording. Pass the copy from useStagedCopy(); the neutral copy gives the first-paint slides. */
+export const authStorySlides = (copy: StagedCopy): StorySlide[] => [
   {
     id: 'ask',
     kicker: 'Ask',
@@ -32,18 +33,18 @@ export const AUTH_STORY_SLIDES: StorySlide[] = [
     id: 'delivered',
     kicker: 'Delivered',
     headline: 'Pick the best. Pay safely. Done.',
-    body: STAGED_COPY.storySlideBody,
+    body: copy.storySlideBody,
     imageSrc: '/brand/askalert-images-3.jpg',
-    imageAlt: STAGED_COPY.storySlideAlt,
+    imageAlt: copy.storySlideAlt,
   },
   {
     id: 'control',
     kicker: 'In control',
-    headline: 'You decide payout timing.',
-    body: 'Release more to vendors you trust. Hold more back until you confirm the job.',
+    headline: copy.controlHeadline,
+    body: copy.controlBody,
     imageSrc: '/brand/askalert-images-4.jpg',
     imageWebpSrc: '/brand/askalert-images-4.webp',
-    imageAlt: 'Buyer reviewing offers and payout timing',
+    imageAlt: copy.controlAlt,
   },
   {
     id: 'vendors',

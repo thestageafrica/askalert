@@ -1,6 +1,6 @@
-import { STAGED_COPY } from '@askalert/core';
 import { Logo, Section, cn } from '@askalert/ui';
 import type { ReactNode } from 'react';
+import { StagedText } from '../staged-text';
 
 function StatusBar({ light = false }: { light?: boolean }) {
   return (
@@ -198,7 +198,7 @@ function CheckoutScreen() {
           <p className="text-sm font-extrabold text-surface">Confirm stay</p>
         </div>
         <span className="rounded-full bg-success/20 px-2 py-1 text-[9px] font-bold text-success">
-          {STAGED_COPY.payBadge}
+          <StagedText name="payBadge" />
         </span>
       </div>
 

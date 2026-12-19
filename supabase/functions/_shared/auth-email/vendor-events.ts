@@ -475,6 +475,8 @@ export type VendorEventEmailInput = {
   logoUrl: string;
   siteUrl?: string;
   supportEmail?: string;
+  /** Show the staged wording in the footer. Read from the database at send time; off unless true. */
+  staged?: boolean;
   /** Clock for "time left"; tests set it. */
   now?: Date;
 };
@@ -499,5 +501,6 @@ export function renderVendorEventEmail(input: VendorEventEmailInput): BrandedEma
     logoUrl: input.logoUrl,
     siteUrl: input.siteUrl,
     supportEmail: input.supportEmail,
+    staged: input.staged,
   });
 }

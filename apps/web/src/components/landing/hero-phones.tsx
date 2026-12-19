@@ -1,5 +1,6 @@
 import { Logo, cn } from '@askalert/ui';
 import type { ReactNode } from 'react';
+import { StagedText } from '../staged-text';
 
 function MiniPhone({
   children,
@@ -120,7 +121,7 @@ export function HeroPhones() {
         Verified vendors · Lagos
       </span>
       <span className="absolute right-0 top-16 z-20 max-w-[230px] rounded-2xl border border-surface/15 bg-navy-950/90 px-3 py-2.5 text-xs font-bold text-surface shadow-xl motion-safe:animate-[bob_5s_ease-in-out_infinite] motion-safe:[animation-delay:-2.5s]">
-        Hold 40% until you confirm
+        <StagedText name="heroFloatBadge" />
       </span>
     </div>
   );

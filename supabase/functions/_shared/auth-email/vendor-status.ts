@@ -59,6 +59,8 @@ export type VendorStatusEmailInput = {
   logoUrl: string;
   siteUrl?: string;
   supportEmail?: string;
+  /** Show the staged wording in the footer. Read from the database at send time; off unless true. */
+  staged?: boolean;
 };
 
 export type VendorStatusEmail = { subject: string; html: string; text: string };
@@ -77,6 +79,7 @@ export function renderVendorStatusEmail(input: VendorStatusEmailInput): VendorSt
     logoUrl: input.logoUrl,
     siteUrl: input.siteUrl,
     supportEmail: input.supportEmail,
+    staged: input.staged,
   });
   return { subject: email.subject, html: email.html, text: email.text };
 }

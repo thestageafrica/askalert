@@ -1,4 +1,5 @@
-import { STAGED_COPY } from '@askalert/core';
+// The admin sign-in screen is an internal page: it always shows the neutral wording and does not read the setting.
+import { NEUTRAL_COPY } from '@askalert/core';
 export type AdminAuthSlide = {
   id: string;
   kicker: string;
@@ -22,7 +23,7 @@ export const ADMIN_AUTH_SLIDES: AdminAuthSlide[] = [
     id: 'trust',
     kicker: 'Trust',
     headline: 'Verify vendors. Protect buyers.',
-    body: STAGED_COPY.adminSlideBody,
+    body: NEUTRAL_COPY.adminSlideBody,
     imageSrc: '/brand/askalert-images-1.jpg',
     imageAlt: 'Verified marketplace activity',
   },

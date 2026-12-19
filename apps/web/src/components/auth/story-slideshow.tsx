@@ -2,7 +2,8 @@
 
 import { useEffect, useId, useState } from 'react';
 import { cn } from '@askalert/ui';
-import { AUTH_STORY_SLIDES, type StorySlide } from '../../lib/auth/story-slides';
+import { authStorySlides, type StorySlide } from '../../lib/auth/story-slides';
+import { useStagedCopy } from '../../lib/staged-wording';
 
 export function StorySlideshow({
   compact = false,
@@ -18,6 +19,7 @@ export function StorySlideshow({
   className?: string;
 }) {
   const labelId = useId();
+  const AUTH_STORY_SLIDES = authStorySlides(useStagedCopy());
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
   const [reduceMotion, setReduceMotion] = useState(false);

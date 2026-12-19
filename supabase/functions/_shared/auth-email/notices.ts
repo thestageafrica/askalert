@@ -66,6 +66,8 @@ export type BuyerNoticeInput = {
   logoUrl: string;
   siteUrl?: string;
   supportEmail?: string;
+  /** Show the staged wording in the footer. Read from the database at send time; off unless true. */
+  staged?: boolean;
 };
 
 type BuyerCopy = {
@@ -415,6 +417,7 @@ export function renderBuyerNoticeEmail(input: BuyerNoticeInput): BrandedEmail {
     logoUrl: input.logoUrl,
     siteUrl: input.siteUrl,
     supportEmail: input.supportEmail,
+    staged: input.staged,
   });
 }
 

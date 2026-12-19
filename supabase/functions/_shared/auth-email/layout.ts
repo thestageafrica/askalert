@@ -1,5 +1,5 @@
 import { fixAcronyms } from './display-label.ts';
-import { STAGED_COPY } from './staged-copy.ts';
+import { NEUTRAL_COPY, stagedCopy } from './staged-copy.ts';
 export type LayoutInput = {
   logoUrl: string;
   siteUrl: string;
@@ -20,6 +20,8 @@ export type LayoutInput = {
   unsubscribeUrl?: string;
   /** Support address shown in the footer. */
   supportEmail?: string;
+  /** Show the staged wording in the footer. Off unless true. */
+  staged?: boolean;
 };
 
 /**
@@ -35,7 +37,12 @@ export function hasBrandedMarker(html: string): boolean {
 
 export const DEFAULT_LABEL = 'Ask. Alert. Delivered.';
 /** Only claims we can make today. Payment-staging wording is left out until it is live and approved. */
-export const FOOTER_TAGLINE: string = STAGED_COPY.footerTagline;
+export const FOOTER_TAGLINE: string = NEUTRAL_COPY.footerTagline;
+
+/** The footer line for the current flag. The neutral line unless the flag is exactly true. */
+export function footerTagline(staged: boolean | null | undefined): string {
+  return stagedCopy(staged).footerTagline;
+}
 
 /** AC, TV and the like in capitals, in every sentence of every email. */
 function withAcronyms(input: LayoutInput): LayoutInput {
@@ -157,7 +164,7 @@ ${BRANDED_MARKER_HTML}
               <td style="padding:20px 28px 28px 28px;background:#f6f7fb;border-top:1px solid #e3e6f0;">
                 <p style="margin:0 0 6px 0;font-size:13px;font-weight:700;color:#0f1545;">AskAlert</p>
                 <p style="margin:0 0 10px 0;font-size:12px;line-height:1.5;color:#5b628a;">
-                  ${FOOTER_TAGLINE}
+                  ${footerTagline(input.staged)}
                 </p>
                 <p style="margin:0;font-size:11px;line-height:1.5;color:#8a90b0;">
                   ${manageLink}${unsubscribeLink}${supportLink}AskAlert Technologies Limited ·

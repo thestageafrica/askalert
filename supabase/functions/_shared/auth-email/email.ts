@@ -31,6 +31,8 @@ export type RenderEmailInput = {
   logoUrl: string;
   siteUrl?: string;
   supportEmail?: string;
+  /** Show the staged wording in the footer. Read from the database at send time; off unless true. */
+  staged?: boolean;
   preheader?: string;
 };
 
@@ -117,6 +119,7 @@ export function renderEmail(input: RenderEmailInput): BrandedEmail {
     unsubscribeUrl: input.unsubscribeUrl && /^https:\/\//.test(input.unsubscribeUrl) ? input.unsubscribeUrl : undefined,
     manageUrl: input.manage ? `${siteUrl}${NOTIFICATION_SETTINGS_PATH[input.manage]}` : undefined,
     supportEmail: input.supportEmail ?? DEFAULT_SUPPORT_EMAIL,
+    staged: input.staged === true,
   };
 
   return {

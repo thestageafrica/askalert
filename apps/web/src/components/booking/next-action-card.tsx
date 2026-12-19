@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { parseNairaInput } from '@askalert/payments/browser';
 import { Button, Input, cn } from '@askalert/ui';
+import { useStagedCopy } from '../../lib/staged-wording';
 import {
   actionCopy,
   disabledReasonText,
@@ -74,12 +75,13 @@ export function NextActionCard({ plan, busy, error, notice, onRun }: Props) {
   const [rating, setRating] = useState(5);
   const [when, setWhen] = useState('');
   const [code, setCode] = useState('');
+  const wording = useStagedCopy();
 
   if (!action) {
     return null;
   }
 
-  const copy = actionCopy(plan, action);
+  const copy = actionCopy(plan, action, wording);
   // The old Reschedule key is replaced by 'propose_reschedule', which has a server function.
   // The server also sends 'send_job_price_form', which is the same button as 'send_job_price'.
   const secondary = (action.secondary ?? []).filter((s) => s.key !== 'reschedule' && s.key !== 'send_job_price_form');
@@ -280,7 +282,7 @@ export function NextActionCard({ plan, busy, error, notice, onRun }: Props) {
         <div className="grid gap-2 sm:grid-cols-2">
           {secondary.map((s) =>
             PRIMARY_BUTTON_KEYS.has(s.key) && !['accept_job_price', 'revise_job_quote', 'viewing_not_happened'].includes(s.key)
-              ? renderButton(s, actionCopy(plan, s).button ?? secondaryLabel(s), 'primary')
+              ? renderButton(s, actionCopy(plan, s, wording).button ?? secondaryLabel(s), 'primary')
               : renderButton(s, secondaryLabel(s), s.key === 'accept_fixed_price' || s.key === 'agree_skip_inspection' || s.key === 'accept_visit_change' ? 'primary' : 'ghost'),
           )}
         </div>

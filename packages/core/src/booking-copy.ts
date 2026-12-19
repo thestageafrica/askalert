@@ -1,5 +1,5 @@
 import { fixAcronyms } from './display-label';
-import { STAGED_COPY } from './staged-copy';
+import { NEUTRAL_COPY, type StagedCopy } from './staged-copy';
 /**
  * Booking words: the plain text for stages, actions and timeline lines.
  *
@@ -283,7 +283,8 @@ function autoConfirmIn(plan: Pick<BookingPlan, 'auto_confirm_at' | 'auto_confirm
   return hours <= 0 ? ' very soon' : ` (auto-confirms in ${hours}h)`;
 }
 
-export function actionCopy(plan: BookingPlan, action: BookingAction): ActionCopy {
+/** `wording` is the staged-wording dictionary for the current flag (stagedCopy(flag)); the neutral wording when left out. */
+export function actionCopy(plan: BookingPlan, action: BookingAction, wording: StagedCopy = NEUTRAL_COPY): ActionCopy {
   const amount = action.amount_minor;
   const fee = money(plan.inspection_fee_minor);
   const credit = plan.credited_fee_minor ?? 0;
@@ -307,7 +308,7 @@ export function actionCopy(plan: BookingPlan, action: BookingAction): ActionCopy
     case 'pay_service':
       return {
         title: `Pay ${money(amount)}`,
-        body: credit > 0 ? `Your ${money(credit)} inspection fee is already credited.` : STAGED_COPY.payCardLine,
+        body: credit > 0 ? `Your ${money(credit)} inspection fee is already credited.` : wording.payCardLine,
         button: `Pay ${money(amount)}`,
       };
     case 'pay_change_order':

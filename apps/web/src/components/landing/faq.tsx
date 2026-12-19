@@ -1,13 +1,16 @@
-import { STAGED_COPY } from '@askalert/core';
+'use client';
+
+import type { StagedCopy } from '@askalert/core';
 import { Accordion, Section } from '@askalert/ui';
 import { plansFaqItems } from '../../lib/plan-marketing';
+import { useStagedCopy } from '../../lib/staged-wording';
 
-const items = [
+const buildItems = (copy: StagedCopy) => [
   {
     id: 'free',
     title: 'Is it free?',
     content:
-      STAGED_COPY.freeAnswer,
+      copy.freeAnswer,
   },
   {
     id: 'whatsapp',
@@ -50,6 +53,7 @@ const items = [
 ] as const;
 
 export function Faq() {
+  const items = buildItems(useStagedCopy());
   return (
     <Section
       id="faq"

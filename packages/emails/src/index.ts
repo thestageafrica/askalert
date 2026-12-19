@@ -9,6 +9,7 @@ export {
   BRANDED_MARKER,
   BRANDED_MARKER_HTML,
   FOOTER_TAGLINE,
+  footerTagline,
   hasBrandedMarker,
   renderAuthEmailHtml,
   renderAuthEmailText,

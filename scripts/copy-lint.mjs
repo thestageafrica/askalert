@@ -52,19 +52,26 @@ const LANDING_ROOTS = ['apps/web/src/components/landing'];
 const LANDING_BANNED_PATTERNS = [/\bpaystack\b/i];
 
 /**
- * Staged wording is tied to ONE value: STAGED_STRATEGIES_ENABLED in packages/core/src/staged-copy.ts (the only file that may
- * hold the wording). Off: the wording fails the lint in every scanned root. On: it is allowed.
+ * The staged payout wording is a runtime setting now (a super admin flips it in the admin app), so the lint no longer reads a
+ * constant. The rule is a fixed one: the wording escrow, hold, held, protected (in the money sense), "staged payouts" and "in stages" may appear ONLY
+ * inside the gated dictionary, packages/core/src/staged-copy.ts (and its generated mirrors, which carry the same file name).
+ * Any other occurrence in a scanned source fails the lint, whatever the flag says.
+ *
+ * A fee line item named "Staged payment fee" on an invoice, and the admin console (an internal screen that names the setting),
+ * are not claims to buyers: the admin console is exempt from the staged phrases and from the broad hold/protected words, and
+ * still fails on every other banned pattern.
  */
-const STAGED_COPY_FILE = 'packages/core/src/staged-copy.ts';
-// A fee line item named "Staged payment fee" on an invoice, and admin console labels, name a fee or a setting, not a claim to buyers.
+const GATED_FILE_NAME = 'staged-copy.ts';
 const STAGED_WORDING_PATTERNS = [/\bstaged payouts?\b/i, /\bin stages\b/i, /\bstaged payments?\b(?! fees?\b)/i];
+// "hold" and "held" are banned in the money sense (hold 40%, hold more back, held funds), not in "hold the same ID".
+const GATED_WORDS_PATTERNS = [
+  /\bescrow\b/i,
+  /\bprotected (?:funds?|payments?|payouts?|money)\b/i,
+  /\bhold(?:s|ing)?\b[^.]{0,40}\b(?:funds?|money|payments?|payouts?|back|until you confirm)\b/i,
+  /\bhold(?:s|ing)? \d+%/i,
+  /\bheld\b[^.]{0,40}\b(?:funds?|money|payments?|payouts?)\b/i,
+];
 const STAGED_EXEMPT_ROOTS = ['apps/admin/src'];
-async function stagedStrategiesEnabled() {
-  const source = await readFile(path.join(root, STAGED_COPY_FILE), 'utf8');
-  const match = /export const STAGED_STRATEGIES_ENABLED\s*=\s*(true|false)\b/.exec(source);
-  if (!match) throw new Error(`copy-lint: cannot read STAGED_STRATEGIES_ENABLED from ${STAGED_COPY_FILE}`);
-  return match[1] === 'true';
-}
 
 /**
  * Email copy is held to the stricter list in the project rules: no hold/held wording, no Paystack, and no payout-staging
@@ -166,7 +173,6 @@ async function walk(dir) {
 }
 
 async function main() {
-  const stagedOn = await stagedStrategiesEnabled();
   const banned = [
     ...(escrowWordingAllowed() ? RETIRED_PATTERNS : [...ESCROW_BANNED_PATTERNS, ...RETIRED_PATTERNS]),
   ];
@@ -181,11 +187,12 @@ async function main() {
       continue;
     }
     for (const file of files) {
-      // staged-copy.ts (and its generated mirrors) is the one place the staged wording may live.
-      if (path.basename(file) === 'staged-copy.ts') continue;
+      // staged-copy.ts (and its generated mirrors) is the one place the gated wording may live: its dictionary.
+      if (path.basename(file) === GATED_FILE_NAME) continue;
       const text = await readFile(file, 'utf8');
       for (const snippet of extractCopySnippets(text)) {
-        const stagedHit = stagedOn || STAGED_EXEMPT_ROOTS.includes(rel) ? null : STAGED_WORDING_PATTERNS.find((p) => p.test(snippet.text));
+        const gatedExempt = STAGED_EXEMPT_ROOTS.includes(rel) || snippet.text.toLowerCase().includes(COMING_SOON.toLowerCase());
+        const stagedHit = gatedExempt ? null : [...STAGED_WORDING_PATTERNS, ...GATED_WORDS_PATTERNS].find((p) => p.test(snippet.text));
         if (stagedHit) {
           hits.push({ file: path.relative(root, file), line: lineNumberAt(text, snippet.index), pattern: stagedHit.source, excerpt: snippet.text.replace(/\s+/g, ' ').trim().slice(0, 140) });
           continue;

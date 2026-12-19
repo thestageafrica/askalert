@@ -49,15 +49,14 @@ console.log('copied web-links.ts from core');
 // display-label.ts (AC, TV and other capitals in labels made from slugs) is owned by packages/core too.
 writeFileSync(join(src, 'display-label.ts'), readFileSync(join(root, 'packages', 'core', 'src', 'display-label.ts'), 'utf8'));
 console.log('copied display-label.ts from core');
-// staged-copy.ts is the one place the staged-payment wording lives (STAGED_STRATEGIES_ENABLED). Same treatment.
+// staged-copy.ts is the one place the staged-payment wording lives (a runtime flag read from the database; see staged-copy.ts). Same treatment.
 const stagedSource = readFileSync(join(root, 'packages', 'core', 'src', 'staged-copy.ts'), 'utf8');
 writeFileSync(join(src, 'staged-copy.ts'), stagedSource);
 console.log('copied staged-copy.ts from core');
 
-// The Supabase auth templates are static HTML, so their footer line is written from the same value here.
-const stagedOn = /export const STAGED_STRATEGIES_ENABLED\s*=\s*true\b/.test(stagedSource);
-const footerKey = stagedOn ? 'STAGED' : 'NEUTRAL';
-const footerLine = new RegExp(`const ${footerKey} = \\{[\\s\\S]*?footerTagline: '([^']+)'`).exec(stagedSource)[1];
+// The Supabase dashboard auth templates are static HTML and cannot read the database flag, so their footer line is the neutral
+// wording for good. It is written from NEUTRAL_COPY here, never from the staged dictionary.
+const footerLine = /export const NEUTRAL_COPY = \{[\s\S]*?footerTagline: '([^']+)'/.exec(stagedSource)[1];
 for (const name of ['confirm-signup', 'email-layout', 'magic-link', 'reset-password']) {
   const file = join(root, 'supabase', 'templates', `${name}.html`);
   const html = readFileSync(file, 'utf8');

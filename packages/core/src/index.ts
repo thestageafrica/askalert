@@ -251,4 +251,4 @@ export {
   webLinks,
 } from './web-links';
 export { fixAcronyms, titleFromSlug } from './display-label';
-export { STAGED_COPY, STAGED_STRATEGIES_ENABLED } from './staged-copy';
+export { NEUTRAL_COPY, stagedCopy, type StagedCopy } from './staged-copy';

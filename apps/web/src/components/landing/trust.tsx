@@ -1,14 +1,17 @@
-import { STAGED_COPY } from '@askalert/core';
-import { Card, Section } from '@askalert/ui';
+'use client';
 
-const items = [
+import type { StagedCopy } from '@askalert/core';
+import { Card, Section } from '@askalert/ui';
+import { useStagedCopy } from '../../lib/staged-wording';
+
+const buildItems = (copy: StagedCopy) => [
   {
     title: 'Verified vendors',
     body: 'We check who we alert so you are not starting from strangers every time.',
   },
   {
-    title: STAGED_COPY.trustTitle,
-    body: STAGED_COPY.trustBody,
+    title: copy.trustTitle,
+    body: copy.trustBody,
   },
   {
     title: 'Private contact details',
@@ -21,6 +24,7 @@ const items = [
 ] as const;
 
 export function Trust() {
+  const items = buildItems(useStagedCopy());
   return (
     <Section
       eyebrow="Why AskAlert"
