@@ -1,100 +1,86 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Button } from '@askalert/ui';
 import { pollRemotePaymentStatus } from '../../lib/app/buyer-remote';
+import { checkPaymentReturn, type ReturnState } from '../../lib/app/payment-return-check';
+import { reconcilePayment } from '../../lib/checkout-remote';
 import { authClient } from '../../lib/auth/supabase-auth';
 import { webSupabaseEnabled } from '../../lib/supabase-browser';
 import { AppHeader } from './app-header';
 
-const POLL_INTERVAL_MS = 3000;
-const MAX_POLLS = 30;
-
+/**
+ * Where Flutterwave sends a buyer whose payment has no invoice page (older payments).
+ * paymentId and txRef come from the address and are only hints: the server is asked about the payment
+ * id for the signed-in buyer, and the page shows what the server's row says. The ?status= word in the
+ * address is not read at all.
+ */
 export function PaymentReturnView({
   paymentId,
   bookingId,
+  txRef = null,
 }: {
   paymentId: string | null;
   bookingId: string | null;
+  txRef?: string | null;
 }) {
-  const [status, setStatus] = useState<'working' | 'paid' | 'pending' | 'failed'>('working');
-  const [message, setMessage] = useState('Confirming your payment…');
-  const [purpose, setPurpose] = useState<string | null>(null);
+  const [state, setState] = useState<ReturnState>({
+    status: 'working',
+    message: 'Confirming your payment…',
+    purpose: null,
+  });
+  const runId = useRef(0);
 
-  const pollStatus = useCallback(
-    async (manual = false) => {
+  const run = useCallback(
+    async (manual: boolean) => {
       const client = authClient();
       if (!webSupabaseEnabled() || !client || !paymentId) {
-        setStatus('pending');
-        setMessage(
-          bookingId
+        setState({
+          status: 'pending',
+          purpose: null,
+          message: bookingId
             ? 'Open invoices to check payment status. Booking advances only after verification.'
             : 'Missing payment reference. Start checkout again from your request.',
-        );
+        });
         return;
       }
-      if (manual) {
-        setStatus('working');
-        setMessage('Checking payment…');
-      }
-
-      let polls = 0;
-      let cancelled = false;
-
-      const tick = async () => {
-        if (cancelled) return;
-        const result = await pollRemotePaymentStatus(client, paymentId);
-        if (cancelled) return;
-        if (!result.ok) {
-          setStatus('pending');
-          setMessage('Could not reach the server. Try again in a moment.');
-          return;
-        }
-        const s = result.status.status;
-        if (s === 'paid') {
-          setPurpose(result.status.purpose ?? null);
-          setStatus('paid');
-          const p = result.status.purpose ?? '';
-          setMessage(
-            p === 'inspection_fee'
-              ? 'Visit fee confirmed. Your check-in code is ready.'
-              : p === 'job_balance'
-                ? 'Job balance confirmed. The job can now proceed.'
-                : 'Payment confirmed. Your booking is paid.',
-          );
-          return;
-        }
-        if (s === 'failed' || s === 'refunded') {
-          setStatus('failed');
-          setMessage(result.status.failed_reason ?? 'Payment did not go through. Try again from your request.');
-          return;
-        }
-        // pending or initiated — keep polling
-        polls += 1;
-        if (polls >= MAX_POLLS) {
-          setStatus('pending');
-          setMessage('Still waiting for confirmation from Flutterwave. Check invoices in a moment.');
-          return;
-        }
-        window.setTimeout(() => void tick(), POLL_INTERVAL_MS);
-      };
-
-      void tick();
-      return () => {
-        cancelled = true;
-      };
+      runId.current += 1;
+      const mine = runId.current;
+      if (manual) setState({ status: 'working', message: 'Checking payment…', purpose: null });
+      const final = await checkPaymentReturn(
+        {
+          reconcile: async (id, hint) => {
+            const r = await reconcilePayment(client, id, hint);
+            return { ok: r.ok };
+          },
+          poll: async (id) => {
+            const r = await pollRemotePaymentStatus(client, id);
+            return r.ok ? { ok: true as const, status: r.status } : { ok: false as const };
+          },
+          sleep: (ms) => new Promise((resolve) => window.setTimeout(resolve, ms)),
+          onState: (s) => {
+            if (runId.current === mine) setState(s);
+          },
+        },
+        { paymentId, txRefHint: txRef },
+      );
+      if (runId.current === mine) setState(final);
     },
-    [paymentId, bookingId],
+    [paymentId, bookingId, txRef],
   );
 
   useEffect(() => {
-    void pollStatus(false);
-  }, [pollStatus]);
+    void run(false);
+    return () => {
+      runId.current += 1;
+    };
+  }, [run]);
 
+  const { status, message, purpose } = state;
   return (
     <div className="p-4">
-      <AppHeader title="Payment" subtitle="Server verification only" />
+      <AppHeader title="Payment" subtitle="Checked on our server" />
       <div className="mt-6 space-y-4 rounded-2xl border border-border bg-card p-5">
         <p className="text-base font-extrabold text-foreground">
           {status === 'paid'
@@ -107,7 +93,7 @@ export function PaymentReturnView({
         </p>
         <p className="text-sm text-muted-foreground">{message}</p>
         <div className="flex flex-wrap gap-2">
-          {(purpose === 'inspection_fee' || purpose === 'job_balance') ? (
+          {purpose === 'inspection_fee' || purpose === 'job_balance' || purpose === 'inspection_balance' ? (
             <Button href="/app/requests/" className="min-h-11">
               Back to requests
             </Button>
@@ -120,12 +106,7 @@ export function PaymentReturnView({
             Home
           </Button>
           {paymentId ? (
-            <Button
-              type="button"
-              variant="ghost"
-              className="min-h-11"
-              onClick={() => void pollStatus(true)}
-            >
+            <Button type="button" variant="ghost" className="min-h-11" onClick={() => void run(true)}>
               Retry
             </Button>
           ) : null}

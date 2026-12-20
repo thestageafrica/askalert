@@ -6,13 +6,15 @@ import { PaymentReturnView } from '../../../../components/app/payment-return-vie
 
 function PaymentReturnBody() {
   const params = useSearchParams();
-  // tx_ref from FLW redirect is a hint only — status is always polled server-side
+  // Everything in the address is a hint. The ?status= word is deliberately not read: the server decides.
   const paymentId = params.get('payment');
   const bookingId = params.get('booking');
+  const txRef = params.get('tx_ref');
   return (
     <PaymentReturnView
       paymentId={paymentId}
       bookingId={bookingId}
+      txRef={txRef}
     />
   );
 }
