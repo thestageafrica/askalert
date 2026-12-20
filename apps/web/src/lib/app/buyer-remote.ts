@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { AskAlertSupabase } from '@askalert/db';
 import { z } from 'zod';
 import type { AppRequest, AppRequestDetail, InvolvementMode, Quote, RequestStatus } from './types';
+import { NO_PAYMENT_FAILURE, describeCheckoutFailure, type CheckoutFailure } from './checkout-start';
 
 function remote(client: AskAlertSupabase): SupabaseClient {
   return client as unknown as SupabaseClient;
@@ -692,7 +693,7 @@ export async function checkoutRemoteBuyerQuote(
       sandbox: boolean;
       totalMinor: number;
     }
-  | { ok: false; error: string }
+  | { ok: false; error: string; failure: CheckoutFailure }
 > {
   const idempotencyKey =
     typeof crypto !== 'undefined' && 'randomUUID' in crypto
@@ -703,10 +704,8 @@ export async function checkoutRemoteBuyerQuote(
     p_idempotency_key: idempotencyKey,
   });
   if (error) {
-    if (error.message.includes('already_booked') || error.message.includes('quote_not_acceptable')) {
-      return { ok: false, error: 'This quote is no longer available.' };
-    }
-    return { ok: false, error: 'Could not start checkout right now.' };
+    const failure = describeCheckoutFailure(error.message);
+    return { ok: false, error: failure.text, failure };
   }
   const parsed = z
     .object({
@@ -724,7 +723,7 @@ export async function checkoutRemoteBuyerQuote(
     })
     .safeParse(data);
   if (!parsed.success) {
-    return { ok: false, error: 'Checkout started, but the reply could not be read.' };
+    return { ok: false, error: 'Checkout started, but the reply could not be read. Tap Continue payment.', failure: NO_PAYMENT_FAILURE };
   }
   return {
     ok: true,

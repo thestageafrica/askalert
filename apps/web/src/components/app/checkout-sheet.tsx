@@ -10,6 +10,7 @@ import { authClient } from '../../lib/auth/supabase-auth';
 import { navigateStatic, requestDoneHref } from '../../lib/app/static-nav';
 import { webSupabaseEnabled } from '../../lib/supabase-browser';
 import type { AppRequest, Quote } from '../../lib/app/types';
+import { NO_PAYMENT_FAILURE, describeCheckoutFailure, type CheckoutFailure } from '../../lib/app/checkout-start';
 
 export function CheckoutSheet({
   open,
@@ -24,7 +25,7 @@ export function CheckoutSheet({
 }) {
   const { markBooked, refreshRequests } = useMockStore();
   const [paying, setPaying] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<CheckoutFailure | null>(null);
   const sandbox = usePaymentSandbox();
 
   if (!quote) {
@@ -33,13 +34,19 @@ export function CheckoutSheet({
 
   const onConfirm = async () => {
     setPaying(true);
-    setError(null);
+    setFailure(null);
     const client = authClient();
+    if (webSupabaseEnabled() && !client) {
+      // No session: say so and lead to sign-in instead of the generic message.
+      setPaying(false);
+      setFailure(describeCheckoutFailure('not_signed_in'));
+      return;
+    }
     if (webSupabaseEnabled() && client) {
       const result = await checkoutRemoteBuyerQuote(client, quote.id);
       if (!result.ok) {
         setPaying(false);
-        setError(result.error);
+        setFailure(result.failure);
         return;
       }
       await refreshRequests();
@@ -51,7 +58,10 @@ export function CheckoutSheet({
         navigateStatic(`/checkout/?id=${encodeURIComponent(result.paymentId)}`);
         return;
       }
-      navigateStatic(requestDoneHref(request.id, quote.id));
+      // Booked but no payment came back: never pretend it worked. Offer Continue payment (safe to repeat).
+      setPaying(false);
+      onOpenChange(true);
+      setFailure(NO_PAYMENT_FAILURE);
       return;
     }
 
@@ -72,9 +82,20 @@ export function CheckoutSheet({
       amountMinor={quote.priceMinor}
       sandbox={sandbox}
       busy={paying}
-      error={error}
-      confirmLabel="Pay with Flutterwave"
-      onConfirm={() => void onConfirm()}
+      error={failure?.text ?? null}
+      confirmLabel={failure?.action === 'continue' ? 'Continue payment' : failure?.action === 'sign_in' ? 'Sign in' : failure?.action === 'open_request' ? 'Open request' : 'Pay with Flutterwave'}
+      onConfirm={() => {
+        if (failure?.action === 'sign_in') {
+          navigateStatic('/auth/sign-in/');
+          return;
+        }
+        if (failure?.action === 'open_request') {
+          onOpenChange(false);
+          navigateStatic(requestDoneHref(request.id, quote.id));
+          return;
+        }
+        void onConfirm();
+      }}
     />
   );
 }
