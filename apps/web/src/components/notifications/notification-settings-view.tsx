@@ -4,21 +4,72 @@ import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, cn } from '@askalert/ui';
 import { authClient } from '../../lib/auth/supabase-auth';
+import { getPushPermissionState, pushStateLabel, subscribeToPush } from '../../lib/app/push-client';
 import {
   DEFAULT_PREFS,
   LOCKED_LINE,
   PREF_GROUPS,
   applyToggle,
+  loadDeviceSubscription,
   loadPrefs,
   savePref,
   sendTestPush,
+  testPushMessage,
+  type DeviceSubscription,
   type NotificationMode,
   type NotificationPrefs,
   type PrefChannel,
   type PrefGroup,
+  type TestPushResult,
 } from '../../lib/notifications/prefs';
 
 type SaveState = 'idle' | 'saving' | 'saved' | 'failed';
+type TestState = { state: 'idle' | 'sending' } | { state: 'done'; result: TestPushResult };
+
+/** Under the Push switch: whether this device is subscribed, the test button, and what the last test really did. */
+export function PushTestSection({
+  masterOn,
+  device,
+  test,
+  turnOnNote,
+  turningOn,
+  onSend,
+  onTurnOn,
+}: {
+  masterOn: boolean;
+  device: DeviceSubscription;
+  test: TestState;
+  turnOnNote: string | null;
+  turningOn: boolean;
+  onSend: () => void;
+  onTurnOn: () => void;
+}) {
+  const message = test.state === 'done' ? testPushMessage(test.result) : null;
+  return (
+    <div className="mt-2 space-y-3 border-t border-border/60 pt-3">
+      <div className="flex min-h-11 items-center justify-between gap-3">
+        <p role="status" aria-live="polite" className="text-sm font-medium text-foreground">
+          {device === 'checking' ? 'Checking this device…' : null}
+          {device === 'subscribed' ? 'This device is subscribed' : null}
+          {device === 'not_subscribed' ? 'This device is not subscribed' : null}
+        </p>
+        {device === 'not_subscribed' ? (
+          <Button type="button" variant="secondary" className="min-h-11 shrink-0" disabled={turningOn} onClick={onTurnOn}>
+            {turningOn ? 'Turning on…' : 'Turn on'}
+          </Button>
+        ) : null}
+      </div>
+      {turnOnNote ? <p className="text-xs text-danger">{turnOnNote}</p> : null}
+      <Button type="button" variant="secondary" className="min-h-11 w-full" disabled={!masterOn || test.state === 'sending'} onClick={onSend}>
+        {test.state === 'sending' ? 'Sending…' : 'Send a test'}
+      </Button>
+      <p role="status" aria-live="polite" className={cn('text-xs', message?.tone === 'problem' ? 'text-danger' : 'text-muted-foreground')}>
+        {!masterOn ? 'Push is switched off. Turn it on above to send a test.' : null}
+        {masterOn && message ? message.text : null}
+      </p>
+    </div>
+  );
+}
 
 function Switch({ checked, onChange, label, disabled }: { checked: boolean; onChange: (next: boolean) => void; label: string; disabled?: boolean }) {
   return (
@@ -49,7 +100,10 @@ export function NotificationSettingsView({ mode }: { mode: NotificationMode }) {
   const [prefs, setPrefs] = useState<NotificationPrefs>(DEFAULT_PREFS(mode));
   const [loaded, setLoaded] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [save, setSave] = useState<{ state: SaveState; key: string }>({ state: 'idle', key: '' });
-  const [test, setTest] = useState<'idle' | 'sending' | 'sent' | 'failed'>('idle');
+  const [test, setTest] = useState<TestState>({ state: 'idle' });
+  const [device, setDevice] = useState<DeviceSubscription>('checking');
+  const [turningOn, setTurningOn] = useState(false);
+  const [turnOnNote, setTurnOnNote] = useState<string | null>(null);
   const latest = useRef(prefs);
   latest.current = prefs;
 
@@ -99,14 +153,43 @@ export function NotificationSettingsView({ mode }: { mode: NotificationMode }) {
     [mode],
   );
 
+  const refreshDevice = useCallback(() => {
+    const client = authClient();
+    if (!client) {
+      setDevice('not_subscribed');
+      return;
+    }
+    void loadDeviceSubscription(client).then(setDevice);
+  }, []);
+
+  useEffect(() => {
+    refreshDevice();
+  }, [refreshDevice]);
+
   const sendTest = () => {
     const client = authClient();
     if (!client) {
-      setTest('failed');
+      setTest({ state: 'done', result: { ok: false, reason: 'not_signed_in', tried: 0, accepted: 0, failed: 0, removed: 0, errorCodes: {}, retryAfterSeconds: null } });
       return;
     }
-    setTest('sending');
-    void sendTestPush(client, mode).then((ok) => setTest(ok ? 'sent' : 'failed'));
+    setTest({ state: 'sending' });
+    void sendTestPush(client, mode).then((result) => {
+      setTest({ state: 'done', result });
+      refreshDevice();
+    });
+  };
+
+  const turnOn = () => {
+    setTurningOn(true);
+    setTurnOnNote(null);
+    void subscribeToPush()
+      .then((result) => {
+        if (!result.ok) setTurnOnNote(result.error ?? `Could not turn on push on this device: ${pushStateLabel(result.state ?? getPushPermissionState()).toLowerCase()}.`);
+      })
+      .finally(() => {
+        setTurningOn(false);
+        refreshDevice();
+      });
   };
 
   const back = mode === 'vendor' ? '/vendor/notifications/' : '/app/notifications/';
@@ -169,15 +252,7 @@ export function NotificationSettingsView({ mode }: { mode: NotificationMode }) {
                   })}
                 </ul>
               ) : (
-                <div className="mt-2 border-t border-border/60 pt-3">
-                  <Button type="button" variant="secondary" className="min-h-11 w-full" disabled={!masterOn || test === 'sending'} onClick={sendTest}>
-                    {test === 'sending' ? 'Sending…' : 'Send a test'}
-                  </Button>
-                  <p role="status" aria-live="polite" className="mt-2 text-xs text-muted-foreground">
-                    {test === 'sent' ? 'Test sent. It should arrive in a few seconds.' : null}
-                    {test === 'failed' ? <span className="text-danger">Could not send the test. Allow notifications for this browser first.</span> : null}
-                  </p>
-                </div>
+                <PushTestSection masterOn={masterOn} device={device} test={test} turnOnNote={turnOnNote} turningOn={turningOn} onSend={sendTest} onTurnOn={turnOn} />
               )}
             </section>
           );
