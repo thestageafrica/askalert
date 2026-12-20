@@ -10,6 +10,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 import webpush from 'https://esm.sh/web-push@3.6.7';
 import { safeWebPath } from '../_shared/auth-email/web-links.ts';
 import { PREF_OFF, checkNotificationPref, recordPrefSkip } from '../_shared/notification-prefs.ts';
+import { deliverToSubscriptions, type PushSubscriptionRow } from './deliver.ts';
 
 const PUSH_ICON_PATH = '/icons/icon-192.png';
 const PUSH_BADGE_PATH = '/icons/badge-96.png';
@@ -149,52 +150,14 @@ Deno.serve(async (request) => {
     badge: PUSH_BADGE_PATH,
   });
 
-  let sent = 0;
-  let removed = 0;
-  let failed = 0;
+  const result = await deliverToSubscriptions((subs ?? []) as PushSubscriptionRow[], payload, {
+    send: (subscription, message) => webpush.sendNotification(subscription, message),
+    markSent: (id) =>
+      client.from('push_subscriptions').update({ last_success_at: new Date().toISOString(), failed_count: 0 }).eq('id', id),
+    // The push service said 404 or 410: this subscription is gone for good, so the row is removed.
+    removeGone: (id) => client.from('push_subscriptions').delete().eq('id', id),
+    markFailed: (id, failedCount) => client.from('push_subscriptions').update({ failed_count: failedCount }).eq('id', id),
+  });
 
-  for (const sub of subs ?? []) {
-    const keys = sub.keys as { p256dh?: string; auth?: string };
-    if (!keys?.p256dh || !keys?.auth) {
-      failed += 1;
-      continue;
-    }
-    try {
-      await webpush.sendNotification(
-        {
-          endpoint: sub.endpoint,
-          keys: { p256dh: keys.p256dh, auth: keys.auth },
-        },
-        payload,
-      );
-      sent += 1;
-      await client
-        .from('push_subscriptions')
-        .update({
-          last_success_at: new Date().toISOString(),
-          failed_count: 0,
-        })
-        .eq('id', sub.id);
-    } catch (error) {
-      const statusCode =
-        typeof error === 'object' &&
-        error &&
-        'statusCode' in error &&
-        typeof (error as { statusCode?: unknown }).statusCode === 'number'
-          ? (error as { statusCode: number }).statusCode
-          : undefined;
-      if (statusCode === 404 || statusCode === 410) {
-        await client.from('push_subscriptions').delete().eq('id', sub.id);
-        removed += 1;
-      } else {
-        failed += 1;
-        await client
-          .from('push_subscriptions')
-          .update({ failed_count: (sub.failed_count ?? 0) + 1 })
-          .eq('id', sub.id);
-      }
-    }
-  }
-
-  return json({ ok: true, sent, removed, failed, subscriptionCount: subs?.length ?? 0 });
+  return json({ ok: true, ...result });
 });
