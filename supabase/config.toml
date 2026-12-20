@@ -100,3 +100,8 @@ verify_jwt = false
 # Public by design: the token in the link is signed, expires and names one person, mode and group. Checked inside.
 [functions.unsubscribe]
 verify_jwt = false
+
+# Called by the signed-in person from the notification settings page. The session is checked inside (auth.getUser on the
+# bearer token), then the 1-per-30-seconds and 10-per-hour limits in the database.
+[functions.send-test-push]
+verify_jwt = false
