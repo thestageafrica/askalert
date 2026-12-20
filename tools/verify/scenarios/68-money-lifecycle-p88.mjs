@@ -100,12 +100,16 @@ export const tests = [
       ).rows[0].r;
       assert.ok(quote.quote_id);
 
-      const checkout = (
-        await call(as, buyer, 'select public.buyer_checkout_quote($1, $2) as r', [
-          quote.quote_id,
-          `p88:${quote.quote_id}`,
-        ])
+      // Migration 122: the public Book route now makes a full invoice (scenario 171). This test is about the
+      // Prompt 88 money lifecycle, which still runs for open payments from the old route, so it starts that
+      // route directly: accept the quote, then the kept legacy function (service role, as the buyer).
+      const accepted = (await call(as, buyer, 'select public.buyer_accept_quote($1) as r', [quote.quote_id])).rows[0].r;
+      const legacy = (
+        await as({ role: 'service_role', sub: buyer }, (c) =>
+          c.query('select public.buyer_initiate_booking_payment_legacy($1, $2) as r', [accepted.booking_id, `p88:${quote.quote_id}`]),
+        )
       ).rows[0].r;
+      const checkout = { booking_id: accepted.booking_id, payment: legacy };
       assert.ok(checkout.booking_id);
       assert.ok(checkout.payment?.payment_id);
       assert.equal(checkout.payment.sandbox, true);
