@@ -201,7 +201,7 @@ export type ActionInput = {
 };
 
 export type ActionResult =
-  | { ok: true; stale?: false; redirectUrl?: string; message?: string }
+  | { ok: true; stale?: false; redirectUrl?: string; paymentId?: string; message?: string }
   | { ok: false; stale?: boolean; error: string };
 
 /** What each action needs typed in before it can run. */
@@ -306,7 +306,7 @@ async function withMessage(result: Promise<ActionResult>, message: string): Prom
   return r.ok ? { ok: true, message } : r;
 }
 
-/** Every pay button opens the invoice first; its own Pay button goes to Flutterwave. */
+/** Every pay button opens the checkout pull-up first (paymentId); the pull-up leads to the invoice, whose Pay button goes to Flutterwave. */
 async function startPayment(
   client: AskAlertSupabase,
   plan: BookingPlan,
@@ -323,7 +323,7 @@ async function startPayment(
   }
   const row = created.data as { payment_id?: string } | null;
   if (!row?.payment_id) return { ok: false, error: 'Could not start the payment. Please try again.' };
-  return { ok: true, redirectUrl: `/checkout/?id=${encodeURIComponent(row.payment_id)}` };
+  return { ok: true, paymentId: row.payment_id };
 }
 
 /**

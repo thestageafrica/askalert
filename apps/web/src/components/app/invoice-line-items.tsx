@@ -1,0 +1,54 @@
+import { formatNaira } from '@askalert/payments/browser';
+import type { BreakdownSnapshot } from '../../lib/checkout-remote';
+
+function naira(minor: number): string {
+  return formatNaira({ amountKobo: minor, currency: 'NGN' });
+}
+
+/** The invoice table every invoice shares: line items, the VAT line, the total. */
+export function InvoiceLineItems({ breakdown }: { breakdown: BreakdownSnapshot }) {
+  const { line_items, vat_enabled, vat_pct, vat_inclusive, vat_minor, vat_label, staged_fee_minor, total_minor } = breakdown;
+  return (
+    <div className="rounded-xl border border-border overflow-hidden">
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="border-b border-border bg-muted/40">
+            <th className="px-4 py-2.5 text-left font-semibold text-muted-foreground text-xs uppercase tracking-wide">Item</th>
+            <th className="px-4 py-2.5 text-right font-semibold text-muted-foreground text-xs uppercase tracking-wide">Amount</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-border/60">
+          {line_items.map((item, i) => (
+            <tr key={i}>
+              <td className="px-4 py-3 text-foreground">{item.label}</td>
+              <td className="px-4 py-3 text-right tabular-nums text-foreground">{naira(item.total_minor)}</td>
+            </tr>
+          ))}
+          {/* Staged fee */}
+          {staged_fee_minor > 0 && (
+            <tr>
+              <td className="px-4 py-3 text-muted-foreground">Staged payment fee</td>
+              <td className="px-4 py-3 text-right tabular-nums text-muted-foreground">{naira(staged_fee_minor)}</td>
+            </tr>
+          )}
+        </tbody>
+        <tfoot className="border-t border-border bg-muted/20">
+          {/* VAT line */}
+          {vat_enabled && vat_minor > 0 && (
+            <tr>
+              <td className="px-4 py-2 text-muted-foreground text-xs">
+                {vat_label ?? 'VAT'} ({vat_pct}%{vat_inclusive ? ', included in the total' : ', added'})
+              </td>
+              <td className="px-4 py-2 text-right tabular-nums text-muted-foreground text-xs">{naira(vat_minor)}</td>
+            </tr>
+          )}
+          <tr className="border-t border-border">
+            <td className="px-4 py-3 font-extrabold text-foreground">Total due</td>
+            <td className="px-4 py-3 text-right tabular-nums font-extrabold text-foreground text-base">{naira(total_minor)}</td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  );
+}
+

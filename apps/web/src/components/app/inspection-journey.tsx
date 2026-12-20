@@ -17,7 +17,7 @@ import {
   submitRemoteBuyerReview,
   type RemoteInspectionBooking,
 } from '../../lib/app/buyer-remote';
-import { navigateStatic } from '../../lib/app/static-nav';
+import { InvoicePullUp } from './invoice-pull-up';
 import { authClient } from '../../lib/auth/supabase-auth';
 import { webSupabaseEnabled } from '../../lib/supabase-browser';
 import type { Quote } from '../../lib/app/types';
@@ -38,6 +38,7 @@ export function InspectionJourney({
   const [booking, setBooking] = useState<RemoteInspectionBooking | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [pullUpPaymentId, setPullUpPaymentId] = useState<string | null>(null);
   const [code, setCode] = useState('');
   const [parts, setParts] = useState('20000');
   const [labour, setLabour] = useState('25000');
@@ -126,8 +127,8 @@ export function InspectionJourney({
       setError(started.error);
       return;
     }
-    // Step 2: P129D — navigate to invoice checkout page, not directly to Flutterwave.
-    navigateStatic(`/checkout/?id=${encodeURIComponent(started.paymentId)}`);
+    // Step 2: the checkout pull-up first; its button leads to the invoice.
+    setPullUpPaymentId(started.paymentId);
   };
 
   const fee = quote.inspectionFeeMinor ?? quote.priceMinor;
@@ -145,6 +146,7 @@ export function InspectionJourney({
 
   return (
     <section className="rounded-[1.5rem] border border-border/70 bg-card p-4 shadow-sm">
+      <InvoicePullUp paymentId={pullUpPaymentId} onClose={() => setPullUpPaymentId(null)} />
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-xs font-bold uppercase tracking-wide text-orange-text">Inspection</p>

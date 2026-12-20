@@ -17,6 +17,9 @@ import {
   type PaymentInvoice,
 } from '../../lib/checkout-remote';
 import { RENT_NOTICE, fetchBookingPlan } from '../../lib/app/booking-plan';
+import { InvoiceLineItems } from '../../components/app/invoice-line-items';
+import { legacyBreakdown } from '../../lib/app/invoice-fallback';
+import { pollRemotePaymentStatus } from '../../lib/app/buyer-remote';
 
 // â"€â"€ Helpers â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
 
@@ -86,52 +89,6 @@ function StatusChip({ variant }: { variant: StatusVariant }) {
 }
 
 // â"€â"€ Line items table â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
-
-function LineItems({ breakdown }: { breakdown: BreakdownSnapshot }) {
-  const { line_items, vat_enabled, vat_pct, vat_inclusive, vat_minor, vat_label, staged_fee_minor, total_minor } = breakdown;
-  return (
-    <div className="rounded-xl border border-border overflow-hidden">
-      <table className="w-full text-sm">
-        <thead>
-          <tr className="border-b border-border bg-muted/40">
-            <th className="px-4 py-2.5 text-left font-semibold text-muted-foreground text-xs uppercase tracking-wide">Item</th>
-            <th className="px-4 py-2.5 text-right font-semibold text-muted-foreground text-xs uppercase tracking-wide">Amount</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-border/60">
-          {line_items.map((item, i) => (
-            <tr key={i}>
-              <td className="px-4 py-3 text-foreground">{item.label}</td>
-              <td className="px-4 py-3 text-right tabular-nums text-foreground">{naira(item.total_minor)}</td>
-            </tr>
-          ))}
-          {/* Staged fee */}
-          {staged_fee_minor > 0 && (
-            <tr>
-              <td className="px-4 py-3 text-muted-foreground">Staged payment fee</td>
-              <td className="px-4 py-3 text-right tabular-nums text-muted-foreground">{naira(staged_fee_minor)}</td>
-            </tr>
-          )}
-        </tbody>
-        <tfoot className="border-t border-border bg-muted/20">
-          {/* VAT line */}
-          {vat_enabled && vat_minor > 0 && (
-            <tr>
-              <td className="px-4 py-2 text-muted-foreground text-xs">
-                {vat_label ?? 'VAT'} ({vat_pct}%{vat_inclusive ? ', included in the total' : ', added'})
-              </td>
-              <td className="px-4 py-2 text-right tabular-nums text-muted-foreground text-xs">{naira(vat_minor)}</td>
-            </tr>
-          )}
-          <tr className="border-t border-border">
-            <td className="px-4 py-3 font-extrabold text-foreground">Total due</td>
-            <td className="px-4 py-3 text-right tabular-nums font-extrabold text-foreground text-base">{naira(total_minor)}</td>
-          </tr>
-        </tfoot>
-      </table>
-    </div>
-  );
-}
 
 /** Money notes for booking payments: credit toward the job, what the vendor receives, extra work. */
 function BookingNotes({ invoice }: { invoice: PaymentInvoice }) {
@@ -255,6 +212,8 @@ function CheckoutBody() {
   const urlTxRef   = searchParams.get('tx_ref') ?? '';   // passed to reconcile-payment
 
   const [invoice, setInvoice]       = useState<PaymentInvoice | null>(null);
+  // Older payments were made without an invoice snapshot; the amount then comes from the payment row.
+  const [fallbackBd, setFallbackBd]  = useState<BreakdownSnapshot | null>(null);
   const [loading, setLoading]       = useState(true);
   const [paying, setPaying]         = useState(false);
   const [cancelling, setCancelling] = useState(false);
@@ -317,6 +276,15 @@ function CheckoutBody() {
     }
     return inv;
   };
+
+  useEffect(() => {
+    const client = authClient();
+    if (!invoice || invoice.breakdown || !client) return;
+    const label = getPurposeConfig(invoice.purpose).forLabel;
+    void pollRemotePaymentStatus(client, invoice.id).then((r) => {
+      if (r.ok) setFallbackBd(legacyBreakdown(label, invoice.purpose, r.status.amount_minor));
+    });
+  }, [invoice]);
 
   // Initial load
   useEffect(() => {
@@ -527,7 +495,7 @@ function CheckoutBody() {
     );
   }
 
-  const bd  = invoice.breakdown;
+  const bd  = invoice.breakdown ?? fallbackBd;
   const cfg = getPurposeConfig(invoice.purpose);
   const sv  = statusVariant(invoice.status, invoice.lock_reason);
   const isExpired    = !(sv === 'paid') && (sv === 'expired' || invoice.is_expired === true);
@@ -699,7 +667,7 @@ function CheckoutBody() {
           )}
 
           {/* Line items */}
-          {bd && <LineItems breakdown={bd} />}
+          {bd && <InvoiceLineItems breakdown={bd} />}
           <BookingNotes invoice={invoice} />
 
           {/* Invoice / receipt meta */}

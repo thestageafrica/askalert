@@ -19,6 +19,7 @@ import {
   type VendorJobCard,
 } from '../../lib/app/booking-plan';
 import { StageBar } from './stage-bar';
+import { InvoicePullUp } from '../app/invoice-pull-up';
 import { SupportId } from '../app/support-id';
 import { NextActionCard } from './next-action-card';
 import { BookingTimeline } from './booking-timeline';
@@ -61,6 +62,7 @@ export function BookingPanel({ requestId, vendorName, reference, onBooking }: Pr
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [pullUpPaymentId, setPullUpPaymentId] = useState<string | null>(null);
   const bookingIdRef = useRef<string | null>(null);
   const versionRef = useRef<number | null>(null);
 
@@ -159,8 +161,8 @@ export function BookingPanel({ requestId, vendorName, reference, onBooking }: Pr
       }
       setBusy(false);
       if (result.ok) {
-        if ('redirectUrl' in result && result.redirectUrl) {
-          window.location.assign(result.redirectUrl);
+        if ('paymentId' in result && result.paymentId) {
+          setPullUpPaymentId(result.paymentId);
           return;
         }
         if ('message' in result && result.message) setNotice(result.message);
@@ -207,6 +209,7 @@ export function BookingPanel({ requestId, vendorName, reference, onBooking }: Pr
   }
   return (
     <div className="space-y-4">
+      <InvoicePullUp paymentId={pullUpPaymentId} onClose={() => setPullUpPaymentId(null)} />
       <StageBar plan={plan} />
       <SupportId id={plan.caller_role === 'vendor' ? plan.support_id : (reference ?? plan.support_id)} />
       {plan.viewing && plan.caller_role === 'buyer' ? (

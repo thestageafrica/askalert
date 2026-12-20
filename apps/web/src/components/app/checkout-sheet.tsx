@@ -1,8 +1,8 @@
 'use client';
 
-import { useMemo, useState } from 'react';
-import { buildDirectSplitCheckout, createMoney, formatNaira } from '@askalert/payments/browser';
-import { Button, Sheet } from '@askalert/ui';
+import { useState } from 'react';
+import { PaymentPullUp } from './payment-pull-up';
+import { usePaymentSandbox } from '../../lib/app/payment-mode';
 import { showInstallPromptAfterBooking } from '../pwa/install-prompt';
 import { checkoutRemoteBuyerQuote } from '../../lib/app/buyer-remote';
 import { useMockStore } from '../../lib/app/mock-store';
@@ -10,9 +10,6 @@ import { authClient } from '../../lib/auth/supabase-auth';
 import { navigateStatic, requestDoneHref } from '../../lib/app/static-nav';
 import { webSupabaseEnabled } from '../../lib/supabase-browser';
 import type { AppRequest, Quote } from '../../lib/app/types';
-
-const COMMISSION_PCT = 10;
-const PROCESSING_FEE_MINOR = 0;
 
 export function CheckoutSheet({
   open,
@@ -28,27 +25,9 @@ export function CheckoutSheet({
   const { markBooked, refreshRequests } = useMockStore();
   const [paying, setPaying] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const sandbox = usePaymentSandbox();
 
-  const splitPreview = useMemo(() => {
-    if (!quote) return null;
-    try {
-      return buildDirectSplitCheckout({
-        totalMinor: quote.priceMinor,
-        currency: 'NGN',
-        commissionPct: COMMISSION_PCT,
-        processingFeeMinor: PROCESSING_FEE_MINOR,
-        feeBearer: 'platform',
-        vendorSubaccountId: 'RS_sandbox_preview',
-        txRef: `preview_${quote.id}`,
-        redirectUrl: 'https://askalert.ng/app/payment/return/',
-        customer: { email: 'buyer@askalert.ng', name: 'Buyer' },
-      });
-    } catch {
-      return null;
-    }
-  }, [quote]);
-
-  if (!quote || !splitPreview) {
+  if (!quote) {
     return null;
   }
 
@@ -85,56 +64,17 @@ export function CheckoutSheet({
   };
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange} title="Checkout" className="sm:max-w-3xl">
-      <div className="mx-auto w-full max-w-3xl space-y-5 lg:grid lg:grid-cols-2 lg:items-start lg:gap-6 lg:space-y-0">
-        <div className="space-y-5">
-          <div className="rounded-2xl bg-navy-950 p-4 text-surface lg:p-5">
-            <p className="text-xs font-semibold uppercase tracking-wide text-orange-400">
-              {quote.vendorAlias}
-            </p>
-            <p className="mt-1 text-2xl font-extrabold tracking-tight">
-              {formatNaira(createMoney(quote.priceMinor))}
-            </p>
-            <p className="mt-1 text-sm text-surface/70">{request.title}</p>
-          </div>
-
-          <p className="inline-flex rounded-full bg-orange-500 px-3 py-1 text-xs font-extrabold text-navy-950">
-            DIRECT_SPLIT · Flutterwave sandbox
-          </p>
-
-          <div className="rounded-2xl border border-border bg-card p-4 text-sm">
-            <p className="font-bold text-foreground">How payment works</p>
-            <p className="mt-2 text-muted-foreground">
-              You pay the full amount now. The booking only moves forward after the payment is
-              checked on our server.
-            </p>
-          </div>
-
-          {error ? (
-            <p className="rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-foreground">
-              {error}
-            </p>
-          ) : null}
-        </div>
-
-        <div className="space-y-4 rounded-2xl border border-border bg-card p-4 lg:p-5">
-          <h3 className="text-sm font-bold text-foreground">Breakdown</h3>
-          <dl className="space-y-2 text-sm">
-            <div className="flex justify-between gap-3">
-              <dt className="text-muted-foreground">Total</dt>
-              <dd className="font-semibold">
-                {formatNaira(createMoney(splitPreview.totalMinor))}
-              </dd>
-            </div>
-          </dl>
-          <Button className="mt-4 w-full min-h-11" loading={paying} onClick={() => void onConfirm()}>
-            {paying ? 'Starting payment…' : 'Pay with Flutterwave'}
-          </Button>
-          <p className="text-xs text-muted-foreground">
-            Refreshing the page will not charge you twice. Pending payments can be retried.
-          </p>
-        </div>
-      </div>
-    </Sheet>
+    <PaymentPullUp
+      open={open}
+      onOpenChange={onOpenChange}
+      heading={quote.vendorAlias}
+      subheading={request.title}
+      amountMinor={quote.priceMinor}
+      sandbox={sandbox}
+      busy={paying}
+      error={error}
+      confirmLabel="Pay with Flutterwave"
+      onConfirm={() => void onConfirm()}
+    />
   );
 }
