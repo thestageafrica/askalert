@@ -8,6 +8,7 @@ import {
   applyArgs, decideWebhookApply, readFlwVerify, verifyUrlFor,
   type FlwReading, type FlwVerifyData,
 } from '../_shared/flw-verify.ts';
+import { sweepStuckPayments } from '../_shared/flw-sweep.ts';
 import { createSupabaseOutboxStore } from './outbox-store.ts';
 import {
   assertLogSafe,
@@ -565,6 +566,38 @@ Deno.serve(async (request) => {
 
   if (!authorized) {
     return json({ error: 'unauthorized' }, 401, request);
+  }
+
+  // The payment sweeper. The cron jobs 'reconcile-stuck-payments' and 'reconcile-processing-payments' post here
+  // with ?reconcile=1 and ?reconcile_processing=1. Authorised above, so only the cron secret or the service key.
+  if (url.searchParams.get('reconcile') === '1' || url.searchParams.get('reconcile_processing') === '1') {
+    if (!supabaseUrl || !serviceKey) return json({ error: 'server_misconfigured' }, 500, request);
+    const sweepClient = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+    const { data: modeRow } = await sweepClient.from('payment_provider_settings').select('sandbox').eq('id', 'default').maybeSingle();
+    const sandboxMode = modeRow?.sandbox ?? true;
+    const sweepKey = sandboxMode
+      ? (Deno.env.get('FLW_SECRET_KEY_TEST') ?? Deno.env.get('FLW_SECRET_KEY') ?? '')
+      : (Deno.env.get('FLW_SECRET_KEY') ?? '');
+    if (!sweepKey) {
+      safeLog({ event: 'sweep_no_key', sandbox: sandboxMode });
+      return json({ ok: false, error: 'payments_not_configured' }, 503, request);
+    }
+    const result = await sweepStuckPayments({
+      rpc: async (name, args) => {
+        const r = await sweepClient.rpc(name, args);
+        return { data: r.data, error: r.error ? { message: r.error.message } : null };
+      },
+      verifyByReference: async (txRef) => {
+        const verifyUrl = verifyUrlFor('', txRef);
+        if (!verifyUrl) return { ok: false, status: 0 };
+        const res = await fetch(verifyUrl, { headers: { Authorization: `Bearer ${sweepKey}` } });
+        if (!res.ok) return { ok: false, status: res.status };
+        const j = (await res.json()) as { data?: FlwVerifyData };
+        return { ok: true, status: res.status, data: j.data };
+      },
+      log: safeLog,
+    });
+    return json({ ok: true, ...result }, 200, request);
   }
 
   if (isHealth) {
