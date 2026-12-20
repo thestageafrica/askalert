@@ -16,7 +16,7 @@ through `app.supabase_url` and `pg_net.http_post`. Both are broken in production
 
 So switching notify() on would push at night and skip the usage gate for every template below.
 
-## By notification type (from `notification_templates`; 112 templates, 108 list `push`)
+## By notification type (from `notification_templates`, the templates that list `push`)
 
 How I sorted them: by template name and the call sites I could read. Call sites that build the event key dynamically I could
 not follow, so treat the "already pushed elsewhere" column as a reading to confirm, not a measurement.
