@@ -15,6 +15,18 @@ const MIGRATIONS = new URL('../../../supabase/migrations/', import.meta.url);
 const READS_APP_SETTING = /current_setting\(\s*'app\.[a-z_.]+'/i;
 const PROVISIONS = /(set_config\(\s*'app\.|alter\s+(database|role)[^;]*\bset\s+app\.)/i;
 
+/**
+ * Known and deliberately NOT fixed. Each entry needs its reason; the guard fails if an entry stops reading an app.* setting
+ * (remove it then), and fails for anything not listed.
+ */
+const KNOWN_FUNCTIONS = {
+  notify: 'has never pushed from the database; turning it on would push every in-app notification outside the buyer drain\'s quiet hours and preference gate and duplicate drain pushes. Needs the design in tools/diagnostics/notify-push-report.md first.',
+  notification_send_test: 'the old test push; the browser can no longer call it (migration 130) and the settings page uses send-test-push.',
+};
+const KNOWN_JOBS = {
+  'askalert-process-refunds': 'has never run; refunds stay a manual admin review for the pilot, so it is not scheduled.',
+};
+
 const files = () => readdirSync(MIGRATIONS).filter((f) => f.endsWith('.sql')).sort();
 
 async function withHttpLog(admin, fn) {
@@ -57,21 +69,25 @@ export const tests = [
           where n.nspname = 'public' and p.prokind = 'f'
             and (p.prosrc ~* 'current_setting\\(\\s*''app\\.' or p.prosrc ~* 'pg_net\\.')`,
       )).rows.map((r) => r.proname);
-      assert.deepEqual(bad, [], `functions reading an unprovisioned app setting: ${bad.join(', ')}`);
+      const unknown = bad.filter((n) => !(n in KNOWN_FUNCTIONS));
+      assert.deepEqual(unknown, [], `functions reading an unprovisioned app setting: ${unknown.join(', ')}`);
+      const stale = Object.keys(KNOWN_FUNCTIONS).filter((n) => !bad.includes(n));
+      assert.deepEqual(stale, [], `known entries that no longer read an app setting (remove them): ${stale.join(', ')}`);
     },
   },
   {
     name: 'no scheduled job reads an app.* setting (cron.job as it stands, and the last definition of each job in the migrations)',
     async run({ admin }) {
       const live = (await admin.query('select jobname, command from cron.job')).rows.filter((j) => READS_APP_SETTING.test(j.command) || /pg_net\./.test(j.command));
-      assert.deepEqual(live.map((j) => j.jobname), []);
+      const liveUnknown = live.map((j) => j.jobname).filter((n) => !(n in KNOWN_JOBS));
+      assert.deepEqual(liveUnknown, [], `scheduled jobs reading an app setting: ${liveUnknown.join(', ')}`);
       // Last definition of each job name in migration order.
       const last = new Map();
       for (const f of files()) {
         const text = readFileSync(join(MIGRATIONS.pathname.replace(/^\/([A-Za-z]:)/, '$1'), f), 'utf8');
         for (const m of text.matchAll(/cron\.schedule\(\s*'([a-z0-9-]+)'[\s\S]*?(?=cron\.schedule\(|$)/gi)) last.set(m[1], { file: f, text: m[0] });
       }
-      const offenders = [...last].filter(([, v]) => READS_APP_SETTING.test(v.text)).map(([name, v]) => `${name} (${v.file})`);
+      const offenders = [...last].filter(([, v]) => READS_APP_SETTING.test(v.text)).filter(([name]) => !(name in KNOWN_JOBS)).map(([name, v]) => `${name} (${v.file})`);
       assert.deepEqual(offenders, [], `jobs whose last definition reads an app setting: ${offenders.join(', ')}`);
     },
   },
@@ -112,16 +128,19 @@ export const tests = [
     },
   },
   {
-    name: 'the two reconcile jobs and the refund job call call_edge_function with the paths process-jobs and refund-payment handle',
+    name: 'the two reconcile jobs call call_edge_function with the paths process-jobs handles; the refund job is exactly as it was',
     async run({ admin }) {
       const jobs = Object.fromEntries((await admin.query('select jobname, command from cron.job')).rows.map((j) => [j.jobname, j.command]));
       assert.match(jobs['reconcile-stuck-payments'], /call_edge_function\('process-jobs\?reconcile=1'/);
       assert.match(jobs['reconcile-processing-payments'], /call_edge_function\('process-jobs\?reconcile_processing=1'/);
-      assert.match(jobs['askalert-process-refunds'], /call_edge_function\('refund-payment'/);
+      if ('askalert-process-refunds' in jobs) {
+        assert.ok(!/call_edge_function/.test(jobs['askalert-process-refunds']), 'the refund job was left alone');
+        assert.match(jobs['askalert-process-refunds'], /current_setting\('app\.supabase_url'/);
+      }
     },
   },
   {
-    name: 'notify() posts to send-push through the same source, with the bearer; and the helpers are not callable by a browser role',
+    name: 'notify() is untouched and sends nothing from the database, even with the source filled in; the helpers are not callable by a browser role',
     async run({ admin, as }) {
       const buyer = await newBuyer(admin);
       const evt = (await admin.query(`select event_key from public.notification_templates where channels ? 'push' limit 1`)).rows[0];
@@ -130,9 +149,8 @@ export const tests = [
         await withConfig(admin, { functions_base_url: 'https://example.test/functions/v1', functions_auth_bearer: 'b-test', cron_shared_secret: 's-test' }, async () => {
           await admin.query('select public.notify($1, $2, $3)', [buyer, 'buyer', evt.event_key]);
           const row = (await admin.query('select url, headers, body from public.zz_http_log')).rows[0];
-          assert.equal(row.url, 'https://example.test/functions/v1/send-push');
-          assert.ok(row.headers.authorization && row.headers['x-askalert-cron-secret']);
-          assert.ok(row.body.notificationId);
+          assert.equal(row, undefined, 'notify posted nothing');
+          assert.ok(/pg_net\.http_post/.test((await admin.query("select pg_get_functiondef('public.notify(text,text,text,jsonb,text,text,text,text)'::regprocedure) as d")).rows[0].d), 'notify is the old definition');
         });
       });
       for (const fn of ['public.call_edge_function(\'x\')', 'public.runtime_cron_secret()', 'public.runtime_supabase_url()']) {
@@ -152,12 +170,12 @@ export const tests = [
             and p.prosrc ~* 'current_setting\\(\\s*''app\\.'`)).rows[0].count);
       try {
         await admin.query(down);
-        assert.equal(await count(), 3, 'notify, notification_send_test and request_avatar_upload read app settings again');
+        assert.equal(await count(), 3, 'request_avatar_upload reads an app setting again, with the two known ones');
         assert.equal((await admin.query("select to_regproc('public.call_edge_function') as f")).rows[0].f, null);
       } finally {
         await admin.query(up);
       }
-      assert.equal(await count(), 0);
+      assert.equal(await count(), 2, 'only the two known functions read an app setting');
     },
   },
 ];

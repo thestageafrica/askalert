@@ -4,11 +4,15 @@
 -- ever set them), so these never reached their function:
 --   cron  reconcile-stuck-payments (every 15 min)      -> process-jobs?reconcile=1
 --   cron  reconcile-processing-payments (every 2 min)  -> process-jobs?reconcile_processing=1
---   cron  askalert-process-refunds (every 5 min)       -> refund-payment
---   function notify(...)                 -> send-push        (every in-app notification's push)
---   function notification_send_test(text)-> send-push
 --   function request_avatar_upload(...)  -> storage signed-URL base
--- Four of those also called pg_net.http_post. The schema is named net, so that call failed and the error was swallowed.
+-- Left exactly as they are, on purpose (scenario 177 lists them as known):
+--   cron askalert-process-refunds, which has never run. Refunds stay a manual admin review for the pilot, so it is not scheduled.
+--   function notify(...), which has never pushed from the database. Turning it on would push every in-app notification
+--     outside the buyer drain's quiet hours and preference gate and duplicate pushes the drain sends. See
+--     tools/diagnostics/notify-push-report.md for the design that has to come first.
+--   function notification_send_test(text), the old test push; the browser can no longer call it (migration 130).
+-- The refund job, notify and notification_send_test also call pg_net.http_post. The schema is named net, so that call fails
+-- and the error is swallowed; that is part of why leaving them alone is safe today.
 --
 -- The jobs that work (invoke_process_jobs_cron, moderation_kick) read the table public.app_runtime_config, keys
 -- functions_base_url, functions_auth_bearer (or functions_anon_key) and cron_shared_secret. This migration puts every
@@ -18,10 +22,9 @@
 --   2. public.runtime_cron_secret()   the cron secret; null when not set
 --   3. public.call_edge_function(path, body)  posts the way invoke_process_jobs_cron does; returns null and does
 --      nothing when the table is not filled in
---   4. each function that reads an app.* setting is rewritten from its live definition: the pg_net call becomes
---      call_edge_function, the settings become the helpers. A function that is not security definer stops the
---      migration, because the helpers are not for browser roles.
---   5. the three cron jobs call call_edge_function.
+--   4. request_avatar_upload is rewritten from its live definition: its setting becomes the helper. Any other function that
+--      reads an app.* setting and is not on the left-alone list stops the migration, so a new one cannot slip through.
+--   5. the two reconcile cron jobs call call_edge_function.
 -- Down: supabase/rollbacks/20261211000125_runtime_config_one_source.down.sql
 
 create or replace function public.runtime_supabase_url()
@@ -91,6 +94,7 @@ begin
       from pg_proc p join pg_namespace n on n.oid = p.pronamespace
      where n.nspname = 'public' and p.prokind = 'f'
        and p.prosrc like '%current_setting(''app.%'
+       and p.proname not in ('notify', 'notification_send_test')
   loop
     if not r.prosecdef then
       raise exception 'function % reads an app setting and is not security definer', r.proname;
@@ -114,13 +118,11 @@ $patch$;
 do $jobs$
 begin
   perform cron.unschedule(jobname) from cron.job
-   where jobname in ('reconcile-stuck-payments', 'reconcile-processing-payments', 'askalert-process-refunds');
+   where jobname in ('reconcile-stuck-payments', 'reconcile-processing-payments');
   perform cron.schedule('reconcile-stuck-payments', '*/15 * * * *',
     $job$select public.call_edge_function('process-jobs?reconcile=1', '{"reconcile":true}'::jsonb);$job$);
   perform cron.schedule('reconcile-processing-payments', '*/2 * * * *',
     $job$select public.call_edge_function('process-jobs?reconcile_processing=1', '{"reconcile_processing":true}'::jsonb);$job$);
-  perform cron.schedule('askalert-process-refunds', '*/5 * * * *',
-    $job$select public.call_edge_function('refund-payment', '{"action":"process_pending"}'::jsonb);$job$);
 exception when others then
   raise notice 'pg_cron schedule skipped: %', sqlerrm;
 end;
