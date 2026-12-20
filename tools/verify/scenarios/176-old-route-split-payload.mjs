@@ -1,5 +1,5 @@
 /**
- * Scenario 174 (exploratory first): the old-route payment with the real shape of a split charge.completed.
+ * Scenario 176: the old-route payment with the real shape of a split charge.completed (renumbered from 174, which the test-push scenario holds).
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
