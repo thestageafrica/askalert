@@ -1,5 +1,6 @@
 'use client';
 
+import { humanize } from '../../lib/app/humanize';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { leadsUnlocked } from '@askalert/db';
@@ -152,7 +153,7 @@ export function QuotesDealsView() {
                       >
                         <p className="font-extrabold">{booking.title}</p>
                         <p className="mt-1 text-sm text-muted-foreground">
-                          {formatNaira(createMoney(booking.amountMinor))} · {booking.status}
+                          {formatNaira(createMoney(booking.amountMinor))} · {humanize(booking.status)}
                         </p>
                       </li>
                     ))}
@@ -195,7 +196,7 @@ function DealList({ rows }: { rows: DealRow[] }) {
                       statusChipClass(row.quote.status),
                     )}
                   >
-                    {row.quote.status}
+                    {humanize(row.quote.status)}
                   </span>
                 </div>
                 <p className="mt-2 text-xs text-muted-foreground">{row.nextAction}</p>
@@ -265,7 +266,7 @@ function DealList({ rows }: { rows: DealRow[] }) {
                         statusChipClass(row.quote.status),
                       )}
                     >
-                      {row.quote.status}
+                      {humanize(row.quote.status)}
                     </span>
                   </td>
                   <td className="px-4 py-3 text-muted-foreground">

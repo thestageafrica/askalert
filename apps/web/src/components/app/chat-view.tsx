@@ -1,5 +1,6 @@
 'use client';
 
+import { humanize } from '../../lib/app/humanize';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { createMoney, formatNaira } from '@askalert/payments/browser';
@@ -776,7 +777,7 @@ export function ChatView({ chatId }: { chatId: string }) {
           </p>
           <p className="mt-1 text-xs text-muted-foreground">
             {request
-              ? `${request.quotes.length} quotes · ${request.status}`
+              ? `${request.quotes.length} quotes · ${humanize(request.status)}`
               : hubMeta?.requestId
                 ? 'Linked to your open ask'
                 : 'Concierge chat'}

@@ -1,5 +1,6 @@
 'use client';
 
+import { humanize } from '../../lib/app/humanize';
 import { useEffect, useMemo, useState } from 'react';
 import { Button, Input, cn } from '@askalert/ui';
 import { createMoney, formatNaira, formatNairaInput, parseNairaInput } from '@askalert/payments/browser';
@@ -340,7 +341,7 @@ export function LeadDetailPanel({
         </div>
         <div className="flex flex-wrap gap-2">
           <StatusPill label={detail.underReview ? 'under review' : (detail.closed ?? detail.status).replace('_', ' ')} />
-          {waiting && activeQuote ? <StatusPill label={`quote ${activeQuote.status}`} tone="quote" /> : null}
+          {waiting && activeQuote ? <StatusPill label={`Quote ${humanize(activeQuote.status).toLowerCase()}`} tone="quote" /> : null}
           {waiting && expiry ? <StatusPill label={expiry} tone="muted" /> : null}
         </div>
       </div>
@@ -426,7 +427,7 @@ export function LeadDetailPanel({
               </ul>
             ) : null}
             <p className="mt-1 text-xs text-muted-foreground">
-              {quote.status}
+              {humanize(quote.status)}
               {quote.validUntil ? ` · valid until ${new Date(quote.validUntil).toLocaleString('en-NG')}` : ''}
             </p>
           </div>
@@ -446,7 +447,7 @@ export function LeadDetailPanel({
                     {formatNaira(createMoney(quote.amountMinor))}
                   </span>
                   <span className="text-xs text-muted-foreground">
-                    {quote.kind.replace('_', ' ')} · r{quote.revision} · {quote.status}
+                    {humanize(quote.kind)} · r{quote.revision} · {humanize(quote.status)}
                   </span>
                 </div>
                 {quote.revisions.length > 0 ? (
