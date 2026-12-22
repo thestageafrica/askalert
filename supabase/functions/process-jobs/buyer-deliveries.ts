@@ -13,6 +13,7 @@ import {
 } from './whatsapp-outbound-bundle.js';
 
 import { raiseJobAlert } from './job-alert.ts';
+import { VENDOR_OFFER_TEMPLATE, vendorOfferTemplateBlock, vendorOfferTemplateValues } from './vendor-offer-template.ts';
 import { EmailRenderError } from '../_shared/auth-email/email.ts';
 import { renderBuyerNoticeEmail } from '../_shared/auth-email/notices.ts';
 import { ResendEmailProvider } from '../_shared/auth-email/providers/resend.ts';
@@ -303,8 +304,69 @@ async function insertOutbox(
 }
 
 /**
- * A new quote, an updated quote or an inspection offer. Free-form text inside the buyer's 24-hour window only: when the
- * window is closed no template goes out (the in-app and push notices already did). The text was written when the offer
+ * Window closed: the approved template askalert_vendor_offer, through the same metering as the other template sends. Not registered or
+ * not approved yet: skipped with a reason code, never free-form text outside the window. (One WhatsApp per vendor per request per
+ * 10 minutes is applied when the notice is queued; opt-out is checked before this point.)
+ */
+async function enqueueVendorOfferTemplate(
+  client: JobClient,
+  row: ClaimedDelivery,
+  log: SafeLog,
+): Promise<'sent' | 'skipped' | 'failed' | 'held'> {
+  const vendorProfileId = typeof row.payload?.vendorProfileId === 'string' ? row.payload.vendorProfileId : null;
+  const { data: facts, error } = await client.rpc('vendor_offer_template_facts', {
+    p_request_id: row.request_id,
+    p_vendor_profile_id: vendorProfileId,
+  });
+  if (error || !facts) {
+    await finish(client, row.id, 'skipped', 'template_facts_unavailable');
+    return 'skipped';
+  }
+  const block = vendorOfferTemplateBlock((facts as { template_status?: unknown }).template_status);
+  if (block) {
+    await finish(client, row.id, 'skipped', block);
+    return 'skipped';
+  }
+  const values = vendorOfferTemplateValues({
+    title: (facts as { title?: unknown }).title,
+    businessName: (facts as { business_name?: unknown }).business_name,
+    kind: row.payload?.kind,
+    updated: row.payload?.updated,
+    amountMinor: row.payload?.amountMinor,
+  });
+  if (!values) {
+    await finish(client, row.id, 'skipped', 'template_values_unavailable');
+    return 'skipped';
+  }
+  if (row.buyer_user_id) {
+    const meter = await consumeWhatsApp(client, row.buyer_user_id, 'send_whatsapp_template', `buyer-offer:${row.id}:template`);
+    if (!meter.allowed) {
+      await finish(client, row.id, 'skipped', 'entitlement_blocked');
+      return 'skipped';
+    }
+  }
+  return insertOutbox(
+    client,
+    row,
+    {
+      channel: 'whatsapp',
+      kind: 'template',
+      notificationEvent: 'vendor_offer',
+      templateName: VENDOR_OFFER_TEMPLATE,
+      templateValues: values,
+      templateButtonValue: row.request_id,
+      requestId: row.request_id,
+      deliveryId: row.id,
+    },
+    `buyer-offer:${row.id}`,
+    log,
+    { reason: 'vendor_offer_template' },
+  );
+}
+
+/**
+ * A new quote, an updated quote or an inspection offer. Free-form text inside the buyer's 24-hour window; when the
+ * window is closed the template above is used (the in-app and push notices already went). The text was written when the offer
  * was recorded (vendor name, request title, kind, total, item count, fee-credit wording); this adds the app link.
  */
 async function enqueueVendorOffer(
@@ -334,8 +396,7 @@ async function enqueueVendorOffer(
     return 'skipped';
   }
   if (decision.action !== 'interactive') {
-    await finish(client, row.id, 'skipped', 'window_closed');
-    return 'skipped';
+    return enqueueVendorOfferTemplate(client, row, log);
   }
   if (row.buyer_user_id) {
     const meter = await consumeWhatsApp(client, row.buyer_user_id, 'send_whatsapp_service', `buyer-offer:${row.id}`);

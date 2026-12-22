@@ -6127,7 +6127,8 @@ var EVENT_TO_TEMPLATE = {
   inspection_reminder_vendor: "askalert_inspection_reminder_vendor",
   inspection_choice_vendor: "askalert_inspection_choice_vendor",
   job_price_ready_vendor: "askalert_job_price_ready_vendor",
-  plug_reward_earned_vendor: "askalert_plug_reward_earned_vendor"
+  plug_reward_earned_vendor: "askalert_plug_reward_earned_vendor",
+  vendor_offer: "askalert_vendor_offer"
 };
 
 // packages/channels/src/whatsapp/templates/lint.ts

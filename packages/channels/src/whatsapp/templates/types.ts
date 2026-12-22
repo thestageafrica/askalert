@@ -94,7 +94,9 @@ export type NotificationTemplateEvent =
   | 'inspection_reminder_vendor'
   | 'inspection_choice_vendor'
   | 'job_price_ready_vendor'
-  | 'plug_reward_earned_vendor';
+  | 'plug_reward_earned_vendor'
+  // Buyer notice that a vendor sent a quote, an updated quote or an inspection offer
+  | 'vendor_offer';
 
 export const EVENT_TO_TEMPLATE: Record<NotificationTemplateEvent, string> = {
   // Pack 1
@@ -138,4 +140,5 @@ export const EVENT_TO_TEMPLATE: Record<NotificationTemplateEvent, string> = {
   inspection_choice_vendor: 'askalert_inspection_choice_vendor',
   job_price_ready_vendor: 'askalert_job_price_ready_vendor',
   plug_reward_earned_vendor: 'askalert_plug_reward_earned_vendor',
+  vendor_offer: 'askalert_vendor_offer',
 };

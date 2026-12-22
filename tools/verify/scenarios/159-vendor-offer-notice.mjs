@@ -118,14 +118,14 @@ export const tests = [
     },
   },
   {
-    name: 'window closed: nothing is sent as a template, the outcome is recorded (skipped, window_closed), the app and push notices stay',
+    name: 'window closed, template not approved yet: nothing is sent (no template, no free text), the outcome is recorded (skipped, template_not_approved), the app and push notices stay',
     async run({ admin, as }) {
       const { w, identityId } = await setup(admin, as, { windowOpen: false });
       await sendQuote(as, w, 'custom', 4500000);
       await drain(admin, as);
       const rows = await offers(admin, w);
       const wa = byChannel(rows, 'whatsapp')[0];
-      assert.deepEqual([wa.status, wa.reason], ['skipped', 'window_closed']);
+      assert.deepEqual([wa.status, wa.reason], ['skipped', 'template_not_approved']);
       assert.equal((await admin.query('select count(*)::int as n from public.whatsapp_outbox where identity_id = $1', [identityId])).rows[0].n, 0, 'no template, no text');
       assert.equal(byChannel(rows, 'in_app')[0].status, 'sent');
       assert.equal(byChannel(rows, 'push').length, 1);

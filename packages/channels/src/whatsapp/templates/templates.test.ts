@@ -267,7 +267,7 @@ describe('Prompt 79: marketing opt-in, fallbacks, event map, and Graph health pa
   });
 
   it('maps all Pack 1, Pack 2 and Prompt 134 notification events', () => {
-    expect(Object.keys(EVENT_TO_TEMPLATE)).toHaveLength(38);
+    expect(Object.keys(EVENT_TO_TEMPLATE)).toHaveLength(39);
     expect(EVENT_TO_TEMPLATE.inspection_reminder_vendor).toBe('askalert_inspection_reminder_vendor');
     expect(EVENT_TO_TEMPLATE.account_verified).toBe('askalert_account_verified');
     expect(EVENT_TO_TEMPLATE.vendor_document_expiring).toBe('askalert_vendor_document_expiring');
