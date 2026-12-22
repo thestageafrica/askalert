@@ -24,6 +24,8 @@ export type AdminTemplateRow = {
   rejectionReason: string | null;
   lintOk: boolean;
   lintErrors: string[];
+  /** True when a button address ends in {{1}}: a test send must pass a booking-id-shaped value for it. */
+  hasDynamicButton: boolean;
 };
 
 export type AdminTemplateHealth = {
@@ -136,7 +138,7 @@ export async function loadWhatsAppTemplates(): Promise<AdminTemplateRow[]> {
   const { data, error } = await client
     .from('whatsapp_templates')
     .select(
-      'id, name, language_code, category, status, notification_event, audience, body, variable_names, example_values, send_count, failure_count, last_synced_at, rejection_reason',
+      'id, name, language_code, category, status, notification_event, audience, body, variable_names, example_values, send_count, failure_count, last_synced_at, rejection_reason, buttons',
     )
     .order('name');
   if (error || !data) {
@@ -173,8 +175,82 @@ export async function loadWhatsAppTemplates(): Promise<AdminTemplateRow[]> {
       rejectionReason: row.rejection_reason ? String(row.rejection_reason) : null,
       lintOk: lint.ok,
       lintErrors: lint.errors,
+      hasDynamicButton: Array.isArray(row.buttons)
+        && (row.buttons as Array<Record<string, unknown>>).some((b) => typeof b?.url === 'string' && b.url.includes('{{1}}')),
     };
   });
+}
+
+/** The vendor copies of buyer-area templates (migration 155). Each has one "Use for vendors" switch. */
+export const VENDOR_COPY_NAMES = [
+  'askalert_inspection_reminder_vendor',
+  'askalert_inspection_choice_vendor',
+  'askalert_job_price_ready_vendor',
+  'askalert_plug_reward_earned_vendor',
+] as const;
+
+export function isVendorCopy(name: string): boolean {
+  return (VENDOR_COPY_NAMES as readonly string[]).includes(name);
+}
+
+export function vendorCopyOriginalName(name: string): string {
+  return name.replace(/_vendor$/, '');
+}
+
+export type VendorCopySwitch = {
+  name: string;
+  enabled: boolean;
+  status: string;
+  changedBy: string | null;
+  changedAt: string | null;
+};
+
+/**
+ * The one answer the card shows. A vendor copy is used only when the switch is on AND Meta shows it approved (the registry status,
+ * which Sync now keeps in step and the Disable button can set). Otherwise vendors get the original template.
+ */
+export function vendorCopyEffective(status: string, enabled: boolean): { used: boolean; headline: string; reason: string } {
+  const approved = status === 'approved';
+  if (enabled && approved) {
+    return { used: true, headline: 'Will be used for vendors', reason: 'The switch is on and Meta shows it approved.' };
+  }
+  if (enabled) {
+    return { used: false, headline: 'Will not be used', reason: `The switch is on, but the Meta status is ${status}. Vendors keep getting the original template.` };
+  }
+  if (approved) {
+    return { used: false, headline: 'Will not be used', reason: 'Meta shows it approved, but the switch is off. Vendors keep getting the original template.' };
+  }
+  return { used: false, headline: 'Will not be used', reason: `The switch is off and the Meta status is ${status}. Vendors keep getting the original template.` };
+}
+
+export async function loadVendorCopySwitches(): Promise<VendorCopySwitch[]> {
+  if (!adminSupabaseEnabled()) return [];
+  const client = adminBrowserClient();
+  if (!client) return [];
+  const { data, error } = await (
+    client as unknown as {
+      rpc: (fn: string) => Promise<{ data: Array<Record<string, unknown>> | null; error: { message: string } | null }>;
+    }
+  ).rpc('admin_vendor_template_switches');
+  if (error || !Array.isArray(data)) return [];
+  return data.map((r) => ({
+    name: String(r.name),
+    enabled: r.enabled === true,
+    status: String(r.status ?? 'draft'),
+    changedBy: r.changed_by ? String(r.changed_by) : null,
+    changedAt: r.changed_at ? String(r.changed_at) : null,
+  }));
+}
+
+export async function setVendorCopyApproved(name: string, approved: boolean): Promise<{ ok: boolean; error?: string }> {
+  const client = adminBrowserClient();
+  if (!client) return { ok: false, error: 'supabase_unavailable' };
+  const { error } = await (
+    client as unknown as {
+      rpc: (fn: string, args: Record<string, unknown>) => Promise<{ error: { message: string } | null }>;
+    }
+  ).rpc('set_wa_vendor_template_approved', { p_template: name, p_approved: approved });
+  return error ? { ok: false, error: error.message } : { ok: true };
 }
 
 export async function setTemplateStatus(
@@ -262,6 +338,9 @@ export async function loadWhatsAppProcessHealth(): Promise<ProcessHealthSnapshot
 export async function syncWhatsAppTemplatesNow(): Promise<{
   ok: boolean;
   updated?: number;
+  /** Names Meta has that the registry has no row for. Names only. */
+  unregistered?: string[];
+  complete?: boolean;
   error?: string;
 }> {
   if (!adminSupabaseEnabled()) return { ok: false, error: 'supabase_unavailable' };
@@ -275,12 +354,19 @@ export async function syncWhatsAppTemplatesNow(): Promise<{
     const body = (await res.json().catch(() => null)) as {
       ok?: boolean;
       updated?: number;
+      unregistered?: unknown;
+      complete?: boolean;
       error?: string;
     } | null;
     if (!res.ok || !body?.ok) {
       return { ok: false, error: body?.error ?? `http_${res.status}` };
     }
-    return { ok: true, updated: Number(body.updated ?? 0) };
+    return {
+      ok: true,
+      updated: Number(body.updated ?? 0),
+      unregistered: Array.isArray(body.unregistered) ? body.unregistered.map((n) => String(n)).filter((n) => /^[a-z0-9_]{1,512}$/.test(n)) : [],
+      complete: body.complete !== false,
+    };
   } catch {
     return { ok: false, error: 'network_error' };
   }
@@ -292,6 +378,8 @@ export async function sendTemplateTest(input: {
   variables: Record<string, string>;
   windowOverride: WindowOverride;
   marketingOptIn?: boolean;
+  /** For a template with a dynamic button: a booking-id-shaped value (a UUID). */
+  buttonValue?: string;
 }): Promise<TemplateTestSendResult> {
   const fallbackRendered = '';
   if (!adminSupabaseEnabled()) {

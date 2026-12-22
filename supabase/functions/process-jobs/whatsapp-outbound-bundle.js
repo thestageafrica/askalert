@@ -6123,7 +6123,11 @@ var EVENT_TO_TEMPLATE = {
   visit_late_buyer: "askalert_visit_late_buyer",
   visit_late_vendor: "askalert_visit_late_vendor",
   change_request: "askalert_change_request",
-  job_done_confirm: "askalert_job_done_confirm"
+  job_done_confirm: "askalert_job_done_confirm",
+  inspection_reminder_vendor: "askalert_inspection_reminder_vendor",
+  inspection_choice_vendor: "askalert_inspection_choice_vendor",
+  job_price_ready_vendor: "askalert_job_price_ready_vendor",
+  plug_reward_earned_vendor: "askalert_plug_reward_earned_vendor"
 };
 
 // packages/channels/src/whatsapp/templates/lint.ts
@@ -6227,7 +6231,11 @@ function nextQuietHoursEnd(now, quiet = DEFAULT_QUIET_HOURS, _timeZone = "Africa
 }
 
 // packages/channels/src/whatsapp/templates/build-components.ts
-function buildTemplateComponents(template, values) {
+var DYNAMIC_BUTTON_MARK = "{{1}}";
+function dynamicButtonIndex(template) {
+  return template.buttons.findIndex((b) => b.type === "url" && b.url.includes(DYNAMIC_BUTTON_MARK));
+}
+function buildTemplateComponents(template, values, buttonValue) {
   if (template.status !== "approved") {
     return { ok: false, error: `template_not_approved:${template.status}` };
   }
@@ -6247,6 +6255,13 @@ function buildTemplateComponents(template, values) {
       }))
     }
   ];
+  const at = dynamicButtonIndex(template);
+  if (at >= 0) {
+    if (typeof buttonValue !== "string" || !/^[A-Za-z0-9_-]{1,80}$/.test(buttonValue)) {
+      return { ok: false, error: "button_value_invalid" };
+    }
+    components.push({ type: "button", sub_type: "url", index: String(at), parameters: [{ type: "text", text: buttonValue }] });
+  }
   return {
     ok: true,
     name: template.name,
@@ -6373,6 +6388,28 @@ function parseMetaTemplateSync(nodes, now = /* @__PURE__ */ new Date()) {
   }
   return patches;
 }
+var MAX_META_TEMPLATE_PAGES = 20;
+async function collectMetaTemplates(fetchPage, firstUrl) {
+  const nodes = [];
+  let url = firstUrl;
+  let pages = 0;
+  while (url && pages < MAX_META_TEMPLATE_PAGES) {
+    const page = await fetchPage(url);
+    pages += 1;
+    nodes.push(...page.data ?? []);
+    const next = page.paging?.next;
+    url = next && /^https:\/\/graph\.facebook\.com\//.test(next) ? next : void 0;
+  }
+  return { nodes, pages, complete: !url };
+}
+function unregisteredTemplateNames(patches, registry) {
+  const known = new Set(registry.map((r) => `${r.name}|${normalizeLang(r.languageCode)}`));
+  const out = /* @__PURE__ */ new Set();
+  for (const p of patches) {
+    if (!known.has(`${p.name}|${normalizeLang(p.languageCode)}`)) out.add(p.name);
+  }
+  return [...out].sort();
+}
 
 // packages/channels/src/whatsapp/templates/test-send.ts
 function renderTemplateText(body, variables) {
@@ -6385,6 +6422,8 @@ function planTemplateTestSend(input) {
   const now = input.now ?? /* @__PURE__ */ new Date();
   const simulatedLastInboundAt = input.windowOverride === "inside_24h" ? new Date(now.getTime() - 6e4).toISOString() : new Date(now.getTime() - 26 * 60 * 60 * 1e3).toISOString();
   const sanitized = sanitizeVariableMap(input.template.variableNames, input.variables);
+  const needsButtonValue = dynamicButtonIndex(input.template) >= 0;
+  const buttonValueOk = typeof input.buttonValue === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(input.buttonValue);
   const renderedText = renderTemplateText(input.template.body, input.variables);
   if (!sanitized.ok) {
     return {
@@ -6395,6 +6434,9 @@ function planTemplateTestSend(input) {
       estimatedCostMinor: 0,
       currency: "NGN"
     };
+  }
+  if (needsButtonValue && !buttonValueOk) {
+    return { ok: false, error: "button_value_not_booking_id", renderedText, simulatedLastInboundAt, estimatedCostMinor: 0, currency: "NGN" };
   }
   const eventKey = input.template.notificationEvent ?? "request_received";
   const route = routeWhatsAppNotification({
@@ -6421,7 +6463,7 @@ function planTemplateTestSend(input) {
     units: 1
   });
   if (mode === "template") {
-    const built = buildTemplateComponents(input.template, input.variables);
+    const built = buildTemplateComponents(input.template, input.variables, input.buttonValue);
     if (!built.ok) {
       return {
         ok: false,
@@ -6451,7 +6493,7 @@ function planTemplateTestSend(input) {
     simulatedLastInboundAt,
     estimatedCostMinor,
     currency: "NGN",
-    ...urlButton && urlButton.type === "url" ? { cta: { displayText: urlButton.text, url: urlButton.url } } : {},
+    ...urlButton && urlButton.type === "url" ? { cta: { displayText: urlButton.text, url: urlButton.url.replace(DYNAMIC_BUTTON_MARK, input.buttonValue ?? "") } } : {},
     reason: route.reason
   };
 }
@@ -7513,6 +7555,7 @@ export {
   buildTextMessage,
   buttonTitle,
   buyerQuoteOutboxPayload,
+  collectMetaTemplates,
   composeBookingMessage,
   decideBookingDelivery,
   decideBuyerQuoteDelivery,
@@ -7541,6 +7584,7 @@ export {
   safeOutboundFilename,
   sanitizeTemplateVariable,
   signBookingButton,
+  unregisteredTemplateNames,
   uploadWhatsAppMedia,
   vendorAlertTemplatePayload,
   vendorAlertValues

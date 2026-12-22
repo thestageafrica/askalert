@@ -56,6 +56,48 @@ export function parseMetaTemplateSync(
   return patches;
 }
 
+export type MetaTemplatePage = {
+  data?: MetaTemplateNode[];
+  paging?: { next?: string };
+};
+
+/** Meta pages its template list; a sync that reads only the first page silently misses the rest. */
+export const MAX_META_TEMPLATE_PAGES = 20;
+
+/**
+ * Reads every page of the template list. `first` is the first request; later pages follow paging.next, but only on the Graph host,
+ * so a changed address in a reply can never send the access token to another site. Returns what it read and whether it stopped early.
+ */
+export async function collectMetaTemplates(
+  fetchPage: (url: string) => Promise<MetaTemplatePage>,
+  firstUrl: string,
+): Promise<{ nodes: MetaTemplateNode[]; pages: number; complete: boolean }> {
+  const nodes: MetaTemplateNode[] = [];
+  let url: string | undefined = firstUrl;
+  let pages = 0;
+  while (url && pages < MAX_META_TEMPLATE_PAGES) {
+    const page = await fetchPage(url);
+    pages += 1;
+    nodes.push(...(page.data ?? []));
+    const next = page.paging?.next;
+    url = next && /^https:\/\/graph\.facebook\.com\//.test(next) ? next : undefined;
+  }
+  return { nodes, pages, complete: !url };
+}
+
+/** Names Meta has that the registry has no row for (any language). Names only. */
+export function unregisteredTemplateNames(
+  patches: Pick<TemplateSyncPatch, 'name' | 'languageCode'>[],
+  registry: Pick<WhatsAppTemplateRecord, 'name' | 'languageCode'>[],
+): string[] {
+  const known = new Set(registry.map((r) => `${r.name}|${normalizeLang(r.languageCode)}`));
+  const out = new Set<string>();
+  for (const p of patches) {
+    if (!known.has(`${p.name}|${normalizeLang(p.languageCode)}`)) out.add(p.name);
+  }
+  return [...out].sort();
+}
+
 export function applySyncPatches(
   registry: WhatsAppTemplateRecord[],
   patches: TemplateSyncPatch[],

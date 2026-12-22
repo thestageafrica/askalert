@@ -5,7 +5,7 @@ import { lintTemplateContent } from './lint';
 import { isInQuietHours } from './quiet-hours';
 import { resolveTemplateWithFallback, routeWhatsAppNotification } from './route';
 import { sanitizeTemplateVariable, sanitizeVariableMap } from './sanitize';
-import { parseMetaTemplateSync, shouldDisableAfterTemplateErrors } from './sync';
+import { collectMetaTemplates, parseMetaTemplateSync, shouldDisableAfterTemplateErrors, unregisteredTemplateNames, type MetaTemplatePage } from './sync';
 import { planTemplateTestSend } from './test-send';
 import { EVENT_TO_TEMPLATE, type WhatsAppTemplateRecord } from './types';
 
@@ -115,6 +115,41 @@ describe('quiet hours', () => {
   });
 });
 
+describe('test send of a vendor copy (dynamic button)', () => {
+  const copy: WhatsAppTemplateRecord = {
+    name: 'askalert_inspection_reminder_vendor',
+    languageCode: 'en',
+    category: 'UTILITY',
+    body: 'Hi {{name}}, a reminder: you have an inspection for {{service}} on {{visit_date}} at {{visit_time}}.',
+    variableNames: ['name', 'service', 'visit_date', 'visit_time'],
+    buttons: [{ type: 'url', text: 'Open booking', url: 'https://www.askalert.com/vendor/bookings/detail/?id={{1}}' }],
+    exampleValues: {},
+    audience: 'vendor',
+    notificationEvent: 'inspection_reminder_vendor',
+    status: 'approved',
+  };
+  const vars = { name: 'Fake', service: 'Fake service', visit_date: 'Mon', visit_time: '10:00' };
+  const id = '4b0e2c1a-7d3f-4e5a-9b6c-1a2b3c4d5e6f';
+
+  it('needs a booking-id-shaped value and sends it as the button parameter', () => {
+    const none = planTemplateTestSend({ template: copy, variables: vars, windowOverride: 'outside_24h' });
+    expect(none.ok).toBe(false);
+    const free = planTemplateTestSend({ template: copy, variables: vars, windowOverride: 'outside_24h', buttonValue: 'x/../../app' });
+    expect(free.ok).toBe(false);
+    const ok = planTemplateTestSend({ template: copy, variables: vars, windowOverride: 'outside_24h', buttonValue: id });
+    expect(ok.ok).toBe(true);
+    if (ok.ok) {
+      expect(ok.mode).toBe('template');
+      expect(ok.components?.find((c) => c.type === 'button')).toEqual({ type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: id }] });
+    }
+  });
+
+  it('a template without a dynamic button needs no value', () => {
+    const plain = planTemplateTestSend({ template: { ...copy, buttons: [] }, variables: vars, windowOverride: 'outside_24h' });
+    expect(plain.ok).toBe(true);
+  });
+});
+
 describe('meta sync', () => {
   it('maps APPROVED and REJECTED', () => {
     const patches = parseMetaTemplateSync([
@@ -123,6 +158,58 @@ describe('meta sync', () => {
     ]);
     expect(patches[0]?.status).toBe('approved');
     expect(patches[1]?.status).toBe('rejected');
+  });
+
+  const G = 'https://graph.facebook.com/v21.0/123/message_templates';
+  const stub = (pages: Record<string, MetaTemplatePage>, seen: string[] = []) => async (url: string) => {
+    seen.push(url);
+    const page = pages[url];
+    if (!page) throw new Error('unexpected url');
+    return page;
+  };
+
+  it('reads every page, not only the first (a stubbed list of three pages)', async () => {
+    const seen: string[] = [];
+    const pages: Record<string, MetaTemplatePage> = {
+      [`${G}?limit=2`]: { data: [{ name: 'a_one', language: 'en', status: 'APPROVED' }, { name: 'a_two', language: 'en', status: 'APPROVED' }], paging: { next: `${G}?limit=2&after=x` } },
+      [`${G}?limit=2&after=x`]: { data: [{ name: 'a_three', language: 'en_US', status: 'PAUSED' }, { name: 'not_registered', language: 'en', status: 'APPROVED' }], paging: { next: `${G}?limit=2&after=y` } },
+      [`${G}?limit=2&after=y`]: { data: [{ name: 'a_four', language: 'en', status: 'IN_APPEAL' }] },
+    };
+    const got = await collectMetaTemplates(stub(pages, seen), `${G}?limit=2`);
+    expect(got.pages).toBe(3);
+    expect(got.complete).toBe(true);
+    expect(got.nodes.map((n) => n.name)).toEqual(['a_one', 'a_two', 'a_three', 'not_registered', 'a_four']);
+    // The old single request saw only the first two.
+    expect(parseMetaTemplateSync(pages[`${G}?limit=2`]!.data ?? [])).toHaveLength(2);
+    const patches = parseMetaTemplateSync(got.nodes);
+    expect(patches.find((p) => p.name === 'a_three')?.status).toBe('paused');
+    expect(patches.find((p) => p.name === 'a_four')?.status).toBe('submitted');
+    const registry = ['a_one', 'a_two', 'a_three', 'a_four'].map((name) => ({ name, languageCode: 'en' }));
+    expect(unregisteredTemplateNames(patches, registry)).toEqual(['not_registered']);
+  });
+
+  it('never follows a next address that is not on the Graph host, and stops at the page limit', async () => {
+    const seen: string[] = [];
+    const pages: Record<string, MetaTemplatePage> = {
+      [G]: { data: [{ name: 'a_one', status: 'APPROVED' }], paging: { next: 'https://evil.example/steal' } },
+    };
+    const got = await collectMetaTemplates(stub(pages, seen), G);
+    expect(seen).toEqual([G]);
+    expect(got.complete).toBe(true);
+    const loop = async () => ({ data: [], paging: { next: `${G}?again=1` } });
+    const capped = await collectMetaTemplates(loop, G);
+    expect(capped.pages).toBe(20);
+    expect(capped.complete).toBe(false);
+  });
+
+  it('a template in another language, or with a status the registry does not know, is listed or skipped, not mistaken for a registered one', () => {
+    const patches = parseMetaTemplateSync([
+      { name: 'a_one', language: 'fr', status: 'APPROVED' },
+      { name: 'a_two', language: 'en_GB', status: 'DISABLED' },
+      { name: 'a_three', language: 'en', status: 'SOMETHING_NEW' },
+    ]);
+    expect(patches.map((p) => p.name)).toEqual(['a_one', 'a_two']);
+    expect(unregisteredTemplateNames(patches, [{ name: 'a_one', languageCode: 'en' }, { name: 'a_two', languageCode: 'en' }])).toEqual(['a_one']);
   });
 
   it('disables after repeated template errors', () => {
@@ -180,7 +267,8 @@ describe('Prompt 79: marketing opt-in, fallbacks, event map, and Graph health pa
   });
 
   it('maps all Pack 1, Pack 2 and Prompt 134 notification events', () => {
-    expect(Object.keys(EVENT_TO_TEMPLATE)).toHaveLength(34);
+    expect(Object.keys(EVENT_TO_TEMPLATE)).toHaveLength(38);
+    expect(EVENT_TO_TEMPLATE.inspection_reminder_vendor).toBe('askalert_inspection_reminder_vendor');
     expect(EVENT_TO_TEMPLATE.account_verified).toBe('askalert_account_verified');
     expect(EVENT_TO_TEMPLATE.vendor_document_expiring).toBe('askalert_vendor_document_expiring');
     expect(EVENT_TO_TEMPLATE.plug_reward_earned).toBe('askalert_plug_reward_earned');

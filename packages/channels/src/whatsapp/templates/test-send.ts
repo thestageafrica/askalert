@@ -1,6 +1,6 @@
 import { estimateCost } from '@askalert/core';
 import type { TemplateComponent } from '../builders';
-import { buildTemplateComponents } from './build-components';
+import { buildTemplateComponents, dynamicButtonIndex, DYNAMIC_BUTTON_MARK } from './build-components';
 import { routeWhatsAppNotification } from './route';
 import { sanitizeVariableMap } from './sanitize';
 import type { NotificationTemplateEvent, WhatsAppTemplateRecord } from './types';
@@ -13,6 +13,8 @@ export type TemplateTestSendPlanInput = {
   windowOverride: WindowOverride;
   /** Required when testing a MARKETING template. */
   marketingOptIn?: boolean;
+  /** For a template with a dynamic button: a booking-id-shaped value (a UUID). */
+  buttonValue?: string;
   now?: Date;
 };
 
@@ -63,6 +65,10 @@ export function planTemplateTestSend(
       : new Date(now.getTime() - 26 * 60 * 60 * 1000).toISOString();
 
   const sanitized = sanitizeVariableMap(input.template.variableNames, input.variables);
+  // A dynamic button needs a real booking-id-shaped value, never free text.
+  const needsButtonValue = dynamicButtonIndex(input.template) >= 0;
+  const buttonValueOk = typeof input.buttonValue === 'string'
+    && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(input.buttonValue);
   const renderedText = renderTemplateText(input.template.body, input.variables);
 
   if (!sanitized.ok) {
@@ -74,6 +80,10 @@ export function planTemplateTestSend(
       estimatedCostMinor: 0,
       currency: 'NGN',
     };
+  }
+
+  if (needsButtonValue && !buttonValueOk) {
+    return { ok: false, error: 'button_value_not_booking_id', renderedText, simulatedLastInboundAt, estimatedCostMinor: 0, currency: 'NGN' };
   }
 
   const eventKey = (input.template.notificationEvent ?? 'request_received') as NotificationTemplateEvent;
@@ -104,7 +114,7 @@ export function planTemplateTestSend(
   });
 
   if (mode === 'template') {
-    const built = buildTemplateComponents(input.template, input.variables);
+    const built = buildTemplateComponents(input.template, input.variables, input.buttonValue);
     if (!built.ok) {
       return {
         ok: false,
@@ -136,7 +146,7 @@ export function planTemplateTestSend(
     estimatedCostMinor,
     currency: 'NGN',
     ...(urlButton && urlButton.type === 'url'
-      ? { cta: { displayText: urlButton.text, url: urlButton.url } }
+      ? { cta: { displayText: urlButton.text, url: urlButton.url.replace(DYNAMIC_BUTTON_MARK, input.buttonValue ?? '') } }
       : {}),
     reason: route.reason,
   };

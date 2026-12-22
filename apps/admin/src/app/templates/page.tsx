@@ -6,18 +6,26 @@ import { Button, Input, cn } from '@askalert/ui';
 import type { WindowOverride } from '@askalert/channels';
 import {
   formatKoboNgn,
+  isVendorCopy,
   loadTemplateHealthSummary,
+  loadVendorCopySwitches,
   loadWhatsAppProcessHealth,
   loadWhatsAppTemplates,
   renderTemplatePreview,
   sendTemplateTest,
   setTemplateStatus,
+  setVendorCopyApproved,
   syncWhatsAppTemplatesNow,
+  vendorCopyEffective,
+  vendorCopyOriginalName,
   type AdminTemplateHealth,
   type AdminTemplateRow,
   type ProcessHealthSnapshot,
   type TemplateTestSendResult,
+  type VendorCopySwitch,
 } from '../../lib/whatsapp-templates-admin';
+import { useAdminStore } from '../../lib/admin-store';
+import { canManageSettings } from '../../lib/roles';
 
 const STATUS_CLASS: Record<string, string> = {
   approved: 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300',
@@ -36,10 +44,15 @@ const QUALITY_CLASS: Record<string, string> = {
 };
 
 export default function WhatsAppTemplatesPage() {
+  const { role } = useAdminStore();
+  const canSwitch = canManageSettings(role);
+  const [switches, setSwitches] = useState<Record<string, VendorCopySwitch>>({});
+  const [testButtonValue, setTestButtonValue] = useState('');
   const [rows, setRows] = useState<AdminTemplateRow[]>([]);
   const [healthSummary, setHealthSummary] = useState<AdminTemplateHealth | null>(null);
   const [processHealth, setProcessHealth] = useState<ProcessHealthSnapshot | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [unregistered, setUnregistered] = useState<string[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [filter, setFilter] = useState<'all' | 'needs_attention' | 'approved'>('all');
@@ -54,12 +67,14 @@ export default function WhatsAppTemplatesPage() {
   const [testResult, setTestResult] = useState<TemplateTestSendResult | null>(null);
 
   const refresh = useCallback(async () => {
-    const [templates, summary, health] = await Promise.all([
+    const [templates, summary, health, copySwitches] = await Promise.all([
       loadWhatsAppTemplates(),
       loadTemplateHealthSummary(),
       loadWhatsAppProcessHealth(),
+      loadVendorCopySwitches(),
     ]);
     setRows(templates);
+    setSwitches(Object.fromEntries(copySwitches.map((item) => [item.name, item])));
     setHealthSummary(summary);
     setProcessHealth(health);
   }, []);
@@ -121,6 +136,8 @@ export default function WhatsAppTemplatesPage() {
     setTestVars(initial);
     setTestMarketingOptIn(false);
     setTestResult(null);
+    // A booking-id-shaped value for the dynamic button (a made-up UUID, not a real booking).
+    setTestButtonValue(row.hasDynamicButton ? crypto.randomUUID() : '');
   }
 
   async function onSyncNow() {
@@ -128,9 +145,10 @@ export default function WhatsAppTemplatesPage() {
     setMessage(null);
     const result = await syncWhatsAppTemplatesNow();
     setSyncing(false);
+    if (result.ok) setUnregistered(result.unregistered ?? []);
     setMessage(
       result.ok
-        ? `Synced ${result.updated ?? 0} templates from Meta.`
+        ? `Synced ${result.updated ?? 0} templates from Meta.${result.complete === false ? ' Meta has more pages than were read; run Sync now again.' : ''}`
         : `Sync failed: ${result.error ?? 'unknown_error'}`,
     );
     await refresh();
@@ -141,6 +159,14 @@ export default function WhatsAppTemplatesPage() {
     const result = await setTemplateStatus(row.id, 'disabled');
     setBusy(false);
     setMessage(result.ok ? `Disabled ${row.name}` : result.error ?? 'Failed');
+    await refresh();
+  }
+
+  async function onToggleVendorCopy(row: AdminTemplateRow, next: boolean) {
+    setBusy(true);
+    const result = await setVendorCopyApproved(row.name, next);
+    setBusy(false);
+    setMessage(result.ok ? `${row.name}: Use for vendors is now ${next ? 'on' : 'off'}.` : `Could not change the switch: ${result.error ?? 'failed'}`);
     await refresh();
   }
 
@@ -162,6 +188,7 @@ export default function WhatsAppTemplatesPage() {
       variables: testVars,
       windowOverride: testWindow,
       marketingOptIn: testMarketingOptIn,
+      ...(selectedTestTemplate.hasDynamicButton ? { buttonValue: testButtonValue.trim() } : {}),
     });
     setTestBusy(false);
     setTestResult(result);
@@ -227,6 +254,22 @@ export default function WhatsAppTemplatesPage() {
         <p className="rounded-2xl border border-orange-500/25 bg-orange-500/10 px-4 py-3 text-sm font-medium text-navy-950 dark:text-surface">
           {message}
         </p>
+      ) : null}
+
+      {unregistered ? (
+        <section aria-label="In Meta but not in the registry" className="rounded-[1.5rem] border border-border/70 bg-card p-5 sm:p-6">
+          <h2 className="text-base font-extrabold text-foreground">In Meta but not in the registry</h2>
+          <p className="text-xs text-muted-foreground">Names only, from the last Sync now. AskAlert cannot send these until a registry row exists.</p>
+          {unregistered.length === 0 ? (
+            <p className="mt-3 text-sm text-muted-foreground">None. Every template Meta returned has a registry row.</p>
+          ) : (
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              {unregistered.map((name) => (
+                <span key={name} className="rounded-xl border border-border/70 bg-surface-subtle px-2.5 py-1 text-xs font-medium text-foreground">{name}</span>
+              ))}
+            </div>
+          )}
+        </section>
       ) : null}
 
       {/* Template health panel (Prompt 79) */}
@@ -386,6 +429,14 @@ export default function WhatsAppTemplatesPage() {
                 </div>
               ) : null}
 
+              {selectedTestTemplate.hasDynamicButton ? (
+                <Input
+                  label="Booking id for the button ({{1}})"
+                  value={testButtonValue}
+                  onChange={(e) => setTestButtonValue(e.target.value)}
+                />
+              ) : null}
+
               <Button
                 type="button"
                 className="min-h-11 w-full bg-orange-500 font-bold text-navy-950 hover:bg-orange-400"
@@ -484,6 +535,11 @@ export default function WhatsAppTemplatesPage() {
           >
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
+                {isVendorCopy(row.name) ? (
+                  <p className="mb-1 text-[10px] font-extrabold uppercase tracking-wide text-orange-text">
+                    Vendor copy of {vendorCopyOriginalName(row.name)}
+                  </p>
+                ) : null}
                 <h2 className="truncate text-base font-extrabold text-foreground">{row.name}</h2>
                 <p className="mt-1 text-xs text-muted-foreground">
                   {row.languageCode} · {row.audience} · {row.category}
@@ -540,6 +596,16 @@ export default function WhatsAppTemplatesPage() {
               Synced {row.lastSyncedAt ? formatStamp(row.lastSyncedAt) : 'never'}
             </p>
 
+            {isVendorCopy(row.name) ? (
+              <VendorCopyControl
+                row={row}
+                state={switches[row.name]}
+                canSwitch={canSwitch}
+                busy={busy}
+                onToggle={(next) => void onToggleVendorCopy(row, next)}
+              />
+            ) : null}
+
             <div className="mt-4 grid grid-cols-2 gap-2">
               <Button
                 type="button"
@@ -548,7 +614,11 @@ export default function WhatsAppTemplatesPage() {
               >
                 Test send
               </Button>
-              {row.status !== 'disabled' ? (
+              {isVendorCopy(row.name) ? (
+                <p className="flex items-center text-[11px] leading-snug text-muted-foreground">
+                  Use the switch above to stop this copy. Disable is not offered here: the next Sync now would undo it.
+                </p>
+              ) : row.status !== 'disabled' ? (
                 <Button
                   type="button"
                   variant="secondary"
@@ -579,6 +649,50 @@ export default function WhatsAppTemplatesPage() {
           No templates in this filter. Apply migration `20260341000001` if the list is empty.
         </p>
       ) : null}
+    </div>
+  );
+}
+
+function VendorCopyControl({
+  row,
+  state,
+  canSwitch,
+  busy,
+  onToggle,
+}: {
+  row: AdminTemplateRow;
+  state: VendorCopySwitch | undefined;
+  canSwitch: boolean;
+  busy: boolean;
+  onToggle: (next: boolean) => void;
+}) {
+  const enabled = state?.enabled === true;
+  const effective = vendorCopyEffective(row.status, enabled);
+  return (
+    <div className="mt-4 space-y-2 rounded-2xl border border-border/70 bg-surface-subtle p-3">
+      <label className="flex min-h-11 items-center justify-between gap-3 text-sm font-bold text-foreground">
+        <span>Use for vendors</span>
+        <input
+          type="checkbox"
+          role="switch"
+          aria-label={`Use ${row.name} for vendors`}
+          checked={enabled}
+          disabled={!canSwitch || busy}
+          onChange={(e) => onToggle(e.target.checked)}
+          className="size-5 accent-orange-500"
+        />
+      </label>
+      <p className="text-[11px] leading-snug text-muted-foreground">
+        A vendor gets this copy only when Meta shows it approved AND this switch is on. Otherwise they get the original template.
+        {canSwitch ? '' : ' Only a super admin can change the switch.'}
+      </p>
+      <p className={cn('text-xs font-extrabold', effective.used ? 'text-emerald-800 dark:text-emerald-300' : 'text-foreground')}>
+        {effective.headline}
+      </p>
+      <p className="text-[11px] leading-snug text-muted-foreground">{effective.reason}</p>
+      <p className="text-[11px] text-muted-foreground">
+        {state?.changedAt ? `Last changed by ${state.changedBy ?? 'an admin'} on ${formatStamp(state.changedAt)}` : 'Never changed (off by default)'}
+      </p>
     </div>
   );
 }

@@ -91,3 +91,19 @@ describe('whatsapp-templates-admin', () => {
     expect(ROLLOUT_CHECKLIST.some((i) => i.id === 'templates_approved')).toBe(true);
   });
 });
+
+describe('vendor copy effective state', () => {
+  it('is used only when the switch is on and Meta shows approved', async () => {
+    const { vendorCopyEffective, isVendorCopy, vendorCopyOriginalName } = await import('./whatsapp-templates-admin');
+    expect(vendorCopyEffective('approved', true).used).toBe(true);
+    for (const status of ['draft', 'submitted', 'rejected', 'paused', 'disabled']) {
+      expect(vendorCopyEffective(status, true).used).toBe(false);
+      expect(vendorCopyEffective(status, true).reason).toContain(status);
+    }
+    expect(vendorCopyEffective('approved', false).used).toBe(false);
+    expect(vendorCopyEffective('approved', false).reason).toContain('switch is off');
+    expect(isVendorCopy('askalert_job_price_ready_vendor')).toBe(true);
+    expect(isVendorCopy('askalert_job_price_ready')).toBe(false);
+    expect(vendorCopyOriginalName('askalert_job_price_ready_vendor')).toBe('askalert_job_price_ready');
+  });
+});

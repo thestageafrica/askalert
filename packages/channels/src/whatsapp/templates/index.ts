@@ -38,6 +38,8 @@ export {
 export {
   applySyncPatches,
   parseMetaTemplateSync,
+  collectMetaTemplates,
+  unregisteredTemplateNames,
   shouldDisableAfterTemplateErrors,
   type MetaTemplateNode,
   type TemplateSyncPatch,

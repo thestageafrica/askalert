@@ -89,7 +89,12 @@ export type NotificationTemplateEvent =
   | 'visit_late_buyer'
   | 'visit_late_vendor'
   | 'change_request'
-  | 'job_done_confirm';
+  | 'job_done_confirm'
+  // Vendor copies of the templates whose button opens the buyer area (migration 155)
+  | 'inspection_reminder_vendor'
+  | 'inspection_choice_vendor'
+  | 'job_price_ready_vendor'
+  | 'plug_reward_earned_vendor';
 
 export const EVENT_TO_TEMPLATE: Record<NotificationTemplateEvent, string> = {
   // Pack 1
@@ -129,4 +134,8 @@ export const EVENT_TO_TEMPLATE: Record<NotificationTemplateEvent, string> = {
   visit_late_vendor: 'askalert_visit_late_vendor',
   change_request: 'askalert_change_request',
   job_done_confirm: 'askalert_job_done_confirm',
+  inspection_reminder_vendor: 'askalert_inspection_reminder_vendor',
+  inspection_choice_vendor: 'askalert_inspection_choice_vendor',
+  job_price_ready_vendor: 'askalert_job_price_ready_vendor',
+  plug_reward_earned_vendor: 'askalert_plug_reward_earned_vendor',
 };

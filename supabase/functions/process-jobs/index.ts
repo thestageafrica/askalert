@@ -23,6 +23,8 @@ import {
   buildTextMessage,
   getPhoneNumberHealth,
   parseMetaTemplateSync,
+  collectMetaTemplates,
+  unregisteredTemplateNames,
   planTemplateTestSend,
   postWhatsAppGraph,
   processWhatsAppOutboxBatch,
@@ -707,29 +709,30 @@ Deno.serve(async (request) => {
     const client = createClient(supabaseUrl, serviceKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
-    const metaRes = await fetch(
-      `https://graph.facebook.com/${graphVersion}/${wabaId}/message_templates?limit=100`,
-      { headers: { Authorization: `Bearer ${token}` } },
-    );
-    const metaJson = (await metaRes.json().catch(() => null)) as {
-      data?: Array<{
-        name?: string;
-        language?: string;
-        status?: string;
-        id?: string;
-        rejected_reason?: string;
-      }>;
-      error?: { message?: string };
-    } | null;
-    if (!metaRes.ok) {
-      return json({
-        ok: false,
-        error: metaJson?.error?.message ?? 'meta_sync_failed',
-      }, 200, request);
-    }
-    const patches = parseMetaTemplateSync(metaJson?.data ?? []);
+    // Every page of Meta's list, not only the first (Meta pages it; the old single request missed the rest).
+    let metaError: string | null = null;
+    const collected = await collectMetaTemplates(async (pageUrl) => {
+      const res = await fetch(pageUrl, { headers: { Authorization: `Bearer ${token}` } });
+      const body = (await res.json().catch(() => null)) as {
+        data?: Array<{ name?: string; language?: string; status?: string; id?: string; rejected_reason?: string }>;
+        paging?: { next?: string };
+        error?: { message?: string };
+      } | null;
+      if (!res.ok) {
+        metaError = body?.error?.message ?? 'meta_sync_failed';
+        return {};
+      }
+      return body ?? {};
+    }, `https://graph.facebook.com/${graphVersion}/${wabaId}/message_templates?limit=100`);
+    if (metaError) return json({ ok: false, error: metaError }, 200, request);
+    const patches = parseMetaTemplateSync(collected.nodes);
+    // Only rows that exist are counted as updated; a Meta template with no registry row is reported by name instead.
+    const { data: registryRows } = await client.from('whatsapp_templates').select('name, language_code');
+    const registry = (registryRows ?? []).map((r: { name: string; language_code: string }) => ({ name: String(r.name), languageCode: String(r.language_code) }));
+    const unregistered = unregisteredTemplateNames(patches, registry);
     let updated = 0;
     for (const patch of patches) {
+      if (unregistered.includes(patch.name)) continue;
       const { error } = await client
         .from('whatsapp_templates')
         .update({
@@ -739,23 +742,10 @@ Deno.serve(async (request) => {
           last_synced_at: patch.lastSyncedAt,
         })
         .eq('name', patch.name)
-        .eq('language_code', patch.languageCode === 'en_US' ? 'en' : patch.languageCode);
-      // Also try en when Meta returns en_US
-      if (error) {
-        await client
-          .from('whatsapp_templates')
-          .update({
-            status: patch.status,
-            meta_template_id: patch.metaTemplateId,
-            rejection_reason: patch.rejectionReason,
-            last_synced_at: patch.lastSyncedAt,
-          })
-          .eq('name', patch.name)
-          .eq('language_code', 'en');
-      }
-      updated += 1;
+        .eq('language_code', patch.languageCode);
+      if (!error) updated += 1;
     }
-    return json({ ok: true, updated, patches: patches.length }, 200, request);
+    return json({ ok: true, updated, patches: patches.length, pages: collected.pages, complete: collected.complete, unregistered }, 200, request);
   }
 
   if (isTestSend) {
@@ -768,6 +758,7 @@ Deno.serve(async (request) => {
       variables?: Record<string, string>;
       windowOverride?: 'inside_24h' | 'outside_24h';
       marketingOptIn?: boolean;
+      buttonValue?: string;
     } | null;
 
     const templateName = String(payload?.templateName ?? '').trim();
@@ -829,6 +820,7 @@ Deno.serve(async (request) => {
       variables,
       windowOverride,
       marketingOptIn: Boolean(payload?.marketingOptIn),
+      buttonValue: typeof payload?.buttonValue === 'string' ? payload.buttonValue : undefined,
     });
 
     if (!plan.ok) {

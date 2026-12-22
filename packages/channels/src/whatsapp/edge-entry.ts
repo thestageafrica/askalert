@@ -18,6 +18,8 @@ export {
   planTemplateTestSend,
   renderTemplateText,
   parseMetaTemplateSync,
+  collectMetaTemplates,
+  unregisteredTemplateNames,
   lintTemplateContent,
   sanitizeTemplateVariable,
   uploadWhatsAppMedia,

@@ -110,6 +110,8 @@ export const tests = [
     name: 'flag on: the vendor gets the vendor copy with the booking id as the button value; the buyer still gets the original',
     async run(ctx) {
       const sup = await createAdmin(ctx.admin, 'admin_super');
+      // Since migration 160 a copy is used only when its Meta status is approved too.
+      await ctx.admin.query("update public.whatsapp_templates set status = 'approved' where name = $1", [COPY]);
       await flagOn(ctx.as, sup, COPY, true);
       try {
         const x = await bookingWorld(ctx, 'Fakecool Services');
@@ -132,7 +134,10 @@ export const tests = [
         assert.deepEqual(button, { type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: x.bookingId }] });
         assert.equal(buildTemplateComponents({ name: row.name, languageCode: 'en', variableNames: row.variable_names, status: 'approved' },
           sent.vendor.templateValues, { buttons: row.buttons, value: 'x/../../app' }).ok, false, 'a value that is not an id is refused');
-      } finally { await flagOn(ctx.as, sup, COPY, false); }
+      } finally {
+        await flagOn(ctx.as, sup, COPY, false);
+        await ctx.admin.query("update public.whatsapp_templates set status = 'draft' where name = $1", [COPY]);
+      }
     },
   },
   {
