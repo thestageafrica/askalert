@@ -3,8 +3,8 @@
  * amount, a fee, a balance or a budget, whatever the in-app notice holds. The details stay in the app behind the tap.
  *
  * send-push builds the push from this table and the milestone only; it never forwards the notice's own title or body.
- * No template here has a placeholder except one: the vendor offer shows the vendor's public business name, and only that
- * (see businessNameForPush). An unknown milestone gets the generic line.
+ * No template here has a placeholder except two: the vendor offer and the job started push show the vendor's public business
+ * name, and only that (see businessNameForPush). An unknown milestone gets the generic line.
  */
 export type PushText = { title: string; body: string };
 
@@ -13,14 +13,22 @@ export const BUSINESS_NAME_PLACEHOLDER = '{businessName}';
 export const BUSINESS_NAME_MAX = 40;
 export const NAMELESS_VENDOR = 'A vendor';
 
+/** The job started push without a usable business name. */
+export const JOB_STARTED_NAMELESS_BODY = 'Your vendor has started your job.';
+
 /**
  * The business name as it may appear in a push: the public business name only, cut to 40 characters. Anything that looks like a
  * phone number, an address or a link is not shown, and neither is an empty name: the push then says "A vendor".
  */
 export function businessNameForPush(raw: unknown): string {
-  if (typeof raw !== 'string') return NAMELESS_VENDOR;
+  return usableBusinessName(raw) ?? NAMELESS_VENDOR;
+}
+
+/** The same rules, but null when there is no name that may be shown. */
+export function usableBusinessName(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
   const name = raw.replace(/\s+/g, ' ').trim();
-  if (!name || /\d{5,}|@|https?:|www\./i.test(name) || /[{}]/.test(name)) return NAMELESS_VENDOR;
+  if (!name || /\d{5,}|@|https?:|www\./i.test(name) || /[{}]/.test(name)) return null;
   return name.length > BUSINESS_NAME_MAX ? `${name.slice(0, BUSINESS_NAME_MAX - 1).trimEnd()}…` : name;
 }
 
@@ -41,12 +49,16 @@ export const PUSH_COPY: Readonly<Record<string, PushText>> = {
   inspection_scheduled: { title: 'Inspection scheduled', body: 'A visit is booked. Open AskAlert for the time and your check-in code.' },
   check_in_code: { title: 'Your check-in code', body: 'Your check-in code is ready. Open AskAlert to see it.' },
   quote_ready_approve: { title: 'Quote ready to approve', body: 'An on-site quote is ready. Open AskAlert to review and approve it.' },
-  job_started: { title: 'Job started', body: 'Your job has started. Open AskAlert to follow it.' },
+  job_started: { title: 'Job started', body: `${BUSINESS_NAME_PLACEHOLDER} has started your job.` },
   claim_update: { title: 'Claim update', body: 'There is an update on your claim. Open AskAlert to read it.' },
 };
 
 export function pushTextFor(milestone: string | null | undefined, businessName?: unknown): PushText {
   const text = (milestone && PUSH_COPY[milestone]) || GENERIC_PUSH;
   if (!text.body.includes(BUSINESS_NAME_PLACEHOLDER)) return text;
+  if (milestone === 'job_started') {
+    const name = usableBusinessName(businessName);
+    return { title: text.title, body: name ? text.body.replace(BUSINESS_NAME_PLACEHOLDER, name) : JOB_STARTED_NAMELESS_BODY };
+  }
   return { title: text.title, body: text.body.replace(BUSINESS_NAME_PLACEHOLDER, businessNameForPush(businessName)) };
 }

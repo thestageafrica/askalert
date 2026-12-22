@@ -5,6 +5,7 @@ import {
   BUSINESS_NAME_MAX,
   BUSINESS_NAME_PLACEHOLDER,
   GENERIC_PUSH,
+  JOB_STARTED_NAMELESS_BODY,
   NAMELESS_VENDOR,
   PUSH_COPY,
   businessNameForPush,
@@ -27,7 +28,7 @@ const entries: Entry[] = [
 ];
 
 /** The one text allowed to hold a placeholder, and the one placeholder it may hold. */
-const isVendorOfferBody = (e: Entry) => e.where === 'milestone vendor_offer';
+const isVendorOfferBody = (e: Entry) => e.where === 'milestone vendor_offer' || e.where === 'milestone job_started';
 
 describe('push text', () => {
   it('has fixed text for every milestone that sends a push, and none is the generic fallback line', () => {
@@ -38,7 +39,7 @@ describe('push text', () => {
     }
   });
 
-  it('allows exactly one placeholder, {businessName}, in the vendor offer body, and none anywhere else', () => {
+  it('allows exactly one placeholder, {businessName}, in the vendor offer and job started bodies, and none anywhere else', () => {
     for (const e of entries) {
       for (const [field, text] of [['title', e.title], ['body', e.body]] as const) {
         const stripped = isVendorOfferBody(e) && field === 'body' ? text.replace(BUSINESS_NAME_PLACEHOLDER, '') : text;
@@ -48,6 +49,9 @@ describe('push text', () => {
     }
     expect(PUSH_COPY.vendor_offer?.body).toBe('{businessName} sent you an offer. Open AskAlert to see it.');
     expect(PUSH_COPY.vendor_offer?.title).not.toContain('{');
+    expect(PUSH_COPY.job_started).toEqual({ title: 'Job started', body: '{businessName} has started your job.' });
+    const withName = Object.entries(PUSH_COPY).filter(([, t]) => t.body.includes('{businessName}')).map(([k]) => k).sort();
+    expect(withName).toEqual(['job_started', 'vendor_offer']);
   });
 
   it('carries no money, fee, balance, budget, commission, contact or banned wording', () => {
@@ -77,6 +81,15 @@ describe('push text', () => {
     // The name comes from the vendor's business name column only, never display_name.
     expect(source).toContain("select('business_name')");
     expect(source).not.toMatch(/display_name/);
+  });
+
+  it('job started names the business, or says "Your vendor" when there is no usable name', () => {
+    expect(pushTextFor('job_started', 'Acme Plumbing')).toEqual({ title: 'Job started', body: 'Acme Plumbing has started your job.' });
+    expect(pushTextFor('job_started', 'x'.repeat(100)).body.length).toBeLessThanOrEqual(BUSINESS_NAME_MAX + ' has started your job.'.length);
+    for (const bad of [null, undefined, '', '   ', 12345, 'Call 08012345678', 'mail me@x.com', 'see www.x.com', '{businessName}']) {
+      expect(pushTextFor('job_started', bad).body, String(bad)).toBe(JOB_STARTED_NAMELESS_BODY);
+    }
+    expect(JOB_STARTED_NAMELESS_BODY).toBe('Your vendor has started your job.');
   });
 
   it('gives an unknown milestone the generic line, not the notice text', () => {

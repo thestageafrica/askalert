@@ -154,6 +154,17 @@ Deno.serve(async (request) => {
       businessName = vp?.business_name ?? null;
     }
   }
+  if (milestone === 'job_started') {
+    // The booking's vendor business name only; no usable name means the nameless sentence.
+    const bookingId = (notification.data?.payload as { bookingId?: unknown } | undefined)?.bookingId;
+    if (typeof bookingId === 'string' && /^[0-9a-f-]{36}$/i.test(bookingId)) {
+      const { data: bk } = await client.from('bookings').select('vendor_profile_id').eq('id', bookingId).maybeSingle();
+      if (bk?.vendor_profile_id) {
+        const { data: vp } = await client.from('vendor_profiles').select('business_name').eq('id', bk.vendor_profile_id).maybeSingle();
+        businessName = vp?.business_name ?? null;
+      }
+    }
+  }
   const text = allowlisted ? pushEventText(allowlisted) : pushTextFor(milestone, businessName);
   const payload = JSON.stringify({
     title: text.title,
