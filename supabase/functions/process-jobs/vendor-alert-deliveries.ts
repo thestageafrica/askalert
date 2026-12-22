@@ -9,6 +9,7 @@ import {
   vendorAlertValues,
 } from './whatsapp-outbound-bundle.js';
 
+import { greetingNameFor } from '../_shared/recipient-name.ts';
 import { PREF_OFF, checkNotificationPref, recordPrefSkip, type RpcData } from '../_shared/notification-prefs.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -22,6 +23,7 @@ type Claimed = {
   identity_id: string | null;
   opted_out_at: string | null;
   first_name: string | null;
+  business_name?: string | null;
   params: { last4?: string; until?: string } | null;
 };
 
@@ -60,7 +62,7 @@ export async function drainVendorAlerts(client: JobClient, log: SafeLog): Promis
         continue;
       }
       const values = vendorAlertValues(row.kind, {
-        firstName: row.first_name,
+        firstName: greetingNameFor({ role: 'vendor', business_name: row.business_name }),
         last4: row.params?.last4 ?? null,
         until: row.params?.until ?? null,
       });

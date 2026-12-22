@@ -7363,7 +7363,7 @@ function composeBookingMessage(input) {
   lines.push(headline);
   if (input.eventKey === "visit_photo_requested" && role === "vendor") {
     lines.push("", "Open the booking in AskAlert and take the photo there. It cannot be sent in this chat.");
-    lines.push(`${input.appUrl.replace(/\/$/, "")}/vendor/bookings/`);
+    lines.push(`${input.appUrl.replace(/\/$/, "")}${webLinks.vendor.booking(plan.booking_id)}`);
   }
   if (copy && next) {
     const breakdown = breakdownLines(plan, next);

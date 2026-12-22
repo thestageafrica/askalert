@@ -22,6 +22,7 @@ import {
 
 import { checkNotificationPref, recordPrefSkip, type RpcData } from '../_shared/notification-prefs.ts';
 import { loadGlobalSwitches } from '../_shared/global-switches.ts';
+import { greetingNameFor } from '../_shared/recipient-name.ts';
 
 // deno-lint-ignore no-explicit-any
 type JobClient = any;
@@ -35,7 +36,9 @@ type Recipient = {
   identity_id: string;
   last_inbound_at: string | null;
   opted_out_at: string | null;
+  // The buyer's own first name; null for a vendor recipient, who is greeted by the business name below.
   first_name: string | null;
+  business_name?: string | null;
   // deno-lint-ignore no-explicit-any
   plan: any | null;
 };
@@ -135,7 +138,7 @@ export async function drainBookingWhatsApp(
           eventKey: row.event_key,
           event: row.event,
           vendorName: row.vendor_name,
-          firstName: r.first_name,
+          firstName: greetingNameFor(r),
           serviceName: row.service_name ?? null,
           appUrl: siteUrl,
         });
@@ -165,7 +168,7 @@ export async function drainBookingWhatsApp(
           ? bookingTemplateValues({
               kind: rule.kind,
               plan: r.plan,
-              firstName: r.first_name,
+              firstName: greetingNameFor(r),
               vendorName: row.vendor_name,
               serviceName: row.service_name ?? null,
               amountMinor: row.event.amount_minor ?? null,
