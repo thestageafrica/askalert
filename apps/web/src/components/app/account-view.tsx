@@ -9,6 +9,7 @@ import { useModeAvatar } from '../../lib/app/use-mode-avatar';
 import { useAuth } from '../../lib/auth/auth-provider';
 import { callPhoneRpc, maskPhoneE164 } from '../../lib/auth/phone';
 import { authClient } from '../../lib/auth/supabase-auth';
+import { loadDeviceSubscription, type DeviceSubscription } from '../../lib/notifications/prefs';
 import { useMode } from '../../lib/auth/mode-provider';
 import { useMockStore } from '../../lib/app/mock-store';
 import type { AccountSettings } from '../../lib/app/types';
@@ -137,9 +138,23 @@ function AccountViewInner({
     void refreshAccount();
   };
 
+  const [pushDevice, setPushDevice] = useState<DeviceSubscription>('checking');
   useEffect(() => {
     setPushState(getPushPermissionState());
   }, []);
+
+  // Permission being on is not the same as this account having this device saved: another account may have taken it.
+  useEffect(() => {
+    const client = authClient();
+    if (!client || !user?.id) return;
+    let live = true;
+    void loadDeviceSubscription(client).then((status) => {
+      if (live) setPushDevice(status);
+    });
+    return () => {
+      live = false;
+    };
+  }, [user?.id, pushState, pushBusy]);
 
   useEffect(() => {
     const client = authClient();
@@ -183,6 +198,7 @@ function AccountViewInner({
     setPushBusy(false);
     if (result.ok) {
       setPushState('enabled');
+      setPushDevice('subscribed');
       setPushMessage('Notifications are on for this device. Keep the app closed for the push test.');
       return;
     }
@@ -471,7 +487,11 @@ function AccountViewInner({
             <section className="rounded-[1.5rem] border border-border/60 bg-card p-4 shadow-[0_10px_24px_color-mix(in_srgb,var(--navy-950)_6%,transparent)]">
               <h2 className="text-sm font-bold text-foreground">Push notifications</h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                Status: {pushStateLabel(pushState)}. Quiet hours default to 9pm–7am.
+                Status:{' '}
+                {pushState === 'enabled' && pushDevice === 'not_subscribed'
+                  ? 'Off on this device'
+                  : pushStateLabel(pushState)}
+                . Quiet hours default to 9pm–7am.
               </p>
               {pushMessage ? (
                 <p className="mt-2 text-sm font-medium text-navy-950">{pushMessage}</p>
@@ -486,11 +506,17 @@ function AccountViewInner({
               >
                 {pushBusy
                   ? 'Enabling…'
-                  : pushState === 'enabled'
+                  : pushState === 'enabled' && pushDevice === 'subscribed'
                     ? 'Register this device again'
-                    : 'Turn on notifications'}
+                    : pushState === 'enabled' && pushDevice === 'not_subscribed'
+                      ? 'Turn push back on for this device'
+                      : 'Turn on notifications'}
               </Button>
-              {pushState === 'enabled' ? (
+              {pushState === 'enabled' && pushDevice === 'not_subscribed' ? (
+                <p className="mt-2 text-xs text-muted-foreground">
+                  Permission is on, but this device is not saved for your account. Another account may be using it. Tap to turn push back on here.
+                </p>
+              ) : pushState === 'enabled' ? (
                 <p className="mt-2 text-xs text-muted-foreground">
                   Permission is on. Tap again to save this phone for closed-app push.
                 </p>

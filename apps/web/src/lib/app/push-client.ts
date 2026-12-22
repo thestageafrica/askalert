@@ -1,6 +1,7 @@
 'use client';
 
 import { webBrowserClient, webSupabaseEnabled } from '../supabase-browser';
+import { syncPushRegistration, type PushSyncResult } from './push-sync';
 
 type RpcClient = {
   rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: { message: string } | null }>;
@@ -87,6 +88,17 @@ export async function subscribeToPush(): Promise<
     return { ok: false, state: permission === 'denied' ? 'blocked' : 'default' };
   }
 
+  return registerThisDevice();
+}
+
+/**
+ * Subscribes this browser (if it has no subscription) and saves it for the signed-in account. Never asks for permission: the
+ * callers have already checked it. Used by the Turn on buttons and by the quiet re-register.
+ */
+async function registerThisDevice(): Promise<
+  | { ok: true; subscription: PushSubscriptionJSON }
+  | { ok: false; state: PushPermissionState; error?: string }
+> {
   const registration = await navigator.serviceWorker.ready;
   const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
   if (!publicKey) {
@@ -112,6 +124,59 @@ export async function subscribeToPush(): Promise<
   }
 
   return { ok: true, subscription: json };
+}
+
+/**
+ * On app start, after sign-in, and when the service worker reports a changed subscription: if permission is already granted
+ * and the person's push switch is on, make sure this browser's subscription is saved for this account. Silent: no prompt, no
+ * message, nothing stored in the browser, nothing logged. See push-sync.ts for the rules.
+ */
+export async function ensurePushRegistered(): Promise<PushSyncResult> {
+  if (typeof window === 'undefined' || !webSupabaseEnabled()) return 'skipped_no_permission';
+  const client = webBrowserClient();
+  if (!client) return 'skipped_no_permission';
+  const rpc = client as unknown as RpcClient;
+  return syncPushRegistration({
+    permission: () => {
+      const state = getPushPermissionState();
+      if (state === 'enabled') return 'granted';
+      if (state === 'blocked') return 'denied';
+      return state === 'default' ? 'default' : 'unsupported';
+    },
+    prefOn: async () => {
+      // Either mode's push switch being on is enough: a subscription belongs to the account, not to a mode.
+      for (const mode of ['buyer', 'vendor']) {
+        const { data, error } = await rpc.rpc('get_notification_prefs', { p_mode: mode });
+        if (!error && data && typeof data === 'object' && (data as { push?: unknown }).push === true) return true;
+      }
+      return false;
+    },
+    currentEndpoint: async () => {
+      const registration = await navigator.serviceWorker.getRegistration();
+      return (await registration?.pushManager.getSubscription())?.endpoint ?? null;
+    },
+    savedEndpoints: async () => {
+      const { data, error } = await (client as unknown as {
+        from: (t: string) => { select: (c: string) => Promise<{ data: Array<{ endpoint?: unknown }> | null; error: unknown }> };
+      })
+        .from('push_subscriptions')
+        .select('endpoint');
+      if (error || !Array.isArray(data)) return null;
+      return data.flatMap((row) => (typeof row.endpoint === 'string' ? [row.endpoint] : []));
+    },
+    registerThisDevice: async () => (await registerThisDevice()).ok,
+  });
+}
+
+/** The service worker posts this when the browser changes or drops the push subscription. Returns the cleanup. */
+export const PUSH_RESYNC_MESSAGE = 'askalert-push-resync';
+export function listenForPushResync(onResync: () => void): () => void {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return () => undefined;
+  const handler = (event: MessageEvent) => {
+    if ((event.data as { type?: unknown } | null)?.type === PUSH_RESYNC_MESSAGE) onResync();
+  };
+  navigator.serviceWorker.addEventListener('message', handler);
+  return () => navigator.serviceWorker.removeEventListener('message', handler);
 }
 
 async function savePushSubscription(

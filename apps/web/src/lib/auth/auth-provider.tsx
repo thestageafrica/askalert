@@ -16,7 +16,7 @@ import {
   type ConsentInput,
   type UserRoleRecord,
 } from '@askalert/db';
-import { detachPushSubscription } from '../app/push-client';
+import { detachPushSubscription, ensurePushRegistered, listenForPushResync } from '../app/push-client';
 import { authClient, authRedirectTo } from './supabase-auth';
 import { PHONE_TAKEN_MESSAGE, phoneUniqueErrorMessage, toE164Phone } from './phone';
 
@@ -172,6 +172,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       sub.subscription.unsubscribe();
     };
   }, [client, loadAccount]);
+
+  // Keeps this device registered for push without ever prompting: on app start, after sign-in, and when the service worker
+  // reports a changed subscription. Sign-out still removes this browser's row (detachPushSubscription); this restores it at the
+  // next sign-in. Does nothing unless permission is already granted and the person's push switch is on.
+  const signedInUserId = session?.user.id ?? null;
+  useEffect(() => {
+    if (!signedInUserId) return undefined;
+    void ensurePushRegistered();
+    return listenForPushResync(() => void ensurePushRegistered());
+  }, [signedInUserId]);
 
   const value = useMemo<AuthContextValue>(() => {
     const fail = (error: string) => ({ error });

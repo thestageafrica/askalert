@@ -69,6 +69,20 @@ self.addEventListener('push', (event) => {
   );
 });
 
+// The browser changed or dropped this device's push subscription (the push service rotated it). The service worker cannot
+// save it: it has no sign-in. It tells every open page, and each signed-in page re-saves it (push-client.ts
+// ensurePushRegistered). With no page open, the app-start check does it the next time the app opens.
+self.addEventListener('pushsubscriptionchange', (event) => {
+  event.waitUntil(
+    (async () => {
+      const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      for (const client of windows) {
+        client.postMessage({ type: 'askalert-push-resync' });
+      }
+    })(),
+  );
+});
+
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const notifData = event.notification.data as { url?: string; mode?: string } | undefined;
