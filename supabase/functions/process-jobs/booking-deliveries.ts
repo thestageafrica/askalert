@@ -88,6 +88,8 @@ export async function drainBookingWhatsApp(
   };
   // Quiet hours per channel: a super admin's switch, read at send time and cached up to 60 seconds.
   const switches = rows.length > 0 ? await loadGlobalSwitches(callRpc) : null;
+  // Vendor copies of the templates whose button opens the buyer area: used only where a super admin marked the copy approved.
+  const vendorCopies = rows.length > 0 ? ((await callRpc('wa_vendor_template_flags', {})) as Record<string, boolean> | null) : null;
 
   for (const row of rows) {
     let ok = true;
@@ -163,7 +165,7 @@ export async function drainBookingWhatsApp(
           });
         }
 
-        const template = bookingTemplateFor(rule.kind, r.role);
+        const template = bookingTemplateFor(rule.kind, r.role, vendorCopies);
         const values = template
           ? bookingTemplateValues({
               kind: rule.kind,
@@ -185,6 +187,7 @@ export async function drainBookingWhatsApp(
           templateName: template?.name,
           templateEvent: template?.event,
           templateValues: values,
+          templateButtonValue: template?.vendorCopy ? row.booking_id : undefined,
         });
 
         const inserted = await client.from('whatsapp_outbox').upsert(

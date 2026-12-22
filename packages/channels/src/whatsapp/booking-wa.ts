@@ -240,8 +240,29 @@ export const BOOKING_WA_TEMPLATE: Partial<Record<string, { event: string; name: 
   'visit_late:vendor': { event: 'visit_late_vendor', name: 'askalert_visit_late_vendor' },
 };
 
-export function bookingTemplateFor(kind: BookingWaKind, role: 'buyer' | 'vendor') {
-  return BOOKING_WA_TEMPLATE[`${kind}:${role}`] ?? null;
+/**
+ * Templates whose button opens the buyer area (/app) have a vendor copy with a dynamic button that opens the vendor's own booking
+ * page. The copy is used only when a super admin has marked it approved (the per-template flag, default off); until then a vendor
+ * gets the template they get today. The copy has the same variables as the original, and no amount, budget or rate.
+ */
+export const VENDOR_TEMPLATE_COPY: Readonly<Record<string, { name: string; event: string }>> = {
+  askalert_inspection_reminder: { name: 'askalert_inspection_reminder_vendor', event: 'inspection_reminder_vendor' },
+  askalert_inspection_choice: { name: 'askalert_inspection_choice_vendor', event: 'inspection_choice_vendor' },
+  askalert_job_price_ready: { name: 'askalert_job_price_ready_vendor', event: 'job_price_ready_vendor' },
+};
+
+export type BookingTemplate = { event: string; name: string; /** True for a vendor copy: the button takes the booking id. */ vendorCopy?: true };
+
+export function bookingTemplateFor(
+  kind: BookingWaKind,
+  role: 'buyer' | 'vendor',
+  approvedVendorCopies?: Readonly<Record<string, boolean>> | null,
+): BookingTemplate | null {
+  const base = BOOKING_WA_TEMPLATE[`${kind}:${role}`] ?? null;
+  if (!base || role !== 'vendor') return base;
+  const copy = VENDOR_TEMPLATE_COPY[base.name];
+  if (copy && approvedVendorCopies?.[copy.name] === true) return { event: copy.event, name: copy.name, vendorCopy: true };
+  return base;
 }
 
 export function bookingRulesFor(eventKey: string, role: 'buyer' | 'vendor'): Rule | null {
@@ -492,6 +513,8 @@ export function bookingInteractivePayload(input: {
   templateName?: string;
   templateEvent?: string;
   templateValues?: Record<string, string>;
+  /** The value of the template's dynamic button (a vendor copy): the booking id. */
+  templateButtonValue?: string;
 }): Record<string, unknown> {
   const common = {
     channel: 'whatsapp',
@@ -503,6 +526,7 @@ export function bookingInteractivePayload(input: {
           templateName: input.templateName,
           notificationEvent: input.templateEvent,
           templateValues: input.templateValues ?? {},
+          ...(input.templateButtonValue ? { templateButtonValue: input.templateButtonValue } : {}),
         }
       : {}),
   };

@@ -282,6 +282,9 @@ export function createSupabaseOutboxStore(
           status: 'approved',
         },
         values,
+        typeof input.payload.templateButtonValue === 'string'
+          ? { buttons: data.buttons, value: input.payload.templateButtonValue }
+          : null,
       );
       if (!built.ok) {
         log({ event: 'template_build_failed', error: built.error });

@@ -7260,8 +7260,17 @@ var BOOKING_WA_TEMPLATE = {
   "visit_late:buyer": { event: "visit_late_buyer", name: "askalert_visit_late_buyer" },
   "visit_late:vendor": { event: "visit_late_vendor", name: "askalert_visit_late_vendor" }
 };
-function bookingTemplateFor(kind, role) {
-  return BOOKING_WA_TEMPLATE[`${kind}:${role}`] ?? null;
+var VENDOR_TEMPLATE_COPY = {
+  askalert_inspection_reminder: { name: "askalert_inspection_reminder_vendor", event: "inspection_reminder_vendor" },
+  askalert_inspection_choice: { name: "askalert_inspection_choice_vendor", event: "inspection_choice_vendor" },
+  askalert_job_price_ready: { name: "askalert_job_price_ready_vendor", event: "job_price_ready_vendor" }
+};
+function bookingTemplateFor(kind, role, approvedVendorCopies) {
+  const base2 = BOOKING_WA_TEMPLATE[`${kind}:${role}`] ?? null;
+  if (!base2 || role !== "vendor") return base2;
+  const copy = VENDOR_TEMPLATE_COPY[base2.name];
+  if (copy && approvedVendorCopies?.[copy.name] === true) return { event: copy.event, name: copy.name, vendorCopy: true };
+  return base2;
 }
 function bookingRulesFor(eventKey, role) {
   return BOOKING_WA_RULES[eventKey]?.find((r) => r.to === role) ?? null;
@@ -7453,7 +7462,8 @@ function bookingInteractivePayload(input) {
       // Used by the worker only if the 24-hour window has closed by send time.
       templateName: input.templateName,
       notificationEvent: input.templateEvent,
-      templateValues: input.templateValues ?? {}
+      templateValues: input.templateValues ?? {},
+      ...input.templateButtonValue ? { templateButtonValue: input.templateButtonValue } : {}
     } : {}
   };
   if (input.buttons.length === 0) {
