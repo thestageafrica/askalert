@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CROSS_TAB_MESSAGE, crossTabChange } from './cross-tab';
-import { safeNextPath } from './safe-next';
+import { SIGN_IN_RETURN_PREFIXES, safeNextPath } from './safe-next';
+import { SERVED_PATHS } from '@askalert/core';
 
 const base = { previousUserId: 'a', nextUserId: 'a', localAction: false };
 
@@ -24,6 +25,7 @@ describe('crossTabChange', () => {
   });
   it('has the agreed banner words', () => {
     expect(CROSS_TAB_MESSAGE.other_account).toBe('You signed in as someone else in another tab. Reload to continue.');
+    expect(CROSS_TAB_MESSAGE.signed_out).toBe('You were signed out. Reload to sign in again.');
   });
 });
 
@@ -35,6 +37,37 @@ describe('safeNextPath', () => {
   it('refuses other sites and tricks', () => {
     for (const bad of [null, '', 'https://x.example/app/', '//x.example/app/', '/app/\\x', '/other/', '/app', '/app/\n']) {
       expect(safeNextPath(bad as string | null), String(bad)).toBe('/app/');
+    }
+  });
+});
+
+describe('sign-in return routes', () => {
+  // Every page the site serves that a message or email can open, other than the unsubscribe page, which needs no sign-in.
+  it('accepts every served page a signed-out person can be sent to, with its query string', () => {
+    for (const path of SERVED_PATHS.filter((p) => p !== '/unsubscribe/')) {
+      const withQuery = `${path}?id=abc-123`;
+      expect(safeNextPath(withQuery), path).toBe(withQuery);
+    }
+  });
+  it('accepts the named entry routes', () => {
+    for (const route of [
+      '/checkout/?id=3f2c9a1e-0000-4000-8000-000000000000',
+      '/app/payment/return/?tx_ref=ref_1',
+      '/app/request/open/?id=abc',
+      '/vendor/onboarding/',
+      '/vendor/bookings/detail/?id=abc',
+      '/auth/claim/?token=abc123',
+    ]) {
+      expect(safeNextPath(route), route).toBe(route);
+    }
+    expect([...SIGN_IN_RETURN_PREFIXES]).toEqual(['/app/', '/vendor/', '/checkout/', '/auth/claim/']);
+  });
+  it('still rejects other sites, tricks and the sign-in pages themselves', () => {
+    for (const bad of [
+      'https://evil.test/checkout/', '//evil.test/checkout/', 'javascript:alert(1)', '/checkout', '/checkout\\evil', '/auth/sign-in/', '/auth/reset-password/',
+      '/auth/callback/', '/admin/', '/unsubscribe/?t=1', '/app', '/', '', null, undefined, '/checkout/\n',
+    ]) {
+      expect(safeNextPath(bad as string | null | undefined), String(bad)).toBe('/app/');
     }
   });
 });

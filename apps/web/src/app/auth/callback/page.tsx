@@ -3,24 +3,20 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { authClient } from '../../../lib/auth/supabase-auth';
+import { safeNextPath } from '../../../lib/auth/safe-next';
 
 async function wait(ms: number) {
   await new Promise((resolve) => window.setTimeout(resolve, ms));
 }
 
-/** Only allow returnTo paths that belong to this app. */
+/** Only paths that belong to this app (see safeNextPath); the raw value may arrive percent-encoded once more. */
 function safeNext(raw: string | null): string {
   if (!raw) return '/app/';
   try {
-    const decoded = decodeURIComponent(raw);
-    // Allow only paths starting with /app/ or /vendor/ — no external redirects.
-    if (decoded.startsWith('/app/') || decoded.startsWith('/vendor/')) {
-      return decoded;
-    }
+    return safeNextPath(decodeURIComponent(raw));
   } catch {
-    // ignore malformed encoding
+    return '/app/';
   }
-  return '/app/';
 }
 
 export default function AuthCallbackPage() {

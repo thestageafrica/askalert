@@ -33,7 +33,7 @@ function SignInForm() {
   const { signInWithPassword, signInWithMagicLink, signInWithGoogle } = useAuth();
   const router = useRouter();
   const search = useSearchParams();
-  const next = safeNextPath(search.get('next'));
+  const next = safeNextPath(search.get('next') ?? search.get('returnTo'));
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');

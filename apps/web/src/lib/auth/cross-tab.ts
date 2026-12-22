@@ -23,5 +23,6 @@ export function crossTabChange(input: {
 
 export const CROSS_TAB_MESSAGE: Record<Exclude<CrossTabChange, null>, string> = {
   other_account: 'You signed in as someone else in another tab. Reload to continue.',
-  signed_out: 'You signed out in another tab. Reload to continue.',
+  // The auth library reports an expired session and a sign-out in another tab with the same event, so the words fit both.
+  signed_out: 'You were signed out. Reload to sign in again.',
 };
