@@ -245,7 +245,8 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
         await adminRpc(client, 'admin_accept_invitation');
         const nextRole = await refreshRoles();
         if (!nextRole) {
-          await client.auth.signOut();
+          // This browser only: a non-admin who tried the admin site keeps their other devices signed in.
+          await client.auth.signOut({ scope: 'local' });
           setUser(null);
           return {
             error:
