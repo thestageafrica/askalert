@@ -284,7 +284,13 @@ export const tests = [
         answer = { status: 200, body: { ok: true, sent: 0, removed: 1, failed: 0, subscriptionCount: 1 } };
         await asPush();
         await drainBuyerUpdateDeliveries(client, () => {});
-        assert.deepEqual([(await state(admin, id)).status, (await state(admin, id)).reason], ['skipped', 'no_subscription']);
+        assert.deepEqual([(await state(admin, id)).status, (await state(admin, id)).reason], ['skipped', 'subscription_removed']);
+
+        // 6. send-push says the person's own push switch is off: pref_off, not no_subscription.
+        answer = { status: 200, body: { ok: true, skipped: 'pref_off', sent: 0, failed: 0, subscriptionCount: 0 } };
+        await asPush();
+        await drainBuyerUpdateDeliveries(client, () => {});
+        assert.deepEqual([(await state(admin, id)).status, (await state(admin, id)).reason], ['skipped', 'pref_off']);
         await admin.query("delete from public.admin_notifications where dedupe_key like 'job-alert:buyer_push:%'");
         await admin.query('delete from public.buyer_update_deliveries where request_id = $1', [w.requestId]);
       } finally {
