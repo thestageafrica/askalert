@@ -10,6 +10,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 import webpush from 'https://esm.sh/web-push@3.6.7';
 import { safeWebPath } from '../_shared/auth-email/web-links.ts';
 import { PREF_OFF, checkNotificationPref, recordPrefSkip } from '../_shared/notification-prefs.ts';
+import { pushTextFor } from '../_shared/push-copy.ts';
 import { deliverToSubscriptions, type PushSubscriptionRow } from './deliver.ts';
 
 const PUSH_ICON_PATH = '/icons/icon-192.png';
@@ -138,9 +139,12 @@ Deno.serve(async (request) => {
     return json({ error: 'subscription_lookup_failed' }, 500);
   }
 
+  // Fixed text per milestone (push-copy.ts). The notice's own title and body can hold a vendor name, a request title or an amount,
+  // so they are never sent in a push; the details stay in the app.
+  const text = pushTextFor(typeof notification.data?.milestone === 'string' ? notification.data.milestone : null);
   const payload = JSON.stringify({
-    title: notification.title,
-    body: notification.body,
+    title: text.title,
+    body: text.body,
     // A notice stored before the link builder existed can hold an old shape (/app/request/<id>): repaired when sent.
     url: safeWebPath(notification.url, '/app/'),
     notificationId: notification.id,
