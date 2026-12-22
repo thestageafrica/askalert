@@ -6,6 +6,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -16,8 +17,10 @@ import {
   type ConsentInput,
   type UserRoleRecord,
 } from '@askalert/db';
+import { Button } from '@askalert/ui';
 import { detachPushSubscription, ensurePushRegistered, listenForPushResync } from '../app/push-client';
 import { authClient, authRedirectTo } from './supabase-auth';
+import { CROSS_TAB_MESSAGE, crossTabChange, type CrossTabChange } from './cross-tab';
 import { PHONE_TAKEN_MESSAGE, phoneUniqueErrorMessage, toE164Phone } from './phone';
 
 export type AccountProfile = {
@@ -70,6 +73,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<AccountProfile | null>(null);
   const [roles, setRoles] = useState<UserRoleRecord[]>([]);
   const [lastMode, setLastModeState] = useState<AppMode>('buyer');
+  // Another tab signed in as someone else, or signed out: this tab stops showing the old account and asks for a reload.
+  const [crossTab, setCrossTab] = useState<CrossTabChange>(null);
+  const userIdRef = useRef<string | null>(null);
+  const localAuthRef = useRef(false);
+  const runLocalAuth = useCallback(async <T,>(work: () => Promise<T>): Promise<T> => {
+    localAuthRef.current = true;
+    try {
+      return await work();
+    } finally {
+      window.setTimeout(() => { localAuthRef.current = false; }, 1500);
+    }
+  }, []);
 
   const loadAccount = useCallback(
     async (userId: string) => {
@@ -139,6 +154,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!mounted) {
         return;
       }
+      userIdRef.current = data.session?.user.id ?? null;
       setSession(data.session);
       if (data.session?.user.id) {
         await loadAccount(data.session.user.id);
@@ -151,6 +167,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void boot();
 
     const { data: sub } = auth.auth.onAuthStateChange((event, next) => {
+      const change = crossTabChange({
+        event,
+        previousUserId: userIdRef.current,
+        nextUserId: next?.user.id ?? null,
+        localAction: localAuthRef.current,
+      });
+      if (change) {
+        setCrossTab(change);
+        return;
+      }
+      userIdRef.current = next?.user.id ?? null;
       setSession(next);
       if (event === 'PASSWORD_RECOVERY' && typeof window !== 'undefined') {
         const path = window.location.pathname;
@@ -199,7 +226,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!client) {
           return fail('Supabase is not configured yet.');
         }
-        const { error } = await client.auth.signInWithPassword({ email, password });
+        const { error } = await runLocalAuth(() => client.auth.signInWithPassword({ email, password }));
         return { error: error?.message ?? null };
       },
       async signInWithMagicLink(email, next) {
@@ -381,9 +408,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
         // Still signed in here, so the database knows whose subscription to remove.
         await detachPushSubscription();
-        await client.auth.signOut({
-          scope: everywhere ? 'global' : 'local',
-        });
+        await runLocalAuth(() => client.auth.signOut({ scope: everywhere ? 'global' : 'local' }));
       },
       async setLastMode(mode) {
         setLastModeState(mode);
@@ -409,9 +434,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return { error: error?.message ?? null };
       },
     };
-  }, [client, lastMode, profile, ready, refreshAccount, roles, session]);
+  }, [client, lastMode, profile, ready, refreshAccount, roles, runLocalAuth, session]);
 
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+  return (
+    <AuthContext.Provider value={value}>
+      {crossTab ? (
+        <div
+          role="alertdialog"
+          aria-modal="true"
+          aria-label="Session changed"
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-background p-6"
+        >
+          <div className="max-w-sm space-y-4 text-center">
+            <p className="text-base text-foreground">{CROSS_TAB_MESSAGE[crossTab]}</p>
+            <Button type="button" className="min-h-11" onClick={() => window.location.reload()}>
+              Reload
+            </Button>
+          </div>
+        </div>
+      ) : (
+        children
+      )}
+    </AuthContext.Provider>
+  );
 }
 
 export function useAuth(): AuthContextValue {
