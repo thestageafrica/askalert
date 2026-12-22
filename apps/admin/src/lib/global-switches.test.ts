@@ -6,7 +6,9 @@ import {
   STAGED_WORDING_PHRASE,
   formatChanged,
   parseSwitchStatus,
+  PUSH_EVENTS_KEY,
   quietKey,
+  savePushEvents,
   saveQuietSwitch,
   saveStagedWording,
   stagedPhraseMatches,
@@ -23,6 +25,7 @@ describe('admin global switches', () => {
     const status = parseSwitchStatus(null);
     expect(status[STAGED_WORDING_KEY]?.enabled).toBe(false);
     for (const c of ['whatsapp', 'push', 'email'] as const) expect(status[quietKey(c)]?.enabled).toBe(true);
+    expect(status[PUSH_EVENTS_KEY]?.enabled).toBe(true);
     expect(formatChanged(status[STAGED_WORDING_KEY]!)).toBe('Never changed.');
   });
 
@@ -52,6 +55,13 @@ describe('admin global switches', () => {
     expect(quiet.rpc).toHaveBeenCalledWith('set_quiet_hours_switch', { p_channel: 'email', p_enabled: false });
   });
 
+  it('the push kill switch saves through its one setter and maps a refusal', async () => {
+    const ok = client({});
+    expect(await savePushEvents(ok.client, false)).toEqual({ ok: true, value: null });
+    expect(ok.rpc).toHaveBeenCalledWith('set_push_events_enabled', { p_enabled: false });
+    expect((await savePushEvents(client({ error: 'not_authorised' }).client, false)).ok).toBe(false);
+  });
+
   it('the cards carry the required wording and write no payment flag', () => {
     const staged = readFileSync(join(__dirname, '..', 'components', 'staged-wording-panel.tsx'), 'utf8');
     expect(staged).toContain('This changes wording only. It does not turn staged payouts on.');
@@ -64,5 +74,10 @@ describe('admin global switches', () => {
     const page = readFileSync(join(__dirname, '..', 'app', 'settings', 'page.tsx'), 'utf8');
     expect(page).toContain('<StagedWordingPanel locked={locked} />');
     expect(page).toContain('<QuietHoursPanel locked={locked} />');
+    expect(page).toContain('<PushEventsPanel locked={locked} />');
+    expect(page.indexOf('<PushEventsPanel')).toBeGreaterThan(page.indexOf('<QuietHoursPanel'));
+    const pushPanel = readFileSync(join(__dirname, '..', 'components', 'push-events-panel.tsx'), 'utf8');
+    expect(pushPanel).toContain('Only locked messages and the test push still send.');
+    expect(pushPanel).toContain('savePushEvents');
   });
 });

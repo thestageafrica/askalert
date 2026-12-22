@@ -5,6 +5,8 @@ type Result<T> = { ok: true; value: T } | { ok: false; error: string };
 
 /** The settings a super admin flips here. The database owns the keys, the role check and the audit row. */
 export const STAGED_WORDING_KEY = 'staged_wording_enabled';
+/** The push kill switch. On by default. Off: only locked messages and the test push still send. */
+export const PUSH_EVENTS_KEY = 'push_events_enabled';
 export const QUIET_CHANNELS = ['whatsapp', 'push', 'email'] as const;
 export type QuietChannel = (typeof QUIET_CHANNELS)[number];
 export const quietKey = (channel: QuietChannel) => `quiet_hours_${channel}` as const;
@@ -36,6 +38,7 @@ export function parseSwitchStatus(data: unknown): Record<string, SwitchStatus> {
   const out: Record<string, SwitchStatus> = {
     [STAGED_WORDING_KEY]: defaultStatus(STAGED_WORDING_KEY),
     ...Object.fromEntries(QUIET_CHANNELS.map((c) => [quietKey(c), defaultStatus(quietKey(c))])),
+    [PUSH_EVENTS_KEY]: defaultStatus(PUSH_EVENTS_KEY),
   };
   const parsed = statusSchema.safeParse(data);
   if (!parsed.success) return out;
@@ -69,6 +72,13 @@ export async function saveQuietSwitch(
   const { data, error } = await client.rpc('set_quiet_hours_switch', { p_channel: channel, p_enabled: enabled });
   if (error) return { ok: false, error: describeRuleError(error.message) };
   return { ok: true, value: typeof data === 'number' ? data : 0 };
+}
+
+/** Super admin only. The database checks the role and writes the audit row. */
+export async function savePushEvents(client: VerificationRulesClient, enabled: boolean): Promise<Result<null>> {
+  const { error } = await client.rpc('set_push_events_enabled', { p_enabled: enabled });
+  if (error) return { ok: false, error: describeRuleError(error.message) };
+  return { ok: true, value: null };
 }
 
 export function formatChanged(status: SwitchStatus): string {

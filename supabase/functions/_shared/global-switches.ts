@@ -13,11 +13,14 @@ export type GlobalSwitches = {
   stagedWording: boolean;
   /** Quiet hours hold this channel. On unless the database says exactly false. */
   quiet: { whatsapp: boolean; push: boolean; email: boolean };
+  /** Push for events is on. Off only when the database says exactly false; then only locked events and the test push still send. */
+  pushEvents: boolean;
 };
 
 export const DEFAULT_GLOBAL_SWITCHES: GlobalSwitches = {
   stagedWording: false,
   quiet: { whatsapp: true, push: true, email: true },
+  pushEvents: true,
 };
 
 export const GLOBAL_SWITCHES_TTL_MS = 60_000;
@@ -35,6 +38,7 @@ export function parseGlobalSwitches(data: unknown): GlobalSwitches | null {
       push: d.quiet_hours_push !== false,
       email: d.quiet_hours_email !== false,
     },
+    pushEvents: d.push_events_enabled !== false,
   };
 }
 

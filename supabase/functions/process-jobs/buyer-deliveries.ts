@@ -24,7 +24,7 @@ import {
 } from '../_shared/auth-email/quote-moment.ts';
 import { NOT_BRANDED, sendEmail as sendBrandedEmail } from '../_shared/auth-email/send.ts';
 import { resolveNotificationSender } from '../_shared/auth-email/senders.ts';
-import { classifyPushResponse } from './push-result.ts';
+import { ageInMinutes, callSendPush, classifyPushResponse, decidePush } from '../_shared/push-gate.ts';
 import { loadGlobalSwitches, type GlobalSwitches } from '../_shared/global-switches.ts';
 import {
   PREF_OFF,
@@ -61,6 +61,7 @@ type ClaimedDelivery = {
   } | null;
   quote_options: Array<Record<string, unknown>>;
   free_nudge_used: boolean;
+  created_at?: string;
   /** Set by the drain: the notice is one quiet hours never hold (see isQuietExempt). */
   quiet_exempt?: boolean;
   /** Set by the drain: the global switches read for this run (quiet hours per channel, staged wording). */
@@ -543,37 +544,36 @@ async function sendPush(
   client: JobClient,
   row: ClaimedDelivery,
   log: SafeLog,
+  pref: PrefVerdict,
 ): Promise<'sent' | 'skipped' | 'failed' | 'held'> {
-  if (heldByQuietHours(row)) {
-    await finish(client, row.id, 'queued', 'quiet_hours', minutesUntilQuietEnd(row.preferences));
-    return 'held';
-  }
-  if (!row.notification_id) {
-    await finish(client, row.id, 'skipped', 'no_notification');
-    return 'skipped';
-  }
-
   const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
   const cronSecret = Deno.env.get('CRON_SHARED_SECRET') ?? '';
-  if (!supabaseUrl || !cronSecret) {
-    await finish(client, row.id, 'skipped', 'push_not_configured');
+  // The one shared push gate (_shared/push-gate.ts) decides. The buyer drain's own throttles are applied when a notice is queued,
+  // so none is passed here; its quiet-hours exemptions and the person's own hours are the same as before.
+  const decision = decidePush({
+    prefAllowed: pref.allowed,
+    locked: pref.locked,
+    eventsEnabled: row.switches?.pushEvents !== false,
+    ageMinutes: ageInMinutes(row.created_at),
+    throttled: false,
+    quietHeld: heldByQuietHours(row),
+    minutesUntilQuietEnd: minutesUntilQuietEnd(row.preferences),
+    hasNotification: Boolean(row.notification_id),
+    configured: Boolean(supabaseUrl && cronSecret),
+  });
+  if (decision.action === 'hold') {
+    await finish(client, row.id, 'queued', decision.reason, decision.minutes);
+    return 'held';
+  }
+  if (decision.action === 'skip') {
+    await finish(client, row.id, 'skipped', decision.reason);
     return 'skipped';
   }
 
   const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
   try {
-    const res = await fetch(`${supabaseUrl}/functions/v1/send-push`, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        'x-askalert-cron-secret': cronSecret,
-        // The Supabase gateway rejects a call with no Authorization header when the function verifies JWTs. send-push
-        // reads the cron secret first, so this header only gets the call through the gateway.
-        ...(serviceKey ? { authorization: `Bearer ${serviceKey}` } : {}),
-      },
-      body: JSON.stringify({ notificationId: row.notification_id }),
-    });
-    const body = await res.json().catch(() => null);
+    const { status, body } = await callSendPush({ supabaseUrl, cronSecret, serviceKey }, row.notification_id as string, null);
+    const res = { status };
     const outcome = classifyPushResponse(res.status, body);
     if (outcome.kind === 'sent') {
       await finish(client, row.id, 'sent', 'push_sent');
@@ -764,14 +764,15 @@ export async function drainBuyerUpdateDeliveries(
           kind: row.milestone,
         });
       }
-      if (!pref.allowed) {
+      // A push goes through the shared gate, which also writes pref_off; every other channel is stopped here as always.
+      if (!pref.allowed && row.channel !== 'push') {
         await finish(client, row.id, 'skipped', PREF_OFF);
         result.skipped += 1;
         continue;
       }
       // Quiet hours do not hold the notices a buyer needs at once, or anything for a request they are working on.
       row.switches = switches;
-      if (heldByQuietHours(row, false)) {
+      if (pref.allowed && heldByQuietHours(row, false)) {
         row.quiet_exempt = await isQuietExempt(callRpc, {
           requestId: row.request_id,
           buyerUserId: row.buyer_user_id,
@@ -781,7 +782,7 @@ export async function drainBuyerUpdateDeliveries(
       if (row.channel === 'whatsapp') {
         outcome = await enqueueWhatsApp(client, row, log);
       } else if (row.channel === 'push') {
-        outcome = await sendPush(client, row, log);
+        outcome = await sendPush(client, row, log, pref);
       } else if (row.channel === 'email') {
         outcome = await sendEmail(client, row, log, pref);
       } else {

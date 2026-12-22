@@ -79,7 +79,7 @@ export const tests = guarded([
     async run({ admin, as }) {
       assert.equal(await flag(as), false);
       const g = (await svc(as, 'select public.global_switches_get() as r')).rows[0].r;
-      assert.deepEqual(g, { staged_wording: false, quiet_hours_whatsapp: true, quiet_hours_push: true, quiet_hours_email: true });
+      assert.deepEqual(g, { staged_wording: false, quiet_hours_whatsapp: true, quiet_hours_push: true, quiet_hours_email: true, push_events_enabled: true });
       const fn = (await admin.query("select format_type(prorettype, null) as t, proretset from pg_proc where proname = 'public_staged_wording_enabled' and pronamespace = 'public'::regnamespace")).rows[0];
       assert.deepEqual([fn.t, fn.proretset], ['boolean', false]);
       assert.equal(typeof (await anon(as, 'select public.public_staged_wording_enabled() as r')).rows[0].r, 'boolean');
@@ -135,7 +135,7 @@ export const tests = guarded([
       assert.equal((await auditRows(admin)).length, 0);
       // A read-only admin may read the status (the card shows it) but not change it.
       const ro = (await createAdmin(admin, 'admin_readonly')).userId;
-      assert.equal((await call(as, ro, 'select public.admin_global_switch_status() as r')).rows[0].r.length, 4);
+      assert.equal((await call(as, ro, 'select public.admin_global_switch_status() as r')).rows[0].r.length, 5);
       await assert.rejects(() => call(as, buyer, 'select public.admin_global_switch_status()'), /not_authorised/);
     },
   },

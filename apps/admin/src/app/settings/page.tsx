@@ -8,6 +8,7 @@ import { useOpsStore } from '../../lib/ops-store';
 import { DeskSettingsPanel, SoundSettingsPanel } from '../../components/desk-settings-panel';
 import { VendorStatusEmailPanel } from '../../components/vendor-status-email-panel';
 import { StagedWordingPanel } from '../../components/staged-wording-panel';
+import { PushEventsPanel } from '../../components/push-events-panel';
 import { QuietHoursPanel } from '../../components/quiet-hours-panel';
 import { VerificationSettingsPanel } from '../../components/verification-settings-panel';
 import { WhatsAppFirstContactPanel } from '../../components/whatsapp-first-contact-panel';
@@ -106,6 +107,7 @@ export default function SettingsPage() {
       <VerificationSettingsPanel locked={locked} />
       <VendorStatusEmailPanel locked={locked} />
       <QuietHoursPanel locked={locked} />
+      <PushEventsPanel locked={locked} />
       <StagedWordingPanel locked={locked} />
       <RatesFeesPanel locked={locked} />
       <BookingPolicyPanel locked={locked} />
