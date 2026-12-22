@@ -20,7 +20,6 @@ const PROVISIONS = /(set_config\(\s*'app\.|alter\s+(database|role)[^;]*\bset\s+a
  * (remove it then), and fails for anything not listed.
  */
 const KNOWN_FUNCTIONS = {
-  notify: 'has never pushed from the database; turning it on would push every in-app notification outside the buyer drain\'s quiet hours and preference gate and duplicate drain pushes. Needs the design in tools/diagnostics/notify-push-report.md first.',
   notification_send_test: 'the old test push; the browser can no longer call it (migration 130) and the settings page uses send-test-push.',
 };
 const KNOWN_JOBS = {
@@ -140,17 +139,18 @@ export const tests = [
     },
   },
   {
-    name: 'notify() is untouched and sends nothing from the database, even with the source filled in; the helpers are not callable by a browser role',
+    name: 'notify() no longer posts to anything from the database or reads an app.* setting (migration 133 queues the push instead); the helpers are not callable by a browser role',
     async run({ admin, as }) {
       const buyer = await newBuyer(admin);
-      const evt = (await admin.query(`select event_key from public.notification_templates where channels ? 'push' limit 1`)).rows[0];
+      const evt = (await admin.query(`select event_key from public.notification_templates where channels ? 'push' and event_key = 'avatar.approved'`)).rows[0];
       assert.ok(evt, 'a push template exists');
       await withHttpLog(admin, async () => {
         await withConfig(admin, { functions_base_url: 'https://example.test/functions/v1', functions_auth_bearer: 'b-test', cron_shared_secret: 's-test' }, async () => {
           await admin.query('select public.notify($1, $2, $3)', [buyer, 'buyer', evt.event_key]);
           const row = (await admin.query('select url, headers, body from public.zz_http_log')).rows[0];
           assert.equal(row, undefined, 'notify posted nothing');
-          assert.ok(/pg_net\.http_post/.test((await admin.query("select pg_get_functiondef('public.notify(text,text,text,jsonb,text,text,text,text)'::regprocedure) as d")).rows[0].d), 'notify is the old definition');
+          const def = (await admin.query("select pg_get_functiondef('public.notify(text,text,text,jsonb,text,text,text,text)'::regprocedure) as d")).rows[0].d;
+          assert.ok(!/pg_net|current_setting/.test(def), 'notify has no dead pg_net call and reads no app setting');
         });
       });
       for (const fn of ['public.call_edge_function(\'x\')', 'public.runtime_cron_secret()', 'public.runtime_supabase_url()']) {
@@ -170,12 +170,12 @@ export const tests = [
             and p.prosrc ~* 'current_setting\\(\\s*''app\\.'`)).rows[0].count);
       try {
         await admin.query(down);
-        assert.equal(await count(), 3, 'request_avatar_upload reads an app setting again, with the two known ones');
+        assert.equal(await count(), 2, 'request_avatar_upload reads an app setting again, with the one known function');
         assert.equal((await admin.query("select to_regproc('public.call_edge_function') as f")).rows[0].f, null);
       } finally {
         await admin.query(up);
       }
-      assert.equal(await count(), 2, 'only the two known functions read an app setting');
+      assert.equal(await count(), 1, 'only the one known function reads an app setting');
     },
   },
 ];

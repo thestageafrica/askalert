@@ -1,7 +1,16 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { GENERIC_PUSH, PUSH_COPY, pushTextFor } from '../../../../supabase/functions/_shared/push-copy';
+import {
+  BUSINESS_NAME_MAX,
+  BUSINESS_NAME_PLACEHOLDER,
+  GENERIC_PUSH,
+  NAMELESS_VENDOR,
+  PUSH_COPY,
+  businessNameForPush,
+  pushTextFor,
+} from '../../../../supabase/functions/_shared/push-copy';
+import { GROUP_KIND, PUSH_EVENTS, pushEventFor } from '../../../../supabase/functions/_shared/push-events';
 
 // Milestones the buyer drain fans out to push (supabase buyer_fanout_milestone, plus the vendor offer notice).
 const PUSH_MILESTONES = [
@@ -10,45 +19,118 @@ const PUSH_MILESTONES = [
   'quote_ready_approve', 'job_started', 'claim_update',
 ];
 
-const all = [...Object.values(PUSH_COPY), GENERIC_PUSH];
+type Entry = { where: string; title: string; body: string };
+const entries: Entry[] = [
+  ...Object.entries(PUSH_COPY).map(([k, t]) => ({ where: `milestone ${k}`, ...t })),
+  { where: 'generic', ...GENERIC_PUSH },
+  ...PUSH_EVENTS.map((e) => ({ where: `event ${e.key}`, title: e.title, body: e.body })),
+];
+
+/** The one text allowed to hold a placeholder, and the one placeholder it may hold. */
+const isVendorOfferBody = (e: Entry) => e.where === 'milestone vendor_offer';
 
 describe('push text', () => {
   it('has fixed text for every milestone that sends a push, and none is the generic fallback line', () => {
     for (const m of PUSH_MILESTONES) {
       expect(PUSH_COPY[m], m).toBeDefined();
-      expect(pushTextFor(m)).not.toEqual(GENERIC_PUSH);
-      expect(pushTextFor(m).body).not.toContain('There is an update on your ask');
+      expect(pushTextFor(m, 'Acme')).not.toEqual(GENERIC_PUSH);
+      expect(pushTextFor(m, 'Acme').body).not.toContain('There is an update on your ask');
     }
   });
 
-  it('has no placeholder, so no name, title or amount can be filled in', () => {
-    for (const t of all) {
-      for (const text of [t.title, t.body]) {
-        expect(text, text).not.toMatch(/\{[^}]*\}|\$\{|%s|%d|<%|\{\{/);
-        expect(text, text).not.toMatch(/\b(vendorName|businessName|requestTitle|title|amount|total|fee|balance|budget|price|ceiling)\b\s*[:=]/i);
+  it('allows exactly one placeholder, {businessName}, in the vendor offer body, and none anywhere else', () => {
+    for (const e of entries) {
+      for (const [field, text] of [['title', e.title], ['body', e.body]] as const) {
+        const stripped = isVendorOfferBody(e) && field === 'body' ? text.replace(BUSINESS_NAME_PLACEHOLDER, '') : text;
+        expect(stripped, `${e.where} ${field}`).not.toMatch(/\{[^}]*\}|\$\{|%s|%d|<%|\{\{/);
+        expect(stripped, `${e.where} ${field}`).not.toMatch(/\b(vendorName|businessName|requestTitle|title|amount|total|fee|balance|budget|price|ceiling)\b\s*[:=]/i);
       }
     }
+    expect(PUSH_COPY.vendor_offer?.body).toBe('{businessName} sent you an offer. Open AskAlert to see it.');
+    expect(PUSH_COPY.vendor_offer?.title).not.toContain('{');
   });
 
-  it('carries no money, fee, balance, budget, contact or currency text', () => {
-    for (const t of all) {
-      for (const text of [t.title, t.body]) {
-        expect(text, text).not.toMatch(/₦|\bNGN\b|\bkobo\b|\d/);
-        expect(text, text).not.toMatch(/\b(budget|ceiling|commission|fee|balance|price|naira|escrow|held?|protected funds|release funds|safekeeping|Paystack)\b/i);
-        expect(text, text).not.toMatch(/@|\+234|https?:/i);
-      }
+  it('carries no money, fee, balance, budget, commission, contact or banned wording', () => {
+    for (const e of entries) {
+      const text = [e.title, isVendorOfferBody(e) ? e.body.replace(BUSINESS_NAME_PLACEHOLDER, '') : e.body].join(' ');
+      expect(text, e.where).not.toMatch(/₦|\bNGN\b|\bkobo\b|\d/);
+      expect(text, e.where).not.toMatch(/\b(budget|ceiling|commission|rate|fee|balance|price|naira|escrow|held?|hold|protected|safekeeping|release funds|Paystack|stages?|staged)\b/i);
+      expect(text, e.where).not.toMatch(/@|\+234|https?:/i);
     }
   });
 
-  it('send-push builds the push from this table and never forwards the notice title or body', () => {
+  it('shows only a clean public business name, cut to 40 characters, and "A vendor" when there is none', () => {
+    expect(pushTextFor('vendor_offer', 'Acme Plumbing').body).toBe('Acme Plumbing sent you an offer. Open AskAlert to see it.');
+    expect(businessNameForPush('x'.repeat(100)).length).toBeLessThanOrEqual(BUSINESS_NAME_MAX);
+    for (const bad of [null, undefined, '', '   ', 12345, 'Call 08012345678', 'mail me@x.com', 'see www.x.com', '{businessName}']) {
+      expect(businessNameForPush(bad), String(bad)).toBe(NAMELESS_VENDOR);
+    }
+    // No other milestone ever takes the name.
+    expect(pushTextFor('first_quote', 'Acme Plumbing').body).not.toContain('Acme');
+  });
+
+  it('send-push builds the push from these tables and never forwards the notice title or body', () => {
     const source = readFileSync(resolve(__dirname, '../../../../supabase/functions/send-push/index.ts'), 'utf8');
     expect(source).toContain('pushTextFor(');
     expect(source).not.toMatch(/title:\s*notification\.title/);
     expect(source).not.toMatch(/body:\s*notification\.body/);
+    // The name comes from the vendor's business name column only, never display_name.
+    expect(source).toContain("select('business_name')");
+    expect(source).not.toMatch(/display_name/);
   });
 
   it('gives an unknown milestone the generic line, not the notice text', () => {
     expect(pushTextFor('something_new')).toEqual(GENERIC_PUSH);
     expect(pushTextFor(null)).toEqual(GENERIC_PUSH);
+  });
+});
+
+describe('push allowlist', () => {
+  it('has unique keys, valid groups and modes, and no event type listed twice for the same mode', () => {
+    const keys = new Set<string>();
+    const pairs = new Set<string>();
+    for (const e of PUSH_EVENTS) {
+      expect(keys.has(e.key), e.key).toBe(false);
+      keys.add(e.key);
+      expect(['buyer', 'vendor']).toContain(e.mode);
+      expect(['quotes', 'booking', 'messages', 'reminders', 'locked']).toContain(e.group);
+      expect(e.eventTypes.length).toBeGreaterThan(0);
+      expect(e.throttleMinutes).toBeGreaterThanOrEqual(0);
+      for (const t of e.eventTypes) {
+        expect(pairs.has(`${e.mode}:${t}`), `${e.mode}:${t}`).toBe(false);
+        pairs.add(`${e.mode}:${t}`);
+      }
+      if (e.group !== 'locked') expect(GROUP_KIND[e.group], e.key).toBeTruthy();
+    }
+  });
+
+  it('the nine vendor events and the buyer additions are all there, with the agreed words and exemptions', () => {
+    const byKey = Object.fromEntries(PUSH_EVENTS.map((e) => [e.key, e]));
+    expect(byKey.vendor_new_lead).toMatchObject({ body: 'New request in your area. Open AskAlert to view it.', quietExempt: false });
+    expect(byKey.vendor_quote_chosen).toMatchObject({ body: 'A buyer chose your quote. Open AskAlert for the next step.', quietExempt: true });
+    expect(byKey.vendor_booking_confirmed).toMatchObject({ body: 'A booking is confirmed. Open AskAlert for the details.', quietExempt: true });
+    expect(byKey.vendor_payment_received).toMatchObject({ body: 'A payment was received. Open AskAlert to see it.', quietExempt: true });
+    expect(byKey.vendor_payout_update?.body).toBe('There is an update on a payout. Open AskAlert to read it.');
+    expect(byKey.vendor_message?.body).toBe('You have a new message. Open AskAlert to read it.');
+    expect(byKey.vendor_visit?.body).toBe('A visit is coming up. Open AskAlert for the time.');
+    expect(byKey.vendor_dispute).toMatchObject({ body: 'A dispute needs your attention. Open AskAlert to respond.', quietExempt: true });
+    expect(byKey.vendor_account_status).toMatchObject({ body: 'Your account status changed. Open AskAlert to see it.', quietExempt: true });
+    expect(byKey.buyer_payment_confirmed).toMatchObject({ group: 'booking', quietExempt: true, title: 'Payment confirmed', body: 'Your payment went through. Open AskAlert to see your receipt.' });
+    for (const k of ['buyer_payment_confirmed', 'buyer_support_reply', 'buyer_refund_update', 'buyer_dispute_update', 'buyer_visit_changed', 'buyer_visit_no_show', 'buyer_visit_reminder']) {
+      expect(byKey[k]?.mode, k).toBe('buyer');
+    }
+  });
+
+  it('an event type not listed does not push, and a listed one is found only in its own mode', () => {
+    expect(pushEventFor('admin.grant_credits', 'buyer')).toBeNull();
+    expect(pushEventFor('payment.failed', 'buyer')).toBeNull();
+    expect(pushEventFor('booking_confirmed', 'buyer')).toBeNull(); // the drain's own milestone
+    expect(pushEventFor('vendor_lead', 'vendor')?.key).toBe('vendor_new_lead');
+    expect(pushEventFor('vendor_lead', 'buyer')).toBeNull();
+    expect(pushEventFor(null, 'vendor')).toBeNull();
+  });
+
+  it('never lists an event type that is also a drain milestone, so nothing can push twice', () => {
+    for (const e of PUSH_EVENTS) for (const t of e.eventTypes) expect(PUSH_COPY[t], t).toBeUndefined();
   });
 });

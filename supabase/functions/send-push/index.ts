@@ -11,6 +11,7 @@ import webpush from 'https://esm.sh/web-push@3.6.7';
 import { safeWebPath } from '../_shared/auth-email/web-links.ts';
 import { PREF_OFF, checkNotificationPref, recordPrefSkip } from '../_shared/notification-prefs.ts';
 import { pushTextFor } from '../_shared/push-copy.ts';
+import { pushEventByKey, pushEventText } from '../_shared/push-events.ts';
 import { deliverToSubscriptions, type PushSubscriptionRow } from './deliver.ts';
 
 const PUSH_ICON_PATH = '/icons/icon-192.png';
@@ -40,6 +41,8 @@ function timingSafeEqualString(a: string, b: string): boolean {
 
 type Body = {
   notificationId?: string;
+  /** The allowlisted event (push-events.ts) this push is for. Its fixed text is used; the notice's own text never is. */
+  pushKey?: string;
   userId?: string;
 };
 
@@ -116,8 +119,7 @@ Deno.serve(async (request) => {
   // The person's own push switch for this mode. Buyer notices carry their milestone in data; the kind decides the group, and a
   // locked kind (payment due, receipts, account and safety notices) is always sent.
   const pushMode: 'buyer' | 'vendor' = notification.mode === 'vendor' ? 'vendor' : 'buyer';
-  const pushKind =
-    typeof notification.data?.milestone === 'string' ? notification.data.milestone : (notification.event_type ?? '');
+  const pushKind = typeof notification.data?.milestone === 'string' ? notification.data.milestone : (notification.event_type ?? '');
   const callRpc = async (fn: string, args: Record<string, unknown>): Promise<unknown> => {
     const { data, error } = await client.rpc(fn, args);
     return error ? null : data;
@@ -141,7 +143,18 @@ Deno.serve(async (request) => {
 
   // Fixed text per milestone (push-copy.ts). The notice's own title and body can hold a vendor name, a request title or an amount,
   // so they are never sent in a push; the details stay in the app.
-  const text = pushTextFor(typeof notification.data?.milestone === 'string' ? notification.data.milestone : null);
+  const milestone = typeof notification.data?.milestone === 'string' ? notification.data.milestone : null;
+  const allowlisted = pushEventByKey(body.pushKey);
+  // The vendor offer shows the vendor's public business name and nothing else about the vendor (never the display name).
+  let businessName: unknown = null;
+  if (milestone === 'vendor_offer') {
+    const profileId = (notification.data?.payload as { vendorProfileId?: unknown } | undefined)?.vendorProfileId;
+    if (typeof profileId === 'string' && /^[0-9a-f-]{36}$/i.test(profileId)) {
+      const { data: vp } = await client.from('vendor_profiles').select('business_name').eq('id', profileId).maybeSingle();
+      businessName = vp?.business_name ?? null;
+    }
+  }
+  const text = allowlisted ? pushEventText(allowlisted) : pushTextFor(milestone, businessName);
   const payload = JSON.stringify({
     title: text.title,
     body: text.body,

@@ -33,6 +33,7 @@ import { runProcessAvatarJob } from './process-avatar-runtime.ts';
 import { runDeleteVisitPhotoJob, runScanVisitPhotoJob } from './visit-photo-runtime.ts';
 import { runScanCasePhotoJob } from './case-photo-runtime.ts';
 import { drainBuyerUpdateDeliveries } from './buyer-deliveries.ts';
+import { drainPushEvents } from './push-events.ts';
 import { BUILD_COMMIT } from './build-info.ts';
 import { raiseJobAlert } from './job-alert.ts';
 import { HANDLED_JOB_TYPES } from './job-types.ts';
@@ -566,6 +567,20 @@ Deno.serve(async (request) => {
 
   if (!authorized) {
     return json({ error: 'unauthorized' }, 401, request);
+  }
+
+  // The push events queue. The enqueue trigger on notifications posts here with ?push_events=1 (through call_edge_function) so an
+  // allowlisted event goes out within seconds; every normal cycle below drains the same queue too. Authorised above.
+  if (url.searchParams.get('push_events') === '1') {
+    if (!supabaseUrl || !serviceKey) return json({ error: 'server_misconfigured' }, 500, request);
+    const pushClient = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+    try {
+      return json({ ok: true, pushEvents: await drainPushEvents(pushClient, safeLog) }, 200, request);
+    } catch (err) {
+      const code = err instanceof Error ? err.message : 'push_event_error';
+      safeLog({ event: 'push_event_drain_error', code: code.slice(0, 80) });
+      return json({ ok: false, error: 'push_event_drain_error' }, 500, request);
+    }
   }
 
   // The payment sweeper. The cron jobs 'reconcile-stuck-payments' and 'reconcile-processing-payments' post here
@@ -1311,6 +1326,17 @@ Deno.serve(async (request) => {
     buyerDeliveries = { ok: false, error: code.slice(0, 120) };
   }
 
+  // Push for allowlisted events (vendor and the added buyer events), through the same shared gate as the buyer drain.
+  let pushEvents: unknown = null;
+  try {
+    pushEvents = await drainPushEvents(client, safeLog);
+  } catch (err) {
+    const code = err instanceof Error ? err.message : 'push_event_error';
+    safeLog({ event: 'push_event_drain_error', code: code.slice(0, 80) });
+    await raiseJobAlert(client, 'push_events', 'drain_error');
+    pushEvents = { ok: false, error: code.slice(0, 120) };
+  }
+
   // Prompt 134: booking events to WhatsApp (buttons inside the window, template outside).
   let bookingWhatsApp: unknown = null;
   try {
@@ -1359,6 +1385,7 @@ Deno.serve(async (request) => {
     claimed,
     outbox,
     buyerDeliveries,
+    pushEvents,
     bookingWhatsApp,
     vendorAlerts,
     payoutTransfers,

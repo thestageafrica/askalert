@@ -98,8 +98,8 @@ export function PushPrompt() {
     // The sheet stays until the buyer chooses: a tap outside it or Escape does not close it.
     <Sheet open={open} onOpenChange={() => undefined} title="Turn on notifications?">
       <p className="text-sm text-muted-foreground">
-        Get a gentle ping when quotes are ready. We never put names, prices or phone numbers in
-        the notification text.
+        Get a gentle ping when quotes are ready. A notification may show the business name of a vendor
+        who sent you an offer. It never shows prices or contact details.
       </p>
       {state === 'ios_needs_homescreen' ? (
         <p className="mt-3 text-sm font-medium text-navy-950">
