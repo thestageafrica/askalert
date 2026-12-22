@@ -12,6 +12,7 @@ import { AuthShell } from '../../../components/auth/auth-shell';
 import { GoogleGlyph, MailGlyph } from '../../../components/auth/auth-icons';
 import { PasswordField } from '../../../components/auth/password-field';
 import { useAuth } from '../../../lib/auth/auth-provider';
+import { safeNextPath } from '../../../lib/auth/safe-next';
 
 const ATTEMPTS_KEY = 'askalert.auth.signin.attempts';
 
@@ -32,7 +33,7 @@ function SignInForm() {
   const { signInWithPassword, signInWithMagicLink, signInWithGoogle } = useAuth();
   const router = useRouter();
   const search = useSearchParams();
-  const next = search.get('next') || '/app/';
+  const next = safeNextPath(search.get('next'));
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');

@@ -3,6 +3,7 @@
 import { useEffect, type ReactNode } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from '../../lib/auth/auth-provider';
+import { safeNextPath } from '../../lib/auth/safe-next';
 
 export function RequireAuth({ children }: { children: ReactNode }) {
   const { ready, user, profile, supabaseConfigured } = useAuth();
@@ -17,7 +18,9 @@ export function RequireAuth({ children }: { children: ReactNode }) {
       return;
     }
     if (!user) {
-      const next = encodeURIComponent(pathname);
+      // Keep the query string: detail pages are /x/detail/?id=..., and a WhatsApp link opens one of them.
+      const here = `${pathname}${typeof window === 'undefined' ? '' : window.location.search}`;
+      const next = encodeURIComponent(safeNextPath(here, '/app/'));
       router.replace(`/auth/sign-in/?next=${next}`);
       return;
     }
