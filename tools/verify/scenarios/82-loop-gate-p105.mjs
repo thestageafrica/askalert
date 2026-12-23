@@ -120,7 +120,7 @@ export const tests = [
     async run({ admin, as }) {
       // Autopilot is off by default; this slice exercises it, so switch it on.
       await admin.query(
-        `insert into public.app_settings (key, value) values ('AGENT_AUTOPILOT_ENABLED', '{"enabled": true}'::jsonb)
+        `insert into public.app_settings (key, value) values ('ASSIST_ENABLED', '{"enabled": true}'::jsonb), ('AGENT_AUTOPILOT_ENABLED', '{"enabled": true}'::jsonb)
          on conflict (key) do update set value = excluded.value`,
       );
       const evidence = {

@@ -16,18 +16,13 @@ type AgentRole =
   | 'negotiator'
   | 'assist';
 
+// Nothing a caller sends goes into the system prompt: no summary, rules, hints, category or area.
 type TurnBody = {
   role?: AgentRole;
   mode?: 'match' | 'assist' | 'autopilot';
   step?: 'routine' | 'hard_negotiation' | 'ranking';
   conversationId?: string;
   requestId?: string;
-  categoryName?: string;
-  categorySlug?: string;
-  extraRules?: string[];
-  negotiationHints?: string[];
-  summary?: string;
-  areaSlug?: string | null;
   vendorMessage?: string;
   question?: string;
   triggerMessageId?: string;
@@ -98,6 +93,30 @@ Deno.serve(async (request) => {
   const role: AgentRole = body.role ?? (body.mode === 'assist' ? 'assist' : 'buyer_concierge');
   const mode = body.mode ?? 'assist';
   const conversationId = body.conversationId ?? null;
+
+  // The request comes from the chat, never from the caller, so a spend cap cannot be skipped by leaving it out.
+  let requestId: string | null = body.requestId ?? null;
+  let side: string | null = null;
+  if (conversationId) {
+    const who = await admin.rpc('service_conversation_side', { p_conversation_id: conversationId, p_user_id: userId });
+    const found = who.data as { side?: string | null; requestId?: string | null } | null;
+    side = found?.side ?? null;
+    requestId = found?.requestId ?? null;
+  }
+  // A signed-in person acts only in their own chat and only in the role of their side. Moderator is server only.
+  if (userId) {
+    const sideFor: Partial<Record<AgentRole, string>> = { buyer_concierge: 'buyer', assist: 'buyer', negotiator: 'buyer', vendor_liaison: 'vendor' };
+    if (!conversationId || !sideFor[role] || side !== sideFor[role]) {
+      return json({ error: 'forbidden' }, 403);
+    }
+  }
+
+  if ((role === 'assist' || role === 'negotiator') && mode !== 'autopilot') {
+    const enabled = await admin.rpc('assist_enabled');
+    if (enabled.data !== true) {
+      return json({ ok: true, blocked: true, reason: 'assist_disabled', assistantText: null, message: 'Assist is not available right now. Nothing was drafted.' });
+    }
+  }
 
   // Autopilot is off unless AGENT_AUTOPILOT_ENABLED is on. Refuse before any model call is made.
   if (mode === 'autopilot') {
@@ -245,7 +264,7 @@ Deno.serve(async (request) => {
       p_mode: 'buyer',
       p_action: 'ai_call',
       p_context: {
-        request_id: body.requestId ?? null,
+        request_id: requestId,
         conversation_id: conversationId,
         role,
       },
@@ -269,12 +288,6 @@ Deno.serve(async (request) => {
   const system = assembleTurnSystem({
     role,
     mode,
-    categoryName: body.categoryName,
-    categorySlug: body.categorySlug,
-    extraRules: body.extraRules,
-    negotiationHints: body.negotiationHints,
-    summary: body.summary,
-    areaSlug: body.areaSlug,
   });
   const messages = prepareTurnMessages(role, body.messages ?? []);
 
@@ -291,10 +304,10 @@ Deno.serve(async (request) => {
     return json({ error: 'messages_required' }, 400);
   }
 
-  // Amounts a reply may repeat: only figures the vendor wrote. The buyer's summary, hints and own messages add none.
+  // Amounts a reply may repeat: only figures the vendor wrote. The buyer's own messages add none.
   const allowedNaira = allowedAmountsForTurn(role, {
     vendor: [vendorText ?? '', ...(body.messages ?? []).filter((m) => m.role === 'vendor').map((m) => m.content)],
-    other: [body.summary ?? '', ...(body.negotiationHints ?? []), ...(body.messages ?? []).filter((m) => m.role !== 'vendor').map((m) => m.content)],
+    other: (body.messages ?? []).filter((m) => m.role !== 'vendor').map((m) => m.content),
   });
 
   const runner = createEdgeRunner(admin);
@@ -305,7 +318,7 @@ Deno.serve(async (request) => {
     allowedNaira,
     maxChars: MAX_WHATSAPP_CHARS, // over one WhatsApp message: ask again once, then the rules reply
     userId,
-    requestId: body.requestId ?? null,
+    requestId,
     conversationId,
     fallback: () => null,
   });
@@ -364,7 +377,7 @@ Deno.serve(async (request) => {
     await admin.rpc('agent_record_decision', {
       p_role: role === 'assist' ? 'negotiator' : role,
       p_outcome: 'replied',
-      p_request_id: body.requestId ?? null,
+      p_request_id: requestId,
       p_conversation_id: conversationId,
       p_user_id: userId,
       p_mode: mode,

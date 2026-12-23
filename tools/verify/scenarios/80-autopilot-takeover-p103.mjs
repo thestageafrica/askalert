@@ -204,20 +204,21 @@ export const tests = [
         vendorProfileId: vendor.profileId,
       });
 
+      // The step from this quote lands under the ceiling. One that does not is no longer clamped to it (Finding D).
       // Seed quote amount into a negotiation session without relying on the quote trigger alone.
       const quote = (
         await call(
           as,
           vendor,
-          `select public.vendor_send_quote($1, 'custom', $2, '{}'::jsonb, 'First quote 80000', null, 48, 'app') as r`,
-          [leadId, 80_000_00],
+          `select public.vendor_send_quote($1, 'custom', $2, '{}'::jsonb, 'First quote 65000', null, 48, 'app') as r`,
+          [leadId, 65_000_00],
         )
       ).rows[0].r;
       assert.ok(quote.quote_id);
 
       await admin.query(
         `update public.negotiation_sessions
-            set last_vendor_amount_minor = 8000000,
+            set last_vendor_amount_minor = 6500000,
                 conversation_id = $2,
                 quote_id = coalesce(quote_id, $3)
           where request_id = $1 and vendor_profile_id = $4`,
@@ -231,7 +232,7 @@ export const tests = [
       ]);
       await admin.query(
         `update public.negotiation_sessions
-            set last_vendor_amount_minor = coalesce(last_vendor_amount_minor, 8000000),
+            set last_vendor_amount_minor = coalesce(last_vendor_amount_minor, 6500000),
                 conversation_id = coalesce(conversation_id, $2),
                 buyer_controlled = false
           where request_id = $1 and vendor_profile_id = $3`,
@@ -242,7 +243,7 @@ export const tests = [
       const turn = await svc(
         as,
         'select public.agent_hub_autopilot_turn($1, $2, null, null, $3, $4, 0, 0) as r',
-        [conversationId, 'I can do am for 80000 naira abeg', 80_000_00, 'rules'],
+        [conversationId, 'I can do am for 65000 naira abeg', 65_000_00, 'rules'],
       );
       assert.equal(turn.rows[0].r.ok, true, `turn failed: ${JSON.stringify(turn.rows[0].r)}`);
       assert.notEqual(turn.rows[0].r.accepted_for_buyer, true);
@@ -282,13 +283,13 @@ export const tests = [
         as,
         vendor.userId,
         'select public.conversation_send($1, $2) as r',
-        [conversationId, 'My best na 72000'],
+        [conversationId, 'My best na 62000'],
       );
       assert.equal(vendorReply.rows[0].r.ok, true);
-      assert.ok(
-        vendorReply.rows[0].r.autopilot?.ok || vendorReply.rows[0].r.autopilot?.sent != null,
-        `expected autopilot hook: ${JSON.stringify(vendorReply.rows[0].r.autopilot)}`,
-      );
+      // Finding B: nothing about the buyer's Autopilot comes back to the vendor. The hook still ran: it answered.
+      assert.equal(vendorReply.rows[0].r.autopilot, undefined);
+      const answered = await admin.query("select count(*)::int as n from public.messages where conversation_id = $1 and sender_role = 'agent'", [conversationId]);
+      assert.ok(answered.rows[0].n > afterQuote.rows.length, 'no Autopilot answer to the vendor reply');
 
       // Take over this vendor — neutral line.
       const takeover = await call(
@@ -384,7 +385,7 @@ export const tests = [
       const broke = await svc(
         as,
         'select public.agent_hub_autopilot_turn($1, $2, null, null, $3, $4, 0, 0) as r',
-        [conversationId, 'Quote is 75000', 75_000_00, 'rules'],
+        [conversationId, 'Quote is 65000', 65_000_00, 'rules'],
       );
       assert.ok(
         broke.rows[0].r.budget_stop || broke.rows[0].r.stop_reason === 'credits_out',

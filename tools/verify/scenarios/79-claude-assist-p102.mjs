@@ -39,6 +39,11 @@ async function newBuyer(admin) {
 }
 
 async function seedAssistRequest(admin, as, buyerUserId) {
+  // Assist is off by default (ASSIST_ENABLED); these tests exercise it, so switch it on.
+  await admin.query(
+    `insert into public.app_settings (key, value) values ('ASSIST_ENABLED', '{"enabled": true}'::jsonb)
+     on conflict (key) do update set value = excluded.value`,
+  );
   const ops = await createAdmin(admin, 'admin_operations');
   const slug = `p102-${randomUUID().slice(0, 6)}`;
   await call(as, ops, 'select public.admin_catalog_save_draft($1::jsonb)', [
@@ -174,10 +179,8 @@ export const tests = [
         [conversationId, 'Still available at 100000 naira'],
       );
       assert.equal(vendorSend.rows[0].r.ok, true);
-      assert.ok(
-        vendorSend.rows[0].r.assist?.suggestion_id || vendorSend.rows[0].r.assist?.ok,
-        `expected assist hook: ${JSON.stringify(vendorSend.rows[0].r)}`,
-      );
+      // Finding B: the sender is the vendor, so nothing about the buyer's draft comes back.
+      assert.equal(vendorSend.rows[0].r.assist, undefined);
       const listedAfter = await call(
         as,
         buyer,

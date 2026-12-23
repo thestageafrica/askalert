@@ -1,0 +1,15 @@
+drop function if exists public.buyer_resolve_assist_suggestion(uuid, text, text, text, text);
+alter function public.buyer_resolve_assist_suggestion_pre180(uuid, text, text, text, text) rename to buyer_resolve_assist_suggestion;
+grant execute on function public.buyer_resolve_assist_suggestion(uuid, text, text, text, text) to authenticated, service_role;
+drop function if exists public.conversation_send(uuid, text, text, text);
+alter function public.conversation_send_pre180(uuid, text, text, text) rename to conversation_send;
+grant execute on function public.conversation_send(uuid, text, text, text) to authenticated, service_role;
+grant execute on function public.agent_hub_assist_turn(uuid, text, uuid, text, integer, text, integer, integer) to anon, authenticated, service_role;
+grant execute on function public.agent_hub_autopilot_turn(uuid, text, uuid, text, integer, text, integer, integer) to authenticated, service_role;
+grant execute on function public.agent_hub_concierge_turn(uuid, text, boolean) to anon, authenticated, service_role;
+grant execute on function public.agent_hub_vendor_liaison_turn(uuid, text, boolean) to anon, authenticated, service_role;
+grant execute on function public.agent_record_decision(text, text, uuid, uuid, uuid, text, text, integer, integer, jsonb, text, jsonb) to anon, authenticated, service_role;
+grant execute on function public.agent_moderate_relay(uuid, text, text) to anon, authenticated, service_role;
+grant execute on function public.autopilot_on_quote_received() to anon, authenticated, service_role;
+grant execute on function public.negotiation_ensure_session(uuid, uuid, uuid) to anon, authenticated, service_role;
+grant execute on function public.booking_other_party(public.bookings, text) to anon, authenticated, service_role;

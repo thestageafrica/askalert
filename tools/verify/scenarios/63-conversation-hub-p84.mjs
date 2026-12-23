@@ -228,6 +228,8 @@ export const tests = [
         [identityId],
       );
 
+      // An unlinked WhatsApp number gets one free request; this case needs two open ones.
+      await admin.query("update public.app_settings set value = jsonb_set(value, '{allowance}', '2') where key = 'whatsapp.new_user_free_requests'");
       for (let i = 0; i < 2; i += 1) {
         const payload = JSON.stringify({
           ...basePayload(slug),
@@ -252,6 +254,7 @@ export const tests = [
       assert.equal(routed.rows[0].r.status, 'ambiguous');
       assert.ok((routed.rows[0].r.options ?? []).length >= 2);
       assert.equal(routed.rows[0].r.prompt, 'Which request is this about?');
+      await admin.query("update public.app_settings set value = jsonb_set(value, '{allowance}', '1') where key = 'whatsapp.new_user_free_requests'");
     },
   },
 ];

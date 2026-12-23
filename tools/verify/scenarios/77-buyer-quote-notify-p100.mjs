@@ -157,12 +157,18 @@ export const tests = [
       ).rows;
       assert.ok(queued.length >= 3, 'quote milestones queue push/wa/email');
       // Migration 100: the vendor_offer notice carries push and WhatsApp for a quote; first_quote and quotes_ready keep email.
+      // Since migration 106 the first offer's email is the first_quote one, so its vendor_offer email row is skipped.
       assert.ok(
-        queued.every((r) => r.status === 'queued' || (r.milestone !== 'vendor_offer' && r.channel !== 'email' && r.status === 'skipped')),
+        queued.every((r) => r.status === 'queued' || (r.milestone !== 'vendor_offer' && r.channel !== 'email' && r.status === 'skipped') || (r.milestone === 'vendor_offer' && r.channel === 'email')),
         'non-in_app channels start queued (or stand down for vendor_offer)',
       );
       assert.ok(queued.some((r) => r.milestone === 'vendor_offer' && r.channel === 'whatsapp' && r.status === 'queued'), 'vendor_offer queues WhatsApp');
       assert.ok(queued.filter((r) => r.channel === 'email' && r.milestone !== 'vendor_offer').every((r) => r.status === 'queued'), 'email stays queued');
+      const offerEmails = await admin.query(
+        "select status, reason from public.buyer_update_deliveries where request_id = $1 and milestone = 'vendor_offer' and channel = 'email' order by status",
+        [created.request_id],
+      );
+      assert.deepEqual(offerEmails.rows, [{ status: 'queued', reason: null }, { status: 'skipped', reason: 'first_quote_email' }], 'the second vendor’s offer is emailed');
       assert.ok(
         queued.some((r) => r.notification_id),
         'deliveries link to in-app notification',

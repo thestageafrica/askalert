@@ -593,8 +593,9 @@ export const tests = [
           (a) => a.channel === 'whatsapp' && a.status === 'skipped' && a.reason === 'entitlement_blocked',
         ),
       );
+      // Migration 131: this fallback sends no push, so it is recorded as not attempted instead of sent.
       assert.ok(
-        attempts.some((a) => a.channel === 'push' && a.status === 'sent'),
+        attempts.some((a) => a.channel === 'push' && a.status === 'not_attempted' && a.reason === 'no_vendor_push_path'),
         'push fallback must be recorded for admin',
       );
 
