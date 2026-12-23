@@ -33,6 +33,20 @@ const meter = (as, caller, { user, mode, action, switchOn, key = null, context =
     return (await c.query('select public.consume_entitlement_or_raise($1, $2, $3, $4::jsonb, $5) as r', [user, mode, action, JSON.stringify(context), key])).rows[0].r;
   });
 
+/** A SECURITY DEFINER caller running inside a signed-in request: the user's claims, the owner's rights. */
+const insideRequestOf = (admin, sub) => async (_caller, fn) => {
+  await admin.query('begin');
+  try {
+    await admin.query("select set_config('request.jwt.claims', $1, true)", [JSON.stringify({ role: 'authenticated', sub })]);
+    const result = await fn(admin);
+    await admin.query('commit');
+    return result;
+  } catch (error) {
+    await admin.query('rollback');
+    throw error;
+  }
+};
+
 const limits = async (admin, plan) => (await admin.query('select limits from public.plan_versions where plan_id = $1', [plan])).rows[0].limits;
 const setLimit = (admin, plan, key, value) =>
   admin.query('update public.plan_versions set limits = jsonb_set(limits, $2::text[], $3::jsonb) where plan_id = $1', [plan, `{${key}}`, String(value)]);
@@ -52,8 +66,8 @@ export const tests = [
       assert.deepEqual(wrapper.config, original.config);
       assert.equal(wrapper.language, original.language);
       assert.equal(wrapper.volatility, original.volatility);
-      // The same callers as before the migration: signed-in users and the service role, not anonymous.
-      assert.deepEqual([wrapper.authenticated, wrapper.anon, wrapper.service_role], [true, false, true]);
+      // Server only since the security lockdown (migration 189): no app calls it with a user session.
+      assert.deepEqual([wrapper.authenticated, wrapper.anon, wrapper.service_role], [false, false, true]);
       // The original is reachable only by the wrapper's owner and the service role.
       assert.deepEqual([original.authenticated, original.anon, original.service_role], [false, false, true]);
       // Everything that is not the exemption goes to the original with all five arguments.
@@ -85,10 +99,10 @@ export const tests = [
         // Switch on, but a buyer: still metered.
         await assert.rejects(() => meter(as, service, { user: w.buyer, mode: 'buyer', action: 'relay_message', switchOn: true }), /plan_limit_reached/);
         // Switch on, but a signed-in user rather than the service role: still metered.
-        await assert.rejects(() => meter(as, { role: 'authenticated', sub: vendor }, { user: vendor, mode: 'vendor', action: 'relay_message', switchOn: true }), /plan_limit_reached/);
+        await assert.rejects(() => meter(insideRequestOf(admin, vendor), null, { user: vendor, mode: 'vendor', action: 'relay_message', switchOn: true }), /plan_limit_reached/);
         // The delivery leg of a buyer's message to the vendor (its own key and context): exempt. Without them, metered.
         const leg = { user: vendor, mode: 'vendor', action: 'send_whatsapp_service', key: 'relay_notify_wa:abc', context: { relay: true } };
-        assert.equal((await meter(as, { role: 'authenticated', sub: w.buyer }, leg)).unmetered, true);
+        assert.equal((await meter(insideRequestOf(admin, w.buyer), null, leg)).unmetered, true);
         await assert.rejects(() => meter(as, service, { ...leg, context: {} }), /plan_limit_reached/);
         await assert.rejects(() => meter(as, service, { ...leg, key: 'other:abc' }), /plan_limit_reached/);
         await assert.rejects(() => meter(as, service, { ...leg, mode: 'buyer', user: w.buyer }), /plan_limit_reached/);
@@ -126,6 +140,8 @@ export const tests = [
       await admin.query(up);
       assert.ok((await admin.query("select to_regclass('public.whatsapp_active_chat') as t")).rows[0].t);
       assert.match((await describeFn(admin, WRAPPED)).source, /wa_reply_unmetered/);
+      // Migration 89 grants its old callers again; the lockdown that follows it in a real push takes that back.
+      await admin.query(readFileSync(join(repo, 'supabase', 'migrations', '20261211000189_lockdown_money_identity_grants.sql'), 'utf8'));
       assert.equal((await asked('relay_reply')).rows[0].r.ok, true);
       assert.ok((await admin.query("select to_regprocedure('public.whatsapp_flow_yields(uuid)') as f")).rows[0].f);
       assert.ok((await admin.query("select to_regprocedure('public.dead_letter_askalert_job_pre89(bigint, jsonb, text, integer)') as f")).rows[0].f);
@@ -155,6 +171,9 @@ export const tests = [
       assert.equal(await trigger(), 1);
       assert.equal(await exists('public.whatsapp_chat_party(uuid, text)'), true);
       assert.equal(await exists('public.service_relay_ask_message_pre91(uuid, uuid, text, text, text)'), true);
+      for (const lockdown of ['20261211000189_lockdown_money_identity_grants', '20261211000190_lockdown_notification_senders', '20261211000192_lockdown_remaining_functions']) {
+        await admin.query(read('migrations', `${lockdown}.sql`));
+      }
     },
   },
   {

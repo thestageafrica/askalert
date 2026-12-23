@@ -205,10 +205,8 @@ export const tests = [
       await call(
         as,
         buyer,
-        `insert into public.reviews
-           (booking_id, buyer_user_id, vendor_profile_id, rating, comment)
-         values ($1, $2, $3, 5, 'Great job on the gate laundry.')`,
-        [checkout.booking_id, buyer, vendorB.profileId],
+        "select public.buyer_submit_review($1, 5, 'Great job on the gate laundry.')",
+        [checkout.booking_id],
       );
       evidence.A_review = true;
 

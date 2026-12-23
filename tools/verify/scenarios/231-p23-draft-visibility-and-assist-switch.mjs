@@ -87,7 +87,7 @@ export const tests = [
       assert.equal(viaServer.error, 'assist_disabled');
       // Existing drafts stay readable to staff.
       assert.equal((await listFor(ctx.as, x.world.ops, x.conversationId)).length, 1);
-      assert.equal((await call(ctx.as, x.buyer, 'select public.assist_enabled() as r')).rows[0].r, false);
+      assert.equal((await svc(ctx.as, 'select public.assist_enabled() as r')).rows[0].r, false);
 
       await assert.rejects(call(ctx.as, x.world.ops, 'select public.admin_set_assist_enabled(true)'), /permission_denied/);
       await assert.rejects(call(ctx.as, x.buyer, 'select public.admin_set_assist_enabled(true)'), /permission_denied/);
@@ -118,7 +118,7 @@ export const tests = [
       assert.equal((await q(x.buyer, "select public.buyer_confirm_autopilot($1, '{}'::jsonb, true) as r", [x.requestId])).code, 'autopilot_disabled');
       assert.equal((await q(x.buyer, "select public.buyer_autopilot_control($1, 'resume') as r", [x.requestId])).code, 'autopilot_disabled');
       assert.equal((await q(x.buyer, "select public.buyer_autopilot_control($1, 'hand_back') as r", [x.requestId])).code, 'autopilot_disabled');
-      assert.equal((await q(x.buyer, 'select public.autopilot_present_shortlist($1) as r', [x.requestId])).code, 'autopilot_disabled');
+      assert.equal((await svc(ctx.as, 'select public.autopilot_present_shortlist($1) as r', [x.requestId])).rows[0].r.code, 'autopilot_disabled');
       const approve = await q(x.buyer, 'select public.buyer_approve_autopilot_option($1, $2) as r', [x.requestId, x.quote.quoteId]);
       assert.equal(approve.code, 'autopilot_disabled', `approve: ${approve.ok}`);
       const turn = (await svc(ctx.as, "select public.agent_hub_autopilot_turn($1, 'Price is 100000') as r", [x.conversationId])).rows[0].r;

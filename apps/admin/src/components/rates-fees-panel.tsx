@@ -45,7 +45,13 @@ export function RatesFeesPanel({ locked }: { locked: boolean }) {
   async function load() {
     const sb = adminBrowserClient();
     if (!sb) { setNotice('Supabase not configured.'); return; }
-    const { data, error } = await adminRpc<RateSettings>(sb, 'get_active_rate_settings');
+    const { data, error } = await sb
+      .from('rate_settings')
+      .select('*')
+      .lte('effective_from', new Date().toISOString())
+      .order('effective_from', { ascending: false })
+      .limit(1)
+      .maybeSingle<RateSettings>();
     if (error || !data) {
       setNotice('Failed to load rate settings.');
       return;

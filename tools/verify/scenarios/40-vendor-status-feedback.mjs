@@ -324,18 +324,16 @@ export const tests = [
     },
   },
   {
-    name: 'the demo user rules from before still hold: anon reaches demo-buyer rows only',
-    async run({ admin, as }) {
-      await as({ role: 'anon' }, (c) =>
-        c.query("insert into public.notifications (user_id, event_type, title, body) values ('demo-buyer', 'tip', 't', 'b')"),
-      );
-      await assert.rejects(
-        as({ role: 'anon' }, (c) =>
-          c.query("insert into public.notifications (user_id, event_type, title, body) values ('someone-else', 'tip', 't', 'b')"),
-        ),
-        DENIED,
-      );
-      await admin.query("delete from public.notifications where user_id = 'demo-buyer' and event_type = 'tip'");
+    name: 'the old demo-buyer rules are gone: a signed-out visitor writes no notification, not even a demo one',
+    async run({ as }) {
+      for (const id of ['demo-buyer', 'someone-else']) {
+        await assert.rejects(
+          as({ role: 'anon' }, (c) =>
+            c.query("insert into public.notifications (user_id, event_type, title, body) values ($1, 'tip', 't', 'b')", [id]),
+          ),
+          DENIED,
+        );
+      }
     },
   },
 

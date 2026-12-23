@@ -1,0 +1,12 @@
+# Functions in schema public that a signed-out visitor may execute. One per line: name - why.
+# Scenario 245 fails when anon can execute anything that is not listed here.
+catalog_get_published - public catalogue, read before sign-in
+catalog_get_version - public catalogue, read before sign-in
+catalog_published_version - public catalogue version number, read before sign-in
+geo_get_published - public area list, read before sign-in
+geo_get_version - public area list, read before sign-in
+geo_published_version - public area list version, read before sign-in
+public_staged_wording_enabled - one public wording flag, needed to render signed-out pages
+report_catalog_surface - signed-out site reports which catalogue version it shows; writes one clamped row per fixed surface
+inspect_whatsapp_claim_token - claim page before sign-in; needs the secret token from the link
+is_phone_taken - sign-up form before an account exists; yes or no only, rate limited

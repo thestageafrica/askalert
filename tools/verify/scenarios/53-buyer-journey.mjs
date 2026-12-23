@@ -140,9 +140,8 @@ export const tests = [
       );
       await as({ role: 'authenticated', sub: buyer }, (c) =>
         c.query(
-          `insert into public.reviews (booking_id, buyer_user_id, vendor_profile_id, rating, comment)
-           values ($1, $2, $3, 5, 'Clean work and on time.')`,
-          [accepted.booking_id, buyer, vendor.profileId],
+          "select public.buyer_submit_review($1, 5, 'Clean work and on time.')",
+          [accepted.booking_id],
         ),
       );
       await as({ role: 'authenticated', sub: buyer }, (c) =>
