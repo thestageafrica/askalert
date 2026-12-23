@@ -105,6 +105,16 @@ export function pushEventText(event: PushEvent): PushText {
   return { title: event.title, body: event.body };
 }
 
+/**
+ * The notification tag for a chat push: one per conversation, so a device shows one notification for it instead of a stack. The
+ * service worker replaces the older one and alerts again. Null for every other push.
+ */
+export function pushTag(key: string | null | undefined, data: Record<string, unknown> | null | undefined): string | null {
+  const conversation = data?.conversation_id;
+  const chat = key === 'buyer_vendor_message' || key === 'vendor_message';
+  return chat && typeof conversation === 'string' && conversation ? `chat:${conversation}` : null;
+}
+
 /** A kind the database already maps to the event's group, so the one preference check serves every group. */
 export const GROUP_KIND: Readonly<Record<Exclude<PushGroup, 'locked'>, string>> = {
   quotes: 'first_quote',

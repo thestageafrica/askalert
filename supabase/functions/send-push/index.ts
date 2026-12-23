@@ -11,7 +11,7 @@ import webpush from 'https://esm.sh/web-push@3.6.7';
 import { safeWebPath } from '../_shared/auth-email/web-links.ts';
 import { PREF_OFF, checkNotificationPref, recordPrefSkip } from '../_shared/notification-prefs.ts';
 import { pushTextFor } from '../_shared/push-copy.ts';
-import { pushEventByKey, pushEventText } from '../_shared/push-events.ts';
+import { pushEventByKey, pushEventText, pushTag } from '../_shared/push-events.ts';
 import { deliverToSubscriptions, type PushSubscriptionRow } from './deliver.ts';
 
 const PUSH_ICON_PATH = '/icons/icon-192.png';
@@ -176,6 +176,8 @@ Deno.serve(async (request) => {
     // Files served from apps/web/public/icons; the badge is a transparent white mask.
     icon: PUSH_ICON_PATH,
     badge: PUSH_BADGE_PATH,
+    // Omitted (undefined) for every push that is not a chat message.
+    tag: pushTag(body.pushKey, notification.data) ?? undefined,
   });
 
   const result = await deliverToSubscriptions((subs ?? []) as PushSubscriptionRow[], payload, {

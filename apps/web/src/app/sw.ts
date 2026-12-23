@@ -40,6 +40,8 @@ type PushData = {
   url?: string;
   notificationId?: string;
   mode?: string;
+  /** Set on chat pushes: one notification per conversation. */
+  tag?: string;
 };
 
 self.addEventListener('push', (event) => {
@@ -61,6 +63,8 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     self.registration.showNotification(title, {
       body,
+      // renotify (only valid with a tag) makes the replacement alert again; without it a later message would arrive silently.
+      ...(data.tag ? ({ tag: data.tag, renotify: true } as NotificationOptions) : {}),
       data: { url, notificationId: data.notificationId, mode },
       // badge is a white-on-transparent 96px mask (Android reads only its alpha).
       badge: data.badge?.startsWith('/') ? data.badge : '/icons/badge-96.png',
