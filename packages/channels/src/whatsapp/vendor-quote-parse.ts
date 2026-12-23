@@ -3,6 +3,8 @@
  * Never invents numbers. Low confidence when the text is messy.
  */
 
+import { readMoney } from '@askalert/core';
+
 export type VendorQuoteParseKind = 'per_unit' | 'total';
 
 export type VendorQuoteParseResult =
@@ -22,28 +24,11 @@ export type VendorQuoteParseResult =
       plainSummary: string;
     };
 
-const NIGERIAN_NUMBER =
-  /(?:₦\s*)?(\d{1,3}(?:,\d{3})+|\d+)(?:\s*\.\d+)?\s*(k|m)?/i;
-
-function toMinorFromPieces(rawWhole: string, suffix: string | undefined): number | null {
-  const cleaned = rawWhole.replace(/,/g, '');
-  const base = Number(cleaned);
-  if (!Number.isFinite(base) || base <= 0) return null;
-  const lower = (suffix ?? '').toLowerCase();
-  let naira = base;
-  if (lower === 'k') naira = base * 1_000;
-  if (lower === 'm') naira = base * 1_000_000;
-  // Values like 650000 without suffix are already naira; always store kobo.
-  return Math.round(naira * 100);
-}
-
-function firstAmount(text: string): { amountMinor: number; index: number; length: number } | null {
-  const match = NIGERIAN_NUMBER.exec(text);
-  if (!match || match.index == null) return null;
-  const minor = toMinorFromPieces(match[1] ?? '', match[2]);
-  if (minor == null) return null;
-  return { amountMinor: minor, index: match.index, length: match[0].length };
-}
+/** Quantity phrases such as "for 120" are not prices. */
+const withoutQuantities = (text: string): string =>
+  text
+    .replace(/\b(?:for|x)\s*\d{1,5}\s*(?:guests?|pax|people|heads?|units?)?\b(?![,.]\d)(?!\s*(?:k|m|thousand|million)\b)/gi, ' ')
+    .replace(/\b\d{1,5}\s*(?:guests?|pax|people|heads?)\b/gi, ' ');
 
 function detectQuantity(text: string): number | undefined {
   const forGuests = text.match(
@@ -85,8 +70,8 @@ export function parseVendorQuoteReply(raw: string): VendorQuoteParseResult {
     };
   }
 
-  const amount = firstAmount(text);
-  if (!amount) {
+  const reading = readMoney(withoutQuantities(text));
+  if (reading.amounts.length === 0) {
     return {
       ok: false,
       confidence: 'low',
@@ -96,18 +81,10 @@ export function parseVendorQuoteReply(raw: string): VendorQuoteParseResult {
   }
 
   const quantity = detectQuantity(text);
-  const withoutAmount = `${text.slice(0, amount.index)} ${text.slice(amount.index + amount.length)}`.trim();
-  // Drop quantity phrases so "for 120" is not treated as a second price.
-  const withoutQty = withoutAmount
-    .replace(/\b(?:for|x)\s*\d{1,5}\s*(?:guests?|pax|people|heads?|units?)?\b/gi, ' ')
-    .replace(/\b\d{1,5}\s*(?:guests?|pax|people|heads?)\b/gi, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-  const extraAmount = firstAmount(withoutQty);
   const perUnit = isPerUnit(text);
   const total = isTotal(text);
 
-  if (extraAmount) {
+  if (reading.status !== 'one') {
     return {
       ok: false,
       confidence: 'low',
@@ -115,6 +92,8 @@ export function parseVendorQuoteReply(raw: string): VendorQuoteParseResult {
       plainSummary: 'More than one number found. Ask which figure is the quote.',
     };
   }
+
+  const amount = { amountMinor: reading.amountMinor };
 
   if (perUnit && total) {
     return {

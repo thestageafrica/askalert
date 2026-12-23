@@ -5608,6 +5608,54 @@ var OLD_LINK_SHAPES = [
 ];
 var OLD_LINK_SHAPE_NAMES = OLD_LINK_SHAPES.map((rule) => rule.shape);
 
+// packages/core/dist/money-read.js
+var MONTH = "(?:january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec)";
+var NOT_MONEY = [
+  /(?:https?:\/\/|www\.)\S+|\S+@\S+/g,
+  /(?<![\d,.])(?:\+\d[\d\s-]{8,}\d|234[\s-]?[789][01]\d[\d\s-]{6,}\d|0[789][01]\d[\s-]?\d{3}[\s-]?\d{4})(?!\d|,\d)/g,
+  /(?<![\d,])(?:19|20)\d\d[-/](?:1[0-2]|0?[1-9])(?:[-/]\d{1,2})?(?!\d)/g,
+  /(?<![\d,])\d{1,2}[/.-]\d{1,2}[/.-](?:19|20)?\d\d(?!\d)/g,
+  new RegExp(`(?<![\\d,.])\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH}(?![a-z])(?:,?\\s*(?:19|20)\\d\\d)?`, "g"),
+  new RegExp(`(?<![a-z])${MONTH}\\s+(?:(?:19|20)\\d\\d|\\d{1,2}(?:st|nd|rd|th)?)(?!\\d|,\\d|[a-z])`, "g"),
+  /(?<![\d,])\d{1,2}(?::\d\d)(?!\d)|(?<![\d,.])\d{1,2}\s?[ap]\.?m(?![a-z])\.?/g,
+  /(?<![\d,.])\d+(?:st|nd|rd|th)(?![a-z])/g,
+  /(?:#|(?<![a-z])(?:ref|reference|invoice|order|booking|receipt|id|code|account|acct)(?![a-z])\.?(?:\s*(?:no\.?|number|#|is))?\s*[:#-]?)\s*[a-z]{0,5}-?\d[\d-]*(?!\d|,\d|[a-z])/g,
+  /(?<![a-z0-9])(?!ngn\d|n\d)[a-z]{1,8}[-_]?\d{2,}[a-z0-9-]*/g,
+  /(?<![\d,.])\d[\d,]*(?:\.\d+)?\s*(?:litres?|liters?|kg|km|metres?|meters?|sqm|pieces?|pcs|units?|guests?|pax|people|heads?|persons?|rooms?|days?|hours?|hrs?|weeks?|months?|years?|percent|plates?|cartons?|bags?|kva)(?![a-z])|\d+(?:\.\d+)?\s*%/g
+];
+var UNITS = {
+  one: 1,
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+  seven: 7,
+  eight: 8,
+  nine: 9,
+  ten: 10,
+  eleven: 11,
+  twelve: 12,
+  thirteen: 13,
+  fourteen: 14,
+  fifteen: 15,
+  sixteen: 16,
+  seventeen: 17,
+  eighteen: 18,
+  nineteen: 19,
+  twenty: 20,
+  thirty: 30,
+  forty: 40,
+  fifty: 50,
+  sixty: 60,
+  seventy: 70,
+  eighty: 80,
+  ninety: 90
+};
+var UNIT_WORD = Object.keys(UNITS).sort((a, b) => b.length - a.length).join("|");
+var WORD = `(?:${UNIT_WORD}|hundred|thousand|million|grand|half|a|k)`;
+var WORD_RUN = new RegExp(`(?<![a-z0-9])(?<!\\d\\s)(?:${UNIT_WORD}|a|half)(?![a-z])(?:(?:\\s+|-)(?:and\\s+)?${WORD}(?![a-z]))*(\\s*naira(?![a-z]))?`, "g");
+
 // packages/channels/src/mask-contact.ts
 var DIGIT_WORDS = {
   zero: "0",

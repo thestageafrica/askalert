@@ -11,6 +11,7 @@
  *   - reads the amount a vendor or buyer typed back.
  * It never logs names, phone numbers or message text.
  */
+import { readMoney, replaceAmounts } from '@askalert/core';
 import {
   actionCopy,
   eventLine,
@@ -602,15 +603,9 @@ export type BookingInputParse =
     }
   | { ok: false; reason: 'no_amount' | 'too_short' | 'no_code' };
 
-const AMOUNT = /(?:₦|ngn|n)?\s*(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*(k|m)?\b/i;
-
+/** One amount, or nothing: two different amounts are asked again, never picked between. */
 function amountMinorFrom(text: string): number | null {
-  const m = AMOUNT.exec(text);
-  if (!m) return null;
-  const base = Number((m[1] ?? '').replace(/,/g, ''));
-  if (!Number.isFinite(base) || base <= 0) return null;
-  const mult = (m[2] ?? '').toLowerCase() === 'k' ? 1_000 : (m[2] ?? '').toLowerCase() === 'm' ? 1_000_000 : 1;
-  return Math.round(base * mult * 100);
+  return readMoney(text).amountMinor;
 }
 
 function flag(text: string, topicRe: RegExp): boolean | null {
@@ -648,14 +643,14 @@ export function parseBookingInput(kind: BookingInputKind, text: string): Booking
     return { ok: true, amountMinor, includesMaterials: null, includesTransport: null, conditions: '', confidence: 'high' };
   }
   if (kind === 'extra_work') {
-    const reason = trimmed.replace(AMOUNT, '').replace(/^[\s,.:;-]+/, '').trim();
+    const reason = replaceAmounts(trimmed, '').replace(/^[\s,.:;-]+/, '').trim();
     return reason.length >= 5
       ? { ok: true, amountMinor, includesMaterials: null, includesTransport: null, conditions: reason.slice(0, 500), confidence: 'high' }
       : { ok: true, amountMinor, includesMaterials: null, includesTransport: null, conditions: '', confidence: 'low', question: 'What is the extra work for? Reply with a short reason.' };
   }
   const materials = flag(trimmed, /materials?|parts/);
   const transport = flag(trimmed, /transport|logistics|delivery/);
-  const conditions = trimmed.replace(AMOUNT, '').replace(/^[\s,.:;-]+/, '').trim().slice(0, 500);
+  const conditions = replaceAmounts(trimmed, '').replace(/^[\s,.:;-]+/, '').trim().slice(0, 500);
   if (materials == null) {
     return { ok: true, amountMinor, includesMaterials: null, includesTransport: transport, conditions, confidence: 'low', question: 'Does that price include materials? Reply yes or no.' };
   }

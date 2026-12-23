@@ -121,7 +121,8 @@ describe('agent roles', () => {
       vendorMessage: 'My quote is ₦100,000',
       ceilingMinor: 90_000_00,
     });
-    expect(draft.amountMinor).toBeLessThanOrEqual(90_000_00);
+    // 90% of the quote would be the ceiling itself, so no figure is offered; the ceiling never supplies one.
+    expect(draft.amountMinor).toBeNull();
     expect(draft.draftBody).not.toMatch(/90000|90,000/);
     expect(formatAssistantOutbound(draft.draftBody)).toContain('AskAlert assistant');
   });
@@ -181,7 +182,8 @@ describe('agent roles', () => {
       round: 1,
       vendorMessage: 'My price na 80000',
     });
-    expect(draft.amountMinor).toBeLessThanOrEqual(60_000_00);
+    // The step from 80,000 toward 50,000 lands above the ceiling: nothing is clamped to it, the buyer is asked.
+    expect(draft.amountMinor).toBeNull();
     expect(draft.draftBody).not.toMatch(/60000|60,000/);
     expect(gateAutopilotOutbound({
       body: draft.draftBody,

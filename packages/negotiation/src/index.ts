@@ -12,6 +12,7 @@ export {
 export {
   sensibleFloorMinor,
   stepCounterAmount,
+  counterClearOfCeiling,
   validateCounterProposal,
 } from './policy';
 export {

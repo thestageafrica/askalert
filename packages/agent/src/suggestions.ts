@@ -1,3 +1,5 @@
+import { readMoney } from '@askalert/core';
+import { counterClearOfCeiling } from '@askalert/negotiation';
 import { z } from 'zod';
 import { checkOutboundLeak } from './guardrails';
 import { validateCounterProposal } from '@askalert/negotiation';
@@ -77,30 +79,19 @@ export function draftAssistReply(input: {
   vendorMessage: string;
   ceilingMinor: number | null;
 }): { draftBody: string; amountMinor: number | null } {
-  const cleaned = input.vendorMessage.replace(/,/g, '');
-  const nairaMatch =
-    cleaned.match(/₦\s*(\d+(?:\.\d+)?)\s*(k)?/i) ??
-    cleaned.match(/\b(\d+(?:\.\d+)?)\s*(k)?\b/i);
-
-  let amountMinor: number | null = null;
-  if (nairaMatch) {
-    let naira = Number(nairaMatch[1]);
-    if ((nairaMatch[2] ?? '').toLowerCase() === 'k') naira *= 1_000;
-    if (naira < 5_000_000) amountMinor = Math.round(naira * 100);
-    else amountMinor = Math.round(naira);
+  const reading = readMoney(input.vendorMessage);
+  if (reading.status === 'ambiguous') {
+    return { draftBody: 'Thanks. Which figure is your price for the listed scope?', amountMinor: null };
   }
 
-  if (amountMinor != null && amountMinor > 0) {
-    let counter = Math.max(5_000_00, Math.round(amountMinor * 0.9));
-    if (input.ceilingMinor != null) {
-      counter = Math.min(counter, input.ceilingMinor);
-      // Stay a step under the private ceiling so the digits never appear.
-      if (counter >= input.ceilingMinor) {
-        counter = Math.max(5_000_00, input.ceilingMinor - 1_000_00);
-      }
+  if (reading.status === 'one') {
+    const counter = Math.max(5_000_00, Math.round(reading.amountMinor * 0.9));
+    // The ceiling never sets the figure. A counter too close to it is not offered.
+    if (counter < reading.amountMinor && counterClearOfCeiling(counter, input.ceilingMinor)) {
+      const draftBody = `Thanks for the quote. Can you do ₦${Math.round(counter / 100).toLocaleString('en-NG')} for the same scope?`;
+      return { draftBody, amountMinor: counter };
     }
-    const draftBody = `Thanks for the quote. Can you do ₦${Math.round(counter / 100).toLocaleString('en-NG')} for the same scope?`;
-    return { draftBody, amountMinor: counter };
+    return { draftBody: 'Thanks for the quote. Is this your best price for the listed scope?', amountMinor: null };
   }
 
   if (/when|available|date|time|saturday|sunday/i.test(input.vendorMessage)) {

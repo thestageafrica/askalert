@@ -56,7 +56,7 @@ export function draftAutopilotCounter(input: {
   settings: NegotiationSettings;
   round: number;
   vendorMessage?: string;
-}): { draftBody: string; amountMinor: number } {
+}): { draftBody: string; amountMinor: number | null } {
   const amountMinor = stepCounterAmount({
     lastVendorAmountMinor: input.lastVendorAmountMinor,
     targetMinor: input.settings.targetMinor,
@@ -64,13 +64,11 @@ export function draftAutopilotCounter(input: {
     round: Math.max(1, input.round),
   });
 
-  // Stay a step under the private ceiling so digits never appear in outbound text.
-  let safe = amountMinor;
-  if (input.settings.ceilingMinor != null && safe >= input.settings.ceilingMinor) {
-    safe = Math.max(5_000_00, input.settings.ceilingMinor - 1_000_00);
+  if (amountMinor === null) {
+    return { draftBody: 'Thanks for the quote. Is this your best price for the listed scope?', amountMinor: null };
   }
 
-  const naira = Math.round(safe / 100).toLocaleString('en-NG');
+  const naira = Math.round(amountMinor / 100).toLocaleString('en-NG');
   let draftBody = `Thanks for the quote. Can you do ₦${naira} for the same scope?`;
 
   const msg = input.vendorMessage ?? '';
@@ -80,15 +78,15 @@ export function draftAutopilotCounter(input: {
     draftBody = `Thanks o. Abeg, fit you do ₦${naira} for the same work?`;
   }
 
-  return { draftBody, amountMinor: safe };
+  return { draftBody, amountMinor };
 }
 
 export function gateAutopilotOutbound(input: {
   body: string;
-  amountMinor: number;
+  amountMinor: number | null;
   ceilingMinor: number | null;
 }): { ok: true; scrubbedBody: string } | { ok: false; reason: string; code: string } {
-  if (input.ceilingMinor != null && input.amountMinor > input.ceilingMinor) {
+  if (input.ceilingMinor != null && input.amountMinor != null && input.amountMinor > input.ceilingMinor) {
     return { ok: false, reason: 'Counter exceeds private walk-away limit.', code: 'above_ceiling' };
   }
   const leak = checkOutboundLeak(

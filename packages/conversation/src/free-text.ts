@@ -1,3 +1,4 @@
+import { readMoney } from './money-read';
 import {
   categoryAvailability,
   findCatalogSeedBySlug,
@@ -74,19 +75,10 @@ function parseGuests(text: string): number | null {
 }
 
 function parseBudgetNaira(text: string): number | null {
-  const match =
-    text.match(/\b(?:budget|max|under)\s*(?:of|is|:)?\s*₦?\s*([\d,]+(?:\.\d+)?)\s*(k|m)?\b/i) ??
-    text.match(/\b([\d,]+)\s*(k)\s*(?:naira|₦)?\b/i);
-  if (!match) {
-    return null;
-  }
-  const raw = Number(match[1]!.replace(/,/g, ''));
-  if (!Number.isFinite(raw)) {
-    return null;
-  }
-  const unit = (match[2] ?? '').toLowerCase();
-  const naira = unit === 'm' ? raw * 1_000_000 : unit === 'k' ? raw * 1_000 : raw;
-  return Math.round(naira * 100);
+  // Only a figure said to be a budget, or written with "k", counts. Two amounts are asked again.
+  const said = /\b(?:budget|max|under)\b/i.exec(text);
+  if (said) return readMoney(text.slice(said.index)).amountMinor;
+  return /\d\s*k\b/i.test(text) ? readMoney(text).amountMinor : null;
 }
 
 /**

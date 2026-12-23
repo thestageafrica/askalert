@@ -80,8 +80,10 @@ describe('negotiation policy', () => {
       ceilingMinor: 60_000_00,
       round: 1,
     });
-    expect(next).toBeLessThanOrEqual(60_000_00);
-    expect(next).toBeLessThan(80_000_00);
+    // The step lands above the ceiling: nothing is clamped to it.
+    expect(next).toBeNull();
+    const roomy = stepCounterAmount({ lastVendorAmountMinor: 80_000_00, targetMinor: 50_000_00, ceilingMinor: 75_000_00, round: 1 });
+    expect(roomy).toBeLessThan(75_000_00);
   });
 });
 

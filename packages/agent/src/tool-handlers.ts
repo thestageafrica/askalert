@@ -1,3 +1,4 @@
+import { readMoney } from '@askalert/core';
 import {
   matchVendors,
   rankOffers,
@@ -227,11 +228,8 @@ export function parseVendorQuote(vendorMessage: string): {
   notes: string;
   confidence: number;
 } {
-  const cleaned = vendorMessage.replace(/,/g, '');
-  const nairaMatch =
-    cleaned.match(/₦\s*(\d+(?:\.\d+)?)\s*(k|m)?/i) ??
-    cleaned.match(/\b(?:ngn|naira)?\s*(\d+(?:\.\d+)?)\s*(k|m)?\b/i);
-  if (!nairaMatch) {
+  const reading = readMoney(vendorMessage);
+  if (reading.status !== 'one') {
     return {
       amountMinor: null,
       currency: 'NGN',
@@ -239,12 +237,7 @@ export function parseVendorQuote(vendorMessage: string): {
       confidence: 0.25,
     };
   }
-  const raw = Number(nairaMatch[1]);
-  const suffix = (nairaMatch[2] ?? '').toLowerCase();
-  let naira = raw;
-  if (suffix === 'k') naira = raw * 1_000;
-  if (suffix === 'm') naira = raw * 1_000_000;
-  const amountMinor = Math.round(naira * 100);
+  const amountMinor = reading.amountMinor;
   const confidence = /₦|naira|ngn/i.test(vendorMessage) ? 0.86 : 0.62;
   return {
     amountMinor,

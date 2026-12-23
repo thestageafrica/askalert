@@ -8537,6 +8537,125 @@ function redirectArchivedCatalogMatch(input, seeds) {
   return { categorySlug: targetSlug, typeSlug, serviceSlugs };
 }
 
+// packages/conversation/dist/money-read.js
+var MAX_NAIRA = 21e6;
+var MONTH = "(?:january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec)";
+var NOT_MONEY = [
+  /(?:https?:\/\/|www\.)\S+|\S+@\S+/g,
+  /(?<![\d,.])(?:\+\d[\d\s-]{8,}\d|234[\s-]?[789][01]\d[\d\s-]{6,}\d|0[789][01]\d[\s-]?\d{3}[\s-]?\d{4})(?!\d|,\d)/g,
+  /(?<![\d,])(?:19|20)\d\d[-/](?:1[0-2]|0?[1-9])(?:[-/]\d{1,2})?(?!\d)/g,
+  /(?<![\d,])\d{1,2}[/.-]\d{1,2}[/.-](?:19|20)?\d\d(?!\d)/g,
+  new RegExp(`(?<![\\d,.])\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH}(?![a-z])(?:,?\\s*(?:19|20)\\d\\d)?`, "g"),
+  new RegExp(`(?<![a-z])${MONTH}\\s+(?:(?:19|20)\\d\\d|\\d{1,2}(?:st|nd|rd|th)?)(?!\\d|,\\d|[a-z])`, "g"),
+  /(?<![\d,])\d{1,2}(?::\d\d)(?!\d)|(?<![\d,.])\d{1,2}\s?[ap]\.?m(?![a-z])\.?/g,
+  /(?<![\d,.])\d+(?:st|nd|rd|th)(?![a-z])/g,
+  /(?:#|(?<![a-z])(?:ref|reference|invoice|order|booking|receipt|id|code|account|acct)(?![a-z])\.?(?:\s*(?:no\.?|number|#|is))?\s*[:#-]?)\s*[a-z]{0,5}-?\d[\d-]*(?!\d|,\d|[a-z])/g,
+  /(?<![a-z0-9])(?!ngn\d|n\d)[a-z]{1,8}[-_]?\d{2,}[a-z0-9-]*/g,
+  /(?<![\d,.])\d[\d,]*(?:\.\d+)?\s*(?:litres?|liters?|kg|km|metres?|meters?|sqm|pieces?|pcs|units?|guests?|pax|people|heads?|persons?|rooms?|days?|hours?|hrs?|weeks?|months?|years?|percent|plates?|cartons?|bags?|kva)(?![a-z])|\d+(?:\.\d+)?\s*%/g
+];
+var UNITS = {
+  one: 1,
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+  seven: 7,
+  eight: 8,
+  nine: 9,
+  ten: 10,
+  eleven: 11,
+  twelve: 12,
+  thirteen: 13,
+  fourteen: 14,
+  fifteen: 15,
+  sixteen: 16,
+  seventeen: 17,
+  eighteen: 18,
+  nineteen: 19,
+  twenty: 20,
+  thirty: 30,
+  forty: 40,
+  fifty: 50,
+  sixty: 60,
+  seventy: 70,
+  eighty: 80,
+  ninety: 90
+};
+var UNIT_WORD = Object.keys(UNITS).sort((a, b) => b.length - a.length).join("|");
+var WORD = `(?:${UNIT_WORD}|hundred|thousand|million|grand|half|a|k)`;
+var WORD_RUN = new RegExp(`(?<![a-z0-9])(?<!\\d\\s)(?:${UNIT_WORD}|a|half)(?![a-z])(?:(?:\\s+|-)(?:and\\s+)?${WORD}(?![a-z]))*(\\s*naira(?![a-z]))?`, "g");
+var FIGURE = /(?:(₦|ngn|(?<![a-z])n(?=\d))\s*)?(?<![\d.,])(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(?!\d)(?:(\s*)(k|m|thousand|million|grand)(?![a-z0-9-]))?(\s*naira(?![a-z]))?/g;
+function wordValue(run) {
+  let total = 0;
+  let current = 0;
+  const tokens = run.split(/[\s-]+/).filter((t) => t && t !== "and" && t !== "naira");
+  for (let i = 0; i < tokens.length; i += 1) {
+    const t = tokens[i];
+    const next = tokens[i + 1];
+    if (t in UNITS)
+      current += UNITS[t];
+    else if (t === "half")
+      current += 0.5;
+    else if (t === "a") {
+      if (next !== "half" && current === 0 && tokens[i - 1] !== "half")
+        current = 1;
+    } else if (t === "hundred")
+      current = (current || 1) * 100;
+    else if (t === "million") {
+      total += (current || 1) * 1e6;
+      current = 0;
+    } else {
+      total += (current || 1) * 1e3;
+      current = 0;
+    }
+  }
+  return total + current;
+}
+var blank = (text3, re) => text3.replace(re, (m) => "#".repeat(m.length));
+function findAmounts(input) {
+  let text3 = (input ?? "").toLowerCase();
+  for (const re of NOT_MONEY)
+    text3 = blank(text3, re);
+  const found = [];
+  const add = (naira, start, raw) => {
+    if (naira > 0 && naira <= MAX_NAIRA)
+      found.push({ naira, start, end: start + raw.length });
+  };
+  text3 = text3.replace(WORD_RUN, (run, naira, offset) => {
+    const scaled = /(?<![a-z])(?:thousand|million|grand|k)(?![a-z])/.test(run);
+    if (!scaled && !naira)
+      return run;
+    const value = wordValue(run);
+    if (value < 1e3 && !naira)
+      return run;
+    add(value, offset, run.replace(/\s+$/, ""));
+    return "#".repeat(run.length);
+  });
+  for (const m of text3.matchAll(FIGURE)) {
+    const [raw, sign, whole, fraction, gap, scale, naira] = m;
+    const base = Number(`${whole.replace(/,/g, "")}${fraction ?? ""}`);
+    let factor = 1;
+    if (scale === "m" || scale === "million")
+      factor = 1e6;
+    else if (scale)
+      factor = 1e3;
+    if (scale === "m" && gap && !sign && !naira)
+      continue;
+    const marked = Boolean(sign || scale || naira || whole.includes(","));
+    if (!marked && (base < 1e3 || base >= 1990 && base <= 2099))
+      continue;
+    add(Math.round(base * factor * 100) / 100, m.index, raw.replace(/\s+$/, ""));
+  }
+  return found.sort((a, b) => a.start - b.start);
+}
+function readMoney(input) {
+  const amounts = [...new Set(findAmounts(input).map((s) => Math.round(s.naira * 100)))];
+  if (amounts.length === 1)
+    return { status: "one", amountMinor: amounts[0], amounts };
+  return amounts.length === 0 ? { status: "none", amountMinor: null, amounts } : { status: "ambiguous", amountMinor: null, amounts };
+}
+
 // packages/conversation/dist/free-text.js
 var MONTHS = {
   january: 1,
@@ -8588,17 +8707,10 @@ function parseGuests(text3) {
   return Number.isFinite(value) ? value : null;
 }
 function parseBudgetNaira(text3) {
-  const match = text3.match(/\b(?:budget|max|under)\s*(?:of|is|:)?\s*₦?\s*([\d,]+(?:\.\d+)?)\s*(k|m)?\b/i) ?? text3.match(/\b([\d,]+)\s*(k)\s*(?:naira|₦)?\b/i);
-  if (!match) {
-    return null;
-  }
-  const raw = Number(match[1].replace(/,/g, ""));
-  if (!Number.isFinite(raw)) {
-    return null;
-  }
-  const unit = (match[2] ?? "").toLowerCase();
-  const naira = unit === "m" ? raw * 1e6 : unit === "k" ? raw * 1e3 : raw;
-  return Math.round(naira * 100);
+  const said = /\b(?:budget|max|under)\b/i.exec(text3);
+  if (said)
+    return readMoney(text3.slice(said.index)).amountMinor;
+  return /\d\s*k\b/i.test(text3) ? readMoney(text3).amountMinor : null;
 }
 function parseFreeTextRequest(text3, options) {
   const seeds = options?.seeds ?? listCatalogSeeds().filter((seed) => categoryAvailability(seed.status) === "full" || seed.status === "archived" && Boolean(seed.redirect_slug));
@@ -10221,6 +10333,131 @@ var OLD_LINK_SHAPES = [
 ];
 var OLD_LINK_SHAPE_NAMES = OLD_LINK_SHAPES.map((rule) => rule.shape);
 
+// packages/core/dist/money-read.js
+var MAX_NAIRA2 = 21e6;
+var MONTH2 = "(?:january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec)";
+var NOT_MONEY2 = [
+  /(?:https?:\/\/|www\.)\S+|\S+@\S+/g,
+  /(?<![\d,.])(?:\+\d[\d\s-]{8,}\d|234[\s-]?[789][01]\d[\d\s-]{6,}\d|0[789][01]\d[\s-]?\d{3}[\s-]?\d{4})(?!\d|,\d)/g,
+  /(?<![\d,])(?:19|20)\d\d[-/](?:1[0-2]|0?[1-9])(?:[-/]\d{1,2})?(?!\d)/g,
+  /(?<![\d,])\d{1,2}[/.-]\d{1,2}[/.-](?:19|20)?\d\d(?!\d)/g,
+  new RegExp(`(?<![\\d,.])\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH2}(?![a-z])(?:,?\\s*(?:19|20)\\d\\d)?`, "g"),
+  new RegExp(`(?<![a-z])${MONTH2}\\s+(?:(?:19|20)\\d\\d|\\d{1,2}(?:st|nd|rd|th)?)(?!\\d|,\\d|[a-z])`, "g"),
+  /(?<![\d,])\d{1,2}(?::\d\d)(?!\d)|(?<![\d,.])\d{1,2}\s?[ap]\.?m(?![a-z])\.?/g,
+  /(?<![\d,.])\d+(?:st|nd|rd|th)(?![a-z])/g,
+  /(?:#|(?<![a-z])(?:ref|reference|invoice|order|booking|receipt|id|code|account|acct)(?![a-z])\.?(?:\s*(?:no\.?|number|#|is))?\s*[:#-]?)\s*[a-z]{0,5}-?\d[\d-]*(?!\d|,\d|[a-z])/g,
+  /(?<![a-z0-9])(?!ngn\d|n\d)[a-z]{1,8}[-_]?\d{2,}[a-z0-9-]*/g,
+  /(?<![\d,.])\d[\d,]*(?:\.\d+)?\s*(?:litres?|liters?|kg|km|metres?|meters?|sqm|pieces?|pcs|units?|guests?|pax|people|heads?|persons?|rooms?|days?|hours?|hrs?|weeks?|months?|years?|percent|plates?|cartons?|bags?|kva)(?![a-z])|\d+(?:\.\d+)?\s*%/g
+];
+var UNITS2 = {
+  one: 1,
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+  seven: 7,
+  eight: 8,
+  nine: 9,
+  ten: 10,
+  eleven: 11,
+  twelve: 12,
+  thirteen: 13,
+  fourteen: 14,
+  fifteen: 15,
+  sixteen: 16,
+  seventeen: 17,
+  eighteen: 18,
+  nineteen: 19,
+  twenty: 20,
+  thirty: 30,
+  forty: 40,
+  fifty: 50,
+  sixty: 60,
+  seventy: 70,
+  eighty: 80,
+  ninety: 90
+};
+var UNIT_WORD2 = Object.keys(UNITS2).sort((a, b) => b.length - a.length).join("|");
+var WORD2 = `(?:${UNIT_WORD2}|hundred|thousand|million|grand|half|a|k)`;
+var WORD_RUN2 = new RegExp(`(?<![a-z0-9])(?<!\\d\\s)(?:${UNIT_WORD2}|a|half)(?![a-z])(?:(?:\\s+|-)(?:and\\s+)?${WORD2}(?![a-z]))*(\\s*naira(?![a-z]))?`, "g");
+var FIGURE2 = /(?:(₦|ngn|(?<![a-z])n(?=\d))\s*)?(?<![\d.,])(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(?!\d)(?:(\s*)(k|m|thousand|million|grand)(?![a-z0-9-]))?(\s*naira(?![a-z]))?/g;
+function wordValue2(run) {
+  let total = 0;
+  let current = 0;
+  const tokens = run.split(/[\s-]+/).filter((t) => t && t !== "and" && t !== "naira");
+  for (let i = 0; i < tokens.length; i += 1) {
+    const t = tokens[i];
+    const next = tokens[i + 1];
+    if (t in UNITS2)
+      current += UNITS2[t];
+    else if (t === "half")
+      current += 0.5;
+    else if (t === "a") {
+      if (next !== "half" && current === 0 && tokens[i - 1] !== "half")
+        current = 1;
+    } else if (t === "hundred")
+      current = (current || 1) * 100;
+    else if (t === "million") {
+      total += (current || 1) * 1e6;
+      current = 0;
+    } else {
+      total += (current || 1) * 1e3;
+      current = 0;
+    }
+  }
+  return total + current;
+}
+var blank2 = (text3, re) => text3.replace(re, (m) => "#".repeat(m.length));
+function findAmounts2(input) {
+  let text3 = (input ?? "").toLowerCase();
+  for (const re of NOT_MONEY2)
+    text3 = blank2(text3, re);
+  const found = [];
+  const add = (naira, start, raw) => {
+    if (naira > 0 && naira <= MAX_NAIRA2)
+      found.push({ naira, start, end: start + raw.length });
+  };
+  text3 = text3.replace(WORD_RUN2, (run, naira, offset) => {
+    const scaled = /(?<![a-z])(?:thousand|million|grand|k)(?![a-z])/.test(run);
+    if (!scaled && !naira)
+      return run;
+    const value = wordValue2(run);
+    if (value < 1e3 && !naira)
+      return run;
+    add(value, offset, run.replace(/\s+$/, ""));
+    return "#".repeat(run.length);
+  });
+  for (const m of text3.matchAll(FIGURE2)) {
+    const [raw, sign, whole, fraction, gap, scale, naira] = m;
+    const base = Number(`${whole.replace(/,/g, "")}${fraction ?? ""}`);
+    let factor = 1;
+    if (scale === "m" || scale === "million")
+      factor = 1e6;
+    else if (scale)
+      factor = 1e3;
+    if (scale === "m" && gap && !sign && !naira)
+      continue;
+    const marked = Boolean(sign || scale || naira || whole.includes(","));
+    if (!marked && (base < 1e3 || base >= 1990 && base <= 2099))
+      continue;
+    add(Math.round(base * factor * 100) / 100, m.index, raw.replace(/\s+$/, ""));
+  }
+  return found.sort((a, b) => a.start - b.start);
+}
+function readMoney2(input) {
+  const amounts = [...new Set(findAmounts2(input).map((s) => Math.round(s.naira * 100)))];
+  if (amounts.length === 1)
+    return { status: "one", amountMinor: amounts[0], amounts };
+  return amounts.length === 0 ? { status: "none", amountMinor: null, amounts } : { status: "ambiguous", amountMinor: null, amounts };
+}
+function replaceAmounts(input, replacement) {
+  let out = input ?? "";
+  for (const span of findAmounts2(out).reverse())
+    out = `${out.slice(0, span.start)}${replacement}${out.slice(span.end)}`;
+  return out;
+}
+
 // packages/whatsapp-inbound/src/entitlement-gate.ts
 var LINK_OUT_COOLDOWN_MS = 24 * 60 * 60 * 1e3;
 function linkOutBody(options) {
@@ -11332,16 +11569,8 @@ function staleReplyBody(latestUrl) {
 function bookingLatestUrl(siteUrl) {
   return `${siteUrl.replace(/\/$/, "")}/app/requests/`;
 }
-var AMOUNT = /(?:₦|ngn|n)?\s*(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*(k|m)?\b/i;
 function amountMinorFrom(text3) {
-  const m = AMOUNT.exec(text3);
-  if (!m)
-    return null;
-  const base = Number((m[1] ?? "").replace(/,/g, ""));
-  if (!Number.isFinite(base) || base <= 0)
-    return null;
-  const mult = (m[2] ?? "").toLowerCase() === "k" ? 1e3 : (m[2] ?? "").toLowerCase() === "m" ? 1e6 : 1;
-  return Math.round(base * mult * 100);
+  return readMoney2(text3).amountMinor;
 }
 function flag(text3, topicRe) {
   const topic = { source: `(?:${topicRe.source})` };
@@ -11370,12 +11599,12 @@ function parseBookingInput(kind, text3) {
     return { ok: true, amountMinor, includesMaterials: null, includesTransport: null, conditions: "", confidence: "high" };
   }
   if (kind === "extra_work") {
-    const reason = trimmed.replace(AMOUNT, "").replace(/^[\s,.:;-]+/, "").trim();
+    const reason = replaceAmounts(trimmed, "").replace(/^[\s,.:;-]+/, "").trim();
     return reason.length >= 5 ? { ok: true, amountMinor, includesMaterials: null, includesTransport: null, conditions: reason.slice(0, 500), confidence: "high" } : { ok: true, amountMinor, includesMaterials: null, includesTransport: null, conditions: "", confidence: "low", question: "What is the extra work for? Reply with a short reason." };
   }
   const materials = flag(trimmed, /materials?|parts/);
   const transport = flag(trimmed, /transport|logistics|delivery/);
-  const conditions = trimmed.replace(AMOUNT, "").replace(/^[\s,.:;-]+/, "").trim().slice(0, 500);
+  const conditions = replaceAmounts(trimmed, "").replace(/^[\s,.:;-]+/, "").trim().slice(0, 500);
   if (materials == null) {
     return { ok: true, amountMinor, includesMaterials: null, includesTransport: transport, conditions, confidence: "low", question: "Does that price include materials? Reply yes or no." };
   }

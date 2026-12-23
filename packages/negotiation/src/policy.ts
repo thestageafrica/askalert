@@ -12,29 +12,28 @@ export function sensibleFloorMinor(lastVendorAmountMinor: number | null): number
 }
 
 /**
- * Step a counter toward the target without exceeding the ceiling.
- * Autopilot uses this for deterministic concessions.
+ * Step a counter from the vendor's quote toward the target. The ceiling never sets or moves a figure: a counter that
+ * would come within the margin of it is not made, and the caller asks the buyer instead. Returns null then.
  */
 export function stepCounterAmount(input: {
   lastVendorAmountMinor: number;
   targetMinor: number | null;
   ceilingMinor: number | null;
   round: number;
-}): number {
+}): number | null {
   const { lastVendorAmountMinor, targetMinor, ceilingMinor, round } = input;
-  const goal =
-    targetMinor != null
-      ? targetMinor
-      : ceilingMinor != null
-        ? Math.round(ceilingMinor * 0.9)
-        : Math.round(lastVendorAmountMinor * 0.9);
+  const goal = targetMinor ?? Math.round(lastVendorAmountMinor * 0.9);
   const pull = Math.min(0.35 + round * 0.1, 0.7);
-  let next = Math.round(lastVendorAmountMinor - (lastVendorAmountMinor - goal) * pull);
-  if (ceilingMinor != null) {
-    next = Math.min(next, ceilingMinor);
-  }
-  next = Math.max(next, sensibleFloorMinor(lastVendorAmountMinor));
-  return next;
+  const next = Math.max(
+    Math.round(lastVendorAmountMinor - (lastVendorAmountMinor - goal) * pull),
+    sensibleFloorMinor(lastVendorAmountMinor),
+  );
+  return counterClearOfCeiling(next, ceilingMinor) ? next : null;
+}
+
+/** Far enough under the ceiling not to reveal it. The twin of public.counter_clear_of_ceiling. */
+export function counterClearOfCeiling(amountMinor: number, ceilingMinor: number | null): boolean {
+  return ceilingMinor == null || ceilingMinor - amountMinor >= Math.max(100_000, Math.round(ceilingMinor * 0.02));
 }
 
 export function validateCounterProposal(input: {
