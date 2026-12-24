@@ -5,11 +5,13 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { requiredConsentsGranted, scorePassword } from '@askalert/db';
 import { Button, Input } from '@askalert/ui';
+import { ExistingAccountNotice, ResentNotice } from '../../../components/auth/account-notices';
 import { AuthShell } from '../../../components/auth/auth-shell';
 import { GoogleGlyph } from '../../../components/auth/auth-icons';
 import { ConsentFields, defaultConsentState } from '../../../components/auth/consent-fields';
 import { PasswordField } from '../../../components/auth/password-field';
 import { useAuth } from '../../../lib/auth/auth-provider';
+import { handOffEmail } from '../../../lib/auth/email-handoff';
 import { phoneHintError } from '../../../lib/auth/phone';
 
 type Busy = 'signup' | 'google' | null;
@@ -24,9 +26,16 @@ export default function SignUpPage() {
   const [consents, setConsents] = useState(defaultConsentState);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<Busy>(null);
+  const [notice, setNotice] = useState<'exists' | 'resent' | null>(null);
+
+  const goWithEmail = (path: string) => {
+    handOffEmail(email.trim());
+    router.push(path);
+  };
 
   const onSubmit = async () => {
     setError(null);
+    setNotice(null);
     if (!displayName.trim()) {
       setError('Add your name.');
       return;
@@ -55,6 +64,10 @@ export default function SignUpPage() {
     setBusy(null);
     if (result.error) {
       setError(result.error);
+      return;
+    }
+    if (result.outcome === 'exists' || result.outcome === 'resent') {
+      setNotice(result.outcome);
       return;
     }
     router.push(`/auth/check-email/?email=${encodeURIComponent(email.trim())}&reason=signup`);
@@ -95,7 +108,10 @@ export default function SignUpPage() {
           type="email"
           autoComplete="email"
           value={email}
-          onChange={(event) => setEmail(event.target.value)}
+          onChange={(event) => {
+            setEmail(event.target.value);
+            setNotice(null);
+          }}
         />
         <Input
           label="WhatsApp number"
@@ -117,6 +133,13 @@ export default function SignUpPage() {
             {error}
           </p>
         ) : null}
+        {notice === 'exists' ? (
+          <ExistingAccountNotice
+            onSignIn={() => goWithEmail('/auth/sign-in/')}
+            onResetPassword={() => goWithEmail('/auth/forgot-password/')}
+          />
+        ) : null}
+        {notice === 'resent' ? <ResentNotice /> : null}
         <Button
           className="w-full"
           loading={busy === 'signup'}

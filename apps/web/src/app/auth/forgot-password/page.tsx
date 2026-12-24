@@ -2,15 +2,17 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button, Input } from '@askalert/ui';
 import { AuthShell } from '../../../components/auth/auth-shell';
 import { useAuth } from '../../../lib/auth/auth-provider';
+import { clearHandedOffEmail, handedOffEmail } from '../../../lib/auth/email-handoff';
 
 export default function ForgotPasswordPage() {
   const { resetPassword } = useAuth();
   const router = useRouter();
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(handedOffEmail);
+  useEffect(clearHandedOffEmail, []);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 

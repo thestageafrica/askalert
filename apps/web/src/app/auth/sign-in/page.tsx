@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import {
   isSignInRateLimited,
   nextSignInAttempts,
@@ -12,6 +12,7 @@ import { AuthShell } from '../../../components/auth/auth-shell';
 import { GoogleGlyph, MailGlyph } from '../../../components/auth/auth-icons';
 import { PasswordField } from '../../../components/auth/password-field';
 import { useAuth } from '../../../lib/auth/auth-provider';
+import { clearHandedOffEmail, handedOffEmail } from '../../../lib/auth/email-handoff';
 import { safeNextPath } from '../../../lib/auth/safe-next';
 
 const ATTEMPTS_KEY = 'askalert.auth.signin.attempts';
@@ -35,7 +36,8 @@ function SignInForm() {
   const search = useSearchParams();
   const next = safeNextPath(search.get('next') ?? search.get('returnTo'));
 
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(handedOffEmail);
+  useEffect(clearHandedOffEmail, []);
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<Busy>(null);

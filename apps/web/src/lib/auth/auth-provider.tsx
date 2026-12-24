@@ -21,6 +21,7 @@ import { Button } from '@askalert/ui';
 import { detachPushSubscription, ensurePushRegistered, listenForPushResync } from '../app/push-client';
 import { authClient, authRedirectTo } from './supabase-auth';
 import { CROSS_TAB_MESSAGE, crossTabChange, type CrossTabChange } from './cross-tab';
+import { submitSignUp, type SignUpClient, type SignUpOutcome } from './sign-up';
 import { PHONE_TAKEN_MESSAGE, phoneUniqueErrorMessage, toE164Phone } from './phone';
 
 export type AccountProfile = {
@@ -54,7 +55,7 @@ type AuthContextValue = {
     displayName: string;
     phone: string;
     consents: ConsentInput[];
-  }) => Promise<{ error: string | null }>;
+  }) => Promise<{ error: string | null; outcome?: SignUpOutcome | null }>;
   resetPassword: (email: string) => Promise<{ error: string | null }>;
   updatePassword: (password: string) => Promise<{ error: string | null }>;
   /** Save WhatsApp phone on the profile (used after Google signup). */
@@ -306,35 +307,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!phoneE164) {
           return fail('Enter a valid Nigerian phone number.');
         }
-        const { data: phoneTaken, error: phoneCheckError } = await client.rpc('is_phone_taken', {
-          p_phone: phoneE164,
-          p_except_user_id: null,
-        });
-        if (phoneCheckError) {
-          return fail(phoneCheckError.message);
-        }
-        if (phoneTaken) {
-          return fail(PHONE_TAKEN_MESSAGE);
-        }
-        const { data, error } = await client.auth.signUp({
+        const result = await submitSignUp(client as unknown as SignUpClient, {
           email,
           password,
-          options: {
-            emailRedirectTo: authRedirectTo('/auth/callback/'),
-            data: {
-              display_name: displayName,
-              phone_e164: phoneE164,
-            },
-          },
+          displayName,
+          phoneE164,
+          redirectTo: authRedirectTo('/auth/callback/'),
         });
-        if (error) {
-          return { error: phoneUniqueErrorMessage(error.message) ?? error.message };
+        if (result.error) {
+          return { error: result.error };
         }
-        const userId = data.user?.id;
+        const userId = result.userId;
         // Profile row is created by handle_new_user from user_metadata (phone_e164).
         // Client upsert often has no session yet (email confirm on), so do not rely on it.
         // If a session exists (confirmations off), refresh phone/name on the profile.
-        if (userId && data.session) {
+        if (userId && result.hasSession) {
           await client
             .from('profiles')
             .update({
@@ -350,7 +337,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             onConflict: 'user_id,type,version',
           });
         }
-        return { error: null };
+        return { error: null, outcome: result.outcome };
       },
       async resetPassword(email) {
         if (!client) {
