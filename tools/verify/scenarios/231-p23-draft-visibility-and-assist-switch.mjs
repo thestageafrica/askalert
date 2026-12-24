@@ -92,7 +92,7 @@ export const tests = [
       await assert.rejects(call(ctx.as, x.world.ops, 'select public.admin_set_assist_enabled(true)'), /permission_denied/);
       await assert.rejects(call(ctx.as, x.buyer, 'select public.admin_set_assist_enabled(true)'), /permission_denied/);
       const boss = await createAdmin(ctx.admin, 'admin_super');
-      await call(ctx.as, boss, 'select public.admin_set_assist_enabled(true)');
+      await call(ctx.as, boss, "select public.admin_set_assist_enabled(true, 'scenario check')");
       const audit = await ctx.admin.query("select count(*)::int as n from public.audit_log where action = 'assist_enabled' and actor = $1", [boss.userId]);
       assert.equal(audit.rows[0].n, 1);
       await call(ctx.as, boss, 'select public.admin_set_assist_enabled(false)');

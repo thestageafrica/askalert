@@ -55,6 +55,7 @@ const operations: NavItem[] = [
   { href: '/usage', label: 'Usage', icon: <UsageIcon /> },
   { href: '/cost', label: 'Cost', icon: <CostIcon /> },
   { href: '/agent', label: 'Agent', icon: <ChatIcon /> },
+  { href: '/agent-modes', label: 'Agent modes', icon: <GearIcon /> },
   { href: '/settings', label: 'Settings', icon: <GearIcon /> },
 ];
 
