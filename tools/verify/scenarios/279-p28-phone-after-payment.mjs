@@ -177,9 +177,12 @@ export const tests = [
       const c = await chatWithVisit(ctx);
       await pay(admin, c);
       await assert.rejects(asUser(as, c.buyer.userId ?? c.buyer, "select public.relay_hide_allowed_phones('x')"), /permission denied/);
+      // Migration 247 builds on 221, so it is undone first and put back last.
+      await admin.query(sqlFile('rollbacks', '20261211000247_paid_chat_number_not_flagged.down.sql'));
       await admin.query(sqlFile('rollbacks', '20261211000221_phone_after_payment.down.sql'));
       assert.doesNotMatch((await say(ctx, c.buyer, c, '0803 123 4567')).body, /0803/);
       await admin.query(sqlFile('migrations', '20261211000221_phone_after_payment.sql'));
+      await admin.query(sqlFile('migrations', '20261211000247_paid_chat_number_not_flagged.sql'));
       assert.equal((await say(ctx, c.buyer, c, '0803 123 4567')).body, '0803 123 4567');
     },
   },
