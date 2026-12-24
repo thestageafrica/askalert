@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { makeChat, send } from '../p23x-fixtures.mjs';
+import { reapplyLater } from '../p28-fixtures.mjs';
 
 export const title = 'Relay contact masking: written-out, split and disguised numbers, emails and handles; everyday numbers pass';
 
@@ -114,6 +115,7 @@ export const tests = [
       assert.equal((await admin.query("select to_regprocedure('public.mask_relay_contacts(text)') as f")).rows[0].f, null);
       assert.equal(await mask(admin, 'o8o3 123 4567'), 'o8o3 123 4567');
       await admin.query(sqlFile('migrations', '20261211000217_relay_contact_masking.sql'));
+      await reapplyLater(admin, 221);
     },
   },
 ];

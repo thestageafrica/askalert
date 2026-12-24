@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { makeChat, send } from '../p23x-fixtures.mjs';
+import { reapplyLater } from '../p28-fixtures.mjs';
 
 export const title = 'Street addresses are hidden in Relay chats until payment, then a visit address card is posted';
 
@@ -154,6 +155,7 @@ export const tests = [
       await admin.query(sqlFile('rollbacks', '20261211000216_chat_address_masking.down.sql'));
       assert.equal((await admin.query("select to_regprocedure('public.mask_street_address(text)') as f")).rows[0].f, null);
       await admin.query(sqlFile('migrations', '20261211000216_chat_address_masking.sql'));
+      await reapplyLater(admin, 217, 220, 221);
     },
   },
 ];

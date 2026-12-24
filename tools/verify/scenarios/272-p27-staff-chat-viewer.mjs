@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { asAnon, asUser, newUser, staffUser, svc } from '../p24x-fixtures.mjs';
+import { reapplyLater } from '../p28-fixtures.mjs';
 import { makeChat, send } from '../p23x-fixtures.mjs';
 
 export const title = 'Staff chat viewer: who may open, case and reason, aliases only, append-only record, hourly limit';
@@ -99,6 +100,7 @@ export const tests = [
       const gone = await admin.query("select to_regclass('public.staff_chat_views') as t");
       assert.equal(gone.rows[0].t, null);
       await admin.query(sqlFile('migrations', '20261211000214_staff_chat_viewer.sql'));
+      await reapplyLater(admin, 218, 221);
     },
   },
 ];

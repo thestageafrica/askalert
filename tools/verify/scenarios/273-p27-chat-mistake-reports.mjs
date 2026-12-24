@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { asAnon, asUser, newUser, staffUser, svc } from '../p24x-fixtures.mjs';
+import { reapplyLater } from '../p28-fixtures.mjs';
 import { makeChat, send } from '../p23x-fixtures.mjs';
 
 export const title = 'Report a mistake: both sides report, staff queue with who and why, and no deleting a chat under review';
@@ -110,6 +111,7 @@ export const tests = [
       await admin.query(sqlFile('rollbacks', '20261211000215_chat_mistake_reports.down.sql'));
       assert.equal((await admin.query("select to_regclass('public.chat_mistake_reports') as t")).rows[0].t, null);
       await admin.query(sqlFile('migrations', '20261211000215_chat_mistake_reports.sql'));
+      await reapplyLater(admin, 219);
     },
   },
 ];

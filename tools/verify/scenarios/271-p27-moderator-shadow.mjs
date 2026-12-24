@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { asUser, newUser, staffUser, svc } from '../p24x-fixtures.mjs';
+import { reapplyLater } from '../p28-fixtures.mjs';
 import { makeChat, send } from '../p23x-fixtures.mjs';
 
 export const title = 'Moderator test mode: delivery unchanged, no text kept, errors recorded, super-admin switch, review marks';
@@ -151,6 +152,7 @@ export const tests = [
         assert.equal(await exists(), false);
         assert.equal((await admin.query("select to_regprocedure('public.admin_set_moderator_mode(text)') is not null as e")).rows[0].e, true);
         await admin.query(sqlFile('migrations', '20261211000213_moderator_shadow_review.sql'));
+        await reapplyLater(admin, 221);
         assert.equal(await exists(), true);
       } finally {
         await admin.query('rollback');
