@@ -4,7 +4,6 @@ import { authClient } from '../auth/supabase-auth';
 export const MISTAKE_CATEGORIES = [
   { value: 'wrong_amount', label: 'Wrong amount' },
   { value: 'wrong_information', label: 'Wrong information' },
-  { value: 'inappropriate_message', label: 'Inappropriate message' },
   { value: 'wrongly_blocked', label: 'My message was wrongly blocked or hidden' },
   { value: 'other', label: 'Something else' },
 ] as const;

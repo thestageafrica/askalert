@@ -7,9 +7,8 @@ import { Button, cn } from '@askalert/ui';
 import { Avatar } from '../app/avatar';
 import { ChatBubble, ChatDayPill } from '../app/chat-bubble';
 import { ChatBackButton } from '../app/chat-back-button';
-import { ChatReportSheet } from '../app/chat-report-sheet';
-import { MistakeReportSheet } from '../app/mistake-report-sheet';
-import { MISTAKE_THANKS } from '../../lib/app/mistake-report';
+import { ReportProblemSheet } from '../app/report-problem-sheet';
+import { REPORT_PROBLEM } from '../../lib/app/report-problem';
 import { PendingPhotoStrip, PhotoPickButton, useChatPhotoDraft } from '../app/chat-photos';
 import { buildChatTimeline } from '../../lib/app/chat-timeline';
 import {
@@ -53,8 +52,7 @@ export function VendorChatView({ conversationId }: { conversationId: string }) {
   const [draft, setDraft] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
   const [maskNotice, setMaskNotice] = useState(false);
-  const [reportOpen, setReportOpen] = useState(false);
-  const [mistake, setMistake] = useState<{ messageId: string | null } | null>(null);
+  const [problem, setProblem] = useState<{ messageId: string | null } | null>(null);
   const [busy, setBusy] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -287,7 +285,7 @@ export function VendorChatView({ conversationId }: { conversationId: string }) {
                 peerName={alias}
                 peerPhotoUrl={meta?.counterpartAvatarUrl}
                 selfFrom="vendor"
-                onReportMistake={meta?.kind === 'buyer_vendor' && isUuid(item.message.id) ? (messageId) => setMistake({ messageId }) : undefined}
+                onReportMistake={meta?.kind === 'buyer_vendor' && isUuid(item.message.id) ? (messageId) => setProblem({ messageId }) : undefined}
               />
             ),
           )}
@@ -360,21 +358,9 @@ export function VendorChatView({ conversationId }: { conversationId: string }) {
             </button>
           </div>
           <div className="mt-2 flex flex-wrap gap-2">
-            <button
-              type="button"
-              className={cn(
-                'min-h-11 rounded-xl px-3 text-xs font-bold text-muted-foreground',
-                reportOpen && 'text-orange-text',
-              )}
-              onClick={() => setReportOpen(true)}
-            >
-              Report abuse
+            <button type="button" className="min-h-11 rounded-xl px-3 text-xs font-bold text-muted-foreground" onClick={() => setProblem({ messageId: null })}>
+              {REPORT_PROBLEM}
             </button>
-            {meta?.kind === 'buyer_vendor' ? (
-              <button type="button" className="min-h-11 rounded-xl px-3 text-xs font-bold text-muted-foreground" onClick={() => setMistake({ messageId: null })}>
-                Report a mistake
-              </button>
-            ) : null}
             {leadHref ? (
               <Link
                 href={leadHref}
@@ -384,22 +370,14 @@ export function VendorChatView({ conversationId }: { conversationId: string }) {
               </Link>
             ) : null}
           </div>
-          <MistakeReportSheet
+          <ReportProblemSheet
             conversationId={conversationId}
-            target={mistake}
-            onClose={() => setMistake(null)}
-            onSent={() => {
-              setMistake(null);
-              setNotice(MISTAKE_THANKS);
-            }}
-          />
-          <ChatReportSheet
-            conversationId={conversationId}
-            open={reportOpen}
-            onClose={() => setReportOpen(false)}
-            onSent={() => {
-              setReportOpen(false);
-              setNotice('Thanks. Our team will review this chat.');
+            relay={meta?.kind === 'buyer_vendor'}
+            target={problem}
+            onClose={() => setProblem(null)}
+            onSent={(thanks) => {
+              setProblem(null);
+              setNotice(thanks);
             }}
           />
         </div>

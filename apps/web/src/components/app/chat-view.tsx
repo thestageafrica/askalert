@@ -24,9 +24,8 @@ import { useConversations } from '../../lib/app/use-conversations';
 import { Avatar } from './avatar';
 import { ChatBubble, ChatDayPill } from './chat-bubble';
 import { ChatBackButton } from './chat-back-button';
-import { ChatReportSheet } from './chat-report-sheet';
-import { MistakeReportSheet } from './mistake-report-sheet';
-import { MISTAKE_THANKS } from '../../lib/app/mistake-report';
+import { ReportProblemSheet } from './report-problem-sheet';
+import { REPORT_PROBLEM } from '../../lib/app/report-problem';
 import { PendingPhotoStrip, PhotoPickButton, useChatPhotoDraft } from './chat-photos';
 import { AssistSuggestionCard } from './assist-suggestion-card';
 import { AutopilotControls } from './autopilot-controls';
@@ -49,10 +48,8 @@ export function ChatView({ chatId }: { chatId: string }) {
   const { consume, check, refresh: refreshPlan, state: planState } = usePlanStore();
   const mockChat = getChat(chatId);
   const hubConversationId = isUuid(chatId) ? chatId : null;
-  const [reportOpen, setReportOpen] = useState(false);
-  const [reportThanks, setReportThanks] = useState(false);
-  const [mistake, setMistake] = useState<{ messageId: string | null } | null>(null);
-  const [mistakeSent, setMistakeSent] = useState(false);
+  const [problem, setProblem] = useState<{ messageId: string | null } | null>(null);
+  const [problemThanks, setProblemThanks] = useState<string | null>(null);
   const liveRevision = useChatLive(hubConversationId ?? chatId);
 
   // Use mode-aware RPC — only returns conversations where this user is the buyer.
@@ -554,7 +551,7 @@ export function ChatView({ chatId }: { chatId: string }) {
               peerName={chat.vendorAlias}
               peerPhotoUrl={hubMeta?.photoUrl}
               requestHref={hubMeta?.requestId ? requestHref(hubMeta.requestId) : null}
-              onReportMistake={hubMeta?.relay && isUuid(item.message.id) ? (messageId) => setMistake({ messageId }) : undefined}
+              onReportMistake={hubMeta?.relay && isUuid(item.message.id) ? (messageId) => setProblem({ messageId }) : undefined}
             />
           ),
         )}
@@ -740,24 +737,14 @@ export function ChatView({ chatId }: { chatId: string }) {
           <div className="flex items-center justify-between gap-2">
             <button
               type="button"
-              className="min-h-9 rounded-xl px-2 text-xs font-bold text-muted-foreground transition hover:text-orange-text"
-              onClick={() => setReportOpen(true)}
+              className="min-h-11 rounded-xl px-2 text-xs font-bold text-muted-foreground transition hover:text-orange-text"
+              onClick={() => setProblem({ messageId: null })}
             >
-              Report abuse
+              {REPORT_PROBLEM}
             </button>
-            {hubMeta?.relay ? (
-              <button type="button" className="min-h-11 rounded-xl px-2 text-xs font-bold text-muted-foreground transition hover:text-orange-text" onClick={() => setMistake({ messageId: null })}>
-                Report a mistake
-              </button>
-            ) : null}
-            {mistakeSent ? (
+            {problemThanks ? (
               <span className="text-xs font-semibold text-foreground" role="status">
-                {MISTAKE_THANKS}
-              </span>
-            ) : null}
-            {reportThanks ? (
-              <span className="text-xs font-semibold text-foreground" role="status">
-                Thanks. Our team will review this chat.
+                {problemThanks}
               </span>
             ) : null}
           </div>
@@ -773,24 +760,14 @@ export function ChatView({ chatId }: { chatId: string }) {
         ) : null}
       </div>
       {hubConversationId ? (
-        <MistakeReportSheet
+        <ReportProblemSheet
           conversationId={hubConversationId}
-          target={mistake}
-          onClose={() => setMistake(null)}
-          onSent={() => {
-            setMistake(null);
-            setMistakeSent(true);
-          }}
-        />
-      ) : null}
-      {hubConversationId ? (
-        <ChatReportSheet
-          conversationId={hubConversationId}
-          open={reportOpen}
-          onClose={() => setReportOpen(false)}
-          onSent={() => {
-            setReportOpen(false);
-            setReportThanks(true);
+          relay={Boolean(hubMeta?.relay)}
+          target={problem}
+          onClose={() => setProblem(null)}
+          onSent={(thanks) => {
+            setProblem(null);
+            setProblemThanks(thanks);
           }}
         />
       ) : null}

@@ -6,6 +6,7 @@ import { ChatMessageBody, chatBodyIsStructured } from './chat-message-body';
 import { ChatPhotoGrid } from './chat-photos';
 import { PHOTO_ONLY_TEXT } from '../../lib/app/chat-photo';
 import { parseAddressCard } from '../../lib/app/address-card';
+import { REPORT_PROBLEM } from '../../lib/app/report-problem';
 import type { TimelineMessage } from '../../lib/app/chat-timeline';
 
 export function ChatDayPill({ label }: { label: string }) {
@@ -47,7 +48,7 @@ export function ChatBubble({
   selfFrom?: TimelineMessage['from'];
   /** Where a request reference in a team message leads. */
   requestHref?: string | null;
-  /** Set in Relay chats: opens "Report a mistake" for this message. */
+  /** Set in Relay chats: opens "Report a problem" for this message. */
   onReportMistake?: (messageId: string) => void;
 }) {
   const mine = message.from === selfFrom;
@@ -199,8 +200,8 @@ export function ChatBubble({
             'flex size-11 shrink-0 items-center justify-center self-end rounded-full text-muted-foreground transition hover:bg-orange-500/10 hover:text-orange-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500',
             mine && 'order-first',
           )}
-          aria-label="Report a mistake in this message"
-          title="Report a mistake"
+          aria-label={`${REPORT_PROBLEM} with this message`}
+          title={REPORT_PROBLEM}
           onClick={() => onReportMistake(message.id)}
         >
           <span aria-hidden>⋯</span>

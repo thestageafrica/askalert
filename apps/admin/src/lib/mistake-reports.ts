@@ -21,7 +21,7 @@ export type MistakeReport = z.infer<typeof mistakeReportsSchema>[number];
 
 const LABELS: Record<string, string> = {
   wrong_amount: 'Wrong amount',
-  wrong_information: 'Wrong information',
+  wrong_information: 'Wrong amount or information',
   inappropriate_message: 'Inappropriate message',
   wrongly_blocked: 'Wrongly blocked or hidden',
   other: 'Something else',

@@ -2,41 +2,49 @@
 
 import { useState } from 'react';
 import { Button, cn } from '@askalert/ui';
-import { MISTAKE_CATEGORIES, submitMistakeReport, type MistakeCategory } from '../../lib/app/mistake-report';
+import { REPORT_CATEGORIES, type ReportCategory } from '../../lib/app/chat-report';
+import { problemChoices, REPORT_PROBLEM, submitProblem, type ProblemChoice } from '../../lib/app/report-problem';
 
-/** "Report a mistake" for one message (messageId set) or the whole chat (messageId null). */
-export function MistakeReportSheet({
+/** One report form for the buyer and vendor chats. messageId null means the whole chat. */
+export function ReportProblemSheet({
   conversationId,
+  relay,
   target,
   onClose,
   onSent,
 }: {
   conversationId: string;
+  /** True in a buyer and vendor chat. */
+  relay: boolean;
   /** null = closed. */
   target: { messageId: string | null } | null;
   onClose: () => void;
-  onSent: () => void;
+  onSent: (thanks: string) => void;
 }) {
-  const [category, setCategory] = useState<MistakeCategory>('wrong_information');
+  const [choice, setChoice] = useState<ProblemChoice>('abuse');
+  const [abuseCategory, setAbuseCategory] = useState<ReportCategory>('harassment');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   if (!target) return null;
+  const choices = problemChoices(relay);
+  const picked = choices.some((c) => c.value === choice) ? choice : 'abuse';
 
   const submit = () => {
     if (busy) return;
     setBusy(true);
     setError(null);
-    void submitMistakeReport({ conversationId, category, note, messageId: target.messageId }).then((result) => {
+    void submitProblem({ choice: picked, abuseCategory, conversationId, messageId: target.messageId, note }).then((result) => {
       setBusy(false);
       if (!result.ok) {
         setError(result.error);
         return;
       }
       setNote('');
-      setCategory('wrong_information');
-      onSent();
+      setChoice('abuse');
+      setAbuseCategory('harassment');
+      onSent(result.thanks);
     });
   };
 
@@ -45,49 +53,68 @@ export function MistakeReportSheet({
       <div
         role="dialog"
         aria-modal="true"
-        aria-labelledby="mistake-title"
+        aria-labelledby="problem-title"
         className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-[1.75rem] border border-border/70 bg-card p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-xl sm:rounded-[1.75rem]"
         onClick={(event) => event.stopPropagation()}
       >
-        <h2 id="mistake-title" className="text-lg font-extrabold text-foreground">
-          Report a mistake
+        <h2 id="problem-title" className="text-lg font-extrabold text-foreground">
+          {REPORT_PROBLEM}
         </h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          {target.messageId ? 'About the message you picked.' : 'About this chat.'} The AskAlert team may read the chat to check it.
+          {target.messageId ? 'About the message you picked.' : 'About this chat.'} The AskAlert team may read the chat to check it. The other person is not told.
         </p>
         <fieldset className="mt-4 space-y-2">
           <legend className="sr-only">What went wrong</legend>
-          {MISTAKE_CATEGORIES.map((item) => (
+          {choices.map((item) => (
             <label
               key={item.value}
               className={cn(
                 'flex min-h-11 cursor-pointer items-center gap-3 rounded-2xl border px-3.5 text-sm font-semibold text-foreground transition',
-                category === item.value ? 'border-orange-500/60 bg-orange-500/10' : 'border-border/70 bg-surface-subtle hover:border-orange-500/40',
+                picked === item.value ? 'border-orange-500/60 bg-orange-500/10' : 'border-border/70 bg-surface-subtle hover:border-orange-500/40',
               )}
             >
               <input
                 type="radio"
-                name="mistake-category"
+                name="problem-choice"
                 value={item.value}
-                checked={category === item.value}
-                onChange={() => setCategory(item.value)}
+                checked={picked === item.value}
+                onChange={() => setChoice(item.value)}
                 className="size-4 accent-orange-500"
               />
               {item.label}
             </label>
           ))}
         </fieldset>
-        <label htmlFor="mistake-note" className="mt-4 block text-sm font-bold text-foreground">
-          Short note <span className="font-normal text-muted-foreground">(optional)</span>
+        {picked === 'abuse' ? (
+          <label className="mt-4 block text-sm font-bold text-foreground">
+            What kind?
+            <select
+              className="mt-1.5 block min-h-11 w-full rounded-2xl border border-border/70 bg-surface-subtle px-3 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
+              value={abuseCategory}
+              onChange={(event) => {
+                const next = REPORT_CATEGORIES.find((c) => c.value === event.target.value);
+                if (next) setAbuseCategory(next.value);
+              }}
+            >
+              {REPORT_CATEGORIES.map((item) => (
+                <option key={item.value} value={item.value}>
+                  {item.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+        <label htmlFor="problem-note" className="mt-4 block text-sm font-bold text-foreground">
+          Short note <span className="font-normal text-muted-foreground">(optional, no names, numbers or addresses)</span>
         </label>
         <textarea
-          id="mistake-note"
+          id="problem-note"
           rows={3}
           maxLength={280}
           value={note}
           onChange={(event) => setNote(event.target.value)}
           className="mt-1.5 w-full resize-none rounded-2xl border border-border/70 bg-surface-subtle px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:border-orange-500/50 focus:outline-none focus:ring-2 focus:ring-orange-500/25"
-          placeholder="What should it be?"
+          placeholder="What happened?"
         />
         {error ? (
           <p className="mt-2 text-sm font-semibold text-danger" role="alert">
