@@ -34,6 +34,7 @@ export function ChatBubble({
   peerPhotoUrl,
   selfFrom = 'buyer',
   requestHref,
+  onReportMistake,
 }: {
   message: TimelineMessage;
   group: 'single' | 'start' | 'middle' | 'end';
@@ -45,6 +46,8 @@ export function ChatBubble({
   selfFrom?: TimelineMessage['from'];
   /** Where a request reference in a team message leads. */
   requestHref?: string | null;
+  /** Set in Relay chats: opens "Report a mistake" for this message. */
+  onReportMistake?: (messageId: string) => void;
 }) {
   const mine = message.from === selfFrom;
   const system = message.from === 'system';
@@ -175,6 +178,20 @@ export function ChatBubble({
           </p>
         ) : null}
       </div>
+      {onReportMistake && !system ? (
+        <button
+          type="button"
+          className={cn(
+            'flex size-11 shrink-0 items-center justify-center self-end rounded-full text-muted-foreground transition hover:bg-orange-500/10 hover:text-orange-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500',
+            mine && 'order-first',
+          )}
+          aria-label="Report a mistake in this message"
+          title="Report a mistake"
+          onClick={() => onReportMistake(message.id)}
+        >
+          <span aria-hidden>⋯</span>
+        </button>
+      ) : null}
     </div>
   );
 }

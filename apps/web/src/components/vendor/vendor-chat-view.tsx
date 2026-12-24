@@ -8,6 +8,8 @@ import { Avatar } from '../app/avatar';
 import { ChatBubble, ChatDayPill } from '../app/chat-bubble';
 import { ChatBackButton } from '../app/chat-back-button';
 import { ChatReportSheet } from '../app/chat-report-sheet';
+import { MistakeReportSheet } from '../app/mistake-report-sheet';
+import { MISTAKE_THANKS } from '../../lib/app/mistake-report';
 import { PendingPhotoStrip, PhotoPickButton, useChatPhotoDraft } from '../app/chat-photos';
 import { buildChatTimeline } from '../../lib/app/chat-timeline';
 import {
@@ -52,6 +54,7 @@ export function VendorChatView({ conversationId }: { conversationId: string }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [maskNotice, setMaskNotice] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
+  const [mistake, setMistake] = useState<{ messageId: string | null } | null>(null);
   const [busy, setBusy] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -284,6 +287,7 @@ export function VendorChatView({ conversationId }: { conversationId: string }) {
                 peerName={alias}
                 peerPhotoUrl={meta?.counterpartAvatarUrl}
                 selfFrom="vendor"
+                onReportMistake={meta?.kind === 'buyer_vendor' && isUuid(item.message.id) ? (messageId) => setMistake({ messageId }) : undefined}
               />
             ),
           )}
@@ -366,6 +370,11 @@ export function VendorChatView({ conversationId }: { conversationId: string }) {
             >
               Report abuse
             </button>
+            {meta?.kind === 'buyer_vendor' ? (
+              <button type="button" className="min-h-11 rounded-xl px-3 text-xs font-bold text-muted-foreground" onClick={() => setMistake({ messageId: null })}>
+                Report a mistake
+              </button>
+            ) : null}
             {leadHref ? (
               <Link
                 href={leadHref}
@@ -375,6 +384,15 @@ export function VendorChatView({ conversationId }: { conversationId: string }) {
               </Link>
             ) : null}
           </div>
+          <MistakeReportSheet
+            conversationId={conversationId}
+            target={mistake}
+            onClose={() => setMistake(null)}
+            onSent={() => {
+              setMistake(null);
+              setNotice(MISTAKE_THANKS);
+            }}
+          />
           <ChatReportSheet
             conversationId={conversationId}
             open={reportOpen}

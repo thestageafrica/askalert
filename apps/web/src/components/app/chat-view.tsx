@@ -25,6 +25,8 @@ import { Avatar } from './avatar';
 import { ChatBubble, ChatDayPill } from './chat-bubble';
 import { ChatBackButton } from './chat-back-button';
 import { ChatReportSheet } from './chat-report-sheet';
+import { MistakeReportSheet } from './mistake-report-sheet';
+import { MISTAKE_THANKS } from '../../lib/app/mistake-report';
 import { PendingPhotoStrip, PhotoPickButton, useChatPhotoDraft } from './chat-photos';
 import { AssistSuggestionCard } from './assist-suggestion-card';
 import { AutopilotControls } from './autopilot-controls';
@@ -49,6 +51,8 @@ export function ChatView({ chatId }: { chatId: string }) {
   const hubConversationId = isUuid(chatId) ? chatId : null;
   const [reportOpen, setReportOpen] = useState(false);
   const [reportThanks, setReportThanks] = useState(false);
+  const [mistake, setMistake] = useState<{ messageId: string | null } | null>(null);
+  const [mistakeSent, setMistakeSent] = useState(false);
   const liveRevision = useChatLive(hubConversationId ?? chatId);
 
   // Use mode-aware RPC — only returns conversations where this user is the buyer.
@@ -73,6 +77,7 @@ export function ChatView({ chatId }: { chatId: string }) {
                 ? row.categorySlug.replace(/-/g, ' ')
                 : 'Vendor chat',
           requestId: row.requestId,
+          relay: row.kind === 'buyer_vendor',
         };
       })()
     : null;
@@ -549,6 +554,7 @@ export function ChatView({ chatId }: { chatId: string }) {
               peerName={chat.vendorAlias}
               peerPhotoUrl={hubMeta?.photoUrl}
               requestHref={hubMeta?.requestId ? requestHref(hubMeta.requestId) : null}
+              onReportMistake={hubMeta?.relay && isUuid(item.message.id) ? (messageId) => setMistake({ messageId }) : undefined}
             />
           ),
         )}
@@ -739,6 +745,16 @@ export function ChatView({ chatId }: { chatId: string }) {
             >
               Report abuse
             </button>
+            {hubMeta?.relay ? (
+              <button type="button" className="min-h-11 rounded-xl px-2 text-xs font-bold text-muted-foreground transition hover:text-orange-text" onClick={() => setMistake({ messageId: null })}>
+                Report a mistake
+              </button>
+            ) : null}
+            {mistakeSent ? (
+              <span className="text-xs font-semibold text-foreground" role="status">
+                {MISTAKE_THANKS}
+              </span>
+            ) : null}
             {reportThanks ? (
               <span className="text-xs font-semibold text-foreground" role="status">
                 Thanks. Our team will review this chat.
@@ -756,6 +772,17 @@ export function ChatView({ chatId }: { chatId: string }) {
           </button>
         ) : null}
       </div>
+      {hubConversationId ? (
+        <MistakeReportSheet
+          conversationId={hubConversationId}
+          target={mistake}
+          onClose={() => setMistake(null)}
+          onSent={() => {
+            setMistake(null);
+            setMistakeSent(true);
+          }}
+        />
+      ) : null}
       {hubConversationId ? (
         <ChatReportSheet
           conversationId={hubConversationId}
