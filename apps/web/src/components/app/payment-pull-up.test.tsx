@@ -68,6 +68,7 @@ describe('every place a payment starts goes through the pull-up', () => {
       'components/app/plan-view.tsx', // plans and credits keep their own flow
       'components/booking/closed-booking-card.tsx', // opens an existing invoice to read it
       'lib/app/pull-up.ts', // where the pull-up leads
+      'lib/auth/safe-next.ts', // a pay link survives sign-in (named in its comment); it starts no payment
     ]);
   });
 

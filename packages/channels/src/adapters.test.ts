@@ -4,7 +4,8 @@ import { AppAdapter } from './app-adapter';
 import { WhatsAppAdapterStub } from './whatsapp-adapter';
 import { relayMessage } from './relay';
 
-const now = new Date('2026-11-24T12:00:00.000Z');
+// relayMessage judges the plan by the real clock, so the plans made here must start now. A fixed date ran out after 30 days.
+const now = new Date();
 
 describe('channel adapters', () => {
   it('AppAdapter delivers in-app messages', async () => {
@@ -58,6 +59,19 @@ describe('channel adapters', () => {
     });
     expect(result.blocked).toBe(true);
     expect(adapter.outbox).toHaveLength(0);
+  });
+
+  it('relayMessage blocks a relayed message once the plan period has ended', async () => {
+    const ended = createFreeSubscription({ userId: 'u1', audience: 'buyer', now: new Date('2020-01-01T00:00:00.000Z') });
+    const adapter = new AppAdapter();
+    const result = await relayMessage({
+      state: ended,
+      adapter,
+      message: { id: 'm6', threadId: 't1', senderRole: 'buyer', body: 'Is Friday free?', filtered: false },
+      context: { userId: 'u1', channel: 'app', relayed: true },
+    });
+    expect(result.blocked).toBe(true);
+    expect(result.send).toBeUndefined();
   });
 
   it('relayMessage masks phones then sends on app', async () => {

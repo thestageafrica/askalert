@@ -15,6 +15,25 @@ describe('next links', () => {
     expect(safeNextPath(path)).toBe('/app/');
   });
 
+  it('keeps a pay link with its whole query through sign-in, sign-up and the confirmation link', () => {
+    const pay = '/checkout/?id=7b0c2f4e-1111-4222-8333-944445555666&status=successful&tx_ref=AA%2F1';
+    // What RequireAuth puts in the address, and what the sign-in page reads from it.
+    const signIn = new URL(`/auth/sign-in/?next=${encodeURIComponent(safeNextPath(pay))}`, 'https://site.example');
+    const atSignIn = safeNextPath(signIn.searchParams.get('next'));
+    expect(atSignIn).toBe(pay);
+    const callback = new URL(withNext('/auth/callback/', atSignIn), 'https://site.example');
+    expect(callbackNextPath(callback.searchParams.get('next'))).toBe(pay);
+    expect(callbackNextPath(encodeURIComponent(pay))).toBe(pay);
+  });
+
+  it.each(['/checkout', '/checkoutx/?id=1', '/checkout-evil/?id=1', '/pay/?id=1', '/admin/?id=1', '/checkout/../admin/?id=1'])(
+    'rejects the unknown route %s',
+    (path) => {
+      expect(safeNextPath(path)).toBe('/app/');
+      expect(callbackNextPath(encodeURIComponent(path))).toBe('/app/');
+    },
+  );
+
   it('is carried to sign-up and into the confirmation link, then read back exactly', () => {
     const redirect = withNext('/auth/callback/', claim);
     const carried = new URL(redirect, 'https://site.example').searchParams.get('next');

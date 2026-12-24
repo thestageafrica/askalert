@@ -7,13 +7,13 @@ import {
   resetGlobalSwitchesCache,
 } from '../../../supabase/functions/_shared/global-switches';
 
-const answer = (over: Record<string, unknown> = {}) => ({ staged_wording: false, quiet_hours_whatsapp: true, quiet_hours_push: true, quiet_hours_email: true, ...over });
+const answer = (over: Record<string, unknown> = {}) => ({ push_events_enabled: true, staged_wording: false, quiet_hours_whatsapp: true, quiet_hours_push: true, quiet_hours_email: true, ...over });
 
 beforeEach(() => resetGlobalSwitchesCache());
 
 describe('the Edge global switches loader', () => {
-  it('defaults are staged wording off and every quiet hours switch on', () => {
-    expect(DEFAULT_GLOBAL_SWITCHES).toEqual({ stagedWording: false, quiet: { whatsapp: true, push: true, email: true } });
+  it('defaults are staged wording off, every quiet hours switch on and event push on', () => {
+    expect(DEFAULT_GLOBAL_SWITCHES).toEqual({ stagedWording: false, quiet: { whatsapp: true, push: true, email: true }, pushEvents: true });
     expect(parseGlobalSwitches(answer())).toEqual(DEFAULT_GLOBAL_SWITCHES);
   });
 
@@ -22,6 +22,8 @@ describe('the Edge global switches loader', () => {
     expect(parseGlobalSwitches(answer({ staged_wording: true }))?.stagedWording).toBe(true);
     expect(parseGlobalSwitches(answer({ quiet_hours_push: 'false' }))?.quiet.push).toBe(true);
     expect(parseGlobalSwitches(answer({ quiet_hours_push: false }))?.quiet).toEqual({ whatsapp: true, push: false, email: true });
+    expect(parseGlobalSwitches(answer({ push_events_enabled: 'false' }))?.pushEvents).toBe(true);
+    expect(parseGlobalSwitches(answer({ push_events_enabled: false }))?.pushEvents).toBe(false);
     expect(parseGlobalSwitches(null)).toBeNull();
   });
 
