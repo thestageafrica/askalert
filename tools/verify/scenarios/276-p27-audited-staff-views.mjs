@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { asUser, staffUser, svc } from '../p24x-fixtures.mjs';
+import { asUser, newUser, staffUser, svc } from '../p24x-fixtures.mjs';
 import { makeChat, send } from '../p23x-fixtures.mjs';
 
 export const title = 'Staff views of chat text and contacts need a reason, leave a record, share the hourly limit; no direct reads';
@@ -97,6 +97,21 @@ export const tests = [
       assert.equal(await direct(w.buyer), 2);
       assert.equal((await rpc(as, w.buyer, 'public.conversation_get_messages($1)', [w.conversationId])).length, 2);
       assert.ok((await rpc(as, w.buyer, 'public.conversation_list_for_me()')).some((c) => c.id === w.conversationId));
+    },
+  },
+  {
+    name: 'an unverified phone on a profile gives no seat; a verified one does',
+    async run(ctx) {
+      const { admin, as } = ctx;
+      const w = await world(ctx);
+      const other = await newUser(admin);
+      const phone = `+23481${Math.floor(10000000 + Math.random() * 89999999)}`;
+      await admin.query('update public.profiles set phone_e164 = $2 where id = $1', [other, phone]);
+      const identity = (await admin.query('insert into public.whatsapp_identities (phone_e164, phone_hash) values ($1, $2) returning id', [phone, `h-${phone}`])).rows[0].id;
+      await admin.query("insert into public.conversation_participants (conversation_id, participant_key, role, whatsapp_identity_id) values ($1, $3, 'buyer', $2)", [w.conversationId, identity, `wa:${identity}`]);
+      await assert.rejects(rpc(as, other, 'public.conversation_get_messages($1)', [w.conversationId]), /forbidden/);
+      await admin.query('insert into public.verified_phones (user_id, phone_e164) values ($1, $2)', [other, phone]);
+      assert.equal((await rpc(as, other, 'public.conversation_get_messages($1)', [w.conversationId])).length, 2);
     },
   },
   {

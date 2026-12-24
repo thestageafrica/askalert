@@ -132,7 +132,7 @@ $$;
 revoke all on function public.admin_open_review_message(uuid, text, text) from public, anon;
 grant execute on function public.admin_open_review_message(uuid, text, text) to authenticated;
 
--- A real seat in the chat. Being staff is not one.
+-- A real seat in the chat. Being staff is not one. A phone counts only once verified, as in migration 193.
 create or replace function public.conversation_user_has_seat(p_conversation_id uuid)
 returns boolean
 language sql
@@ -162,6 +162,8 @@ as $$
                      where pr.id = auth.uid()
                        and pr.phone_e164 is not null
                        and pr.phone_e164 = wi.phone_e164
+                       and exists (select 1 from public.verified_phones verified
+                                    where verified.user_id = pr.id and verified.phone_e164 = wi.phone_e164 and verified.released_at is null)
                   )
                 )
             )
