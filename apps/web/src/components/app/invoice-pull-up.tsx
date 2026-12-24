@@ -7,6 +7,7 @@ import { checkoutHref } from '../../lib/app/pull-up';
 import { usePaymentSandbox } from '../../lib/app/payment-mode';
 import { navigateStatic } from '../../lib/app/static-nav';
 import { PaymentPullUp } from './payment-pull-up';
+import { RefundRules } from './refund-rules';
 
 /**
  * The pull-up for a payment that already exists (a booking stage, an inspection fee, a job balance,
@@ -53,6 +54,8 @@ export function InvoicePullUp({
       onConfirm={() => {
         if (paymentId) navigateStatic(checkoutHref(paymentId));
       }}
-    />
+    >
+      <RefundRules target={paymentId ? { paymentId } : null} />
+    </PaymentPullUp>
   );
 }

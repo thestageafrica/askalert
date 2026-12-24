@@ -18,6 +18,7 @@ import {
 } from '../../lib/checkout-remote';
 import { RENT_NOTICE, fetchBookingPlan } from '../../lib/app/booking-plan';
 import { InvoiceLineItems } from '../../components/app/invoice-line-items';
+import { RefundRules } from '../../components/app/refund-rules';
 import { legacyBreakdown } from '../../lib/app/invoice-fallback';
 import { pollRemotePaymentStatus } from '../../lib/app/buyer-remote';
 
@@ -755,6 +756,7 @@ function CheckoutBody() {
             {/* Pay button */}
             {(isUnpaid || isFailed || isStaleProcessing) && (
               <>
+                <RefundRules target={{ paymentId: invoice.id }} />
                 <Button
                   size="lg"
                   variant="primary"

@@ -40,6 +40,7 @@ export const tests = [
     name: 'web and admin screens: every named function is executable when signed in',
     async run({ admin }) {
       const names = quotedNames('apps/web/src/', quotedNames('apps/admin/src/'));
+      assert.ok(names.has('get_refund_rules'), 'the refund rules call is one of the names checked');
       assert.deepEqual(await refused(admin, names, 'authenticated'), []);
     },
   },

@@ -73,6 +73,14 @@ describe('a button tap', () => {
     expect(await handleBookingButton(deps, { userId: BUYER, identityId: 'i1', replyId: 'choose:abc' })).toBeNull();
   });
 
+  it('the pay link message says where the refund rules are, with a link to the Terms', async () => {
+    const { deps } = makeDeps({ status: 'payment', payment: { payment_id: 'pay-1', amount_minor: 4000000, label: 'Job balance' } });
+    const replies = (await handleBookingButton(deps, { userId: BUYER, identityId: 'i1', replyId: await token(BUYER, 'accept_job_price') })) ?? [];
+    const body = replies[0]?.kind === 'cta_url' ? replies[0].body : '';
+    expect(body).toContain('The refund rules are on that page, above the Pay button.');
+    expect(body).toContain(`${deps.siteUrl.replace(/\/$/, '')}/terms/`);
+  });
+
   it('a payment becomes a pay link for that one payment, with the amount and no phone number', async () => {
     const { deps } = makeDeps({ status: 'payment', payment: { payment_id: 'pay-1', amount_minor: 4000000, label: 'Job balance' } });
     const replies = await handleBookingButton(deps, { userId: BUYER, identityId: 'i1', replyId: await token(BUYER, 'accept_job_price') });

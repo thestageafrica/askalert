@@ -115,7 +115,7 @@ function outcomeReplies(result: BookingApplyResult, deps: BookingInboundDeps): B
       return [
         {
           kind: 'cta_url',
-          body: `Pay ${money(result.payment.amount_minor)}${result.payment.label ? ` for ${result.payment.label.toLowerCase()}` : ''}. This link is for this payment only and stops working once it is paid or replaced.`,
+          body: `Pay ${money(result.payment.amount_minor)}${result.payment.label ? ` for ${result.payment.label.toLowerCase()}` : ''}. This link is for this payment only and stops working once it is paid or replaced.\nThe refund rules are on that page, above the Pay button. Terms: ${deps.siteUrl.replace(/\/$/, '')}/terms/`,
           displayText: 'Pay now',
           url,
         },

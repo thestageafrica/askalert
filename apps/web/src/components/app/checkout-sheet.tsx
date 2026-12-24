@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { PaymentPullUp } from './payment-pull-up';
+import { RefundRules } from './refund-rules';
 import { usePaymentSandbox } from '../../lib/app/payment-mode';
 import { showInstallPromptAfterBooking } from '../pwa/install-prompt';
 import { checkoutRemoteBuyerQuote } from '../../lib/app/buyer-remote';
@@ -96,6 +97,8 @@ export function CheckoutSheet({
         }
         void onConfirm();
       }}
-    />
+    >
+      <RefundRules target={open ? { quoteId: quote.id } : null} />
+    </PaymentPullUp>
   );
 }
