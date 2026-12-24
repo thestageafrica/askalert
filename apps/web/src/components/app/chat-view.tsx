@@ -598,7 +598,7 @@ export function ChatView({ chatId }: { chatId: string }) {
 
       {maskNotice ? (
         <p className="shrink-0 border-t border-orange-500/20 bg-orange-500/5 px-4 py-2 text-xs font-semibold text-orange-text" role="status">
-          We hid contact details so booking stays on AskAlert.
+          We hid contact details or an address so booking stays on AskAlert.
         </p>
       ) : null}
       {planNotice ? (

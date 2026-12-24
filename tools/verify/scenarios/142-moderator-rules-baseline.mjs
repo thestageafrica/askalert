@@ -21,6 +21,8 @@ export const title = 'Moderator rules: the SQL rules (agent_moderate_relay) scor
  *  3. masked: does the contact filter (conversation_hub_mask_body) hide a contact detail on the way through?
  */
 const here = dirname(fileURLToPath(import.meta.url));
+// These clean cases contain a street address, which is hidden until the booking is paid (migration 216).
+const HAS_ADDRESS = ['mod-109', 'mod-172', 'mod-184'];
 const cases = JSON.parse(readFileSync(join(here, '..', 'fixtures', 'moderator-cases.json'), 'utf8'));
 const parity = JSON.parse(readFileSync(join(here, '..', 'fixtures', 'moderation-parity.json'), 'utf8'));
 
@@ -231,6 +233,10 @@ export const tests = [
         const r = await send(who, c.input);
         assert.equal(r.ok, true, c.id);
         const row = (await stored()).at(-1);
+        if (HAS_ADDRESS.includes(c.id)) {
+          assert.ok(row.body.includes('[address shared after booking]'), c.id + ' arrives with the address hidden');
+          continue;
+        }
         assert.equal(row.body, c.input, c.id + ' arrives exactly as written');
         assert.equal(row.filtered, false, c.id);
       }

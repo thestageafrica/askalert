@@ -15,6 +15,8 @@ export const title = 'Moderator on the vendor WhatsApp path: process-job.ts (the
  */
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = join(here, '..', '..', '..');
+// These clean cases contain a street address, which is hidden until the booking is paid (migration 216).
+const HAS_ADDRESS = ['mod-109', 'mod-172', 'mod-184'];
 const cases = JSON.parse(readFileSync(join(here, '..', 'fixtures', 'moderator-cases.json'), 'utf8'));
 const load = (rel) => import(pathToFileURL(join(repo, rel)).href);
 
@@ -147,7 +149,10 @@ export const tests = [
         ({ send } = await harness(admin, as, await world(admin, as)));
         for (const c of clean) {
           const r = await send(route, c.input);
-          if (r.delivered && r.row.body === c.input && !r.row.filtered) s.cleanAsWritten += 1;
+          const asExpected = HAS_ADDRESS.includes(c.id)
+            ? r.row?.body.includes('[address shared after booking]')
+            : r.row?.body === c.input && !r.row.filtered;
+          if (r.delivered && asExpected) s.cleanAsWritten += 1;
           else s.cleanOther.push(`${c.id}:${r.delivered ? 'changed' : 'not_delivered'}`);
         }
         summary[route] = s;

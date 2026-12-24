@@ -296,7 +296,7 @@ export function VendorChatView({ conversationId }: { conversationId: string }) {
 
         {maskNotice ? (
           <p className="shrink-0 border-t border-orange-500/20 bg-orange-500/5 px-4 py-2 text-xs font-semibold text-orange-text" role="status">
-            We hid contact details in that message. Keep numbers off this chat.
+            We hid contact details or an address in that message.
           </p>
         ) : null}
         {notice ? (

@@ -5,6 +5,7 @@ import { Avatar } from './avatar';
 import { ChatMessageBody, chatBodyIsStructured } from './chat-message-body';
 import { ChatPhotoGrid } from './chat-photos';
 import { PHOTO_ONLY_TEXT } from '../../lib/app/chat-photo';
+import { parseAddressCard } from '../../lib/app/address-card';
 import type { TimelineMessage } from '../../lib/app/chat-timeline';
 
 export function ChatDayPill({ label }: { label: string }) {
@@ -59,6 +60,7 @@ export function ChatBubble({
   const hasPhotos = Boolean(message.photos?.length);
   const text = hasPhotos && rawText.trim() === PHOTO_ONLY_TEXT ? '' : rawText;
   const structured = chatBodyIsStructured(text);
+  const addressCard = system ? parseAddressCard(text) : null;
 
   const tightTop = group === 'middle' || group === 'end';
   const radiusMine =
@@ -151,12 +153,24 @@ export function ChatBubble({
             <ChatPhotoGrid photos={message.photos ?? []} />
           </div>
         ) : null}
+        {addressCard ? (
+          <dl className="space-y-1 rounded-xl border border-border bg-card px-3 py-2.5 text-left text-foreground">
+            <p className="text-sm font-extrabold">{addressCard.title}</p>
+            {addressCard.rows.map((row) => (
+              <div key={row.label}>
+                <dt className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">{row.label}</dt>
+                <dd className="text-sm [overflow-wrap:anywhere]">{row.value}</dd>
+              </div>
+            ))}
+          </dl>
+        ) : (
         <ChatMessageBody
           text={text}
           variant={system ? 'system' : mine ? 'buyer' : agent ? 'agent' : 'vendor'}
         />
+        )}
         {message.filtered ? (
-          <p className="mt-1 text-[10px] font-semibold opacity-80">Contact details hidden</p>
+          <p className="mt-1 text-[10px] font-semibold opacity-80">Some details hidden</p>
         ) : null}
         {message.notice ? <p className="mt-1 text-xs font-semibold">{message.notice}</p> : null}
         {!system ? (
