@@ -30,7 +30,7 @@ export const tests = [
         ['home-care', 'lagos:lekki', 4500000, JSON.stringify({ categoryName: 'Home care', structured: structured('plumbing', 'Plumbing') })])).s;
       const lines = s.split('\n');
       assert.equal(lines[0], 'Home care · Apartment');
-      assert.ok(lines.includes('Plumbing × 1'));
+      assert.ok(lines.includes('Plumbing'), 'a service that is not counted is named without a number');
       assert.ok(lines.includes('Problem: Kitchen sink is leaking under the tap.'));
       assert.ok(lines.includes('Needed: 10 Dec 2026, 09:00'));
       assert.ok(lines.includes('Lekki Phase 1, Lagos'));
@@ -45,7 +45,7 @@ export const tests = [
       const b = (await one(ctx, 'select public.request_build_summary($1,$2,$3,$4::jsonb) as s',
         ['beauty-at-home', 'lagos:victoria-island', null, JSON.stringify({ structured: structured('barbing', 'Barbing / Haircut', { typeName: 'Everyday', budgetMaxMinor: null, attributes: {} }) })])).s;
       assert.match(b, /^Beauty at home|^Beauty At Home/);
-      assert.ok(b.includes('Barbing / Haircut × 1'));
+      assert.ok(b.includes('1 person of Barbing / Haircut'));
       assert.ok(!/budget/i.test(b));
       const none = (await one(ctx, 'select public.request_build_summary($1,$2,$3,$4::jsonb) as s', ['home-care', 'lagos:lekki', null, '{}'])).s;
       assert.equal(none, null);

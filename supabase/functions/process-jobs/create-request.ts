@@ -1,4 +1,5 @@
 /** Deno-local mirror of @askalert/conversation create-request helpers. */
+import { quantityPhrase } from './whatsapp-bundle.js';
 
 type CaptureDraft = {
   categorySlug: string | null;
@@ -13,7 +14,7 @@ type CaptureDraft = {
 
 function summarizeDraft(draft: CaptureDraft): string {
   const services = draft.items
-    .map((item) => `${item.serviceSlug}${item.quantity != null ? ` × ${item.quantity}` : ''}`)
+    .map((item) => quantityPhrase(draft.categorySlug, item.serviceSlug, item.quantity))
     .join(', ');
   return [
     'Please confirm your ask:',

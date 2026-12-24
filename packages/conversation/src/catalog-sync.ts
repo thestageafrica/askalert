@@ -5,6 +5,7 @@
 export {
   getActiveCatalogVersion,
   syncPublishedCatalog,
+  quantityPhrase,
   type CatalogRpcClient,
   type CatalogSyncResult,
 } from '@askalert/catalog';

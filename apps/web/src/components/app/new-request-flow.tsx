@@ -10,6 +10,8 @@ import {
   dimensionLabel,
   findCatalogSeedBySlug,
   listLiveCatalogSeeds,
+  quantityPhrase,
+  quantityRules,
   resolveCatalogTree,
   type CatalogCategorySeed,
   type ResolvedCatalogTree,
@@ -470,7 +472,8 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
                   const service = tree.types
                     .flatMap((type) => type.services)
                     .find((row) => row.slug === serviceSlug);
-                  const defaultQty = service?.min_value ?? 1;
+                  const uncounted = quantityRules(draft.categorySlug, serviceSlug).mode === 'none';
+                  const defaultQty = uncounted ? 1 : (service?.min_value ?? 1);
                   patchDraft({
                     items: exists
                       ? draft.items.filter((item) => item.serviceSlug !== serviceSlug)
@@ -827,14 +830,14 @@ function DetailsStep({
       ) : null}
       {dimensionQuestions.map((question) => {
         const serviceForQuestion = selectedServices.find((service) => service.slug === question.scopeSlug);
-        if (serviceForQuestion?.dimension === 'none' || serviceForQuestion?.inspection_mode === 'required') {
+        if (
+          quantityRules(draft.categorySlug, question.scopeSlug).mode === 'none' ||
+          serviceForQuestion?.inspection_mode === 'required'
+        ) {
           return null;
         }
         const item = draft.items.find((row) => row.serviceSlug === question.scopeSlug);
-        const service = tree.types
-          .flatMap((type) => type.services)
-          .find((row) => row.slug === question.scopeSlug);
-        const bands = service?.default_bands ?? [];
+        const rules = quantityRules(draft.categorySlug, question.scopeSlug);
         return (
           <div key={question.key} className="rounded-2xl border border-border/60 bg-background/70 p-4">
             <p className="text-sm font-extrabold text-foreground">{question.label}</p>
@@ -845,26 +848,16 @@ function DetailsStep({
               value={item?.quantity ?? ''}
               onChange={(event) => {
                 const raw = event.target.value;
-                onQuantity(question.scopeSlug, raw === '' ? 0 : Number(raw));
+                onQuantity(question.scopeSlug, raw === '' ? 0 : Math.min(Number(raw), rules.max ?? Number.MAX_SAFE_INTEGER));
               }}
               hint={
-                question.unit
-                  ? `Unit: ${question.unit}`
-                  : question.validation?.min != null
-                    ? `From ${question.validation.min}${question.validation.max != null ? ` to ${question.validation.max}` : ''}`
+                rules.max != null
+                  ? `Up to ${rules.max}`
+                  : rules.plural
+                    ? `In ${rules.plural}`
                     : undefined
               }
             />
-            {bands.length > 0 ? (
-              <p className="mt-2 text-xs text-muted-foreground">
-                Price bands:{' '}
-                {bands
-                  .slice(0, 3)
-                  .map((band) => `${band.dimMin}–${band.dimMax}`)
-                  .join(' · ')}
-                {bands.length > 3 ? '…' : ''}
-              </p>
-            ) : null}
           </div>
         );
       })}
@@ -1126,10 +1119,7 @@ function ReviewAskStep({
                 className="flex items-center justify-between gap-3 rounded-xl bg-background/80 px-3 py-2.5"
               >
                 <span className="text-sm font-extrabold text-foreground">
-                  {service?.name ?? item.serviceSlug}
-                </span>
-                <span className="text-sm font-semibold text-muted-foreground">
-                  {item.quantity} {service ? dimensionLabel(service.dimension) : ''}
+                  {quantityPhrase(draft.categorySlug, item.serviceSlug, item.quantity, service?.name)}
                 </span>
               </li>
             );

@@ -45,6 +45,8 @@ export {
   type VendorServiceQuoteInput,
 } from './compute-quote';
 
+export { quantityPhrase, quantityQuestion, quantityRules, suggestedRangeText, type QuantityRules } from './units';
+
 export {
   validateRateCard,
   type RateCardValidationOptions,

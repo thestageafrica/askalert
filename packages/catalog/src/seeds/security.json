@@ -1,5 +1,6 @@
 {
   "category_slug": "security",
+  "quantity_mode": "count", "unit_singular": "guard", "unit_plural": "guards",
   "category_name": "Security",
   "type_label": "Coverage type",
   "types": [
@@ -47,6 +48,7 @@
   "services": [
     {
       "slug": "guards",
+      "quantity_mode": "count", "unit_singular": "guard", "unit_plural": "guards", "suggested_min": 1, "suggested_max": 15,
       "name": "Guards",
       "status": "active",
       "sort": 1,
@@ -93,6 +95,7 @@
     },
     {
       "slug": "bouncers",
+      "quantity_mode": "count", "unit_singular": "bouncer", "unit_plural": "bouncers", "suggested_min": 1, "suggested_max": 10,
       "name": "Bouncers",
       "status": "active",
       "sort": 2,
@@ -122,6 +125,7 @@
     },
     {
       "slug": "cctv-monitoring",
+      "quantity_mode": "none",
       "name": "CCTV monitoring",
       "status": "active",
       "sort": 3,
@@ -154,6 +158,7 @@
     },
     {
       "slug": "patrol",
+      "quantity_mode": "count", "unit_singular": "hour", "unit_plural": "hours", "suggested_min": 1, "suggested_max": 24,
       "name": "Patrol",
       "status": "active",
       "sort": 4,
@@ -186,6 +191,7 @@
     },
     {
       "slug": "armed-escort",
+      "quantity_mode": "count", "unit_singular": "hour", "unit_plural": "hours", "suggested_min": 1, "suggested_max": 12,
       "name": "Armed escort",
       "status": "active",
       "sort": 5,

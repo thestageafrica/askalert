@@ -1,6 +1,9 @@
 import {
   findCatalogSeedBySlug,
   listLiveCatalogSeeds,
+  quantityPhrase,
+  quantityQuestion,
+  quantityRules,
   type CatalogCategorySeed,
 } from '@askalert/catalog';
 import {
@@ -172,13 +175,8 @@ function promptForStep(session: CaptureSession, page = 0): CaptureOutbound {
       const item = session.draft.items.find((row) => row.quantity == null);
       const seed = findCatalogSeedBySlug(session.draft.categorySlug ?? '');
       const service = seed?.services.find((row) => row.slug === item?.serviceSlug);
-      const bands = service?.default_bands?.slice(0, 3) ?? [];
-      const hint =
-        bands.length > 0
-          ? ` Band hints: ${bands.map((band) => `${band.dimMin}–${band.dimMax}`).join(', ')}.`
-          : '';
       return buildTextMessage(
-        `How many ${service?.dimension_label ?? service?.name ?? 'units'} for ${service?.name ?? 'this service'}?${hint}`,
+        quantityQuestion(session.draft.categorySlug, item?.serviceSlug, service?.name ?? 'this service'),
       );
     }
     case 'date':
@@ -237,7 +235,7 @@ export function summarizeDraft(draft: CaptureDraft): string {
       const name =
         seed?.services.find((service) => service.slug === item.serviceSlug)?.name ??
         item.serviceSlug;
-      return `${name}${item.quantity != null ? ` × ${item.quantity}` : ''}`;
+      return quantityPhrase(draft.categorySlug, item.serviceSlug, item.quantity, name);
     })
     .join(', ');
   return [
@@ -345,6 +343,30 @@ export function parseQuantity(text: string): number | null {
   return Number.isFinite(value) && value > 0 ? value : null;
 }
 
+/** A service that is not counted needs no question: it is one of it. */
+function fillUncounted(session: CaptureSession): CaptureSession {
+  const items = session.draft.items.map((item) =>
+    item.quantity == null && quantityRules(session.draft.categorySlug, item.serviceSlug).mode === 'none'
+      ? { ...item, quantity: 1 }
+      : item,
+  );
+  const filled = withDraft(session, { items });
+  return session.step === 'details' && !items.some((item) => item.quantity == null) ? { ...filled, step: 'date' } : filled;
+}
+
+/** Why a number cannot be taken, only when the catalog sets a limit. */
+function quantityLimit(session: CaptureSession, text: string): string | null {
+  const quantity = parseQuantity(text);
+  const item = session.draft.items.find((row) => row.quantity == null);
+  if (quantity == null || !item) return null;
+  const { min, max, suggestedMax } = quantityRules(session.draft.categorySlug, item.serviceSlug);
+  if (max != null && quantity > max) {
+    const usual = suggestedMax != null && suggestedMax < max ? `Most jobs are up to ${suggestedMax}. ` : '';
+    return `${usual}Send a number up to ${max}.`;
+  }
+  return min != null && quantity < min ? `Send a number from ${min}.` : null;
+}
+
 function applyText(session: CaptureSession, text: string): CaptureSession {
   const trimmed = text.trim();
   if (!trimmed) {
@@ -393,7 +415,7 @@ function applyText(session: CaptureSession, text: string): CaptureSession {
 
   if (session.step === 'details') {
     const quantity = parseQuantity(trimmed);
-    if (quantity == null) {
+    if (quantity == null || quantityLimit(session, trimmed)) {
       return session;
     }
     let filled = false;
@@ -639,7 +661,7 @@ export function advanceCapture(
     const before = next.step;
     next = applyText(next, inbound.text);
     if (before === next.step && before === 'details') {
-      outbound.push(buildTextMessage('Please send a number, for example 3.'));
+      outbound.push(buildTextMessage(quantityLimit(next, inbound.text) ?? 'Please send a number, for example 3.'));
     }
     if (before === next.step && before === 'date') {
       outbound.push(buildTextMessage('Try a date like 20 December.'));
@@ -648,6 +670,8 @@ export function advanceCapture(
       outbound.push(buildTextMessage('Please send an amount in naira, for example 20000, or tap Skip.'));
     }
   }
+
+  if (next.step !== 'services') next = fillUncounted(next);
 
   const tapId = tapAction?.action ?? '';
   if (next.step === 'services' && inbound.kind === 'tap' && tapId.startsWith('service:')) {

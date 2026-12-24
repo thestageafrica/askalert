@@ -1,3 +1,4 @@
+import { quantityPhrase } from '@askalert/catalog';
 import type { CaptureDraft } from './types';
 import { buildListMessage, buildReplyButtons, buildTextMessage } from './whatsapp-builders';
 import type { CaptureOutbound } from './types';
@@ -18,13 +19,11 @@ export type VendorLeadCardInput = {
  */
 export function buildVendorLeadCard(input: VendorLeadCardInput): CaptureOutbound {
   const { draft } = input;
-  const guests = draft.items.map((item) => item.quantity).find((value) => value != null);
   const body = [
     'New AskAlert lead',
     input.leadRef ? `Ref: ${input.leadRef}` : null,
     `Type: ${input.typeName ?? draft.typeSlug ?? '—'}`,
-    `Service: ${input.serviceSummary ?? (draft.items.map((item) => item.serviceSlug).join(', ') || '—')}`,
-    guests != null ? `Guests/qty: ${guests}` : null,
+    `Service: ${input.serviceSummary ?? (draft.items.map((item) => quantityPhrase(draft.categorySlug, item.serviceSlug, item.quantity)).join(', ') || '—')}`,
     `Date: ${draft.startDate ?? '—'}`,
     `Location: ${input.locationName ?? draft.locationSlug ?? '—'}`,
   ]

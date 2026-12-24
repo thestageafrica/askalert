@@ -44,6 +44,7 @@ export {
   getActiveCatalogVersion,
   getActiveGeoVersion,
   syncPublishedCatalog,
+  quantityPhrase,
   type CatalogRpcClient,
   type CatalogSyncResult,
 } from './catalog-sync';

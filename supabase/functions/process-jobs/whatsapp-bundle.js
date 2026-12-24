@@ -4632,6 +4632,13 @@ var serviceDefinitionObject = external_exports.object({
   max_value: external_exports.number().int().positive().optional(),
   step: external_exports.number().int().positive().default(1),
   default_bands: external_exports.array(rateBandSchema).default([]),
+  unit_singular: external_exports.string().min(1).max(30).optional(),
+  unit_plural: external_exports.string().min(1).max(30).optional(),
+  quantity_mode: external_exports.enum(["count", "none"]).optional(),
+  suggested_min: external_exports.number().int().positive().optional(),
+  suggested_max: external_exports.number().int().positive().optional(),
+  quantity_min: external_exports.number().int().positive().optional(),
+  quantity_max: external_exports.number().int().positive().optional(),
   packages: external_exports.array(servicePackageSchema).default([]),
   allow_custom_bands: external_exports.boolean().default(true),
   requires_inspection: external_exports.boolean().default(false),
@@ -4662,6 +4669,13 @@ var serviceDefinitionObject = external_exports.object({
       message: "min_value must be less than max_value.",
       path: ["min_value"]
     });
+  }
+  for (const [low, high] of [["suggested_min", "suggested_max"], ["quantity_min", "quantity_max"]]) {
+    const a = service[low];
+    const b = service[high];
+    if (a !== void 0 && b !== void 0 && a > b) {
+      ctx.addIssue({ code: external_exports.ZodIssueCode.custom, message: `${low} must not be greater than ${high}.`, path: [low] });
+    }
   }
   if (service.pricing_model === "banded" && service.default_bands.length === 0) {
     ctx.addIssue({
@@ -4709,6 +4723,10 @@ var catalogCategorySeedSchema = external_exports.object({
   category_name: external_exports.string().min(1),
   type_label: external_exports.string().min(1).default("Type"),
   status: catalogCategoryStatusSchema.default("live"),
+  /** Used by services that set none of their own. */
+  unit_singular: external_exports.string().min(1).max(30).optional(),
+  unit_plural: external_exports.string().min(1).max(30).optional(),
+  quantity_mode: external_exports.enum(["count", "none"]).optional(),
   redirect_slug: external_exports.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional(),
   vendor_requirements: external_exports.array(vendorRequirementSchema).default([]),
   types: external_exports.array(categoryTypeSchema).min(1),
@@ -4759,6 +4777,3183 @@ var catalogVersionSnapshotSchema = external_exports.object({
     type_slug: external_exports.string().min(1)
   }).strict())
 }).strict();
+
+// packages/catalog/dist/validate-catalog-seed.js
+function validateCatalogSeed(input) {
+  const parsed = catalogCategorySeedSchema.safeParse(input);
+  if (!parsed.success) {
+    const errors = parsed.error.issues.map((issue) => `${issue.path.join(".") || "root"}: ${issue.message}`);
+    return { ok: false, errors };
+  }
+  return { ok: true, errors: [], seed: parsed.data };
+}
+
+// packages/catalog/dist/active-catalog.js
+var active = null;
+var listeners = /* @__PURE__ */ new Set();
+function setActiveCatalog(next) {
+  if (active?.version === next?.version && active?.seeds === next?.seeds)
+    return;
+  active = next;
+  for (const listener of listeners)
+    listener();
+}
+function getActiveCatalog() {
+  return active;
+}
+function getActiveCatalogVersion() {
+  return active?.version ?? 0;
+}
+function categoryAvailability(status) {
+  switch (status) {
+    case "draft":
+      return "hidden";
+    case "pilot":
+      return "concierge";
+    case "live":
+      return "full";
+    case "paused":
+      return "back_soon";
+    case "archived":
+      return "redirect";
+  }
+}
+var publishedCatalogSchema = external_exports.object({
+  version: external_exports.number().int().positive(),
+  published_at: external_exports.string().nullable().optional(),
+  categories: external_exports.array(external_exports.unknown())
+});
+function parsePublishedCatalog(payload) {
+  const parsed = publishedCatalogSchema.safeParse(payload);
+  if (!parsed.success)
+    return null;
+  const seeds = [];
+  for (const raw of parsed.data.categories) {
+    const result = validateCatalogSeed(raw);
+    if (!result.ok || !result.seed)
+      return null;
+    seeds.push(result.seed);
+  }
+  return {
+    version: parsed.data.version,
+    publishedAt: parsed.data.published_at ?? null,
+    seeds
+  };
+}
+
+// packages/catalog/dist/seeds/auto-services.json
+var auto_services_default = {
+  category_slug: "auto-services",
+  quantity_mode: "none",
+  category_name: "Auto Services",
+  type_label: "Vehicle type",
+  status: "active",
+  aliases: [
+    { alias: "auto services", language: "en" },
+    { alias: "car hire", language: "en" },
+    { alias: "mechanic", language: "pcm" }
+  ],
+  types: [
+    { slug: "sedan", name: "Sedan", aliases: [{ alias: "car", language: "en" }], status: "active", sort: 0, attributes: [] },
+    { slug: "suv", name: "SUV", aliases: [], status: "active", sort: 1, attributes: [] },
+    { slug: "luxury", name: "Luxury", aliases: [], status: "active", sort: 2, attributes: [] },
+    { slug: "van-bus", name: "Van and bus", aliases: [{ alias: "bus", language: "en" }], status: "active", sort: 3, attributes: [] },
+    { slug: "truck", name: "Truck", aliases: [], status: "active", sort: 4, attributes: [] },
+    { slug: "motorcycle", name: "Motorcycle", aliases: [{ alias: "okada", language: "pcm" }, { alias: "bike", language: "en" }], status: "active", sort: 5, attributes: [] }
+  ],
+  services: [
+    {
+      slug: "diagnostics-and-inspection",
+      quantity_mode: "none",
+      name: "Diagnostics and inspection",
+      pricing_model: "flat",
+      dimension: "none",
+      default_bands: [
+        { dimMin: 1, dimMax: 1, basis: "total", priceMinor: 15e5, currency: "NGN" }
+      ],
+      inspection_mode: "optional",
+      inspection_type: "workshop_diagnostic",
+      inspection_fee_bounds: [
+        { location_tier: "default", min_minor: 5e5, max_minor: 3e6, default_minor: 15e5 }
+      ],
+      aliases: [{ alias: "diagnosis", language: "en" }, { alias: "check engine", language: "pcm" }],
+      type_slugs: ["sedan", "suv", "luxury", "van-bus", "truck", "motorcycle"]
+    },
+    {
+      slug: "engine-and-mechanical-repair",
+      quantity_mode: "none",
+      name: "Engine and mechanical repair",
+      pricing_model: "quote_only",
+      dimension: "none",
+      inspection_mode: "required",
+      inspection_type: "workshop_diagnostic",
+      inspection_fee_bounds: [
+        { location_tier: "default", min_minor: 5e5, max_minor: 5e6, default_minor: 15e5 }
+      ],
+      itemized_quote_required: true,
+      warranty_days: 7,
+      aliases: [
+        { alias: "mechanic", language: "en" },
+        { alias: "mech", language: "pcm" },
+        { alias: "mobile mechanic", language: "en" },
+        { alias: "meka", language: "yo" }
+      ],
+      type_slugs: ["sedan", "suv", "luxury", "van-bus", "truck", "motorcycle"]
+    },
+    {
+      slug: "auto-electrical",
+      quantity_mode: "none",
+      name: "Auto electrical",
+      pricing_model: "quote_only",
+      dimension: "none",
+      inspection_mode: "required",
+      inspection_type: "workshop_diagnostic",
+      itemized_quote_required: true,
+      warranty_days: 7,
+      aliases: [{ alias: "auto electrician", language: "en" }, { alias: "wiring", language: "en" }],
+      type_slugs: ["sedan", "suv", "luxury", "van-bus", "truck", "motorcycle"]
+    },
+    {
+      slug: "car-ac",
+      quantity_mode: "none",
+      name: "Car AC",
+      pricing_model: "quote_only",
+      dimension: "none",
+      inspection_mode: "optional",
+      inspection_type: "workshop_diagnostic",
+      warranty_days: 7,
+      aliases: [{ alias: "car ac", language: "en" }, { alias: "ac for motor", language: "pcm" }],
+      type_slugs: ["sedan", "suv", "luxury", "van-bus", "truck"]
+    },
+    {
+      slug: "brakes-and-suspension",
+      quantity_mode: "none",
+      name: "Brakes and suspension",
+      pricing_model: "quote_only",
+      dimension: "none",
+      inspection_mode: "required",
+      inspection_type: "workshop_diagnostic",
+      itemized_quote_required: true,
+      warranty_days: 7,
+      aliases: [{ alias: "brakes", language: "en" }, { alias: "shock", language: "pcm" }],
+      type_slugs: ["sedan", "suv", "luxury", "van-bus", "truck", "motorcycle"]
+    },
+    {
+      slug: "tyres-and-wheels",
+      quantity_mode: "count",
+      unit_singular: "tyre",
+      unit_plural: "tyres",
+      suggested_min: 1,
+      suggested_max: 8,
+      name: "Tyres and wheels",
+      pricing_model: "per_unit",
+      dimension: "units",
+      unit_label: "tyres",
+      default_bands: [
+        { dimMin: 1, dimMax: 8, basis: "per_unit", priceMinor: 8e5, currency: "NGN" }
+      ],
+      inspection_mode: "none",
+      aliases: [{ alias: "tyre", language: "en" }, { alias: "wheel", language: "en" }],
+      type_slugs: ["sedan", "suv", "luxury", "van-bus", "truck", "motorcycle"]
+    },
+    {
+      slug: "car-wash-and-detailing",
+      quantity_mode: "count",
+      unit_singular: "vehicle",
+      unit_plural: "vehicles",
+      suggested_min: 1,
+      suggested_max: 3,
+      name: "Car wash and detailing",
+      pricing_model: "flat",
+      dimension: "none",
+      default_bands: [
+        { dimMin: 1, dimMax: 1, basis: "total", priceMinor: 8e5, currency: "NGN" }
+      ],
+      allow_custom_bands: false,
+      inspection_mode: "none",
+      aliases: [{ alias: "car wash", language: "en" }, { alias: "wash motor", language: "pcm" }],
+      type_slugs: ["sedan", "suv", "luxury", "van-bus", "truck", "motorcycle"]
+    },
+    {
+      slug: "towing",
+      quantity_mode: "count",
+      unit_singular: "hour",
+      unit_plural: "hours",
+      suggested_min: 1,
+      suggested_max: 12,
+      name: "Towing",
+      pricing_model: "per_unit",
+      dimension: "hours",
+      default_bands: [
+        { dimMin: 1, dimMax: 12, basis: "per_unit", priceMinor: 5e6, currency: "NGN" }
+      ],
+      default_lead_time_hours: 1,
+      inspection_mode: "none",
+      aliases: [{ alias: "tow", language: "en" }, { alias: "towing", language: "pcm" }],
+      type_slugs: ["sedan", "suv", "luxury", "van-bus", "truck", "motorcycle"]
+    },
+    {
+      slug: "car-rental-with-driver",
+      quantity_mode: "count",
+      unit_singular: "hour",
+      unit_plural: "hours",
+      suggested_min: 2,
+      suggested_max: 12,
+      name: "Car rental with driver",
+      description: "Hourly or daily hire with a driver. Handover check and a security deposit. Not a paid pre-sale inspection.",
+      pricing_model: "per_unit",
+      dimension: "hours",
+      min_value: 2,
+      default_bands: [
+        { dimMin: 2, dimMax: 12, basis: "per_unit", priceMinor: 8e6, currency: "NGN", label: "Hourly" }
+      ],
+      inspection_mode: "none",
+      handover_check: true,
+      security_deposit: true,
+      default_lead_time_hours: 12,
+      aliases: [
+        { alias: "hourly with driver", language: "en" },
+        { alias: "daily with driver", language: "en" },
+        { alias: "wedding car", language: "en" },
+        { alias: "hire driver", language: "pcm" }
+      ],
+      type_slugs: ["sedan", "suv", "luxury", "van-bus", "truck"],
+      attributes: [
+        {
+          key: "rental_basis",
+          label: "Hourly or daily",
+          type: "select",
+          required: true,
+          applies_to: "need",
+          options: ["hourly", "daily"],
+          sort: 0
+        }
+      ]
+    },
+    {
+      slug: "airport-transfer",
+      quantity_mode: "count",
+      unit_singular: "passenger",
+      unit_plural: "passengers",
+      suggested_min: 1,
+      suggested_max: 4,
+      name: "Airport transfer",
+      pricing_model: "flat",
+      dimension: "none",
+      default_bands: [
+        { dimMin: 1, dimMax: 1, basis: "total", priceMinor: 28e5, currency: "NGN" }
+      ],
+      allow_custom_bands: false,
+      inspection_mode: "none",
+      handover_check: true,
+      security_deposit: true,
+      default_lead_time_hours: 6,
+      aliases: [{ alias: "airport", language: "en" }, { alias: "pickup", language: "en" }],
+      type_slugs: ["sedan", "suv", "luxury", "van-bus"]
+    },
+    {
+      slug: "self-drive-car-rental",
+      quantity_mode: "count",
+      unit_singular: "day",
+      unit_plural: "days",
+      suggested_min: 1,
+      suggested_max: 30,
+      name: "Self-drive car rental",
+      description: "You drive. Handover check and a security deposit. Not a paid pre-sale inspection.",
+      pricing_model: "per_unit",
+      dimension: "units",
+      unit_label: "days",
+      min_value: 1,
+      default_bands: [
+        { dimMin: 1, dimMax: 30, basis: "per_unit", priceMinor: 35e5, currency: "NGN" }
+      ],
+      inspection_mode: "none",
+      handover_check: true,
+      security_deposit: true,
+      aliases: [{ alias: "self drive", language: "en" }, { alias: "drive yourself", language: "en" }],
+      type_slugs: ["sedan", "suv", "luxury", "van-bus"]
+    }
+  ]
+};
+
+// packages/catalog/dist/seeds/beauty-at-home.json
+var beauty_at_home_default = {
+  category_slug: "beauty-at-home",
+  quantity_mode: "count",
+  unit_singular: "person",
+  unit_plural: "people",
+  category_name: "Beauty at home",
+  type_label: "Occasion",
+  types: [
+    {
+      slug: "bridal",
+      name: "Bridal",
+      aliases: [],
+      status: "active",
+      sort: 0,
+      attributes: []
+    },
+    {
+      slug: "everyday",
+      name: "Everyday",
+      aliases: [],
+      status: "active",
+      sort: 1,
+      attributes: []
+    },
+    {
+      slug: "photoshoot",
+      name: "Photoshoot",
+      aliases: [],
+      status: "active",
+      sort: 2,
+      attributes: []
+    }
+  ],
+  services: [
+    {
+      slug: "makeup",
+      quantity_mode: "count",
+      unit_singular: "person",
+      unit_plural: "people",
+      suggested_min: 1,
+      suggested_max: 6,
+      name: "Makeup",
+      pricing_model: "flat",
+      dimension: "items",
+      default_bands: [
+        {
+          dimMin: 1,
+          dimMax: 1,
+          basis: "total",
+          priceMinor: 25e5,
+          currency: "NGN"
+        }
+      ],
+      packages: [],
+      status: "active",
+      sort: 1,
+      allow_custom_bands: false,
+      requires_inspection: false,
+      default_lead_time_hours: 24,
+      regulated: false,
+      required_documents: [],
+      aliases: [],
+      type_slugs: [
+        "bridal",
+        "everyday",
+        "photoshoot"
+      ],
+      attributes: []
+    },
+    {
+      slug: "hair",
+      quantity_mode: "count",
+      unit_singular: "person",
+      unit_plural: "people",
+      suggested_min: 1,
+      suggested_max: 6,
+      name: "Hair styling",
+      pricing_model: "flat",
+      dimension: "items",
+      default_bands: [
+        {
+          dimMin: 1,
+          dimMax: 1,
+          basis: "total",
+          priceMinor: 18e5,
+          currency: "NGN"
+        }
+      ],
+      packages: [],
+      status: "active",
+      sort: 2,
+      allow_custom_bands: false,
+      requires_inspection: false,
+      default_lead_time_hours: 24,
+      regulated: false,
+      required_documents: [],
+      aliases: [
+        {
+          alias: "hair do",
+          language: "pcm"
+        }
+      ],
+      type_slugs: [
+        "bridal",
+        "everyday",
+        "photoshoot"
+      ],
+      attributes: []
+    },
+    {
+      slug: "gele",
+      quantity_mode: "count",
+      unit_singular: "person",
+      unit_plural: "people",
+      suggested_min: 1,
+      suggested_max: 10,
+      name: "Gele tying",
+      pricing_model: "flat",
+      dimension: "items",
+      default_bands: [
+        {
+          dimMin: 1,
+          dimMax: 1,
+          basis: "total",
+          priceMinor: 12e5,
+          currency: "NGN"
+        }
+      ],
+      packages: [],
+      status: "active",
+      sort: 3,
+      allow_custom_bands: false,
+      requires_inspection: false,
+      default_lead_time_hours: 24,
+      regulated: false,
+      required_documents: [],
+      aliases: [
+        {
+          alias: "gele",
+          language: "yo"
+        },
+        {
+          alias: "head tie",
+          language: "en"
+        }
+      ],
+      type_slugs: [
+        "bridal",
+        "everyday",
+        "photoshoot"
+      ],
+      attributes: []
+    },
+    {
+      slug: "nails",
+      quantity_mode: "count",
+      unit_singular: "person",
+      unit_plural: "people",
+      suggested_min: 1,
+      suggested_max: 4,
+      name: "Nails",
+      pricing_model: "flat",
+      dimension: "items",
+      default_bands: [
+        {
+          dimMin: 1,
+          dimMax: 1,
+          basis: "total",
+          priceMinor: 8e5,
+          currency: "NGN"
+        }
+      ],
+      packages: [],
+      status: "active",
+      sort: 4,
+      allow_custom_bands: false,
+      requires_inspection: false,
+      default_lead_time_hours: 12,
+      regulated: false,
+      required_documents: [],
+      aliases: [],
+      type_slugs: [
+        "bridal",
+        "everyday",
+        "photoshoot"
+      ],
+      attributes: []
+    },
+    {
+      slug: "lashes",
+      quantity_mode: "count",
+      unit_singular: "person",
+      unit_plural: "people",
+      suggested_min: 1,
+      suggested_max: 4,
+      name: "Lashes",
+      pricing_model: "flat",
+      dimension: "items",
+      default_bands: [
+        {
+          dimMin: 1,
+          dimMax: 1,
+          basis: "total",
+          priceMinor: 15e5,
+          currency: "NGN"
+        }
+      ],
+      packages: [],
+      status: "active",
+      sort: 5,
+      allow_custom_bands: false,
+      requires_inspection: false,
+      default_lead_time_hours: 12,
+      regulated: false,
+      required_documents: [],
+      aliases: [],
+      type_slugs: [
+        "bridal",
+        "everyday",
+        "photoshoot"
+      ],
+      attributes: []
+    },
+    {
+      slug: "barbing",
+      quantity_mode: "count",
+      unit_singular: "person",
+      unit_plural: "people",
+      suggested_min: 1,
+      suggested_max: 4,
+      name: "Barbing / Haircut",
+      pricing_model: "flat",
+      dimension: "items",
+      default_bands: [
+        {
+          dimMin: 1,
+          dimMax: 1,
+          basis: "total",
+          priceMinor: 5e5,
+          currency: "NGN"
+        }
+      ],
+      packages: [],
+      status: "active",
+      sort: 6,
+      allow_custom_bands: false,
+      requires_inspection: false,
+      default_lead_time_hours: 6,
+      regulated: false,
+      required_documents: [],
+      aliases: [
+        {
+          alias: "haircut",
+          language: "en"
+        },
+        {
+          alias: "hair cut",
+          language: "en"
+        },
+        {
+          alias: "barber",
+          language: "en"
+        },
+        {
+          alias: "barbing",
+          language: "pcm"
+        },
+        {
+          alias: "shape up",
+          language: "en"
+        },
+        {
+          alias: "low cut",
+          language: "en"
+        }
+      ],
+      type_slugs: [
+        "bridal",
+        "everyday",
+        "photoshoot"
+      ],
+      attributes: []
+    }
+  ],
+  attributes: [],
+  aliases: []
+};
+
+// packages/catalog/dist/seeds/car-hire.json
+var car_hire_default = {
+  category_slug: "car-hire",
+  quantity_mode: "none",
+  category_name: "Car hire",
+  type_label: "Vehicle type",
+  status: "archived",
+  redirect_slug: "auto-services",
+  aliases: [
+    { alias: "car hire", language: "en" },
+    { alias: "car hire with driver", language: "en" }
+  ],
+  types: [
+    {
+      slug: "sedan",
+      name: "Sedan",
+      aliases: [],
+      status: "active",
+      sort: 0,
+      attributes: []
+    },
+    {
+      slug: "suv",
+      name: "SUV",
+      aliases: [],
+      status: "active",
+      sort: 1,
+      attributes: []
+    },
+    {
+      slug: "luxury",
+      name: "Luxury",
+      aliases: [],
+      status: "active",
+      sort: 2,
+      attributes: []
+    },
+    {
+      slug: "van-bus",
+      name: "Van / bus",
+      aliases: [],
+      status: "active",
+      sort: 3,
+      attributes: []
+    }
+  ],
+  services: [
+    {
+      slug: "hourly-with-driver",
+      quantity_mode: "count",
+      unit_singular: "hour",
+      unit_plural: "hours",
+      suggested_min: 2,
+      suggested_max: 12,
+      name: "Hourly with driver",
+      pricing_model: "per_unit",
+      dimension: "hours",
+      min_value: 2,
+      default_bands: [
+        {
+          dimMin: 1,
+          dimMax: 24,
+          basis: "per_unit",
+          priceMinor: 8e6,
+          currency: "NGN"
+        }
+      ],
+      packages: [],
+      status: "active",
+      sort: 1,
+      allow_custom_bands: true,
+      requires_inspection: false,
+      default_lead_time_hours: 12,
+      regulated: false,
+      required_documents: [],
+      aliases: [],
+      type_slugs: [
+        "sedan",
+        "suv",
+        "luxury",
+        "van-bus"
+      ],
+      attributes: []
+    },
+    {
+      slug: "daily-with-driver",
+      quantity_mode: "count",
+      unit_singular: "day",
+      unit_plural: "days",
+      suggested_min: 1,
+      suggested_max: 7,
+      name: "Daily with driver",
+      pricing_model: "flat",
+      dimension: "hours",
+      default_bands: [
+        {
+          dimMin: 1,
+          dimMax: 1,
+          basis: "total",
+          priceMinor: 45e6,
+          currency: "NGN"
+        }
+      ],
+      packages: [],
+      status: "active",
+      sort: 2,
+      allow_custom_bands: false,
+      requires_inspection: false,
+      default_lead_time_hours: 24,
+      regulated: false,
+      required_documents: [],
+      aliases: [],
+      type_slugs: [
+        "sedan",
+        "suv",
+        "luxury",
+        "van-bus"
+      ],
+      attributes: []
+    },
+    {
+      slug: "airport-transfer",
+      quantity_mode: "count",
+      unit_singular: "passenger",
+      unit_plural: "passengers",
+      suggested_min: 1,
+      suggested_max: 4,
+      name: "Airport transfer",
+      pricing_model: "flat",
+      dimension: "none",
+      default_bands: [
+        {
+          dimMin: 1,
+          dimMax: 1,
+          basis: "total",
+          priceMinor: 28e5,
+          currency: "NGN"
+        }
+      ],
+      packages: [],
+      status: "active",
+      sort: 3,
+      allow_custom_bands: false,
+      requires_inspection: false,
+      default_lead_time_hours: 6,
+      regulated: false,
+      required_documents: [],
+      aliases: [
+        {
+          alias: "pickup",
+          language: "en"
+        }
+      ],
+      type_slugs: [
+        "sedan",
+        "suv",
+        "luxury",
+        "van-bus"
+      ],
+      attributes: []
+    },
+    {
+      slug: "wedding-car",
+      quantity_mode: "count",
+      unit_singular: "vehicle",
+      unit_plural: "vehicles",
+      suggested_min: 1,
+      suggested_max: 3,
+      name: "Wedding car",
+      pricing_model: "flat",
+      dimension: "none",
+      default_bands: [
+        {
+          dimMin: 1,
+          dimMax: 1,
+          basis: "total",
+          priceMinor: 65e6,
+          currency: "NGN"
+        }
+      ],
+      packages: [],
+      status: "active",
+      sort: 4,
+      allow_custom_bands: false,
+      requires_inspection: false,
+      default_lead_time_hours: 48,
+      regulated: false,
+      required_documents: [],
+      aliases: [],
+      type_slugs: [
+        "luxury",
+        "sedan"
+      ],
+      attributes: []
+    }
+  ],
+  attributes: []
+};
+
+// packages/catalog/dist/seeds/carpentry.json
+var carpentry_default = {
+  category_slug: "carpentry",
+  quantity_mode: "count",
+  unit_singular: "item",
+  unit_plural: "items",
+  category_name: "Carpentry and Interior Finishing",
+  type_label: "Site type",
+  status: "active",
+  vendor_requirements: [
+    { key: "verified_id", label: "Verified ID" },
+    { key: "passport_photo", label: "Passport photo" },
+    { key: "address_verification", label: "Address verification" },
+    { key: "guarantor", label: "Guarantor or referee" },
+    { key: "trade_evidence", label: "Trade evidence" }
+  ],
+  aliases: [
+    { alias: "carpenter", language: "en" },
+    { alias: "furniture", language: "en" },
+    { alias: "capinta", language: "pcm" },
+    { alias: "gbena", language: "yo" }
+  ],
+  types: [
+    { slug: "residential", name: "Residential", aliases: [{ alias: "home", language: "en" }], status: "active", sort: 0, attributes: [] },
+    { slug: "commercial", name: "Commercial", aliases: [{ alias: "office fit out", language: "en" }], status: "active", sort: 1, attributes: [] }
+  ],
+  services: [
+    {
+      slug: "custom-furniture",
+      quantity_mode: "count",
+      unit_singular: "piece",
+      unit_plural: "pieces",
+      suggested_min: 1,
+      suggested_max: 10,
+      name: "Custom furniture",
+      description: "Beds, wardrobes, and tables. A site visit and measurement come first.",
+      pricing_model: "quote_only",
+      dimension: "units",
+      inspection_mode: "required",
+      inspection_type: "site_measure",
+      inspection_fee_bounds: [
+        { location_tier: "default", min_minor: 5e5, max_minor: 3e6, default_minor: 1e6 }
+      ],
+      itemized_quote_required: true,
+      warranty_days: 7,
+      milestone_template: [
+        { slug: "materials", name: "Materials", sort: 0 },
+        { slug: "progress", name: "Progress", sort: 1 },
+        { slug: "completion", name: "Completion", sort: 2 }
+      ],
+      aliases: [{ alias: "wardrobe", language: "en" }, { alias: "bed frame", language: "en" }, { alias: "furniture man", language: "pcm" }],
+      type_slugs: ["residential", "commercial"]
+    },
+    {
+      slug: "kitchen-cabinets",
+      quantity_mode: "none",
+      name: "Kitchen cabinets",
+      pricing_model: "quote_only",
+      dimension: "units",
+      inspection_mode: "required",
+      inspection_type: "site_measure",
+      itemized_quote_required: true,
+      warranty_days: 7,
+      milestone_template: [
+        { slug: "materials", name: "Materials", sort: 0 },
+        { slug: "progress", name: "Progress", sort: 1 },
+        { slug: "completion", name: "Completion", sort: 2 }
+      ],
+      aliases: [{ alias: "kitchen cabinet", language: "en" }],
+      type_slugs: ["residential", "commercial"]
+    },
+    {
+      slug: "pop-and-ceilings",
+      quantity_mode: "count",
+      unit_singular: "square metre",
+      unit_plural: "square metres",
+      suggested_min: 10,
+      suggested_max: 200,
+      name: "POP and ceilings",
+      pricing_model: "quote_only",
+      dimension: "sqm",
+      dimension_label: "Square metres",
+      inspection_mode: "required",
+      inspection_type: "site_measure",
+      itemized_quote_required: true,
+      milestone_template: [
+        { slug: "materials", name: "Materials", sort: 0 },
+        { slug: "progress", name: "Progress", sort: 1 },
+        { slug: "completion", name: "Completion", sort: 2 }
+      ],
+      aliases: [{ alias: "pop", language: "en" }, { alias: "ceiling", language: "en" }],
+      type_slugs: ["residential", "commercial"]
+    },
+    {
+      slug: "painting",
+      quantity_mode: "count",
+      unit_singular: "square metre",
+      unit_plural: "square metres",
+      suggested_min: 10,
+      suggested_max: 500,
+      name: "Painting",
+      pricing_model: "per_unit",
+      dimension: "sqm",
+      dimension_label: "Square metres",
+      default_bands: [
+        { dimMin: 1, dimMax: 500, basis: "per_unit", priceMinor: 15e4, currency: "NGN" }
+      ],
+      inspection_mode: "required",
+      inspection_type: "site_measure",
+      milestone_template: [
+        { slug: "materials", name: "Materials", sort: 0 },
+        { slug: "progress", name: "Progress", sort: 1 },
+        { slug: "completion", name: "Completion", sort: 2 }
+      ],
+      aliases: [{ alias: "painter", language: "en" }, { alias: "paint house", language: "pcm" }],
+      type_slugs: ["residential", "commercial"]
+    },
+    {
+      slug: "doors-and-frames",
+      quantity_mode: "count",
+      unit_singular: "door",
+      unit_plural: "doors",
+      suggested_min: 1,
+      suggested_max: 20,
+      name: "Doors and frames",
+      pricing_model: "per_unit",
+      dimension: "units",
+      default_bands: [
+        { dimMin: 1, dimMax: 20, basis: "per_unit", priceMinor: 45e5, currency: "NGN" }
+      ],
+      inspection_mode: "required",
+      inspection_type: "site_measure",
+      milestone_template: [
+        { slug: "materials", name: "Materials", sort: 0 },
+        { slug: "progress", name: "Progress", sort: 1 },
+        { slug: "completion", name: "Completion", sort: 2 }
+      ],
+      aliases: [{ alias: "door", language: "en" }],
+      type_slugs: ["residential", "commercial"]
+    },
+    {
+      slug: "wall-panelling",
+      quantity_mode: "count",
+      unit_singular: "square metre",
+      unit_plural: "square metres",
+      suggested_min: 5,
+      suggested_max: 100,
+      name: "Wall panelling",
+      pricing_model: "quote_only",
+      dimension: "sqm",
+      inspection_mode: "required",
+      inspection_type: "site_measure",
+      milestone_template: [
+        { slug: "materials", name: "Materials", sort: 0 },
+        { slug: "progress", name: "Progress", sort: 1 },
+        { slug: "completion", name: "Completion", sort: 2 }
+      ],
+      aliases: [{ alias: "panelling", language: "en" }, { alias: "wall panel", language: "en" }],
+      type_slugs: ["residential", "commercial"]
+    },
+    {
+      slug: "flooring",
+      quantity_mode: "count",
+      unit_singular: "square metre",
+      unit_plural: "square metres",
+      suggested_min: 10,
+      suggested_max: 400,
+      name: "Flooring",
+      pricing_model: "per_unit",
+      dimension: "sqm",
+      default_bands: [
+        { dimMin: 1, dimMax: 400, basis: "per_unit", priceMinor: 8e5, currency: "NGN" }
+      ],
+      inspection_mode: "required",
+      inspection_type: "site_measure",
+      milestone_template: [
+        { slug: "materials", name: "Materials", sort: 0 },
+        { slug: "progress", name: "Progress", sort: 1 },
+        { slug: "completion", name: "Completion", sort: 2 }
+      ],
+      aliases: [{ alias: "floor", language: "en" }, { alias: "tiles", language: "en" }],
+      type_slugs: ["residential", "commercial"]
+    }
+  ]
+};
+
+// packages/catalog/dist/seeds/events.json
+var events_default = {
+  category_slug: "events",
+  quantity_mode: "count",
+  unit_singular: "guest",
+  unit_plural: "guests",
+  category_name: "Events",
+  type_label: "Event type",
+  types: [
+    {
+      slug: "birthday",
+      name: "Birthday",
+      aliases: [],
+      status: "active",
+      sort: 0,
+      attributes: []
+    },
+    {
+      slug: "wedding",
+      name: "Wedding",
+      aliases: [],
+      status: "active",
+      sort: 1,
+      attributes: []
+    },
+    {
+      slug: "corporate",
+      name: "Corporate",
+      aliases: [],
+      status: "active",
+      sort: 2,
+      attributes: []
+    },
+    {
+      slug: "naming-ceremony",
+      name: "Naming ceremony",
+      aliases: [],
+      status: "active",
+      sort: 3,
+      attributes: []
+    },
+    {
+      slug: "burial-funeral",
+      name: "Burial / funeral",
+      aliases: [],
+      status: "active",
+      sort: 4,
+      attributes: []
+    },
+    {
+      slug: "anniversary",
+      name: "Anniversary",
+      aliases: [],
+      status: "active",
+      sort: 5,
+      attributes: []
+    },
+    {
+      slug: "graduation",
+      name: "Graduation",
+      aliases: [],
+      status: "active",
+      sort: 6,
+      attributes: []
+    },
+    {
+      slug: "religious",
+      name: "Religious",
+      aliases: [],
+      status: "active",
+      sort: 7,
+      attributes: []
+    },
+    {
+      slug: "product-launch",
+      name: "Product launch",
+      aliases: [],
+      status: "active",
+      sort: 8,
+      attributes: []
+    },
+    {
+      slug: "private-party",
+      name: "Private party",
+      aliases: [],
+      status: "active",
+      sort: 9,
+      attributes: []
+    }
+  ],
+  services: [
+    {
+      slug: "catering",
+      quantity_mode: "count",
+      unit_singular: "guest",
+      unit_plural: "guests",
+      suggested_min: 50,
+      suggested_max: 250,
+      name: "Catering",
+      description: "",
+      status: "active",
+      sort: 1,
+      pricing_model: "banded",
+      dimension: "guests",
+      min_value: 50,
+      max_value: 250,
+      step: 1,
+      default_bands: [
+        {
+          dimMin: 50,
+          dimMax: 99,
+          basis: "per_unit",
+          priceMinor: 65e4,
+          currency: "NGN",
+          label: "50-99 guests"
+        },
+        {
+          dimMin: 100,
+          dimMax: 150,
+          basis: "per_unit",
+          priceMinor: 6e5,
+          currency: "NGN",
+          label: "100-150 guests"
+        },
+        {
+          dimMin: 151,
+          dimMax: 250,
+          basis: "per_unit",
+          priceMinor: 55e4,
+          currency: "NGN",
+          label: "151-250 guests"
+        }
+      ],
+      packages: [],
+      allow_custom_bands: true,
+      requires_inspection: false,
+      default_lead_time_hours: 48,
+      regulated: false,
+      required_documents: [],
+      aliases: [
+        {
+          alias: "jollof",
+          language: "pcm"
+        },
+        {
+          alias: "jollof rice",
+          language: "en"
+        }
+      ],
+      type_slugs: [
+        "birthday",
+        "wedding",
+        "corporate",
+        "naming-ceremony",
+        "burial-funeral",
+        "anniversary",
+        "graduation",
+        "religious",
+        "product-launch",
+        "private-party"
+      ],
+      attributes: []
+    },
+    {
+      slug: "small-chops",
+      quantity_mode: "count",
+      unit_singular: "guest",
+      unit_plural: "guests",
+      suggested_min: 50,
+      suggested_max: 200,
+      name: "Small chops",
+      description: "",
+      status: "active",
+      sort: 2,
+      pricing_model: "banded",
+      dimension: "guests",
+      step: 1,
+      default_bands: [
+        {
+          dimMin: 100,
+          dimMax: 150,
+          basis: "total",
+          priceMinor: 35e6,
+          currency: "NGN",
+          label: "100-150 guests"
+        }
+      ],
+      packages: [],
+      allow_custom_bands: true,
+      requires_inspection: false,
+      default_lead_time_hours: 48,
+      regulated: false,
+      required_documents: [],
+      aliases: [
+        {
+          alias: "small chops",
+          language: "en"
+        },
+        {
+          alias: "smallchops",
+          language: "pcm"
+        }
+      ],
+      type_slugs: [
+        "birthday",
+        "wedding",
+        "corporate",
+        "naming-ceremony",
+        "burial-funeral",
+        "anniversary",
+        "graduation",
+        "religious",
+        "product-launch",
+        "private-party"
+      ],
+      attributes: []
+    },
+    {
+      slug: "cakes",
+      quantity_mode: "count",
+      unit_singular: "cake",
+      unit_plural: "cakes",
+      suggested_min: 1,
+      suggested_max: 5,
+      name: "Cakes",
+      description: "",
+      status: "active",
+      sort: 3,
+      pricing_model: "per_unit",
+      dimension: "items",
+      step: 1,
+      default_bands: [
+        {
+          dimMin: 1,
+          dimMax: 500,
+          basis: "per_unit",
+          priceMinor: 25e5,
+          currency: "NGN"
+        }
+      ],
+      packages: [],
+      allow_custom_bands: true,
+      requires_inspection: false,
+      default_lead_time_hours: 48,
+      regulated: false,
+      required_documents: [],
+      aliases: [],
+      type_slugs: [
+        "birthday",
+        "wedding",
+        "corporate",
+        "naming-ceremony",
+        "burial-funeral",
+        "anniversary",
+        "graduation",
+        "religious",
+        "product-launch",
+        "private-party"
+      ],
+      attributes: []
+    },
+    {
+      slug: "drinks-bar",
+      quantity_mode: "count",
+      unit_singular: "guest",
+      unit_plural: "guests",
+      suggested_min: 50,
+      suggested_max: 300,
+      name: "Drinks & bar",
+      description: "",
+      status: "active",
+      sort: 4,
+      pricing_model: "banded",
+      dimension: "guests",
+      step: 1,
+      default_bands: [
+        {
+          dimMin: 50,
+          dimMax: 9999,
+          basis: "per_unit",
+          priceMinor: 35e4,
+          currency: "NGN",
+          label: "Per guest"
+        }
+      ],
+      packages: [],
+      allow_custom_bands: true,
+      requires_inspection: false,
+      default_lead_time_hours: 48,
+      regulated: false,
+      required_documents: [],
+      aliases: [],
+      type_slugs: [
+        "birthday",
+        "wedding",
+        "corporate",
+        "naming-ceremony",
+        "burial-funeral",
+        "anniversary",
+        "graduation",
+        "religious",
+        "product-launch",
+        "private-party"
+      ],
+      attributes: []
+    },
+    {
+      slug: "photography",
+      quantity_mode: "none",
+      name: "Photography",
+      description: "",
+      status: "active",
+      sort: 5,
+      pricing_model: "package",
+      dimension: "none",
+      step: 1,
+      default_bands: [],
+      packages: [
+        {
+          slug: "silver",
+          name: "Silver",
+          priceMinor: 18e6,
+          currency: "NGN",
+          inclusions: ["4 hours", "200 edited photos"]
+        },
+        {
+          slug: "gold",
+          name: "Gold",
+          priceMinor: 32e6,
+          currency: "NGN",
+          inclusions: ["8 hours", "400 edited photos"]
+        }
+      ],
+      allow_custom_bands: true,
+      requires_inspection: false,
+      default_lead_time_hours: 48,
+      regulated: false,
+      required_documents: [],
+      aliases: [],
+      type_slugs: [
+        "birthday",
+        "wedding",
+        "corporate",
+        "naming-ceremony",
+        "burial-funeral",
+        "anniversary",
+        "graduation",
+        "religious",
+        "product-launch",
+        "private-party"
+      ],
+      attributes: []
+    },
+    {
+      slug: "videography",
+      quantity_mode: "none",
+      name: "Videography",
+      description: "",
+      status: "active",
+      sort: 6,
+      pricing_model: "flat",
+      dimension: "none",
+      step: 1,
+      default_bands: [
+        {
+          dimMin: 1,
+          dimMax: 1,
+          basis: "total",
+          priceMinor: 25e6,
+          currency: "NGN",
+          label: "Full day"
+        }
+      ],
+      packages: [],
+      allow_custom_bands: true,
+      requires_inspection: false,
+      default_lead_time_hours: 48,
+      regulated: false,
+      required_documents: [],
+      aliases: [],
+      type_slugs: [
+        "birthday",
+        "wedding",
+        "corporate",
+        "naming-ceremony",
+        "burial-funeral",
+        "anniversary",
+        "graduation",
+        "religious",
+        "product-launch",
+        "private-party"
+      ],
+      attributes: []
+    },
+    {
+      slug: "mc",
+      quantity_mode: "count",
+      unit_singular: "hour",
+      unit_plural: "hours",
+      suggested_min: 1,
+      suggested_max: 8,
+      name: "MC / compere",
+      description: "",
+      status: "active",
+      sort: 7,
+      pricing_model: "flat",
+      dimension: "hours",
+      step: 1,
+      default_bands: [
+        {
+          dimMin: 1,
+          dimMax: 8,
+          basis: "total",
+          priceMinor: 15e6,
+          currency: "NGN",
+          label: "Up to 8 hours"
+        }
+      ],
+      packages: [],
+      allow_custom_bands: true,
+      requires_inspection: false,
+      default_lead_time_hours: 48,
+      regulated: false,
+      required_documents: [],
+      aliases: [],
+      type_slugs: [
+        "birthday",
+        "wedding",
+        "corporate",
+        "naming-ceremony",
+        "burial-funeral",
+        "anniversary",
+        "graduation",
+        "religious",
+        "product-launch",
+        "private-party"
+      ],
+      attributes: []
+    },
+    {
+      slug: "dj",
+      quantity_mode: "count",
+      unit_singular: "hour",
+      unit_plural: "hours",
+      suggested_min: 4,
+      suggested_max: 10,
+      name: "DJ",
+      description: "",
+      status: "active",
+      sort: 8,
+      pricing_model: "per_unit",
+      dimension: "hours",
+      min_value: 4,
+      step: 1,
+      default_bands: [
+        {
+          dimMin: 1,
+          dimMax: 24,
+          basis: "per_unit",
+          priceMinor: 6e6,
+          currency: "NGN",
+          label: "Per hour"
+        }
+      ],
+      packages: [],
+      allow_custom_bands: true,
+      requires_inspection: false,
+      default_lead_time_hours: 48,
+      regulated: false,
+      required_documents: [],
+      aliases: [],
+      type_slugs: [
+        "birthday",
+        "wedding",
+        "corporate",
+        "naming-ceremony",
+        "burial-funeral",
+        "anniversary",
+        "graduation",
+        "religious",
+        "product-launch",
+        "private-party"
+      ],
+      attributes: []
+    },
+    {
+      slug: "live-band",
+      quantity_mode: "count",
+      unit_singular: "hour",
+      unit_plural: "hours",
+      suggested_min: 1,
+      suggested_max: 6,
+      name: "Live band",
+      description: "",
+      status: "active",
+      sort: 9,
+      pricing_model: "quote_only",
+      dimension: "hours",
+      step: 1,
+      default_bands: [],
+      packages: [],
+      allow_custom_bands: true,
+      requires_inspection: false,
+      default_lead_time_hours: 48,
+      regulated: false,
+      required_documents: [],
+      aliases: [],
+      type_slugs: [
+        "birthday",
+        "wedding",
+        "corporate",
+        "naming-ceremony",
+        "burial-funeral",
+        "anniversary",
+        "graduation",
+        "religious",
+        "product-launch",
+        "private-party"
+      ],
+      attributes: []
+    },
+    {
+      slug: "decor",
+      quantity_mode: "count",
+      unit_singular: "guest",
+      unit_plural: "guests",
+      suggested_min: 50,
+      suggested_max: 150,
+      name: "Decor",
+      description: "",
+      status: "active",
+      sort: 10,
+      pricing_model: "banded",
+      dimension: "guests",
+      step: 1,
+      default_bands: [
+        {
+          dimMin: 50,
+          dimMax: 150,
+          basis: "total",
+          priceMinor: 45e6,
+          currency: "NGN",
+          label: "50-150 guests"
+        }
+      ],
+      packages: [],
+      allow_custom_bands: true,
+      requires_inspection: false,
+      default_lead_time_hours: 48,
+      regulated: false,
+      required_documents: [],
+      aliases: [],
+      type_slugs: [
+        "birthday",
+        "wedding",
+        "corporate",
+        "naming-ceremony",
+        "burial-funeral",
+        "anniversary",
+        "graduation",
+        "religious",
+        "product-launch",
+        "private-party"
+      ],
+      attributes: []
+    },
+    {
+      slug: "makeup-gele",
+      quantity_mode: "count",
+      unit_singular: "person",
+      unit_plural: "people",
+      suggested_min: 1,
+      suggested_max: 20,
+      name: "Makeup & gele",
+      description: "",
+      status: "active",
+      sort: 11,
+      pricing_model: "per_unit",
+      dimension: "items",
+      step: 1,
+      default_bands: [
+        {
+          dimMin: 1,
+          dimMax: 20,
+          basis: "per_unit",
+          priceMinor: 45e5,
+          currency: "NGN",
+          label: "Per person"
+        }
+      ],
+      packages: [],
+      allow_custom_bands: true,
+      requires_inspection: false,
+      default_lead_time_hours: 48,
+      regulated: false,
+      required_documents: [],
+      aliases: [
+        {
+          alias: "gele",
+          language: "yo"
+        },
+        {
+          alias: "makeup",
+          language: "en"
+        }
+      ],
+      type_slugs: [
+        "birthday",
+        "wedding",
+        "corporate",
+        "naming-ceremony",
+        "burial-funeral",
+        "anniversary",
+        "graduation",
+        "religious",
+        "product-launch",
+        "private-party"
+      ],
+      attributes: []
+    },
+    {
+      slug: "canopy-chairs-tables",
+      quantity_mode: "count",
+      unit_singular: "guest",
+      unit_plural: "guests",
+      suggested_min: 50,
+      suggested_max: 200,
+      name: "Canopy, chairs & tables",
+      description: "",
+      status: "active",
+      sort: 12,
+      pricing_model: "banded",
+      dimension: "guests",
+      step: 1,
+      default_bands: [
+        {
+          dimMin: 50,
+          dimMax: 200,
+          basis: "per_unit",
+          priceMinor: 8e5,
+          currency: "NGN",
+          label: "Per guest capacity"
+        }
+      ],
+      packages: [],
+      allow_custom_bands: true,
+      requires_inspection: false,
+      default_lead_time_hours: 48,
+      regulated: false,
+      required_documents: [],
+      aliases: [],
+      type_slugs: [
+        "birthday",
+        "wedding",
+        "corporate",
+        "naming-ceremony",
+        "burial-funeral",
+        "anniversary",
+        "graduation",
+        "religious",
+        "product-launch",
+        "private-party"
+      ],
+      attributes: []
+    },
+    {
+      slug: "event-planning",
+      quantity_mode: "none",
+      name: "Event planning",
+      description: "",
+      status: "active",
+      sort: 13,
+      pricing_model: "quote_only",
+      dimension: "none",
+      step: 1,
+      default_bands: [],
+      packages: [],
+      allow_custom_bands: true,
+      requires_inspection: false,
+      default_lead_time_hours: 48,
+      regulated: false,
+      required_documents: [],
+      aliases: [],
+      type_slugs: [
+        "birthday",
+        "wedding",
+        "corporate",
+        "naming-ceremony",
+        "burial-funeral",
+        "anniversary",
+        "graduation",
+        "religious",
+        "product-launch",
+        "private-party"
+      ],
+      attributes: []
+    },
+    {
+      slug: "ushers",
+      quantity_mode: "count",
+      unit_singular: "usher",
+      unit_plural: "ushers",
+      suggested_min: 2,
+      suggested_max: 20,
+      name: "Ushers",
+      description: "",
+      status: "active",
+      sort: 14,
+      pricing_model: "per_unit",
+      dimension: "guards",
+      step: 1,
+      default_bands: [
+        {
+          dimMin: 2,
+          dimMax: 50,
+          basis: "per_unit",
+          priceMinor: 25e5,
+          currency: "NGN",
+          label: "Per usher"
+        }
+      ],
+      packages: [],
+      allow_custom_bands: true,
+      requires_inspection: false,
+      default_lead_time_hours: 48,
+      regulated: false,
+      required_documents: [],
+      aliases: [],
+      type_slugs: [
+        "birthday",
+        "wedding",
+        "corporate",
+        "naming-ceremony",
+        "burial-funeral",
+        "anniversary",
+        "graduation",
+        "religious",
+        "product-launch",
+        "private-party"
+      ],
+      attributes: []
+    },
+    {
+      slug: "sound-lighting",
+      quantity_mode: "none",
+      name: "Sound & lighting",
+      description: "",
+      status: "active",
+      sort: 15,
+      pricing_model: "flat",
+      dimension: "none",
+      step: 1,
+      default_bands: [
+        {
+          dimMin: 1,
+          dimMax: 1,
+          basis: "total",
+          priceMinor: 12e6,
+          currency: "NGN",
+          label: "Standard package"
+        }
+      ],
+      packages: [],
+      allow_custom_bands: true,
+      requires_inspection: false,
+      default_lead_time_hours: 48,
+      regulated: false,
+      required_documents: [],
+      aliases: [],
+      type_slugs: [
+        "birthday",
+        "wedding",
+        "corporate",
+        "naming-ceremony",
+        "burial-funeral",
+        "anniversary",
+        "graduation",
+        "religious",
+        "product-launch",
+        "private-party"
+      ],
+      attributes: []
+    },
+    {
+      slug: "venue",
+      quantity_mode: "count",
+      unit_singular: "guest",
+      unit_plural: "guests",
+      suggested_min: 50,
+      suggested_max: 300,
+      name: "Venue",
+      description: "",
+      status: "active",
+      sort: 16,
+      pricing_model: "quote_only",
+      dimension: "guests",
+      step: 1,
+      default_bands: [],
+      packages: [],
+      allow_custom_bands: true,
+      requires_inspection: false,
+      default_lead_time_hours: 48,
+      regulated: false,
+      required_documents: [],
+      aliases: [],
+      type_slugs: [
+        "birthday",
+        "wedding",
+        "corporate",
+        "naming-ceremony",
+        "burial-funeral",
+        "anniversary",
+        "graduation",
+        "religious",
+        "product-launch",
+        "private-party"
+      ],
+      attributes: []
+    }
+  ],
+  attributes: [
+    {
+      key: "event_date",
+      label: "Event date",
+      type: "date",
+      required: true,
+      applies_to: "need",
+      sort: 0
+    }
+  ],
+  aliases: [
+    {
+      alias: "owambe",
+      language: "yo"
+    },
+    {
+      alias: "party",
+      language: "en"
+    }
+  ]
+};
+
+// packages/catalog/dist/seeds/home-care.json
+var home_care_default = {
+  category_slug: "home-care",
+  quantity_mode: "count",
+  unit_singular: "unit",
+  unit_plural: "units",
+  category_name: "Home care",
+  type_label: "Property type",
+  status: "active",
+  vendor_requirements: [
+    { key: "verified_id", label: "Verified ID" },
+    { key: "passport_photo", label: "Passport photo" },
+    { key: "address_verification", label: "Address verification" },
+    { key: "guarantor", label: "Guarantor or referee" },
+    { key: "trade_evidence", label: "Trade evidence" }
+  ],
+  types: [
+    { slug: "apartment", name: "Apartment", aliases: [{ alias: "flat", language: "en" }], status: "active", sort: 0, attributes: [] },
+    { slug: "house", name: "House", aliases: [{ alias: "duplex", language: "en" }], status: "active", sort: 1, attributes: [] },
+    { slug: "office", name: "Office", aliases: [], status: "active", sort: 2, attributes: [] },
+    { slug: "estate", name: "Estate", aliases: [{ alias: "estate", language: "en" }], status: "active", sort: 3, attributes: [] },
+    { slug: "commercial", name: "Commercial", aliases: [{ alias: "shop", language: "en" }], status: "active", sort: 4, attributes: [] }
+  ],
+  services: [
+    {
+      slug: "deep-cleaning",
+      quantity_mode: "count",
+      unit_singular: "bedroom",
+      unit_plural: "bedrooms",
+      suggested_min: 1,
+      suggested_max: 6,
+      name: "Deep cleaning",
+      description: "Fixed-price cleaning for a home or office.",
+      pricing_model: "banded",
+      dimension: "units",
+      dimension_label: "Bedrooms",
+      default_bands: [
+        { dimMin: 1, dimMax: 3, basis: "total", priceMinor: 45e5, currency: "NGN" },
+        { dimMin: 4, dimMax: 6, basis: "total", priceMinor: 75e5, currency: "NGN" }
+      ],
+      inspection_mode: "none",
+      requires_inspection: false,
+      aliases: [
+        { alias: "cleaner", language: "en" },
+        { alias: "cleaning", language: "en" },
+        { alias: "clean house", language: "pcm" },
+        { alias: "imototo", language: "yo" }
+      ],
+      type_slugs: ["apartment", "house", "office", "estate", "commercial"]
+    },
+    {
+      slug: "laundry",
+      quantity_mode: "count",
+      unit_singular: "item",
+      unit_plural: "items",
+      suggested_min: 5,
+      suggested_max: 100,
+      name: "Laundry",
+      description: "Wash and fold, priced per item.",
+      pricing_model: "per_unit",
+      dimension: "items",
+      default_bands: [
+        { dimMin: 1, dimMax: 100, basis: "per_unit", priceMinor: 15e4, currency: "NGN" }
+      ],
+      inspection_mode: "none",
+      aliases: [
+        { alias: "laundry", language: "en" },
+        { alias: "wash clothes", language: "pcm" },
+        { alias: "fo aso", language: "yo" }
+      ],
+      type_slugs: ["apartment", "house", "office", "estate"]
+    },
+    {
+      slug: "ac-servicing",
+      quantity_mode: "count",
+      unit_singular: "unit",
+      unit_plural: "units",
+      suggested_min: 1,
+      suggested_max: 10,
+      name: "AC servicing",
+      description: "Routine service for a working air conditioner. Repairs are a separate service.",
+      pricing_model: "per_unit",
+      dimension: "units",
+      unit_label: "units",
+      default_bands: [
+        { dimMin: 1, dimMax: 10, basis: "per_unit", priceMinor: 12e5, currency: "NGN" }
+      ],
+      inspection_mode: "none",
+      common_jobs: [
+        { slug: "one-unit-service", name: "Service 1 unit", price_minor: 12e5, currency: "NGN" }
+      ],
+      aliases: [
+        { alias: "ac service", language: "en" },
+        { alias: "service ac", language: "pcm" },
+        { alias: "ac servicing", language: "yo" }
+      ],
+      type_slugs: ["apartment", "house", "office", "estate", "commercial"]
+    },
+    {
+      slug: "fumigation",
+      quantity_mode: "count",
+      unit_singular: "room",
+      unit_plural: "rooms",
+      suggested_min: 1,
+      suggested_max: 8,
+      name: "Fumigation",
+      pricing_model: "flat",
+      dimension: "none",
+      default_bands: [
+        { dimMin: 1, dimMax: 1, basis: "total", priceMinor: 35e5, currency: "NGN" }
+      ],
+      allow_custom_bands: false,
+      inspection_mode: "none",
+      aliases: [
+        { alias: "fumigation", language: "en" },
+        { alias: "pest control", language: "en" }
+      ],
+      type_slugs: ["apartment", "house", "office", "estate", "commercial"]
+    },
+    {
+      slug: "ac-repair",
+      quantity_mode: "count",
+      unit_singular: "unit",
+      unit_plural: "units",
+      suggested_min: 1,
+      suggested_max: 5,
+      name: "AC repair",
+      description: "Fix an air conditioner that is not cooling. This is not a routine service.",
+      pricing_model: "quote_only",
+      dimension: "units",
+      inspection_mode: "required",
+      inspection_type: "home_visit",
+      inspection_fee_bounds: [
+        { location_tier: "default", min_minor: 3e5, max_minor: 15e5, default_minor: 5e5 }
+      ],
+      itemized_quote_required: true,
+      warranty_days: 7,
+      aliases: [
+        { alias: "ac repair", language: "en" },
+        { alias: "ac no cool", language: "pcm" },
+        { alias: "ac ti baje", language: "yo" }
+      ],
+      type_slugs: ["apartment", "house", "office", "estate", "commercial"],
+      attributes: [
+        { key: "problem", label: "What is wrong", type: "text", required: true, applies_to: "need", sort: 0 }
+      ]
+    },
+    {
+      slug: "refrigerator-freezer-repair",
+      quantity_mode: "count",
+      unit_singular: "appliance",
+      unit_plural: "appliances",
+      suggested_min: 1,
+      suggested_max: 3,
+      name: "Refrigerator and freezer repair",
+      pricing_model: "quote_only",
+      dimension: "units",
+      inspection_mode: "required",
+      inspection_type: "home_visit",
+      inspection_fee_bounds: [
+        { location_tier: "default", min_minor: 3e5, max_minor: 15e5, default_minor: 5e5 }
+      ],
+      itemized_quote_required: true,
+      warranty_days: 7,
+      aliases: [
+        { alias: "fridge", language: "en" },
+        { alias: "freezer", language: "en" },
+        { alias: "firiji", language: "pcm" },
+        { alias: "firiji", language: "yo" }
+      ],
+      type_slugs: ["apartment", "house", "office", "estate", "commercial"]
+    },
+    {
+      slug: "plumbing",
+      quantity_mode: "none",
+      name: "Plumbing",
+      description: "Leaks, blockages, and pipe work at the buyer's place.",
+      pricing_model: "quote_only",
+      dimension: "none",
+      inspection_mode: "required",
+      inspection_type: "home_visit",
+      inspection_fee_bounds: [
+        { location_tier: "default", min_minor: 3e5, max_minor: 15e5, default_minor: 5e5 },
+        { location_tier: "lekki", min_minor: 5e5, max_minor: 2e6, default_minor: 8e5 }
+      ],
+      itemized_quote_required: true,
+      warranty_days: 7,
+      aliases: [
+        { alias: "plumber", language: "en" },
+        { alias: "plumbing", language: "en" },
+        { alias: "plomba", language: "pcm" },
+        { alias: "plumba", language: "pcm" },
+        { alias: "olutun omi", language: "yo" }
+      ],
+      type_slugs: ["apartment", "house", "office", "estate", "commercial"],
+      attributes: [
+        { key: "problem", label: "What is wrong", type: "text", required: true, applies_to: "need", sort: 0 }
+      ]
+    },
+    {
+      slug: "electrical",
+      quantity_mode: "none",
+      name: "Electrical",
+      pricing_model: "quote_only",
+      dimension: "none",
+      inspection_mode: "required",
+      inspection_type: "home_visit",
+      inspection_fee_bounds: [
+        { location_tier: "default", min_minor: 3e5, max_minor: 2e6, default_minor: 7e5 }
+      ],
+      itemized_quote_required: true,
+      warranty_days: 7,
+      regulated: true,
+      required_documents: ["Electrical trade evidence"],
+      aliases: [
+        { alias: "electrician", language: "en" },
+        { alias: "elect", language: "pcm" },
+        { alias: "olutun ina", language: "yo" }
+      ],
+      type_slugs: ["apartment", "house", "office", "estate", "commercial"]
+    },
+    {
+      slug: "solar-inverter",
+      quantity_mode: "count",
+      unit_singular: "unit",
+      unit_plural: "units",
+      suggested_min: 1,
+      suggested_max: 4,
+      name: "Solar and inverter",
+      pricing_model: "quote_only",
+      dimension: "units",
+      inspection_mode: "required",
+      inspection_type: "home_visit",
+      inspection_fee_bounds: [
+        { location_tier: "default", min_minor: 5e5, max_minor: 25e5, default_minor: 1e6 }
+      ],
+      itemized_quote_required: true,
+      warranty_days: 7,
+      aliases: [
+        { alias: "solar", language: "en" },
+        { alias: "inverter", language: "en" },
+        { alias: "inverta", language: "pcm" }
+      ],
+      type_slugs: ["apartment", "house", "office", "estate", "commercial"]
+    },
+    {
+      slug: "generator-repair-servicing",
+      quantity_mode: "count",
+      unit_singular: "generator",
+      unit_plural: "generators",
+      suggested_min: 1,
+      suggested_max: 3,
+      name: "Generator repair and servicing",
+      pricing_model: "quote_only",
+      dimension: "units",
+      inspection_mode: "required",
+      inspection_type: "home_visit",
+      inspection_fee_bounds: [
+        { location_tier: "default", min_minor: 4e5, max_minor: 2e6, default_minor: 8e5 }
+      ],
+      itemized_quote_required: true,
+      warranty_days: 7,
+      regulated: true,
+      required_documents: ["Generator trade evidence"],
+      aliases: [
+        { alias: "generator", language: "en" },
+        { alias: "gen", language: "pcm" },
+        { alias: "jenereto", language: "yo" }
+      ],
+      type_slugs: ["apartment", "house", "office", "estate", "commercial"]
+    }
+  ],
+  aliases: [
+    { alias: "home care", language: "en" },
+    { alias: "house work", language: "pcm" }
+  ]
+};
+
+// packages/catalog/dist/seeds/professional-services.json
+var professional_services_default = {
+  category_slug: "professional-services",
+  quantity_mode: "count",
+  unit_singular: "hour",
+  unit_plural: "hours",
+  category_name: "Professional services",
+  type_label: "Service line",
+  types: [
+    {
+      slug: "legal",
+      name: "Legal",
+      aliases: [],
+      status: "active",
+      sort: 0,
+      attributes: []
+    },
+    {
+      slug: "accounting",
+      name: "Accounting",
+      aliases: [],
+      status: "active",
+      sort: 1,
+      attributes: []
+    },
+    {
+      slug: "consulting",
+      name: "Consulting",
+      aliases: [],
+      status: "active",
+      sort: 2,
+      attributes: []
+    },
+    {
+      slug: "marketing",
+      name: "Marketing",
+      aliases: [],
+      status: "active",
+      sort: 3,
+      attributes: []
+    }
+  ],
+  services: [
+    {
+      slug: "hourly-consultation",
+      quantity_mode: "count",
+      unit_singular: "hour",
+      unit_plural: "hours",
+      suggested_min: 1,
+      suggested_max: 8,
+      name: "Hourly consultation",
+      pricing_model: "per_unit",
+      dimension: "hours",
+      default_bands: [
+        {
+          dimMin: 1,
+          dimMax: 8,
+          basis: "per_unit",
+          priceMinor: 15e6,
+          currency: "NGN"
+        }
+      ],
+      packages: [],
+      status: "active",
+      sort: 1,
+      allow_custom_bands: true,
+      requires_inspection: false,
+      default_lead_time_hours: 24,
+      regulated: false,
+      required_documents: [],
+      aliases: [],
+      type_slugs: [
+        "legal",
+        "accounting",
+        "consulting",
+        "marketing"
+      ],
+      attributes: []
+    },
+    {
+      slug: "project-package",
+      quantity_mode: "none",
+      name: "Project package",
+      pricing_model: "quote_only",
+      dimension: "none",
+      default_bands: [],
+      packages: [],
+      status: "active",
+      sort: 2,
+      allow_custom_bands: false,
+      requires_inspection: false,
+      default_lead_time_hours: 48,
+      regulated: false,
+      required_documents: [],
+      aliases: [],
+      type_slugs: [
+        "legal",
+        "accounting",
+        "consulting",
+        "marketing"
+      ],
+      attributes: []
+    }
+  ],
+  attributes: [],
+  aliases: [
+    {
+      alias: "consultant",
+      language: "en"
+    }
+  ]
+};
+
+// packages/catalog/dist/seeds/real-estate.json
+var real_estate_default = {
+  category_slug: "real-estate",
+  quantity_mode: "count",
+  unit_singular: "property",
+  unit_plural: "properties",
+  category_name: "Real estate",
+  type_label: "Property type",
+  status: "active",
+  vendor_requirements: [
+    { key: "verified_id", label: "Verified ID" },
+    { key: "passport_photo", label: "Passport photo" },
+    { key: "address_verification", label: "Address verification" },
+    { key: "guarantor", label: "Guarantor or referee" },
+    { key: "business_verification", label: "Business verification (CAC registration). Needed before you can offer viewings" }
+  ],
+  aliases: [
+    { alias: "real estate", language: "en" },
+    { alias: "estate agent", language: "en" },
+    { alias: "house agent", language: "pcm" }
+  ],
+  types: [
+    { slug: "apartment", name: "Apartment to rent or buy", aliases: [], status: "active", sort: 0, attributes: [] },
+    { slug: "house", name: "House to rent or buy", aliases: [], status: "active", sort: 1, attributes: [] },
+    { slug: "office", name: "Office or shop space", aliases: [], status: "active", sort: 2, attributes: [] },
+    { slug: "land", name: "Land to buy or lease", aliases: [], status: "active", sort: 3, attributes: [] }
+  ],
+  services: [
+    {
+      slug: "property-viewing",
+      quantity_mode: "count",
+      unit_singular: "property",
+      unit_plural: "properties",
+      suggested_min: 1,
+      suggested_max: 5,
+      name: "Property viewing",
+      description: "An agent shows you a property. You pay a viewing fee only. Do not pay rent or deposits before viewing.",
+      pricing_model: "quote_only",
+      dimension: "units",
+      dimension_label: "Properties",
+      inspection_mode: "required",
+      inspection_type: "home_visit",
+      aliases: [
+        { alias: "house hunting", language: "en" },
+        { alias: "apartment viewing", language: "en" },
+        { alias: "view a flat", language: "en" },
+        { alias: "view house", language: "pcm" }
+      ],
+      type_slugs: ["apartment", "house", "office", "land"]
+    }
+  ]
+};
+
+// packages/catalog/dist/seeds/security.json
+var security_default = {
+  category_slug: "security",
+  quantity_mode: "count",
+  unit_singular: "guard",
+  unit_plural: "guards",
+  category_name: "Security",
+  type_label: "Coverage type",
+  types: [
+    {
+      slug: "event",
+      name: "Event",
+      aliases: [],
+      status: "active",
+      sort: 0,
+      attributes: []
+    },
+    {
+      slug: "residential",
+      name: "Residential",
+      aliases: [],
+      status: "active",
+      sort: 1,
+      attributes: []
+    },
+    {
+      slug: "corporate",
+      name: "Corporate",
+      aliases: [],
+      status: "active",
+      sort: 2,
+      attributes: []
+    },
+    {
+      slug: "construction-site",
+      name: "Construction site",
+      aliases: [],
+      status: "active",
+      sort: 3,
+      attributes: []
+    },
+    {
+      slug: "vip",
+      name: "VIP",
+      aliases: [],
+      status: "active",
+      sort: 4,
+      attributes: []
+    }
+  ],
+  services: [
+    {
+      slug: "guards",
+      quantity_mode: "count",
+      unit_singular: "guard",
+      unit_plural: "guards",
+      suggested_min: 1,
+      suggested_max: 15,
+      name: "Guards",
+      status: "active",
+      sort: 1,
+      pricing_model: "banded",
+      dimension: "guards",
+      min_value: 1,
+      max_value: 50,
+      default_bands: [
+        {
+          dimMin: 1,
+          dimMax: 5,
+          basis: "per_unit",
+          priceMinor: 45e5,
+          currency: "NGN"
+        },
+        {
+          dimMin: 6,
+          dimMax: 15,
+          basis: "per_unit",
+          priceMinor: 4e6,
+          currency: "NGN"
+        }
+      ],
+      packages: [],
+      allow_custom_bands: true,
+      requires_inspection: false,
+      default_lead_time_hours: 24,
+      regulated: false,
+      required_documents: [],
+      aliases: [
+        {
+          alias: "ma guard",
+          language: "pcm"
+        }
+      ],
+      type_slugs: [
+        "event",
+        "residential",
+        "corporate",
+        "construction-site",
+        "vip"
+      ],
+      attributes: []
+    },
+    {
+      slug: "bouncers",
+      quantity_mode: "count",
+      unit_singular: "bouncer",
+      unit_plural: "bouncers",
+      suggested_min: 1,
+      suggested_max: 10,
+      name: "Bouncers",
+      status: "active",
+      sort: 2,
+      pricing_model: "per_unit",
+      dimension: "guards",
+      default_bands: [
+        {
+          dimMin: 1,
+          dimMax: 50,
+          basis: "per_unit",
+          priceMinor: 5e6,
+          currency: "NGN"
+        }
+      ],
+      packages: [],
+      allow_custom_bands: true,
+      requires_inspection: false,
+      default_lead_time_hours: 24,
+      regulated: false,
+      required_documents: [],
+      aliases: [],
+      type_slugs: [
+        "event",
+        "vip"
+      ],
+      attributes: []
+    },
+    {
+      slug: "cctv-monitoring",
+      quantity_mode: "none",
+      name: "CCTV monitoring",
+      status: "active",
+      sort: 3,
+      pricing_model: "flat",
+      dimension: "none",
+      default_bands: [
+        {
+          dimMin: 1,
+          dimMax: 1,
+          basis: "total",
+          priceMinor: 25e6,
+          currency: "NGN"
+        }
+      ],
+      packages: [],
+      allow_custom_bands: false,
+      requires_inspection: true,
+      default_lead_time_hours: 48,
+      regulated: false,
+      required_documents: [],
+      aliases: [],
+      type_slugs: [
+        "event",
+        "residential",
+        "corporate",
+        "construction-site",
+        "vip"
+      ],
+      attributes: []
+    },
+    {
+      slug: "patrol",
+      quantity_mode: "count",
+      unit_singular: "hour",
+      unit_plural: "hours",
+      suggested_min: 1,
+      suggested_max: 24,
+      name: "Patrol",
+      status: "active",
+      sort: 4,
+      pricing_model: "per_unit",
+      dimension: "hours",
+      default_bands: [
+        {
+          dimMin: 1,
+          dimMax: 24,
+          basis: "per_unit",
+          priceMinor: 35e5,
+          currency: "NGN"
+        }
+      ],
+      packages: [],
+      allow_custom_bands: true,
+      requires_inspection: false,
+      default_lead_time_hours: 24,
+      regulated: false,
+      required_documents: [],
+      aliases: [],
+      type_slugs: [
+        "event",
+        "residential",
+        "corporate",
+        "construction-site",
+        "vip"
+      ],
+      attributes: []
+    },
+    {
+      slug: "armed-escort",
+      quantity_mode: "count",
+      unit_singular: "hour",
+      unit_plural: "hours",
+      suggested_min: 1,
+      suggested_max: 12,
+      name: "Armed escort",
+      status: "active",
+      sort: 5,
+      pricing_model: "quote_only",
+      dimension: "hours",
+      default_bands: [],
+      packages: [],
+      allow_custom_bands: false,
+      requires_inspection: true,
+      default_lead_time_hours: 72,
+      regulated: true,
+      required_documents: [
+        "Valid firearms licence",
+        "Police approval letter"
+      ],
+      aliases: [],
+      type_slugs: [
+        "vip",
+        "corporate"
+      ],
+      attributes: []
+    }
+  ],
+  attributes: [],
+  aliases: [
+    {
+      alias: "security",
+      language: "en"
+    }
+  ]
+};
+
+// packages/catalog/dist/seeds/shortlets.json
+var shortlets_default = {
+  category_slug: "shortlets",
+  quantity_mode: "count",
+  unit_singular: "night",
+  unit_plural: "nights",
+  category_name: "Shortlets",
+  type_label: "Property type",
+  types: [
+    {
+      slug: "studio",
+      name: "Studio",
+      aliases: [],
+      status: "active",
+      sort: 0,
+      attributes: []
+    },
+    {
+      slug: "1-bed",
+      name: "1 bedroom",
+      aliases: [],
+      status: "active",
+      sort: 1,
+      attributes: []
+    },
+    {
+      slug: "2-bed",
+      name: "2 bedroom",
+      aliases: [],
+      status: "active",
+      sort: 2,
+      attributes: []
+    },
+    {
+      slug: "3-bed",
+      name: "3 bedroom",
+      aliases: [],
+      status: "active",
+      sort: 3,
+      attributes: []
+    },
+    {
+      slug: "4-plus",
+      name: "4+ bedroom",
+      aliases: [],
+      status: "active",
+      sort: 4,
+      attributes: []
+    },
+    {
+      slug: "duplex",
+      name: "Duplex",
+      aliases: [],
+      status: "active",
+      sort: 5,
+      attributes: []
+    },
+    {
+      slug: "penthouse",
+      name: "Penthouse",
+      aliases: [],
+      status: "active",
+      sort: 6,
+      attributes: []
+    }
+  ],
+  services: [
+    {
+      slug: "nightly",
+      quantity_mode: "count",
+      unit_singular: "night",
+      unit_plural: "nights",
+      suggested_min: 1,
+      suggested_max: 30,
+      name: "Nightly stay",
+      description: "",
+      status: "active",
+      sort: 1,
+      pricing_model: "banded",
+      dimension: "nights",
+      min_value: 1,
+      max_value: 365,
+      step: 1,
+      default_bands: [
+        {
+          dimMin: 1,
+          dimMax: 2,
+          basis: "per_unit",
+          priceMinor: 85e5,
+          currency: "NGN",
+          label: "1-2 nights"
+        },
+        {
+          dimMin: 3,
+          dimMax: 6,
+          basis: "per_unit",
+          priceMinor: 75e5,
+          currency: "NGN"
+        },
+        {
+          dimMin: 7,
+          dimMax: 29,
+          basis: "per_unit",
+          priceMinor: 65e5,
+          currency: "NGN"
+        },
+        {
+          dimMin: 30,
+          dimMax: 365,
+          basis: "per_unit",
+          priceMinor: 55e5,
+          currency: "NGN"
+        }
+      ],
+      packages: [],
+      allow_custom_bands: true,
+      requires_inspection: false,
+      default_lead_time_hours: 24,
+      regulated: false,
+      required_documents: [],
+      aliases: [],
+      type_slugs: [
+        "studio",
+        "1-bed",
+        "2-bed",
+        "3-bed",
+        "4-plus",
+        "duplex",
+        "penthouse"
+      ],
+      attributes: []
+    },
+    {
+      slug: "weekly",
+      quantity_mode: "none",
+      name: "Weekly stay",
+      status: "active",
+      sort: 2,
+      pricing_model: "flat",
+      dimension: "nights",
+      default_bands: [
+        {
+          dimMin: 7,
+          dimMax: 7,
+          basis: "total",
+          priceMinor: 42e6,
+          currency: "NGN",
+          label: "Per week"
+        }
+      ],
+      packages: [],
+      allow_custom_bands: false,
+      requires_inspection: false,
+      default_lead_time_hours: 24,
+      regulated: false,
+      required_documents: [],
+      aliases: [],
+      type_slugs: [
+        "studio",
+        "1-bed",
+        "2-bed",
+        "3-bed",
+        "4-plus",
+        "duplex",
+        "penthouse"
+      ],
+      attributes: []
+    },
+    {
+      slug: "monthly",
+      quantity_mode: "none",
+      name: "Monthly stay",
+      status: "active",
+      sort: 3,
+      pricing_model: "flat",
+      dimension: "nights",
+      default_bands: [
+        {
+          dimMin: 30,
+          dimMax: 30,
+          basis: "total",
+          priceMinor: 15e7,
+          currency: "NGN",
+          label: "Per month"
+        }
+      ],
+      packages: [],
+      allow_custom_bands: false,
+      requires_inspection: false,
+      default_lead_time_hours: 48,
+      regulated: false,
+      required_documents: [],
+      aliases: [],
+      type_slugs: [
+        "studio",
+        "1-bed",
+        "2-bed",
+        "3-bed",
+        "4-plus",
+        "duplex",
+        "penthouse"
+      ],
+      attributes: []
+    },
+    {
+      slug: "airport-pickup",
+      quantity_mode: "count",
+      unit_singular: "passenger",
+      unit_plural: "passengers",
+      suggested_min: 1,
+      suggested_max: 4,
+      name: "Airport pickup",
+      status: "active",
+      sort: 4,
+      pricing_model: "flat",
+      dimension: "none",
+      default_bands: [
+        {
+          dimMin: 1,
+          dimMax: 1,
+          basis: "total",
+          priceMinor: 35e5,
+          currency: "NGN"
+        }
+      ],
+      packages: [],
+      allow_custom_bands: false,
+      requires_inspection: false,
+      default_lead_time_hours: 12,
+      regulated: false,
+      required_documents: [],
+      aliases: [
+        {
+          alias: "airport run",
+          language: "pcm"
+        }
+      ],
+      type_slugs: [
+        "studio",
+        "1-bed",
+        "2-bed",
+        "3-bed",
+        "4-plus",
+        "duplex",
+        "penthouse"
+      ],
+      attributes: []
+    },
+    {
+      slug: "cleaning",
+      quantity_mode: "none",
+      name: "Cleaning add-on",
+      status: "active",
+      sort: 5,
+      pricing_model: "flat",
+      dimension: "none",
+      default_bands: [
+        {
+          dimMin: 1,
+          dimMax: 1,
+          basis: "total",
+          priceMinor: 15e5,
+          currency: "NGN"
+        }
+      ],
+      packages: [],
+      allow_custom_bands: false,
+      requires_inspection: false,
+      default_lead_time_hours: 12,
+      regulated: false,
+      required_documents: [],
+      aliases: [],
+      type_slugs: [
+        "studio",
+        "1-bed",
+        "2-bed",
+        "3-bed",
+        "4-plus",
+        "duplex",
+        "penthouse"
+      ],
+      attributes: []
+    }
+  ],
+  attributes: [
+    {
+      key: "check_in",
+      label: "Check-in date",
+      type: "date",
+      required: true,
+      applies_to: "need",
+      sort: 0
+    }
+  ],
+  aliases: [
+    {
+      alias: "shortlet",
+      language: "en"
+    }
+  ]
+};
+
+// packages/catalog/dist/seeds/tailoring.json
+var tailoring_default = {
+  category_slug: "tailoring",
+  quantity_mode: "count",
+  unit_singular: "piece",
+  unit_plural: "pieces",
+  category_name: "Tailoring and Bespoke Fashion",
+  type_label: "Outfit type",
+  status: "active",
+  vendor_requirements: [
+    { key: "verified_id", label: "Verified ID" },
+    { key: "passport_photo", label: "Passport photo" },
+    { key: "address_verification", label: "Address verification" },
+    { key: "guarantor", label: "Guarantor or referee" },
+    { key: "trade_evidence", label: "Trade evidence" }
+  ],
+  aliases: [
+    { alias: "tailor", language: "en" },
+    { alias: "fashion designer", language: "en" },
+    { alias: "aso ebi", language: "yo" },
+    { alias: "native", language: "pcm" }
+  ],
+  attributes: [
+    {
+      key: "fabric_supplied",
+      label: "Who supplies the fabric",
+      type: "select",
+      required: true,
+      applies_to: "need",
+      options: ["customer", "vendor"],
+      sort: 0
+    },
+    { key: "event_date", label: "Event date", type: "date", required: false, applies_to: "need", sort: 1 },
+    { key: "required_delivery_date", label: "Required delivery date", type: "date", required: true, applies_to: "need", sort: 2 },
+    { key: "measurements", label: "Measurements", type: "text", required: true, applies_to: "need", sort: 3 },
+    { key: "reference_photos", label: "Reference photos", type: "text", required: false, applies_to: "need", sort: 4 }
+  ],
+  types: [
+    { slug: "aso-ebi-group", name: "Aso-ebi (group)", aliases: [{ alias: "aso ebi", language: "yo" }, { alias: "owambe cloth", language: "pcm" }], status: "active", sort: 0, attributes: [] },
+    { slug: "native-wear-men", name: "Native wear (men)", aliases: [{ alias: "agbada", language: "yo" }, { alias: "senator", language: "en" }], status: "active", sort: 1, attributes: [] },
+    { slug: "native-wear-women", name: "Native wear (women)", aliases: [{ alias: "iro and buba", language: "yo" }], status: "active", sort: 2, attributes: [] },
+    { slug: "bridal-wedding", name: "Bridal and wedding attire", aliases: [{ alias: "bridal", language: "en" }], status: "active", sort: 3, attributes: [] },
+    { slug: "corporate-uniform", name: "Corporate and uniform", aliases: [{ alias: "uniform", language: "en" }], status: "active", sort: 4, attributes: [] },
+    { slug: "alterations", name: "Alterations", aliases: [{ alias: "adjustment", language: "en" }], status: "active", sort: 5, attributes: [] }
+  ],
+  services: [
+    {
+      slug: "custom-tailoring",
+      quantity_mode: "count",
+      unit_singular: "outfit",
+      unit_plural: "outfits",
+      suggested_min: 1,
+      suggested_max: 10,
+      name: "Custom tailoring",
+      pricing_model: "banded",
+      dimension: "pieces",
+      dimension_label: "Pieces",
+      default_bands: [
+        { dimMin: 1, dimMax: 2, basis: "per_unit", priceMinor: 45e5, currency: "NGN" },
+        { dimMin: 3, dimMax: 10, basis: "per_unit", priceMinor: 4e6, currency: "NGN" }
+      ],
+      inspection_mode: "none",
+      milestone_template: [
+        { slug: "materials-deposit", name: "Materials deposit", sort: 0 },
+        { slug: "fitting", name: "Fitting", sort: 1 },
+        { slug: "delivery", name: "Delivery", sort: 2 }
+      ],
+      aliases: [{ alias: "sew", language: "en" }, { alias: "tailor", language: "pcm" }, { alias: "gben aso", language: "yo" }],
+      type_slugs: ["aso-ebi-group", "native-wear-men", "native-wear-women", "bridal-wedding", "corporate-uniform"]
+    },
+    {
+      slug: "alterations-and-repairs",
+      quantity_mode: "count",
+      unit_singular: "piece",
+      unit_plural: "pieces",
+      suggested_min: 1,
+      suggested_max: 20,
+      name: "Alterations and repairs",
+      pricing_model: "per_unit",
+      dimension: "pieces",
+      default_bands: [
+        { dimMin: 1, dimMax: 20, basis: "per_unit", priceMinor: 5e5, currency: "NGN" }
+      ],
+      inspection_mode: "none",
+      milestone_template: [
+        { slug: "materials-deposit", name: "Materials deposit", sort: 0 },
+        { slug: "fitting", name: "Fitting", sort: 1 },
+        { slug: "delivery", name: "Delivery", sort: 2 }
+      ],
+      aliases: [{ alias: "alteration", language: "en" }, { alias: "adjust cloth", language: "pcm" }],
+      type_slugs: ["alterations", "native-wear-men", "native-wear-women", "corporate-uniform"]
+    },
+    {
+      slug: "embroidery-and-beading",
+      quantity_mode: "count",
+      unit_singular: "piece",
+      unit_plural: "pieces",
+      suggested_min: 1,
+      suggested_max: 20,
+      name: "Embroidery and beading",
+      pricing_model: "per_unit",
+      dimension: "pieces",
+      default_bands: [
+        { dimMin: 1, dimMax: 20, basis: "per_unit", priceMinor: 15e5, currency: "NGN" }
+      ],
+      inspection_mode: "none",
+      milestone_template: [
+        { slug: "materials-deposit", name: "Materials deposit", sort: 0 },
+        { slug: "fitting", name: "Fitting", sort: 1 },
+        { slug: "delivery", name: "Delivery", sort: 2 }
+      ],
+      aliases: [{ alias: "beading", language: "en" }, { alias: "stone work", language: "pcm" }],
+      type_slugs: ["aso-ebi-group", "native-wear-women", "bridal-wedding"]
+    },
+    {
+      slug: "bulk-aso-ebi",
+      quantity_mode: "count",
+      unit_singular: "outfit",
+      unit_plural: "outfits",
+      suggested_min: 10,
+      suggested_max: 100,
+      name: "Bulk aso-ebi sewing",
+      pricing_model: "banded",
+      dimension: "pieces",
+      default_bands: [
+        { dimMin: 10, dimMax: 30, basis: "per_unit", priceMinor: 25e5, currency: "NGN" },
+        { dimMin: 31, dimMax: 100, basis: "per_unit", priceMinor: 22e5, currency: "NGN" }
+      ],
+      min_value: 10,
+      inspection_mode: "none",
+      milestone_template: [
+        { slug: "materials-deposit", name: "Materials deposit", sort: 0 },
+        { slug: "fitting", name: "Fitting", sort: 1 },
+        { slug: "delivery", name: "Delivery", sort: 2 }
+      ],
+      aliases: [{ alias: "aso ebi bulk", language: "en" }, { alias: "group sewing", language: "pcm" }],
+      type_slugs: ["aso-ebi-group"]
+    }
+  ]
+};
+
+// packages/catalog/dist/seeds/tutors.json
+var tutors_default = {
+  category_slug: "tutors",
+  quantity_mode: "count",
+  unit_singular: "session",
+  unit_plural: "sessions",
+  category_name: "Tutors",
+  type_label: "Level",
+  types: [
+    {
+      slug: "primary",
+      name: "Primary",
+      aliases: [],
+      status: "active",
+      sort: 0,
+      attributes: []
+    },
+    {
+      slug: "secondary",
+      name: "Secondary",
+      aliases: [],
+      status: "active",
+      sort: 1,
+      attributes: []
+    },
+    {
+      slug: "exam-prep",
+      name: "Exam prep",
+      aliases: [],
+      status: "active",
+      sort: 2,
+      attributes: []
+    },
+    {
+      slug: "music",
+      name: "Music",
+      aliases: [],
+      status: "active",
+      sort: 3,
+      attributes: []
+    },
+    {
+      slug: "language",
+      name: "Language",
+      aliases: [],
+      status: "active",
+      sort: 4,
+      attributes: []
+    }
+  ],
+  services: [
+    {
+      slug: "home-lessons",
+      quantity_mode: "count",
+      unit_singular: "hour",
+      unit_plural: "hours",
+      suggested_min: 1,
+      suggested_max: 40,
+      name: "Home lessons",
+      pricing_model: "per_unit",
+      dimension: "hours",
+      default_bands: [
+        {
+          dimMin: 1,
+          dimMax: 40,
+          basis: "per_unit",
+          priceMinor: 5e5,
+          currency: "NGN"
+        }
+      ],
+      packages: [],
+      status: "active",
+      sort: 1,
+      allow_custom_bands: true,
+      requires_inspection: false,
+      default_lead_time_hours: 24,
+      regulated: false,
+      required_documents: [],
+      aliases: [
+        {
+          alias: "lesson",
+          language: "en"
+        }
+      ],
+      type_slugs: [
+        "primary",
+        "secondary",
+        "exam-prep",
+        "music",
+        "language"
+      ],
+      attributes: []
+    },
+    {
+      slug: "online-lessons",
+      quantity_mode: "count",
+      unit_singular: "hour",
+      unit_plural: "hours",
+      suggested_min: 1,
+      suggested_max: 40,
+      name: "Online lessons",
+      pricing_model: "per_unit",
+      dimension: "hours",
+      default_bands: [
+        {
+          dimMin: 1,
+          dimMax: 40,
+          basis: "per_unit",
+          priceMinor: 35e4,
+          currency: "NGN"
+        }
+      ],
+      packages: [],
+      status: "active",
+      sort: 2,
+      allow_custom_bands: true,
+      requires_inspection: false,
+      default_lead_time_hours: 12,
+      regulated: false,
+      required_documents: [],
+      aliases: [
+        {
+          alias: "zoom class",
+          language: "pcm"
+        }
+      ],
+      type_slugs: [
+        "primary",
+        "secondary",
+        "exam-prep",
+        "music",
+        "language"
+      ],
+      attributes: []
+    }
+  ],
+  attributes: [
+    {
+      key: "subject",
+      label: "Subject",
+      type: "text",
+      required: true,
+      applies_to: "need",
+      sort: 0
+    }
+  ],
+  aliases: [
+    {
+      alias: "teacher",
+      language: "en"
+    },
+    {
+      alias: "oluko",
+      language: "yo"
+    }
+  ]
+};
+
+// packages/catalog/dist/seeds/index.js
+var seedInputs = [
+  { slug: "events", data: events_default },
+  { slug: "shortlets", data: shortlets_default },
+  { slug: "security", data: security_default },
+  { slug: "car-hire", data: car_hire_default },
+  { slug: "beauty-at-home", data: beauty_at_home_default },
+  { slug: "home-care", data: home_care_default },
+  { slug: "auto-services", data: auto_services_default },
+  { slug: "tailoring", data: tailoring_default },
+  { slug: "carpentry", data: carpentry_default },
+  { slug: "professional-services", data: professional_services_default },
+  { slug: "tutors", data: tutors_default },
+  { slug: "real-estate", data: real_estate_default }
+];
+function loadSeed(slug, input) {
+  const result = validateCatalogSeed(input);
+  if (!result.ok || !result.seed) {
+    throw new Error(`Invalid catalog seed "${slug}":
+- ${result.errors.join("\n- ")}`);
+  }
+  return result.seed;
+}
+var catalogSeeds = seedInputs.map(({ slug, data }) => loadSeed(slug, data));
+function listBuiltInCatalogSeeds() {
+  return catalogSeeds;
+}
+function listCatalogSeeds() {
+  return getActiveCatalog()?.seeds ?? catalogSeeds;
+}
+function listLiveCatalogSeeds() {
+  return listCatalogSeeds().filter((seed) => seed.status === "live");
+}
+function findCatalogSeedBySlug(slug) {
+  return listCatalogSeeds().find((seed) => seed.category_slug === slug);
+}
+
+// packages/catalog/dist/units.js
+function quantityRules(categorySlug, serviceSlug) {
+  const categories = [listCatalogSeeds(), listBuiltInCatalogSeeds()].map((seeds) => seeds.find((seed) => seed.category_slug === categorySlug));
+  const services = categories.map((category) => category?.services.find((service) => service.slug === serviceSlug));
+  const own = services.find((service) => service?.quantity_mode ?? service?.unit_plural);
+  const words = own ?? categories.find((category) => category?.quantity_mode ?? category?.unit_plural);
+  const range = services.find((service) => service?.suggested_min != null || service?.suggested_max != null);
+  const limits = services[0] ?? services[1];
+  return {
+    mode: words?.quantity_mode ?? "count",
+    singular: words?.unit_singular ?? words?.unit_plural ?? null,
+    plural: words?.unit_plural ?? words?.unit_singular ?? null,
+    suggestedMin: range?.suggested_min ?? null,
+    suggestedMax: range?.suggested_max ?? null,
+    min: limits?.quantity_min ?? null,
+    max: limits?.quantity_max ?? null
+  };
+}
+function quantityPhrase(categorySlug, serviceSlug, quantity, name) {
+  const label = name ?? listCatalogSeeds().find((seed) => seed.category_slug === categorySlug)?.services.find((s) => s.slug === serviceSlug)?.name ?? serviceSlug;
+  const rules = quantityRules(categorySlug, serviceSlug);
+  if (quantity == null || rules.mode === "none")
+    return label;
+  const word = quantity === 1 ? rules.singular : rules.plural;
+  return word ? `${quantity} ${word} of ${label}` : `${label} \xD7 ${quantity}`;
+}
+function suggestedRangeText(rules) {
+  const { suggestedMin, suggestedMax } = rules;
+  return suggestedMin != null && suggestedMax != null && suggestedMin < suggestedMax ? `Most people choose ${suggestedMin} to ${suggestedMax}.` : "";
+}
+function quantityQuestion(categorySlug, serviceSlug, name) {
+  const rules = quantityRules(categorySlug, serviceSlug);
+  const question = rules.plural ? `How many ${rules.plural} for ${name}?` : `How many do you need for ${name}?`;
+  return [question, suggestedRangeText(rules)].filter(Boolean).join(" ");
+}
 
 // packages/catalog/dist/resolve-tree.js
 function buildSnapshotFromSeed(seed, version = CATALOG_STRUCTURE_VERSION) {
@@ -4895,2815 +8090,6 @@ function flattenSnapshotAliases(records, categorySlug) {
     alias: row.alias,
     language: row.language
   }));
-}
-
-// packages/catalog/dist/validate-catalog-seed.js
-function validateCatalogSeed(input) {
-  const parsed = catalogCategorySeedSchema.safeParse(input);
-  if (!parsed.success) {
-    const errors = parsed.error.issues.map((issue) => `${issue.path.join(".") || "root"}: ${issue.message}`);
-    return { ok: false, errors };
-  }
-  return { ok: true, errors: [], seed: parsed.data };
-}
-
-// packages/catalog/dist/active-catalog.js
-var active = null;
-var listeners = /* @__PURE__ */ new Set();
-function setActiveCatalog(next) {
-  if (active?.version === next?.version && active?.seeds === next?.seeds)
-    return;
-  active = next;
-  for (const listener of listeners)
-    listener();
-}
-function getActiveCatalog() {
-  return active;
-}
-function getActiveCatalogVersion() {
-  return active?.version ?? 0;
-}
-function categoryAvailability(status) {
-  switch (status) {
-    case "draft":
-      return "hidden";
-    case "pilot":
-      return "concierge";
-    case "live":
-      return "full";
-    case "paused":
-      return "back_soon";
-    case "archived":
-      return "redirect";
-  }
-}
-var publishedCatalogSchema = external_exports.object({
-  version: external_exports.number().int().positive(),
-  published_at: external_exports.string().nullable().optional(),
-  categories: external_exports.array(external_exports.unknown())
-});
-function parsePublishedCatalog(payload) {
-  const parsed = publishedCatalogSchema.safeParse(payload);
-  if (!parsed.success)
-    return null;
-  const seeds = [];
-  for (const raw of parsed.data.categories) {
-    const result = validateCatalogSeed(raw);
-    if (!result.ok || !result.seed)
-      return null;
-    seeds.push(result.seed);
-  }
-  return {
-    version: parsed.data.version,
-    publishedAt: parsed.data.published_at ?? null,
-    seeds
-  };
-}
-
-// packages/catalog/dist/seeds/auto-services.json
-var auto_services_default = {
-  category_slug: "auto-services",
-  category_name: "Auto Services",
-  type_label: "Vehicle type",
-  status: "active",
-  aliases: [
-    { alias: "auto services", language: "en" },
-    { alias: "car hire", language: "en" },
-    { alias: "mechanic", language: "pcm" }
-  ],
-  types: [
-    { slug: "sedan", name: "Sedan", aliases: [{ alias: "car", language: "en" }], status: "active", sort: 0, attributes: [] },
-    { slug: "suv", name: "SUV", aliases: [], status: "active", sort: 1, attributes: [] },
-    { slug: "luxury", name: "Luxury", aliases: [], status: "active", sort: 2, attributes: [] },
-    { slug: "van-bus", name: "Van and bus", aliases: [{ alias: "bus", language: "en" }], status: "active", sort: 3, attributes: [] },
-    { slug: "truck", name: "Truck", aliases: [], status: "active", sort: 4, attributes: [] },
-    { slug: "motorcycle", name: "Motorcycle", aliases: [{ alias: "okada", language: "pcm" }, { alias: "bike", language: "en" }], status: "active", sort: 5, attributes: [] }
-  ],
-  services: [
-    {
-      slug: "diagnostics-and-inspection",
-      name: "Diagnostics and inspection",
-      pricing_model: "flat",
-      dimension: "none",
-      default_bands: [
-        { dimMin: 1, dimMax: 1, basis: "total", priceMinor: 15e5, currency: "NGN" }
-      ],
-      inspection_mode: "optional",
-      inspection_type: "workshop_diagnostic",
-      inspection_fee_bounds: [
-        { location_tier: "default", min_minor: 5e5, max_minor: 3e6, default_minor: 15e5 }
-      ],
-      aliases: [{ alias: "diagnosis", language: "en" }, { alias: "check engine", language: "pcm" }],
-      type_slugs: ["sedan", "suv", "luxury", "van-bus", "truck", "motorcycle"]
-    },
-    {
-      slug: "engine-and-mechanical-repair",
-      name: "Engine and mechanical repair",
-      pricing_model: "quote_only",
-      dimension: "none",
-      inspection_mode: "required",
-      inspection_type: "workshop_diagnostic",
-      inspection_fee_bounds: [
-        { location_tier: "default", min_minor: 5e5, max_minor: 5e6, default_minor: 15e5 }
-      ],
-      itemized_quote_required: true,
-      warranty_days: 7,
-      aliases: [
-        { alias: "mechanic", language: "en" },
-        { alias: "mech", language: "pcm" },
-        { alias: "mobile mechanic", language: "en" },
-        { alias: "meka", language: "yo" }
-      ],
-      type_slugs: ["sedan", "suv", "luxury", "van-bus", "truck", "motorcycle"]
-    },
-    {
-      slug: "auto-electrical",
-      name: "Auto electrical",
-      pricing_model: "quote_only",
-      dimension: "none",
-      inspection_mode: "required",
-      inspection_type: "workshop_diagnostic",
-      itemized_quote_required: true,
-      warranty_days: 7,
-      aliases: [{ alias: "auto electrician", language: "en" }, { alias: "wiring", language: "en" }],
-      type_slugs: ["sedan", "suv", "luxury", "van-bus", "truck", "motorcycle"]
-    },
-    {
-      slug: "car-ac",
-      name: "Car AC",
-      pricing_model: "quote_only",
-      dimension: "none",
-      inspection_mode: "optional",
-      inspection_type: "workshop_diagnostic",
-      warranty_days: 7,
-      aliases: [{ alias: "car ac", language: "en" }, { alias: "ac for motor", language: "pcm" }],
-      type_slugs: ["sedan", "suv", "luxury", "van-bus", "truck"]
-    },
-    {
-      slug: "brakes-and-suspension",
-      name: "Brakes and suspension",
-      pricing_model: "quote_only",
-      dimension: "none",
-      inspection_mode: "required",
-      inspection_type: "workshop_diagnostic",
-      itemized_quote_required: true,
-      warranty_days: 7,
-      aliases: [{ alias: "brakes", language: "en" }, { alias: "shock", language: "pcm" }],
-      type_slugs: ["sedan", "suv", "luxury", "van-bus", "truck", "motorcycle"]
-    },
-    {
-      slug: "tyres-and-wheels",
-      name: "Tyres and wheels",
-      pricing_model: "per_unit",
-      dimension: "units",
-      unit_label: "tyres",
-      default_bands: [
-        { dimMin: 1, dimMax: 8, basis: "per_unit", priceMinor: 8e5, currency: "NGN" }
-      ],
-      inspection_mode: "none",
-      aliases: [{ alias: "tyre", language: "en" }, { alias: "wheel", language: "en" }],
-      type_slugs: ["sedan", "suv", "luxury", "van-bus", "truck", "motorcycle"]
-    },
-    {
-      slug: "car-wash-and-detailing",
-      name: "Car wash and detailing",
-      pricing_model: "flat",
-      dimension: "none",
-      default_bands: [
-        { dimMin: 1, dimMax: 1, basis: "total", priceMinor: 8e5, currency: "NGN" }
-      ],
-      allow_custom_bands: false,
-      inspection_mode: "none",
-      aliases: [{ alias: "car wash", language: "en" }, { alias: "wash motor", language: "pcm" }],
-      type_slugs: ["sedan", "suv", "luxury", "van-bus", "truck", "motorcycle"]
-    },
-    {
-      slug: "towing",
-      name: "Towing",
-      pricing_model: "per_unit",
-      dimension: "hours",
-      default_bands: [
-        { dimMin: 1, dimMax: 12, basis: "per_unit", priceMinor: 5e6, currency: "NGN" }
-      ],
-      default_lead_time_hours: 1,
-      inspection_mode: "none",
-      aliases: [{ alias: "tow", language: "en" }, { alias: "towing", language: "pcm" }],
-      type_slugs: ["sedan", "suv", "luxury", "van-bus", "truck", "motorcycle"]
-    },
-    {
-      slug: "car-rental-with-driver",
-      name: "Car rental with driver",
-      description: "Hourly or daily hire with a driver. Handover check and a security deposit. Not a paid pre-sale inspection.",
-      pricing_model: "per_unit",
-      dimension: "hours",
-      min_value: 2,
-      default_bands: [
-        { dimMin: 2, dimMax: 12, basis: "per_unit", priceMinor: 8e6, currency: "NGN", label: "Hourly" }
-      ],
-      inspection_mode: "none",
-      handover_check: true,
-      security_deposit: true,
-      default_lead_time_hours: 12,
-      aliases: [
-        { alias: "hourly with driver", language: "en" },
-        { alias: "daily with driver", language: "en" },
-        { alias: "wedding car", language: "en" },
-        { alias: "hire driver", language: "pcm" }
-      ],
-      type_slugs: ["sedan", "suv", "luxury", "van-bus", "truck"],
-      attributes: [
-        {
-          key: "rental_basis",
-          label: "Hourly or daily",
-          type: "select",
-          required: true,
-          applies_to: "need",
-          options: ["hourly", "daily"],
-          sort: 0
-        }
-      ]
-    },
-    {
-      slug: "airport-transfer",
-      name: "Airport transfer",
-      pricing_model: "flat",
-      dimension: "none",
-      default_bands: [
-        { dimMin: 1, dimMax: 1, basis: "total", priceMinor: 28e5, currency: "NGN" }
-      ],
-      allow_custom_bands: false,
-      inspection_mode: "none",
-      handover_check: true,
-      security_deposit: true,
-      default_lead_time_hours: 6,
-      aliases: [{ alias: "airport", language: "en" }, { alias: "pickup", language: "en" }],
-      type_slugs: ["sedan", "suv", "luxury", "van-bus"]
-    },
-    {
-      slug: "self-drive-car-rental",
-      name: "Self-drive car rental",
-      description: "You drive. Handover check and a security deposit. Not a paid pre-sale inspection.",
-      pricing_model: "per_unit",
-      dimension: "units",
-      unit_label: "days",
-      min_value: 1,
-      default_bands: [
-        { dimMin: 1, dimMax: 30, basis: "per_unit", priceMinor: 35e5, currency: "NGN" }
-      ],
-      inspection_mode: "none",
-      handover_check: true,
-      security_deposit: true,
-      aliases: [{ alias: "self drive", language: "en" }, { alias: "drive yourself", language: "en" }],
-      type_slugs: ["sedan", "suv", "luxury", "van-bus"]
-    }
-  ]
-};
-
-// packages/catalog/dist/seeds/beauty-at-home.json
-var beauty_at_home_default = {
-  category_slug: "beauty-at-home",
-  category_name: "Beauty at home",
-  type_label: "Occasion",
-  types: [
-    {
-      slug: "bridal",
-      name: "Bridal",
-      aliases: [],
-      status: "active",
-      sort: 0,
-      attributes: []
-    },
-    {
-      slug: "everyday",
-      name: "Everyday",
-      aliases: [],
-      status: "active",
-      sort: 1,
-      attributes: []
-    },
-    {
-      slug: "photoshoot",
-      name: "Photoshoot",
-      aliases: [],
-      status: "active",
-      sort: 2,
-      attributes: []
-    }
-  ],
-  services: [
-    {
-      slug: "makeup",
-      name: "Makeup",
-      pricing_model: "flat",
-      dimension: "items",
-      default_bands: [
-        {
-          dimMin: 1,
-          dimMax: 1,
-          basis: "total",
-          priceMinor: 25e5,
-          currency: "NGN"
-        }
-      ],
-      packages: [],
-      status: "active",
-      sort: 1,
-      allow_custom_bands: false,
-      requires_inspection: false,
-      default_lead_time_hours: 24,
-      regulated: false,
-      required_documents: [],
-      aliases: [],
-      type_slugs: [
-        "bridal",
-        "everyday",
-        "photoshoot"
-      ],
-      attributes: []
-    },
-    {
-      slug: "hair",
-      name: "Hair styling",
-      pricing_model: "flat",
-      dimension: "items",
-      default_bands: [
-        {
-          dimMin: 1,
-          dimMax: 1,
-          basis: "total",
-          priceMinor: 18e5,
-          currency: "NGN"
-        }
-      ],
-      packages: [],
-      status: "active",
-      sort: 2,
-      allow_custom_bands: false,
-      requires_inspection: false,
-      default_lead_time_hours: 24,
-      regulated: false,
-      required_documents: [],
-      aliases: [
-        {
-          alias: "hair do",
-          language: "pcm"
-        }
-      ],
-      type_slugs: [
-        "bridal",
-        "everyday",
-        "photoshoot"
-      ],
-      attributes: []
-    },
-    {
-      slug: "gele",
-      name: "Gele tying",
-      pricing_model: "flat",
-      dimension: "items",
-      default_bands: [
-        {
-          dimMin: 1,
-          dimMax: 1,
-          basis: "total",
-          priceMinor: 12e5,
-          currency: "NGN"
-        }
-      ],
-      packages: [],
-      status: "active",
-      sort: 3,
-      allow_custom_bands: false,
-      requires_inspection: false,
-      default_lead_time_hours: 24,
-      regulated: false,
-      required_documents: [],
-      aliases: [
-        {
-          alias: "gele",
-          language: "yo"
-        },
-        {
-          alias: "head tie",
-          language: "en"
-        }
-      ],
-      type_slugs: [
-        "bridal",
-        "everyday",
-        "photoshoot"
-      ],
-      attributes: []
-    },
-    {
-      slug: "nails",
-      name: "Nails",
-      pricing_model: "flat",
-      dimension: "items",
-      default_bands: [
-        {
-          dimMin: 1,
-          dimMax: 1,
-          basis: "total",
-          priceMinor: 8e5,
-          currency: "NGN"
-        }
-      ],
-      packages: [],
-      status: "active",
-      sort: 4,
-      allow_custom_bands: false,
-      requires_inspection: false,
-      default_lead_time_hours: 12,
-      regulated: false,
-      required_documents: [],
-      aliases: [],
-      type_slugs: [
-        "bridal",
-        "everyday",
-        "photoshoot"
-      ],
-      attributes: []
-    },
-    {
-      slug: "lashes",
-      name: "Lashes",
-      pricing_model: "flat",
-      dimension: "items",
-      default_bands: [
-        {
-          dimMin: 1,
-          dimMax: 1,
-          basis: "total",
-          priceMinor: 15e5,
-          currency: "NGN"
-        }
-      ],
-      packages: [],
-      status: "active",
-      sort: 5,
-      allow_custom_bands: false,
-      requires_inspection: false,
-      default_lead_time_hours: 12,
-      regulated: false,
-      required_documents: [],
-      aliases: [],
-      type_slugs: [
-        "bridal",
-        "everyday",
-        "photoshoot"
-      ],
-      attributes: []
-    },
-    {
-      slug: "barbing",
-      name: "Barbing / Haircut",
-      pricing_model: "flat",
-      dimension: "items",
-      default_bands: [
-        {
-          dimMin: 1,
-          dimMax: 1,
-          basis: "total",
-          priceMinor: 5e5,
-          currency: "NGN"
-        }
-      ],
-      packages: [],
-      status: "active",
-      sort: 6,
-      allow_custom_bands: false,
-      requires_inspection: false,
-      default_lead_time_hours: 6,
-      regulated: false,
-      required_documents: [],
-      aliases: [
-        {
-          alias: "haircut",
-          language: "en"
-        },
-        {
-          alias: "hair cut",
-          language: "en"
-        },
-        {
-          alias: "barber",
-          language: "en"
-        },
-        {
-          alias: "barbing",
-          language: "pcm"
-        },
-        {
-          alias: "shape up",
-          language: "en"
-        },
-        {
-          alias: "low cut",
-          language: "en"
-        }
-      ],
-      type_slugs: [
-        "bridal",
-        "everyday",
-        "photoshoot"
-      ],
-      attributes: []
-    }
-  ],
-  attributes: [],
-  aliases: []
-};
-
-// packages/catalog/dist/seeds/car-hire.json
-var car_hire_default = {
-  category_slug: "car-hire",
-  category_name: "Car hire",
-  type_label: "Vehicle type",
-  status: "archived",
-  redirect_slug: "auto-services",
-  aliases: [
-    { alias: "car hire", language: "en" },
-    { alias: "car hire with driver", language: "en" }
-  ],
-  types: [
-    {
-      slug: "sedan",
-      name: "Sedan",
-      aliases: [],
-      status: "active",
-      sort: 0,
-      attributes: []
-    },
-    {
-      slug: "suv",
-      name: "SUV",
-      aliases: [],
-      status: "active",
-      sort: 1,
-      attributes: []
-    },
-    {
-      slug: "luxury",
-      name: "Luxury",
-      aliases: [],
-      status: "active",
-      sort: 2,
-      attributes: []
-    },
-    {
-      slug: "van-bus",
-      name: "Van / bus",
-      aliases: [],
-      status: "active",
-      sort: 3,
-      attributes: []
-    }
-  ],
-  services: [
-    {
-      slug: "hourly-with-driver",
-      name: "Hourly with driver",
-      pricing_model: "per_unit",
-      dimension: "hours",
-      min_value: 2,
-      default_bands: [
-        {
-          dimMin: 1,
-          dimMax: 24,
-          basis: "per_unit",
-          priceMinor: 8e6,
-          currency: "NGN"
-        }
-      ],
-      packages: [],
-      status: "active",
-      sort: 1,
-      allow_custom_bands: true,
-      requires_inspection: false,
-      default_lead_time_hours: 12,
-      regulated: false,
-      required_documents: [],
-      aliases: [],
-      type_slugs: [
-        "sedan",
-        "suv",
-        "luxury",
-        "van-bus"
-      ],
-      attributes: []
-    },
-    {
-      slug: "daily-with-driver",
-      name: "Daily with driver",
-      pricing_model: "flat",
-      dimension: "hours",
-      default_bands: [
-        {
-          dimMin: 1,
-          dimMax: 1,
-          basis: "total",
-          priceMinor: 45e6,
-          currency: "NGN"
-        }
-      ],
-      packages: [],
-      status: "active",
-      sort: 2,
-      allow_custom_bands: false,
-      requires_inspection: false,
-      default_lead_time_hours: 24,
-      regulated: false,
-      required_documents: [],
-      aliases: [],
-      type_slugs: [
-        "sedan",
-        "suv",
-        "luxury",
-        "van-bus"
-      ],
-      attributes: []
-    },
-    {
-      slug: "airport-transfer",
-      name: "Airport transfer",
-      pricing_model: "flat",
-      dimension: "none",
-      default_bands: [
-        {
-          dimMin: 1,
-          dimMax: 1,
-          basis: "total",
-          priceMinor: 28e5,
-          currency: "NGN"
-        }
-      ],
-      packages: [],
-      status: "active",
-      sort: 3,
-      allow_custom_bands: false,
-      requires_inspection: false,
-      default_lead_time_hours: 6,
-      regulated: false,
-      required_documents: [],
-      aliases: [
-        {
-          alias: "pickup",
-          language: "en"
-        }
-      ],
-      type_slugs: [
-        "sedan",
-        "suv",
-        "luxury",
-        "van-bus"
-      ],
-      attributes: []
-    },
-    {
-      slug: "wedding-car",
-      name: "Wedding car",
-      pricing_model: "flat",
-      dimension: "none",
-      default_bands: [
-        {
-          dimMin: 1,
-          dimMax: 1,
-          basis: "total",
-          priceMinor: 65e6,
-          currency: "NGN"
-        }
-      ],
-      packages: [],
-      status: "active",
-      sort: 4,
-      allow_custom_bands: false,
-      requires_inspection: false,
-      default_lead_time_hours: 48,
-      regulated: false,
-      required_documents: [],
-      aliases: [],
-      type_slugs: [
-        "luxury",
-        "sedan"
-      ],
-      attributes: []
-    }
-  ],
-  attributes: []
-};
-
-// packages/catalog/dist/seeds/carpentry.json
-var carpentry_default = {
-  category_slug: "carpentry",
-  category_name: "Carpentry and Interior Finishing",
-  type_label: "Site type",
-  status: "active",
-  vendor_requirements: [
-    { key: "verified_id", label: "Verified ID" },
-    { key: "passport_photo", label: "Passport photo" },
-    { key: "address_verification", label: "Address verification" },
-    { key: "guarantor", label: "Guarantor or referee" },
-    { key: "trade_evidence", label: "Trade evidence" }
-  ],
-  aliases: [
-    { alias: "carpenter", language: "en" },
-    { alias: "furniture", language: "en" },
-    { alias: "capinta", language: "pcm" },
-    { alias: "gbena", language: "yo" }
-  ],
-  types: [
-    { slug: "residential", name: "Residential", aliases: [{ alias: "home", language: "en" }], status: "active", sort: 0, attributes: [] },
-    { slug: "commercial", name: "Commercial", aliases: [{ alias: "office fit out", language: "en" }], status: "active", sort: 1, attributes: [] }
-  ],
-  services: [
-    {
-      slug: "custom-furniture",
-      name: "Custom furniture",
-      description: "Beds, wardrobes, and tables. A site visit and measurement come first.",
-      pricing_model: "quote_only",
-      dimension: "units",
-      inspection_mode: "required",
-      inspection_type: "site_measure",
-      inspection_fee_bounds: [
-        { location_tier: "default", min_minor: 5e5, max_minor: 3e6, default_minor: 1e6 }
-      ],
-      itemized_quote_required: true,
-      warranty_days: 7,
-      milestone_template: [
-        { slug: "materials", name: "Materials", sort: 0 },
-        { slug: "progress", name: "Progress", sort: 1 },
-        { slug: "completion", name: "Completion", sort: 2 }
-      ],
-      aliases: [{ alias: "wardrobe", language: "en" }, { alias: "bed frame", language: "en" }, { alias: "furniture man", language: "pcm" }],
-      type_slugs: ["residential", "commercial"]
-    },
-    {
-      slug: "kitchen-cabinets",
-      name: "Kitchen cabinets",
-      pricing_model: "quote_only",
-      dimension: "units",
-      inspection_mode: "required",
-      inspection_type: "site_measure",
-      itemized_quote_required: true,
-      warranty_days: 7,
-      milestone_template: [
-        { slug: "materials", name: "Materials", sort: 0 },
-        { slug: "progress", name: "Progress", sort: 1 },
-        { slug: "completion", name: "Completion", sort: 2 }
-      ],
-      aliases: [{ alias: "kitchen cabinet", language: "en" }],
-      type_slugs: ["residential", "commercial"]
-    },
-    {
-      slug: "pop-and-ceilings",
-      name: "POP and ceilings",
-      pricing_model: "quote_only",
-      dimension: "sqm",
-      dimension_label: "Square metres",
-      inspection_mode: "required",
-      inspection_type: "site_measure",
-      itemized_quote_required: true,
-      milestone_template: [
-        { slug: "materials", name: "Materials", sort: 0 },
-        { slug: "progress", name: "Progress", sort: 1 },
-        { slug: "completion", name: "Completion", sort: 2 }
-      ],
-      aliases: [{ alias: "pop", language: "en" }, { alias: "ceiling", language: "en" }],
-      type_slugs: ["residential", "commercial"]
-    },
-    {
-      slug: "painting",
-      name: "Painting",
-      pricing_model: "per_unit",
-      dimension: "sqm",
-      dimension_label: "Square metres",
-      default_bands: [
-        { dimMin: 1, dimMax: 500, basis: "per_unit", priceMinor: 15e4, currency: "NGN" }
-      ],
-      inspection_mode: "required",
-      inspection_type: "site_measure",
-      milestone_template: [
-        { slug: "materials", name: "Materials", sort: 0 },
-        { slug: "progress", name: "Progress", sort: 1 },
-        { slug: "completion", name: "Completion", sort: 2 }
-      ],
-      aliases: [{ alias: "painter", language: "en" }, { alias: "paint house", language: "pcm" }],
-      type_slugs: ["residential", "commercial"]
-    },
-    {
-      slug: "doors-and-frames",
-      name: "Doors and frames",
-      pricing_model: "per_unit",
-      dimension: "units",
-      default_bands: [
-        { dimMin: 1, dimMax: 20, basis: "per_unit", priceMinor: 45e5, currency: "NGN" }
-      ],
-      inspection_mode: "required",
-      inspection_type: "site_measure",
-      milestone_template: [
-        { slug: "materials", name: "Materials", sort: 0 },
-        { slug: "progress", name: "Progress", sort: 1 },
-        { slug: "completion", name: "Completion", sort: 2 }
-      ],
-      aliases: [{ alias: "door", language: "en" }],
-      type_slugs: ["residential", "commercial"]
-    },
-    {
-      slug: "wall-panelling",
-      name: "Wall panelling",
-      pricing_model: "quote_only",
-      dimension: "sqm",
-      inspection_mode: "required",
-      inspection_type: "site_measure",
-      milestone_template: [
-        { slug: "materials", name: "Materials", sort: 0 },
-        { slug: "progress", name: "Progress", sort: 1 },
-        { slug: "completion", name: "Completion", sort: 2 }
-      ],
-      aliases: [{ alias: "panelling", language: "en" }, { alias: "wall panel", language: "en" }],
-      type_slugs: ["residential", "commercial"]
-    },
-    {
-      slug: "flooring",
-      name: "Flooring",
-      pricing_model: "per_unit",
-      dimension: "sqm",
-      default_bands: [
-        { dimMin: 1, dimMax: 400, basis: "per_unit", priceMinor: 8e5, currency: "NGN" }
-      ],
-      inspection_mode: "required",
-      inspection_type: "site_measure",
-      milestone_template: [
-        { slug: "materials", name: "Materials", sort: 0 },
-        { slug: "progress", name: "Progress", sort: 1 },
-        { slug: "completion", name: "Completion", sort: 2 }
-      ],
-      aliases: [{ alias: "floor", language: "en" }, { alias: "tiles", language: "en" }],
-      type_slugs: ["residential", "commercial"]
-    }
-  ]
-};
-
-// packages/catalog/dist/seeds/events.json
-var events_default = {
-  category_slug: "events",
-  category_name: "Events",
-  type_label: "Event type",
-  types: [
-    {
-      slug: "birthday",
-      name: "Birthday",
-      aliases: [],
-      status: "active",
-      sort: 0,
-      attributes: []
-    },
-    {
-      slug: "wedding",
-      name: "Wedding",
-      aliases: [],
-      status: "active",
-      sort: 1,
-      attributes: []
-    },
-    {
-      slug: "corporate",
-      name: "Corporate",
-      aliases: [],
-      status: "active",
-      sort: 2,
-      attributes: []
-    },
-    {
-      slug: "naming-ceremony",
-      name: "Naming ceremony",
-      aliases: [],
-      status: "active",
-      sort: 3,
-      attributes: []
-    },
-    {
-      slug: "burial-funeral",
-      name: "Burial / funeral",
-      aliases: [],
-      status: "active",
-      sort: 4,
-      attributes: []
-    },
-    {
-      slug: "anniversary",
-      name: "Anniversary",
-      aliases: [],
-      status: "active",
-      sort: 5,
-      attributes: []
-    },
-    {
-      slug: "graduation",
-      name: "Graduation",
-      aliases: [],
-      status: "active",
-      sort: 6,
-      attributes: []
-    },
-    {
-      slug: "religious",
-      name: "Religious",
-      aliases: [],
-      status: "active",
-      sort: 7,
-      attributes: []
-    },
-    {
-      slug: "product-launch",
-      name: "Product launch",
-      aliases: [],
-      status: "active",
-      sort: 8,
-      attributes: []
-    },
-    {
-      slug: "private-party",
-      name: "Private party",
-      aliases: [],
-      status: "active",
-      sort: 9,
-      attributes: []
-    }
-  ],
-  services: [
-    {
-      slug: "catering",
-      name: "Catering",
-      description: "",
-      status: "active",
-      sort: 1,
-      pricing_model: "banded",
-      dimension: "guests",
-      min_value: 50,
-      max_value: 250,
-      step: 1,
-      default_bands: [
-        {
-          dimMin: 50,
-          dimMax: 99,
-          basis: "per_unit",
-          priceMinor: 65e4,
-          currency: "NGN",
-          label: "50-99 guests"
-        },
-        {
-          dimMin: 100,
-          dimMax: 150,
-          basis: "per_unit",
-          priceMinor: 6e5,
-          currency: "NGN",
-          label: "100-150 guests"
-        },
-        {
-          dimMin: 151,
-          dimMax: 250,
-          basis: "per_unit",
-          priceMinor: 55e4,
-          currency: "NGN",
-          label: "151-250 guests"
-        }
-      ],
-      packages: [],
-      allow_custom_bands: true,
-      requires_inspection: false,
-      default_lead_time_hours: 48,
-      regulated: false,
-      required_documents: [],
-      aliases: [
-        {
-          alias: "jollof",
-          language: "pcm"
-        },
-        {
-          alias: "jollof rice",
-          language: "en"
-        }
-      ],
-      type_slugs: [
-        "birthday",
-        "wedding",
-        "corporate",
-        "naming-ceremony",
-        "burial-funeral",
-        "anniversary",
-        "graduation",
-        "religious",
-        "product-launch",
-        "private-party"
-      ],
-      attributes: []
-    },
-    {
-      slug: "small-chops",
-      name: "Small chops",
-      description: "",
-      status: "active",
-      sort: 2,
-      pricing_model: "banded",
-      dimension: "guests",
-      step: 1,
-      default_bands: [
-        {
-          dimMin: 100,
-          dimMax: 150,
-          basis: "total",
-          priceMinor: 35e6,
-          currency: "NGN",
-          label: "100-150 guests"
-        }
-      ],
-      packages: [],
-      allow_custom_bands: true,
-      requires_inspection: false,
-      default_lead_time_hours: 48,
-      regulated: false,
-      required_documents: [],
-      aliases: [
-        {
-          alias: "small chops",
-          language: "en"
-        },
-        {
-          alias: "smallchops",
-          language: "pcm"
-        }
-      ],
-      type_slugs: [
-        "birthday",
-        "wedding",
-        "corporate",
-        "naming-ceremony",
-        "burial-funeral",
-        "anniversary",
-        "graduation",
-        "religious",
-        "product-launch",
-        "private-party"
-      ],
-      attributes: []
-    },
-    {
-      slug: "cakes",
-      name: "Cakes",
-      description: "",
-      status: "active",
-      sort: 3,
-      pricing_model: "per_unit",
-      dimension: "items",
-      step: 1,
-      default_bands: [
-        {
-          dimMin: 1,
-          dimMax: 500,
-          basis: "per_unit",
-          priceMinor: 25e5,
-          currency: "NGN"
-        }
-      ],
-      packages: [],
-      allow_custom_bands: true,
-      requires_inspection: false,
-      default_lead_time_hours: 48,
-      regulated: false,
-      required_documents: [],
-      aliases: [],
-      type_slugs: [
-        "birthday",
-        "wedding",
-        "corporate",
-        "naming-ceremony",
-        "burial-funeral",
-        "anniversary",
-        "graduation",
-        "religious",
-        "product-launch",
-        "private-party"
-      ],
-      attributes: []
-    },
-    {
-      slug: "drinks-bar",
-      name: "Drinks & bar",
-      description: "",
-      status: "active",
-      sort: 4,
-      pricing_model: "banded",
-      dimension: "guests",
-      step: 1,
-      default_bands: [
-        {
-          dimMin: 50,
-          dimMax: 9999,
-          basis: "per_unit",
-          priceMinor: 35e4,
-          currency: "NGN",
-          label: "Per guest"
-        }
-      ],
-      packages: [],
-      allow_custom_bands: true,
-      requires_inspection: false,
-      default_lead_time_hours: 48,
-      regulated: false,
-      required_documents: [],
-      aliases: [],
-      type_slugs: [
-        "birthday",
-        "wedding",
-        "corporate",
-        "naming-ceremony",
-        "burial-funeral",
-        "anniversary",
-        "graduation",
-        "religious",
-        "product-launch",
-        "private-party"
-      ],
-      attributes: []
-    },
-    {
-      slug: "photography",
-      name: "Photography",
-      description: "",
-      status: "active",
-      sort: 5,
-      pricing_model: "package",
-      dimension: "none",
-      step: 1,
-      default_bands: [],
-      packages: [
-        {
-          slug: "silver",
-          name: "Silver",
-          priceMinor: 18e6,
-          currency: "NGN",
-          inclusions: ["4 hours", "200 edited photos"]
-        },
-        {
-          slug: "gold",
-          name: "Gold",
-          priceMinor: 32e6,
-          currency: "NGN",
-          inclusions: ["8 hours", "400 edited photos"]
-        }
-      ],
-      allow_custom_bands: true,
-      requires_inspection: false,
-      default_lead_time_hours: 48,
-      regulated: false,
-      required_documents: [],
-      aliases: [],
-      type_slugs: [
-        "birthday",
-        "wedding",
-        "corporate",
-        "naming-ceremony",
-        "burial-funeral",
-        "anniversary",
-        "graduation",
-        "religious",
-        "product-launch",
-        "private-party"
-      ],
-      attributes: []
-    },
-    {
-      slug: "videography",
-      name: "Videography",
-      description: "",
-      status: "active",
-      sort: 6,
-      pricing_model: "flat",
-      dimension: "none",
-      step: 1,
-      default_bands: [
-        {
-          dimMin: 1,
-          dimMax: 1,
-          basis: "total",
-          priceMinor: 25e6,
-          currency: "NGN",
-          label: "Full day"
-        }
-      ],
-      packages: [],
-      allow_custom_bands: true,
-      requires_inspection: false,
-      default_lead_time_hours: 48,
-      regulated: false,
-      required_documents: [],
-      aliases: [],
-      type_slugs: [
-        "birthday",
-        "wedding",
-        "corporate",
-        "naming-ceremony",
-        "burial-funeral",
-        "anniversary",
-        "graduation",
-        "religious",
-        "product-launch",
-        "private-party"
-      ],
-      attributes: []
-    },
-    {
-      slug: "mc",
-      name: "MC / compere",
-      description: "",
-      status: "active",
-      sort: 7,
-      pricing_model: "flat",
-      dimension: "hours",
-      step: 1,
-      default_bands: [
-        {
-          dimMin: 1,
-          dimMax: 8,
-          basis: "total",
-          priceMinor: 15e6,
-          currency: "NGN",
-          label: "Up to 8 hours"
-        }
-      ],
-      packages: [],
-      allow_custom_bands: true,
-      requires_inspection: false,
-      default_lead_time_hours: 48,
-      regulated: false,
-      required_documents: [],
-      aliases: [],
-      type_slugs: [
-        "birthday",
-        "wedding",
-        "corporate",
-        "naming-ceremony",
-        "burial-funeral",
-        "anniversary",
-        "graduation",
-        "religious",
-        "product-launch",
-        "private-party"
-      ],
-      attributes: []
-    },
-    {
-      slug: "dj",
-      name: "DJ",
-      description: "",
-      status: "active",
-      sort: 8,
-      pricing_model: "per_unit",
-      dimension: "hours",
-      min_value: 4,
-      step: 1,
-      default_bands: [
-        {
-          dimMin: 1,
-          dimMax: 24,
-          basis: "per_unit",
-          priceMinor: 6e6,
-          currency: "NGN",
-          label: "Per hour"
-        }
-      ],
-      packages: [],
-      allow_custom_bands: true,
-      requires_inspection: false,
-      default_lead_time_hours: 48,
-      regulated: false,
-      required_documents: [],
-      aliases: [],
-      type_slugs: [
-        "birthday",
-        "wedding",
-        "corporate",
-        "naming-ceremony",
-        "burial-funeral",
-        "anniversary",
-        "graduation",
-        "religious",
-        "product-launch",
-        "private-party"
-      ],
-      attributes: []
-    },
-    {
-      slug: "live-band",
-      name: "Live band",
-      description: "",
-      status: "active",
-      sort: 9,
-      pricing_model: "quote_only",
-      dimension: "hours",
-      step: 1,
-      default_bands: [],
-      packages: [],
-      allow_custom_bands: true,
-      requires_inspection: false,
-      default_lead_time_hours: 48,
-      regulated: false,
-      required_documents: [],
-      aliases: [],
-      type_slugs: [
-        "birthday",
-        "wedding",
-        "corporate",
-        "naming-ceremony",
-        "burial-funeral",
-        "anniversary",
-        "graduation",
-        "religious",
-        "product-launch",
-        "private-party"
-      ],
-      attributes: []
-    },
-    {
-      slug: "decor",
-      name: "Decor",
-      description: "",
-      status: "active",
-      sort: 10,
-      pricing_model: "banded",
-      dimension: "guests",
-      step: 1,
-      default_bands: [
-        {
-          dimMin: 50,
-          dimMax: 150,
-          basis: "total",
-          priceMinor: 45e6,
-          currency: "NGN",
-          label: "50-150 guests"
-        }
-      ],
-      packages: [],
-      allow_custom_bands: true,
-      requires_inspection: false,
-      default_lead_time_hours: 48,
-      regulated: false,
-      required_documents: [],
-      aliases: [],
-      type_slugs: [
-        "birthday",
-        "wedding",
-        "corporate",
-        "naming-ceremony",
-        "burial-funeral",
-        "anniversary",
-        "graduation",
-        "religious",
-        "product-launch",
-        "private-party"
-      ],
-      attributes: []
-    },
-    {
-      slug: "makeup-gele",
-      name: "Makeup & gele",
-      description: "",
-      status: "active",
-      sort: 11,
-      pricing_model: "per_unit",
-      dimension: "items",
-      step: 1,
-      default_bands: [
-        {
-          dimMin: 1,
-          dimMax: 20,
-          basis: "per_unit",
-          priceMinor: 45e5,
-          currency: "NGN",
-          label: "Per person"
-        }
-      ],
-      packages: [],
-      allow_custom_bands: true,
-      requires_inspection: false,
-      default_lead_time_hours: 48,
-      regulated: false,
-      required_documents: [],
-      aliases: [
-        {
-          alias: "gele",
-          language: "yo"
-        },
-        {
-          alias: "makeup",
-          language: "en"
-        }
-      ],
-      type_slugs: [
-        "birthday",
-        "wedding",
-        "corporate",
-        "naming-ceremony",
-        "burial-funeral",
-        "anniversary",
-        "graduation",
-        "religious",
-        "product-launch",
-        "private-party"
-      ],
-      attributes: []
-    },
-    {
-      slug: "canopy-chairs-tables",
-      name: "Canopy, chairs & tables",
-      description: "",
-      status: "active",
-      sort: 12,
-      pricing_model: "banded",
-      dimension: "guests",
-      step: 1,
-      default_bands: [
-        {
-          dimMin: 50,
-          dimMax: 200,
-          basis: "per_unit",
-          priceMinor: 8e5,
-          currency: "NGN",
-          label: "Per guest capacity"
-        }
-      ],
-      packages: [],
-      allow_custom_bands: true,
-      requires_inspection: false,
-      default_lead_time_hours: 48,
-      regulated: false,
-      required_documents: [],
-      aliases: [],
-      type_slugs: [
-        "birthday",
-        "wedding",
-        "corporate",
-        "naming-ceremony",
-        "burial-funeral",
-        "anniversary",
-        "graduation",
-        "religious",
-        "product-launch",
-        "private-party"
-      ],
-      attributes: []
-    },
-    {
-      slug: "event-planning",
-      name: "Event planning",
-      description: "",
-      status: "active",
-      sort: 13,
-      pricing_model: "quote_only",
-      dimension: "none",
-      step: 1,
-      default_bands: [],
-      packages: [],
-      allow_custom_bands: true,
-      requires_inspection: false,
-      default_lead_time_hours: 48,
-      regulated: false,
-      required_documents: [],
-      aliases: [],
-      type_slugs: [
-        "birthday",
-        "wedding",
-        "corporate",
-        "naming-ceremony",
-        "burial-funeral",
-        "anniversary",
-        "graduation",
-        "religious",
-        "product-launch",
-        "private-party"
-      ],
-      attributes: []
-    },
-    {
-      slug: "ushers",
-      name: "Ushers",
-      description: "",
-      status: "active",
-      sort: 14,
-      pricing_model: "per_unit",
-      dimension: "guards",
-      step: 1,
-      default_bands: [
-        {
-          dimMin: 2,
-          dimMax: 50,
-          basis: "per_unit",
-          priceMinor: 25e5,
-          currency: "NGN",
-          label: "Per usher"
-        }
-      ],
-      packages: [],
-      allow_custom_bands: true,
-      requires_inspection: false,
-      default_lead_time_hours: 48,
-      regulated: false,
-      required_documents: [],
-      aliases: [],
-      type_slugs: [
-        "birthday",
-        "wedding",
-        "corporate",
-        "naming-ceremony",
-        "burial-funeral",
-        "anniversary",
-        "graduation",
-        "religious",
-        "product-launch",
-        "private-party"
-      ],
-      attributes: []
-    },
-    {
-      slug: "sound-lighting",
-      name: "Sound & lighting",
-      description: "",
-      status: "active",
-      sort: 15,
-      pricing_model: "flat",
-      dimension: "none",
-      step: 1,
-      default_bands: [
-        {
-          dimMin: 1,
-          dimMax: 1,
-          basis: "total",
-          priceMinor: 12e6,
-          currency: "NGN",
-          label: "Standard package"
-        }
-      ],
-      packages: [],
-      allow_custom_bands: true,
-      requires_inspection: false,
-      default_lead_time_hours: 48,
-      regulated: false,
-      required_documents: [],
-      aliases: [],
-      type_slugs: [
-        "birthday",
-        "wedding",
-        "corporate",
-        "naming-ceremony",
-        "burial-funeral",
-        "anniversary",
-        "graduation",
-        "religious",
-        "product-launch",
-        "private-party"
-      ],
-      attributes: []
-    },
-    {
-      slug: "venue",
-      name: "Venue",
-      description: "",
-      status: "active",
-      sort: 16,
-      pricing_model: "quote_only",
-      dimension: "guests",
-      step: 1,
-      default_bands: [],
-      packages: [],
-      allow_custom_bands: true,
-      requires_inspection: false,
-      default_lead_time_hours: 48,
-      regulated: false,
-      required_documents: [],
-      aliases: [],
-      type_slugs: [
-        "birthday",
-        "wedding",
-        "corporate",
-        "naming-ceremony",
-        "burial-funeral",
-        "anniversary",
-        "graduation",
-        "religious",
-        "product-launch",
-        "private-party"
-      ],
-      attributes: []
-    }
-  ],
-  attributes: [
-    {
-      key: "event_date",
-      label: "Event date",
-      type: "date",
-      required: true,
-      applies_to: "need",
-      sort: 0
-    }
-  ],
-  aliases: [
-    {
-      alias: "owambe",
-      language: "yo"
-    },
-    {
-      alias: "party",
-      language: "en"
-    }
-  ]
-};
-
-// packages/catalog/dist/seeds/home-care.json
-var home_care_default = {
-  category_slug: "home-care",
-  category_name: "Home care",
-  type_label: "Property type",
-  status: "active",
-  vendor_requirements: [
-    { key: "verified_id", label: "Verified ID" },
-    { key: "passport_photo", label: "Passport photo" },
-    { key: "address_verification", label: "Address verification" },
-    { key: "guarantor", label: "Guarantor or referee" },
-    { key: "trade_evidence", label: "Trade evidence" }
-  ],
-  types: [
-    { slug: "apartment", name: "Apartment", aliases: [{ alias: "flat", language: "en" }], status: "active", sort: 0, attributes: [] },
-    { slug: "house", name: "House", aliases: [{ alias: "duplex", language: "en" }], status: "active", sort: 1, attributes: [] },
-    { slug: "office", name: "Office", aliases: [], status: "active", sort: 2, attributes: [] },
-    { slug: "estate", name: "Estate", aliases: [{ alias: "estate", language: "en" }], status: "active", sort: 3, attributes: [] },
-    { slug: "commercial", name: "Commercial", aliases: [{ alias: "shop", language: "en" }], status: "active", sort: 4, attributes: [] }
-  ],
-  services: [
-    {
-      slug: "deep-cleaning",
-      name: "Deep cleaning",
-      description: "Fixed-price cleaning for a home or office.",
-      pricing_model: "banded",
-      dimension: "units",
-      dimension_label: "Bedrooms",
-      default_bands: [
-        { dimMin: 1, dimMax: 3, basis: "total", priceMinor: 45e5, currency: "NGN" },
-        { dimMin: 4, dimMax: 6, basis: "total", priceMinor: 75e5, currency: "NGN" }
-      ],
-      inspection_mode: "none",
-      requires_inspection: false,
-      aliases: [
-        { alias: "cleaner", language: "en" },
-        { alias: "cleaning", language: "en" },
-        { alias: "clean house", language: "pcm" },
-        { alias: "imototo", language: "yo" }
-      ],
-      type_slugs: ["apartment", "house", "office", "estate", "commercial"]
-    },
-    {
-      slug: "laundry",
-      name: "Laundry",
-      description: "Wash and fold, priced per item.",
-      pricing_model: "per_unit",
-      dimension: "items",
-      default_bands: [
-        { dimMin: 1, dimMax: 100, basis: "per_unit", priceMinor: 15e4, currency: "NGN" }
-      ],
-      inspection_mode: "none",
-      aliases: [
-        { alias: "laundry", language: "en" },
-        { alias: "wash clothes", language: "pcm" },
-        { alias: "fo aso", language: "yo" }
-      ],
-      type_slugs: ["apartment", "house", "office", "estate"]
-    },
-    {
-      slug: "ac-servicing",
-      name: "AC servicing",
-      description: "Routine service for a working air conditioner. Repairs are a separate service.",
-      pricing_model: "per_unit",
-      dimension: "units",
-      unit_label: "units",
-      default_bands: [
-        { dimMin: 1, dimMax: 10, basis: "per_unit", priceMinor: 12e5, currency: "NGN" }
-      ],
-      inspection_mode: "none",
-      common_jobs: [
-        { slug: "one-unit-service", name: "Service 1 unit", price_minor: 12e5, currency: "NGN" }
-      ],
-      aliases: [
-        { alias: "ac service", language: "en" },
-        { alias: "service ac", language: "pcm" },
-        { alias: "ac servicing", language: "yo" }
-      ],
-      type_slugs: ["apartment", "house", "office", "estate", "commercial"]
-    },
-    {
-      slug: "fumigation",
-      name: "Fumigation",
-      pricing_model: "flat",
-      dimension: "none",
-      default_bands: [
-        { dimMin: 1, dimMax: 1, basis: "total", priceMinor: 35e5, currency: "NGN" }
-      ],
-      allow_custom_bands: false,
-      inspection_mode: "none",
-      aliases: [
-        { alias: "fumigation", language: "en" },
-        { alias: "pest control", language: "en" }
-      ],
-      type_slugs: ["apartment", "house", "office", "estate", "commercial"]
-    },
-    {
-      slug: "ac-repair",
-      name: "AC repair",
-      description: "Fix an air conditioner that is not cooling. This is not a routine service.",
-      pricing_model: "quote_only",
-      dimension: "units",
-      inspection_mode: "required",
-      inspection_type: "home_visit",
-      inspection_fee_bounds: [
-        { location_tier: "default", min_minor: 3e5, max_minor: 15e5, default_minor: 5e5 }
-      ],
-      itemized_quote_required: true,
-      warranty_days: 7,
-      aliases: [
-        { alias: "ac repair", language: "en" },
-        { alias: "ac no cool", language: "pcm" },
-        { alias: "ac ti baje", language: "yo" }
-      ],
-      type_slugs: ["apartment", "house", "office", "estate", "commercial"],
-      attributes: [
-        { key: "problem", label: "What is wrong", type: "text", required: true, applies_to: "need", sort: 0 }
-      ]
-    },
-    {
-      slug: "refrigerator-freezer-repair",
-      name: "Refrigerator and freezer repair",
-      pricing_model: "quote_only",
-      dimension: "units",
-      inspection_mode: "required",
-      inspection_type: "home_visit",
-      inspection_fee_bounds: [
-        { location_tier: "default", min_minor: 3e5, max_minor: 15e5, default_minor: 5e5 }
-      ],
-      itemized_quote_required: true,
-      warranty_days: 7,
-      aliases: [
-        { alias: "fridge", language: "en" },
-        { alias: "freezer", language: "en" },
-        { alias: "firiji", language: "pcm" },
-        { alias: "firiji", language: "yo" }
-      ],
-      type_slugs: ["apartment", "house", "office", "estate", "commercial"]
-    },
-    {
-      slug: "plumbing",
-      name: "Plumbing",
-      description: "Leaks, blockages, and pipe work at the buyer's place.",
-      pricing_model: "quote_only",
-      dimension: "none",
-      inspection_mode: "required",
-      inspection_type: "home_visit",
-      inspection_fee_bounds: [
-        { location_tier: "default", min_minor: 3e5, max_minor: 15e5, default_minor: 5e5 },
-        { location_tier: "lekki", min_minor: 5e5, max_minor: 2e6, default_minor: 8e5 }
-      ],
-      itemized_quote_required: true,
-      warranty_days: 7,
-      aliases: [
-        { alias: "plumber", language: "en" },
-        { alias: "plumbing", language: "en" },
-        { alias: "plomba", language: "pcm" },
-        { alias: "plumba", language: "pcm" },
-        { alias: "olutun omi", language: "yo" }
-      ],
-      type_slugs: ["apartment", "house", "office", "estate", "commercial"],
-      attributes: [
-        { key: "problem", label: "What is wrong", type: "text", required: true, applies_to: "need", sort: 0 }
-      ]
-    },
-    {
-      slug: "electrical",
-      name: "Electrical",
-      pricing_model: "quote_only",
-      dimension: "none",
-      inspection_mode: "required",
-      inspection_type: "home_visit",
-      inspection_fee_bounds: [
-        { location_tier: "default", min_minor: 3e5, max_minor: 2e6, default_minor: 7e5 }
-      ],
-      itemized_quote_required: true,
-      warranty_days: 7,
-      regulated: true,
-      required_documents: ["Electrical trade evidence"],
-      aliases: [
-        { alias: "electrician", language: "en" },
-        { alias: "elect", language: "pcm" },
-        { alias: "olutun ina", language: "yo" }
-      ],
-      type_slugs: ["apartment", "house", "office", "estate", "commercial"]
-    },
-    {
-      slug: "solar-inverter",
-      name: "Solar and inverter",
-      pricing_model: "quote_only",
-      dimension: "units",
-      inspection_mode: "required",
-      inspection_type: "home_visit",
-      inspection_fee_bounds: [
-        { location_tier: "default", min_minor: 5e5, max_minor: 25e5, default_minor: 1e6 }
-      ],
-      itemized_quote_required: true,
-      warranty_days: 7,
-      aliases: [
-        { alias: "solar", language: "en" },
-        { alias: "inverter", language: "en" },
-        { alias: "inverta", language: "pcm" }
-      ],
-      type_slugs: ["apartment", "house", "office", "estate", "commercial"]
-    },
-    {
-      slug: "generator-repair-servicing",
-      name: "Generator repair and servicing",
-      pricing_model: "quote_only",
-      dimension: "units",
-      inspection_mode: "required",
-      inspection_type: "home_visit",
-      inspection_fee_bounds: [
-        { location_tier: "default", min_minor: 4e5, max_minor: 2e6, default_minor: 8e5 }
-      ],
-      itemized_quote_required: true,
-      warranty_days: 7,
-      regulated: true,
-      required_documents: ["Generator trade evidence"],
-      aliases: [
-        { alias: "generator", language: "en" },
-        { alias: "gen", language: "pcm" },
-        { alias: "jenereto", language: "yo" }
-      ],
-      type_slugs: ["apartment", "house", "office", "estate", "commercial"]
-    }
-  ],
-  aliases: [
-    { alias: "home care", language: "en" },
-    { alias: "house work", language: "pcm" }
-  ]
-};
-
-// packages/catalog/dist/seeds/professional-services.json
-var professional_services_default = {
-  category_slug: "professional-services",
-  category_name: "Professional services",
-  type_label: "Service line",
-  types: [
-    {
-      slug: "legal",
-      name: "Legal",
-      aliases: [],
-      status: "active",
-      sort: 0,
-      attributes: []
-    },
-    {
-      slug: "accounting",
-      name: "Accounting",
-      aliases: [],
-      status: "active",
-      sort: 1,
-      attributes: []
-    },
-    {
-      slug: "consulting",
-      name: "Consulting",
-      aliases: [],
-      status: "active",
-      sort: 2,
-      attributes: []
-    },
-    {
-      slug: "marketing",
-      name: "Marketing",
-      aliases: [],
-      status: "active",
-      sort: 3,
-      attributes: []
-    }
-  ],
-  services: [
-    {
-      slug: "hourly-consultation",
-      name: "Hourly consultation",
-      pricing_model: "per_unit",
-      dimension: "hours",
-      default_bands: [
-        {
-          dimMin: 1,
-          dimMax: 8,
-          basis: "per_unit",
-          priceMinor: 15e6,
-          currency: "NGN"
-        }
-      ],
-      packages: [],
-      status: "active",
-      sort: 1,
-      allow_custom_bands: true,
-      requires_inspection: false,
-      default_lead_time_hours: 24,
-      regulated: false,
-      required_documents: [],
-      aliases: [],
-      type_slugs: [
-        "legal",
-        "accounting",
-        "consulting",
-        "marketing"
-      ],
-      attributes: []
-    },
-    {
-      slug: "project-package",
-      name: "Project package",
-      pricing_model: "quote_only",
-      dimension: "none",
-      default_bands: [],
-      packages: [],
-      status: "active",
-      sort: 2,
-      allow_custom_bands: false,
-      requires_inspection: false,
-      default_lead_time_hours: 48,
-      regulated: false,
-      required_documents: [],
-      aliases: [],
-      type_slugs: [
-        "legal",
-        "accounting",
-        "consulting",
-        "marketing"
-      ],
-      attributes: []
-    }
-  ],
-  attributes: [],
-  aliases: [
-    {
-      alias: "consultant",
-      language: "en"
-    }
-  ]
-};
-
-// packages/catalog/dist/seeds/real-estate.json
-var real_estate_default = {
-  category_slug: "real-estate",
-  category_name: "Real estate",
-  type_label: "Property type",
-  status: "active",
-  vendor_requirements: [
-    { key: "verified_id", label: "Verified ID" },
-    { key: "passport_photo", label: "Passport photo" },
-    { key: "address_verification", label: "Address verification" },
-    { key: "guarantor", label: "Guarantor or referee" },
-    { key: "business_verification", label: "Business verification (CAC registration). Needed before you can offer viewings" }
-  ],
-  aliases: [
-    { alias: "real estate", language: "en" },
-    { alias: "estate agent", language: "en" },
-    { alias: "house agent", language: "pcm" }
-  ],
-  types: [
-    { slug: "apartment", name: "Apartment to rent or buy", aliases: [], status: "active", sort: 0, attributes: [] },
-    { slug: "house", name: "House to rent or buy", aliases: [], status: "active", sort: 1, attributes: [] },
-    { slug: "office", name: "Office or shop space", aliases: [], status: "active", sort: 2, attributes: [] },
-    { slug: "land", name: "Land to buy or lease", aliases: [], status: "active", sort: 3, attributes: [] }
-  ],
-  services: [
-    {
-      slug: "property-viewing",
-      name: "Property viewing",
-      description: "An agent shows you a property. You pay a viewing fee only. Do not pay rent or deposits before viewing.",
-      pricing_model: "quote_only",
-      dimension: "units",
-      dimension_label: "Properties",
-      inspection_mode: "required",
-      inspection_type: "home_visit",
-      aliases: [
-        { alias: "house hunting", language: "en" },
-        { alias: "apartment viewing", language: "en" },
-        { alias: "view a flat", language: "en" },
-        { alias: "view house", language: "pcm" }
-      ],
-      type_slugs: ["apartment", "house", "office", "land"]
-    }
-  ]
-};
-
-// packages/catalog/dist/seeds/security.json
-var security_default = {
-  category_slug: "security",
-  category_name: "Security",
-  type_label: "Coverage type",
-  types: [
-    {
-      slug: "event",
-      name: "Event",
-      aliases: [],
-      status: "active",
-      sort: 0,
-      attributes: []
-    },
-    {
-      slug: "residential",
-      name: "Residential",
-      aliases: [],
-      status: "active",
-      sort: 1,
-      attributes: []
-    },
-    {
-      slug: "corporate",
-      name: "Corporate",
-      aliases: [],
-      status: "active",
-      sort: 2,
-      attributes: []
-    },
-    {
-      slug: "construction-site",
-      name: "Construction site",
-      aliases: [],
-      status: "active",
-      sort: 3,
-      attributes: []
-    },
-    {
-      slug: "vip",
-      name: "VIP",
-      aliases: [],
-      status: "active",
-      sort: 4,
-      attributes: []
-    }
-  ],
-  services: [
-    {
-      slug: "guards",
-      name: "Guards",
-      status: "active",
-      sort: 1,
-      pricing_model: "banded",
-      dimension: "guards",
-      min_value: 1,
-      max_value: 50,
-      default_bands: [
-        {
-          dimMin: 1,
-          dimMax: 5,
-          basis: "per_unit",
-          priceMinor: 45e5,
-          currency: "NGN"
-        },
-        {
-          dimMin: 6,
-          dimMax: 15,
-          basis: "per_unit",
-          priceMinor: 4e6,
-          currency: "NGN"
-        }
-      ],
-      packages: [],
-      allow_custom_bands: true,
-      requires_inspection: false,
-      default_lead_time_hours: 24,
-      regulated: false,
-      required_documents: [],
-      aliases: [
-        {
-          alias: "ma guard",
-          language: "pcm"
-        }
-      ],
-      type_slugs: [
-        "event",
-        "residential",
-        "corporate",
-        "construction-site",
-        "vip"
-      ],
-      attributes: []
-    },
-    {
-      slug: "bouncers",
-      name: "Bouncers",
-      status: "active",
-      sort: 2,
-      pricing_model: "per_unit",
-      dimension: "guards",
-      default_bands: [
-        {
-          dimMin: 1,
-          dimMax: 50,
-          basis: "per_unit",
-          priceMinor: 5e6,
-          currency: "NGN"
-        }
-      ],
-      packages: [],
-      allow_custom_bands: true,
-      requires_inspection: false,
-      default_lead_time_hours: 24,
-      regulated: false,
-      required_documents: [],
-      aliases: [],
-      type_slugs: [
-        "event",
-        "vip"
-      ],
-      attributes: []
-    },
-    {
-      slug: "cctv-monitoring",
-      name: "CCTV monitoring",
-      status: "active",
-      sort: 3,
-      pricing_model: "flat",
-      dimension: "none",
-      default_bands: [
-        {
-          dimMin: 1,
-          dimMax: 1,
-          basis: "total",
-          priceMinor: 25e6,
-          currency: "NGN"
-        }
-      ],
-      packages: [],
-      allow_custom_bands: false,
-      requires_inspection: true,
-      default_lead_time_hours: 48,
-      regulated: false,
-      required_documents: [],
-      aliases: [],
-      type_slugs: [
-        "event",
-        "residential",
-        "corporate",
-        "construction-site",
-        "vip"
-      ],
-      attributes: []
-    },
-    {
-      slug: "patrol",
-      name: "Patrol",
-      status: "active",
-      sort: 4,
-      pricing_model: "per_unit",
-      dimension: "hours",
-      default_bands: [
-        {
-          dimMin: 1,
-          dimMax: 24,
-          basis: "per_unit",
-          priceMinor: 35e5,
-          currency: "NGN"
-        }
-      ],
-      packages: [],
-      allow_custom_bands: true,
-      requires_inspection: false,
-      default_lead_time_hours: 24,
-      regulated: false,
-      required_documents: [],
-      aliases: [],
-      type_slugs: [
-        "event",
-        "residential",
-        "corporate",
-        "construction-site",
-        "vip"
-      ],
-      attributes: []
-    },
-    {
-      slug: "armed-escort",
-      name: "Armed escort",
-      status: "active",
-      sort: 5,
-      pricing_model: "quote_only",
-      dimension: "hours",
-      default_bands: [],
-      packages: [],
-      allow_custom_bands: false,
-      requires_inspection: true,
-      default_lead_time_hours: 72,
-      regulated: true,
-      required_documents: [
-        "Valid firearms licence",
-        "Police approval letter"
-      ],
-      aliases: [],
-      type_slugs: [
-        "vip",
-        "corporate"
-      ],
-      attributes: []
-    }
-  ],
-  attributes: [],
-  aliases: [
-    {
-      alias: "security",
-      language: "en"
-    }
-  ]
-};
-
-// packages/catalog/dist/seeds/shortlets.json
-var shortlets_default = {
-  category_slug: "shortlets",
-  category_name: "Shortlets",
-  type_label: "Property type",
-  types: [
-    {
-      slug: "studio",
-      name: "Studio",
-      aliases: [],
-      status: "active",
-      sort: 0,
-      attributes: []
-    },
-    {
-      slug: "1-bed",
-      name: "1 bedroom",
-      aliases: [],
-      status: "active",
-      sort: 1,
-      attributes: []
-    },
-    {
-      slug: "2-bed",
-      name: "2 bedroom",
-      aliases: [],
-      status: "active",
-      sort: 2,
-      attributes: []
-    },
-    {
-      slug: "3-bed",
-      name: "3 bedroom",
-      aliases: [],
-      status: "active",
-      sort: 3,
-      attributes: []
-    },
-    {
-      slug: "4-plus",
-      name: "4+ bedroom",
-      aliases: [],
-      status: "active",
-      sort: 4,
-      attributes: []
-    },
-    {
-      slug: "duplex",
-      name: "Duplex",
-      aliases: [],
-      status: "active",
-      sort: 5,
-      attributes: []
-    },
-    {
-      slug: "penthouse",
-      name: "Penthouse",
-      aliases: [],
-      status: "active",
-      sort: 6,
-      attributes: []
-    }
-  ],
-  services: [
-    {
-      slug: "nightly",
-      name: "Nightly stay",
-      description: "",
-      status: "active",
-      sort: 1,
-      pricing_model: "banded",
-      dimension: "nights",
-      min_value: 1,
-      max_value: 365,
-      step: 1,
-      default_bands: [
-        {
-          dimMin: 1,
-          dimMax: 2,
-          basis: "per_unit",
-          priceMinor: 85e5,
-          currency: "NGN",
-          label: "1-2 nights"
-        },
-        {
-          dimMin: 3,
-          dimMax: 6,
-          basis: "per_unit",
-          priceMinor: 75e5,
-          currency: "NGN"
-        },
-        {
-          dimMin: 7,
-          dimMax: 29,
-          basis: "per_unit",
-          priceMinor: 65e5,
-          currency: "NGN"
-        },
-        {
-          dimMin: 30,
-          dimMax: 365,
-          basis: "per_unit",
-          priceMinor: 55e5,
-          currency: "NGN"
-        }
-      ],
-      packages: [],
-      allow_custom_bands: true,
-      requires_inspection: false,
-      default_lead_time_hours: 24,
-      regulated: false,
-      required_documents: [],
-      aliases: [],
-      type_slugs: [
-        "studio",
-        "1-bed",
-        "2-bed",
-        "3-bed",
-        "4-plus",
-        "duplex",
-        "penthouse"
-      ],
-      attributes: []
-    },
-    {
-      slug: "weekly",
-      name: "Weekly stay",
-      status: "active",
-      sort: 2,
-      pricing_model: "flat",
-      dimension: "nights",
-      default_bands: [
-        {
-          dimMin: 7,
-          dimMax: 7,
-          basis: "total",
-          priceMinor: 42e6,
-          currency: "NGN",
-          label: "Per week"
-        }
-      ],
-      packages: [],
-      allow_custom_bands: false,
-      requires_inspection: false,
-      default_lead_time_hours: 24,
-      regulated: false,
-      required_documents: [],
-      aliases: [],
-      type_slugs: [
-        "studio",
-        "1-bed",
-        "2-bed",
-        "3-bed",
-        "4-plus",
-        "duplex",
-        "penthouse"
-      ],
-      attributes: []
-    },
-    {
-      slug: "monthly",
-      name: "Monthly stay",
-      status: "active",
-      sort: 3,
-      pricing_model: "flat",
-      dimension: "nights",
-      default_bands: [
-        {
-          dimMin: 30,
-          dimMax: 30,
-          basis: "total",
-          priceMinor: 15e7,
-          currency: "NGN",
-          label: "Per month"
-        }
-      ],
-      packages: [],
-      allow_custom_bands: false,
-      requires_inspection: false,
-      default_lead_time_hours: 48,
-      regulated: false,
-      required_documents: [],
-      aliases: [],
-      type_slugs: [
-        "studio",
-        "1-bed",
-        "2-bed",
-        "3-bed",
-        "4-plus",
-        "duplex",
-        "penthouse"
-      ],
-      attributes: []
-    },
-    {
-      slug: "airport-pickup",
-      name: "Airport pickup",
-      status: "active",
-      sort: 4,
-      pricing_model: "flat",
-      dimension: "none",
-      default_bands: [
-        {
-          dimMin: 1,
-          dimMax: 1,
-          basis: "total",
-          priceMinor: 35e5,
-          currency: "NGN"
-        }
-      ],
-      packages: [],
-      allow_custom_bands: false,
-      requires_inspection: false,
-      default_lead_time_hours: 12,
-      regulated: false,
-      required_documents: [],
-      aliases: [
-        {
-          alias: "airport run",
-          language: "pcm"
-        }
-      ],
-      type_slugs: [
-        "studio",
-        "1-bed",
-        "2-bed",
-        "3-bed",
-        "4-plus",
-        "duplex",
-        "penthouse"
-      ],
-      attributes: []
-    },
-    {
-      slug: "cleaning",
-      name: "Cleaning add-on",
-      status: "active",
-      sort: 5,
-      pricing_model: "flat",
-      dimension: "none",
-      default_bands: [
-        {
-          dimMin: 1,
-          dimMax: 1,
-          basis: "total",
-          priceMinor: 15e5,
-          currency: "NGN"
-        }
-      ],
-      packages: [],
-      allow_custom_bands: false,
-      requires_inspection: false,
-      default_lead_time_hours: 12,
-      regulated: false,
-      required_documents: [],
-      aliases: [],
-      type_slugs: [
-        "studio",
-        "1-bed",
-        "2-bed",
-        "3-bed",
-        "4-plus",
-        "duplex",
-        "penthouse"
-      ],
-      attributes: []
-    }
-  ],
-  attributes: [
-    {
-      key: "check_in",
-      label: "Check-in date",
-      type: "date",
-      required: true,
-      applies_to: "need",
-      sort: 0
-    }
-  ],
-  aliases: [
-    {
-      alias: "shortlet",
-      language: "en"
-    }
-  ]
-};
-
-// packages/catalog/dist/seeds/tailoring.json
-var tailoring_default = {
-  category_slug: "tailoring",
-  category_name: "Tailoring and Bespoke Fashion",
-  type_label: "Outfit type",
-  status: "active",
-  vendor_requirements: [
-    { key: "verified_id", label: "Verified ID" },
-    { key: "passport_photo", label: "Passport photo" },
-    { key: "address_verification", label: "Address verification" },
-    { key: "guarantor", label: "Guarantor or referee" },
-    { key: "trade_evidence", label: "Trade evidence" }
-  ],
-  aliases: [
-    { alias: "tailor", language: "en" },
-    { alias: "fashion designer", language: "en" },
-    { alias: "aso ebi", language: "yo" },
-    { alias: "native", language: "pcm" }
-  ],
-  attributes: [
-    {
-      key: "fabric_supplied",
-      label: "Who supplies the fabric",
-      type: "select",
-      required: true,
-      applies_to: "need",
-      options: ["customer", "vendor"],
-      sort: 0
-    },
-    { key: "event_date", label: "Event date", type: "date", required: false, applies_to: "need", sort: 1 },
-    { key: "required_delivery_date", label: "Required delivery date", type: "date", required: true, applies_to: "need", sort: 2 },
-    { key: "measurements", label: "Measurements", type: "text", required: true, applies_to: "need", sort: 3 },
-    { key: "reference_photos", label: "Reference photos", type: "text", required: false, applies_to: "need", sort: 4 }
-  ],
-  types: [
-    { slug: "aso-ebi-group", name: "Aso-ebi (group)", aliases: [{ alias: "aso ebi", language: "yo" }, { alias: "owambe cloth", language: "pcm" }], status: "active", sort: 0, attributes: [] },
-    { slug: "native-wear-men", name: "Native wear (men)", aliases: [{ alias: "agbada", language: "yo" }, { alias: "senator", language: "en" }], status: "active", sort: 1, attributes: [] },
-    { slug: "native-wear-women", name: "Native wear (women)", aliases: [{ alias: "iro and buba", language: "yo" }], status: "active", sort: 2, attributes: [] },
-    { slug: "bridal-wedding", name: "Bridal and wedding attire", aliases: [{ alias: "bridal", language: "en" }], status: "active", sort: 3, attributes: [] },
-    { slug: "corporate-uniform", name: "Corporate and uniform", aliases: [{ alias: "uniform", language: "en" }], status: "active", sort: 4, attributes: [] },
-    { slug: "alterations", name: "Alterations", aliases: [{ alias: "adjustment", language: "en" }], status: "active", sort: 5, attributes: [] }
-  ],
-  services: [
-    {
-      slug: "custom-tailoring",
-      name: "Custom tailoring",
-      pricing_model: "banded",
-      dimension: "pieces",
-      dimension_label: "Pieces",
-      default_bands: [
-        { dimMin: 1, dimMax: 2, basis: "per_unit", priceMinor: 45e5, currency: "NGN" },
-        { dimMin: 3, dimMax: 10, basis: "per_unit", priceMinor: 4e6, currency: "NGN" }
-      ],
-      inspection_mode: "none",
-      milestone_template: [
-        { slug: "materials-deposit", name: "Materials deposit", sort: 0 },
-        { slug: "fitting", name: "Fitting", sort: 1 },
-        { slug: "delivery", name: "Delivery", sort: 2 }
-      ],
-      aliases: [{ alias: "sew", language: "en" }, { alias: "tailor", language: "pcm" }, { alias: "gben aso", language: "yo" }],
-      type_slugs: ["aso-ebi-group", "native-wear-men", "native-wear-women", "bridal-wedding", "corporate-uniform"]
-    },
-    {
-      slug: "alterations-and-repairs",
-      name: "Alterations and repairs",
-      pricing_model: "per_unit",
-      dimension: "pieces",
-      default_bands: [
-        { dimMin: 1, dimMax: 20, basis: "per_unit", priceMinor: 5e5, currency: "NGN" }
-      ],
-      inspection_mode: "none",
-      milestone_template: [
-        { slug: "materials-deposit", name: "Materials deposit", sort: 0 },
-        { slug: "fitting", name: "Fitting", sort: 1 },
-        { slug: "delivery", name: "Delivery", sort: 2 }
-      ],
-      aliases: [{ alias: "alteration", language: "en" }, { alias: "adjust cloth", language: "pcm" }],
-      type_slugs: ["alterations", "native-wear-men", "native-wear-women", "corporate-uniform"]
-    },
-    {
-      slug: "embroidery-and-beading",
-      name: "Embroidery and beading",
-      pricing_model: "per_unit",
-      dimension: "pieces",
-      default_bands: [
-        { dimMin: 1, dimMax: 20, basis: "per_unit", priceMinor: 15e5, currency: "NGN" }
-      ],
-      inspection_mode: "none",
-      milestone_template: [
-        { slug: "materials-deposit", name: "Materials deposit", sort: 0 },
-        { slug: "fitting", name: "Fitting", sort: 1 },
-        { slug: "delivery", name: "Delivery", sort: 2 }
-      ],
-      aliases: [{ alias: "beading", language: "en" }, { alias: "stone work", language: "pcm" }],
-      type_slugs: ["aso-ebi-group", "native-wear-women", "bridal-wedding"]
-    },
-    {
-      slug: "bulk-aso-ebi",
-      name: "Bulk aso-ebi sewing",
-      pricing_model: "banded",
-      dimension: "pieces",
-      default_bands: [
-        { dimMin: 10, dimMax: 30, basis: "per_unit", priceMinor: 25e5, currency: "NGN" },
-        { dimMin: 31, dimMax: 100, basis: "per_unit", priceMinor: 22e5, currency: "NGN" }
-      ],
-      min_value: 10,
-      inspection_mode: "none",
-      milestone_template: [
-        { slug: "materials-deposit", name: "Materials deposit", sort: 0 },
-        { slug: "fitting", name: "Fitting", sort: 1 },
-        { slug: "delivery", name: "Delivery", sort: 2 }
-      ],
-      aliases: [{ alias: "aso ebi bulk", language: "en" }, { alias: "group sewing", language: "pcm" }],
-      type_slugs: ["aso-ebi-group"]
-    }
-  ]
-};
-
-// packages/catalog/dist/seeds/tutors.json
-var tutors_default = {
-  category_slug: "tutors",
-  category_name: "Tutors",
-  type_label: "Level",
-  types: [
-    {
-      slug: "primary",
-      name: "Primary",
-      aliases: [],
-      status: "active",
-      sort: 0,
-      attributes: []
-    },
-    {
-      slug: "secondary",
-      name: "Secondary",
-      aliases: [],
-      status: "active",
-      sort: 1,
-      attributes: []
-    },
-    {
-      slug: "exam-prep",
-      name: "Exam prep",
-      aliases: [],
-      status: "active",
-      sort: 2,
-      attributes: []
-    },
-    {
-      slug: "music",
-      name: "Music",
-      aliases: [],
-      status: "active",
-      sort: 3,
-      attributes: []
-    },
-    {
-      slug: "language",
-      name: "Language",
-      aliases: [],
-      status: "active",
-      sort: 4,
-      attributes: []
-    }
-  ],
-  services: [
-    {
-      slug: "home-lessons",
-      name: "Home lessons",
-      pricing_model: "per_unit",
-      dimension: "hours",
-      default_bands: [
-        {
-          dimMin: 1,
-          dimMax: 40,
-          basis: "per_unit",
-          priceMinor: 5e5,
-          currency: "NGN"
-        }
-      ],
-      packages: [],
-      status: "active",
-      sort: 1,
-      allow_custom_bands: true,
-      requires_inspection: false,
-      default_lead_time_hours: 24,
-      regulated: false,
-      required_documents: [],
-      aliases: [
-        {
-          alias: "lesson",
-          language: "en"
-        }
-      ],
-      type_slugs: [
-        "primary",
-        "secondary",
-        "exam-prep",
-        "music",
-        "language"
-      ],
-      attributes: []
-    },
-    {
-      slug: "online-lessons",
-      name: "Online lessons",
-      pricing_model: "per_unit",
-      dimension: "hours",
-      default_bands: [
-        {
-          dimMin: 1,
-          dimMax: 40,
-          basis: "per_unit",
-          priceMinor: 35e4,
-          currency: "NGN"
-        }
-      ],
-      packages: [],
-      status: "active",
-      sort: 2,
-      allow_custom_bands: true,
-      requires_inspection: false,
-      default_lead_time_hours: 12,
-      regulated: false,
-      required_documents: [],
-      aliases: [
-        {
-          alias: "zoom class",
-          language: "pcm"
-        }
-      ],
-      type_slugs: [
-        "primary",
-        "secondary",
-        "exam-prep",
-        "music",
-        "language"
-      ],
-      attributes: []
-    }
-  ],
-  attributes: [
-    {
-      key: "subject",
-      label: "Subject",
-      type: "text",
-      required: true,
-      applies_to: "need",
-      sort: 0
-    }
-  ],
-  aliases: [
-    {
-      alias: "teacher",
-      language: "en"
-    },
-    {
-      alias: "oluko",
-      language: "yo"
-    }
-  ]
-};
-
-// packages/catalog/dist/seeds/index.js
-var seedInputs = [
-  { slug: "events", data: events_default },
-  { slug: "shortlets", data: shortlets_default },
-  { slug: "security", data: security_default },
-  { slug: "car-hire", data: car_hire_default },
-  { slug: "beauty-at-home", data: beauty_at_home_default },
-  { slug: "home-care", data: home_care_default },
-  { slug: "auto-services", data: auto_services_default },
-  { slug: "tailoring", data: tailoring_default },
-  { slug: "carpentry", data: carpentry_default },
-  { slug: "professional-services", data: professional_services_default },
-  { slug: "tutors", data: tutors_default },
-  { slug: "real-estate", data: real_estate_default }
-];
-function loadSeed(slug, input) {
-  const result = validateCatalogSeed(input);
-  if (!result.ok || !result.seed) {
-    throw new Error(`Invalid catalog seed "${slug}":
-- ${result.errors.join("\n- ")}`);
-  }
-  return result.seed;
-}
-var catalogSeeds = seedInputs.map(({ slug, data }) => loadSeed(slug, data));
-function listCatalogSeeds() {
-  return getActiveCatalog()?.seeds ?? catalogSeeds;
-}
-function listLiveCatalogSeeds() {
-  return listCatalogSeeds().filter((seed) => seed.status === "live");
-}
-function findCatalogSeedBySlug(slug) {
-  return listCatalogSeeds().find((seed) => seed.category_slug === slug);
 }
 
 // packages/geo/dist/schemas.js
@@ -9084,9 +9470,7 @@ function promptForStep(session, page = 0) {
       const item = session.draft.items.find((row) => row.quantity == null);
       const seed = findCatalogSeedBySlug(session.draft.categorySlug ?? "");
       const service = seed?.services.find((row) => row.slug === item?.serviceSlug);
-      const bands = service?.default_bands?.slice(0, 3) ?? [];
-      const hint = bands.length > 0 ? ` Band hints: ${bands.map((band) => `${band.dimMin}\u2013${band.dimMax}`).join(", ")}.` : "";
-      return buildTextMessage(`How many ${service?.dimension_label ?? service?.name ?? "units"} for ${service?.name ?? "this service"}?${hint}`);
+      return buildTextMessage(quantityQuestion(session.draft.categorySlug, item?.serviceSlug, service?.name ?? "this service"));
     }
     case "date":
       return buildTextMessage("What date do you need this? (for example 20 December)");
@@ -9128,7 +9512,7 @@ function summarizeDraft(draft) {
   const typeName = seed?.types.find((type) => type.slug === draft.typeSlug)?.name ?? draft.typeSlug;
   const services = draft.items.map((item) => {
     const name = seed?.services.find((service) => service.slug === item.serviceSlug)?.name ?? item.serviceSlug;
-    return `${name}${item.quantity != null ? ` \xD7 ${item.quantity}` : ""}`;
+    return quantityPhrase(draft.categorySlug, item.serviceSlug, item.quantity, name);
   }).join(", ");
   return [
     "Please confirm your ask:",
@@ -9229,6 +9613,23 @@ function parseQuantity(text3) {
   const value = Number(found[0]);
   return Number.isFinite(value) && value > 0 ? value : null;
 }
+function fillUncounted(session) {
+  const items = session.draft.items.map((item) => item.quantity == null && quantityRules(session.draft.categorySlug, item.serviceSlug).mode === "none" ? { ...item, quantity: 1 } : item);
+  const filled = withDraft(session, { items });
+  return session.step === "details" && !items.some((item) => item.quantity == null) ? { ...filled, step: "date" } : filled;
+}
+function quantityLimit(session, text3) {
+  const quantity = parseQuantity(text3);
+  const item = session.draft.items.find((row) => row.quantity == null);
+  if (quantity == null || !item)
+    return null;
+  const { min, max, suggestedMax } = quantityRules(session.draft.categorySlug, item.serviceSlug);
+  if (max != null && quantity > max) {
+    const usual = suggestedMax != null && suggestedMax < max ? `Most jobs are up to ${suggestedMax}. ` : "";
+    return `${usual}Send a number up to ${max}.`;
+  }
+  return min != null && quantity < min ? `Send a number from ${min}.` : null;
+}
 function applyText(session, text3) {
   const trimmed = text3.trim();
   if (!trimmed) {
@@ -9275,7 +9676,7 @@ function applyText(session, text3) {
   }
   if (session.step === "details") {
     const quantity = parseQuantity(trimmed);
-    if (quantity == null) {
+    if (quantity == null || quantityLimit(session, trimmed)) {
       return session;
     }
     let filled = false;
@@ -9479,7 +9880,7 @@ function advanceCapture(session, inbound, options) {
     const before = next.step;
     next = applyText(next, inbound.text);
     if (before === next.step && before === "details") {
-      outbound.push(buildTextMessage("Please send a number, for example 3."));
+      outbound.push(buildTextMessage(quantityLimit(next, inbound.text) ?? "Please send a number, for example 3."));
     }
     if (before === next.step && before === "date") {
       outbound.push(buildTextMessage("Try a date like 20 December."));
@@ -9488,6 +9889,8 @@ function advanceCapture(session, inbound, options) {
       outbound.push(buildTextMessage("Please send an amount in naira, for example 20000, or tap Skip."));
     }
   }
+  if (next.step !== "services")
+    next = fillUncounted(next);
   const tapId = tapAction?.action ?? "";
   if (next.step === "services" && inbound.kind === "tap" && tapId.startsWith("service:")) {
     const prompted = bumpAndPrompt(next);
@@ -9559,7 +9962,7 @@ function isSessionStale(session, now = /* @__PURE__ */ new Date(), hours = 24) {
 
 // packages/conversation/dist/create-request.js
 function shortSummary(draft) {
-  const services = draft.items.map((item) => `${item.serviceSlug}${item.quantity != null ? ` \xD7 ${item.quantity}` : ""}`).join(", ");
+  const services = draft.items.map((item) => quantityPhrase(draft.categorySlug, item.serviceSlug, item.quantity)).join(", ");
   return [
     `${draft.categorySlug ?? "Category"} \xB7 ${draft.typeSlug ?? "Type"}`,
     services || "No services",
@@ -9567,7 +9970,7 @@ function shortSummary(draft) {
   ].join(" \xB7 ");
 }
 function formatDraftSummaryLines(draft) {
-  const services = draft.items.map((item) => `${item.serviceSlug}${item.quantity != null ? ` \xD7 ${item.quantity}` : ""}`).join(" \xB7 ");
+  const services = draft.items.map((item) => quantityPhrase(draft.categorySlug, item.serviceSlug, item.quantity)).join(" \xB7 ");
   return [
     `\u2022 ${draft.categorySlug ?? "Category"} \xB7 ${draft.typeSlug ?? "Type"}`,
     `\u2022 ${services || "No services"}`,
@@ -14272,6 +14675,7 @@ export {
   parseAllowlist,
   parseReplyMode,
   processWhatsAppWebhookJob,
+  quantityPhrase,
   safeOutboundFilename,
   syncPublishedCatalog,
   uploadWhatsAppMedia

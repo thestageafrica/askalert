@@ -1,3 +1,4 @@
+import { quantityQuestion } from './units';
 import type { CatalogAttribute, CatalogVersionSnapshot } from './schemas';
 
 export type RequestQuestion = CatalogAttribute & {
@@ -66,7 +67,7 @@ export function buildRequestSchema(
 
   const dimensionQuestions: RequestQuestion[] = selectedServices.map((service) => ({
     key: `${service.slug}_quantity`,
-    label: service.dimension_label ?? service.name,
+    label: quantityQuestion(category.category_slug, service.slug, service.name),
     type: 'number',
     required: true,
     applies_to: 'need',

@@ -1,5 +1,6 @@
 {
   "category_slug": "real-estate",
+  "quantity_mode": "count", "unit_singular": "property", "unit_plural": "properties",
   "category_name": "Real estate",
   "type_label": "Property type",
   "status": "active",
@@ -24,6 +25,7 @@
   "services": [
     {
       "slug": "property-viewing",
+      "quantity_mode": "count", "unit_singular": "property", "unit_plural": "properties", "suggested_min": 1, "suggested_max": 5,
       "name": "Property viewing",
       "description": "An agent shows you a property. You pay a viewing fee only. Do not pay rent or deposits before viewing.",
       "pricing_model": "quote_only",

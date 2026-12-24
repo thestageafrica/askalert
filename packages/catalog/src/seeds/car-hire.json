@@ -1,5 +1,6 @@
 {
   "category_slug": "car-hire",
+  "quantity_mode": "none",
   "category_name": "Car hire",
   "type_label": "Vehicle type",
   "status": "archived",
@@ -45,6 +46,7 @@
   "services": [
     {
       "slug": "hourly-with-driver",
+      "quantity_mode": "count", "unit_singular": "hour", "unit_plural": "hours", "suggested_min": 2, "suggested_max": 12,
       "name": "Hourly with driver",
       "pricing_model": "per_unit",
       "dimension": "hours",
@@ -77,6 +79,7 @@
     },
     {
       "slug": "daily-with-driver",
+      "quantity_mode": "count", "unit_singular": "day", "unit_plural": "days", "suggested_min": 1, "suggested_max": 7,
       "name": "Daily with driver",
       "pricing_model": "flat",
       "dimension": "hours",
@@ -108,6 +111,7 @@
     },
     {
       "slug": "airport-transfer",
+      "quantity_mode": "count", "unit_singular": "passenger", "unit_plural": "passengers", "suggested_min": 1, "suggested_max": 4,
       "name": "Airport transfer",
       "pricing_model": "flat",
       "dimension": "none",
@@ -144,6 +148,7 @@
     },
     {
       "slug": "wedding-car",
+      "quantity_mode": "count", "unit_singular": "vehicle", "unit_plural": "vehicles", "suggested_min": 1, "suggested_max": 3,
       "name": "Wedding car",
       "pricing_model": "flat",
       "dimension": "none",

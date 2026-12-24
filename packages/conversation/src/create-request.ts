@@ -1,8 +1,9 @@
+import { quantityPhrase } from '@askalert/catalog';
 import type { CaptureDraft } from './types';
 
 function shortSummary(draft: CaptureDraft): string {
   const services = draft.items
-    .map((item) => `${item.serviceSlug}${item.quantity != null ? ` × ${item.quantity}` : ''}`)
+    .map((item) => quantityPhrase(draft.categorySlug, item.serviceSlug, item.quantity))
     .join(', ');
   return [
     `${draft.categorySlug ?? 'Category'} · ${draft.typeSlug ?? 'Type'}`,
@@ -14,7 +15,7 @@ function shortSummary(draft: CaptureDraft): string {
 /** Multi-line summary for WhatsApp + in-app chat (bullets, not one run-on sentence). */
 export function formatDraftSummaryLines(draft: CaptureDraft): string {
   const services = draft.items
-    .map((item) => `${item.serviceSlug}${item.quantity != null ? ` × ${item.quantity}` : ''}`)
+    .map((item) => quantityPhrase(draft.categorySlug, item.serviceSlug, item.quantity))
     .join(' · ');
   return [
     `• ${draft.categorySlug ?? 'Category'} · ${draft.typeSlug ?? 'Type'}`,

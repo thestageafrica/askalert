@@ -5518,6 +5518,8 @@ function serviceHeadline(services, fallbackTitle) {
   const first = services[0];
   const total = services.reduce((n, s) => n + Math.max(1, s.quantity), 0);
   const extra = services.length > 1 ? ` +${services.length - 1} more` : "";
+  if (first.phrase)
+    return `${first.phrase}${extra}`;
   return total > 1 ? `${first.name}${extra}, ${total} items` : `${first.name}${extra}`;
 }
 function cleanTitle(title) {

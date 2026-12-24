@@ -1,5 +1,6 @@
 {
   "category_slug": "home-care",
+  "quantity_mode": "count", "unit_singular": "unit", "unit_plural": "units",
   "category_name": "Home care",
   "type_label": "Property type",
   "status": "active",
@@ -20,6 +21,7 @@
   "services": [
     {
       "slug": "deep-cleaning",
+      "quantity_mode": "count", "unit_singular": "bedroom", "unit_plural": "bedrooms", "suggested_min": 1, "suggested_max": 6,
       "name": "Deep cleaning",
       "description": "Fixed-price cleaning for a home or office.",
       "pricing_model": "banded",
@@ -41,6 +43,7 @@
     },
     {
       "slug": "laundry",
+      "quantity_mode": "count", "unit_singular": "item", "unit_plural": "items", "suggested_min": 5, "suggested_max": 100,
       "name": "Laundry",
       "description": "Wash and fold, priced per item.",
       "pricing_model": "per_unit",
@@ -58,6 +61,7 @@
     },
     {
       "slug": "ac-servicing",
+      "quantity_mode": "count", "unit_singular": "unit", "unit_plural": "units", "suggested_min": 1, "suggested_max": 10,
       "name": "AC servicing",
       "description": "Routine service for a working air conditioner. Repairs are a separate service.",
       "pricing_model": "per_unit",
@@ -79,6 +83,7 @@
     },
     {
       "slug": "fumigation",
+      "quantity_mode": "count", "unit_singular": "room", "unit_plural": "rooms", "suggested_min": 1, "suggested_max": 8,
       "name": "Fumigation",
       "pricing_model": "flat",
       "dimension": "none",
@@ -95,6 +100,7 @@
     },
     {
       "slug": "ac-repair",
+      "quantity_mode": "count", "unit_singular": "unit", "unit_plural": "units", "suggested_min": 1, "suggested_max": 5,
       "name": "AC repair",
       "description": "Fix an air conditioner that is not cooling. This is not a routine service.",
       "pricing_model": "quote_only",
@@ -118,6 +124,7 @@
     },
     {
       "slug": "refrigerator-freezer-repair",
+      "quantity_mode": "count", "unit_singular": "appliance", "unit_plural": "appliances", "suggested_min": 1, "suggested_max": 3,
       "name": "Refrigerator and freezer repair",
       "pricing_model": "quote_only",
       "dimension": "units",
@@ -138,6 +145,7 @@
     },
     {
       "slug": "plumbing",
+      "quantity_mode": "none",
       "name": "Plumbing",
       "description": "Leaks, blockages, and pipe work at the buyer's place.",
       "pricing_model": "quote_only",
@@ -164,6 +172,7 @@
     },
     {
       "slug": "electrical",
+      "quantity_mode": "none",
       "name": "Electrical",
       "pricing_model": "quote_only",
       "dimension": "none",
@@ -185,6 +194,7 @@
     },
     {
       "slug": "solar-inverter",
+      "quantity_mode": "count", "unit_singular": "unit", "unit_plural": "units", "suggested_min": 1, "suggested_max": 4,
       "name": "Solar and inverter",
       "pricing_model": "quote_only",
       "dimension": "units",
@@ -204,6 +214,7 @@
     },
     {
       "slug": "generator-repair-servicing",
+      "quantity_mode": "count", "unit_singular": "generator", "unit_plural": "generators", "suggested_min": 1, "suggested_max": 3,
       "name": "Generator repair and servicing",
       "pricing_model": "quote_only",
       "dimension": "units",

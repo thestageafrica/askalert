@@ -1,5 +1,6 @@
 {
   "category_slug": "auto-services",
+  "quantity_mode": "none",
   "category_name": "Auto Services",
   "type_label": "Vehicle type",
   "status": "active",
@@ -19,6 +20,7 @@
   "services": [
     {
       "slug": "diagnostics-and-inspection",
+      "quantity_mode": "none",
       "name": "Diagnostics and inspection",
       "pricing_model": "flat",
       "dimension": "none",
@@ -35,6 +37,7 @@
     },
     {
       "slug": "engine-and-mechanical-repair",
+      "quantity_mode": "none",
       "name": "Engine and mechanical repair",
       "pricing_model": "quote_only",
       "dimension": "none",
@@ -55,6 +58,7 @@
     },
     {
       "slug": "auto-electrical",
+      "quantity_mode": "none",
       "name": "Auto electrical",
       "pricing_model": "quote_only",
       "dimension": "none",
@@ -67,6 +71,7 @@
     },
     {
       "slug": "car-ac",
+      "quantity_mode": "none",
       "name": "Car AC",
       "pricing_model": "quote_only",
       "dimension": "none",
@@ -78,6 +83,7 @@
     },
     {
       "slug": "brakes-and-suspension",
+      "quantity_mode": "none",
       "name": "Brakes and suspension",
       "pricing_model": "quote_only",
       "dimension": "none",
@@ -90,6 +96,7 @@
     },
     {
       "slug": "tyres-and-wheels",
+      "quantity_mode": "count", "unit_singular": "tyre", "unit_plural": "tyres", "suggested_min": 1, "suggested_max": 8,
       "name": "Tyres and wheels",
       "pricing_model": "per_unit",
       "dimension": "units",
@@ -103,6 +110,7 @@
     },
     {
       "slug": "car-wash-and-detailing",
+      "quantity_mode": "count", "unit_singular": "vehicle", "unit_plural": "vehicles", "suggested_min": 1, "suggested_max": 3,
       "name": "Car wash and detailing",
       "pricing_model": "flat",
       "dimension": "none",
@@ -116,6 +124,7 @@
     },
     {
       "slug": "towing",
+      "quantity_mode": "count", "unit_singular": "hour", "unit_plural": "hours", "suggested_min": 1, "suggested_max": 12,
       "name": "Towing",
       "pricing_model": "per_unit",
       "dimension": "hours",
@@ -129,6 +138,7 @@
     },
     {
       "slug": "car-rental-with-driver",
+      "quantity_mode": "count", "unit_singular": "hour", "unit_plural": "hours", "suggested_min": 2, "suggested_max": 12,
       "name": "Car rental with driver",
       "description": "Hourly or daily hire with a driver. Handover check and a security deposit. Not a paid pre-sale inspection.",
       "pricing_model": "per_unit",
@@ -162,6 +172,7 @@
     },
     {
       "slug": "airport-transfer",
+      "quantity_mode": "count", "unit_singular": "passenger", "unit_plural": "passengers", "suggested_min": 1, "suggested_max": 4,
       "name": "Airport transfer",
       "pricing_model": "flat",
       "dimension": "none",
@@ -178,6 +189,7 @@
     },
     {
       "slug": "self-drive-car-rental",
+      "quantity_mode": "count", "unit_singular": "day", "unit_plural": "days", "suggested_min": 1, "suggested_max": 30,
       "name": "Self-drive car rental",
       "description": "You drive. Handover check and a security deposit. Not a paid pre-sale inspection.",
       "pricing_model": "per_unit",

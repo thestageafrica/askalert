@@ -1,5 +1,6 @@
 {
   "category_slug": "shortlets",
+  "quantity_mode": "count", "unit_singular": "night", "unit_plural": "nights",
   "category_name": "Shortlets",
   "type_label": "Property type",
   "types": [
@@ -63,6 +64,7 @@
   "services": [
     {
       "slug": "nightly",
+      "quantity_mode": "count", "unit_singular": "night", "unit_plural": "nights", "suggested_min": 1, "suggested_max": 30,
       "name": "Nightly stay",
       "description": "",
       "status": "active",
@@ -123,6 +125,7 @@
     },
     {
       "slug": "weekly",
+      "quantity_mode": "none",
       "name": "Weekly stay",
       "status": "active",
       "sort": 2,
@@ -158,6 +161,7 @@
     },
     {
       "slug": "monthly",
+      "quantity_mode": "none",
       "name": "Monthly stay",
       "status": "active",
       "sort": 3,
@@ -193,6 +197,7 @@
     },
     {
       "slug": "airport-pickup",
+      "quantity_mode": "count", "unit_singular": "passenger", "unit_plural": "passengers", "suggested_min": 1, "suggested_max": 4,
       "name": "Airport pickup",
       "status": "active",
       "sort": 4,
@@ -232,6 +237,7 @@
     },
     {
       "slug": "cleaning",
+      "quantity_mode": "none",
       "name": "Cleaning add-on",
       "status": "active",
       "sort": 5,

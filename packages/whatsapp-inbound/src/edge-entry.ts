@@ -13,6 +13,7 @@ export {
   getActiveCatalogVersion,
   getActiveGeoVersion,
   syncPublishedCatalog,
+  quantityPhrase,
 } from '@askalert/conversation';
 export {
   DEFAULT_MEDIA_CONFIG,

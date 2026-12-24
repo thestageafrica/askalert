@@ -1,5 +1,6 @@
 {
   "category_slug": "tutors",
+  "quantity_mode": "count", "unit_singular": "session", "unit_plural": "sessions",
   "category_name": "Tutors",
   "type_label": "Level",
   "types": [
@@ -47,6 +48,7 @@
   "services": [
     {
       "slug": "home-lessons",
+      "quantity_mode": "count", "unit_singular": "hour", "unit_plural": "hours", "suggested_min": 1, "suggested_max": 40,
       "name": "Home lessons",
       "pricing_model": "per_unit",
       "dimension": "hours",
@@ -84,6 +86,7 @@
     },
     {
       "slug": "online-lessons",
+      "quantity_mode": "count", "unit_singular": "hour", "unit_plural": "hours", "suggested_min": 1, "suggested_max": 40,
       "name": "Online lessons",
       "pricing_model": "per_unit",
       "dimension": "hours",

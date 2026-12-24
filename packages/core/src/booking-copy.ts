@@ -687,13 +687,14 @@ export function timelineLines(
 
 /** 'AC servicing, 10 items': the service and the number of things, never a slug. */
 export function serviceHeadline(
-  services: Array<{ name: string; quantity: number }> | undefined,
+  services: Array<{ name: string; quantity: number; phrase?: string }> | undefined,
   fallbackTitle: string,
 ): string {
   if (!services || services.length === 0) return cleanTitle(fallbackTitle);
   const first = services[0]!;
   const total = services.reduce((n, s) => n + Math.max(1, s.quantity), 0);
   const extra = services.length > 1 ? ` +${services.length - 1} more` : '';
+  if (first.phrase) return `${first.phrase}${extra}`;
   return total > 1 ? `${first.name}${extra}, ${total} items` : `${first.name}${extra}`;
 }
 

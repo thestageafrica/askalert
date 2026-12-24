@@ -31,6 +31,13 @@ const STATUS_HINT: Record<CatalogCategoryStatus, string> = {
   archived: 'Redirects to another category. Needs a redirect slug.',
 };
 
+const QUANTITY_NUMBERS = [
+  ['suggested_min', 'Most people choose from'],
+  ['suggested_max', 'Most people choose to'],
+  ['quantity_min', 'Smallest number accepted'],
+  ['quantity_max', 'Largest number accepted'],
+] as const;
+
 export function CatalogManager() {
   const { role } = useAdminStore();
   const store = useCatalogAdminStore();
@@ -340,6 +347,51 @@ export function CatalogManager() {
                       disabled={!canEdit}
                       onChange={(event) => patchService({ ...selectedService, name: event.target.value })}
                     />
+                    <div className="grid gap-3 sm:grid-cols-3">
+                      <label className="flex flex-col gap-1 text-sm font-semibold">
+                        Quantity question
+                        <select
+                          className="min-h-11 rounded-xl border border-border bg-background px-3 text-sm font-normal"
+                          value={selectedService.quantity_mode ?? ''}
+                          disabled={!canEdit}
+                          onChange={(event) =>
+                            patchService({
+                              ...selectedService,
+                              quantity_mode: event.target.value === '' ? undefined : (event.target.value as 'count' | 'none'),
+                            })
+                          }
+                        >
+                          <option value="">Category default</option>
+                          <option value="count">Ask how many</option>
+                          <option value="none">Do not ask (1)</option>
+                        </select>
+                      </label>
+                      {(['unit_singular', 'unit_plural'] as const).map((key) => (
+                        <Input
+                          key={key}
+                          label={key === 'unit_singular' ? 'Unit word, one' : 'Unit word, many'}
+                          value={selectedService[key] ?? ''}
+                          disabled={!canEdit}
+                          maxLength={30}
+                          onChange={(event) => patchService({ ...selectedService, [key]: event.target.value || undefined })}
+                        />
+                      ))}
+                      {QUANTITY_NUMBERS.map(([key, label]) => (
+                        <Input
+                          key={key}
+                          label={label}
+                          type="number"
+                          value={selectedService[key] ?? ''}
+                          disabled={!canEdit}
+                          onChange={(event) =>
+                            patchService({
+                              ...selectedService,
+                              [key]: event.target.value === '' ? undefined : Number(event.target.value),
+                            })
+                          }
+                        />
+                      ))}
+                    </div>
                     <div className="grid gap-3 sm:grid-cols-3">
                       <Input
                         label="Min"

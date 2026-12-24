@@ -13,6 +13,7 @@ import { InspectionJourney } from './inspection-journey';
 import { BookingPanel } from '../booking/booking-panel';
 import { SupportId } from './support-id';
 import { QuoteCard } from '../booking/quote-card';
+import { quantityPhrase } from '@askalert/catalog';
 import { involvementLabel, serviceHeadline } from '../../lib/app/booking-plan';
 import {
   confirmRemoteBuyerJobDone,
@@ -167,7 +168,10 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
     );
   }
 
-  const headline = serviceHeadline(requestDetail?.services, request.title);
+  const headline = serviceHeadline(
+    requestDetail?.services.map((s) => ({ ...s, phrase: quantityPhrase(requestDetail.category.slug, s.slug, s.quantity, s.name) })),
+    request.title,
+  );
   const booked = bookingState === 'booking' || request.status === 'booked' || request.status === 'completed';
   const chosenId = booked ? chosenQuoteId(request) : null;
   const chosenQuote = chosenId ? (sortedQuotes.find((q) => q.id === chosenId) ?? null) : null;
@@ -676,7 +680,7 @@ function RequestSummaryCard({ request, detail }: { request: AppRequest; detail?:
   const details: Array<{ label: string; value: string }> = [];
 
   if (detail && detail.services.length > 0) {
-    const names = detail.services.map((s) => `${s.name}${s.quantity > 1 ? ` ×${s.quantity}` : ''}`);
+    const names = detail.services.map((s) => quantityPhrase(detail.category.slug, s.slug, s.quantity, s.name));
     details.push({ label: names.length === 1 ? 'Service' : 'Services', value: names.join(', ') });
   } else {
     const service = p?.items[0]?.serviceName ?? p?.typeName ?? null;

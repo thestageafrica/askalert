@@ -218,6 +218,13 @@ const serviceDefinitionObject = z
     max_value: z.number().int().positive().optional(),
     step: z.number().int().positive().default(1),
     default_bands: z.array(rateBandSchema).default([]),
+    unit_singular: z.string().min(1).max(30).optional(),
+    unit_plural: z.string().min(1).max(30).optional(),
+    quantity_mode: z.enum(['count', 'none']).optional(),
+    suggested_min: z.number().int().positive().optional(),
+    suggested_max: z.number().int().positive().optional(),
+    quantity_min: z.number().int().positive().optional(),
+    quantity_max: z.number().int().positive().optional(),
     packages: z.array(servicePackageSchema).default([]),
     allow_custom_bands: z.boolean().default(true),
     requires_inspection: z.boolean().default(false),
@@ -254,6 +261,13 @@ const serviceDefinitionObject = z
         message: 'min_value must be less than max_value.',
         path: ['min_value'],
       });
+    }
+    for (const [low, high] of [['suggested_min', 'suggested_max'], ['quantity_min', 'quantity_max']] as const) {
+      const a = service[low];
+      const b = service[high];
+      if (a !== undefined && b !== undefined && a > b) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: `${low} must not be greater than ${high}.`, path: [low] });
+      }
     }
     if (service.pricing_model === 'banded' && service.default_bands.length === 0) {
       ctx.addIssue({
@@ -307,6 +321,10 @@ export const catalogCategorySeedSchema = z
     category_name: z.string().min(1),
     type_label: z.string().min(1).default('Type'),
     status: catalogCategoryStatusSchema.default('live'),
+    /** Used by services that set none of their own. */
+    unit_singular: z.string().min(1).max(30).optional(),
+    unit_plural: z.string().min(1).max(30).optional(),
+    quantity_mode: z.enum(['count', 'none']).optional(),
     redirect_slug: z
       .string()
       .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)

@@ -1,5 +1,6 @@
 {
   "category_slug": "events",
+  "quantity_mode": "count", "unit_singular": "guest", "unit_plural": "guests",
   "category_name": "Events",
   "type_label": "Event type",
   "types": [
@@ -87,6 +88,7 @@
   "services": [
     {
       "slug": "catering",
+      "quantity_mode": "count", "unit_singular": "guest", "unit_plural": "guests", "suggested_min": 50, "suggested_max": 250,
       "name": "Catering",
       "description": "",
       "status": "active",
@@ -154,6 +156,7 @@
     },
     {
       "slug": "small-chops",
+      "quantity_mode": "count", "unit_singular": "guest", "unit_plural": "guests", "suggested_min": 50, "suggested_max": 200,
       "name": "Small chops",
       "description": "",
       "status": "active",
@@ -203,6 +206,7 @@
     },
     {
       "slug": "cakes",
+      "quantity_mode": "count", "unit_singular": "cake", "unit_plural": "cakes", "suggested_min": 1, "suggested_max": 5,
       "name": "Cakes",
       "description": "",
       "status": "active",
@@ -242,6 +246,7 @@
     },
     {
       "slug": "drinks-bar",
+      "quantity_mode": "count", "unit_singular": "guest", "unit_plural": "guests", "suggested_min": 50, "suggested_max": 300,
       "name": "Drinks & bar",
       "description": "",
       "status": "active",
@@ -282,6 +287,7 @@
     },
     {
       "slug": "photography",
+      "quantity_mode": "none",
       "name": "Photography",
       "description": "",
       "status": "active",
@@ -328,6 +334,7 @@
     },
     {
       "slug": "videography",
+      "quantity_mode": "none",
       "name": "Videography",
       "description": "",
       "status": "active",
@@ -368,6 +375,7 @@
     },
     {
       "slug": "mc",
+      "quantity_mode": "count", "unit_singular": "hour", "unit_plural": "hours", "suggested_min": 1, "suggested_max": 8,
       "name": "MC / compere",
       "description": "",
       "status": "active",
@@ -408,6 +416,7 @@
     },
     {
       "slug": "dj",
+      "quantity_mode": "count", "unit_singular": "hour", "unit_plural": "hours", "suggested_min": 4, "suggested_max": 10,
       "name": "DJ",
       "description": "",
       "status": "active",
@@ -449,6 +458,7 @@
     },
     {
       "slug": "live-band",
+      "quantity_mode": "count", "unit_singular": "hour", "unit_plural": "hours", "suggested_min": 1, "suggested_max": 6,
       "name": "Live band",
       "description": "",
       "status": "active",
@@ -480,6 +490,7 @@
     },
     {
       "slug": "decor",
+      "quantity_mode": "count", "unit_singular": "guest", "unit_plural": "guests", "suggested_min": 50, "suggested_max": 150,
       "name": "Decor",
       "description": "",
       "status": "active",
@@ -520,6 +531,7 @@
     },
     {
       "slug": "makeup-gele",
+      "quantity_mode": "count", "unit_singular": "person", "unit_plural": "people", "suggested_min": 1, "suggested_max": 20,
       "name": "Makeup & gele",
       "description": "",
       "status": "active",
@@ -569,6 +581,7 @@
     },
     {
       "slug": "canopy-chairs-tables",
+      "quantity_mode": "count", "unit_singular": "guest", "unit_plural": "guests", "suggested_min": 50, "suggested_max": 200,
       "name": "Canopy, chairs & tables",
       "description": "",
       "status": "active",
@@ -609,6 +622,7 @@
     },
     {
       "slug": "event-planning",
+      "quantity_mode": "none",
       "name": "Event planning",
       "description": "",
       "status": "active",
@@ -640,6 +654,7 @@
     },
     {
       "slug": "ushers",
+      "quantity_mode": "count", "unit_singular": "usher", "unit_plural": "ushers", "suggested_min": 2, "suggested_max": 20,
       "name": "Ushers",
       "description": "",
       "status": "active",
@@ -680,6 +695,7 @@
     },
     {
       "slug": "sound-lighting",
+      "quantity_mode": "none",
       "name": "Sound & lighting",
       "description": "",
       "status": "active",
@@ -720,6 +736,7 @@
     },
     {
       "slug": "venue",
+      "quantity_mode": "count", "unit_singular": "guest", "unit_plural": "guests", "suggested_min": 50, "suggested_max": 300,
       "name": "Venue",
       "description": "",
       "status": "active",

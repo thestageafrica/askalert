@@ -1,5 +1,6 @@
 {
   "category_slug": "beauty-at-home",
+  "quantity_mode": "count", "unit_singular": "person", "unit_plural": "people",
   "category_name": "Beauty at home",
   "type_label": "Occasion",
   "types": [
@@ -31,6 +32,7 @@
   "services": [
     {
       "slug": "makeup",
+      "quantity_mode": "count", "unit_singular": "person", "unit_plural": "people", "suggested_min": 1, "suggested_max": 6,
       "name": "Makeup",
       "pricing_model": "flat",
       "dimension": "items",
@@ -61,6 +63,7 @@
     },
     {
       "slug": "hair",
+      "quantity_mode": "count", "unit_singular": "person", "unit_plural": "people", "suggested_min": 1, "suggested_max": 6,
       "name": "Hair styling",
       "pricing_model": "flat",
       "dimension": "items",
@@ -96,6 +99,7 @@
     },
     {
       "slug": "gele",
+      "quantity_mode": "count", "unit_singular": "person", "unit_plural": "people", "suggested_min": 1, "suggested_max": 10,
       "name": "Gele tying",
       "pricing_model": "flat",
       "dimension": "items",
@@ -135,6 +139,7 @@
     },
     {
       "slug": "nails",
+      "quantity_mode": "count", "unit_singular": "person", "unit_plural": "people", "suggested_min": 1, "suggested_max": 4,
       "name": "Nails",
       "pricing_model": "flat",
       "dimension": "items",
@@ -165,6 +170,7 @@
     },
     {
       "slug": "lashes",
+      "quantity_mode": "count", "unit_singular": "person", "unit_plural": "people", "suggested_min": 1, "suggested_max": 4,
       "name": "Lashes",
       "pricing_model": "flat",
       "dimension": "items",
@@ -195,6 +201,7 @@
     },
     {
       "slug": "barbing",
+      "quantity_mode": "count", "unit_singular": "person", "unit_plural": "people", "suggested_min": 1, "suggested_max": 4,
       "name": "Barbing / Haircut",
       "pricing_model": "flat",
       "dimension": "items",

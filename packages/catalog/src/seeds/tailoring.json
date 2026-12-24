@@ -1,5 +1,6 @@
 {
   "category_slug": "tailoring",
+  "quantity_mode": "count", "unit_singular": "piece", "unit_plural": "pieces",
   "category_name": "Tailoring and Bespoke Fashion",
   "type_label": "Outfit type",
   "status": "active",
@@ -42,6 +43,7 @@
   "services": [
     {
       "slug": "custom-tailoring",
+      "quantity_mode": "count", "unit_singular": "outfit", "unit_plural": "outfits", "suggested_min": 1, "suggested_max": 10,
       "name": "Custom tailoring",
       "pricing_model": "banded",
       "dimension": "pieces",
@@ -61,6 +63,7 @@
     },
     {
       "slug": "alterations-and-repairs",
+      "quantity_mode": "count", "unit_singular": "piece", "unit_plural": "pieces", "suggested_min": 1, "suggested_max": 20,
       "name": "Alterations and repairs",
       "pricing_model": "per_unit",
       "dimension": "pieces",
@@ -78,6 +81,7 @@
     },
     {
       "slug": "embroidery-and-beading",
+      "quantity_mode": "count", "unit_singular": "piece", "unit_plural": "pieces", "suggested_min": 1, "suggested_max": 20,
       "name": "Embroidery and beading",
       "pricing_model": "per_unit",
       "dimension": "pieces",
@@ -95,6 +99,7 @@
     },
     {
       "slug": "bulk-aso-ebi",
+      "quantity_mode": "count", "unit_singular": "outfit", "unit_plural": "outfits", "suggested_min": 10, "suggested_max": 100,
       "name": "Bulk aso-ebi sewing",
       "pricing_model": "banded",
       "dimension": "pieces",

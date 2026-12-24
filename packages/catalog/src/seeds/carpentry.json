@@ -1,5 +1,6 @@
 {
   "category_slug": "carpentry",
+  "quantity_mode": "count", "unit_singular": "item", "unit_plural": "items",
   "category_name": "Carpentry and Interior Finishing",
   "type_label": "Site type",
   "status": "active",
@@ -23,6 +24,7 @@
   "services": [
     {
       "slug": "custom-furniture",
+      "quantity_mode": "count", "unit_singular": "piece", "unit_plural": "pieces", "suggested_min": 1, "suggested_max": 10,
       "name": "Custom furniture",
       "description": "Beds, wardrobes, and tables. A site visit and measurement come first.",
       "pricing_model": "quote_only",
@@ -44,6 +46,7 @@
     },
     {
       "slug": "kitchen-cabinets",
+      "quantity_mode": "none",
       "name": "Kitchen cabinets",
       "pricing_model": "quote_only",
       "dimension": "units",
@@ -61,6 +64,7 @@
     },
     {
       "slug": "pop-and-ceilings",
+      "quantity_mode": "count", "unit_singular": "square metre", "unit_plural": "square metres", "suggested_min": 10, "suggested_max": 200,
       "name": "POP and ceilings",
       "pricing_model": "quote_only",
       "dimension": "sqm",
@@ -78,6 +82,7 @@
     },
     {
       "slug": "painting",
+      "quantity_mode": "count", "unit_singular": "square metre", "unit_plural": "square metres", "suggested_min": 10, "suggested_max": 500,
       "name": "Painting",
       "pricing_model": "per_unit",
       "dimension": "sqm",
@@ -97,6 +102,7 @@
     },
     {
       "slug": "doors-and-frames",
+      "quantity_mode": "count", "unit_singular": "door", "unit_plural": "doors", "suggested_min": 1, "suggested_max": 20,
       "name": "Doors and frames",
       "pricing_model": "per_unit",
       "dimension": "units",
@@ -115,6 +121,7 @@
     },
     {
       "slug": "wall-panelling",
+      "quantity_mode": "count", "unit_singular": "square metre", "unit_plural": "square metres", "suggested_min": 5, "suggested_max": 100,
       "name": "Wall panelling",
       "pricing_model": "quote_only",
       "dimension": "sqm",
@@ -130,6 +137,7 @@
     },
     {
       "slug": "flooring",
+      "quantity_mode": "count", "unit_singular": "square metre", "unit_plural": "square metres", "suggested_min": 10, "suggested_max": 400,
       "name": "Flooring",
       "pricing_model": "per_unit",
       "dimension": "sqm",
