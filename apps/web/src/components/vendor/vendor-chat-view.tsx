@@ -9,6 +9,8 @@ import { ChatBubble, ChatDayPill } from '../app/chat-bubble';
 import { ChatBackButton } from '../app/chat-back-button';
 import { ReportProblemSheet } from '../app/report-problem-sheet';
 import { REPORT_PROBLEM } from '../../lib/app/report-problem';
+import { contactLabel } from '../../lib/app/contact-sharing';
+import { useContactSharing } from '../../lib/app/use-contact-sharing';
 import { PendingPhotoStrip, PhotoPickButton, useChatPhotoDraft } from '../app/chat-photos';
 import { buildChatTimeline } from '../../lib/app/chat-timeline';
 import {
@@ -116,6 +118,9 @@ export function VendorChatView({ conversationId }: { conversationId: string }) {
     }));
     return buildChatTimeline(messages);
   }, [hub.hubMessages, meta]);
+
+  const sharingOpen = useContactSharing(meta?.kind === 'buyer_vendor' ? conversationId : null, hub.hubMessages.length);
+  const privacyLabel = contactLabel(sharingOpen, 'Private until booking');
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
@@ -252,16 +257,16 @@ export function VendorChatView({ conversationId }: { conversationId: string }) {
               </ol>
             </nav>
             <span className="truncate text-sm font-extrabold text-foreground">{alias}</span>
-            <span className="truncate text-xs text-muted-foreground">
+            <span className={cn('text-xs text-muted-foreground', !sharingOpen && 'truncate')}>
               {leadChip ? (
                 <span className="inline-flex items-center gap-1.5">
                   <span className="rounded-md bg-card-muted px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-orange-text">
                     {leadChip}
                   </span>
-                  <span>Private until booking</span>
+                  <span>{privacyLabel}</span>
                 </span>
               ) : (
-                'Private until booking'
+                privacyLabel
               )}
             </span>
           </div>

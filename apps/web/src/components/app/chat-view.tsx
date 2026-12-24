@@ -26,6 +26,8 @@ import { ChatBubble, ChatDayPill } from './chat-bubble';
 import { ChatBackButton } from './chat-back-button';
 import { ReportProblemSheet } from './report-problem-sheet';
 import { REPORT_PROBLEM } from '../../lib/app/report-problem';
+import { contactLabel } from '../../lib/app/contact-sharing';
+import { useContactSharing } from '../../lib/app/use-contact-sharing';
 import { PendingPhotoStrip, PhotoPickButton, useChatPhotoDraft } from './chat-photos';
 import { AssistSuggestionCard } from './assist-suggestion-card';
 import { AutopilotControls } from './autopilot-controls';
@@ -195,6 +197,7 @@ export function ChatView({ chatId }: { chatId: string }) {
   }, [hub.ready, hub.hubMessages, chat?.messages]);
 
   const timeline = useMemo(() => buildChatTimeline(timelineMessages), [timelineMessages]);
+  const sharingOpen = useContactSharing(hubMeta?.relay ? hubConversationId : null, hub.hubMessages.length);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
@@ -511,7 +514,7 @@ export function ChatView({ chatId }: { chatId: string }) {
           </div>
         ) : null}
         <p className="mx-auto max-w-md rounded-full border border-dashed border-border/80 bg-card/90 px-3 py-1.5 text-center text-[11px] font-semibold text-muted-foreground">
-          Contact details stay private until you book
+          {contactLabel(sharingOpen, 'Contact details stay private until you book')}
         </p>
 
         {compare && request ? (
