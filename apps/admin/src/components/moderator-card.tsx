@@ -35,6 +35,7 @@ export function ModeratorCard() {
   const [capText, setCapText] = useState('');
   const [confirmEnforce, setConfirmEnforce] = useState(false);
   const [typed, setTyped] = useState('');
+  const [reason, setReason] = useState('');
 
   const load = useCallback(async () => {
     const sb = adminBrowserClient();
@@ -58,11 +59,12 @@ export function ModeratorCard() {
     const sb = adminBrowserClient();
     if (!sb) { setNotice('Sign in required.'); return; }
     setBusy(true);
-    const res = await adminRpc(sb, 'admin_set_moderator_mode', { p_mode: mode });
+    const res = await adminRpc(sb, 'admin_set_moderator_mode', { p_mode: mode, p_reason: reason.trim() });
     setBusy(false);
     setConfirmEnforce(false);
     setTyped('');
-    setNotice(res.error ? (res.error.message.includes('permission_denied') ? 'Only the super admin can change this.' : 'Could not save the mode.') : 'Mode saved.');
+    if (!res.error) setReason('');
+    setNotice(res.error ? (res.error.message.includes('permission_denied') ? 'Only the super admin can change this.' : res.error.message.includes('reason_') ? 'Give a short reason with no names or contact details.' : 'Could not save the mode.') : 'Mode saved.');
     await load();
   }
 
@@ -122,7 +124,11 @@ export function ModeratorCard() {
               ))}
             </select>
           </label>
-          <Button type="button" variant="primary" disabled={busy || mode === data.mode} onClick={onSaveMode}>Save mode</Button>
+          <label className="block text-sm font-semibold text-foreground">
+            Reason for the change
+            <input className={`${FILTER_FIELD_CLASS} mt-1 block min-h-11`} value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} disabled={busy} />
+          </label>
+          <Button type="button" variant="primary" disabled={busy || mode === data.mode || reason.trim().length < 5} onClick={onSaveMode}>Save mode</Button>
         </div>
 
         <div className="flex flex-wrap items-end gap-3">

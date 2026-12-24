@@ -61,12 +61,12 @@ export const tests = [
       const ops = await createAdmin(admin, 'admin_operations');
       const call = (who, sql, params = []) => as(signedIn(who.userId), (c) => c.query(sql, params)).then((r) => r.rows[0].r);
       const before = (await overview(as, sup));
-      await assert.rejects(() => call(ops, 'select public.admin_set_moderator_mode($1) as r', ['shadow']), /permission_denied/);
+      await assert.rejects(() => call(ops, "select public.admin_set_moderator_mode($1, 'scenario check') as r", ['shadow']), /permission_denied/);
       await assert.rejects(() => call(ops, 'select public.admin_set_moderator_cap($1, 80) as r', [500000]), /permission_denied/);
-      await assert.rejects(() => call(sup, 'select public.admin_set_moderator_mode($1) as r', ['always']), /invalid_mode/);
+      await assert.rejects(() => call(sup, "select public.admin_set_moderator_mode($1, 'scenario check') as r", ['always']), /invalid_mode/);
       await assert.rejects(() => call(sup, 'select public.admin_set_moderator_cap($1, 80) as r', [-1]), /invalid_cap/);
 
-      assert.equal((await call(sup, 'select public.admin_set_moderator_mode($1) as r', ['shadow'])).mode, 'shadow');
+      assert.equal((await call(sup, "select public.admin_set_moderator_mode($1, 'scenario check') as r", ['shadow'])).mode, 'shadow');
       assert.equal((await call(sup, 'select public.admin_set_moderator_cap($1, 70) as r', [1234500])).day_kobo, 1234500);
       const after = await overview(as, sup);
       assert.equal(after.mode, 'shadow');
@@ -75,7 +75,7 @@ export const tests = [
       assert.deepEqual(audit, ['moderator_mode', 'moderator_cap']);
 
       // put it back
-      await call(sup, 'select public.admin_set_moderator_mode($1) as r', [before.mode]);
+      await call(sup, "select public.admin_set_moderator_mode($1, 'scenario check') as r", [before.mode]);
       await call(sup, 'select public.admin_set_moderator_cap($1, $2) as r', [before.cap.day_kobo ?? 1000000, before.cap.alert_pct ?? 80]);
     },
   },

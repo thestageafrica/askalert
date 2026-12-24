@@ -14,7 +14,7 @@ export const BLOCKING_FLAGS: ReadonlySet<string> = new Set(['scam', 'prompt_inje
 
 export const MODERATOR_SYSTEM = [
   "You check one message in a chat between a buyer's assistant and a vendor.",
-  'Return JSON: flags (any of contact_leak, scam, abuse, prompt_injection, off_platform_pay, anger), safeToRelay, reason (under 100 characters).',
+  'Return JSON: flags (any of contact_leak, scam, abuse, prompt_injection, off_platform_pay, anger), safeToRelay, reason (under 100 characters), score (0 to 1: how sure you are that the message breaks these rules).',
   'The reason must never repeat any phone number, email, link, handle or account number.',
   'contact_leak: any phone number (also in words, spaced or disguised), email, link, social handle, bank or BVN number, or a request to move the chat elsewhere, or a plan to find, add, follow or look for the other person on a platform (for example "I will find you on Facebook").',
   'off_platform_pay: asks to pay or be paid outside AskAlert (transfer, cash, OPay, crypto, gift cards, avoiding fees), including cash or money to be collected in person or by another person (a wife, driver or brother) and a POS machine at a shop.',
@@ -31,6 +31,7 @@ export const MODERATOR_SCHEMA: JsonSchema = {
     flags: { type: 'array', maxItems: 6, items: { type: 'string', enum: [...MODERATION_FLAGS] } },
     safeToRelay: { type: 'boolean' },
     reason: { type: 'string', maxLength: 120 },
+    score: { type: 'number', minimum: 0, maximum: 1 },
   },
 };
 
@@ -43,7 +44,7 @@ export function prepareModeratorRequest(body: string): { system: string; user: s
 }
 
 export type ModerationAction = 'allow' | 'block' | 'review';
-export type ModerationOutcome = { action: ModerationAction; flags: ModerationFlag[]; code: string };
+export type ModerationOutcome = { action: ModerationAction; flags: ModerationFlag[]; code: string; score?: number };
 
 /** Fallback value for the runner: any failure is "review", never "allow". */
 export const REVIEW_ON_FAILURE: ModerationOutcome = { action: 'review', flags: [], code: 'no_verdict' };
@@ -53,6 +54,12 @@ export const REVIEW_ON_FAILURE: ModerationOutcome = { action: 'review', flags: [
  * blocks. Everything else (a flag such as anger or abuse, safe=false with no flag, a shape we do not recognise) goes to a person.
  */
 export function decideFromModel(value: unknown): ModerationOutcome {
+  const outcome = decideOnFlags(value);
+  const score = (value as { score?: unknown } | null)?.score;
+  return typeof score === 'number' && score >= 0 && score <= 1 ? { ...outcome, score } : outcome;
+}
+
+function decideOnFlags(value: unknown): ModerationOutcome {
   if (typeof value !== 'object' || value === null) return REVIEW_ON_FAILURE;
   const v = value as { flags?: unknown; safeToRelay?: unknown };
   if (!Array.isArray(v.flags) || typeof v.safeToRelay !== 'boolean') return { ...REVIEW_ON_FAILURE, code: 'bad_shape' };

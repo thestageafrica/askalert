@@ -334,10 +334,10 @@ export const tests = [
     async run({ admin, as }) {
       const root = await createAdmin(admin, 'admin_super');
       const ops = await createAdmin(admin, 'admin_operations');
-      await assert.rejects(() => call(as, ops, "select public.admin_set_moderator_mode('enforce')"));
-      await assert.rejects(() => call(as, root, "select public.admin_set_moderator_mode('maybe')"));
+      await assert.rejects(() => call(as, ops, "select public.admin_set_moderator_mode('enforce', 'scenario check')"));
+      await assert.rejects(() => call(as, root, "select public.admin_set_moderator_mode('maybe', 'scenario check')"));
       await admin.query(`update public.app_settings set value = '{"rules_only":true,"first_failure_at":null,"since":null,"last_probe_at":null}'::jsonb where key = 'moderator.state'`);
-      const r = (await call(as, root, "select public.admin_set_moderator_mode('shadow') as r")).rows[0].r;
+      const r = (await call(as, root, "select public.admin_set_moderator_mode('shadow', 'scenario check') as r")).rows[0].r;
       assert.equal(r.mode, 'shadow');
       assert.equal((await svc(as, 'select public.moderator_effective_mode() as m')).rows[0].m, 'shadow');
       const audit = await admin.query(`select payload from public.audit_log where action = 'moderator_mode' and actor = $1`, [root.userId]);

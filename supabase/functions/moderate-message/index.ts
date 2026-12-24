@@ -98,6 +98,8 @@ Deno.serve(async (request: Request) => {
           p_action: outcome.action,
           p_flags: outcome.flags,
           p_code: outcome.code,
+          p_score: outcome.score ?? null,
+          p_model: result.model,
         });
         if (done.error) throw new Error('result_failed');
         if (row.mode === 'enforce') {
