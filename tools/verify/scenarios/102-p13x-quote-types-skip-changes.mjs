@@ -478,7 +478,13 @@ export const tests = [
       await assert.rejects(() => call(ctx.as, w.ops, 'select public.admin_update_booking_policy($1::jsonb)', [JSON.stringify({ change_cap_pct: 40 })]), /only admin_super/);
       await assert.rejects(() => call(ctx.as, w.buyer, 'select public.admin_update_booking_policy($1::jsonb)', [JSON.stringify({ change_cap_pct: 40 })]), /only admin_super/);
 
-      const before = (await call(ctx.as, w.buyer, 'select public.get_booking_refund_rules() as r')).rows[0].r;
+      // No screen calls this function, so the lockdown (migration 189) left it to the service role. A screen that is to
+      // show the rules needs its own grant, with its own test.
+      await assert.rejects(() => call(ctx.as, w.buyer, 'select public.get_booking_refund_rules()'), /permission denied/);
+      const rules = async () =>
+        (await ctx.as({ role: 'service_role' }, (c) => c.query('select public.get_booking_refund_rules() as r'))).rows[0].r;
+
+      const before = await rules();
       assert.equal(before.cancel_free_hours, 24);
       assert.equal(before.no_job_price_days, 3);
       for (const line of before.rules) assert.doesNotMatch(line, BANNED_COPY, `copy-lint: ${line}`);
@@ -486,7 +492,7 @@ export const tests = [
       assert.match(before.rules.join(' '), /credited/);
 
       await call(ctx.as, sup, 'select public.admin_update_booking_policy($1::jsonb, $2)', [JSON.stringify({ cancel_free_hours: 48, no_job_price_days: 5 }), 'p13x test']);
-      const after = (await call(ctx.as, w.buyer, 'select public.get_booking_refund_rules() as r')).rows[0].r;
+      const after = await rules();
       assert.equal(after.cancel_free_hours, 48);
       assert.match(after.rules[1], /48 hours/);
       assert.match(after.rules[0], /5 days/);
