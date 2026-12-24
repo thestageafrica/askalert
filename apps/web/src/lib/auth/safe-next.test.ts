@@ -26,6 +26,17 @@ describe('next links', () => {
     expect(callbackNextPath(encodeURIComponent(pay))).toBe(pay);
   });
 
+  it('keeps only the payment page\'s own parameters and drops every other one', () => {
+    const back = '/checkout/?id=p1&status=successful&tx_ref=AA-1&transaction_id=9&next=https%3A%2F%2Fevil.example&paid=1&%73tatus2=x#frag';
+    expect(safeNextPath(back)).toBe('/checkout/?id=p1&status=successful&tx_ref=AA-1');
+    expect(safeNextPath('/checkout/?payment=p1&utm=x')).toBe('/checkout/?payment=p1');
+    expect(safeNextPath('/checkout/?evil=1')).toBe('/checkout/');
+    expect(safeNextPath('/app/../checkout/?id=p1&x=1')).toBe('/checkout/?id=p1');
+    expect(safeNextPath('/checkout/other/?id=p1')).toBe('/app/');
+    // Other routes keep their query as before.
+    expect(safeNextPath('/vendor/leads/?lead=1&filter=new')).toBe('/vendor/leads/?lead=1&filter=new');
+  });
+
   it.each(['/checkout', '/checkoutx/?id=1', '/checkout-evil/?id=1', '/pay/?id=1', '/admin/?id=1', '/checkout/../admin/?id=1'])(
     'rejects the unknown route %s',
     (path) => {

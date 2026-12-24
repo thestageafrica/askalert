@@ -14,7 +14,24 @@ export function safeNextPath(raw: string | null | undefined, fallback = '/app/')
   const resolved = new URL(raw, 'https://app.invalid');
   if (resolved.origin !== 'https://app.invalid') return fallback;
   if (!SIGN_IN_RETURN_PREFIXES.some((prefix) => resolved.pathname.startsWith(prefix))) return fallback;
+  // The payment page is one page: nothing under it, and only its own parameters.
+  if (resolved.pathname.startsWith('/checkout/')) return resolved.pathname === '/checkout/' ? checkoutReturnPath(raw) : fallback;
   return raw;
+}
+
+/**
+ * The only query a return to the payment page keeps: which payment (id, or the older name payment) and the two values the
+ * payment provider adds that the page reads (status, tx_ref). The page never believes status: it asks the server.
+ */
+export const CHECKOUT_RETURN_PARAMS = ['id', 'payment', 'status', 'tx_ref'] as const;
+
+function checkoutReturnPath(raw: string): string {
+  const query = (raw.split('#')[0] ?? '').split('?').slice(1).join('?');
+  const kept = query.split('&').filter((pair) => {
+    const name = new URLSearchParams(pair).keys().next().value;
+    return (CHECKOUT_RETURN_PARAMS as readonly string[]).includes(name ?? '');
+  });
+  return kept.length ? `/checkout/?${kept.join('&')}` : '/checkout/';
 }
 
 /** Adds ?next= when there is an accepted place to return to; anything else is left off. */

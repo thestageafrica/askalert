@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { Button, Skeleton, cn } from '@askalert/ui';
 import { formatNaira, getPurposeConfig } from '@askalert/payments/browser';
 import { authClient } from '../../lib/auth/supabase-auth';
+import { withNext } from '../../lib/auth/safe-next';
 import { webSupabaseEnabled } from '../../lib/supabase-browser';
 import { navigateStatic, requestHref } from '../../lib/app/static-nav';
 import {
@@ -243,6 +244,9 @@ function CheckoutBody() {
     window.history.replaceState({}, '', `/checkout/?id=${encodeURIComponent(paymentId)}`);
   };
 
+  /** Sign-in, then back here with what the provider put in the address. */
+  const signInHref = () => withNext('/auth/sign-in/', `/checkout/${window.location.search}`);
+
   const stopPoll = () => {
     if (pollRef.current) { clearTimeout(pollRef.current); pollRef.current = null; }
     if (slowRef.current) { clearTimeout(slowRef.current); slowRef.current = null; }
@@ -259,7 +263,7 @@ function CheckoutBody() {
     const result = await getPaymentInvoice(client, paymentId);
     if (!quiet) setLoading(false);
     if (!result.ok) {
-      if (result.code === 'not_signed_in') navigateStatic('/auth/sign-in/?returnTo=' + encodeURIComponent('/checkout/?id=' + paymentId));
+      if (result.code === 'not_signed_in') navigateStatic(signInHref());
       setLoadError(result.error);
       return null;
     }
@@ -438,7 +442,7 @@ function CheckoutBody() {
     setPaying(false);
     if (!result.ok) {
       if (result.code === 'not_signed_in') {
-        navigateStatic('/auth/sign-in/?returnTo=' + encodeURIComponent('/checkout/?id=' + paymentId));
+        navigateStatic(signInHref());
         return;
       }
       setPayError(result.error);
