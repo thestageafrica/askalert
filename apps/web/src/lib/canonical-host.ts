@@ -25,10 +25,15 @@ var u = new URL(location.href), gone = false;
 function go(){ if (gone) return; gone = true; location.replace(${JSON.stringify(site.origin)} + u.pathname + u.search + u.hash); }
 setTimeout(go, 2000);
 if (!navigator.serviceWorker) return go();
+// Its worker goes, so nothing else would ever delete what it cached.
+if (window.indexedDB) indexedDB.deleteDatabase('serwist-expiration');
+var cleared = window.caches ? caches.keys().then(function (names) {
+  return Promise.all(names.map(function (n) { return caches.delete(n); }));
+}).catch(function () {}) : Promise.resolve();
 navigator.serviceWorker.getRegistrations().then(function (regs) {
-  return Promise.all(regs.map(function (r) {
+  return Promise.all([cleared].concat(regs.map(function (r) {
     return r.pushManager.getSubscription().then(function (s) { return s && s.unsubscribe(); }).then(function () { return r.unregister(); });
-  }));
+  })));
 }).then(go, go);
 })();`;
 }

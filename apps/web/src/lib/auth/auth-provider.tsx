@@ -22,6 +22,7 @@ import { detachPushSubscription, ensurePushRegistered, listenForPushResync } fro
 import { authClient, authRedirectTo } from './supabase-auth';
 import { CROSS_TAB_MESSAGE, crossTabChange, type CrossTabChange } from './cross-tab';
 import { emailLinkSignIn, passwordReset, passwordSignIn, resendSignUp, type AuthCallsClient } from './auth-calls';
+import { clearAccountData } from './clear-account-data';
 import { purgeStoredResendKeys } from './resend-cooldown';
 import { withNext } from './safe-next';
 import { submitSignUp, type SignUpClient, type SignUpOutcome } from './sign-up';
@@ -182,6 +183,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         localAction: localAuthRef.current,
       });
       if (change) {
+        // The other account's copies and caches go before anything else is read here.
+        void clearAccountData();
         setCrossTab(change);
         return;
       }
@@ -385,6 +388,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // Still signed in here, so the database knows whose subscription to remove.
         await detachPushSubscription();
         await runLocalAuth(() => client.auth.signOut({ scope: everywhere ? 'global' : 'local' }));
+        await clearAccountData();
       },
       async setLastMode(mode) {
         setLastModeState(mode);

@@ -1,8 +1,8 @@
 /// <reference lib="esnext" />
 /// <reference lib="webworker" />
-import { defaultCache } from '@serwist/next/worker';
 import type { PrecacheEntry, SerwistGlobalConfig } from 'serwist';
 import { Serwist } from 'serwist';
+import { deleteUnknownCaches, handleRequest } from '../lib/sw/cache-policy';
 
 declare global {
   interface WorkerGlobalScope extends SerwistGlobalConfig {
@@ -12,22 +12,33 @@ declare global {
 
 declare const self: ServiceWorkerGlobalScope;
 
+// Serwist only precaches the build files. What else may be kept is decided in cache-policy.ts.
 const serwist = new Serwist({
   precacheEntries: self.__SW_MANIFEST,
   skipWaiting: true,
   clientsClaim: true,
   navigationPreload: true,
-  runtimeCaching: defaultCache,
-  fallbacks: {
-    entries: [
-      {
-        url: '/offline',
-        matcher({ request }) {
-          return request.destination === 'document';
-        },
-      },
-    ],
-  },
+});
+
+// Registered before Serwist's own listener, so a request answered here is not offered to it too.
+self.addEventListener('fetch', (event) => {
+  // Serwist answers its own build files.
+  if (serwist.getUrlsToPrecacheKeys().has(event.request.url)) return;
+  const handled = handleRequest(event.request, {
+    origin: self.location.origin,
+    caches,
+    fetch: async (request) => ((await event.preloadResponse) as Response | undefined) ?? fetch(request),
+    precached: (path) => serwist.matchPrecache(path),
+  });
+  if (!handled) return;
+  event.stopImmediatePropagation();
+  event.respondWith(handled);
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(deleteUnknownCaches(caches));
+  // Earlier versions recorded the address of every cached response here, Supabase queries included.
+  indexedDB.deleteDatabase('serwist-expiration');
 });
 
 serwist.addEventListeners();
