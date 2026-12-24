@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { Button, cn } from '@askalert/ui';
 import { adminBrowserClient } from '../../lib/supabase-browser';
 import { adminRpc } from '../../lib/admin-rpc';
@@ -13,6 +14,7 @@ import {
   type ChatReportRow,
   type ReportView,
 } from '../../lib/chat-reports';
+import { chatViewerHref } from '../../lib/chat-viewer';
 import type { Tone } from '../../lib/status-tone';
 import { AdminChatPhotos } from './admin-chat-photos';
 import { showsText } from '../../lib/chat-photos';
@@ -208,6 +210,11 @@ function ReportCard({
               <p className="text-[11px] font-bold uppercase tracking-wide text-danger">Message they flagged</p>
               <p className="mt-1 text-sm text-foreground [overflow-wrap:anywhere]">{row.reported_message}</p>
             </div>
+          ) : null}
+          {row.conversation_kind === 'buyer_vendor' ? (
+            <Link href={chatViewerHref(row.conversation_id, 'report', row.id)} className="inline-flex min-h-11 items-center text-sm font-bold underline">
+              Open the full chat (recorded)
+            </Link>
           ) : null}
           <div>
             <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Last messages in the chat</p>

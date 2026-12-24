@@ -1,8 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { Button, Input } from '@askalert/ui';
 import { adminRpc } from '../lib/admin-rpc';
+import { chatViewerHref } from '../lib/chat-viewer';
 import { CATEGORY_TEXT, falsePositivePct, moderationReviewSchema, readiness, type ModerationReview } from '../lib/moderation-review';
 import { adminBrowserClient } from '../lib/supabase-browser';
 import { EmptyState, LoadingRows, Notice, Panel, StatusBadge } from './admin-ui';
@@ -123,7 +125,12 @@ export function ModerationReviewView({ canConfirm }: { canConfirm: boolean }) {
                   {when(item.created_at)} · score {item.score === null ? 'none' : item.score.toFixed(2)} · {item.mode === 'shadow' ? 'test mode' : 'on'}
                 </span>
                 {item.mark ? <StatusBadge tone={item.mark === 'correct' ? 'success' : 'neutral'}>{item.mark === 'correct' ? 'Correct flag' : 'Wrong flag'}</StatusBadge> : null}
-                <span className="ml-auto flex flex-wrap gap-2">
+                <span className="ml-auto flex flex-wrap items-center gap-2">
+                  {item.conversation_id ? (
+                    <Link href={chatViewerHref(item.conversation_id, 'moderation_flag', item.message_id)} className="inline-flex min-h-11 items-center px-2 text-sm font-bold underline">
+                      Open message
+                    </Link>
+                  ) : null}
                   <Button type="button" variant="ghost" className="min-h-11" disabled={busy} onClick={() => void run('admin_moderation_mark', { p_message_id: item.message_id, p_mark: 'correct' }, 'Marked.')}>
                     Correct flag
                   </Button>
