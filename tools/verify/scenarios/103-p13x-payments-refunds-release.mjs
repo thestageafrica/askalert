@@ -24,7 +24,9 @@ const payment = async (admin, id) => (await admin.query('select * from public.pa
 const payouts = async (admin, bookingId) =>
   (await admin.query('select * from public.payouts where booking_id = $1 order by created_at', [bookingId])).rows;
 const rate = async (admin) => (await admin.query('select * from public.get_active_rate_settings()')).rows[0];
-const receipt = async (as, who, id) => (await call(as, who, 'select public.get_payment_receipt($1) as r', [id])).rows[0].r;
+// No app, cron or Edge Function calls this; only service_role may (migration 189).
+const asService = (as, who, sql, params) => as({ role: 'service_role', sub: who.userId ?? who }, (c) => c.query(sql, params));
+const receipt = async (as, who, id) => (await asService(as, who, 'select public.get_payment_receipt($1) as r', [id])).rows[0].r;
 const balanced = async (admin, paymentId) => {
   const { rows } = await admin.query(
     `select entry_group_id, sum(debit_minor)::int as d, sum(credit_minor)::int as c
@@ -327,7 +329,7 @@ export const tests = [
       const w = await makeWorld(ctx);
       const q = await addQuote(ctx, w, { type: 'inspection', amount: FEE });
       const { bookingId } = await choose(ctx, w, q);
-      const s = (await call(ctx.as, w.buyer, 'select public.get_booking_payment_summary($1,$2) as s', [bookingId, 'inspection_fee'])).rows[0].s;
+      const s = (await asService(ctx.as, w.buyer, 'select public.get_booking_payment_summary($1,$2) as s', [bookingId, 'inspection_fee'])).rows[0].s;
       assert.equal(s.ok, true);
       assert.equal(s.total_minor, FEE);
       assert.equal(s.total_text, '₦5,000');
@@ -339,12 +341,12 @@ export const tests = [
       assert.equal(s.vat_line, null);
       assert.doesNotMatch(JSON.stringify(s), /escrow|\bhold\b|\bheld\b|protected funds|release funds|safekeeping|paystack/i);
       // The balance cannot be summarised before it is payable.
-      const early = (await call(ctx.as, w.buyer, 'select public.get_booking_payment_summary($1,$2) as s', [bookingId, 'inspection_balance'])).rows[0].s;
+      const early = (await asService(ctx.as, w.buyer, 'select public.get_booking_payment_summary($1,$2) as s', [bookingId, 'inspection_balance'])).rows[0].s;
       assert.equal(early.ok, false);
 
       const w2 = await makeWorld(ctx);
       const x = await toBalanceStage(ctx, w2);
-      const s2 = (await call(ctx.as, w2.buyer, 'select public.get_booking_payment_summary($1,$2) as s', [x.bookingId, 'inspection_balance'])).rows[0].s;
+      const s2 = (await asService(ctx.as, w2.buyer, 'select public.get_booking_payment_summary($1,$2) as s', [x.bookingId, 'inspection_balance'])).rows[0].s;
       assert.equal(s2.total_minor, BALANCE);
       assert.deepEqual(s2.lines.map((l) => l.amount_minor), [JOB, -FEE]);
     },

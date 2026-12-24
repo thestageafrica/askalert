@@ -51,6 +51,11 @@ export const tests = [
         [identityId],
       );
       const buyerId = wb.rows[0].id;
+      // A new WhatsApp number gets one free request; this test needs two.
+      await admin.query(
+        `insert into public.app_settings (key, value) values ('whatsapp.new_user_free_requests', '{"allowance": 2}'::jsonb)
+         on conflict (key) do update set value = excluded.value`,
+      );
 
       const first = await svc(
         as,
@@ -153,6 +158,7 @@ export const tests = [
         captureForSecond.rows[0].id,
       ]);
       assert.equal(secondAskLine.rows[0].conversation_id, c2);
+      await admin.query("update public.app_settings set value = '{\"allowance\": 1}'::jsonb where key = 'whatsapp.new_user_free_requests'");
     },
   },
   {
@@ -202,6 +208,11 @@ export const tests = [
         ],
       );
       const requestId = created.rows[0].res.request_id;
+
+      // A phone typed on a profile is not proof: the request shows only once the number is verified (migration 193).
+      const before = await call(as, buyer, 'select public.buyer_list_requests() as items');
+      assert.ok(!before.rows[0].items.some((row) => row.id === requestId));
+      await admin.query('insert into public.verified_phones (user_id, phone_e164) values ($1, $2)', [buyer, phone]);
 
       const listed = await call(as, buyer, 'select public.buyer_list_requests() as items');
       assert.ok(listed.rows[0].items.some((row) => row.id === requestId));

@@ -260,8 +260,9 @@ export const tests = [
                 $3, $3, timezone('utc', now()), 250000, 0)`,
         [payId, buyer, `rcpt-${payId.slice(0, 8)}`]);
 
+      // No app, cron or Edge Function calls this; only service_role may (migration 189).
       const { rows } = await as(
-        signedIn(buyer),
+        { role: 'service_role', sub: buyer },
         (c) => c.query(`select public.get_payment_receipt($1) as r`, [payId]),
       );
       const receipt = rows[0].r;

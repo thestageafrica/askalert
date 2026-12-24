@@ -113,7 +113,8 @@ export const tests = [
       assert.equal(staff.rows.length, 1);
       const peer = await call(as, vendor, "select name from storage.objects where bucket_id = 'chat-media' and name = $1", [sent.path]);
       assert.equal(peer.rows.length, 0);
-      const adminView = await one(as, ops, 'select public.chat_message_photos($1) as r', [sent.sent.message_id]);
+      // Staff screens get photos through definer functions; only service_role may call this one directly (migration 192).
+      const adminView = (await as({ role: 'service_role', sub: ops.userId ?? ops }, (c) => c.query('select public.chat_message_photos($1) as r', [sent.sent.message_id]))).rows[0].r;
       assert.equal(adminView[0].path, sent.path);
     },
   },
