@@ -56,19 +56,21 @@ function SignUpForm() {
       setError('Accept the Terms and Privacy Policy to continue.');
       return;
     }
-    setBusy('signup');
-    const result = await captcha.run((captchaToken) =>
-      signUp({
-        email: email.trim(),
-        password,
-        displayName: displayName.trim(),
-        phone,
-        consents,
-        next,
-        captchaToken,
-      }),
+    const result = await captcha.run(
+      (captchaToken) =>
+        signUp({
+          email: email.trim(),
+          password,
+          displayName: displayName.trim(),
+          phone,
+          consents,
+          next,
+          captchaToken,
+        }),
+      () => setBusy('signup'),
     );
     setBusy(null);
+    if (!result) return;
     if (result.error) {
       setError(result.error);
       return;

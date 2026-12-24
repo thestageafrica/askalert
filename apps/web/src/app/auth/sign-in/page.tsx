@@ -54,10 +54,15 @@ function SignInForm() {
       setError('Too many tries. Wait a few minutes, then try again.');
       return;
     }
-    setBusy('password');
-    recordAttempt();
-    const result = await captcha.run((token) => signInWithPassword(email.trim(), password, token));
+    const result = await captcha.run(
+      (token) => {
+        recordAttempt();
+        return signInWithPassword(email.trim(), password, token);
+      },
+      () => setBusy('password'),
+    );
     setBusy(null);
+    if (!result) return;
     if (result.error) {
       setError(result.error);
       return;
@@ -71,9 +76,12 @@ function SignInForm() {
       setError('Enter your email for a magic link.');
       return;
     }
-    setBusy('magic');
-    const result = await captcha.run((token) => signInWithMagicLink(email.trim(), next !== '/app/' ? next : undefined, token));
+    const result = await captcha.run(
+      (token) => signInWithMagicLink(email.trim(), next !== '/app/' ? next : undefined, token),
+      () => setBusy('magic'),
+    );
     setBusy(null);
+    if (!result) return;
     if (result.error) {
       setError(result.error);
       return;

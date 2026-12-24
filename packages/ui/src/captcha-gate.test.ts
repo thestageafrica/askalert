@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CAPTCHA_FAILED_MESSAGE, createCaptchaGate } from './captcha-gate';
+import { CAPTCHA_FAILED_MESSAGE, CAPTCHA_SLOW_MESSAGE, createCaptchaGate } from './captcha-gate';
 
 describe('captcha gate', () => {
   it('with no site key, submits at once without a token', async () => {
@@ -12,13 +12,16 @@ describe('captcha gate', () => {
     const gate = createCaptchaGate({ enabled: true });
     const call = vi.fn(async () => ({ error: null }));
     gate.fail();
-    expect(await gate.run(call)).toEqual({ error: CAPTCHA_FAILED_MESSAGE });
+    expect(await gate.run(call)).toBeNull();
+    expect(gate.message()).toBe(CAPTCHA_FAILED_MESSAGE);
     expect(call).not.toHaveBeenCalled();
   });
 
   it('gives up with the message if no token ever arrives', async () => {
     const call = vi.fn(async () => ({ error: null }));
-    expect(await createCaptchaGate({ enabled: true, waitMs: 10 }).run(call)).toEqual({ error: CAPTCHA_FAILED_MESSAGE });
+    const gate = createCaptchaGate({ enabled: true, waitMs: 10 });
+    expect(await gate.run(call)).toBeNull();
+    expect(gate.message()).toBe(CAPTCHA_SLOW_MESSAGE);
     expect(call).not.toHaveBeenCalled();
   });
 
@@ -32,7 +35,7 @@ describe('captcha gate', () => {
     await running;
     expect(call).toHaveBeenCalledWith('t1');
     expect(reset).toHaveBeenCalledTimes(1);
-    expect((await gate.run(call)).error).toBe(CAPTCHA_FAILED_MESSAGE);
+    expect(await gate.run(call)).toBeNull();
     expect(call).toHaveBeenCalledTimes(1);
   });
 });

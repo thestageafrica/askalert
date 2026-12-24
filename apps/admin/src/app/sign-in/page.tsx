@@ -143,17 +143,22 @@ function AdminSignInForm() {
                 setError('Too many tries. Wait a few minutes.');
                 return;
               }
-              window.localStorage.setItem(
-                ADMIN_SIGNIN_ATTEMPTS_KEY,
-                JSON.stringify(nextSignInAttempts(attempts)),
-              );
-              setLoading(true);
               void captcha
-                .run((token) => signInWithPassword(email, password, token))
-                .then(({ error: signError }) => {
+                .run(
+                  (token) => {
+                    // Counted only when something is really sent.
+                    window.localStorage.setItem(
+                      ADMIN_SIGNIN_ATTEMPTS_KEY,
+                      JSON.stringify(nextSignInAttempts(attempts)),
+                    );
+                    return signInWithPassword(email, password, token);
+                  },
+                  () => setLoading(true),
+                )
+                .then((result) => {
                   setLoading(false);
-                  if (signError) {
-                    setError(signError);
+                  if (result?.error) {
+                    setError(result.error);
                   }
                   // MFA / redirect handled by session effect.
                 })

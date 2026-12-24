@@ -45,9 +45,12 @@ function CheckEmailBody({ email, kind, next }: CheckEmailState) {
     if (resendCooldownRemaining(email) > 0) {
       return;
     }
-    setLoading(true);
-    const result = await captcha.run((captchaToken) => resendAuthEmail({ email, kind, next, captchaToken }));
+    const result = await captcha.run(
+      (captchaToken) => resendAuthEmail({ email, kind, next, captchaToken }),
+      () => setLoading(true),
+    );
     setLoading(false);
+    if (!result) return;
     if (result.error) {
       setError(result.error);
       return;

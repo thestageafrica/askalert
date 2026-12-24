@@ -7,7 +7,7 @@ export declare function TurnstileWidget({ siteKey, gate }: {
 export declare function useTurnstile(siteKey: string | undefined): {
     run: <R extends {
         error: string | null;
-    }>(call: (captchaToken?: string) => Promise<R>) => Promise<R>;
+    }>(call: (captchaToken?: string) => Promise<R>, onStart?: () => void) => Promise<R | null>;
     widget: import("react").JSX.Element | null;
 };
 //# sourceMappingURL=turnstile.d.ts.map

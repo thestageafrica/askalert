@@ -51,15 +51,20 @@ export default function ForgotPasswordPage() {
               setError('Enter your email.');
               return;
             }
-            setLoading(true);
-            void captcha.run((token) => resetPassword(email.trim(), token)).then((result) => {
-              setLoading(false);
-              if (result.error) {
-                setError(result.error);
-                return;
-              }
-              router.push(checkEmailRoute({ email: email.trim(), kind: 'recovery' }));
-            });
+            void captcha
+              .run(
+                (token) => resetPassword(email.trim(), token),
+                () => setLoading(true),
+              )
+              .then((result) => {
+                setLoading(false);
+                if (!result) return;
+                if (result.error) {
+                  setError(result.error);
+                  return;
+                }
+                router.push(checkEmailRoute({ email: email.trim(), kind: 'recovery' }));
+              });
           }}
         >
           Send reset link

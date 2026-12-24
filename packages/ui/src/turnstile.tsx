@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import { CAPTCHA_FAILED_MESSAGE, createCaptchaGate, type CaptchaGate } from './captcha-gate';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { CAPTCHA_CHECKING_MESSAGE, CAPTCHA_WAITING_MESSAGE, createCaptchaGate, type CaptchaGate } from './captcha-gate';
 
 const SCRIPT_URL = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
 
@@ -34,9 +34,7 @@ function loadScript(): Promise<void> {
 
 export function TurnstileWidget({ siteKey, gate }: { siteKey: string; gate: CaptchaGate }) {
   const holder = useRef<HTMLDivElement>(null);
-  const [failed, setFailed] = useState(() => gate.failed());
-
-  useEffect(() => gate.subscribe(setFailed), [gate]);
+  const message = useSyncExternalStore(gate.subscribe, gate.message, gate.message);
 
   useEffect(() => {
     let cancelled = false;
@@ -48,9 +46,15 @@ export function TurnstileWidget({ siteKey, gate }: { siteKey: string; gate: Capt
         if (!turnstile) return gate.fail();
         widgetId = turnstile.render(holder.current, {
           sitekey: siteKey,
-          size: 'flexible',
+          // The flexible widget is at least 300px wide; narrow phones need the compact one.
+          size: holder.current.clientWidth < 300 ? 'compact' : 'flexible',
+          'refresh-expired': 'manual',
           callback: (token: string) => gate.setToken(token),
           'expired-callback': () => gate.expire(),
+          'timeout-callback': () => gate.expire(),
+          'before-interactive-callback': () => gate.interaction(true),
+          'after-interactive-callback': () => gate.interaction(false),
+          'unsupported-callback': () => gate.fail(),
           'error-callback': () => {
             gate.fail();
             return true;
@@ -59,26 +63,44 @@ export function TurnstileWidget({ siteKey, gate }: { siteKey: string; gate: Capt
         gate.onReset(() => {
           if (widgetId) api()?.reset(widgetId);
         });
+        gate.onFocus(() => holder.current?.focus());
       })
       .catch(() => {
         if (!cancelled) gate.fail();
       });
     return () => {
       cancelled = true;
-      gate.onReset(() => {});
-      gate.expire();
+      gate.detach();
       if (widgetId) api()?.remove(widgetId);
     };
   }, [gate, siteKey]);
 
+  // Neutral lines take the card's own text colour; the light auth card stays light in dark mode.
+  const calm = message === CAPTCHA_CHECKING_MESSAGE || message === CAPTCHA_WAITING_MESSAGE;
+
   return (
-    <div>
-      <div ref={holder} data-testid="turnstile" />
-      {failed ? (
-        <p role="alert" className="rounded-2xl border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">
-          {CAPTCHA_FAILED_MESSAGE}
-        </p>
-      ) : null}
+    <div className="space-y-2">
+      <div
+        ref={holder}
+        data-testid="turnstile"
+        role="group"
+        aria-label="Human verification check"
+        tabIndex={-1}
+        className="flex w-full justify-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
+      />
+      <p
+        role="status"
+        aria-live="polite"
+        className={
+          !message
+            ? 'sr-only'
+            : calm
+              ? 'text-sm opacity-70'
+              : 'rounded-2xl border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger'
+        }
+      >
+        {message}
+      </p>
     </div>
   );
 }
