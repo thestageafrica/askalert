@@ -9,6 +9,7 @@ import {
   SITE_TAGLINE,
   getSiteUrl,
 } from '../lib/site';
+import { canonicalGuardScript } from '../lib/canonical-host';
 import './globals.css';
 
 const plusJakarta = Plus_Jakarta_Sans({
@@ -83,6 +84,10 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" className={plusJakarta.variable} suppressHydrationWarning>
+      <head>
+        {/* Runs first: the other of www / bare domain is left before sign-in or push registration. */}
+        <script dangerouslySetInnerHTML={{ __html: canonicalGuardScript(siteUrl) }} />
+      </head>
       <body className="min-h-screen bg-background font-sans text-foreground antialiased">
         <WhatsAppDevWarning />
         <Providers>{children}</Providers>

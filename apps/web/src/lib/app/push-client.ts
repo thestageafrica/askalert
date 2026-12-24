@@ -1,6 +1,7 @@
 'use client';
 
 import { webBrowserClient, webSupabaseEnabled } from '../supabase-browser';
+import { deviceLabel, thisDeviceId } from '../notifications/devices';
 import { syncPushRegistration, type PushSyncResult } from './push-sync';
 
 type RpcClient = {
@@ -157,12 +158,14 @@ export async function ensurePushRegistered(): Promise<PushSyncResult> {
     },
     savedEndpoints: async () => {
       const { data, error } = await (client as unknown as {
-        from: (t: string) => { select: (c: string) => Promise<{ data: Array<{ endpoint?: unknown }> | null; error: unknown }> };
+        from: (t: string) => { select: (c: string) => Promise<{ data: Array<{ endpoint?: unknown; device_id?: unknown }> | null; error: unknown }> };
       })
         .from('push_subscriptions')
-        .select('endpoint');
+        .select('endpoint, device_id');
       if (error || !Array.isArray(data)) return null;
-      return data.flatMap((row) => (typeof row.endpoint === 'string' ? [row.endpoint] : []));
+      // A row saved before this browser had an id does not count, so it is saved again and gets one.
+      const id = thisDeviceId();
+      return data.flatMap((row) => (typeof row.endpoint === 'string' && (id === null || row.device_id === id) ? [row.endpoint] : []));
     },
     registerThisDevice: async () => (await registerThisDevice()).ok,
   });
@@ -205,7 +208,9 @@ async function savePushSubscription(
   const { error } = await (client as unknown as RpcClient).rpc('save_push_subscription', {
     p_endpoint: subscription.endpoint,
     p_keys: { p256dh: subscription.keys.p256dh, auth: subscription.keys.auth },
-    p_device_label: navigator.userAgent.slice(0, 120),
+    p_device_label: deviceLabel(navigator.userAgent),
+    p_origin_host: window.location.host,
+    p_device_id: thisDeviceId(),
   });
 
   if (error) {

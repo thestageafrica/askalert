@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Button } from '@askalert/ui';
 import { adminBrowserClient } from '../lib/supabase-browser';
-import { PUSH_EVENTS_KEY, defaultStatus, formatChanged, loadSwitchStatus, savePushEvents, type SwitchStatus } from '../lib/global-switches';
+import { PUSH_EVENTS_KEY, defaultStatus, formatChanged, loadChatPushSeconds, loadSwitchStatus, saveChatPushSeconds, savePushEvents, CHAT_PUSH_SECONDS, type SwitchStatus } from '../lib/global-switches';
 import type { VerificationRulesClient } from '../lib/verification-rules';
 
 /** Super admin only. The push kill switch. On: push goes out as normal. Off: only locked messages and the test push still send. */
@@ -13,6 +13,7 @@ export function PushEventsPanel({ locked }: { locked: boolean }) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [askOff, setAskOff] = useState(false);
+  const [seconds, setSeconds] = useState(String(CHAT_PUSH_SECONDS.fallback));
 
   async function refresh() {
     const client = adminBrowserClient() as unknown as VerificationRulesClient | null;
@@ -20,6 +21,8 @@ export function PushEventsPanel({ locked }: { locked: boolean }) {
       setNotice('Supabase is not configured, so this setting is not saved.');
       return;
     }
+    const window = await loadChatPushSeconds(client);
+    if (window.ok) setSeconds(String(window.value));
     const result = await loadSwitchStatus(client);
     if (result.ok) {
       setStatus(result.value[PUSH_EVENTS_KEY] ?? defaultStatus(PUSH_EVENTS_KEY));
@@ -46,6 +49,15 @@ export function PushEventsPanel({ locked }: { locked: boolean }) {
     } else {
       setNotice(result.error);
     }
+  }
+
+  async function saveSeconds() {
+    const client = adminBrowserClient() as unknown as VerificationRulesClient | null;
+    if (!client) return;
+    setBusy(true);
+    const result = await saveChatPushSeconds(client, Number(seconds));
+    setBusy(false);
+    setNotice(result.ok ? 'Saved. The new chat push window applies to the next message.' : result.error);
   }
 
   return (
@@ -88,6 +100,27 @@ export function PushEventsPanel({ locked }: { locked: boolean }) {
             </div>
           </div>
         ) : null}
+      </div>
+      <div className="space-y-2 rounded-2xl border border-border p-4">
+        <label className="block text-sm text-foreground">
+          <span className="block font-semibold">Seconds between chat pushes</span>
+          <span className="block text-muted-foreground">
+            One push per person and conversation in this time, counted from the last one sent. From {CHAT_PUSH_SECONDS.min} to {CHAT_PUSH_SECONDS.max}.
+          </span>
+          <input
+            type="number"
+            inputMode="numeric"
+            min={CHAT_PUSH_SECONDS.min}
+            max={CHAT_PUSH_SECONDS.max}
+            className="mt-2 min-h-11 w-32 rounded-xl border border-border bg-background px-3 text-foreground"
+            value={seconds}
+            disabled={locked || busy || !loaded}
+            onChange={(event) => setSeconds(event.target.value)}
+          />
+        </label>
+        <Button disabled={locked || busy || !loaded} onClick={() => void saveSeconds()}>
+          Save window
+        </Button>
       </div>
       {notice ? (
         <p className="text-sm font-medium text-foreground" role="status">

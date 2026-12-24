@@ -65,6 +65,8 @@ export async function savePref(
 }
 
 const testResultSchema = z.object({
+  /** One entry per registration tried: its row id and what happened. Absent from older answers. */
+  devices: z.array(z.object({ id: z.string(), outcome: z.enum(['sent', 'failed', 'removed']) })).optional(),
   ok: z.boolean(),
   reason: z.enum(['sent', 'push_off', 'no_subscription', 'too_soon', 'hourly_limit', 'send_failed', 'not_signed_in', 'not_configured']),
   tried: z.number().int().nonnegative(),

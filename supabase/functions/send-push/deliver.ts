@@ -27,6 +27,8 @@ export type DeliverResult = {
   subscriptionCount: number;
   /** How many subscriptions ended with each code: an HTTP status ("410", "500"), "no_status" or "bad_keys". */
   errorCodes: Record<string, number>;
+  /** What happened to each subscription, by row id. Never an endpoint. */
+  devices: Array<{ id: string; outcome: 'sent' | 'failed' | 'removed' }>;
 };
 
 function statusOf(error: unknown): number | undefined {
@@ -42,7 +44,7 @@ export async function deliverToSubscriptions(
   payload: string,
   deps: DeliverDeps,
 ): Promise<DeliverResult> {
-  const result: DeliverResult = { sent: 0, removed: 0, failed: 0, subscriptionCount: subscriptions.length, errorCodes: {} };
+  const result: DeliverResult = { sent: 0, removed: 0, failed: 0, subscriptionCount: subscriptions.length, errorCodes: {}, devices: [] };
   const count = (code: string) => {
     result.errorCodes[code] = (result.errorCodes[code] ?? 0) + 1;
   };
@@ -51,12 +53,14 @@ export async function deliverToSubscriptions(
     const keys = sub.keys as { p256dh?: string; auth?: string } | null;
     if (!keys?.p256dh || !keys?.auth) {
       result.failed += 1;
+      result.devices.push({ id: sub.id, outcome: 'failed' });
       count('bad_keys');
       continue;
     }
     try {
       await deps.send({ endpoint: sub.endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth } }, payload);
       result.sent += 1;
+      result.devices.push({ id: sub.id, outcome: 'sent' });
       await deps.markSent(sub.id);
     } catch (error) {
       const status = statusOf(error);
@@ -64,8 +68,10 @@ export async function deliverToSubscriptions(
       if (status === 404 || status === 410) {
         await deps.removeGone(sub.id);
         result.removed += 1;
+        result.devices.push({ id: sub.id, outcome: 'removed' });
       } else {
         result.failed += 1;
+        result.devices.push({ id: sub.id, outcome: 'failed' });
         await deps.markFailed(sub.id, (sub.failed_count ?? 0) + 1);
       }
     }

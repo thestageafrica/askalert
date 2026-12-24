@@ -11,7 +11,7 @@ const read = (dir, name) => readFileSync(join(repo, 'supabase', dir, name), 'utf
 const endpoint = () => `https://push.example.test/send/${randomUUID()}${randomUUID()}`;
 const keys = { p256dh: 'BPk-test-p256dh-key', auth: 'test-auth-secret' };
 const asUser = (as, id, sql, params = []) => as({ role: 'authenticated', sub: id }, (c) => c.query(sql, params));
-const save = (as, id, ep, label = 'Test browser') => asUser(as, id, 'select public.save_push_subscription($1, $2::jsonb, $3) as r', [ep, JSON.stringify(keys), label]);
+const save = (as, id, ep, label = 'Chrome on Android') => asUser(as, id, 'select public.save_push_subscription($1, $2::jsonb, $3) as r', [ep, JSON.stringify(keys), label]);
 const rowsFor = async (admin, ep) => (await admin.query('select user_id from public.push_subscriptions where endpoint = $1', [ep])).rows.map((r) => r.user_id);
 
 export const tests = [
@@ -31,9 +31,9 @@ export const tests = [
       const ep = endpoint();
       assert.deepEqual((await save(as, a, ep)).rows[0].r, { ok: true, moved: false });
       assert.deepEqual(await rowsFor(admin, ep), [a]);
-      assert.deepEqual((await save(as, a, ep, 'Same browser, new label')).rows[0].r, { ok: true, moved: false });
+      assert.deepEqual((await save(as, a, ep, 'Firefox on Linux')).rows[0].r, { ok: true, moved: false });
       assert.deepEqual(await rowsFor(admin, ep), [a], 'one row, not two');
-      assert.equal((await admin.query('select device_label from public.push_subscriptions where endpoint = $1', [ep])).rows[0].device_label, 'Same browser, new label');
+      assert.equal((await admin.query('select device_label from public.push_subscriptions where endpoint = $1', [ep])).rows[0].device_label, 'Firefox on Linux');
     },
   },
   {
@@ -101,10 +101,13 @@ export const tests = [
       const a = await newBuyer(admin);
       const ep = endpoint();
       await save(as, a, ep);
+      // Migration 210 replaced the save function, so it is undone first, as a real rollback would run.
+      await admin.query(read('rollbacks', '20261211000210_push_devices.down.sql'));
       await admin.query(read('rollbacks', '20261211000103_push_subscription_owner.down.sql'));
       assert.equal((await admin.query("select count(*)::int as n from pg_proc where proname in ('save_push_subscription','remove_push_subscription')")).rows[0].n, 0);
       assert.deepEqual(await rowsFor(admin, ep), [a], 'rows are kept');
       await admin.query(read('migrations', '20261211000103_push_subscription_owner.sql'));
+      await admin.query(read('migrations', '20261211000210_push_devices.sql'));
       assert.deepEqual((await save(as, a, ep)).rows[0].r, { ok: true, moved: false });
     },
   },

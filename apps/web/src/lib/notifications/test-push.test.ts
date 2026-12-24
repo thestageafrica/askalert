@@ -77,7 +77,7 @@ describe('test push: the real send path with a simulated push service', () => {
   it('accepted: counted as sent and marked successful', async () => {
     const { deps, calls } = simulate({ 'https://push.test/a': 'ok' });
     const out = await deliverToSubscriptions([row('a')], '{}', deps);
-    expect(out).toEqual({ sent: 1, removed: 0, failed: 0, subscriptionCount: 1, errorCodes: {} });
+    expect(out).toEqual({ sent: 1, removed: 0, failed: 0, subscriptionCount: 1, errorCodes: {}, devices: [{ id: 'a', outcome: 'sent' }] });
     expect(calls.sent).toEqual(['a']);
     expect(resultFromSend(200, out)).toMatchObject({ ok: true, reason: 'sent', tried: 1, accepted: 1 });
   });

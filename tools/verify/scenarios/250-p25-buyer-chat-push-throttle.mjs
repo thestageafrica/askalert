@@ -6,7 +6,7 @@ import { drainClient } from './158-buyer-delivery-drain.mjs';
 import { addQuote } from '../p13x-fixtures.mjs';
 import { call, makeChat, send } from '../p23x-fixtures.mjs';
 
-export const title = 'Buyer chat push: one per conversation per 5 minutes from the last send, released from quiet hours, one tag';
+export const title = 'Buyer chat push: one per conversation per window from the last send, released from quiet hours, one tag';
 
 const repo = join(import.meta.dirname, '..', '..', '..');
 const lagosHour = () => (new Date().getUTCHours() + 1) % 24;
@@ -42,6 +42,8 @@ async function drain(ctx) {
 async function chat(ctx) {
   // Only this scenario's rows may be claimed.
   await ctx.admin.query("update public.push_event_deliveries set status = 'skipped', reason = 'test_cleanup' where status = 'queued'");
+  // The window is a setting since migration 211 (default 30 s). These tests pin it to 5 minutes.
+  await ctx.admin.query("update public.app_settings set value = '300'::jsonb where key = 'chat_push_throttle_seconds'");
   const x = await makeChat(ctx);
   await quietHours(ctx, x, window_(3, 5));
   await ctx.admin.query(`insert into public.push_subscriptions (user_id, endpoint, keys) values ($1, $2, '{"p256dh":"k","auth":"a"}'::jsonb)`, [x.buyer, `https://push.invalid/${x.buyer}`]);

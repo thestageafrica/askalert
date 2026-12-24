@@ -22,6 +22,8 @@ export type TestPushResult = {
   removed: number;
   errorCodes: Record<string, number>;
   retryAfterSeconds: number | null;
+  /** Present after a real send: each registration's row id and what happened to it. */
+  devices?: Array<{ id: string; outcome: 'sent' | 'failed' | 'removed' }>;
 };
 
 const EMPTY: TestPushResult = { ok: false, reason: 'send_failed', tried: 0, accepted: 0, failed: 0, removed: 0, errorCodes: {}, retryAfterSeconds: null };
@@ -39,6 +41,14 @@ function codes(value: unknown): Record<string, number> {
     }
   }
   return out;
+}
+
+function devices(value: unknown): TestPushResult['devices'] {
+  if (!Array.isArray(value)) return undefined;
+  return value.slice(0, 50).flatMap((row) => {
+    const { id, outcome } = (row ?? {}) as { id?: unknown; outcome?: unknown };
+    return typeof id === 'string' && (outcome === 'sent' || outcome === 'failed' || outcome === 'removed') ? [{ id, outcome }] : [];
+  });
 }
 
 /** The answer of notification_test_push_begin when it did not allow a send; null when it did. */
@@ -71,5 +81,6 @@ export function resultFromSend(status: number, body: unknown): TestPushResult {
     removed: num(obj.removed),
     errorCodes: codes(obj.errorCodes),
     retryAfterSeconds: null,
+    devices: devices(obj.devices),
   };
 }

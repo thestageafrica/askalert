@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, cn } from '@askalert/ui';
 import { authClient } from '../../lib/auth/supabase-auth';
 import { getPushPermissionState, pushStateLabel, subscribeToPush } from '../../lib/app/push-client';
@@ -22,6 +22,7 @@ import {
   type PrefGroup,
   type TestPushResult,
 } from '../../lib/notifications/prefs';
+import { PushDevicesSection } from './push-devices-section';
 
 type SaveState = 'idle' | 'saving' | 'saved' | 'failed';
 type TestState = { state: 'idle' | 'sending' } | { state: 'done'; result: TestPushResult };
@@ -104,6 +105,11 @@ export function NotificationSettingsView({ mode }: { mode: NotificationMode }) {
   const [device, setDevice] = useState<DeviceSubscription>('checking');
   const [turningOn, setTurningOn] = useState(false);
   const [turnOnNote, setTurnOnNote] = useState<string | null>(null);
+  const [devicesVersion, setDevicesVersion] = useState(0);
+  const deviceResults = useMemo(
+    () => Object.fromEntries((test.state === 'done' ? (test.result.devices ?? []) : []).map((d) => [d.id, d.outcome])),
+    [test],
+  );
   const latest = useRef(prefs);
   latest.current = prefs;
 
@@ -176,6 +182,7 @@ export function NotificationSettingsView({ mode }: { mode: NotificationMode }) {
     void sendTestPush(client, mode).then((result) => {
       setTest({ state: 'done', result });
       refreshDevice();
+      setDevicesVersion((n) => n + 1);
     });
   };
 
@@ -189,6 +196,7 @@ export function NotificationSettingsView({ mode }: { mode: NotificationMode }) {
       .finally(() => {
         setTurningOn(false);
         refreshDevice();
+        setDevicesVersion((n) => n + 1);
       });
   };
 
@@ -257,6 +265,7 @@ export function NotificationSettingsView({ mode }: { mode: NotificationMode }) {
             </section>
           );
         })}
+        <PushDevicesSection version={devicesVersion} results={deviceResults} />
       </div>
 
       <p className="mt-4 rounded-2xl bg-card-muted px-4 py-3 text-xs font-semibold text-muted-foreground">{LOCKED_LINE}</p>

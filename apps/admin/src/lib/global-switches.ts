@@ -81,6 +81,25 @@ export async function savePushEvents(client: VerificationRulesClient, enabled: b
   return { ok: true, value: null };
 }
 
+export const CHAT_PUSH_SECONDS = { min: 10, max: 600, fallback: 30 } as const;
+
+/** The window between two chat pushes for one conversation. Admins can read app_settings; only a super admin can set it. */
+export async function loadChatPushSeconds(client: VerificationRulesClient): Promise<Result<number>> {
+  const { data, error } = await client.from('app_settings').select('key, value');
+  if (error || !Array.isArray(data)) return { ok: false, error: 'We could not load these settings.' };
+  const value = (data as Array<{ key: string; value: unknown }>).find((row) => row.key === 'chat_push_throttle_seconds')?.value;
+  return { ok: true, value: typeof value === 'number' ? value : CHAT_PUSH_SECONDS.fallback };
+}
+
+export async function saveChatPushSeconds(client: VerificationRulesClient, seconds: number): Promise<Result<null>> {
+  if (!Number.isInteger(seconds) || seconds < CHAT_PUSH_SECONDS.min || seconds > CHAT_PUSH_SECONDS.max) {
+    return { ok: false, error: `Enter a whole number from ${CHAT_PUSH_SECONDS.min} to ${CHAT_PUSH_SECONDS.max}.` };
+  }
+  const { error } = await client.rpc('set_chat_push_throttle_seconds', { p_seconds: seconds });
+  if (error) return { ok: false, error: describeRuleError(error.message) };
+  return { ok: true, value: null };
+}
+
 export function formatChanged(status: SwitchStatus): string {
   if (!status.changedAt) return 'Never changed.';
   const when = new Date(status.changedAt);

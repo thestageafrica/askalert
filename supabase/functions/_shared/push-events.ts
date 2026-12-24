@@ -8,7 +8,9 @@
  * eventTypes are the notifications.event_type values that write the notice (the notify() key, or the event type a SQL writer
  * uses). mode is the mode of the person who gets it. group decides which preference group applies ('locked' always sends, even
  * with the Push master off). quietExempt events are never held by quiet hours. throttleMinutes: at most one push per person and
- * key in that time (0 = no limit). SQL mirrors the (eventType, mode, key, throttleMinutes) columns in push_event_allowlist; a
+ * key in that time (0 = no limit). The two chat events are the exception: their
+ * window is the chat_push_throttle_seconds setting (migration 211), per conversation; the minutes here only mean "limited".
+ * SQL mirrors the (eventType, mode, key, throttleMinutes) columns in push_event_allowlist; a
  * verify scenario fails if the two differ.
  *
  * The buyer drain's own milestones (vendor_offer, first_quote, booking_confirmed and the rest) keep their texts in push-copy.ts and
