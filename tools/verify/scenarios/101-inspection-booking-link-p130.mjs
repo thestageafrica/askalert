@@ -58,7 +58,7 @@ async function seedRequest(admin, as, buyer) {
       'lagos:lekki',
       JSON.stringify({
         title: 'AC servicing',
-        involvement: 'assist',
+        involvement: 'relay',
         structured: { typeSlug: 't1', items: [{ serviceSlug: 's1', quantity: 1, attributes: {} }] },
       }),
       4000000,

@@ -118,6 +118,8 @@ export type CreatedRequest = {
 };
 
 export type WhatsAppStore = {
+  /** The Assist and Autopilot switches. Absent means both are off. */
+  agentModes?: () => Promise<{ assist: boolean; autopilot: boolean }>;
   lockIdentity: (identityId: string) => Promise<void>;
   unlockIdentity?: (identityId: string) => Promise<void>;
   upsertIdentity: (input: {
@@ -2119,10 +2121,11 @@ async function processInboundEventInner(
       const word = inboundText.toLowerCase().replace(/[^a-z]/g, '');
       if (word === 'continue') {
         const resume = promptResumeOrRestart(sessionBase);
-        const resumed = advanceCapture(resume.session, {
-          kind: 'tap',
-          id: encodeReplyId(resume.session.replyVersion, 'session:resume'),
-        });
+        const resumed = advanceCapture(
+          resume.session,
+          { kind: 'tap', id: encodeReplyId(resume.session.replyVersion, 'session:resume') },
+          { modes: await store.agentModes?.() },
+        );
         await store.saveConversationState({
           threadId: thread.id,
           session: resumed.session,
@@ -2174,14 +2177,14 @@ async function processInboundEventInner(
       session = started.session;
       outbound = started.outbound;
       if (captureInbound) {
-        const advanced = advanceCapture(session, captureInbound);
+        const advanced = advanceCapture(session, captureInbound, { modes: await store.agentModes?.() });
         session = advanced.session;
         outbound = [...outbound, ...advanced.outbound];
         draft = advanced.extracted ?? advanced.session.draft;
         completed = advanced.completed;
       }
     } else if (captureInbound) {
-      const advanced = advanceCapture(sessionBase, captureInbound);
+      const advanced = advanceCapture(sessionBase, captureInbound, { modes: await store.agentModes?.() });
       session = advanced.session;
       outbound = advanced.outbound;
       draft = advanced.extracted ?? advanced.session.draft;

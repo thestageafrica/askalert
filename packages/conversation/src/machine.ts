@@ -51,10 +51,42 @@ function withVersionedIds(message: CaptureOutbound, version: number): CaptureOut
   return message;
 }
 
+/** Assist and Autopilot are offered only while switched on; a draft holding a mode that is off becomes Match. */
+function withOfferedMode(session: CaptureSession): CaptureSession {
+  const mode = session.draft.involvement;
+  if (!mode || isOffered(session, mode)) return session;
+  return { ...session, draft: { ...session.draft, involvement: 'match' } };
+}
+
+function isOffered(session: CaptureSession, mode: InvolvementMode): boolean {
+  if (mode === 'assist') return session.offeredModes?.assist === true;
+  if (mode === 'autopilot') return session.offeredModes?.autopilot === true;
+  return true;
+}
+
+function modePrompt(session: CaptureSession, page: number): CaptureOutbound {
+  const choices = (
+    [
+      { mode: 'match', title: 'Match' },
+      { mode: 'relay', title: 'Relay' },
+      { mode: 'assist', title: 'Assist' },
+      { mode: 'autopilot', title: 'Autopilot' },
+    ] as const
+  )
+    .filter((choice) => isOffered(session, choice.mode))
+    .map((choice) => ({ id: `mode:${choice.mode}`, title: choice.title }));
+  const question = 'How involved should AskAlert be?';
+  // WhatsApp allows three reply buttons; four choices need a list.
+  return choices.length <= 3
+    ? buildReplyButtons(question, choices)
+    : buildListMessage(question, choices, { page, buttonLabel: 'Modes' });
+}
+
 function bumpAndPrompt(
-  session: CaptureSession,
+  unchecked: CaptureSession,
   page = 0,
 ): { session: CaptureSession; message: CaptureOutbound } {
+  const session = withOfferedMode(unchecked);
   // First prompt keeps version 1; later interactive prompts bump so old taps expire.
   const version =
     session.history.length === 0 ? session.replyVersion || 1 : (session.replyVersion || 1) + 1;
@@ -181,11 +213,7 @@ function promptForStep(session: CaptureSession, page = 0): CaptureOutbound {
         { id: 'budget:ask', title: 'Enter amount' },
       ]);
     case 'mode':
-      return buildReplyButtons('How involved should AskAlert be?', [
-        { id: 'mode:match', title: 'Match' },
-        { id: 'mode:assist', title: 'Assist' },
-        { id: 'mode:autopilot', title: 'Autopilot' },
-      ]);
+      return modePrompt(session, page);
     case 'confirm':
       return buildReplyButtons(summarizeDraft(session.draft), [
         { id: 'confirm:submit', title: 'Submit' },
@@ -220,7 +248,7 @@ export function summarizeDraft(draft: CaptureDraft): string {
     draft.budgetMaxMinor != null
       ? `• Budget up to ₦${Math.round(draft.budgetMaxMinor / 100).toLocaleString('en-NG')}`
       : '• Budget not set',
-    `• Mode: ${draft.involvement ?? 'assist'}`,
+    `• Mode: ${draft.involvement ?? 'match'}`,
   ].join('\n');
 }
 
@@ -291,6 +319,7 @@ function applyTap(session: CaptureSession, id: string): CaptureSession {
   }
   if (id.startsWith('mode:')) {
     const mode = id.slice('mode:'.length) as InvolvementMode;
+    if (!isOffered(session, mode)) return { ...session, step: 'mode' };
     return {
       ...withDraft(session, { involvement: mode }),
       step: 'confirm',
@@ -326,7 +355,7 @@ function applyText(session: CaptureSession, text: string): CaptureSession {
           ...next,
           draft: {
             ...next.draft,
-            involvement: next.draft.involvement ?? 'assist',
+            involvement: next.draft.involvement ?? 'match',
           },
           step: 'confirm',
         };
@@ -435,12 +464,14 @@ function resolveTapId(session: CaptureSession, rawId: string): {
 export function advanceCapture(
   session: CaptureSession,
   inbound: CaptureInbound,
-  options?: { listPage?: number },
+  options?: { listPage?: number; modes?: { assist?: boolean; autopilot?: boolean } },
 ): AdvanceCaptureResult {
-  let next: CaptureSession = {
+  let next: CaptureSession = withOfferedMode({
     ...session,
     replyVersion: session.replyVersion || 1,
-  };
+    // Read fresh on every message: a switch turned off mid-conversation applies at once.
+    offeredModes: options?.modes ?? {},
+  });
   const outbound: CaptureOutbound[] = [];
 
   // Resume / restart after idle prompt

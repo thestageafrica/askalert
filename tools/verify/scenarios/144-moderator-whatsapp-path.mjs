@@ -54,7 +54,7 @@ export async function world(admin, as) {
   const slug = `p144-${randomUUID().slice(0, 6)}`;
   await call(as, ops, 'select public.admin_catalog_save_draft($1::jsonb)', [JSON.stringify({ category_slug: slug, category_name: `Category ${slug}`, type_label: 'Type', status: 'live', types: [{ slug: 't1', name: 'Type one' }], services: [{ slug: 's1', name: 'Service one', type_slugs: ['t1'] }] })]);
   await call(as, ops, "select public.admin_catalog_publish('p144 moderator') as r");
-  const created = (await call(as, buyer, 'select public.buyer_create_request($1, $2, $3::jsonb, $4, $5) as res', [slug, 'lagos:lekki', JSON.stringify({ title: 'WhatsApp path', involvement: 'assist', structured: { typeSlug: 't1', items: [{ serviceSlug: 's1', quantity: 1, attributes: {} }] } }), 40_000_00, 90_000_00])).rows[0].res;
+  const created = (await call(as, buyer, 'select public.buyer_create_request($1, $2, $3::jsonb, $4, $5) as res', [slug, 'lagos:lekki', JSON.stringify({ title: 'WhatsApp path', involvement: 'relay', structured: { typeSlug: 't1', items: [{ serviceSlug: 's1', quantity: 1, attributes: {} }] } }), 40_000_00, 90_000_00])).rows[0].res;
   const requestId = created.request_id ?? created.id;
   const conversationId = (await call(as, buyer, 'select public.conversation_ensure_buyer_vendor($1, $2) as r', [requestId, vendor.profileId])).rows[0].r.conversation_id;
   const waId = `2348${Math.floor(10000000 + Math.random() * 89999999)}`;

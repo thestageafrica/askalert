@@ -2,8 +2,12 @@
 
 import type { StagedCopy } from '@askalert/core';
 import { Accordion, Section } from '@askalert/ui';
+import { useAgentModes } from '../../lib/app/use-agent-modes';
 import { plansFaqItems } from '../../lib/plan-marketing';
 import { useStagedCopy } from '../../lib/staged-wording';
+
+// Questions that describe AskAlert negotiating are shown only while Autopilot is on.
+const NEGOTIATION_QUESTIONS = new Set<string>(['negotiate', 'self']);
 
 const buildItems = (copy: StagedCopy) => [
   {
@@ -53,7 +57,10 @@ const buildItems = (copy: StagedCopy) => [
 ] as const;
 
 export function Faq() {
-  const items = buildItems(useStagedCopy());
+  const autopilotOn = useAgentModes()?.autopilot === true;
+  const items = buildItems(useStagedCopy()).filter(
+    (item) => autopilotOn || !NEGOTIATION_QUESTIONS.has(item.id),
+  );
   return (
     <Section
       id="faq"

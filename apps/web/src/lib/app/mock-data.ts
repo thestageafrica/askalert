@@ -49,7 +49,7 @@ export const seedRequest: AppRequest = {
   categoryName: 'Shortlets',
   title: '2-bedroom shortlet · Lagos',
   status: 'quotes_ready',
-  involvement: 'assist',
+  involvement: 'match',
   answers: {
     check_in: '2026-11-21',
     check_out: '2026-11-23',

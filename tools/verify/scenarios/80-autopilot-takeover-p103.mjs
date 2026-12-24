@@ -69,7 +69,7 @@ async function seedAutopilotRequest(admin, as, buyerUserId) {
         'lagos:lekki',
         JSON.stringify({
           title: 'Autopilot laundry',
-          involvement: 'assist',
+          involvement: 'relay',
           structured: {
             typeSlug: 't1',
             items: [{ serviceSlug: 's1', quantity: 1, attributes: {} }],

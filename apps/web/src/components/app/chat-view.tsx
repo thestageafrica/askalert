@@ -31,6 +31,7 @@ import { useContactSharing } from '../../lib/app/use-contact-sharing';
 import { PendingPhotoStrip, PhotoPickButton, useChatPhotoDraft } from './chat-photos';
 import { AssistSuggestionCard } from './assist-suggestion-card';
 import { AutopilotControls } from './autopilot-controls';
+import { useAgentModes } from '../../lib/app/use-agent-modes';
 import { buildChatTimeline, type TimelineMessage } from '../../lib/app/chat-timeline';
 import { askSummaryPreview } from '../../lib/format-ask-summary';
 import { webSupabaseEnabled } from '../../lib/supabase-browser';
@@ -98,6 +99,9 @@ export function ChatView({ chatId }: { chatId: string }) {
 
   const [draft, setDraft] = useState('');
   const [hubAgentInControl, setHubAgentInControl] = useState(true);
+  const agentModes = useAgentModes();
+  // Take over and Hand back only mean something while Autopilot can act for the buyer.
+  const autopilotOn = agentModes?.autopilot === true;
   const [planNotice, setPlanNotice] = useState<string | null>(null);
   const [maskNotice, setMaskNotice] = useState(false);
   const [compare, setCompare] = useState(false);
@@ -410,27 +414,29 @@ export function ChatView({ chatId }: { chatId: string }) {
                   Request
                 </Button>
               ) : null}
-              <Button
-                variant="secondary"
-                className="min-h-9 text-xs"
-                onClick={() => {
-                  const requestId = hubMeta?.requestId;
-                  if (isLiveHub && requestId && webSupabaseEnabled()) {
-                    void controlAutopilot({
-                      requestId,
-                      action: chat.agentInControl ? 'take_over_all' : 'hand_back',
-                    }).then((result) => {
-                      if (result.ok) {
-                        setHubAgentInControl(!chat.agentInControl);
-                      }
-                    });
-                    return;
-                  }
-                  setHubAgentInControl((value) => !value);
-                }}
-              >
-                {chat.agentInControl ? 'Take over' : 'Hand back'}
-              </Button>
+              {autopilotOn ? (
+                <Button
+                  variant="secondary"
+                  className="min-h-9 text-xs"
+                  onClick={() => {
+                    const requestId = hubMeta?.requestId;
+                    if (isLiveHub && requestId && webSupabaseEnabled()) {
+                      void controlAutopilot({
+                        requestId,
+                        action: chat.agentInControl ? 'take_over_all' : 'hand_back',
+                      }).then((result) => {
+                        if (result.ok) {
+                          setHubAgentInControl(!chat.agentInControl);
+                        }
+                      });
+                      return;
+                    }
+                    setHubAgentInControl((value) => !value);
+                  }}
+                >
+                  {chat.agentInControl ? 'Take over' : 'Hand back'}
+                </Button>
+              ) : null}
             </div>
           </div>
         ) : (
@@ -448,13 +454,15 @@ export function ChatView({ chatId }: { chatId: string }) {
                     {compare ? 'Hide compare' : 'Compare quotes'}
                   </Button>
                 ) : null}
-                <Button
-                  variant="secondary"
-                  className="border-surface/25 bg-surface/10 text-surface hover:bg-surface/15"
-                  onClick={() => toggleAgentControl(chat.id)}
-                >
-                  {chat.agentInControl ? 'Take over' : 'Hand back to AskAlert'}
-                </Button>
+                {autopilotOn ? (
+                  <Button
+                    variant="secondary"
+                    className="border-surface/25 bg-surface/10 text-surface hover:bg-surface/15"
+                    onClick={() => toggleAgentControl(chat.id)}
+                  >
+                    {chat.agentInControl ? 'Take over' : 'Hand back to AskAlert'}
+                  </Button>
+                ) : null}
               </div>
             }
           />
@@ -479,31 +487,33 @@ export function ChatView({ chatId }: { chatId: string }) {
               Open request
             </Button>
           ) : null}
-          <Button
-            variant="secondary"
-            className="min-h-10 text-xs"
-            onClick={() => {
-              const requestId = hubMeta?.requestId;
-              if (isLiveHub && requestId && webSupabaseEnabled()) {
-                void controlAutopilot({
-                  requestId,
-                  action: chat.agentInControl ? 'take_over_all' : 'hand_back',
-                }).then((result) => {
-                  if (result.ok) {
-                    setHubAgentInControl(!chat.agentInControl);
-                  }
-                });
-                return;
-              }
-              if (isLiveHub) {
-                setHubAgentInControl((value) => !value);
-                return;
-              }
-              toggleAgentControl(chat.id);
-            }}
-          >
-            {chat.agentInControl ? 'Take over' : 'Hand back'}
-          </Button>
+          {autopilotOn ? (
+            <Button
+              variant="secondary"
+              className="min-h-10 text-xs"
+              onClick={() => {
+                const requestId = hubMeta?.requestId;
+                if (isLiveHub && requestId && webSupabaseEnabled()) {
+                  void controlAutopilot({
+                    requestId,
+                    action: chat.agentInControl ? 'take_over_all' : 'hand_back',
+                  }).then((result) => {
+                    if (result.ok) {
+                      setHubAgentInControl(!chat.agentInControl);
+                    }
+                  });
+                  return;
+                }
+                if (isLiveHub) {
+                  setHubAgentInControl((value) => !value);
+                  return;
+                }
+                toggleAgentControl(chat.id);
+              }}
+            >
+              {chat.agentInControl ? 'Take over' : 'Hand back'}
+            </Button>
+          ) : null}
         </div>
       </div>
 
@@ -562,7 +572,7 @@ export function ChatView({ chatId }: { chatId: string }) {
         {chat.typing ? (
           <p className="text-xs font-medium text-muted-foreground">{chat.vendorAlias} is typing…</p>
         ) : null}
-        {assistSuggestions.length > 0 ? (
+        {agentModes?.assist === true && assistSuggestions.length > 0 ? (
           <div className="space-y-3 pt-2">
             {assistSuggestions.map((suggestion) => (
               <AssistSuggestionCard

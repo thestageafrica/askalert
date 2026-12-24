@@ -56,7 +56,7 @@ export async function makeWorld({ admin, as }, { policy = 'optional', min, max, 
       'lagos:lekki',
       JSON.stringify({
         title: 'AC servicing',
-        involvement: 'assist',
+        involvement: 'relay',
         structured: { typeSlug: 't1', items: [{ serviceSlug: svc, quantity: 1, attributes: {} }] },
       }),
       4000000,

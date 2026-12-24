@@ -9004,7 +9004,31 @@ function withVersionedIds(message, version) {
   }
   return message;
 }
-function bumpAndPrompt(session, page = 0) {
+function withOfferedMode(session) {
+  const mode = session.draft.involvement;
+  if (!mode || isOffered(session, mode))
+    return session;
+  return { ...session, draft: { ...session.draft, involvement: "match" } };
+}
+function isOffered(session, mode) {
+  if (mode === "assist")
+    return session.offeredModes?.assist === true;
+  if (mode === "autopilot")
+    return session.offeredModes?.autopilot === true;
+  return true;
+}
+function modePrompt(session, page) {
+  const choices = [
+    { mode: "match", title: "Match" },
+    { mode: "relay", title: "Relay" },
+    { mode: "assist", title: "Assist" },
+    { mode: "autopilot", title: "Autopilot" }
+  ].filter((choice) => isOffered(session, choice.mode)).map((choice) => ({ id: `mode:${choice.mode}`, title: choice.title }));
+  const question = "How involved should AskAlert be?";
+  return choices.length <= 3 ? buildReplyButtons(question, choices) : buildListMessage(question, choices, { page, buttonLabel: "Modes" });
+}
+function bumpAndPrompt(unchecked, page = 0) {
+  const session = withOfferedMode(unchecked);
   const version = session.history.length === 0 ? session.replyVersion || 1 : (session.replyVersion || 1) + 1;
   const base = promptForStep({ ...session, replyVersion: version }, page);
   const message = withVersionedIds(base, version);
@@ -9084,11 +9108,7 @@ function promptForStep(session, page = 0) {
         { id: "budget:ask", title: "Enter amount" }
       ]);
     case "mode":
-      return buildReplyButtons("How involved should AskAlert be?", [
-        { id: "mode:match", title: "Match" },
-        { id: "mode:assist", title: "Assist" },
-        { id: "mode:autopilot", title: "Autopilot" }
-      ]);
+      return modePrompt(session, page);
     case "confirm":
       return buildReplyButtons(summarizeDraft(session.draft), [
         { id: "confirm:submit", title: "Submit" },
@@ -9116,7 +9136,7 @@ function summarizeDraft(draft) {
     `\u2022 ${services || "No services"}`,
     `\u2022 ${draft.startDate ?? "Date TBD"} \xB7 ${draft.locationSlug ?? "Location TBD"}`,
     draft.budgetMaxMinor != null ? `\u2022 Budget up to \u20A6${Math.round(draft.budgetMaxMinor / 100).toLocaleString("en-NG")}` : "\u2022 Budget not set",
-    `\u2022 Mode: ${draft.involvement ?? "assist"}`
+    `\u2022 Mode: ${draft.involvement ?? "match"}`
   ].join("\n");
 }
 function nextAfterServices(session) {
@@ -9184,6 +9204,8 @@ function applyTap(session, id) {
   }
   if (id.startsWith("mode:")) {
     const mode = id.slice("mode:".length);
+    if (!isOffered(session, mode))
+      return { ...session, step: "mode" };
     return {
       ...withDraft(session, { involvement: mode }),
       step: "confirm"
@@ -9217,7 +9239,7 @@ function applyText(session, text3) {
           ...next,
           draft: {
             ...next.draft,
-            involvement: next.draft.involvement ?? "assist"
+            involvement: next.draft.involvement ?? "match"
           },
           step: "confirm"
         };
@@ -9313,10 +9335,12 @@ function resolveTapId(session, rawId) {
   return { action, stale: version !== current };
 }
 function advanceCapture(session, inbound, options) {
-  let next = {
+  let next = withOfferedMode({
     ...session,
-    replyVersion: session.replyVersion || 1
-  };
+    replyVersion: session.replyVersion || 1,
+    // Read fresh on every message: a switch turned off mid-conversation applies at once.
+    offeredModes: options?.modes ?? {}
+  });
   const outbound = [];
   if (next.awaitingResumeChoice && inbound.kind === "tap") {
     const { action, stale } = resolveTapId(next, inbound.id);
@@ -9523,7 +9547,7 @@ function formatDraftSummaryLines(draft) {
     `\u2022 ${services || "No services"}`,
     `\u2022 ${draft.startDate ?? "Date TBD"} \xB7 ${draft.locationSlug ?? "Location TBD"}`,
     draft.budgetMaxMinor != null ? `\u2022 Budget up to \u20A6${Math.round(draft.budgetMaxMinor / 100).toLocaleString("en-NG")}` : "\u2022 Budget not set",
-    `\u2022 Mode: ${draft.involvement ?? "assist"}`
+    `\u2022 Mode: ${draft.involvement ?? "match"}`
   ].join("\n");
 }
 function buildRequestRef(seed) {
@@ -13895,10 +13919,11 @@ Open: ${link}`,
       const word = inboundText.toLowerCase().replace(/[^a-z]/g, "");
       if (word === "continue") {
         const resume = promptResumeOrRestart(sessionBase);
-        const resumed = advanceCapture(resume.session, {
-          kind: "tap",
-          id: encodeReplyId(resume.session.replyVersion, "session:resume")
-        });
+        const resumed = advanceCapture(
+          resume.session,
+          { kind: "tap", id: encodeReplyId(resume.session.replyVersion, "session:resume") },
+          { modes: await store.agentModes?.() }
+        );
         await store.saveConversationState({
           threadId: thread.id,
           session: resumed.session,
@@ -13941,14 +13966,14 @@ Open: ${link}`,
       session = started.session;
       outbound = started.outbound;
       if (captureInbound) {
-        const advanced = advanceCapture(session, captureInbound);
+        const advanced = advanceCapture(session, captureInbound, { modes: await store.agentModes?.() });
         session = advanced.session;
         outbound = [...outbound, ...advanced.outbound];
         draft = advanced.extracted ?? advanced.session.draft;
         completed = advanced.completed;
       }
     } else if (captureInbound) {
-      const advanced = advanceCapture(sessionBase, captureInbound);
+      const advanced = advanceCapture(sessionBase, captureInbound, { modes: await store.agentModes?.() });
       session = advanced.session;
       outbound = advanced.outbound;
       draft = advanced.extracted ?? advanced.session.draft;

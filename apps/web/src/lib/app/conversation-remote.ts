@@ -600,12 +600,4 @@ export async function hubMarkRead(
     p_role: role,
   });
 }
-/** Whether Autopilot is switched on for everyone. Any failure counts as off, so the option stays hidden. */
-export async function fetchAutopilotEnabled(): Promise<boolean> {
-  const client = signedInClient();
-  if (!client) {
-    return false;
-  }
-  const { data, error } = await remote(client).rpc('autopilot_enabled');
-  return !error && data === true;
-}
+

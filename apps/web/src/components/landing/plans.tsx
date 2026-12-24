@@ -1,3 +1,5 @@
+'use client';
+
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import type { PlanDefinition } from '@askalert/core';
@@ -10,6 +12,7 @@ import {
   planPriceLabel,
 } from '../../lib/plan-marketing';
 import { getWhatsAppUrl } from '../../lib/site';
+import { useAgentModes } from '../../lib/app/use-agent-modes';
 
 export function Plans() {
   const buyers = marketingBuyerPlans();
@@ -93,7 +96,7 @@ function PlanCard({
   cta: ReactNode;
   className?: string;
 }) {
-  const lines = planFeatureLines(plan);
+  const lines = planFeatureLines(plan, { assist: useAgentModes()?.assist === true });
 
   return (
     <article

@@ -128,7 +128,7 @@ export function emptyBuyerRequestDraft(
     venueText: '',
     budgetMinMinor: null,
     budgetMaxMinor: null,
-    involvement: 'assist',
+    involvement: 'match',
     currentStep: 'category',
     updatedAt: now,
     ...partial,

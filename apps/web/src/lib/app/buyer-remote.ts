@@ -194,7 +194,7 @@ function readInvolvement(payload: Record<string, unknown>): InvolvementMode {
   if (v === 'match' || v === 'relay' || v === 'assist' || v === 'autopilot') {
     return v;
   }
-  return 'assist';
+  return 'match';
 }
 
 const str = (value: unknown): string => (typeof value === 'string' ? value : '');
@@ -523,6 +523,9 @@ export async function createRemoteBuyerRequest(
     }
     if (error.message.includes('too_many_requests')) {
       return { ok: false, error: 'Too many asks just now. Please wait a bit and try again.' };
+    }
+    if (error.message.includes('mode_not_available')) {
+      return { ok: false, error: 'That option is not available right now. Choose Match or Relay.' };
     }
     if (error.message.includes('items_required')) {
       return { ok: false, error: 'Add at least one service to your ask.' };

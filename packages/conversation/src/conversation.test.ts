@@ -287,7 +287,7 @@ describe('guided capture machine', () => {
       title: 'Lekki Phase 1',
     });
     result = advanceCapture(result.session, { kind: 'tap', id: 'budget:skip', title: 'Skip' });
-    result = advanceCapture(result.session, { kind: 'tap', id: 'mode:assist', title: 'Assist' });
+    result = advanceCapture(result.session, { kind: 'tap', id: 'mode:relay', title: 'Relay' });
     expect(result.session.step).toBe('confirm');
 
     result = advanceCapture(result.session, { kind: 'tap', id: 'confirm:submit', title: 'Submit' });
@@ -395,5 +395,53 @@ describe('fixture conversation count', () => {
     const total = freeText + quotes + guided + builders + gaps + lead;
     expect(freeText).toBeGreaterThanOrEqual(20);
     expect(total).toBeGreaterThanOrEqual(40);
+  });
+});
+
+describe('optional agent modes on WhatsApp', () => {
+  const atBudget = () => {
+    const session = createCaptureSession();
+    session.step = 'budget';
+    session.draft = {
+      ...emptyDraft(),
+      categorySlug: 'events',
+      typeSlug: 'wedding',
+      items: [{ serviceSlug: 'catering', quantity: 100 }],
+      startDate: '2026-12-20',
+      stateSlug: 'lagos',
+      locationSlug: 'lekki-phase-1',
+    };
+    return session;
+  };
+  const askMode = (modes?: { assist?: boolean; autopilot?: boolean }) =>
+    advanceCapture(atBudget(), { kind: 'tap', id: 'budget:skip', title: 'Skip' }, { modes });
+  const offered = (modes?: { assist?: boolean; autopilot?: boolean }) => {
+    const message = askMode(modes).outbound[0]!;
+    const options = message.kind === 'buttons' ? message.buttons : message.kind === 'list' ? message.rows : [];
+    return options.map((option) => option.title);
+  };
+
+  it('offers only Match and Relay while the switches are off', () => {
+    expect(offered()).toEqual(['Match', 'Relay']);
+    expect(offered({ assist: false, autopilot: false })).toEqual(['Match', 'Relay']);
+  });
+
+  it('offers Assist and Autopilot once they are switched on', () => {
+    expect(offered({ assist: true })).toEqual(['Match', 'Relay', 'Assist']);
+    expect(offered({ assist: true, autopilot: true })).toEqual(['Match', 'Relay', 'Assist', 'Autopilot']);
+  });
+
+  it('refuses an old Assist button while Assist is off', () => {
+    const result = advanceCapture(askMode().session, { kind: 'tap', id: 'mode:assist', title: 'Assist' });
+    expect(result.session.step).toBe('mode');
+    expect(result.session.draft.involvement ?? null).not.toBe('assist');
+  });
+
+  it('turns a saved Assist choice into Match when Assist is off', () => {
+    const session = atBudget();
+    session.step = 'confirm';
+    session.draft.involvement = 'assist';
+    const result = advanceCapture(session, { kind: 'tap', id: 'confirm:submit', title: 'Submit' });
+    expect(result.extracted?.involvement).toBe('match');
   });
 });

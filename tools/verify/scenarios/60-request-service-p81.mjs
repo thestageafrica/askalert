@@ -31,7 +31,7 @@ const base = (categorySlug, extra = {}) => ({
   locationSlug: 'lagos:lekki',
   typeSlug: 't1',
   items: [{ serviceSlug: 's1', quantity: 1 }],
-  involvement: 'assist',
+  involvement: 'relay',
   startDate: '2030-01-10',
   ...extra,
 });
@@ -414,7 +414,7 @@ export const tests = [
           as,
           buyer,
           "select public.buyer_create_request($1, 'lagos:lekki', $2::jsonb, null, 500000) as res",
-          [slug, JSON.stringify({ structured: { typeSlug: 't1', startDate: '2030-01-10', items, involvement: 'assist' } })],
+          [slug, JSON.stringify({ structured: { typeSlug: 't1', startDate: '2030-01-10', items, involvement: 'relay' } })],
         )
       ).rows[0].res;
       const waRequest = await createAs(as, {

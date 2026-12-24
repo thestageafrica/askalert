@@ -15,7 +15,8 @@ import { createPaymentInvoice } from '../../lib/checkout-remote';
 import { authClient } from '../../lib/auth/supabase-auth';
 import { webSupabaseEnabled } from '../../lib/supabase-browser';
 import { navigateStatic } from '../../lib/app/static-nav';
-import { useAutopilotEnabled } from '../../lib/app/use-autopilot-enabled';
+import { AGENT_MODES_OFF, withoutOffModes } from '../../lib/app/agent-modes';
+import { useAgentModes } from '../../lib/app/use-agent-modes';
 
 const DEV_SANDBOX = process.env.NEXT_PUBLIC_DEV_SANDBOX_CHECKOUT === 'true';
 
@@ -100,7 +101,7 @@ function AllowanceBar({
 }
 
 export function PlanView({ mode = 'buyer' }: { mode?: 'buyer' | 'vendor' }) {
-  const autopilotOn = useAutopilotEnabled();
+  const modes = useAgentModes() ?? AGENT_MODES_OFF;
   const {
     state,
     planName,
@@ -248,7 +249,9 @@ export function PlanView({ mode = 'buyer' }: { mode?: 'buyer' | 'vendor' }) {
             </p>
             <p className="relative mt-1 text-2xl font-extrabold tracking-tight text-surface">{planName}</p>
             <p className="relative mt-1 text-sm text-surface/60">
-              {plan?.features.summary ?? 'Monthly allowance — resets each cycle.'}
+              {plan?.features.summary
+                ? withoutOffModes(plan.features.summary, modes)
+                : 'Monthly allowance — resets each cycle.'}
             </p>
             {primaryPct > 0 ? (
               <div className="relative mt-3">
@@ -286,13 +289,15 @@ export function PlanView({ mode = 'buyer' }: { mode?: 'buyer' | 'vendor' }) {
               <>
                 <AllowanceBar label="Requests this month" used={reqInfo.used} limit={limits?.requestsPerMonth} />
                 <AllowanceBar label="Chat messages" used={relayInfo.used} limit={limits?.relayedMessages} />
-                <AllowanceBar label="Assist suggestions" used={aiInfo.used} limit={limits?.aiSuggestions} />
+                {modes.assist ? (
+                  <AllowanceBar label="Assist suggestions" used={aiInfo.used} limit={limits?.aiSuggestions} />
+                ) : null}
                 <AllowanceBar
                   label="WhatsApp chat"
                   unlimited={Boolean(limits?.whatsappEnabled)}
                   disabled={!limits?.whatsappEnabled}
                 />
-                {autopilotOn === true ? (
+                {modes.autopilot ? (
                   <AllowanceBar
                     label="Autopilot"
                     unlimited={Boolean(plan?.features.autopilotEnabled)}
@@ -388,7 +393,7 @@ export function PlanView({ mode = 'buyer' }: { mode?: 'buyer' | 'vendor' }) {
             <p className="text-sm text-muted-foreground">
               {isVendor
                 ? 'Unlimited alerts, priority matching, and more jobs per month.'
-                : `${starter ? formatNaira({ amountKobo: starter.priceMinor, currency: 'NGN' }) : '₦3,000'} for 30 days — 6× more asks, WhatsApp chat, and Autopilot credits.`}
+                : `${starter ? formatNaira({ amountKobo: starter.priceMinor, currency: 'NGN' }) : '₦3,000'} for 30 days — 6× more asks${modes.autopilot ? ', WhatsApp chat, and Autopilot credits.' : ' and WhatsApp chat.'}`}
             </p>
             <div className="mt-3 flex flex-col gap-2">
               {!isVendor ? (
@@ -413,7 +418,7 @@ export function PlanView({ mode = 'buyer' }: { mode?: 'buyer' | 'vendor' }) {
       >
         <p className="text-sm text-muted-foreground">
           {purchaseKind === 'starter_pass'
-            ? '30 days of Starter — 6× more asks, WhatsApp chat, and Autopilot credits.'
+            ? `30 days of Starter — 6× more asks${modes.autopilot ? ', WhatsApp chat, and Autopilot credits.' : ' and WhatsApp chat.'}`
             : 'Add credits to your wallet. Spend on requests, boosts, and future features.'}
         </p>
         <p className="mt-3 text-2xl font-extrabold text-foreground">

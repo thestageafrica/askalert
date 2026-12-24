@@ -23,7 +23,7 @@ export function formatDraftSummaryLines(draft: CaptureDraft): string {
     draft.budgetMaxMinor != null
       ? `• Budget up to ₦${Math.round(draft.budgetMaxMinor / 100).toLocaleString('en-NG')}`
       : '• Budget not set',
-    `• Mode: ${draft.involvement ?? 'assist'}`,
+    `• Mode: ${draft.involvement ?? 'match'}`,
   ].join('\n');
 }
 

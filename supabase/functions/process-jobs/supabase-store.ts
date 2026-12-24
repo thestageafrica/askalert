@@ -1002,6 +1002,18 @@ export function createSupabaseWhatsAppStore(
       };
     },
 
+    async agentModes() {
+      // Any failure counts as off.
+      const [assist, autopilot] = await Promise.all([
+        client.rpc('assist_enabled'),
+        client.rpc('autopilot_enabled'),
+      ]);
+      return {
+        assist: !assist.error && assist.data === true,
+        autopilot: !autopilot.error && autopilot.data === true,
+      };
+    },
+
     async createRequestFromCapture(input: {
       draft: {
         categorySlug: string | null;

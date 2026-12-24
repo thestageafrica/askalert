@@ -14,12 +14,14 @@ import {
   plansFaqItems,
 } from '../../lib/plan-marketing';
 import { getWhatsAppUrl } from '../../lib/site';
+import { useAgentModes } from '../../lib/app/use-agent-modes';
 import { loadPublicSitePage } from '../../lib/site-pages';
 import { PublicPageHero } from '../public/public-page-hero';
 import { SiteFooter } from './site-footer';
 import { SiteHeader } from './site-header';
 
 export function PlansPageView() {
+  const assist = useAgentModes()?.assist === true;
   const buyers = marketingBuyerPlans();
   const vendor = marketingVendorPlan();
   const starterUrl = getWhatsAppUrl('Hi AskAlert, I want Starter.');
@@ -160,7 +162,7 @@ export function PlansPageView() {
                       </p>
                       <p className="mt-4 max-w-xl text-surface/75">{vendor.features.summary}</p>
                       <ul className="mt-6 space-y-2.5 text-sm text-surface/85">
-                        {planFeatureLines(vendor).map((line) => (
+                        {planFeatureLines(vendor, { assist }).map((line) => (
                           <li key={line} className="flex gap-2">
                             <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-orange-400" aria-hidden />
                             <span>{line}</span>
@@ -258,7 +260,7 @@ function FullPlanCard({
           {plan.features.summary}
         </p>
         <ul className={cn('mt-6 space-y-2.5 text-sm', featured ? 'text-surface/85' : 'text-muted-foreground')}>
-          {planFeatureLines(plan).map((line) => (
+          {planFeatureLines(plan, { assist: useAgentModes()?.assist === true }).map((line) => (
             <li key={line} className="flex gap-2">
               <span
                 className={cn('mt-1.5 size-1.5 shrink-0 rounded-full', featured ? 'bg-orange-400' : 'bg-orange-500')}

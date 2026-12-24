@@ -55,7 +55,7 @@ async function publishCategory(admin, as, ops, slug) {
   await call(as, ops, "select public.admin_catalog_publish('p105 gate') as r");
 }
 
-async function createAsk(as, buyer, slug, involvement = 'assist') {
+async function createAsk(as, buyer, slug, involvement = 'relay') {
   return (
     await as({ role: 'authenticated', sub: buyer }, (c) =>
       c.query(`select public.buyer_create_request($1, $2, $3::jsonb, $4, $5) as res`, [

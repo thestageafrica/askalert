@@ -108,7 +108,7 @@ export const tests = [
         locationSlug: 'lagos:lekki',
         typeSlug: 'typ',
         items: [{ serviceSlug: 'svc', quantity: 2, attributes: {} }],
-        involvement: 'assist',
+        involvement: 'relay',
         startDate: '2030-01-10',
         summary: 'Test ask',
       };
@@ -188,7 +188,7 @@ export const tests = [
             locationSlug: 'lagos:lekki',
             typeSlug: 'typ',
             items: [{ serviceSlug: 'svc', quantity: 1, attributes: {} }],
-            involvement: 'assist',
+            involvement: 'relay',
           }),
         ]),
       );
@@ -249,7 +249,7 @@ export const tests = [
                 locationSlug: 'lagos:lekki',
                 typeSlug: 'typ',
                 items: [{ serviceSlug: 'svc', quantity: 1, attributes: {} }],
-                involvement: 'assist',
+                involvement: 'relay',
               }),
             ]),
           ),

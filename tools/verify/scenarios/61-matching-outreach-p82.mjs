@@ -26,7 +26,7 @@ const base = (categorySlug, extra = {}) => ({
   locationSlug: 'lagos:lekki',
   typeSlug: 't1',
   items: [{ serviceSlug: 's1', quantity: 1 }],
-  involvement: 'assist',
+  involvement: 'relay',
   startDate: '2030-01-10',
   summary: 'Fix a leak in Lekki Phase 1',
   ...extra,
@@ -620,7 +620,7 @@ export const tests = [
             c.query('select public.buyer_create_request($1, $2, $3::jsonb, $4, $5) as r', [
               slug,
               'lagos:lekki',
-              JSON.stringify({ title: 'Leak', involvement: 'assist', structured: { typeSlug: 't1', items: [{ serviceSlug: 's1', quantity: 1 }] } }),
+              JSON.stringify({ title: 'Leak', involvement: 'relay', structured: { typeSlug: 't1', items: [{ serviceSlug: 's1', quantity: 1 }] } }),
               25000000,
               null,
             ]),

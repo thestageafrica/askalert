@@ -19,7 +19,7 @@ async function viewingWorld(ctx) {
   const sup = await createAdmin(ctx.admin, 'admin_super');
   const request = (await call(ctx.as, buyer, 'select public.buyer_create_request($1, $2, $3::jsonb, $4, $5) as r', [
     'real-estate', 'lagos:lekki',
-    JSON.stringify({ title: 'Flat viewing', involvement: 'assist', structured: { typeSlug: 'apartment', items: [{ serviceSlug: 'property-viewing', quantity: 1, attributes: {} }] } }),
+    JSON.stringify({ title: 'Flat viewing', involvement: 'relay', structured: { typeSlug: 'apartment', items: [{ serviceSlug: 'property-viewing', quantity: 1, attributes: {} }] } }),
     500000, 2000000,
   ])).rows[0].r;
   return { buyer, ops, sup, created: request };

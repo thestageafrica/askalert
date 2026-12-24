@@ -10,3 +10,4 @@ public_staged_wording_enabled - one public wording flag, needed to render signed
 report_catalog_surface - signed-out site reports which catalogue version it shows; writes one clamped row per fixed surface
 inspect_whatsapp_claim_token - claim page before sign-in; needs the secret token from the link
 is_phone_taken - sign-up form before an account exists; yes or no only, rate limited
+public_agent_modes - two public on/off flags, so signed-out pages hide wording about a mode that is off

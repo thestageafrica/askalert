@@ -1,4 +1,12 @@
+'use client';
+
 import { Card, Section } from '@askalert/ui';
+import { useAgentModes } from '../../lib/app/use-agent-modes';
+
+const negotiationStep = {
+  title: 'We ask around and negotiate, as much as you want',
+  body: 'AskAlert reaches verified vendors, compares offers, and can push for a better deal.',
+} as const;
 
 const steps = [
   {
@@ -8,8 +16,8 @@ const steps = [
   },
   {
     step: '2',
-    title: 'We ask around and negotiate, as much as you want',
-    body: 'AskAlert reaches verified vendors, compares offers, and can push for a better deal.',
+    title: 'We ask around',
+    body: 'AskAlert reaches verified vendors and compares their offers.',
   },
   {
     step: '3',
@@ -19,6 +27,8 @@ const steps = [
 ] as const;
 
 export function HowItWorks() {
+  const autopilotOn = useAgentModes()?.autopilot === true;
+  const shown = steps.map((item) => (autopilotOn && item.step === '2' ? { ...item, ...negotiationStep } : item));
   return (
     <Section
       id="how-it-works"
@@ -28,7 +38,7 @@ export function HowItWorks() {
       className="scroll-mt-24"
     >
       <ol className="grid gap-4 md:grid-cols-3">
-        {steps.map((item) => (
+        {shown.map((item) => (
           <li key={item.step}>
             <Card className="h-full">
               <p className="mb-3 inline-flex size-10 items-center justify-center rounded-full bg-orange-500 text-sm font-extrabold text-navy-900">

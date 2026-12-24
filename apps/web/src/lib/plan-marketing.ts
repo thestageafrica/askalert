@@ -17,7 +17,7 @@ export function planPriceLabel(plan: PlanDefinition): string {
 }
 
 /** Plain-English bullets from plan limits for marketing. */
-export function planFeatureLines(plan: PlanDefinition): string[] {
+export function planFeatureLines(plan: PlanDefinition, options: { assist?: boolean } = {}): string[] {
   const lines: string[] = [];
   const { limits } = plan;
 
@@ -30,7 +30,7 @@ export function planFeatureLines(plan: PlanDefinition): string[] {
   if (limits.relayedMessages != null) {
     lines.push(`About ${limits.relayedMessages} in-app chat messages`);
   }
-  if (limits.aiSuggestions != null) {
+  if (options.assist && limits.aiSuggestions != null) {
     lines.push(`About ${limits.aiSuggestions} AI suggestions`);
   }
   if (limits.standingAlerts != null) {

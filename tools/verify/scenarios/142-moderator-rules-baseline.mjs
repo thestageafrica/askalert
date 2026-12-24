@@ -60,7 +60,7 @@ async function participantsFor(admin, as) {
       c.query(`select public.buyer_create_request($1, $2, $3::jsonb, $4, $5) as res`, [
         slug,
         'lagos:lekki',
-        JSON.stringify({ title: 'Moderator baseline', involvement: 'assist', structured: { typeSlug: 't1', items: [{ serviceSlug: 's1', quantity: 1, attributes: {} }] } }),
+        JSON.stringify({ title: 'Moderator baseline', involvement: 'relay', structured: { typeSlug: 't1', items: [{ serviceSlug: 's1', quantity: 1, attributes: {} }] } }),
         40_000_00,
         90_000_00,
       ]),

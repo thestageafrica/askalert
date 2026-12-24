@@ -6,6 +6,8 @@ import { createMoney, formatNaira } from '@askalert/payments/browser';
 import { Badge, Button, Chip, Input, Skeleton, cn } from '@askalert/ui';
 import { AppHeader } from './app-header';
 import { AutopilotControls } from './autopilot-controls';
+import { AGENT_MODES_OFF, modeAvailable } from '../../lib/app/agent-modes';
+import { useAgentModes } from '../../lib/app/use-agent-modes';
 import { CheckoutSheet } from './checkout-sheet';
 import { InspectionJourney } from './inspection-journey';
 import { BookingPanel } from '../booking/booking-panel';
@@ -59,6 +61,7 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
   const [liveTimeline, setLiveTimeline] = useState<BuyerRequestTimeline | null>(null);
   const [timelineBusy, setTimelineBusy] = useState(false);
   const request = remoteRequest ?? cached;
+  const modes = useAgentModes() ?? AGENT_MODES_OFF;
   const { conversations } = useConversations('buyer');
 
   useEffect(() => {
@@ -128,6 +131,10 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
     );
   }
 
+  // A mode that is switched off is not named, even on an older request that asked for it.
+  const modeLabel =
+    request.involvement && modeAvailable(request.involvement, modes) ? involvementLabel(request.involvement) : '';
+
   if ((request.status === 'asking' || request.status === 'searching') && request.quotes.length === 0) {
     const vendorCount = liveTimeline
       ? liveTimeline.events.filter((e) => e.label?.toLowerCase().includes('ask')).length
@@ -171,7 +178,7 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
       <div className="lg:hidden">
         <AppHeader
           title={headline}
-          subtitle={[request.categoryName, involvementLabel(request.involvement)].filter(Boolean).join(' · ')}
+          subtitle={[request.categoryName, modeLabel].filter(Boolean).join(' · ')}
           action={
             <a
               href={requestChatHref(request, conversations)}
@@ -186,7 +193,7 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
       <div className="hidden px-0 pb-4 pt-2 lg:block">
         <p className="text-xs font-bold uppercase tracking-[0.16em] text-orange-text">{request.categoryName}</p>
         <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-foreground">{headline}</h1>
-        <p className="mt-1 text-sm text-muted-foreground">{involvementLabel(request.involvement)}</p>
+        <p className="mt-1 text-sm text-muted-foreground">{modeLabel}</p>
       </div>
 
       <div className="space-y-5 px-4 pt-5 lg:grid lg:grid-cols-[minmax(0,1.4fr)_minmax(17rem,0.7fr)] lg:items-start lg:gap-8 lg:space-y-0 lg:px-0">

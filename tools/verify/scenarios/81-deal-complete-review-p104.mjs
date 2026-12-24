@@ -52,7 +52,7 @@ async function seedRequest(admin, as, buyerUserId, title = 'P104 laundry') {
         'lagos:lekki',
         JSON.stringify({
           title,
-          involvement: 'assist',
+          involvement: 'relay',
           structured: {
             typeSlug: 't1',
             items: [{ serviceSlug: 's1', quantity: 1, attributes: {} }],

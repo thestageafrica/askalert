@@ -39,7 +39,8 @@ import {
 } from '../../lib/app/buyer-matching';
 import { webSupabaseEnabled } from '../../lib/supabase-browser';
 import { involvementOptions } from '../../lib/app/involvement';
-import { useAutopilotEnabled } from '../../lib/app/use-autopilot-enabled';
+import { AGENT_MODES_OFF, effectiveInvolvement, modeAvailable, type AgentModes } from '../../lib/app/agent-modes';
+import { useAgentModes } from '../../lib/app/use-agent-modes';
 import { useMockStore } from '../../lib/app/mock-store';
 import { usePlanStore } from '../../lib/app/plan-store';
 import { draftFromServicePrefill, readServicePrefill } from '../../lib/app/service-search';
@@ -92,13 +93,17 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
   );
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const autopilotOn = useAutopilotEnabled();
+  const loadedModes = useAgentModes();
+  const modes = loadedModes ?? AGENT_MODES_OFF;
   useEffect(() => {
-    // Autopilot is off: a draft that picked it falls back to Assist.
-    if (autopilotOn === false) {
-      setDraft((d) => (d.involvement === 'autopilot' ? { ...d, involvement: 'assist' } : d));
+    // A saved draft that picked a mode which is off falls back to Match. Waits until the switches are known.
+    if (loadedModes) {
+      setDraft((d) => {
+        const involvement = effectiveInvolvement(d.involvement, loadedModes);
+        return involvement === d.involvement ? d : { ...d, involvement };
+      });
     }
-  }, [autopilotOn]);
+  }, [loadedModes, draft.involvement]);
 
   useEffect(() => {
     // "Start request" on a service opens the flow with that service already picked.
@@ -293,7 +298,7 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
         categorySlug: tree.categorySlug,
         categoryName: tree.categoryName,
         title,
-        involvement: draft.involvement,
+        involvement: effectiveInvolvement(draft.involvement, modes),
         answers: {
           type: draft.typeSlug,
           services: draft.items.map((item) => item.serviceSlug),
@@ -540,7 +545,7 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
               <InvolvementStep
                 value={draft.involvement}
                 onChange={(involvement) => patchDraft({ involvement })}
-                showAutopilot={autopilotOn === true}
+                modes={modes}
               />
             ) : null}
 
@@ -964,11 +969,11 @@ function BudgetStep({
 function InvolvementStep({
   value,
   onChange,
-  showAutopilot,
+  modes,
 }: {
   value: InvolvementMode;
   onChange: (value: InvolvementMode) => void;
-  showAutopilot: boolean;
+  modes: AgentModes;
 }) {
   return (
     <div>
@@ -978,7 +983,7 @@ function InvolvementStep({
       />
       <div className="space-y-2">
         {involvementOptions
-          .filter((option) => option.id !== 'autopilot' || showAutopilot)
+          .filter((option) => modeAvailable(option.id, modes))
           .map((option) => (
           <button
             key={option.id}

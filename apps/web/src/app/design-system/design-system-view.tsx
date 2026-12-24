@@ -119,7 +119,7 @@ function InteractiveDemo() {
           <TabsTrigger value="sell">I want to sell</TabsTrigger>
         </TabsList>
         <TabsContent value="buy">
-          <Card>Tell AskAlert what you need. We find and negotiate for you.</Card>
+          <Card>Tell AskAlert what you need. We find vendors and gather quotes.</Card>
         </TabsContent>
         <TabsContent value="sell">
           <Card>List your offer. Buyers reach you through protected alerts.</Card>
