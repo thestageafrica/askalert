@@ -9,7 +9,7 @@ export type SignUpClient = {
     signUp: (input: {
       email: string;
       password: string;
-      options: { emailRedirectTo: string; data: { display_name: string; phone_e164: string } };
+      options: { emailRedirectTo: string; captchaToken?: string; data: { display_name: string; phone_e164: string } };
     }) => Promise<{
       data: {
         user: { id: string; identities?: unknown[]; created_at?: string; confirmation_sent_at?: string } | null;
@@ -20,7 +20,7 @@ export type SignUpClient = {
   };
 };
 
-export type SignUpRequest = { email: string; password: string; displayName: string; phoneE164: string; redirectTo: string };
+export type SignUpRequest = { email: string; password: string; displayName: string; phoneE164: string; redirectTo: string; captchaToken?: string };
 
 export const OFFLINE_MESSAGE = 'We could not reach AskAlert. Check your connection and try again.';
 
@@ -59,6 +59,7 @@ export async function submitSignUp(client: SignUpClient, request: SignUpRequest)
       password: request.password,
       options: {
         emailRedirectTo: request.redirectTo,
+        captchaToken: request.captchaToken,
         data: { display_name: request.displayName, phone_e164: request.phoneE164 },
       },
     });

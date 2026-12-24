@@ -390,3 +390,17 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=…
 NEXT_PUBLIC_SITE_URL=http://localhost:3000
 NEXT_PUBLIC_EMAIL_LOGO_URL=https://www.askalert.com/brand/askalert-logo-email.png
 ```
+
+## Bot protection (Cloudflare Turnstile)
+
+Order matters: the web and admin apps must be sending tokens before Supabase starts requiring them.
+
+1. Cloudflare dashboard → Turnstile → Add widget (mode: Managed). Hostnames: `www.askalert.com`, `askalert.com`, the admin host, and `localhost` if you test locally.
+2. Cloudflare Pages → both projects (web and admin) → Variables: set `NEXT_PUBLIC_TURNSTILE_SITE_KEY` to the site key. Rebuild and deploy.
+3. Check that the widget shows on sign-in, sign-up, forgot password and admin sign-in.
+4. Supabase → Authentication → Attack Protection → enable CAPTCHA, provider Turnstile, paste the **secret key**. The secret goes nowhere else.
+5. Test password sign-in, email link, sign-up, reset and admin sign-in. To roll back, switch CAPTCHA off in Supabase.
+
+Also: Authentication → URL Configuration → Redirect URLs must allow the callback with a query, for example `https://www.askalert.com/auth/callback/**`, or the confirmation link loses the page to return to.
+
+Without the site key the widget is skipped and the forms work as before. With CAPTCHA on and no key in a build, every email sign-in in that build fails.

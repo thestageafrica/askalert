@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { Button, Container, cn } from '@askalert/ui';
+import { useAuth } from '../../lib/auth/auth-provider';
 
 const navLinks = [
   { href: '/#how-it-works', label: 'How it works' },
@@ -14,6 +15,7 @@ const navLinks = [
 
 export function MobileNav({ whatsappUrl }: { whatsappUrl: string }) {
   const [open, setOpen] = useState(false);
+  const { ready, user } = useAuth();
 
   return (
     <>
@@ -66,13 +68,16 @@ export function MobileNav({ whatsappUrl }: { whatsappUrl: string }) {
                 {link.label}
               </Link>
             ))}
-            <Link
-              href="/auth/sign-in/"
-              className="min-h-11 rounded-xl px-3 py-3 text-base font-semibold text-surface hover:bg-navy-900"
-              onClick={() => setOpen(false)}
-            >
-              Sign in
-            </Link>
+            {/* Signed in, the avatar in the header takes this place. */}
+            {ready && !user ? (
+              <Link
+                href="/auth/sign-in/"
+                className="min-h-11 rounded-xl px-3 py-3 text-base font-semibold text-surface hover:bg-navy-900"
+                onClick={() => setOpen(false)}
+              >
+                Sign in
+              </Link>
+            ) : null}
             <Button
               href={whatsappUrl}
               target="_blank"

@@ -3,14 +3,15 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { Button, Input } from '@askalert/ui';
+import { Button, Input, useTurnstile } from '@askalert/ui';
 import { AuthShell } from '../../../components/auth/auth-shell';
 import { useAuth } from '../../../lib/auth/auth-provider';
-import { clearHandedOffEmail, handedOffEmail } from '../../../lib/auth/email-handoff';
+import { checkEmailRoute, clearHandedOffEmail, handedOffEmail } from '../../../lib/auth/email-handoff';
 
 export default function ForgotPasswordPage() {
   const { resetPassword } = useAuth();
   const router = useRouter();
+  const captcha = useTurnstile(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY);
   const [email, setEmail] = useState(handedOffEmail);
   useEffect(clearHandedOffEmail, []);
   const [error, setError] = useState<string | null>(null);
@@ -39,6 +40,7 @@ export default function ForgotPasswordPage() {
             {error}
           </p>
         ) : null}
+        {captcha.widget}
         <Button
           className="w-full"
           loading={loading}
@@ -50,15 +52,13 @@ export default function ForgotPasswordPage() {
               return;
             }
             setLoading(true);
-            void resetPassword(email.trim()).then((result) => {
+            void captcha.run((token) => resetPassword(email.trim(), token)).then((result) => {
               setLoading(false);
               if (result.error) {
                 setError(result.error);
                 return;
               }
-              router.push(
-                `/auth/check-email/?email=${encodeURIComponent(email.trim())}&reason=reset`,
-              );
+              router.push(checkEmailRoute({ email: email.trim(), kind: 'recovery' }));
             });
           }}
         >

@@ -53,6 +53,7 @@ import {
   submitRemoteVendor,
   type IdentityMemo,
 } from './vendor-remote';
+import { browserSafeDraft } from '../privacy/browser-safe';
 import { serviceRateCardKey } from './vendor-catalog';
 
 const STORAGE_KEY = 'askalert.vendor.v2';
@@ -182,7 +183,10 @@ function readPersistedDraft(): VendorProfileDraft | null {
         bookings?: unknown;
       };
       if (parsed?.draft) {
-        return normalizePersistedDraft(parsed.draft);
+        const draft = normalizePersistedDraft(parsed.draft);
+        // Rewrites a copy saved by an earlier version, which held personal details.
+        writePersistedDraft(draft);
+        return draft;
       }
     }
 
@@ -192,6 +196,7 @@ function readPersistedDraft(): VendorProfileDraft | null {
       if (parsed?.draft) {
         const draft = normalizePersistedDraft(parsed.draft);
         writePersistedDraft(draft);
+        removeLegacyDraft();
         return draft;
       }
     }
@@ -207,7 +212,7 @@ function writePersistedDraft(draft: VendorProfileDraft) {
     return;
   }
   const safe: PersistedDraftOnly = {
-    draft: { ...draft, ninOrBvn: '', guarantorPhone: '' },
+    draft: browserSafeDraft(draft),
   };
   window.localStorage.setItem(STORAGE_KEY, JSON.stringify(safe));
 }

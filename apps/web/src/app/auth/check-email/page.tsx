@@ -1,35 +1,21 @@
 'use client';
 
 import Link from 'next/link';
-import { Suspense, useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'next/navigation';
-import { Button } from '@askalert/ui';
+import { useEffect, useMemo, useState } from 'react';
+import { Button, useTurnstile } from '@askalert/ui';
 import { AuthShell } from '../../../components/auth/auth-shell';
 import { MailGlyph } from '../../../components/auth/auth-icons';
 import { useAuth } from '../../../lib/auth/auth-provider';
+import { readCheckEmail, type CheckEmailState } from '../../../lib/auth/email-handoff';
 import {
   formatCooldown,
   markResendSent,
   resendCooldownRemaining,
 } from '../../../lib/auth/resend-cooldown';
 
-type ResendKind = 'signup' | 'magiclink' | 'recovery';
-
-function resolveKind(reason: string | null): ResendKind {
-  if (reason === 'reset' || reason === 'recovery') {
-    return 'recovery';
-  }
-  if (reason === 'magiclink') {
-    return 'magiclink';
-  }
-  return 'signup';
-}
-
-function CheckEmailBody() {
-  const search = useSearchParams();
-  const email = search.get('email')?.trim() || '';
-  const kind = resolveKind(search.get('reason'));
+function CheckEmailBody({ email, kind, next }: CheckEmailState) {
   const { resendAuthEmail } = useAuth();
+  const captcha = useTurnstile(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY);
 
   const [remainingMs, setRemainingMs] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -56,15 +42,11 @@ function CheckEmailBody() {
   const onResend = async () => {
     setError(null);
     setMessage(null);
-    if (!email) {
-      setError('Missing email. Go back and try again.');
-      return;
-    }
     if (resendCooldownRemaining(email) > 0) {
       return;
     }
     setLoading(true);
-    const result = await resendAuthEmail({ email, kind });
+    const result = await captcha.run((captchaToken) => resendAuthEmail({ email, kind, next, captchaToken }));
     setLoading(false);
     if (result.error) {
       setError(result.error);
@@ -91,13 +73,7 @@ function CheckEmailBody() {
         <div className="rounded-[1.5rem] border border-orange-500/25 bg-orange-500/10 px-4 py-5 text-sm text-foreground">
           <p className="font-semibold">Inbox tip</p>
           <p className="mt-2 text-muted-foreground">
-            {email ? (
-              <>
-                Look for a message to <span className="font-semibold text-navy-900">{email}</span>.
-              </>
-            ) : (
-              'Look for a message from AskAlert.'
-            )}{' '}
+            Look for a message to <span className="font-semibold text-navy-900">{email}</span>.{' '}
             If it is not there, check spam. The link expires for your safety.
           </p>
         </div>
@@ -113,12 +89,13 @@ function CheckEmailBody() {
           </p>
         ) : null}
 
+        {captcha.widget}
         <Button
           className="w-full justify-center border-navy-900/15 bg-surface text-navy-900 shadow-sm"
           variant="secondary"
           loading={loading}
           loadingText="Sending…"
-          disabled={!email || coolingDown}
+          disabled={coolingDown}
           onClick={() => void onResend()}
         >
           <MailGlyph className="shrink-0" />
@@ -136,9 +113,14 @@ function CheckEmailBody() {
 }
 
 export default function CheckEmailPage() {
+  // Read from memory, never from the address. Opened directly or reloaded, there is nothing to show.
+  const [state] = useState(readCheckEmail);
+  if (state) return <CheckEmailBody {...state} />;
   return (
-    <Suspense fallback={<div className="min-h-screen bg-navy-950" />}>
-      <CheckEmailBody />
-    </Suspense>
+    <AuthShell title="Check your email" subtitle="Check your email for the confirmation link.">
+      <Button href="/auth/sign-in/" className="w-full">
+        Sign in
+      </Button>
+    </AuthShell>
   );
 }

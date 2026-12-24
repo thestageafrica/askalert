@@ -16,7 +16,9 @@ export function buildContentSecurityPolicy(): string {
     // Next.js + Tailwind may emit inline styles (e.g. progress width).
     "style-src 'self' 'unsafe-inline'",
     // Next.js App Router bootstrap; Serwist service worker scripts.
-    "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'",
+    "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://challenges.cloudflare.com",
+    // Turnstile runs its check in a frame.
+    "frame-src 'self' https://challenges.cloudflare.com",
     "worker-src 'self' blob:",
     "connect-src 'self' https: wss:",
     "manifest-src 'self'",

@@ -7,13 +7,13 @@ import {
   isSignInRateLimited,
   nextSignInAttempts,
 } from '@askalert/db';
-import { Button, Input } from '@askalert/ui';
+import { Button, Input, useTurnstile } from '@askalert/ui';
 import { AuthShell } from '../../../components/auth/auth-shell';
 import { GoogleGlyph, MailGlyph } from '../../../components/auth/auth-icons';
 import { PasswordField } from '../../../components/auth/password-field';
 import { useAuth } from '../../../lib/auth/auth-provider';
-import { clearHandedOffEmail, handedOffEmail } from '../../../lib/auth/email-handoff';
-import { safeNextPath } from '../../../lib/auth/safe-next';
+import { checkEmailRoute, clearHandedOffEmail, handedOffEmail } from '../../../lib/auth/email-handoff';
+import { safeNextPath, withNext } from '../../../lib/auth/safe-next';
 
 const ATTEMPTS_KEY = 'askalert.auth.signin.attempts';
 
@@ -33,6 +33,7 @@ function readAttempts(): number[] {
 function SignInForm() {
   const { signInWithPassword, signInWithMagicLink, signInWithGoogle } = useAuth();
   const router = useRouter();
+  const captcha = useTurnstile(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY);
   const search = useSearchParams();
   const next = safeNextPath(search.get('next') ?? search.get('returnTo'));
 
@@ -55,7 +56,7 @@ function SignInForm() {
     }
     setBusy('password');
     recordAttempt();
-    const result = await signInWithPassword(email.trim(), password);
+    const result = await captcha.run((token) => signInWithPassword(email.trim(), password, token));
     setBusy(null);
     if (result.error) {
       setError(result.error);
@@ -71,16 +72,13 @@ function SignInForm() {
       return;
     }
     setBusy('magic');
-    const result = await signInWithMagicLink(email.trim(), next !== '/app/' ? next : undefined);
+    const result = await captcha.run((token) => signInWithMagicLink(email.trim(), next !== '/app/' ? next : undefined, token));
     setBusy(null);
     if (result.error) {
       setError(result.error);
       return;
     }
-    const checkEmailUrl = next && next !== '/app/'
-      ? `/auth/check-email/?email=${encodeURIComponent(email.trim())}&reason=magiclink&next=${encodeURIComponent(next)}`
-      : `/auth/check-email/?email=${encodeURIComponent(email.trim())}&reason=magiclink`;
-    router.push(checkEmailUrl);
+    router.push(checkEmailRoute({ email: email.trim(), kind: 'magiclink', next }));
   };
 
   const onGoogle = async () => {
@@ -101,7 +99,7 @@ function SignInForm() {
       footer={
         <p>
           New here?{' '}
-          <Link href="/auth/sign-up/" className="font-bold text-orange-700 dark:text-orange-400">
+          <Link href={withNext('/auth/sign-up/', next)} className="font-bold text-orange-700 dark:text-orange-400">
             Create an account
           </Link>
         </p>
@@ -121,6 +119,7 @@ function SignInForm() {
             {error}
           </p>
         ) : null}
+        {captcha.widget}
         <Button
           className="w-full"
           loading={busy === 'password'}

@@ -18,4 +18,6 @@ export { Container } from './container';
 export { Section } from './section';
 export { Skeleton } from './skeleton';
 export { ScrollArea } from './scroll-area';
+export { CAPTCHA_FAILED_MESSAGE, createCaptchaGate } from './captcha-gate';
+export { TurnstileWidget, useTurnstile } from './turnstile';
 //# sourceMappingURL=index.js.map

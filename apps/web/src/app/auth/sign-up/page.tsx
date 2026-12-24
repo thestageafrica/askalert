@@ -1,24 +1,27 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Suspense, useState } from 'react';
 import { requiredConsentsGranted, scorePassword } from '@askalert/db';
-import { Button, Input } from '@askalert/ui';
+import { Button, Input, useTurnstile } from '@askalert/ui';
 import { ExistingAccountNotice, ResentNotice } from '../../../components/auth/account-notices';
 import { AuthShell } from '../../../components/auth/auth-shell';
 import { GoogleGlyph } from '../../../components/auth/auth-icons';
 import { ConsentFields, defaultConsentState } from '../../../components/auth/consent-fields';
 import { PasswordField } from '../../../components/auth/password-field';
 import { useAuth } from '../../../lib/auth/auth-provider';
-import { handOffEmail } from '../../../lib/auth/email-handoff';
+import { checkEmailRoute, handOffEmail } from '../../../lib/auth/email-handoff';
 import { phoneHintError } from '../../../lib/auth/phone';
+import { safeNextPath, withNext } from '../../../lib/auth/safe-next';
 
 type Busy = 'signup' | 'google' | null;
 
-export default function SignUpPage() {
+function SignUpForm() {
   const { signUp, signInWithGoogle } = useAuth();
   const router = useRouter();
+  const next = safeNextPath(useSearchParams().get('next'));
+  const captcha = useTurnstile(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY);
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -30,7 +33,7 @@ export default function SignUpPage() {
 
   const goWithEmail = (path: string) => {
     handOffEmail(email.trim());
-    router.push(path);
+    router.push(path === '/auth/sign-in/' ? withNext(path, next) : path);
   };
 
   const onSubmit = async () => {
@@ -54,13 +57,17 @@ export default function SignUpPage() {
       return;
     }
     setBusy('signup');
-    const result = await signUp({
-      email: email.trim(),
-      password,
-      displayName: displayName.trim(),
-      phone,
-      consents,
-    });
+    const result = await captcha.run((captchaToken) =>
+      signUp({
+        email: email.trim(),
+        password,
+        displayName: displayName.trim(),
+        phone,
+        consents,
+        next,
+        captchaToken,
+      }),
+    );
     setBusy(null);
     if (result.error) {
       setError(result.error);
@@ -70,13 +77,17 @@ export default function SignUpPage() {
       setNotice(result.outcome);
       return;
     }
-    router.push(`/auth/check-email/?email=${encodeURIComponent(email.trim())}&reason=signup`);
+    if (result.signedIn) {
+      router.replace(next);
+      return;
+    }
+    router.push(checkEmailRoute({ email: email.trim(), kind: 'signup', next }));
   };
 
   const onGoogle = async () => {
     setError(null);
     setBusy('google');
-    const result = await signInWithGoogle();
+    const result = await signInWithGoogle(next !== '/app/' ? next : undefined);
     if (result.error) {
       setBusy(null);
       setError(result.error);
@@ -90,7 +101,7 @@ export default function SignUpPage() {
       footer={
         <p>
           Already have an account?{' '}
-          <Link href="/auth/sign-in/" className="font-bold text-orange-700 dark:text-orange-400">
+          <Link href={withNext('/auth/sign-in/', next)} className="font-bold text-orange-700 dark:text-orange-400">
             Sign in
           </Link>
         </p>
@@ -140,6 +151,7 @@ export default function SignUpPage() {
           />
         ) : null}
         {notice === 'resent' ? <ResentNotice /> : null}
+        {captcha.widget}
         <Button
           className="w-full"
           loading={busy === 'signup'}
@@ -172,5 +184,13 @@ export default function SignUpPage() {
         </p>
       </div>
     </AuthShell>
+  );
+}
+
+export default function SignUpPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-navy-950" />}>
+      <SignUpForm />
+    </Suspense>
   );
 }

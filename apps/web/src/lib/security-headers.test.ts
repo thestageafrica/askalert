@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { buildContentSecurityPolicy, securityHeaders } from './security-headers';
 
@@ -27,5 +28,15 @@ describe('security headers', () => {
     expect(policy).toContain('camera=(self)');
     expect(policy).toContain('microphone=()');
     expect(policy).toContain('geolocation=()');
+  });
+});
+
+describe('Turnstile is allowed by the headers that are deployed', () => {
+  it.each([
+    ['public/_headers', readFileSync(new URL('../../public/_headers', import.meta.url), 'utf8')],
+    ['security-headers.ts', buildContentSecurityPolicy()],
+  ])('%s allows its script and frame', (_name, policy) => {
+    expect(policy).toMatch(/script-src [^;]*https:\/\/challenges\.cloudflare\.com/);
+    expect(policy).toMatch(/frame-src [^;]*https:\/\/challenges\.cloudflare\.com/);
   });
 });

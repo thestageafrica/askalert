@@ -1,0 +1,1 @@
+{"version":3,"file":"turnstile.d.ts","sourceRoot":"","sources":["../src/turnstile.tsx"],"names":[],"mappings":"AAGA,OAAO,EAA6C,KAAK,WAAW,EAAE,MAAM,gBAAgB,CAAC;AA+B7F,wBAAgB,eAAe,CAAC,EAAE,OAAO,EAAE,IAAI,EAAE,EAAE;IAAE,OAAO,EAAE,MAAM,CAAC;IAAC,IAAI,EAAE,WAAW,CAAA;CAAE,+BAiDxF;AAED,gHAAgH;AAChH,wBAAgB,YAAY,CAAC,OAAO,EAAE,MAAM,GAAG,SAAS;;;0BAhCpC,CAAC;;EAoCpB"}

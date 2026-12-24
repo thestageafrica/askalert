@@ -47,7 +47,7 @@ type AdminAuthContextValue = {
   mfaVerified: boolean;
   pendingMfaFactorId: string | null;
   enrollState: MfaEnrollState | null;
-  signInWithPassword: (email: string, password: string) => Promise<{ error: string | null }>;
+  signInWithPassword: (email: string, password: string, captchaToken?: string) => Promise<{ error: string | null }>;
   startMfaEnroll: () => Promise<{ error: string | null }>;
   verifyMfaEnroll: (code: string) => Promise<{ error: string | null }>;
   verifyMfaChallenge: (code: string) => Promise<{ error: string | null }>;
@@ -228,7 +228,7 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
   void ADMIN_IDLE_MS;
 
   const signInWithPassword = useCallback(
-    async (email: string, password: string) => {
+    async (email: string, password: string, captchaToken?: string) => {
       if (!client) {
         return { error: 'Supabase is not configured for admin yet.' };
       }
@@ -236,6 +236,7 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
         const { data, error } = await client.auth.signInWithPassword({
           email: email.trim(),
           password,
+          options: { captchaToken },
         });
         if (error || !data.user) {
           return { error: error?.message ?? 'Sign in failed.' };

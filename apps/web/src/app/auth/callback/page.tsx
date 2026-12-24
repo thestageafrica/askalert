@@ -3,20 +3,10 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { authClient } from '../../../lib/auth/supabase-auth';
-import { safeNextPath } from '../../../lib/auth/safe-next';
+import { callbackNextPath, withNext } from '../../../lib/auth/safe-next';
 
 async function wait(ms: number) {
   await new Promise((resolve) => window.setTimeout(resolve, ms));
-}
-
-/** Only paths that belong to this app (see safeNextPath); the raw value may arrive percent-encoded once more. */
-function safeNext(raw: string | null): string {
-  if (!raw) return '/app/';
-  try {
-    return safeNextPath(decodeURIComponent(raw));
-  } catch {
-    return '/app/';
-  }
 }
 
 export default function AuthCallbackPage() {
@@ -37,13 +27,13 @@ export default function AuthCallbackPage() {
       const code = params.get('code');
       const type = params.get('type');
       const errorDescription = params.get('error_description') || params.get('error');
-      const nextUrl = safeNext(params.get('next'));
+      const nextUrl = callbackNextPath(params.get('next'));
 
       if (errorDescription) {
         setMessage(errorDescription);
         await wait(1200);
         if (!cancelled) {
-          router.replace('/auth/sign-in/');
+          router.replace(withNext('/auth/sign-in/', nextUrl));
         }
         return;
       }
@@ -77,7 +67,7 @@ export default function AuthCallbackPage() {
           );
           await wait(1800);
           if (!cancelled) {
-            router.replace('/auth/sign-in/');
+            router.replace(withNext('/auth/sign-in/', nextUrl));
           }
           return;
         }
@@ -91,7 +81,7 @@ export default function AuthCallbackPage() {
         router.replace('/auth/reset-password/');
         return;
       }
-      router.replace(data.session ? nextUrl : '/auth/sign-in/');
+      router.replace(data.session ? nextUrl : withNext('/auth/sign-in/', nextUrl));
     }
 
     void finish();

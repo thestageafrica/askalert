@@ -1,30 +1,30 @@
 const COOLDOWN_MS = 60_000;
-const STORAGE_PREFIX = 'askalert.auth.resend.';
+/** Earlier versions kept the cooldown in localStorage under a key containing the email. */
+const LEGACY_PREFIX = 'askalert.auth.resend.';
+
+/** Memory only: the page that resends already loses the email on a reload. */
+const until = new Map<string, number>();
 
 export function resendCooldownRemaining(email: string, now = Date.now()): number {
-  if (typeof window === 'undefined' || !email) {
-    return 0;
-  }
-  try {
-    const raw = window.localStorage.getItem(`${STORAGE_PREFIX}${email.toLowerCase()}`);
-    if (!raw) {
-      return 0;
-    }
-    const until = Number(raw);
-    if (!Number.isFinite(until)) {
-      return 0;
-    }
-    return Math.max(0, until - now);
-  } catch {
-    return 0;
-  }
+  return email ? Math.max(0, (until.get(email.toLowerCase()) ?? 0) - now) : 0;
 }
 
 export function markResendSent(email: string, now = Date.now()): void {
-  if (typeof window === 'undefined' || !email) {
-    return;
+  if (email) until.set(email.toLowerCase(), now + COOLDOWN_MS);
+}
+
+export function purgeStoredResendKeys(): void {
+  try {
+    const storage = window.localStorage;
+    const stale: string[] = [];
+    for (let index = 0; index < storage.length; index += 1) {
+      const key = storage.key(index);
+      if (key?.startsWith(LEGACY_PREFIX)) stale.push(key);
+    }
+    stale.forEach((key) => storage.removeItem(key));
+  } catch {
+    // Storage can be blocked; then nothing was stored either.
   }
-  window.localStorage.setItem(`${STORAGE_PREFIX}${email.toLowerCase()}`, String(now + COOLDOWN_MS));
 }
 
 export function formatCooldown(ms: number): string {

@@ -62,3 +62,7 @@ export type { SkeletonProps } from './skeleton';
 
 export { ScrollArea } from './scroll-area';
 export type { ScrollAreaProps } from './scroll-area';
+
+export { CAPTCHA_FAILED_MESSAGE, createCaptchaGate } from './captcha-gate';
+export type { CaptchaGate } from './captcha-gate';
+export { TurnstileWidget, useTurnstile } from './turnstile';

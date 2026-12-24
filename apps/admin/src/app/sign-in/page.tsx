@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { isSignInRateLimited, nextSignInAttempts } from '@askalert/db';
-import { Button, Input } from '@askalert/ui';
+import { Button, Input, useTurnstile } from '@askalert/ui';
 import { AdminAuthShell } from '../../components/admin-auth-shell';
 import { useAdminAuth } from '../../lib/admin-auth';
 import { ADMIN_SIGNIN_ATTEMPTS_KEY } from '../../lib/admin-session';
@@ -24,6 +24,7 @@ function AdminSignInForm() {
     verifyMfaChallenge,
   } = useAdminAuth();
   const router = useRouter();
+  const captcha = useTurnstile(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY);
   const search = useSearchParams();
   const nextParam = search.get('next');
   const next = nextParam && nextParam.startsWith('/') ? nextParam : '/';
@@ -127,6 +128,8 @@ function AdminSignInForm() {
           </p>
         ) : null}
 
+        {step === 'password' ? captcha.widget : null}
+
         <Button
           className="w-full"
           loading={loading}
@@ -145,7 +148,8 @@ function AdminSignInForm() {
                 JSON.stringify(nextSignInAttempts(attempts)),
               );
               setLoading(true);
-              void signInWithPassword(email, password)
+              void captcha
+                .run((token) => signInWithPassword(email, password, token))
                 .then(({ error: signError }) => {
                   setLoading(false);
                   if (signError) {

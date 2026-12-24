@@ -29,6 +29,7 @@ import type {
   RequestStatus,
 } from './types';
 import { webSupabaseEnabled } from '../supabase-browser';
+import { browserSafeAccount } from '../privacy/browser-safe';
 
 /** Chats and account settings only. Requests live in Supabase (Prompt 81). */
 const DEFAULT_STORAGE_KEY = 'askalert.mock.v1';
@@ -59,7 +60,7 @@ function writePersisted(storageKey: string, data: PersistedMock): void {
     return;
   }
   try {
-    window.sessionStorage.setItem(storageKey, JSON.stringify(data));
+    window.sessionStorage.setItem(storageKey, JSON.stringify({ ...data, account: browserSafeAccount(data.account) }));
   } catch {
     // Ignore quota / private-mode failures.
   }

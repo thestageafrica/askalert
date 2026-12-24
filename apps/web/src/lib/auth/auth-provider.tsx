@@ -21,6 +21,9 @@ import { Button } from '@askalert/ui';
 import { detachPushSubscription, ensurePushRegistered, listenForPushResync } from '../app/push-client';
 import { authClient, authRedirectTo } from './supabase-auth';
 import { CROSS_TAB_MESSAGE, crossTabChange, type CrossTabChange } from './cross-tab';
+import { emailLinkSignIn, passwordReset, passwordSignIn, resendSignUp, type AuthCallsClient } from './auth-calls';
+import { purgeStoredResendKeys } from './resend-cooldown';
+import { withNext } from './safe-next';
 import { submitSignUp, type SignUpClient, type SignUpOutcome } from './sign-up';
 import { PHONE_TAKEN_MESSAGE, phoneUniqueErrorMessage, toE164Phone } from './phone';
 
@@ -42,12 +45,14 @@ type AuthContextValue = {
   lastMode: AppMode;
   supabaseConfigured: boolean;
   refreshAccount: () => Promise<void>;
-  signInWithPassword: (email: string, password: string) => Promise<{ error: string | null }>;
-  signInWithMagicLink: (email: string, next?: string) => Promise<{ error: string | null }>;
+  signInWithPassword: (email: string, password: string, captchaToken?: string) => Promise<{ error: string | null }>;
+  signInWithMagicLink: (email: string, next?: string, captchaToken?: string) => Promise<{ error: string | null }>;
   signInWithGoogle: (next?: string) => Promise<{ error: string | null }>;
   resendAuthEmail: (input: {
     email: string;
     kind: 'signup' | 'magiclink' | 'recovery';
+    next?: string;
+    captchaToken?: string;
   }) => Promise<{ error: string | null }>;
   signUp: (input: {
     email: string;
@@ -55,8 +60,10 @@ type AuthContextValue = {
     displayName: string;
     phone: string;
     consents: ConsentInput[];
-  }) => Promise<{ error: string | null; outcome?: SignUpOutcome | null }>;
-  resetPassword: (email: string) => Promise<{ error: string | null }>;
+    next?: string;
+    captchaToken?: string;
+  }) => Promise<{ error: string | null; outcome?: SignUpOutcome | null; signedIn?: boolean }>;
+  resetPassword: (email: string, captchaToken?: string) => Promise<{ error: string | null }>;
   updatePassword: (password: string) => Promise<{ error: string | null }>;
   /** Save WhatsApp phone on the profile (used after Google signup). */
   completePhone: (phone: string) => Promise<{ error: string | null }>;
@@ -201,6 +208,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [client, loadAccount]);
 
+  useEffect(purgeStoredResendKeys, []);
+
   // Keeps this device registered for push without ever prompting: on app start, after sign-in, and when the service worker
   // reports a changed subscription. Sign-out still removes this browser's row (detachPushSubscription); this restores it at the
   // next sign-in. Does nothing unless permission is already granted and the person's push switch is on.
@@ -213,6 +222,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<AuthContextValue>(() => {
     const fail = (error: string) => ({ error });
+    const callbackUrl = (next?: string) => authRedirectTo(withNext('/auth/callback/', next));
+    const calls = () => client!.auth as unknown as AuthCallsClient;
 
     return {
       ready,
@@ -223,24 +234,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       lastMode,
       supabaseConfigured: Boolean(client),
       refreshAccount,
-      async signInWithPassword(email, password) {
+      async signInWithPassword(email, password, captchaToken) {
         if (!client) {
           return fail('Supabase is not configured yet.');
         }
-        const { error } = await runLocalAuth(() => client.auth.signInWithPassword({ email, password }));
+        const { error } = await runLocalAuth(() => passwordSignIn(calls(), email, password, captchaToken));
         return { error: error?.message ?? null };
       },
-      async signInWithMagicLink(email, next) {
+      async signInWithMagicLink(email, next, captchaToken) {
         if (!client) {
           return fail('Supabase is not configured yet.');
         }
-        const callbackPath = next
-          ? `/auth/callback/?next=${encodeURIComponent(next)}`
-          : '/auth/callback/';
-        const { error } = await client.auth.signInWithOtp({
-          email,
-          options: { emailRedirectTo: authRedirectTo(callbackPath) },
-        });
+        const { error } = await emailLinkSignIn(calls(), email, callbackUrl(next), captchaToken);
         return { error: error?.message ?? null };
       },
       async signInWithGoogle(next) {
@@ -268,10 +273,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         window.location.assign(data.url);
         return { error: null };
       },
-      async resendAuthEmail(input: {
-        email: string;
-        kind: 'signup' | 'magiclink' | 'recovery';
-      }) {
+      async resendAuthEmail(input) {
         if (!client) {
           return fail('Supabase is not configured yet.');
         }
@@ -279,27 +281,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!email) {
           return fail('Enter your email first.');
         }
-        if (input.kind === 'signup') {
-          const { error } = await client.auth.resend({
-            type: 'signup',
-            email,
-            options: { emailRedirectTo: authRedirectTo('/auth/callback/') },
-          });
-          return { error: error?.message ?? null };
-        }
-        if (input.kind === 'recovery') {
-          const { error } = await client.auth.resetPasswordForEmail(email, {
-            redirectTo: authRedirectTo('/auth/reset-password/'),
-          });
-          return { error: error?.message ?? null };
-        }
-        const { error } = await client.auth.signInWithOtp({
-          email,
-          options: { emailRedirectTo: authRedirectTo('/auth/callback/') },
-        });
+        const { error } =
+          input.kind === 'signup'
+            ? await resendSignUp(calls(), email, callbackUrl(input.next), input.captchaToken)
+            : input.kind === 'recovery'
+              ? await passwordReset(calls(), email, authRedirectTo('/auth/reset-password/'), input.captchaToken)
+              : await emailLinkSignIn(calls(), email, callbackUrl(input.next), input.captchaToken);
         return { error: error?.message ?? null };
       },
-      async signUp({ email, password, displayName, phone, consents }) {
+      async signUp({ email, password, displayName, phone, consents, next, captchaToken }) {
         if (!client) {
           return fail('Supabase is not configured yet.');
         }
@@ -312,7 +302,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           password,
           displayName,
           phoneE164,
-          redirectTo: authRedirectTo('/auth/callback/'),
+          redirectTo: callbackUrl(next),
+          captchaToken,
         });
         if (result.error) {
           return { error: result.error };
@@ -337,15 +328,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             onConflict: 'user_id,type,version',
           });
         }
-        return { error: null, outcome: result.outcome };
+        return { error: null, outcome: result.outcome, signedIn: result.hasSession };
       },
-      async resetPassword(email) {
+      async resetPassword(email, captchaToken) {
         if (!client) {
           return fail('Supabase is not configured yet.');
         }
-        const { error } = await client.auth.resetPasswordForEmail(email, {
-          redirectTo: authRedirectTo('/auth/reset-password/'),
-        });
+        const { error } = await passwordReset(calls(), email, authRedirectTo('/auth/reset-password/'), captchaToken);
         return { error: error?.message ?? null };
       },
       async updatePassword(password) {
