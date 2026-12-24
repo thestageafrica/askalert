@@ -9,7 +9,11 @@ const { assertProductionEnv } = require('./assert-production-env.cjs') as {
   assertProductionEnv: () => void;
 };
 loadMonorepoEnv(__dirname);
-assertProductionEnv();
+// Only enforce during `next build`, as apps/web does: `next lint` also loads this file, with NODE_ENV=production and no
+// Supabase settings in CI.
+if (process.argv.includes('build')) {
+  assertProductionEnv();
+}
 
 const nextConfig: NextConfig = {
   output: 'export',
