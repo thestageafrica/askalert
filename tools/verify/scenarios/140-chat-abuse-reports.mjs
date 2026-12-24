@@ -71,10 +71,14 @@ export const tests = [
         const { rows } = await call(as, who, "select public.admin_list_chat_reports('open') as r");
         const mine = rows[0].r.filter((r) => r.conversation_id === conversationId);
         assert.ok(mine.length >= 1);
-        assert.ok(mine[0].recent_messages.some((m) => m.body === 'You are all useless'));
+        assert.equal(mine[0].recent_messages, undefined, 'the list carries no chat text');
         assert.equal(mine[0].request_ref, 'ASK-ABUSE1');
       }
       await assert.rejects(call(as, buyer, "select public.admin_list_chat_reports('open')"), /not_authorised/);
+      const list = (await call(as, ops, "select public.admin_list_chat_reports('open') as r")).rows[0].r;
+      const report = list.find((r) => r.conversation_id === conversationId);
+      const opened = (await call(as, ops, "select public.admin_open_chat_report($1, 'report') as r", [report.id])).rows[0].r;
+      assert.ok(opened.recent_messages.some((m) => m.body === 'You are all useless'));
     },
   },
   {
@@ -116,8 +120,11 @@ export const tests = [
       const { rows } = await call(as, ops, "select public.admin_list_chat_reports('all') as r");
       const mine = rows[0].r.filter((r) => r.conversation_id === conversationId);
       assert.equal(mine[0].reporter_name, 'Ada Buyer');
-      assert.ok(String(mine[0].reporter_email).endsWith('@buyer.test'));
-      assert.equal(mine[0].reporter_phone, '+2348031234567');
+      assert.equal(mine[0].reporter_email, undefined);
+      assert.equal(mine[0].reporter_phone, undefined);
+      const contact = (await call(as, ops, "select public.admin_reveal_report_contact($1, 'following up the report') as r", [mine[0].id])).rows[0].r;
+      assert.ok(String(contact.email).endsWith('@buyer.test'));
+      assert.equal(contact.phone, '+2348031234567');
       assert.ok(Number(mine[0].reporter_report_count) >= 5);
       const open = mine.find((r) => r.status === 'open');
       await call(as, ops, "select public.admin_set_chat_report_status($1, 'dismissed', 'No breach found.')", [open.id]);

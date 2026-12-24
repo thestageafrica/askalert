@@ -5,6 +5,9 @@ import { Button } from '@askalert/ui';
 import { z } from 'zod';
 import { adminBrowserClient } from '../lib/supabase-browser';
 import { adminRpc } from '../lib/admin-rpc';
+import { viewerErrorText } from '../lib/chat-viewer';
+import { useAdminStore } from '../lib/admin-store';
+import { OpenWithReason } from './open-with-reason';
 import { ConfirmDialog, EmptyState, LoadingRows, Notice, Panel, StatGrid, StatTile, StatusBadge } from './admin-ui';
 
 const queueSchema = z.object({
@@ -23,7 +26,6 @@ const queueSchema = z.object({
       id: z.string(),
       sender_role: z.string(),
       state: z.enum(['pending_model', 'needs_person']),
-      body: z.string(),
       flags: z.array(z.string()),
       reason_code: z.string().nullable(),
       created_at: z.string(),
@@ -63,6 +65,8 @@ function whenText(iso: string | null) {
 export function ModerationQueue() {
   const [data, setData] = useState<Queue | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const { role } = useAdminStore();
+  const [texts, setTexts] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState<{ id: string; action: 'release' | 'block' } | null>(null);
 
@@ -81,6 +85,15 @@ export function ModerationQueue() {
     const timer = window.setInterval(() => void load(), 30_000);
     return () => window.clearInterval(timer);
   }, [load]);
+
+  async function openMessage(id: string, reason: string, note: string) {
+    const sb = adminBrowserClient();
+    if (!sb) { setNotice('Sign in required.'); return; }
+    const res = await adminRpc<{ body?: string }>(sb, 'admin_open_review_message', { p_review_id: id, p_reason_code: reason, p_note: note || null });
+    if (res.error || typeof res.data?.body !== 'string') { setNotice(viewerErrorText(res.error?.message)); return; }
+    const body = res.data.body;
+    setTexts((current) => ({ ...current, [id]: body }));
+  }
 
   async function decide() {
     if (!confirm) return;
@@ -135,11 +148,15 @@ export function ModerationQueue() {
                     <StatusBadge key={f} tone="warning">{FLAG_TEXT[f] ?? f}</StatusBadge>
                   ))}
                 </div>
-                <p className="mt-2 whitespace-pre-wrap break-words rounded-xl border border-border bg-card p-3 text-sm text-foreground">{item.body || 'No text'}</p>
+                {item.id in texts ? (
+                  <p className="mt-2 whitespace-pre-wrap break-words rounded-xl border border-border bg-card p-3 text-sm text-foreground">{texts[item.id] || 'No text'}</p>
+                ) : role !== 'read_only' ? (
+                  <OpenWithReason label="Show the message (recorded)" initialReason="moderation_flag" onOpen={(reason, note) => openMessage(item.id, reason, note)} />
+                ) : null}
                 {item.reason_code ? <p className="mt-1 text-xs text-muted-foreground">Why it is here: {item.reason_code.replace(/_/g, ' ')}</p> : null}
                 <div className="mt-3 flex flex-wrap gap-2">
-                  <Button type="button" variant="primary" disabled={busy} onClick={() => setConfirm({ id: item.id, action: 'release' })}>Release</Button>
-                  <Button type="button" variant="ghost" disabled={busy} onClick={() => setConfirm({ id: item.id, action: 'block' })}>Stop</Button>
+                  <Button type="button" variant="primary" disabled={busy || !(item.id in texts)} onClick={() => setConfirm({ id: item.id, action: 'release' })}>Release</Button>
+                  <Button type="button" variant="ghost" disabled={busy || !(item.id in texts)} onClick={() => setConfirm({ id: item.id, action: 'block' })}>Stop</Button>
                 </div>
               </li>
             ))}

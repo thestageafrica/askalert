@@ -218,6 +218,12 @@ export const tests = [
       const q = (await call(as, support, 'select public.admin_moderation_queue() as r')).rows[0].r;
       const mine = q.items.filter((i) => i.conversation_id === t.conversationId);
       assert.equal(mine.length, 2);
+      // The queue carries no text: each message is opened with a reason.
+      for (const item of mine) {
+        assert.equal(item.body, undefined);
+        const opened = (await call(as, support, "select public.admin_open_review_message($1, 'moderation_flag') as r", [item.id])).rows[0].r;
+        item.body = opened.body;
+      }
       assert.ok(mine.some((i) => i.body === 'Please bring the receipt on Friday'));
       assert.ok(q.counts.needs_person >= 2);
       await assert.rejects(() => call(as, readonly, "select public.admin_moderation_decide($1, 'release')", [mine[0].id]));

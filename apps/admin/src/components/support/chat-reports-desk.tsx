@@ -9,12 +9,17 @@ import { useAdminStore } from '../../lib/admin-store';
 import {
   categoryLabel,
   reportErrorText,
+  openedReportSchema,
+  reporterContactSchema,
   reportListSchema,
   sortReports,
   type ChatReportRow,
+  type OpenedReport,
+  type ReporterContact,
   type ReportView,
 } from '../../lib/chat-reports';
-import { chatViewerHref } from '../../lib/chat-viewer';
+import { chatViewerHref, viewerErrorText } from '../../lib/chat-viewer';
+import { OpenWithReason } from '../open-with-reason';
 import type { Tone } from '../../lib/status-tone';
 import { AdminChatPhotos } from './admin-chat-photos';
 import { showsText } from '../../lib/chat-photos';
@@ -110,12 +115,23 @@ export function ChatReportsDesk() {
   );
 }
 
-function ReporterBlock({ row }: { row: ChatReportRow }) {
+function ReporterBlock({ row, mayOpen }: { row: ChatReportRow; mayOpen: boolean }) {
+  const [contact, setContact] = useState<ReporterContact | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  async function reveal(_reason: string, note: string) {
+    const db = adminBrowserClient();
+    if (!db) return;
+    const res = await adminRpc(db, 'admin_reveal_report_contact', { p_report_id: row.id, p_note: note });
+    const parsed = reporterContactSchema.safeParse(res.data);
+    if (res.error || !parsed.success) return setProblem(viewerErrorText(res.error?.message));
+    setProblem(null);
+    setContact(parsed.data);
+  }
+
   const name = row.reporter_business ?? row.reporter_name ?? 'No name on file';
   const facts: Array<[string, string]> = [
     ['Role', roleWord(row.reporter_role)],
-    ['Email', row.reporter_email ?? 'None'],
-    ['Phone', row.reporter_phone ?? 'None'],
     ['Joined', row.reporter_joined_at ? when(row.reporter_joined_at) : 'Unknown'],
     ['Reports sent', String(row.reporter_report_count)],
   ];
@@ -134,6 +150,15 @@ function ReporterBlock({ row }: { row: ChatReportRow }) {
           </div>
         ))}
       </dl>
+      {contact ? (
+        <dl className="mt-2 grid gap-x-4 text-sm sm:grid-cols-2">
+          <div><dt className="text-[11px] font-bold uppercase text-muted-foreground">Email</dt><dd className="[overflow-wrap:anywhere]">{contact.email ?? 'None'}</dd></div>
+          <div><dt className="text-[11px] font-bold uppercase text-muted-foreground">Phone</dt><dd>{contact.phone ?? 'None'}</dd></div>
+        </dl>
+      ) : mayOpen ? (
+        <OpenWithReason label="Show email and phone (recorded)" noteRequired onOpen={reveal} />
+      ) : null}
+      {problem ? <p className="mt-1 text-sm font-semibold text-danger" role="alert">{problem}</p> : null}
       {row.reporter_report_count > 3 ? (
         <p className="mt-2 text-xs font-semibold text-warning">This person has sent several reports. Check the pattern before deciding.</p>
       ) : null}
@@ -158,6 +183,18 @@ function ReportCard({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const waiting = row.status === 'open' || row.status === 'reviewing';
+  const [opened, setOpened] = useState<OpenedReport | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  async function openMessages(reason: string, why: string) {
+    const db = adminBrowserClient();
+    if (!db) return;
+    const res = await adminRpc(db, 'admin_open_chat_report', { p_report_id: row.id, p_reason_code: reason, p_note: why || null });
+    const parsed = openedReportSchema.safeParse(res.data);
+    if (res.error || !parsed.success) return setProblem(viewerErrorText(res.error?.message));
+    setProblem(null);
+    setOpened(parsed.data);
+  }
 
   const set = async (status: ChatReportRow['status'], message: string) => {
     if ((status === 'resolved' || status === 'dismissed') && !note.trim()) {
@@ -204,11 +241,13 @@ function ReportCard({
 
       {open ? (
         <div className="space-y-4 border-t border-border/60 px-4 py-4">
-          <ReporterBlock row={row} />
-          {row.reported_message ? (
+          <ReporterBlock row={row} mayOpen={mayAct} />
+          {!opened && mayAct ? <OpenWithReason label="Show the messages (recorded)" initialReason="report" onOpen={openMessages} /> : null}
+          {problem ? <p className="text-sm font-semibold text-danger" role="alert">{problem}</p> : null}
+          {opened?.reported_message ? (
             <div className="rounded-xl border border-danger/30 bg-danger/5 px-3 py-2.5">
               <p className="text-[11px] font-bold uppercase tracking-wide text-danger">Message they flagged</p>
-              <p className="mt-1 text-sm text-foreground [overflow-wrap:anywhere]">{row.reported_message}</p>
+              <p className="mt-1 text-sm text-foreground [overflow-wrap:anywhere]">{opened.reported_message}</p>
             </div>
           ) : null}
           {row.conversation_kind === 'buyer_vendor' ? (
@@ -216,13 +255,14 @@ function ReportCard({
               Open the full chat (recorded)
             </Link>
           ) : null}
+          {opened ? (
           <div>
             <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Last messages in the chat</p>
-            {row.recent_messages.length === 0 ? (
+            {opened.recent_messages.length === 0 ? (
               <p className="mt-1 text-sm text-muted-foreground">No messages.</p>
             ) : (
               <ul className="mt-2 space-y-2">
-                {row.recent_messages.map((m) => (
+                {opened.recent_messages.map((m) => (
                   <li key={m.id} className="rounded-xl bg-surface-subtle px-3 py-2">
                     <p className="text-[11px] font-bold text-muted-foreground">
                       {speaker(m.role)} · {when(m.at)}
@@ -236,6 +276,7 @@ function ReportCard({
               </ul>
             )}
           </div>
+          ) : null}
           {row.request_id ? (
             <a href={`/requests/detail/?id=${encodeURIComponent(row.request_id)}`} className="inline-flex min-h-11 items-center text-sm font-bold text-orange-text underline underline-offset-2">
               Open the request

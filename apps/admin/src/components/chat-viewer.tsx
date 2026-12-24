@@ -10,6 +10,7 @@ import {
   isViewReason,
   reasonLabel,
   speakerLabel,
+  surfaceLabel,
   viewerErrorText,
   type ChatViews,
   type ConversationView,
@@ -190,7 +191,7 @@ export function ChatViewAudit() {
           </Button>
         </div>
       </Panel>
-      <Panel id="views" title="Who opened which chat" description="Newest 200. Choose a name or a chat id to filter.">
+      <Panel id="views" title="Who opened what" description="Newest 200. Choose a name or a chat id to filter.">
         {staff || conversation ? (
           <Button
             type="button"
@@ -214,6 +215,7 @@ export function ChatViewAudit() {
                   <th className="py-1 pr-4">When</th>
                   <th className="py-1 pr-4">Staff</th>
                   <th className="py-1 pr-4">Chat</th>
+                  <th className="py-1 pr-4">Opened</th>
                   <th className="py-1 pr-4">Reason</th>
                   <th className="py-1 text-right">Messages</th>
                 </tr>
@@ -232,6 +234,7 @@ export function ChatViewAudit() {
                         {v.conversation_id.slice(0, 8)}
                       </button>
                     </td>
+                    <td className="py-1 pr-4">{surfaceLabel(v.surface)}</td>
                     <td className="py-1 pr-4">
                       {reasonLabel(v.reason_code)}
                       {v.note ? <span className="block text-muted-foreground">{v.note}</span> : null}

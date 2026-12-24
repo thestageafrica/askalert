@@ -43,6 +43,7 @@ export const chatViewsSchema = z.object({
       staff_id: z.string(),
       staff_name: z.string(),
       conversation_id: z.string(),
+      surface: z.string().default('chat_viewer'),
       reason_code: z.string(),
       note: z.string().nullable(),
       case_id: z.string().nullable(),
@@ -52,6 +53,14 @@ export const chatViewsSchema = z.object({
   ),
 });
 export type ChatViews = z.infer<typeof chatViewsSchema>;
+
+const SURFACES: Record<string, string> = {
+  chat_viewer: 'Whole chat',
+  chat_report: 'Chat report messages',
+  reporter_contact: 'Reporter email and phone',
+  review_queue: 'Message under review',
+};
+export const surfaceLabel = (value: string): string => SURFACES[value] ?? value;
 
 export function speakerLabel(role: string, view: Pick<ConversationView, 'buyer_label' | 'vendor_label'>): string {
   if (role === 'buyer') return view.buyer_label;
@@ -67,9 +76,10 @@ export function chatViewerHref(conversationId: string, reason: ViewReason, caseI
 }
 
 const ERRORS: Array<[RegExp, string]> = [
-  [/permission_denied/, 'Only support staff and super admins can open chats.'],
+  [/permission_denied/, 'Your role cannot open this.'],
   [/rate_limited/, 'You have opened the most chats allowed for one hour. Try again later.'],
   [/case_not_found/, 'No matching report, dispute, flag or ticket was found for this chat.'],
+  [/report_not_found|review_not_found/, 'That item is no longer there. Reload the page.'],
   [/conversation_not_found/, 'There is no buyer and vendor chat with that id.'],
   [/reason_has_contact/, 'Do not put phone numbers or emails in the note.'],
   [/reason_(required|length)/, 'Choose a reason. A note, when given, needs 5 to 200 characters.'],

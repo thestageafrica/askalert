@@ -11,8 +11,6 @@ export const reportRowSchema = z.object({
   reporter_role: z.string().nullable().default(null),
   reporter_name: z.string().nullable().default(null),
   reporter_user_id: z.string().nullable().default(null),
-  reporter_email: z.string().nullable().default(null),
-  reporter_phone: z.string().nullable().default(null),
   reporter_business: z.string().nullable().default(null),
   reporter_joined_at: z.string().nullable().default(null),
   reporter_report_count: z.coerce.number().default(1),
@@ -22,13 +20,19 @@ export const reportRowSchema = z.object({
   conversation_kind: z.string().nullable().default(null),
   request_id: z.string().nullable().default(null),
   request_ref: z.string().nullable().default(null),
-  reported_message: z.string().nullable().default(null),
-  recent_messages: z
-    .array(z.object({ id: z.string(), role: z.string(), body: z.string().nullable().default(''), at: z.string(), photos: photosSchema }))
-    .default([]),
 });
 export type ChatReportRow = z.infer<typeof reportRowSchema>;
 export const reportListSchema = z.array(reportRowSchema);
+
+/** The messages of one report, returned only when it is opened with a reason. */
+export const openedReportSchema = z.object({
+  reported_message: z.string().nullable(),
+  recent_messages: z.array(z.object({ id: z.string(), role: z.string(), body: z.string().nullable(), at: z.string(), photos: photosSchema })),
+});
+export type OpenedReport = z.infer<typeof openedReportSchema>;
+
+export const reporterContactSchema = z.object({ email: z.string().nullable(), phone: z.string().nullable() });
+export type ReporterContact = z.infer<typeof reporterContactSchema>;
 
 export type ReportView = 'open' | 'done' | 'all';
 

@@ -10,8 +10,6 @@ const row = (over: Partial<ChatReportRow>): ChatReportRow => ({
   reporter_role: 'buyer',
   reporter_name: null,
   reporter_user_id: null,
-  reporter_email: null,
-  reporter_phone: null,
   reporter_business: null,
   reporter_joined_at: null,
   reporter_report_count: 1,
@@ -21,8 +19,6 @@ const row = (over: Partial<ChatReportRow>): ChatReportRow => ({
   conversation_kind: null,
   request_id: null,
   request_ref: null,
-  reported_message: null,
-  recent_messages: [],
   ...over,
 });
 
@@ -42,6 +38,15 @@ describe('chat reports', () => {
       { id: '1', status: 'open', category: 'spam', reason: 'r', created_at: 'now', conversation_id: 'c' },
     ]);
     expect(parsed.success).toBe(true);
+  });
+
+  it('keeps no message text, email or phone in the list', () => {
+    const [parsed] = reportListSchema.parse([
+      { id: '1', status: 'open', category: 'spam', reason: 'r', created_at: 'now', conversation_id: 'c', reporter_email: 'x', reporter_phone: 'y', reported_message: 'z' },
+    ]);
+    expect(parsed).not.toHaveProperty('reporter_email');
+    expect(parsed).not.toHaveProperty('reporter_phone');
+    expect(parsed).not.toHaveProperty('reported_message');
   });
 
   it('gives plain words for labels and errors', () => {
