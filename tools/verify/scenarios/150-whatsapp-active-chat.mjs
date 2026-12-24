@@ -22,7 +22,7 @@ const config = {
 };
 
 /** One phone, run through process-job.ts (the deployed bundle) with every database call taken from supabase-store.ts. */
-async function phone(admin, as, who) {
+export async function phone(admin, as, who) {
   const { processWhatsAppWebhookJob } = await load('supabase/functions/process-jobs/whatsapp-bundle.js');
   const { createSupabaseWhatsAppStore } = await load('supabase/functions/process-jobs/supabase-store.ts');
   const service = (sql, values) => as({ role: 'service_role' }, (c) => c.query(sql, values));
@@ -57,7 +57,7 @@ async function phone(admin, as, who) {
     waProfileName: 'P150', ...(who.identityState ? { identityState: who.identityState } : {}),
   };
   const state = { out: [], humanControlled: Boolean(who.humanControlled), rate: { allowed: true, noticeNeeded: false }, duplicate: false, relayThrows: false, handedBack: 0, swallow: false, draftAgeHours: 0, quoteLeads: [], holdExpired: false, expireCalls: [] };
-  const draft = who.draft ? { step: who.draftStep ?? 'details', draft: { categorySlug: 'home-care', items: [] }, schemaVersion: 1, updatedAt: new Date().toISOString(), history: [], gaps: [], replyVersion: 1 } : null;
+  let draft = who.draft ? { step: who.draftStep ?? 'details', draft: { categorySlug: 'home-care', items: [] }, schemaVersion: 1, updatedAt: new Date().toISOString(), history: [], gaps: [], replyVersion: 1 } : null;
   const store = {
     lockIdentity: async () => {}, unlockIdentity: async () => {},
     upsertIdentity: async () => ({ identity, created: false }), ensureBuyer: async () => who.userId,
@@ -67,11 +67,12 @@ async function phone(admin, as, who) {
     insertInboundMessage: async () => ({ id: randomUUID(), inserted: !state.duplicate }), updateMessageBody: async () => {},
     markThreadInbound: async () => {}, markInboundVendorMode: async () => {},
     loadConversationState: async () => (draft ? { session: draft, draft: draft.draft, schemaVersion: 1, updatedAt: new Date(Date.now() - state.draftAgeHours * 3600_000).toISOString() } : { session: null, draft: null, schemaVersion: 1 }),
-    saveConversationState: async () => {},
+    saveConversationState: async (input) => { draft = input.session; state.draftAgeHours = 0; },
     enqueueOutbox: async (o) => { state.out.push(o); return { inserted: !(state.swallow && !o.idempotencyKey.startsWith('fallback:')) }; },
     createRequestFromCapture: async () => null, persistCatalogGaps: async () => {}, recordStatusEvent: async () => true,
     bumpInboundRate: async () => state.rate, markLinkOutSent: async () => {},
     loadPlanState: async () => (who.planOpen ? openPlan(who.userId) : null), markWebhookProcessed: async () => {}, log: () => {},
+    isVendorMessage: real.isVendorMessage, cancelRelay: real.cancelRelay,
     getPendingAction: real.getPendingAction, setPendingAction: real.setPendingAction, clearPendingAction: real.clearPendingAction,
     chatTitle: real.chatTitle, chatParty: real.chatParty, flowYields: real.flowYields, setActiveChat: real.setActiveChat, recordOutcome: real.recordOutcome,
     resolveLeadContext: real.resolveLeadContext, listOpenVendorLeads: real.listOpenVendorLeads,
@@ -108,6 +109,7 @@ async function phone(admin, as, who) {
   };
   return {
     state,
+    session: () => draft,
     out: () => state.out,
     tap: (id) => say({ type: 'interactive', interactive: { type: 'button_reply', button_reply: { id, title: 'x' } } }),
     pick: (id) => say({ type: 'interactive', interactive: { type: 'list_reply', list_reply: { id, title: 'x' } } }),
@@ -117,7 +119,7 @@ async function phone(admin, as, who) {
 }
 
 /** A buyer and a vendor with a chat, both with an open WhatsApp window. Plan switch restored by the cleanup test. */
-async function pair(admin, as, existingVendor) {
+export async function pair(admin, as, existingVendor) {
   await admin.query("update public.plan_versions set limits = jsonb_set(limits, '{whatsappEnabled}', 'true'::jsonb) where plan_id = 'plan_buyer_free'");
   const w = await world(admin, as);
   let vendorSide = { identityId: w.identityId, waId: w.waId, userId: w.vendor.userId, profileId: w.vendor.profileId };
@@ -136,9 +138,9 @@ async function pair(admin, as, existingVendor) {
   return { ...w, conversationId, vendorSide, buyerSide: { identityId: buyerIdentity, waId: buyerWa, userId: w.buyer } };
 }
 
-const say = (admin, as, conversationId, role, body) =>
+export const say = (admin, as, conversationId, role, body) =>
   as({ role: 'service_role' }, (c) => c.query("select public.conversation_send($1, $2, 'in_app', $3) as r", [conversationId, body, role]));
-const msgs = async (admin, conversationId) =>
+export const msgs = async (admin, conversationId) =>
   (await admin.query("select sender_role as r, body from public.messages where conversation_id = $1 and sender_role in ('buyer','vendor') order by seq", [conversationId])).rows;
 const outcomes = async (admin, identityId) =>
   (await admin.query('select outcome, route from public.whatsapp_inbound_outcomes where identity_id = $1 order by created_at, id', [identityId])).rows;
@@ -191,13 +193,16 @@ export const tests = [
     },
   },
   {
-    name: '4. the buyer types without a button, with a request draft open: it reaches the vendor, not the draft',
+    name: '4. the buyer types with a request question open: it answers the draft, never the vendor; a reply to the vendor message reaches them',
     async run({ admin, as }) {
       const p = await pair(admin, as);
-      const buyer = await phone(admin, as, { ...p.buyerSide, draft: true });
+      const buyer = await phone(admin, as, { ...p.buyerSide, draft: true, planOpen: true });
       await say(admin, as, p.conversationId, 'vendor', 'I can do 45,000 on Friday');
-      const answer = await buyer.text('Friday is fine');
-      assert.match(answer, SENT_VENDOR);
+      const before = (await msgs(admin, p.conversationId)).length;
+      assert.match(await buyer.text('Friday is fine'), /Please send a number, for example 3\./);
+      assert.equal((await msgs(admin, p.conversationId)).length, before);
+      await admin.query("update public.whatsapp_outbox set provider_wamid = $2 where identity_id = $1 and idempotency_key like 'relay:%'", [p.buyerSide.identityId, `wamid.v.${p.conversationId}`]);
+      assert.match(await buyer.text('Friday is fine', `wamid.v.${p.conversationId}`), SENT_VENDOR);
       assert.deepEqual((await msgs(admin, p.conversationId)).at(-1), { r: 'buyer', body: 'Friday is fine' });
     },
   },
@@ -410,7 +415,7 @@ export const tests = [
     },
   },
   {
-    name: '13. a buyer draft: expires after 24 hours, a vendor message beats it, other text gets "unfinished request", not the date error',
+    name: '13. a buyer draft: keeps typed text from a vendor, offers to continue once old, other text gets "unfinished request", not the date error',
     async run({ admin, as }) {
       const p = await pair(admin, as);
       await assignHighRequestPlan(admin, p.buyer);
@@ -420,15 +425,15 @@ export const tests = [
       assert.ok(!/date is in the past/.test(buyer.out().map((o) => o.payload.body).join(' ')));
       assert.equal(await buyer.text('Okay'), 'You have an unfinished request. Reply Continue, Cancel or Menu.');
       assert.notEqual(await buyer.text('Continue'), 'You have an unfinished request. Reply Continue, Cancel or Menu.');
-      // A vendor message is waiting: the typed text goes to the vendor, not the draft.
+      // A vendor message is waiting: the draft still keeps the typed text.
       await say(admin, as, p.conversationId, 'vendor', 'I can come Friday');
-      assert.match(await buyer.text('Friday is fine'), SENT_VENDOR);
+      assert.doesNotMatch(await buyer.text('Friday is fine'), SENT_VENDOR);
       // 24 hours without touching it: the draft is gone and does not take the message (no "unfinished request" either).
       const old = await phone(admin, as, { ...p.buyerSide, planOpen: true, draft: true, draftStep: 'confirm' });
       await admin.query("update public.whatsapp_active_chat set counterpart_at = now() - interval '100 hours' where identity_id = $1", [p.buyerSide.identityId]);
       old.state.draftAgeHours = 30;
       const answer = await old.text('Hi');
-      assert.ok(!/unfinished request|date is in the past/.test(answer), answer);
+      assert.equal(answer, 'Continue your request? What you told us is saved.');
     },
   },
   {

@@ -15,6 +15,7 @@ import {
   formatDraftSummaryLines,
   isSessionStale,
   promptResumeOrRestart,
+  promptContinueRequest,
   constrainedOptionsForPrompt,
   normaliseTranscript,
   parseFreeTextRequest,
@@ -233,6 +234,10 @@ export type WhatsAppStore = {
     contextWamid?: string | null;
     conversationId?: string | null;
   }) => Promise<RelayReplyResult>;
+  /** True when the message being replied to is one a buyer or vendor sent this phone, or a lead alert. */
+  isVendorMessage?: (identityId: string, wamid: string) => Promise<boolean>;
+  /** "Not for them? Cancel" on a relay confirmation. */
+  cancelRelay?: (input: { identityId: string; messageId: string }) => Promise<CancelRelayStatus>;
   /** The Decline button of a new-lead alert. */
   declineLead?: (input: { identityId: string; leadId: string }) => Promise<{ status: 'declined' | 'closed' | 'failed' }>;
   /** Would the chat refuse this text? Asked before an unsent text is parked for the lead pick. */
@@ -244,7 +249,7 @@ export type WhatsAppStore = {
     body: string;
     senderRole: 'buyer' | 'vendor';
   }) => Promise<
-    | { ok: true; conversationId: string; filtered?: boolean }
+    | { ok: true; conversationId: string; filtered?: boolean; messageId?: string }
     | { ok: false; error: string; message?: string }
   >;
   resolveQuoteVendor?: (input: {
@@ -481,6 +486,8 @@ type RelayReplyResult = {
   filtered?: boolean;
   isVendor?: boolean;
   conversationId?: string;
+  /** The message that was sent, for the Cancel button. */
+  messageId?: string;
   /** Where it went: the other side's WhatsApp, their app chat only, or still being checked. */
   delivery?: 'whatsapp' | 'app' | 'review';
   /** The request's title as this person may read it. */
@@ -489,12 +496,27 @@ type RelayReplyResult = {
   options?: { conversationId: string; title: string }[];
 };
 
+export type CancelRelayStatus = 'cancelled' | 'already' | 'delivered' | 'sent' | 'too_late' | 'not_found';
+
+const RELAY_CANCEL = /^relay:cancel:([0-9a-f-]{36})$/i;
+/** WhatsApp button titles stop at 20 characters; this is exactly 20. */
+const CANCEL_TITLE = 'Not for them? Cancel';
+const CANCEL_COPY: Record<CancelRelayStatus, string> = {
+  cancelled: 'Cancelled. It was not delivered, and they will not see it in the chat.',
+  already: 'That message is already cancelled.',
+  delivered: 'It has already been delivered, so it cannot be cancelled.',
+  sent: 'It has already left for their WhatsApp, so it cannot be cancelled.',
+  too_late: 'The 2 minutes to cancel have passed, so it stays sent.',
+  not_found: 'I could not find a message to cancel.',
+};
+/** How long a question waits for a typed answer unless configured. */
+const DEFAULT_QUESTION_EXPIRY_MINUTES = 120;
 const RELAY_BUTTON = /^relay:reply:([0-9a-f-]{36})$/i;
 const RELAY_PICK = /^relay:pick:([0-9a-f-]{36})$/i;
 /** How long an unsent text waits for the answer to "Which chat is this for?". */
 const CHAT_PICK_HOLD_MINUTES = 10;
 /** A typed step older than this, with a counterpart message since, no longer holds the next text. */
-const TYPED_STEP_FRESH_KINDS = new Set(['bank_input', 'booking_input', 'vendor_quote_input', 'assist_edit_prompt', 'vendor_lead_pick']);
+const TYPED_STEP_FRESH_KINDS = new Set(['vendor_quote_input', 'assist_edit_prompt', 'vendor_lead_pick']);
 
 const VENDOR_NOT_SENT_COPY =
   'I did not send that to anyone. Tap Reply on a buyer message, or Quote or Ask on a lead. To request a service yourself, send menu.';
@@ -725,6 +747,24 @@ async function processInboundEventInner(
     };
 
     let outbox = 0;
+
+    /** A relay confirmation. While it can still be taken back it carries the Cancel button. */
+    const confirmSent = async (key: string, body: string, messageId: string | undefined, delivery?: string): Promise<void> => {
+      if (!messageId || !store.cancelRelay || delivery === 'review') {
+        if (await writeOutbox(store, config, identity, thread.id, key, body)) outbox += 1;
+        return;
+      }
+      const res = await store.enqueueOutbox({
+        identityId: identity.id,
+        threadId: thread.id,
+        idempotencyKey: key,
+        payload: { channel: 'whatsapp', kind: 'buttons', body, buttons: [{ id: `relay:cancel:${messageId}`, title: CANCEL_TITLE }] },
+        status: initialOutboxStatus(config, identity.phoneE164),
+      });
+      if (res.inserted) outbox += 1;
+    };
+    const sentId = (result: { status?: string; messageId?: string }): string | undefined =>
+      result.status === 'sent' ? result.messageId : undefined;
 
     if (!rate.allowed) {
       if (rate.noticeNeeded) {
@@ -1168,6 +1208,13 @@ async function processInboundEventInner(
       }
     }
 
+    const cancelTap = event.replyId ? RELAY_CANCEL.exec(event.replyId) : null;
+    if (cancelTap?.[1] && store.cancelRelay) {
+      const status = await store.cancelRelay({ identityId: identity.id, messageId: cancelTap[1] });
+      if (await writeOutbox(store, config, identity, thread.id, `relay-cancel:${event.wamid}`, CANCEL_COPY[status])) outbox += 1;
+      return { outbox };
+    }
+
     // Prompt 87: Choose 1 / Choose 2 / Choose 3 on a shortlist card.
     const choose = event.replyId ? parseChooseButtonReply(event.replyId) : null;
     if (choose) {
@@ -1356,7 +1403,7 @@ async function processInboundEventInner(
       if (picked.role === 'vendor') await enterVendorMode();
       ctx.conversationId = picked.conversationId ?? pickedChat[1];
       ctx.outcome = picked.status === 'sent' ? 'routed' : picked.status === 'refused' ? 'refused' : 'failed';
-      if (await writeOutbox(store, config, identity, thread.id, `relay-pick-send:${event.wamid}`, relayResultReply(picked, await partyFor(picked.conversationId, picked.role === 'vendor' ? 'buyer' : 'vendor')))) outbox += 1;
+      await confirmSent(`relay-pick-send:${event.wamid}`, relayResultReply(picked, await partyFor(picked.conversationId, picked.role === 'vendor' ? 'buyer' : 'vendor')), sentId(picked), picked.delivery);
       return { outbox };
     }
 
@@ -1438,15 +1485,7 @@ async function processInboundEventInner(
           const body = relayed.ok
             ? sentLine(await partyFor(relayed.conversationId, 'buyer'), await titleFor(relayed.conversationId), Boolean(relayed.filtered || maskContactDetails(pendingBody).masked))
             : relayFailureReply(relayed, 'Could not send. Try again in the app.');
-          const inserted = await writeOutbox(
-            store,
-            config,
-            identity,
-            thread.id,
-            `lead-pick-send:${event.wamid}`,
-            body,
-          );
-          if (inserted) outbox += 1;
+          await confirmSent(`lead-pick-send:${event.wamid}`, body, relayed.ok ? relayed.messageId : undefined);
           return { outbox };
         }
         if (store.setPendingAction) {
@@ -1518,7 +1557,7 @@ async function processInboundEventInner(
       if (result.role === 'vendor') await enterVendorMode();
       ctx.conversationId = result.conversationId ?? (String(pending.payload.conversationId ?? '') || null);
       ctx.outcome = result.status === 'sent' ? 'routed' : result.status === 'refused' ? 'refused' : 'failed';
-      if (await writeOutbox(store, config, identity, thread.id, `relay-reply-send:${event.wamid}`, relayResultReply(result, await partyFor(result.conversationId, result.role === 'vendor' ? 'buyer' : 'vendor')))) outbox += 1;
+      await confirmSent(`relay-reply-send:${event.wamid}`, relayResultReply(result, await partyFor(result.conversationId, result.role === 'vendor' ? 'buyer' : 'vendor')), sentId(result), result.delivery);
       return { outbox };
     }
     if (pending && store.relayAskMessage && store.clearPendingAction) {
@@ -1537,15 +1576,7 @@ async function processInboundEventInner(
           const body = relayed.ok
             ? sentLine(await partyFor(relayed.conversationId, 'vendor'), await titleFor(relayed.conversationId), Boolean(relayed.filtered || masked.masked))
             : relayFailureReply(relayed, 'Could not send that question. Try again in the app.');
-          const inserted = await writeOutbox(
-            store,
-            config,
-            identity,
-            thread.id,
-            `buyer-ask-send:${event.wamid}`,
-            body,
-          );
-          if (inserted) outbox += 1;
+          await confirmSent(`buyer-ask-send:${event.wamid}`, body, relayed.ok ? relayed.messageId : undefined);
           return { outbox };
         }
       }
@@ -1568,15 +1599,7 @@ async function processInboundEventInner(
           const body = relayed.ok
             ? sentLine(await partyFor(relayed.conversationId, 'buyer'), await titleFor(relayed.conversationId), Boolean(relayed.filtered || masked.masked))
             : relayFailureReply(relayed, 'Could not send. Try again in the app.');
-          const inserted = await writeOutbox(
-            store,
-            config,
-            identity,
-            thread.id,
-            `vendor-ask-send:${event.wamid}`,
-            body,
-          );
-          if (inserted) outbox += 1;
+          await confirmSent(`vendor-ask-send:${event.wamid}`, body, relayed.ok ? relayed.messageId : undefined);
           return { outbox };
         }
         // Missing lead context — ask which lead.
@@ -1659,6 +1682,38 @@ async function processInboundEventInner(
       thread.humanControlled = false;
     }
 
+    // A request draft waiting for a typed answer owns the next typed text. It reaches a vendor only when the person
+    // replied to one of their messages.
+    let draftClaims = false;
+    if (inboundText && !event.replyId && !keyword && identity.identityState !== 'vendor_intake') {
+      const state = await store.loadConversationState(thread.id);
+      const open = state.session;
+      if (open && open.step !== 'done' && open.step !== 'cancelled') {
+        const expiryMs = (config.questionExpiryMinutes ?? DEFAULT_QUESTION_EXPIRY_MINUTES) * 60_000;
+        const touched = Date.parse(state.updatedAt ?? open.updatedAt);
+        const expired = Number.isFinite(touched) && Date.now() - touched > expiryMs;
+        const toVendor = Boolean(
+          event.contextWamid && store.isVendorMessage && (await store.isVendorMessage(identity.id, event.contextWamid)),
+        );
+        // Once "Continue your request?" has itself gone unanswered, nothing is waiting any more.
+        draftClaims = !toVendor && !(expired && open.awaitingResumeChoice);
+        const word = inboundText.toLowerCase().replace(/[^a-z]/g, '');
+        const reoffer = open.awaitingResumeChoice && word !== 'continue';
+        if (draftClaims && (expired || reoffer) && !thread.humanControlled) {
+          const offered = promptContinueRequest(open);
+          await store.saveConversationState({
+            threadId: thread.id,
+            session: offered.session,
+            draft: offered.session.draft,
+            schemaVersion: state.schemaVersion || 1,
+            expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+          });
+          outbox += await enqueueOutboundList(store, config, identity, thread.id, event.wamid, offered.outbound);
+          return { outbox };
+        }
+      }
+    }
+
     // A typed reply to an open buyer and vendor chat, before anything else can take it. An unfinished vendor intake only
     // holds the text while its last question is fresh: a counterpart message that arrived since beats a stale draft.
     let vendorText = false;
@@ -1666,6 +1721,7 @@ async function processInboundEventInner(
       identity.identityState === 'vendor_intake' && store.flowYields ? await store.flowYields(identity.id) : false;
     if (
       store.relayReply &&
+      !draftClaims &&
       inboundText &&
       !event.replyId &&
       !keyword &&
@@ -1750,13 +1806,13 @@ async function processInboundEventInner(
           : relayed.ok
             ? sentLine(await partyFor(relayed.conversationId, 'buyer'), await titleFor(relayed.conversationId), Boolean(relayed.filtered || maskContactDetails(inboundText).masked))
             : relayFailureReply(relayed, 'Could not send. Try again in the app.');
-        if (await writeOutbox(store, config, identity, thread.id, `lead-swipe:${event.wamid}`, body)) outbox += 1;
+        await confirmSent(`lead-swipe:${event.wamid}`, body, relayed?.ok ? relayed.messageId : undefined);
         return { outbox };
       }
       if (result.status !== 'none') {
         if (result.role === 'vendor') await enterVendorMode();
         ctx.outcome = result.status === 'sent' ? 'routed' : result.status === 'refused' ? 'refused' : result.status === 'human_controlled' ? 'human_handoff' : 'failed';
-        if (await writeOutbox(store, config, identity, thread.id, `relay-text:${event.wamid}`, relayResultReply(result, await partyFor(result.conversationId, result.role === 'vendor' ? 'buyer' : 'vendor')))) outbox += 1;
+        await confirmSent(`relay-text:${event.wamid}`, relayResultReply(result, await partyFor(result.conversationId, result.role === 'vendor' ? 'buyer' : 'vendor')), sentId(result), result.delivery);
         return { outbox };
       }
       vendorText = result.isVendor === true;
@@ -1773,6 +1829,7 @@ async function processInboundEventInner(
     // Prompt 101: vendor free text → buyer_vendor when linked (after commands / human).
     if (
       store.routeVendorInbound &&
+      !draftClaims &&
       inboundText &&
       !event.replyId &&
       !keyword &&
@@ -1979,7 +2036,7 @@ async function processInboundEventInner(
           await store.updateIdentityState(identity.id, 'buyer_capture');
           identity.identityState = 'buyer_capture';
         }
-      } else if (state === 'prospect' && !identity.userId) {
+      } else if (state === 'prospect' && !identity.userId && !draftClaims) {
         const parsedHint = event.text ? parseFreeTextRequest(event.text) : null;
         const looksLikeDirectRequest =
           Boolean(parsedHint?.draftPatch.categorySlug) && !isSimpleGreeting(event.text);
@@ -2117,6 +2174,24 @@ async function processInboundEventInner(
 
     // A draft open at its last step only takes the words that finish or change it. Any other typed text is not draft
     // input: say so and give the way out, instead of letting it finish the request (and fail on an old date).
+    // "continue" typed instead of tapped.
+    if (sessionBase?.awaitingResumeChoice && inboundText.toLowerCase().replace(/[^a-z]/g, '') === 'continue' && !event.replyId) {
+      const resumed = advanceCapture(
+        sessionBase,
+        { kind: 'tap', id: encodeReplyId(sessionBase.replyVersion, 'session:resume') },
+        { modes: await store.agentModes?.() },
+      );
+      await store.saveConversationState({
+        threadId: thread.id,
+        session: resumed.session,
+        draft: resumed.session.draft,
+        schemaVersion: existing.schemaVersion || 1,
+        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+      });
+      outbox += await enqueueOutboundList(store, config, identity, thread.id, event.wamid, resumed.outbound);
+      return { outbox };
+    }
+
     if (sessionBase && !sessionBase.awaitingResumeChoice && inboundText && !event.replyId && !keyword && sessionBase.step === 'confirm') {
       const word = inboundText.toLowerCase().replace(/[^a-z]/g, '');
       if (word === 'continue') {

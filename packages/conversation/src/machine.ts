@@ -337,6 +337,14 @@ function applyTap(session: CaptureSession, id: string): CaptureSession {
   return session;
 }
 
+/** One positive number and nothing that makes it a range or a negative: "20", "20 units". Null otherwise. */
+export function parseQuantity(text: string): number | null {
+  const found = text.replace(/(\d),(?=\d{3}\b)/g, '$1').match(/-?\d+(?:\.\d+)?/g);
+  if (found?.length !== 1) return null;
+  const value = Number(found[0]);
+  return Number.isFinite(value) && value > 0 ? value : null;
+}
+
 function applyText(session: CaptureSession, text: string): CaptureSession {
   const trimmed = text.trim();
   if (!trimmed) {
@@ -384,8 +392,8 @@ function applyText(session: CaptureSession, text: string): CaptureSession {
   }
 
   if (session.step === 'details') {
-    const quantity = Number(trimmed.replace(/[^\d.]/g, ''));
-    if (!Number.isFinite(quantity) || quantity <= 0) {
+    const quantity = parseQuantity(trimmed);
+    if (quantity == null) {
       return session;
     }
     let filled = false;
@@ -430,6 +438,10 @@ function applyText(session: CaptureSession, text: string): CaptureSession {
 
   if (session.step === 'budget') {
     const parsed = parseFreeTextRequest(`budget ${trimmed}`);
+    // Not an amount and not "skip": ask again instead of quietly dropping it.
+    if (parsed.draftPatch.budgetMaxMinor == null && !/^(skip|no|none)$/i.test(trimmed)) {
+      return session;
+    }
     return {
       ...withDraft(session, {
         budgetMaxMinor: parsed.draftPatch.budgetMaxMinor ?? null,
@@ -496,6 +508,9 @@ export function advanceCapture(
         completed: false,
         cancelled: false,
       };
+    }
+    if (action === 'session:cancel') {
+      return advanceCapture({ ...next, awaitingResumeChoice: false }, { kind: 'cancel' }, options);
     }
     if (action === 'session:restart') {
       const started = startCapture();
@@ -624,10 +639,13 @@ export function advanceCapture(
     const before = next.step;
     next = applyText(next, inbound.text);
     if (before === next.step && before === 'details') {
-      outbound.push(buildTextMessage('Please send a number, for example 120.'));
+      outbound.push(buildTextMessage('Please send a number, for example 3.'));
     }
     if (before === next.step && before === 'date') {
       outbound.push(buildTextMessage('Try a date like 20 December.'));
+    }
+    if (before === next.step && before === 'budget') {
+      outbound.push(buildTextMessage('Please send an amount in naira, for example 20000, or tap Skip.'));
     }
   }
 
@@ -696,6 +714,25 @@ export function promptResumeOrRestart(session: CaptureSession): AdvanceCaptureRe
     completed: false,
     cancelled: false,
   };
+}
+
+/** The question waited too long: offer to carry on with it. Old buttons stop working. */
+export function promptContinueRequest(session: CaptureSession): AdvanceCaptureResult {
+  const version = (session.replyVersion || 1) + 1;
+  const message = withVersionedIds(
+    buildReplyButtons('Continue your request? What you told us is saved.', [
+      { id: 'session:resume', title: 'Continue' },
+      { id: 'session:restart', title: 'Start over' },
+      { id: 'session:cancel', title: 'Cancel' },
+    ]),
+    version,
+  );
+  const next = stamp(
+    { ...session, replyVersion: version, awaitingResumeChoice: true },
+    'assistant',
+    message.body,
+  );
+  return { session: next, outbound: [message], extracted: null, completed: false, cancelled: false };
 }
 
 export function isSessionStale(session: CaptureSession, now = new Date(), hours = 24): boolean {

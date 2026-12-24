@@ -79,4 +79,6 @@ export type WhatsAppInboundConfig = {
   mediaDownload: boolean;
   pilotCaptureOverride: boolean;
   firstContactEnabled?: boolean;
+  /** How long a request question waits for a typed answer before "Continue your request?". Default 120. */
+  questionExpiryMinutes?: number;
 };

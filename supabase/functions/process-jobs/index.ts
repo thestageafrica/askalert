@@ -234,6 +234,7 @@ function loadWhatsAppConfig() {
     // capture without a paid WhatsApp *chat* plan; that is handled by gating on
     // start_request, not by skipping the gate.
     pilotCaptureOverride: (Deno.env.get('WHATSAPP_PILOT_CAPTURE') ?? 'false').toLowerCase() === 'true',
+    questionExpiryMinutes: Number(Deno.env.get('WHATSAPP_QUESTION_EXPIRY_MINUTES')) || 120,
     firstContactEnabled: true,
   };
 }

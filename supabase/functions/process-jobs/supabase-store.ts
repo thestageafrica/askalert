@@ -414,6 +414,7 @@ export function createSupabaseWhatsAppStore(
         is_vendor?: boolean;
         lead_id?: string;
         conversation_id?: string;
+        message_id?: string;
         delivery?: string;
         title?: string;
         error?: string;
@@ -423,6 +424,7 @@ export function createSupabaseWhatsAppStore(
         status: (row?.status ?? 'none') as 'sent' | 'refused' | 'failed' | 'closed' | 'none' | 'lead' | 'ask' | 'human_controlled',
         ...(row?.lead_id ? { leadId: row.lead_id } : {}),
         ...(row?.conversation_id ? { conversationId: row.conversation_id } : {}),
+        ...(row?.message_id ? { messageId: row.message_id } : {}),
         ...(row?.delivery ? { delivery: row.delivery as 'whatsapp' | 'app' | 'review' } : {}),
         ...(row?.title ? { title: row.title } : {}),
         ...(row?.error ? { error: row.error } : {}),
@@ -445,6 +447,28 @@ export function createSupabaseWhatsAppStore(
         p_conversation_id: input.conversationId,
       });
       return !error && typeof data === 'string' && data ? data : null;
+    },
+
+    async isVendorMessage(identityId: string, wamid: string) {
+      const { data } = await client
+        .from('whatsapp_outbox')
+        .select('idempotency_key')
+        .eq('identity_id', identityId)
+        .eq('provider_wamid', wamid)
+        .maybeSingle();
+      return /^(relay|vendor-lead):/.test(String(data?.idempotency_key ?? ''));
+    },
+
+    async cancelRelay(input: { identityId: string; messageId: string }) {
+      const { data, error } = await client.rpc('whatsapp_relay_cancel', {
+        p_identity_id: input.identityId,
+        p_message_id: input.messageId,
+      });
+      if (error) {
+        log({ event: 'relay_cancel_error', code: error.code ?? 'unknown' });
+        throw new Error('relay_cancel_failed');
+      }
+      return data as 'cancelled' | 'already' | 'delivered' | 'sent' | 'too_late' | 'not_found';
     },
 
     async leadForWamid(identityId: string, wamid: string) {
@@ -560,7 +584,7 @@ export function createSupabaseWhatsAppStore(
       const row = data as {
         ok?: boolean;
         conversation_id?: string;
-        send?: { filtered?: boolean };
+        send?: { filtered?: boolean; message_id?: string };
         error?: string;
         message?: string;
       } | null;
@@ -575,6 +599,7 @@ export function createSupabaseWhatsAppStore(
         ok: true as const,
         conversationId: String(row.conversation_id),
         filtered: Boolean(row.send?.filtered),
+        ...(row.send?.message_id ? { messageId: String(row.send.message_id) } : {}),
       };
     },
 

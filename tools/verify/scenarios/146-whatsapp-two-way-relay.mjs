@@ -60,7 +60,7 @@ async function buyerPhone(admin, as, w) {
   };
   const text = (body, context) => say({ type: 'text', text: { body }, ...(context ? { context: { id: context } } : {}) });
   const tap = (id) => say({ type: 'interactive', interactive: { type: 'button_reply', button_reply: { id, title: 'Reply' } } });
-  return { identityId, text, tap, state };
+  return { identityId, text, tap, state, draft };
 }
 
 const relayed = async (admin, identityId) =>
@@ -100,7 +100,9 @@ export const tests = [
       assert.match(await vendorText("45,000 naira is my best price"), /^Sent to .+ for .+ ✓/);
       assert.deepEqual((await messages(admin, w)).at(-1), { r: 'vendor', body: '45,000 naira is my best price' });
 
-      // 3. The buyer, with an unfinished draft, just types: it reaches the vendor, not the draft.
+      // 3. The buyer, with a request question open, just types: the draft keeps it. With no question open it reaches the vendor.
+      assert.doesNotMatch(await buyer.text('Okay. That time works'), /^Sent to /);
+      buyer.draft.step = 'done';
       assert.match(await buyer.text('Okay. That time works'), /^Sent to .+ for .+ ✓/);
       assert.deepEqual((await messages(admin, w)).at(-1), { r: 'buyer', body: 'Okay. That time works' });
       const toVendor = await relayed(admin, w.identityId);
