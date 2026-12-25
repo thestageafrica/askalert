@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Button } from '@askalert/ui';
 import { adminBrowserClient } from '../../../lib/supabase-browser';
 import { adminRpc } from '../../../lib/admin-rpc';
+import { PaymentMargin } from '../../../components/payment-margin';
 
 interface FeeRow {
   id: string;
@@ -133,6 +134,8 @@ export default function FeesReportPage() {
       </div>
 
       {error && <p className="text-sm text-destructive">{error}</p>}
+
+      <PaymentMargin days={days} />
 
       {report && (
         <>

@@ -141,7 +141,7 @@ export const tests = [
     async run(ctx) {
       const sup = await createAdmin(ctx.admin, 'admin_super');
       const before = await rate(ctx.admin);
-      await call(ctx.as, sup, 'select public.admin_update_rate_settings($1::jsonb)', [JSON.stringify({ vat_enabled: true, vat_pct: 7.5 })]);
+      await call(ctx.as, sup, 'select public.admin_update_rate_settings($1::jsonb, null, \'test rates\')', [JSON.stringify({ vat_enabled: true, vat_pct: 7.5 })]);
       try {
         const w = await makeWorld(ctx);
         const x = await toBalanceStage(ctx, w);
@@ -156,7 +156,7 @@ export const tests = [
         const l = await ledger(ctx.admin, bal.payment_id);
         assert.equal(sumBy(l, 'vat_payable', 'credit_minor'), b.vat_minor);
       } finally {
-        await call(ctx.as, sup, 'select public.admin_update_rate_settings($1::jsonb)', [
+        await call(ctx.as, sup, 'select public.admin_update_rate_settings($1::jsonb, null, \'test rates\')', [
           JSON.stringify({ vat_enabled: before.vat_enabled, vat_pct: Number(before.vat_pct) }),
         ]);
       }

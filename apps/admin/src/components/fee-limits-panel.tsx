@@ -33,7 +33,7 @@ const toMinor = (naira: string) => {
 /** Lowest and highest inspection fee per service, optionally different for an area tier. */
 export function FeeLimitsPanel({ locked }: { locked: boolean }) {
   const [data, setData] = useState<FeeLimits | null>(null);
-  const [form, setForm] = useState({ category: '', service: '', tier: '', min: '', max: '', area: '', areaTier: '' });
+  const [form, setForm] = useState({ category: '', service: '', tier: '', min: '', max: '', area: '', areaTier: '', reason: '' });
   const [rule, setRule] = useState({ key: '', visitOnly: false, share: '', smallest: '', tier: '' });
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -70,7 +70,7 @@ export function FeeLimitsPanel({ locked }: { locked: boolean }) {
       setNotice('Enter the category, service, and a lowest fee that is not above the highest.');
       return;
     }
-    void run('admin_set_fee_limit', { p_category_slug: form.category, p_service_slug: form.service, p_tier: form.tier, p_min_minor: min, p_max_minor: max });
+    void run('admin_set_fee_limit', { p_category_slug: form.category, p_service_slug: form.service, p_tier: form.tier, p_min_minor: min, p_max_minor: max, p_reason: form.reason });
   }
 
   function pickService(key: string) {
@@ -128,6 +128,7 @@ export function FeeLimitsPanel({ locked }: { locked: boolean }) {
             <Input label="Lowest fee (₦)" inputMode="numeric" value={form.min} onChange={set('min')} disabled={locked} />
             <Input label="Highest fee (₦)" inputMode="numeric" value={form.max} onChange={set('max')} disabled={locked} />
             <Input label="Area tier (leave empty for all areas)" value={form.tier} onChange={set('tier')} disabled={locked} />
+            <Input label="Reason for change" value={form.reason} onChange={(e) => setForm((f) => ({ ...f, reason: e.target.value }))} disabled={locked} />
           </div>
           <Button type="button" className="min-h-11" disabled={locked || busy} onClick={saveLimit}>Save limit</Button>
           <div className="grid gap-2 sm:grid-cols-2">

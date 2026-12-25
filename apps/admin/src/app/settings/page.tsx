@@ -15,6 +15,7 @@ import { WhatsAppFirstContactPanel } from '../../components/whatsapp-first-conta
 import { RequestAbuseLimitsPanel } from '../../components/request-abuse-limits-panel';
 import { LeadsLiveSettingsPanel } from '../../components/leads-live-settings-panel';
 import { RatesFeesPanel } from '../../components/rates-fees-panel';
+import { ProcessingFeeSettings } from '../../components/processing-fee-settings';
 import { BookingPolicyPanel } from '../../components/booking-policy-panel';
 import { FeeLimitsPanel } from '../../components/fee-limits-panel';
 import { VisitPhotoSettingsPanel } from '../../components/visit-photo-panels';
@@ -110,6 +111,7 @@ export default function SettingsPage() {
       <PushEventsPanel locked={locked} />
       <StagedWordingPanel locked={locked} />
       <RatesFeesPanel locked={locked} />
+      <ProcessingFeeSettings locked={locked} />
       <BookingPolicyPanel locked={locked} />
       <FeeLimitsPanel locked={locked} />
       <VisitPhotoSettingsPanel locked={locked} />

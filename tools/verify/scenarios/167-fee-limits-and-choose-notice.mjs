@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { randomUUID } from 'node:crypto';
-import { createVendor } from '../helpers.mjs';
+import { createAdmin, createVendor } from '../helpers.mjs';
 import { addQuote, call, makeWorld, seedLead } from '../p13x-fixtures.mjs';
 import { world } from './144-moderator-whatsapp-path.mjs';
 import { drainClient, loadDrain } from './158-buyer-delivery-drain.mjs';
@@ -23,7 +23,7 @@ async function feeWorld(ctx, { tier }) {
   const w = await makeWorld(ctx, { min: 500000, max: 1000000 });
   if (tier) {
     await call(ctx.as, w.ops, "select public.admin_set_fee_tier('lagos:lekki', 'premium')");
-    await call(ctx.as, w.ops, "select public.admin_set_fee_limit($1, $2, 'premium', 900000, 2000000)", [w.cat, w.svc]);
+    await call(ctx.as, await createAdmin(ctx.admin, 'admin_super'), "select public.admin_set_fee_limit($1, $2, 'premium', 900000, 2000000, 'test limit')", [w.cat, w.svc]);
   }
   const vendor = await createVendor(ctx.admin, ctx.as, { status: 'approved' });
   const leadId = await seedLead(ctx.admin, w.created, vendor.profileId);

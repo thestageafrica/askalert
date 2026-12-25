@@ -46,7 +46,7 @@ export const tests = [
       await assert.rejects(addQuote(ctx, w, { type: 'inspection', amount: 400000 }), /inspection_fee_out_of_range.*5,000.*10,000/);
       await assert.rejects(addQuote(ctx, w, { type: 'inspection', amount: 1100000 }), /inspection_fee_out_of_range/);
       await call(ctx.as, w.ops, "select public.admin_set_fee_tier('lagos:lekki', 'premium')");
-      await call(ctx.as, w.ops, "select public.admin_set_fee_limit($1, $2, 'premium', 900000, 2000000)", [w.cat, w.svc]);
+      await call(ctx.as, await createAdmin(ctx.admin, 'admin_super'), "select public.admin_set_fee_limit($1, $2, 'premium', 900000, 2000000, 'test limit')", [w.cat, w.svc]);
       await assert.rejects(addQuote(ctx, w, { type: 'inspection', amount: 500000 }), /inspection_fee_out_of_range/);
       await addQuote(ctx, w, { type: 'inspection', amount: 1500000 });
       await call(ctx.as, w.ops, "select public.admin_set_fee_tier('lagos:lekki', '')");
