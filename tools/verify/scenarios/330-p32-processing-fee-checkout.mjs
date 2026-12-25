@@ -12,6 +12,8 @@ const ceilDiv = (a, b) => (a + b - 1n) / b;
 /** The formula, computed here independently of the database. */
 const gross = (net, bps, vat = 750, line = 0) =>
   Number(ceilDiv(BigInt(net) * 1000000000000n, 1000000000000n - BigInt(bps) * BigInt(10000 + vat) * BigInt(10000 + line)));
+/** What is charged: the formula, rounded up to the whole naira. */
+const charged = (...args) => Math.ceil(gross(...args) / 100) * 100;
 
 async function invoice(ctx) {
   const world = await makeWorld(ctx);
@@ -57,13 +59,13 @@ export const tests = [
       const c = await invoice(ctx);
       assert.equal(c.row.processing_snapshot.enabled, true);
       const p = await processing(ctx, c.world.buyer, c.id);
-      assert.deepEqual(p.options.map((o) => [o.group, o.total_minor]), [['local', gross(c.amount, 200)], ['international', gross(c.amount, 480)]]);
+      assert.deepEqual(p.options.map((o) => [o.group, o.total_minor]), [['local', charged(c.amount, 200)], ['international', charged(c.amount, 480)]]);
       assert.deepEqual(p.options[0].methods, ['card', 'banktransfer', 'ussd']);
       assert.deepEqual(p.options[1].methods, ['card']);
       const intl = await prepare(ctx, c.world.buyer, c.id, 'international');
-      assert.equal(intl.charge_minor, gross(c.amount, 480));
+      assert.equal(intl.charge_minor, charged(c.amount, 480));
       const local = await prepare(ctx, c.world.buyer, c.id, 'local');
-      assert.equal(local.charge_minor, gross(c.amount, 200));
+      assert.equal(local.charge_minor, charged(c.amount, 200));
       assert.notEqual(local.tx_ref, intl.tx_ref);
       const after = (await ctx.admin.query('select amount_minor, processing_fee_minor, processing_method_group from public.payments where id = $1', [c.id])).rows[0];
       assert.deepEqual(after, { amount_minor: c.amount, processing_fee_minor: local.charge_minor - c.amount, processing_method_group: 'local' });
@@ -81,8 +83,8 @@ export const tests = [
       try {
         await update(ctx, sup, { proc_fee_local_bps: 300 });
         const fresh = await invoice(ctx);
-        assert.equal((await processing(ctx, old.world.buyer, old.id)).options[0].total_minor, gross(old.amount, 200));
-        assert.equal((await processing(ctx, fresh.world.buyer, fresh.id)).options[0].total_minor, gross(fresh.amount, 300));
+        assert.equal((await processing(ctx, old.world.buyer, old.id)).options[0].total_minor, charged(old.amount, 200));
+        assert.equal((await processing(ctx, fresh.world.buyer, fresh.id)).options[0].total_minor, charged(fresh.amount, 300));
         await update(ctx, sup, { proc_fee_purposes: { service_payment: false } });
         const off = await invoice(ctx);
         assert.deepEqual((await processing(ctx, off.world.buyer, off.id)).options, []);
@@ -95,7 +97,7 @@ export const tests = [
         await update(ctx, sup, { proc_fee_is_vatable: true });
         const vat = await invoice(ctx);
         const o = (await processing(ctx, vat.world.buyer, vat.id)).options[0];
-        assert.equal(o.total_minor, gross(vat.amount, 300, 750, 750));
+        assert.equal(o.total_minor, charged(vat.amount, 300, 750, 750));
         const a = await prepare(ctx, vat.world.buyer, vat.id, 'local');
         const row = (await ctx.admin.query('select processing_fee_minor f, processing_fee_vat_minor v from public.payments where id = $1', [vat.id])).rows[0];
         assert.equal(row.f, a.charge_minor - vat.amount);
@@ -135,8 +137,8 @@ export const tests = [
         const now = (await ctx.admin.query('select proc_fee_intl_bps n from public.get_active_rate_settings()')).rows[0];
         assert.equal(now.n, 500);
         const preview = await one(ctx, sup, "select public.admin_preview_payment(1500000, 'service_payment') as r");
-        assert.equal(preview.international.total_minor, gross(preview.price_minor, 500));
-        assert.equal(preview.local.total_minor, gross(preview.price_minor, 200));
+        assert.equal(preview.international.total_minor, charged(preview.price_minor, 500));
+        assert.equal(preview.local.total_minor, charged(preview.price_minor, 200));
       } finally {
         await update(ctx, sup, DEFAULTS);
       }
@@ -158,7 +160,7 @@ export const tests = [
           await update(ctx, sup, { proc_fee_purposes: { [purpose]: true } });
           const on = await preview();
           assert.equal(on.price_minor, off.price_minor, purpose);
-          assert.equal(on.local.total_minor, gross(on.price_minor, 200), purpose);
+          assert.equal(on.local.total_minor, charged(on.price_minor, 200), purpose);
         }
       } finally {
         await update(ctx, sup, DEFAULTS);

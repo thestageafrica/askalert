@@ -21,6 +21,7 @@ const settingsSchema = z.object({
   proc_fee_is_vatable: z.boolean(),
   proc_fee_refund_policy: z.record(z.string()),
   min_commission_minor: z.number(),
+  round_total_to_naira: z.boolean(),
 });
 type Settings = z.infer<typeof settingsSchema>;
 
@@ -195,6 +196,10 @@ export function ProcessingFeeSettings({ locked }: { locked: boolean }) {
       </div>
 
       <div className="space-y-1 text-xs">
+        <label className="flex min-h-11 items-center gap-2">
+          <input type="checkbox" disabled={locked} checked={v.round_total_to_naira} onChange={(e) => change('round_total_to_naira', e.target.checked)} />
+          Round the buyer&apos;s total up to the next whole naira (the extra kobo are part of the processing fee)
+        </label>
         <label className="flex min-h-11 items-center gap-2">
           <input type="checkbox" disabled={locked} checked={v.payout_requires_settlement} onChange={(e) => change('payout_requires_settlement', e.target.checked)} />
           Pay vendors only after the payment has settled
