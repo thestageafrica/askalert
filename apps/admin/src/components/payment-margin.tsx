@@ -11,18 +11,72 @@ const row = z.object({
   purpose: z.string(),
   variance_minor: z.number().nullable(),
   margin_minor: z.number().nullable(),
+  paid_at: z.string().nullable().optional(),
+});
+const rateRow = z.object({
+  payment_id: z.string(),
+  purpose: z.string(),
+  paid_at: z.string(),
+  card_class: z.string().nullable(),
+  cost_minor: z.number(),
+  total_minor: z.number(),
+  rate_pct: z.number(),
+  estimated: z.boolean(),
 });
 const reportSchema = z.object({
   variance_total_minor: z.number(),
   variance: z.array(row),
   uncovered: z.array(row),
   negative_margin: z.array(row),
+  observed_rates: z.array(rateRow),
+  average_rate_pct: z.number().nullable(),
 });
 type Report = z.infer<typeof reportSchema>;
 
 function fmt(minor: number | null): string {
   if (minor === null) return 'Not known';
   return new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' }).format(minor / 100);
+}
+
+const day = (iso: string | null | undefined) =>
+  iso ? new Date(iso).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Africa/Lagos' }) : '';
+
+function ObservedRates({ rows, average }: { rows: Report['observed_rates']; average: number | null }) {
+  return (
+    <div className="overflow-x-auto">
+      <h3 className="mb-1 text-sm font-extrabold">Observed provider rate ({rows.length})</h3>
+      <p className="mb-2 text-xs text-muted-foreground">
+        Provider cost divided by the total paid. Average: {average === null ? 'Not known' : `${average}%`}. Rows marked
+        estimated had no figure from the provider and are left out of the average.
+      </p>
+      {rows.length > 0 && (
+        <table className="w-full text-xs">
+          <thead>
+            <tr className="text-left text-muted-foreground">
+              <th className="pb-2 pr-3">Paid</th>
+              <th className="pb-2 pr-3">Purpose</th>
+              <th className="pb-2 pr-3">Card or bank</th>
+              <th className="pb-2 pr-3 text-right">Total paid</th>
+              <th className="pb-2 pr-3 text-right">Provider cost</th>
+              <th className="pb-2 text-right">Observed provider rate</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.payment_id} className="border-t border-border">
+                <td className="py-1 pr-3">{day(r.paid_at)}</td>
+                <td className="py-1 pr-3">{r.purpose}</td>
+                <td className="py-1 pr-3">{r.card_class ?? 'unknown'}</td>
+                <td className="py-1 pr-3 text-right font-mono">{fmt(r.total_minor)}</td>
+                <td className="py-1 pr-3 text-right font-mono">{fmt(r.cost_minor)}</td>
+                <td className="py-1 text-right font-mono">{r.rate_pct}%{r.estimated ? ' (estimated)' : ''}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
 }
 
 function List({ title, rows }: { title: string; rows: Report['variance'] }) {
@@ -36,6 +90,7 @@ function List({ title, rows }: { title: string; rows: Report['variance'] }) {
           <thead>
             <tr className="text-left text-muted-foreground">
               <th className="pb-2 pr-3">Payment</th>
+              <th className="pb-2 pr-3">Paid</th>
               <th className="pb-2 pr-3">Purpose</th>
               <th className="pb-2 pr-3 text-right">Variance</th>
               <th className="pb-2 text-right">Margin</th>
@@ -45,6 +100,7 @@ function List({ title, rows }: { title: string; rows: Report['variance'] }) {
             {rows.map((r) => (
               <tr key={r.payment_id} className="border-t border-border">
                 <td className="py-1 pr-3 font-mono">{r.payment_id}</td>
+                <td className="py-1 pr-3">{day(r.paid_at)}</td>
                 <td className="py-1 pr-3">{r.purpose}</td>
                 <td className="py-1 pr-3 text-right font-mono">{fmt(r.variance_minor)}</td>
                 <td className="py-1 text-right font-mono">{fmt(r.margin_minor)}</td>
@@ -99,6 +155,7 @@ export function PaymentMargin({ days }: { days: number }) {
           <List title="Variance" rows={report.variance} />
           <List title="Payments where the fee line did not cover the fee" rows={report.uncovered} />
           <List title="Payments with negative margin" rows={report.negative_margin} />
+          <ObservedRates rows={report.observed_rates} average={report.average_rate_pct} />
         </>
       )}
       <div className="grid gap-2 sm:grid-cols-2">

@@ -101,6 +101,9 @@ export function ClosedBookingCard({
                   {r.label} · {naira(r.amount_minor)}
                   {r.receipt_number ? <span className="text-muted-foreground"> · #{r.receipt_number}</span> : null}
                 </p>
+                {r.processing_fee_minor ? (
+                  <p className="text-muted-foreground">Includes a {naira(r.processing_fee_minor)} payment processing fee</p>
+                ) : null}
                 {r.credit_notes.map((c) => (
                   <p key={c.number} className="text-muted-foreground">
                     Credit note #{c.number} · {naira(c.amount_minor)}

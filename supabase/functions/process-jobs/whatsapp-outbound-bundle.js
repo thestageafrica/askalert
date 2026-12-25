@@ -5349,6 +5349,8 @@ function eventLine(event, viewer, vendorName) {
   const amount = event.amount_minor != null && event.amount_minor > 0 ? ` ${money(event.amount_minor)}` : "";
   const byBuyer = viewer === "buyer" ? "You" : "The buyer";
   const meta = event.meta ?? {};
+  const paid = viewer === "buyer" && typeof meta.paid_total_minor === "number" ? ` ${money(meta.paid_total_minor)}` : amount;
+  const feeNote = viewer === "buyer" && typeof meta.processing_fee_minor === "number" && meta.processing_fee_minor > 0 ? ` (includes a ${money(meta.processing_fee_minor)} payment processing fee)` : "";
   switch (event.event_key) {
     case "booking_initialized":
       return "Booking created";
@@ -5357,7 +5359,7 @@ function eventLine(event, viewer, vendorName) {
     case "inspection_fee_due":
       return `Inspection fee due${amount}`;
     case "inspection_fee_paid":
-      return `Inspection fee paid${amount}`;
+      return `Inspection fee paid${paid}${feeNote}`;
     case "inspection_fee_expired":
       return "Inspection fee was not paid in time";
     case "inspection_fee_credited":
@@ -5436,11 +5438,11 @@ function eventLine(event, viewer, vendorName) {
     case "balance_payment_due":
       return `Job balance due${amount}`;
     case "balance_payment_applied":
-      return `Job balance paid${amount}`;
+      return `Job balance paid${paid}${feeNote}`;
     case "service_payment_due":
       return `Payment due${amount}`;
     case "service_payment_applied":
-      return `Payment received${amount}`;
+      return `Payment received${paid}${feeNote}`;
     case "inspection_skipped":
       return "Inspection skipped";
     case "skip_inspection_requested":
@@ -5489,7 +5491,7 @@ function eventLine(event, viewer, vendorName) {
       return "Extra work started";
     case "change_paid":
     case "change_order_applied":
-      return `Extra work paid${amount}`;
+      return `Extra work paid${paid}${feeNote}`;
     case "payment_refunded":
       return `Refund${amount}`;
     case "payout_released":
@@ -7452,8 +7454,17 @@ function breakdownLines(plan, next) {
   }
   return out;
 }
+function recipientEvent(plan, event) {
+  const own = plan.timeline?.find((e) => e.id === event.id);
+  return own?.meta ? { ...event, meta: own.meta } : event;
+}
+function recipientAmountMinor(plan, event, role) {
+  const total = role === "buyer" ? recipientEvent(plan, event).meta?.paid_total_minor : void 0;
+  return typeof total === "number" ? total : event.amount_minor ?? null;
+}
 function composeBookingMessage(input) {
-  const { plan, role, event, vendorName } = input;
+  const { plan, role, vendorName } = input;
+  const event = recipientEvent(plan, input.event);
   const headline = eventLine({ ...event, event_key: input.eventKey }, role, vendorName ?? void 0);
   const next = plan.next_action;
   const photoOnly = role === "vendor" && PHOTO_EVENTS.has(input.eventKey);
@@ -7629,6 +7640,7 @@ export {
   postWhatsAppGraph,
   processWhatsAppOutboxBatch,
   reactToStatusEvent,
+  recipientAmountMinor,
   renderTemplateText,
   resolveTemplateWithFallback,
   routeWhatsAppNotification,

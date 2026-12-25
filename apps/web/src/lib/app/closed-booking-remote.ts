@@ -33,6 +33,7 @@ const receiptSchema = z.object({
   receipt_number: z.string().nullable(),
   label: z.string(),
   amount_minor: z.number().int(),
+  processing_fee_minor: z.number().int().optional(),
   credit_notes: z.array(z.object({ number: z.string(), amount_minor: z.number().int() })),
 });
 

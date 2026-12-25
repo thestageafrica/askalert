@@ -128,6 +128,9 @@ export const buyerPaymentRowSchema = z.object({
   id: z.string(),
   purpose: z.string(),
   amount_minor: z.number().int().nonnegative(),
+  /** Once paid: what was charged, processing fee included. */
+  paid_total_minor: z.number().int().nonnegative().optional(),
+  processing_fee_minor: z.number().int().nonnegative().optional(),
   currency: z.string().default('NGN'),
   status: z.string(),
   pay_number: z.string().nullable().optional(),

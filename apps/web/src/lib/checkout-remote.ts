@@ -76,6 +76,9 @@ const invoiceSchema = z.object({
   /** Why the invoice can no longer be paid: refunded, partly_refunded or booking_closed. */
   lock_reason:          z.string().nullable().optional(),
   job_quote:            jobQuoteSchema.nullable().optional(),
+  /** Set once paid, for the payer: the processing fee and what was actually charged. */
+  processing_fee_minor: z.number().int().nonnegative().optional(),
+  paid_total_minor:     z.number().int().nonnegative().optional(),
   job_price_minor:      z.number().int().nullable().optional(),
   credited_fee_minor:   z.number().int().nullable().optional(),
   extra_total_minor:    z.number().int().nullable().optional(),
@@ -96,6 +99,17 @@ const invoiceSchema = z.object({
 });
 
 export type PaymentInvoice = z.infer<typeof invoiceSchema>;
+
+/** The one figure the headline, the total row and the success screen show, with the fee line inside it. */
+export function invoiceTotals(invoice: Pick<PaymentInvoice, 'breakdown' | 'paid_total_minor' | 'processing_fee_minor'>): {
+  totalMinor: number;
+  feeMinor: number;
+} {
+  return {
+    totalMinor: invoice.paid_total_minor ?? invoice.breakdown?.total_minor ?? 0,
+    feeMinor: invoice.paid_total_minor === undefined ? 0 : (invoice.processing_fee_minor ?? 0),
+  };
+}
 
 // ── createPaymentInvoice ──────────────────────────────────────────────────────
 

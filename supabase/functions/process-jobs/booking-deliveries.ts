@@ -15,6 +15,7 @@ import {
   bookingTemplateValues,
   buttonTitle,
   composeBookingMessage,
+  recipientAmountMinor,
   decideBookingDelivery,
   isHeldByQuietHours,
   signBookingButton,
@@ -173,7 +174,7 @@ export async function drainBookingWhatsApp(
               firstName: greetingNameFor(r),
               vendorName: row.vendor_name,
               serviceName: row.service_name ?? null,
-              amountMinor: row.event.amount_minor ?? null,
+              amountMinor: recipientAmountMinor(r.plan, row.event, r.role),
               visitAt: r.plan.visit_scheduled_at ?? null,
             })
           : undefined;

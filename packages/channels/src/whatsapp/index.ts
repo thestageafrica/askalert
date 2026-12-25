@@ -133,6 +133,7 @@ export {
   bookingTemplateValues,
   buttonTitle,
   composeBookingMessage,
+  recipientAmountMinor,
   decideBookingDelivery,
   isBookingButtonId,
   parseBookingInput,

@@ -368,8 +368,28 @@ function breakdownLines(plan: BookingPlanView, next: BookingAction | null): stri
   return out;
 }
 
+/**
+ * The event as this recipient's own plan tells it. The queued event is shared by both sides; only the buyer's plan
+ * carries what they were charged.
+ */
+export function recipientEvent<T extends { id: string; meta?: Record<string, unknown> | null }>(plan: BookingPlanView, event: T): T {
+  const own = plan.timeline?.find((e) => e.id === event.id);
+  return own?.meta ? { ...event, meta: own.meta as Record<string, unknown> } : event;
+}
+
+/** What to print as the amount of this event for this recipient. */
+export function recipientAmountMinor(
+  plan: BookingPlanView,
+  event: { id: string; amount_minor?: number | null; meta?: Record<string, unknown> | null },
+  role: 'buyer' | 'vendor',
+): number | null {
+  const total = role === 'buyer' ? recipientEvent(plan, event).meta?.paid_total_minor : undefined;
+  return typeof total === 'number' ? total : (event.amount_minor ?? null);
+}
+
 export function composeBookingMessage(input: BookingMessageInput): BookingMessage {
-  const { plan, role, event, vendorName } = input;
+  const { plan, role, vendorName } = input;
+  const event = recipientEvent(plan, input.event);
   const headline = eventLine({ ...event, event_key: input.eventKey }, role, vendorName ?? undefined);
   const next = plan.next_action;
   // A photo request is only about the photo, which is taken in the app and never in this chat.

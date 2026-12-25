@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { InvoiceLineItems } from './invoice-line-items';
 import { legacyBreakdown } from '../../lib/app/invoice-fallback';
+import { invoiceTotals } from '../../lib/checkout-remote';
 
 describe('invoice table', () => {
   it('renders line items, the VAT line and the total, in kobo-exact naira', () => {
@@ -30,5 +31,20 @@ describe('invoice table', () => {
     expect(html).toContain('Total due');
     expect(html).toContain('45,000');
     expect(html).not.toContain('VAT');
+  });
+
+  it('a paid invoice: the fee is a line above the total, and the lines add up to the headline figure', () => {
+    const breakdown = legacyBreakdown('Inspection fee', 'booking', 1015000);
+    const { totalMinor, feeMinor } = invoiceTotals({ breakdown, paid_total_minor: 1037302, processing_fee_minor: 22302 });
+    expect(totalMinor).toBe(1037302);
+    expect(breakdown.line_items.reduce((s, l) => s + l.total_minor, 0) + feeMinor).toBe(totalMinor);
+    const html = renderToStaticMarkup(<InvoiceLineItems breakdown={breakdown} processingFeeMinor={feeMinor} />);
+    expect(html.indexOf('Payment processing fee')).toBeGreaterThan(-1);
+    expect(html.indexOf('Payment processing fee')).toBeLessThan(html.indexOf('Total due'));
+    expect(html.slice(html.indexOf('Total due'))).toContain('10,373.02');
+  });
+
+  it('an unpaid invoice keeps the price as its total', () => {
+    expect(invoiceTotals({ breakdown: legacyBreakdown('Inspection fee', 'booking', 1015000) })).toEqual({ totalMinor: 1015000, feeMinor: 0 });
   });
 });

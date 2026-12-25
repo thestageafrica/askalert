@@ -6,7 +6,7 @@ function naira(minor: number): string {
 }
 
 /** The invoice table every invoice shares: line items, the VAT line, the total. */
-export function InvoiceLineItems({ breakdown }: { breakdown: BreakdownSnapshot }) {
+export function InvoiceLineItems({ breakdown, processingFeeMinor = 0 }: { breakdown: BreakdownSnapshot; processingFeeMinor?: number }) {
   const { line_items, vat_enabled, vat_pct, vat_inclusive, vat_minor, vat_label, staged_fee_minor, total_minor } = breakdown;
   return (
     <div className="rounded-xl border border-border overflow-hidden">
@@ -42,9 +42,16 @@ export function InvoiceLineItems({ breakdown }: { breakdown: BreakdownSnapshot }
               <td className="px-4 py-2 text-right tabular-nums text-muted-foreground text-xs">{naira(vat_minor)}</td>
             </tr>
           )}
+          {/* After VAT: no VAT is applied to it. */}
+          {processingFeeMinor > 0 && (
+            <tr>
+              <td className="px-4 py-2 text-muted-foreground">Payment processing fee</td>
+              <td className="px-4 py-2 text-right tabular-nums text-muted-foreground">{naira(processingFeeMinor)}</td>
+            </tr>
+          )}
           <tr className="border-t border-border">
             <td className="px-4 py-3 font-extrabold text-foreground">Total due</td>
-            <td className="px-4 py-3 text-right tabular-nums font-extrabold text-foreground text-base">{naira(total_minor)}</td>
+            <td className="px-4 py-3 text-right tabular-nums font-extrabold text-foreground text-base">{naira(total_minor + processingFeeMinor)}</td>
           </tr>
         </tfoot>
       </table>

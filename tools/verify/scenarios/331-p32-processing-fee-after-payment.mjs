@@ -64,7 +64,7 @@ export const tests = [
       assert.equal((await payout(ctx, c.id)).amount_minor, split.vendor_amount_minor);
       assert.equal(await notices(ctx, c.world.buyer, 'payment.fee_shortfall'), 0);
       const told = (await ctx.admin.query('select body from public.notifications where dedupe_key = $1', [`payment.receipt:${c.id}`])).rows;
-      assert.match(told[0].body, /Payment processing fee: ₦[\d,]+\.\d\d\. Total charged: ₦[\d,]+\.\d\d\./);
+      assert.match(told[0].body, /Includes a ₦[\d,]+(\.\d\d)? payment processing fee\./);
     },
   },
   {

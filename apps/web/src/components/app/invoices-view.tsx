@@ -136,8 +136,13 @@ function InvoiceRow({ payment }: { payment: BuyerPaymentRow }) {
         {/* Right: amount + status */}
         <div className="flex shrink-0 flex-col items-end gap-1.5">
           <p className="text-sm font-extrabold text-foreground tabular-nums">
-            {formatNaira(createMoney(payment.amount_minor))}
+            {formatNaira(createMoney(payment.paid_total_minor ?? payment.amount_minor))}
           </p>
+          {payment.processing_fee_minor ? (
+            <p className="text-[11px] text-muted-foreground tabular-nums">
+              incl. {formatNaira(createMoney(payment.processing_fee_minor))} processing fee
+            </p>
+          ) : null}
           <StatusChip variant={sv} />
         </div>
 

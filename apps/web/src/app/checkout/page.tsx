@@ -9,6 +9,7 @@ import { withNext } from '../../lib/auth/safe-next';
 import { webSupabaseEnabled } from '../../lib/supabase-browser';
 import { navigateStatic, requestHref } from '../../lib/app/static-nav';
 import {
+  invoiceTotals,
   cancelPaymentInvoice,
   getPaymentInvoice,
   initiatePaymentAttempt,
@@ -233,7 +234,10 @@ function PaidState({
         <p className="text-xs text-muted-foreground">Tax invoice #{invoice.invoice_number}</p>
       )}
       {bd && (
-        <p className="text-2xl font-extrabold text-foreground tabular-nums">{naira(bd.total_minor)}</p>
+        <p className="text-2xl font-extrabold text-foreground tabular-nums">{naira(invoiceTotals(invoice).totalMinor)}</p>
+      )}
+      {invoiceTotals(invoice).feeMinor > 0 && (
+        <p className="text-xs text-muted-foreground">Includes a {naira(invoiceTotals(invoice).feeMinor)} payment processing fee</p>
       )}
       <div className="flex w-full max-w-sm flex-col gap-2">
         <Button size="lg" variant="primary" onClick={onViewInvoice}>
@@ -719,7 +723,7 @@ function CheckoutBody() {
           )}
 
           {/* Line items */}
-          {bd && <InvoiceLineItems breakdown={bd} />}
+          {bd && <InvoiceLineItems breakdown={bd} processingFeeMinor={invoiceTotals(invoice).feeMinor} />}
           <BookingNotes invoice={invoice} />
 
           {/* Invoice / receipt meta */}
@@ -799,7 +803,7 @@ function CheckoutBody() {
                   {isPaid ? 'Total paid' : 'Total due'}
                 </p>
                 <p className="mt-1 text-4xl font-extrabold text-foreground tabular-nums">
-                  {naira(bd.total_minor)}
+                  {naira(invoiceTotals(invoice).totalMinor)}
                 </p>
               </div>
             )}
@@ -822,7 +826,11 @@ function CheckoutBody() {
               </>
             )}
 
-            {isPaid && <ProcessingFee processing={processing} />}
+            {isPaid && invoiceTotals(invoice).feeMinor > 0 && (
+              <p className="text-center text-xs text-muted-foreground">
+                Includes a {naira(invoiceTotals(invoice).feeMinor)} payment processing fee
+              </p>
+            )}
 
             {invoice.status === 'fee_shortfall' && (
               <FeeShortfall paymentId={invoice.id} />

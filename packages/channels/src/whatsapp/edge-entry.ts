@@ -38,6 +38,7 @@ export {
   bookingTemplateValues,
   buttonTitle,
   composeBookingMessage,
+  recipientAmountMinor,
   decideBookingDelivery,
   signBookingButton,
 } from './index';
