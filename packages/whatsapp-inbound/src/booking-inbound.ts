@@ -71,6 +71,8 @@ export type BookingInboundDeps = {
   setPending: (identityId: string, kind: string, payload: Record<string, unknown>) => Promise<void>;
   clearPending: (identityId: string) => Promise<void>;
   nowMs?: () => number;
+  /** What this payment costs with the processing fee, by method. Null or absent: no fee line is shown. */
+  fees?: (paymentId: string) => Promise<{ localTotalMinor: number; internationalTotalMinor: number | null } | null>;
   /** Vendor quoting. Absent means the quote buttons are left to the old path. */
   quote?: {
     options: (userId: string, leadId: string) => Promise<QuoteOptions>;
@@ -106,16 +108,20 @@ const QUOTE_MAX_TRIES = 2;
 
 const text = (body: string): BookingReply => ({ kind: 'text', body });
 
-function outcomeReplies(result: BookingApplyResult, deps: BookingInboundDeps): BookingReply[] {
+async function outcomeReplies(result: BookingApplyResult, deps: BookingInboundDeps): Promise<BookingReply[]> {
   switch (result.status) {
     case 'ok':
       return [text('Done. We have told the other side.')];
     case 'payment': {
       const url = paymentCheckoutUrl(deps.siteUrl, result.payment.payment_id);
+      const fees = (await deps.fees?.(result.payment.payment_id)) ?? null;
+      const feeLine = fees
+        ? `\nWith the payment processing fee, the total is ${money(fees.localTotalMinor)} for a local payment${fees.internationalTotalMinor === null ? '' : ` or ${money(fees.internationalTotalMinor)} with an international card`}.`
+        : '';
       return [
         {
           kind: 'cta_url',
-          body: `Pay ${money(result.payment.amount_minor)}${result.payment.label ? ` for ${result.payment.label.toLowerCase()}` : ''}. This link is for this payment only and stops working once it is paid or replaced.\nThe refund rules are on that page, above the Pay button. Terms: ${deps.siteUrl.replace(/\/$/, '')}/terms/`,
+          body: `Pay ${money(result.payment.amount_minor)}${result.payment.label ? ` for ${result.payment.label.toLowerCase()}` : ''}. This link is for this payment only and stops working once it is paid or replaced.${feeLine}\nThe refund rules are on that page, above the Pay button. Terms: ${deps.siteUrl.replace(/\/$/, '')}/terms/`,
           displayText: 'Pay now',
           url,
         },

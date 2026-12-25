@@ -12538,16 +12538,19 @@ var MAX_TRIES2 = 3;
 var QUOTE_TTL_MS = 10 * 60 * 1e3;
 var QUOTE_MAX_TRIES = 2;
 var text2 = (body) => ({ kind: "text", body });
-function outcomeReplies(result, deps) {
+async function outcomeReplies(result, deps) {
   switch (result.status) {
     case "ok":
       return [text2("Done. We have told the other side.")];
     case "payment": {
       const url = paymentCheckoutUrl(deps.siteUrl, result.payment.payment_id);
+      const fees = await deps.fees?.(result.payment.payment_id) ?? null;
+      const feeLine = fees ? `
+With the payment processing fee, the total is ${money(fees.localTotalMinor)} for a local payment${fees.internationalTotalMinor === null ? "" : ` or ${money(fees.internationalTotalMinor)} with an international card`}.` : "";
       return [
         {
           kind: "cta_url",
-          body: `Pay ${money(result.payment.amount_minor)}${result.payment.label ? ` for ${result.payment.label.toLowerCase()}` : ""}. This link is for this payment only and stops working once it is paid or replaced.
+          body: `Pay ${money(result.payment.amount_minor)}${result.payment.label ? ` for ${result.payment.label.toLowerCase()}` : ""}. This link is for this payment only and stops working once it is paid or replaced.${feeLine}
 The refund rules are on that page, above the Pay button. Terms: ${deps.siteUrl.replace(/\/$/, "")}/terms/`,
           displayText: "Pay now",
           url

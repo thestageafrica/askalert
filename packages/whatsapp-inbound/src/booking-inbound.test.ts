@@ -81,6 +81,14 @@ describe('a button tap', () => {
     expect(body).toContain(`${deps.siteUrl.replace(/\/$/, '')}/terms/`);
   });
 
+  it('the pay link message gives the totals with the processing fee', async () => {
+    const { deps } = makeDeps({ status: 'payment', payment: { payment_id: 'pay-1', amount_minor: 4000000, label: 'Job balance' } });
+    deps.fees = async () => ({ localTotalMinor: 4087890, internationalTotalMinor: 4217630 });
+    const replies = (await handleBookingButton(deps, { userId: BUYER, identityId: 'i1', replyId: await token(BUYER, 'accept_job_price') })) ?? [];
+    const body = replies[0]?.kind === 'cta_url' ? replies[0].body : '';
+    expect(body).toContain('With the payment processing fee, the total is ₦40,878.90 for a local payment or ₦42,176.30 with an international card.');
+  });
+
   it('a payment becomes a pay link for that one payment, with the amount and no phone number', async () => {
     const { deps } = makeDeps({ status: 'payment', payment: { payment_id: 'pay-1', amount_minor: 4000000, label: 'Job balance' } });
     const replies = await handleBookingButton(deps, { userId: BUYER, identityId: 'i1', replyId: await token(BUYER, 'accept_job_price') });

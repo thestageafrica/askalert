@@ -20,6 +20,8 @@ import {
 import { RENT_NOTICE, fetchBookingPlan } from '../../lib/app/booking-plan';
 import { InvoiceLineItems } from '../../components/app/invoice-line-items';
 import { RefundRules } from '../../components/app/refund-rules';
+import { ProcessingFee } from '../../components/app/processing-fee';
+import { cancelHeldPayment, fetchDifferencePayment, useProcessing, type MethodGroup } from '../../lib/app/processing-fee';
 import { legacyBreakdown } from '../../lib/app/invoice-fallback';
 import { pollRemotePaymentStatus } from '../../lib/app/buyer-remote';
 
@@ -29,12 +31,53 @@ function naira(minor: number): string {
   return formatNaira({ amountKobo: minor, currency: 'NGN' });
 }
 
-type StatusVariant = 'unpaid' | 'processing' | 'paid' | 'failed' | 'expired' | 'cancelled' | 'refunded' | 'partly_refunded';
+type StatusVariant = 'unpaid' | 'processing' | 'paid' | 'failed' | 'expired' | 'cancelled' | 'refunded' | 'partly_refunded' | 'difference_due';
+
+/** The card cost more to process than the fee shown: pay the difference, or cancel for a refund. */
+function FeeShortfall({ paymentId }: { paymentId: string }) {
+  const [difference, setDifference] = useState<string | null>(null);
+  const [cancelled, setCancelled] = useState(false);
+  useEffect(() => {
+    const client = authClient();
+    if (client) void fetchDifferencePayment(client, paymentId).then(setDifference);
+  }, [paymentId]);
+  return (
+    <div className="space-y-3 rounded-xl border border-warning/40 p-4 text-sm">
+      {cancelled ? (
+        <p>Cancelled. Your refund, less the provider&apos;s fee, is waiting for our team to approve it.</p>
+      ) : (
+        <>
+          <p>
+            Your payment arrived, but your card cost more to process than the fee shown. Nothing starts until the
+            difference is paid.
+          </p>
+          {difference && (
+            <Button size="lg" variant="primary" className="w-full" onClick={() => window.location.assign(`/checkout/?id=${difference}`)}>
+              Pay the difference
+            </Button>
+          )}
+          <Button
+            size="md"
+            variant="secondary"
+            className="w-full"
+            onClick={() => {
+              const client = authClient();
+              if (client) void cancelHeldPayment(client, paymentId).then((ok) => setCancelled(ok));
+            }}
+          >
+            Cancel and get a refund
+          </Button>
+        </>
+      )}
+    </div>
+  );
+}
 
 function statusVariant(status: string, lockReason?: string | null): StatusVariant {
   if (status === 'refunded' || lockReason === 'refunded') return 'refunded';
   if (status === 'partially_refunded' || lockReason === 'partly_refunded') return 'partly_refunded';
   if (lockReason === 'booking_closed') return 'cancelled';
+  if (status === 'fee_shortfall') return 'difference_due';
   if (status === 'paid')     return 'paid';
   if (status === 'processing') return 'processing';
   if (status === 'failed')   return 'failed';
@@ -70,6 +113,7 @@ function ExpiryCountdown({ expiresAt }: { expiresAt: string }) {
 function StatusChip({ variant }: { variant: StatusVariant }) {
   const cls: Record<StatusVariant, string> = {
     unpaid:     'bg-warning/15 text-warning-foreground border-warning/30',
+    difference_due: 'bg-warning/15 text-warning-foreground border-warning/30',
     processing: 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20 animate-pulse',
     paid:       'bg-green-500/15 text-green-700 dark:text-green-400 border-green-500/30',
     failed:     'bg-destructive/10 text-destructive border-destructive/30',
@@ -79,7 +123,7 @@ function StatusChip({ variant }: { variant: StatusVariant }) {
     partly_refunded: 'bg-muted text-muted-foreground border-border',
   };
   const labels: Record<StatusVariant, string> = {
-    unpaid: 'Unpaid', processing: 'Processing…', paid: 'Paid',
+    unpaid: 'Unpaid', difference_due: 'Difference due', processing: 'Processing…', paid: 'Paid',
     failed: 'Failed', expired: 'Expired', cancelled: 'Cancelled',
     refunded: 'Refunded', partly_refunded: 'Partly refunded',
   };
@@ -218,6 +262,9 @@ function CheckoutBody() {
   const [fallbackBd, setFallbackBd]  = useState<BreakdownSnapshot | null>(null);
   const [loading, setLoading]       = useState(true);
   const [paying, setPaying]         = useState(false);
+  const [methodGroup, setMethodGroup] = useState<MethodGroup>('local');
+  const processing = useProcessing(paymentId || null, invoice?.status);
+  const chargeMinor = (processing?.options.find((o) => o.group === methodGroup) ?? processing?.options[0])?.total_minor;
   const [cancelling, setCancelling] = useState(false);
   const [loadError, setLoadError]   = useState<string | null>(null);
   const [payError, setPayError]         = useState<string | null>(null);
@@ -438,7 +485,7 @@ function CheckoutBody() {
     setPaying(true);
     const client = authClient();
     if (!client) { setPayError('Please sign in to pay.'); setPaying(false); return; }
-    const result = await initiatePaymentAttempt(client, paymentId);
+    const result = await initiatePaymentAttempt(client, paymentId, methodGroup);
     setPaying(false);
     if (!result.ok) {
       if (result.code === 'not_signed_in') {
@@ -760,6 +807,7 @@ function CheckoutBody() {
             {/* Pay button */}
             {(isUnpaid || isFailed || isStaleProcessing) && (
               <>
+                <ProcessingFee processing={processing} group={methodGroup} onChange={setMethodGroup} />
                 <RefundRules target={{ paymentId: invoice.id }} />
                 <Button
                   size="lg"
@@ -768,12 +816,16 @@ function CheckoutBody() {
                   onClick={() => void handlePay()}
                   className="w-full"
                 >
-                  {paying ? 'Opening checkout…' : bd ? `Pay ${naira(bd.total_minor)} securely` : 'Pay securely'}
+                  {paying ? 'Opening checkout…' : bd ? `Pay ${naira(chargeMinor ?? bd.total_minor)} securely` : 'Pay securely'}
                 </Button>
-                <p className="text-center text-xs text-muted-foreground">
-                  Secured by Flutterwave · Card, bank transfer, USSD
-                </p>
+                <p className="text-center text-xs text-muted-foreground">Secured by Flutterwave</p>
               </>
+            )}
+
+            {isPaid && <ProcessingFee processing={processing} />}
+
+            {invoice.status === 'fee_shortfall' && (
+              <FeeShortfall paymentId={invoice.id} />
             )}
 
             {isPaid && (

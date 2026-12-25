@@ -17,6 +17,10 @@ export type FlwVerifyData = {
   app_fee?: number;
   merchant_fee?: number;
   amount_settled?: number;
+  payment_type?: string;
+  card?: { country?: string };
+  is_local?: boolean;
+  stampduty_charge?: number;
 };
 
 export type FlwReading = {
@@ -29,7 +33,19 @@ export type FlwReading = {
   appFeeMinor: number | null;
   merchantFeeMinor: number | null;
   settledMinor: number | null;
+  /** Only the class of the card's country ('NG' or 'XX'). Card digits, issuer and type are never read. */
+  cardCountry: 'NG' | 'XX' | null;
+  /** How it was paid, when that was not a card. */
+  paymentType: string | null;
+  isLocal: boolean | null;
+  stampdutyMinor: number | null;
 };
+
+function countryClass(v: unknown): 'NG' | 'XX' | null {
+  const s = typeof v === 'string' ? v.trim().toUpperCase() : '';
+  if (!s) return null;
+  return /(^|[^A-Z])(NG|NGA|NIGERIA)([^A-Z]|$)/.test(s) ? 'NG' : 'XX';
+}
 
 function toMinor(v: unknown): number | null {
   if (v === null || v === undefined || v === '') return null;
@@ -52,6 +68,10 @@ export function readFlwVerify(vd: FlwVerifyData): FlwReading {
     appFeeMinor: toMinor(vd.app_fee),
     merchantFeeMinor: toMinor(vd.merchant_fee),
     settledMinor: toMinor(vd.amount_settled),
+    cardCountry: countryClass(vd.card?.country),
+    paymentType: typeof vd.payment_type === 'string' && vd.payment_type !== 'card' ? vd.payment_type.slice(0, 30) : null,
+    isLocal: typeof vd.is_local === 'boolean' ? vd.is_local : null,
+    stampdutyMinor: toMinor(vd.stampduty_charge),
   };
 }
 
@@ -69,6 +89,11 @@ export function applyArgs(r: FlwReading, txRef: string, eventId: string, request
     p_merchant_fee_minor: r.merchantFeeMinor,
     p_amount_settled_minor: r.settledMinor,
     p_requested_payment_id: requestedPaymentId ?? null,
+    // Sent only when the provider gave them.
+    ...(r.cardCountry ? { p_card_country: r.cardCountry } : {}),
+    ...(r.paymentType ? { p_payment_type: r.paymentType } : {}),
+    ...(r.isLocal !== null ? { p_is_local: r.isLocal } : {}),
+    ...(r.stampdutyMinor !== null ? { p_stampduty_minor: r.stampdutyMinor } : {}),
   };
 }
 

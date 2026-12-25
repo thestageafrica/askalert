@@ -98,6 +98,9 @@ export function CheckoutSheet({
         void onConfirm();
       }}
     >
+      <p className="text-xs text-muted-foreground">
+        A payment processing fee, charged by our payment provider, is added at checkout and shown before you pay.
+      </p>
       <RefundRules target={open ? { quoteId: quote.id } : null} />
     </PaymentPullUp>
   );

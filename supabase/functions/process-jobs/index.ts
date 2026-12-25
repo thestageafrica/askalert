@@ -1049,6 +1049,13 @@ Deno.serve(async (request) => {
       store.booking = {
         secret: bookingSecret,
         siteUrl: config.siteUrl,
+        fees: async (paymentId: string) => {
+          const { data } = await client.rpc('get_payment_processing', { p_payment_id: paymentId });
+          const options = (data as { options?: { group: string; total_minor: number }[] } | null)?.options ?? [];
+          const local = options.find((o) => o.group === 'local');
+          if (!local) return null;
+          return { localTotalMinor: local.total_minor, internationalTotalMinor: options.find((o) => o.group === 'international')?.total_minor ?? null };
+        },
         apply: async (input: {
           userId: string; bookingId: string; action: string; stateVersion: number; tokenHash: string;
           input?: Record<string, unknown>;

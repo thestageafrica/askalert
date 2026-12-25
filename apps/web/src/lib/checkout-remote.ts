@@ -254,10 +254,11 @@ export async function verifyPaymentAttempt(
 export async function initiatePaymentAttempt(
   client: AskAlertSupabase,
   paymentId: string,
+  methodGroup: 'local' | 'international' = 'local',
 ): Promise<{ ok: true; checkoutUrl: string } | { ok: false; error: string; code: string }> {
   const { data, error } = await remote(client).functions.invoke('initiate-payment', {
     method: 'POST',
-    body: { payment_id: paymentId },
+    body: { payment_id: paymentId, method_group: methodGroup },
   });
   if (error) {
     const ctx = (error as unknown as { context?: Response }).context;

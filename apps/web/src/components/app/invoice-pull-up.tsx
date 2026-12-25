@@ -8,6 +8,8 @@ import { usePaymentSandbox } from '../../lib/app/payment-mode';
 import { navigateStatic } from '../../lib/app/static-nav';
 import { PaymentPullUp } from './payment-pull-up';
 import { RefundRules } from './refund-rules';
+import { ProcessingFee } from './processing-fee';
+import { useProcessing } from '../../lib/app/processing-fee';
 
 /**
  * The pull-up for a payment that already exists (a booking stage, an inspection fee, a job balance,
@@ -21,6 +23,7 @@ export function InvoicePullUp({
   onClose: () => void;
 }) {
   const sandbox = usePaymentSandbox();
+  const processing = useProcessing(paymentId);
   const [invoice, setInvoice] = useState<PaymentInvoice | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -55,6 +58,7 @@ export function InvoicePullUp({
         if (paymentId) navigateStatic(checkoutHref(paymentId));
       }}
     >
+      <ProcessingFee processing={processing} />
       <RefundRules target={paymentId ? { paymentId } : null} />
     </PaymentPullUp>
   );

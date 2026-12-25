@@ -231,6 +231,7 @@ function reasonMessage(reason: string): string {
     case 'amount_mismatch':  return 'Payment amount did not match the invoice. Contact support.';
     case 'flw_status_not_successful': return 'Flutterwave reported the payment as unsuccessful.';
     case 'payment_not_found': return 'Payment record not found.';
+    case 'fee_shortfall': return 'Your card cost more to process than the fee shown. Open the invoice to pay the difference or cancel.';
     case 'payment_mismatch': return 'That reference belongs to a different payment.';
     default: return 'Verification could not be applied.';
   }
