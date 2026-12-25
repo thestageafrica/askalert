@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Button, Input, Skeleton } from '@askalert/ui';
 import { findBanks } from '@askalert/payments/browser';
 import { authClient } from '../../lib/auth/supabase-auth';
+import { PAYOUT_FEE_SENTENCE } from '../../lib/vendor/earnings-remote';
 import { BankAccountCard } from './bank-account-card';
 import { CheckIcon, ClockIcon, ShieldAlertIcon } from '../support/icons';
 import {
@@ -153,6 +154,7 @@ export function PayoutAccountView() {
       <header>
         <h1 className="text-xl font-extrabold text-foreground">Bank account for earnings</h1>
         <p className="mt-1 text-sm text-muted-foreground">This is where AskAlert sends what you earn.</p>
+        <p className="mt-1 text-sm text-muted-foreground">{PAYOUT_FEE_SENTENCE}</p>
       </header>
 
       {card}

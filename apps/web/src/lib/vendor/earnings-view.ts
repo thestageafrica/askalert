@@ -1,5 +1,5 @@
 /** What the Earnings screen shows: tabs, months, the chart and the download. Pure, so it can be tested. */
-import { earningStage, earningStatus, type Earning } from './earnings-remote';
+import { countedMinor, earningStage, earningStatus, payoutFigures, type Earning } from './earnings-remote';
 
 export type EarningTab = 'all' | 'waiting' | 'paid' | 'attention';
 export type EarningTone = 'paid' | 'ready' | 'waiting' | 'paused' | 'problem' | 'cancelled';
@@ -66,7 +66,7 @@ export function groupEarningsByMonth(rows: readonly Earning[]): { key: string; l
   return [...groups].map(([key, list]) => ({
     key,
     label: monthLabel(key),
-    totalMinor: list.reduce((sum, r) => sum + r.amount_minor, 0),
+    totalMinor: list.reduce((sum, r) => sum + countedMinor(r), 0),
     rows: list,
   }));
 }
@@ -87,8 +87,8 @@ export function monthlyBars(
     if (row.status === 'cancelled') continue;
     const bar = bars.find((b) => b.key === month(earningDate(row)));
     if (!bar) continue;
-    if (row.status === 'paid') bar.paidMinor += row.amount_minor;
-    else bar.waitingMinor += row.amount_minor;
+    if (row.status === 'paid') bar.paidMinor += countedMinor(row);
+    else bar.waitingMinor += countedMinor(row);
   }
   return bars;
 }
@@ -98,7 +98,7 @@ const naira = (minor: number) => `${Math.trunc(minor / 100)}.${String(minor % 10
 const cell = (value: string) => `"${(/^[=+\-@\t\r]/.test(value) ? `'${value}` : value).replace(/"/g, '""')}"`;
 
 export function earningsCsv(rows: readonly Earning[], now: number): string {
-  const head = ['Date', 'Job reference', 'Service', 'Job', 'Stage', 'Status', 'Amount (NGN)'];
+  const head = ['Date', 'Job reference', 'Service', 'Job', 'Stage', 'Status', 'Amount (NGN)', 'Payout fee (NGN)', 'You receive (NGN)'];
   const lines = rows.map((row) =>
     [
       new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Lagos' }).format(new Date(earningDate(row))),
@@ -107,7 +107,9 @@ export function earningsCsv(rows: readonly Earning[], now: number): string {
       row.job_title ?? '',
       earningStage(row.stage),
       earningStatus(row, now),
-      naira(row.amount_minor),
+      naira(payoutFigures(row).grossMinor),
+      naira(payoutFigures(row).feeMinor),
+      naira(countedMinor(row)),
     ]
       .map(cell)
       .join(','),

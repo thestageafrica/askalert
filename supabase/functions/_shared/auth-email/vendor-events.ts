@@ -84,6 +84,8 @@ export type VendorEventFacts = {
   /** When a booking or visit happens, written. */
   when?: string;
   amountMinor?: number;
+  payoutGrossMinor?: number;
+  payoutFeeMinor?: number;
   planName?: string;
 };
 
@@ -125,6 +127,8 @@ export function parseVendorFacts(raw: unknown): VendorEventFacts {
     currency: typeof r.currency === 'string' && /^[A-Z]{3}$/.test(r.currency) ? r.currency : undefined,
     when: text(r.when, 60),
     amountMinor: minor(r.amountMinor),
+    payoutGrossMinor: minor(r.payoutGrossMinor),
+    payoutFeeMinor: minor(r.payoutFeeMinor),
     planName: text(r.planName, 60),
   };
   for (const key of Object.keys(facts) as Array<keyof VendorEventFacts>) {
@@ -218,7 +222,8 @@ function accountResult(eventType = ''): 'approved' | 'rejected' | 'saved' | 'cha
   return 'changed';
 }
 
-function payoutState(eventType = ''): 'sent' | 'failed' | 'pending' {
+function payoutState(eventType = ''): 'sent' | 'failed' | 'waiting' | 'pending' {
+  if (eventType === 'payout.below_minimum') return 'waiting';
   if (/fail|reject|return/.test(eventType)) return 'failed';
   if (/sent|paid|complete/.test(eventType)) return 'sent';
   return 'pending';
@@ -376,9 +381,11 @@ function build(kind: VendorEventKind, input: VendorEventEmailInput, facts: Vendo
       const state = payoutState(facts.eventType);
       const amount = facts.amountMinor !== undefined ? formatMoneyMinor(facts.amountMinor, facts.currency ?? 'NGN') : undefined;
       const heading =
-        state === 'sent' ? 'Your payout is on its way' : state === 'failed' ? 'We could not send your payout' : 'Your payout is being processed';
+        state === 'waiting' ? 'Your payout is carried over' : state === 'sent' ? 'Your payout is on its way' : state === 'failed' ? 'We could not send your payout' : 'Your payout is being processed';
       const intro =
-        state === 'sent'
+        state === 'waiting'
+          ? `Your balance is below the minimum payout. ${amount ?? 'It'} will be sent with your next payout.`
+          : state === 'sent'
           ? `We sent ${amount ?? 'your payout'} to your saved bank account.`
           : state === 'failed'
             ? `We could not send ${amount ?? 'your payout'}. Check your payout details and we will try again.`
@@ -387,8 +394,20 @@ function build(kind: VendorEventKind, input: VendorEventEmailInput, facts: Vendo
         subject: heading,
         label: 'Payout',
         heading,
-        intro,
-        rows: [...row('Amount', amount), ...row('Status', state === 'sent' ? 'Sent' : state === 'failed' ? 'Needs attention' : 'Processing')],
+        intro:
+          facts.payoutFeeMinor !== undefined
+            ? `${intro} The payout fee is the cost of sending money to your bank.`
+            : intro,
+        rows: [
+          ...(facts.payoutFeeMinor !== undefined && facts.payoutGrossMinor !== undefined
+            ? [
+                ...row('Amount', formatMoneyMinor(facts.payoutGrossMinor, facts.currency ?? 'NGN')),
+                ...row('Payout fee', formatMoneyMinor(facts.payoutFeeMinor, facts.currency ?? 'NGN')),
+                ...row('You receive', amount),
+              ]
+            : row('Amount', amount)),
+          ...row('Status', state === 'sent' ? 'Sent' : state === 'failed' ? 'Needs attention' : state === 'waiting' ? 'Carried over' : 'Processing'),
+        ],
         button: 'See your earnings',
       };
     }

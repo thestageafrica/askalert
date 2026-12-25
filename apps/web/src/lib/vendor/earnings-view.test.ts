@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Earning } from './earnings-remote';
+import { PAYOUT_FEE_SENTENCE, earningStatus, earningTotals, payoutFigures, type Earning } from './earnings-remote';
 import { earningTabCounts, earningTone, earningTrack, earningsCsv, filterEarnings, groupEarningsByMonth, monthlyBars } from './earnings-view';
 
 const NOW = Date.parse('2026-12-15T12:00:00Z');
@@ -54,5 +54,24 @@ describe('earnings screen logic', () => {
     expect(head).toContain('"Amount (NGN)"');
     expect(line).toContain('"1000.50"');
     expect(line).toContain(`"'=HYPERLINK(""x"")"`);
+  });
+});
+
+describe('payout fee on the earnings screen', () => {
+  const lead = row({ id: 'lead', amount_minor: 600_000, gross_minor: 602_000, payout_fee_minor: 2688, net_minor: 599_312, carried_in_minor: 2000, status: 'paid', paid_at: '2026-12-10T00:00:00Z' });
+  const carried = row({ id: 'carried', amount_minor: 2000, gross_minor: 2000, payout_fee_minor: 0, net_minor: 2000, sent_with_another: true, status: 'paid', paid_at: '2026-12-10T00:00:00Z' });
+
+  it('gives gross, fee and net, and counts carried money once', () => {
+    expect(payoutFigures(lead)).toEqual({ grossMinor: 602_000, feeMinor: 2688, netMinor: 599_312 });
+    expect(earningTotals([lead, carried], NOW).paidMinor).toBe(599_312);
+    expect(groupEarningsByMonth([lead, carried])[0]?.totalMinor).toBe(599_312);
+  });
+
+  it('says when a payout is below the minimum, and downloads all three figures', () => {
+    expect(earningStatus(row({ below_minimum: true }), NOW)).toBe('Below the minimum payout');
+    const [head, line] = earningsCsv([lead], NOW).split('\r\n');
+    expect(head).toContain('"Payout fee (NGN)","You receive (NGN)"');
+    expect(line).toContain('"6020.00","26.88","5993.12"');
+    expect(PAYOUT_FEE_SENTENCE).not.toMatch(/escrow|held|hold|protected|commission/i);
   });
 });

@@ -22,7 +22,13 @@ type Claimed = {
 
 export type PayoutTransferResult = { claimed: number; queued: number; paid: number; retried: number; failed: number };
 
-type Outcome = { outcome: 'queued' | 'paid' | 'definite' | 'unclear'; providerId?: string; code?: string };
+type Outcome = { outcome: 'queued' | 'paid' | 'definite' | 'unclear'; providerId?: string; code?: string; feeMinor?: number };
+
+/** The transfer's own fee as the provider reports it, in kobo. */
+function feeMinorOf(data: Record<string, unknown> | null): number | undefined {
+  const fee = data?.fee;
+  return typeof fee === 'number' && fee >= 0 ? Math.round(fee * 100) : undefined;
+}
 
 export function transferOutcome(status: number, body: Record<string, unknown> | null): Outcome {
   const data = (body?.data ?? null) as Record<string, unknown> | null;
@@ -30,9 +36,11 @@ export function transferOutcome(status: number, body: Record<string, unknown> | 
   if (status >= 200 && status < 300 && body?.status === 'success') {
     const state = String(data?.status ?? '').toUpperCase();
     const providerId = data?.id != null ? String(data.id) : undefined;
-    if (state === 'SUCCESSFUL') return { outcome: 'paid', providerId };
+    const feeMinor = feeMinorOf(data);
+    const fee = feeMinor === undefined ? {} : { feeMinor };
+    if (state === 'SUCCESSFUL') return { outcome: 'paid', providerId, ...fee };
     if (state === 'FAILED') return { outcome: 'definite', providerId, code: 'provider_failed' };
-    return { outcome: 'queued', providerId };
+    return { outcome: 'queued', providerId, ...fee };
   }
   if (message.includes('duplicate')) return { outcome: 'queued', providerId: 'duplicate' };
   if (status === 401 || status === 403) return { outcome: 'unclear', code: 'provider_auth' };
@@ -82,6 +90,9 @@ export async function runPayoutTransfers(client: JobClient, log: SafeLog): Promi
       } catch {
         out = { outcome: 'unclear', code: 'timeout' };
       }
+    }
+    if (out.feeMinor !== undefined) {
+      await client.rpc('service_record_payout_actual_fee', { p_reference: row.send_reference, p_fee_minor: out.feeMinor });
     }
     const done = await client.rpc('service_payout_transfer_result', {
       p_payout_id: row.payout_id,

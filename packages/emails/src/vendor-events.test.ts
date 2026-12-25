@@ -125,6 +125,16 @@ describe('vendor event emails have a structured body', () => {
     expect(failed.subject).toBe('We could not send your payout');
   });
 
+  it('a payout email gives the amount, the payout fee and what arrives, and says when it is carried over', () => {
+    const base = { kind: 'payout' as const, title: 'x', body: 'x', path: '/vendor/earnings/', logoUrl: LOGO };
+    const sent = renderVendorEventEmail({
+      ...base, eventType: 'payout.paid', facts: { amountMinor: 997_312, payoutGrossMinor: 1_000_000, payoutFeeMinor: 2688 },
+    });
+    for (const part of ['10,000', '26.88', '9,973.12', 'Payout fee', 'cost of sending money to your bank']) expect(sent.text).toContain(part);
+    const waiting = renderVendorEventEmail({ ...base, eventType: 'payout.below_minimum', facts: { amountMinor: 2000 } });
+    expect(waiting.text).toContain('Your balance is below the minimum payout');
+  });
+
   it('no real email carries a "Sample ..." prefix, and renderEmail refuses one', () => {
     for (const row of PREVIEW_VENDOR_ROWS) {
       const mail = render(row);

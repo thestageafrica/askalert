@@ -108,7 +108,7 @@ export const tests = [
         await ev('FAILED');
         const after = await one(ctx, 'select status from public.payouts where id = $1', [a.payoutId]);
         assert.equal(after.status, 'paid');
-        const lines = await one(ctx, `select count(*)::int as n from public.ledger_entries where payout_id = $1 and account = 'vendor_paid'`, [a.payoutId]);
+        const lines = await one(ctx, `select count(*)::int as n from public.ledger_entries where payout_id = $1 and account = 'vendor_paid' and credit_minor > 0`, [a.payoutId]);
         assert.equal(lines.n, 1, 'one vendor_paid line');
       } finally {
         await setSwitch(ctx, false);

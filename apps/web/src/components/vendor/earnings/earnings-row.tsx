@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { cn } from '@askalert/ui';
-import { earningStage, earningStatus, type Earning } from '../../../lib/vendor/earnings-remote';
+import { PAYOUT_FEE_SENTENCE, earningStage, earningStatus, payoutFigures, type Earning } from '../../../lib/vendor/earnings-remote';
 import { TRACK_STEPS, earningDate, earningTone, earningTrack, type EarningTone } from '../../../lib/vendor/earnings-view';
 import { formatKoboNGN } from '../../../lib/vendor/format-money';
 import { ChevronDownIcon } from '../../support/icons';
@@ -34,6 +34,8 @@ export function EarningRow({ row, now }: { row: Earning; now: number }) {
   const track = earningTrack(row, now);
   const status = earningStatus(row, now);
   const title = row.job_title?.trim() || row.service_name || 'Job';
+  const { grossMinor, feeMinor, netMinor } = payoutFigures(row);
+  const feeLine = feeMinor > 0 ? `${formatKoboNGN(grossMinor)} less ${formatKoboNGN(feeMinor)} fee` : null;
   return (
     <li>
       <button
@@ -47,7 +49,10 @@ export function EarningRow({ row, now }: { row: Earning; now: number }) {
             <span className="block truncate text-sm font-extrabold text-foreground">{title}</span>
             <span className="block truncate text-xs text-muted-foreground">{[row.service_name, row.job_ref].filter(Boolean).join(' · ')}</span>
           </span>
-          <span className="shrink-0 text-base font-extrabold tabular-nums text-foreground md:hidden">{formatKoboNGN(row.amount_minor)}</span>
+          <span className="shrink-0 text-right md:hidden">
+            <span className="block text-base font-extrabold tabular-nums text-foreground">{formatKoboNGN(netMinor)}</span>
+            {feeLine ? <span className="block text-xs tabular-nums text-muted-foreground">{feeLine}</span> : null}
+          </span>
         </span>
         <span className="mt-2 hidden text-sm text-muted-foreground md:mt-0 md:block">{earningStage(row.stage)}</span>
         <span className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 md:mt-0">
@@ -60,7 +65,10 @@ export function EarningRow({ row, now }: { row: Earning; now: number }) {
           </span>
         </span>
         <span className="hidden items-center justify-end gap-2 text-right md:flex">
-          <span className="text-sm font-extrabold tabular-nums text-foreground">{formatKoboNGN(row.amount_minor)}</span>
+          <span>
+            <span className="block text-sm font-extrabold tabular-nums text-foreground">{formatKoboNGN(netMinor)}</span>
+            {feeLine ? <span className="block text-[11px] tabular-nums text-muted-foreground">{feeLine}</span> : null}
+          </span>
           <ChevronDownIcon size={16} className={cn('text-muted-foreground transition', open && 'rotate-180')} />
         </span>
       </button>
@@ -91,6 +99,28 @@ export function EarningRow({ row, now }: { row: Earning; now: number }) {
               <dd className="font-semibold text-foreground">{earningStage(row.stage)}</dd>
             </div>
           </dl>
+          <dl className="grid grid-cols-3 gap-3 border-t border-border pt-3 text-sm">
+            {(
+              [
+                ['Amount', grossMinor],
+                [row.fee_estimated ? 'Payout fee (expected)' : 'Payout fee', feeMinor],
+                [row.status === 'paid' ? 'You received' : 'You receive', netMinor],
+              ] as const
+            ).map(([label, minor]) => (
+              <div key={label}>
+                <dt className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">{label}</dt>
+                <dd className="font-semibold tabular-nums text-foreground">{formatKoboNGN(minor)}</dd>
+              </div>
+            ))}
+          </dl>
+          <p className="text-xs text-muted-foreground">
+            {row.sent_with_another
+              ? 'This amount was added to a later payout, which carries one fee.'
+              : row.below_minimum
+                ? 'Your balance is below the minimum payout. This will be sent with your next payout.'
+                : PAYOUT_FEE_SENTENCE}
+            {row.carried_in_minor ? ` Includes ${formatKoboNGN(row.carried_in_minor)} carried over from earlier.` : ''}
+          </p>
           <div className="flex flex-wrap gap-x-5">
             {row.request_id ? (
               <Link href={`/vendor/bookings/detail/?id=${row.request_id}`} className="inline-flex min-h-11 items-center text-sm font-bold text-orange-text">

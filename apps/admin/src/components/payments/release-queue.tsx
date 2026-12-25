@@ -45,7 +45,7 @@ function Row({ row, mode, onDone }: { row: QueueRow; mode: string; onDone: (mess
     setBusy(true);
     setError(null);
     const args = fn === 'admin_release_payout' ? { p_payout_id: row.id, p_note: note.trim() } : { p_payout_id: row.id };
-    const { error: rpcError } = await adminRpc(sb, fn, args);
+    const { data, error: rpcError } = await adminRpc(sb, fn, args);
     setBusy(false);
     setAsking(null);
     if (rpcError) {
@@ -58,6 +58,10 @@ function Row({ row, mode, onDone }: { row: QueueRow; mode: string; onDone: (mess
               ? 'Only operations or super admins can release payouts.'
               : 'Could not do that. Try again.',
       );
+      return;
+    }
+    if ((data as { reason?: string } | null)?.reason === 'below_minimum') {
+      onDone('Not sent: it is below the minimum payout and goes out with the next one. The vendor has been told.');
       return;
     }
     onDone(fn === 'admin_release_payout' ? 'Payout released. The vendor has been told.' : 'Payout is ready to release again.');
@@ -73,11 +77,19 @@ function Row({ row, mode, onDone }: { row: QueueRow; mode: string; onDone: (mess
           <p className="text-xs capitalize text-muted-foreground">{row.stage?.replaceAll('_', ' ') ?? 'payout'}</p>
         </div>
         <div className="flex flex-col items-end gap-1.5">
-          <p className="text-xl font-extrabold tabular-nums">{formatNairaFromKobo(row.amount_minor)}</p>
+          <p className="text-xl font-extrabold tabular-nums">{formatNairaFromKobo(row.net_minor)}</p>
           <StatusBadge status={row.state}>{STATE_LABELS[row.state]}</StatusBadge>
         </div>
       </div>
       {row.reference ? <p className="mt-2 break-all font-mono text-[11px] text-muted-foreground">{row.reference}</p> : null}
+      <dl className="mt-3 grid grid-cols-3 gap-2 text-xs tabular-nums">
+        <div><dt className="text-muted-foreground">Gross</dt><dd className="font-semibold">{formatNairaFromKobo(row.gross_minor)}</dd></div>
+        <div><dt className="text-muted-foreground">{row.fee_estimated ? 'Payout fee (expected)' : 'Payout fee'}</dt><dd className="font-semibold">{formatNairaFromKobo(row.payout_fee_minor)}</dd></div>
+        <div><dt className="text-muted-foreground">Net to vendor</dt><dd className="font-semibold">{formatNairaFromKobo(row.net_minor)}</dd></div>
+      </dl>
+      {row.below_minimum ? <p className="mt-1 text-xs font-semibold text-muted-foreground">Below the minimum payout: it goes out with the vendor&apos;s next payout.</p> : null}
+      {row.sent_with_another ? <p className="mt-1 text-xs font-semibold text-muted-foreground">Sent inside a later payout.</p> : null}
+      {row.carried_in_minor ? <p className="mt-1 text-xs text-muted-foreground">Includes {formatNairaFromKobo(row.carried_in_minor)} carried over.</p> : null}
       {row.failure_reason ? <p className="mt-1 text-xs font-semibold text-danger">Failed: {row.failure_reason}</p> : null}
 
       <div className="mt-3 overflow-x-auto rounded-xl border border-border/60 aa-scroll">
@@ -145,7 +157,7 @@ function Row({ row, mode, onDone }: { row: QueueRow; mode: string; onDone: (mess
         title={asking === 'admin_release_payout' ? 'Release this payout?' : 'Make this payout ready again?'}
         description={
           asking === 'admin_release_payout'
-            ? `${formatNairaFromKobo(row.amount_minor)} goes to ${row.vendor_name ?? 'the vendor'}. The vendor is told straight away.`
+            ? `${formatNairaFromKobo(row.net_minor)} goes to ${row.vendor_name ?? 'the vendor'} (${formatNairaFromKobo(row.gross_minor)} less a ${formatNairaFromKobo(row.payout_fee_minor)} payout fee). The vendor is told straight away.`
             : 'It keeps the same reference, so it cannot pay twice.'
         }
         confirmLabel={asking === 'admin_release_payout' ? 'Release payout' : 'Make ready'}

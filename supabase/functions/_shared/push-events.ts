@@ -50,7 +50,7 @@ export const PUSH_EVENTS: readonly PushEvent[] = [
   ev({ key: 'vendor_payment_received', mode: 'vendor', eventTypes: ['payment_confirmed', 'booking_change_paid'], group: 'booking', quietExempt: true, throttleMinutes: 0,
     title: 'Payment received', body: 'A payment was received. Open AskAlert to see it.',
     writer: 'notify_vendor_booking_event payment_confirmed; notify booking_change_paid' }),
-  ev({ key: 'vendor_payout_update', mode: 'vendor', eventTypes: ['payout.scheduled', 'payout.processing', 'payout.paid', 'payout.failed', 'payout.held'], group: 'booking', quietExempt: false, throttleMinutes: 0,
+  ev({ key: 'vendor_payout_update', mode: 'vendor', eventTypes: ['payout.scheduled', 'payout.processing', 'payout.paid', 'payout.failed', 'payout.held', 'payout.below_minimum'], group: 'booking', quietExempt: false, throttleMinutes: 0,
     title: 'Payout update', body: 'There is an update on a payout. Open AskAlert to read it.',
     writer: 'notify payout.scheduled, payout.processing, payout.paid, payout.failed, payout.held' }),
   ev({ key: 'vendor_message', mode: 'vendor', eventTypes: ['chat_message'], group: 'messages', quietExempt: false, throttleMinutes: 5,

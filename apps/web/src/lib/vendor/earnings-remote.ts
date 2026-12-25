@@ -17,8 +17,27 @@ const rowSchema = z.object({
   service_name: z.string().nullable(),
   job_title: z.string().nullable(),
   job_ref: z.string().nullable(),
+  gross_minor: z.number().int().optional(),
+  payout_fee_minor: z.number().int().optional(),
+  net_minor: z.number().int().optional(),
+  fee_estimated: z.boolean().optional(),
+  carried_in_minor: z.number().int().optional(),
+  below_minimum: z.boolean().optional(),
+  sent_with_another: z.boolean().optional(),
 });
 export type Earning = z.infer<typeof rowSchema>;
+
+export const PAYOUT_FEE_SENTENCE = 'We take a payout fee, the cost of sending money to your bank, from your payout before it reaches you.';
+
+/** What one payout is made of. A payout that went out inside another one carries no fee of its own. */
+export function payoutFigures(row: Earning): { grossMinor: number; feeMinor: number; netMinor: number } {
+  const grossMinor = row.gross_minor ?? row.amount_minor;
+  const feeMinor = row.payout_fee_minor ?? 0;
+  return { grossMinor, feeMinor, netMinor: row.net_minor ?? grossMinor - feeMinor };
+}
+
+/** What a row adds to a total. Money carried into another payout is already counted there. */
+export const countedMinor = (row: Earning): number => (row.sent_with_another ? 0 : payoutFigures(row).netMinor);
 
 export async function listEarnings(client: AskAlertSupabase): Promise<Earning[] | null> {
   const { data, error } = await (client as unknown as SupabaseClient).rpc('vendor_list_earnings');
@@ -32,6 +51,7 @@ export function earningStatus(row: Earning, now: number): string {
   if (row.status === 'processing') return 'On its way';
   if (row.status === 'failed') return 'Delayed. Our team is on it';
   if (row.frozen) return 'Paused while an issue is checked';
+  if (row.below_minimum) return 'Below the minimum payout';
   if (row.review_status && row.review_status !== 'approved') return 'Being checked by AskAlert';
   if (!row.eligible_at || Date.parse(row.eligible_at) > now) return 'Waiting for the job to finish';
   return 'Ready to be paid';
@@ -58,10 +78,10 @@ export function earningTotals(rows: readonly Earning[], now: number): { paidMino
   let waitingMinor = 0;
   for (const row of rows) {
     if (row.status === 'paid') {
-      paidMinor += row.amount_minor;
-      if (row.paid_at && month(Date.parse(row.paid_at)) === thisMonth) monthMinor += row.amount_minor;
+      paidMinor += countedMinor(row);
+      if (row.paid_at && month(Date.parse(row.paid_at)) === thisMonth) monthMinor += countedMinor(row);
     } else if (row.status !== 'cancelled') {
-      waitingMinor += row.amount_minor;
+      waitingMinor += countedMinor(row);
     }
   }
   return { paidMinor, monthMinor, waitingMinor };
