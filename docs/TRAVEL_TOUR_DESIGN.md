@@ -1,6 +1,6 @@
 # Travel & Tour: audit and design
 
-Status: design only. Nothing here is built. Read against the repository at commit `037c628` (highest migration `20261211000241`). All example names and numbers are invented.
+Status: design. Slice 1 (switches, booking kind, airport pickup) is being built; nothing else is. Read against the repository at commit `037c628` (highest migration `20261211000241`). All example names and numbers are invented.
 
 Scope: **all eight services**, four booking kinds, everything switched off at deploy.
 
@@ -16,6 +16,46 @@ Scope: **all eight services**, four booking kinds, everything switched off at de
 | Travel insurance | `travel-insurance` | `document_service` | traveller(s) |
 
 Category slug: `travel-tour`, name "Travel & Tour". `on_site_job` (today) is the default kind for every other service.
+
+---
+
+## 0. Owner decisions (these override anything below that differs)
+
+**Scope and switches**
+1. Everything is built but off by default. Only Airport pickup and transfer goes on first. Flights and every ticket kind wait for the lawyer and Flutterwave.
+2. Airport transfer, car rental and short-lets stay where they are. Travel & Tour lists the same service through a link, with no duplicate service. Shortlets stay. Hotel booking is a new service.
+3. Domestic flights first.
+4. When a service is switched off, requests already made continue and vendors may still be added to them. No new requests are accepted.
+5. No vendors are ready. The owner will create test vendors only. Every ticket kind stays off.
+
+**Money**
+6. Ticket payments follow the platform's existing payment model. With staged payouts on, the buyer's payment is paid out in stages as that model defines. With them off, the money goes to the vendor as the buyer pays. There is no special ticket rule.
+   - **Risk:** with staged payouts off, a vendor who fails to issue a ticket must make the refund themselves. AskAlert does not have the money to return.
+7. Commission is charged on the vendor's amount only (for tickets, the service fee, never the fare), and never on the processing line or on VAT.
+8. The buyer pays Flutterwave's processing fee as a separate line on every payment, local and international. AskAlert does not pay it out of commission and must not lose money on any payment.
+9. VAT keeps today's model: only on AskAlert's own fee. Vendors handle VAT on their own sales.
+10. The vendor still absorbs the payout fee.
+11. Payments are in naira (NGN) only for now.
+12. All payment figures are admin-editable. `docs/PAYMENT_FIGURES_AUDIT.md` is the source for the figures; this document only refers to it.
+
+**Worked example (500,000 naira fare + 10,000 naira service fee)**
+
+| Line | Local methods | International cards |
+|---|---|---|
+| Fare | ₦500,000 | ₦500,000 |
+| Service fee (the only commission base) | ₦10,000 | ₦10,000 |
+| Processing fee, paid by the buyer | about ₦11,206 | about ₦27,748 |
+
+**Hotel and identity data**
+13. Hotel caution deposits are collected by the hotel at check-in.
+14. Identity data is deleted 30 days after the trip date. Passport numbers are deleted 30 days after the ticket is issued. An open dispute pauses deletion.
+
+**Test plan: 13-digit ticket numbers in travel_ticket chats** (run in slice 5)
+- Send, in a paid and an unpaid travel_ticket chat: `000-0000000000`, `0000000000000`, the number with spaces, and in a sentence with a booking reference. Use invented digits.
+- Pass: the ticket number arrives unchanged in both chats.
+- Also send invented phone numbers in every local and international format: they must still be masked while unpaid.
+- Cover all paths: app chat, relay from WhatsApp, photo captions, staff viewer.
+- If a ticket number is masked, add a set-aside pattern that applies only to travel_ticket chats and repeat the phone cases.
 
 ---
 
@@ -98,18 +138,14 @@ Quote components, all integers in kobo:
 | `total_minor` = sum | ₦190,000 | | |
 
 - For `scheduled_service`, `pass_through_minor` is 0, so today's rule applies unchanged.
-- A vendor could move margin into the fare to reduce commission. Options: a flat or minimum AskAlert fee per ticket; spot checks against airline receipts. Owner decision.
+- A vendor could move margin into the fare to reduce commission. Spot checks against airline receipts are the control to consider.
+- The processing fee is a separate buyer line on every payment (section 0).
 - Buyers see fare, service fee, VAT if charged, and total. Commission is never shown to buyers.
-- Whether VAT applies to the pass-through or the whole amount is a question for a tax adviser.
+- VAT applies to AskAlert's own fee only (section 0).
 
 ### 2.5 When the vendor is paid
 
-| Kind | Vendor is paid | Note |
-|---|---|---|
-| on_site_job | as today | |
-| scheduled_service | after the service date and buyer confirmation, or a set time with no case | |
-| travel_ticket | after the ticket is uploaded and the buyer confirms it, or 24 hours with no case | The vendor funds the fare first. This is the simplest and safest pilot rule, and it limits which vendors can join. Paying before issue is a separate decision (section 6). |
-| document_service | after submission proof; premium-type amounts after the policy is uploaded | |
+All kinds, tickets included, follow the platform's existing payment model (section 0, decision 6): stages when staged payouts are on, payment to the vendor as the buyer pays when they are off.
 
 ### 2.6 Refunds and cancellation
 
@@ -174,7 +210,7 @@ Fields: title, given names and surname **as on the ID**, date of birth, gender i
 | Stored | separate table with no client read access; sensitive columns encrypted by an Edge Function with a key outside the database |
 | Who can see | the buyer; the chosen vendor after payment, for that booking only; staff with a typed reason |
 | Audit | every read writes actor, booking id, reason and time (no values) |
-| Retention | delete passport numbers and dates of birth 30 days after the last travel date, unless a case is open (proposal, for the lawyer) |
+| Retention | identity data 30 days after the trip date; passport numbers 30 days after the ticket is issued; an open dispute pauses deletion |
 | Deletion | scheduled job; the buyer can ask sooner once travel is complete; account deletion includes it |
 
 ### 3.5 Ticketing
@@ -242,7 +278,7 @@ No names, routes, ticket numbers or passport data in any of these. Email bodies 
 |---|---|---|---|---|---|---|---|
 | Flight | section 3.1 | `travel_offers` | traveller details before payment | full on choosing: fare + taxes + service fee | fare rules on the offer | ticket uploaded and confirmed | e-ticket and booking reference |
 | Bus, train, ferry | from, to (city or terminal), date, time window, seats, one way or return | operator, departure, arrival, seat class, luggage rule, fare + fee, validity | passenger names; ID only if the operator requires it, before payment | full on choosing | operator rule text on the offer | ticket uploaded and confirmed | ticket or boarding code |
-| Hotel and short-let | city or area, check-in, check-out, guests, rooms, hotel or short-let, must-haves | property, room type, nights, inclusions, nightly rate, total, caution deposit, cancellation rule | lead guest name before payment; ID shown at the property, not uploaded | full on choosing; deposit handling is an open question | window on the offer | buyer confirms check-in, or check-in date passes with no case | confirmation and address after payment |
+| Hotel and short-let | city or area, check-in, check-out, guests, rooms, hotel or short-let, must-haves | property, room type, nights, inclusions, nightly rate, total, caution deposit, cancellation rule | lead guest name before payment; ID shown at the property, not uploaded | full on choosing; the hotel collects any caution deposit at check-in | window on the offer | buyer confirms check-in, or check-in date passes with no case | confirmation and address after payment |
 | Airport pickup and transfer | airport, direction, flight number (optional), date, time, drop-off area, passengers, bags | vehicle, waiting time, fixed price | passenger name and pickup point before payment; phone opens after payment | full on choosing | free until the window; after it, a stated share | buyer confirms, or arrival code at pickup | driver and vehicle details |
 | Car hire with driver | pickup area, start date and time, days, hours a day, vehicles, vehicle type, in or out of city | vehicle, daily rate, fuel and overtime terms, total | pickup point before payment | full on choosing; overtime as `change_order` | window on the offer | buyer confirms the last day | driver and vehicle details |
 | Tour packages and day trips | destination, date or range, travellers (adults, children), days, interests | itinerary, inclusions, exclusions, meeting point, per-person and total price, minimum group | names before payment; ID only where a site requires it | full on choosing | window on the offer; vendor cancels = full refund case | buyer confirms after the date | itinerary and confirmations |
@@ -321,7 +357,7 @@ Time to first offer; offers chosen; tickets issued on time; corrections caused b
 | Guard | Refuses | Message |
 |---|---|---|
 | Insert on `requests` and `request_items`, and a change of their category or service | a switched-off service | "This service is not available right now." |
-| Vendor service selection save | newly adding a switched-off service (existing selections stay) | same |
+| Vendor service selection save | not refused: vendors may still be added to requests already made (decision 4) | |
 | Matching | new matching for requests created while the service is off (none can be) | n/a |
 
 Requests and bookings already created carry on: their messages, payments, ticketing and matching are not blocked.
@@ -407,16 +443,7 @@ The category and every service (off at deploy); traveller and document collectio
 
 ## 9. Open questions for the owner
 
-1. Flights are required: do they wait for the legal and Flutterwave answers, with Airport pickup going first?
-2. Does the vendor fund the fare and get paid after issue, or must AskAlert pay the fare up front?
-3. What is AskAlert's fee on tickets: a percentage of the service fee, a flat fee, or both with a minimum?
-4. Overlaps: `auto-services` already has airport transfer and car rental with driver, `shortlets` has nightly stays and airport pickup, and an archived `car-hire` category exists. Move them into Travel & Tour, hide them there, or keep both?
-5. One hotel and short-let service here, or send short-let requests to the existing Shortlets category?
-6. Which vendors are ready for the pilot, and what accreditation do they hold?
-7. International flights in the first release, or domestic only (no passport data)?
-8. Hotel caution deposits: collected by the property, or through AskAlert?
-9. Retention periods: are the proposed 30 days acceptable, subject to the lawyer?
-10. When a switch is turned off, may vendors still be added to requests created while it was on? (This design says yes.)
+Answered in section 0. Still open: AskAlert's fee on tickets if a percentage of the service fee alone is too small (a flat or minimum fee).
 
 ## Copy rule
 
