@@ -1,0 +1,16 @@
+drop trigger if exists zz_quotes_booking_kind_guard on public.quotes;
+drop trigger if exists bookings_copy_booking_kind on public.bookings;
+drop trigger if exists request_items_service_switch_guard on public.request_items;
+drop trigger if exists requests_service_switch_guard on public.requests;
+drop function if exists public.quotes_booking_kind_guard();
+drop function if exists public.bookings_copy_booking_kind();
+drop function if exists public.request_items_service_switch_guard();
+drop function if exists public.requests_service_switch_guard();
+drop function if exists public.admin_set_service_switch(text, text, boolean, text);
+drop function if exists public.admin_get_service_switches();
+drop function if exists public.public_service_switches();
+drop function if exists public.service_switch_refuses(text, text, timestamptz);
+alter table public.bookings drop column if exists booking_kind;
+alter table public.requests drop column if exists booking_kind;
+drop table if exists public.catalog_booking_kinds;
+drop table if exists public.service_switches;

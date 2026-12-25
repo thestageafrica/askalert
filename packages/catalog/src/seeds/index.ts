@@ -1,4 +1,5 @@
 import { getActiveCatalog } from '../active-catalog';
+import { isServiceOffered } from '../travel';
 import type { CatalogCategorySeed } from '../schemas';
 import { validateCatalogSeed } from '../validate-catalog-seed';
 import autoServices from './auto-services.json' with { type: 'json' };
@@ -62,7 +63,12 @@ export function listVisibleCatalogSeeds(): readonly CatalogCategorySeed[] {
 
 /** Live categories only. WhatsApp lists and matching use this. */
 export function listLiveCatalogSeeds(): readonly CatalogCategorySeed[] {
-  return listCatalogSeeds().filter((seed) => seed.status === 'live');
+  return listCatalogSeeds()
+    .filter((seed) => seed.status === 'live')
+    .map((seed) => {
+      const services = seed.services.filter((s) => isServiceOffered(seed.category_slug, s.slug));
+      return services.length === seed.services.length ? seed : { ...seed, services };
+    });
 }
 
 export function listCatalogCategorySlugs(): readonly string[] {

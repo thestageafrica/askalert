@@ -16,6 +16,7 @@ import {
   parseReplyMode,
   processWhatsAppWebhookJob,
   syncPublishedCatalog,
+  syncServiceSwitches,
 } from './whatsapp-bundle.js';
 import {
   buildCtaUrlMessage,
@@ -1040,7 +1041,11 @@ Deno.serve(async (request) => {
     }>;
     claimed = jobs.length;
     // Reads the newest published catalog and areas before any list is built.
-    if (jobs.length > 0) await syncCatalogForWhatsApp(client);
+    if (jobs.length > 0) {
+      await syncCatalogForWhatsApp(client);
+      // Read every time: a switch must take effect at once. A failed read keeps the last one (at start: off).
+      await syncServiceSwitches(client as never).catch(() => undefined);
+    }
     const config = loadWhatsAppConfig();
     const store = createSupabaseWhatsAppStore(client, safeLog);
     // Prompt 134: booking buttons. Without the signing secret no booking button is ever accepted.

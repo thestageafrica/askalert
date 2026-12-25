@@ -13,6 +13,7 @@ export {
   getActiveCatalogVersion,
   getActiveGeoVersion,
   syncPublishedCatalog,
+  syncServiceSwitches,
   quantityPhrase,
 } from '@askalert/conversation';
 export {

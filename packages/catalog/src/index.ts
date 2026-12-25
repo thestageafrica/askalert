@@ -152,4 +152,16 @@ export {
   type VendorAddonSnapshot,
   type VendorRateSnapshot,
   type VendorServiceSnapshot,
-} from './restructure';
+} from './restructure';export {
+  TRAVEL_TOUR,
+  bookingKindOf,
+  getServiceSwitchKey,
+  subscribeServiceSwitches,
+  isServiceOffered,
+  setServiceSwitches,
+  syncServiceSwitches,
+  travelLinks,
+  type BookingKind,
+  type ServiceSwitches,
+  type SwitchRpcClient,
+} from './travel';

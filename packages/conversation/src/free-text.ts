@@ -5,6 +5,7 @@ import {
   flattenSnapshotAliases,
   buildSnapshotFromSeed,
   listCatalogSeeds,
+  isServiceOffered,
   listLiveCatalogSeeds,
   matchAlias,
   redirectArchivedCatalogMatch,
@@ -91,13 +92,15 @@ export function parseFreeTextRequest(
 ): FreeTextParseResult {
   // Only live categories are matched. An archived one that points elsewhere still is, so old
   // wording like "car hire" lands on its replacement.
-  const seeds =
+  const seeds = (
     options?.seeds ??
     listCatalogSeeds().filter(
       (seed) =>
         categoryAvailability(seed.status) === 'full' ||
         (seed.status === 'archived' && Boolean(seed.redirect_slug)),
-    );
+    )
+  // An archived category is judged by where it redirects, so old wording cannot reach a switched-off service.
+  ).map((seed) => ({ ...seed, services: seed.services.filter((s) => isServiceOffered(seed.redirect_slug ?? seed.category_slug, s.slug)) }));
   const nodes = listGeoSeedNodes();
   const notes: string[] = [];
   const gaps: CatalogGapTerm[] = [];

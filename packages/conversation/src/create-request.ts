@@ -100,7 +100,7 @@ export function draftToNeedPayload(
     .map((item) => ({
       serviceSlug: item.serviceSlug,
       quantity: item.quantity as number,
-      attributes: {},
+      attributes: (draft.flightNumber ? { flight_number: draft.flightNumber } : {}) as Record<string, string>,
     }));
   if (items.length === 0) {
     return null;
@@ -113,10 +113,10 @@ export function draftToNeedPayload(
     attributes: {},
     startDate: draft.startDate,
     endDate: '',
-    startTime: '',
+    startTime: draft.startTime ?? '',
     stateSlug: draft.stateSlug,
     locationSlug: draft.locationSlug,
-    venueText: '',
+    venueText: draft.venueText ?? '',
     budgetMinMinor: null,
     budgetMaxMinor: draft.budgetMaxMinor,
     involvement: draft.involvement,

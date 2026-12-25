@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { CATEGORY_AVAILABILITY_MESSAGE } from '@askalert/catalog';
+import { CATEGORY_AVAILABILITY_MESSAGE, TRAVEL_TOUR, travelLinks } from '@askalert/catalog';
+import { useCatalogVersion } from '../../lib/catalog/catalog-sync';
 import { createMoney, formatNaira } from '@askalert/payments/browser';
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
@@ -105,7 +106,8 @@ export function HomeView() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const serviceEntries = useMemo(() => buildServiceIndex(allCategories), [allCategories]);
+  const catalogVersion = useCatalogVersion();
+  const serviceEntries = useMemo(() => buildServiceIndex(allCategories), [allCategories, catalogVersion]);
   const serviceMatches = useMemo(
     () => categorySlugsWithMatch(serviceEntries, query),
     [serviceEntries, query],
@@ -469,6 +471,24 @@ export function HomeView() {
                   <p className="text-xs font-extrabold text-foreground">{vendor.alias}</p>
                   <p className="text-[10px] text-muted-foreground">{vendor.categoryName}</p>
                 </Link>
+              ))}
+            </div>
+          </section>
+        ) : null}
+
+        {travelLinks().length ? (
+          <section aria-labelledby="travel-heading">
+            <h2 id="travel-heading" className="mb-3 text-sm font-bold text-foreground lg:text-base">
+              {TRAVEL_TOUR.name}
+            </h2>
+            <div className="grid gap-3 lg:grid-cols-3">
+              {travelLinks().map((link) => (
+                <div key={link.serviceSlug} className="rounded-[1.4rem] border border-border/60 bg-card p-4">
+                  <p className="text-sm font-extrabold text-foreground">{link.name}</p>
+                  <Button href={`/app/new/${link.categorySlug}/?linked=${link.serviceSlug}`} className="mt-3 w-full">
+                    Start ask
+                  </Button>
+                </div>
               ))}
             </div>
           </section>

@@ -10,6 +10,9 @@ type CaptureDraft = {
   locationSlug: string | null;
   budgetMaxMinor: number | null;
   involvement: 'match' | 'relay' | 'assist' | 'autopilot' | null;
+  startTime?: string | null;
+  venueText?: string | null;
+  flightNumber?: string | null;
 };
 
 function summarizeDraft(draft: CaptureDraft): string {
@@ -62,7 +65,7 @@ export function buildCreateRequestRow(input: {
     .map((item) => ({
       serviceSlug: item.serviceSlug,
       quantity: item.quantity as number,
-      attributes: {},
+      attributes: (draft.flightNumber ? { flight_number: draft.flightNumber } : {}) as Record<string, string>,
     }));
   if (items.length === 0) return null;
 
@@ -74,10 +77,10 @@ export function buildCreateRequestRow(input: {
     attributes: {},
     startDate: draft.startDate,
     endDate: '',
-    startTime: '',
+    startTime: draft.startTime ?? '',
     stateSlug: draft.stateSlug,
     locationSlug: draft.locationSlug,
-    venueText: '',
+    venueText: draft.venueText ?? '',
     budgetMinMinor: null as number | null,
     budgetMaxMinor: draft.budgetMaxMinor,
     involvement: draft.involvement,

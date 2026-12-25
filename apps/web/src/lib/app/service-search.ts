@@ -3,6 +3,7 @@ import {
   CATALOG_STRUCTURE_VERSION,
   categoryAvailability,
   findCatalogSeedBySlug,
+  isServiceOffered,
   resolveCatalogTree,
   type ResolvedCatalogTree,
 } from '@askalert/catalog';
@@ -85,7 +86,7 @@ export function buildServiceIndex(categories: readonly SearchableCategory[]): Se
         continue;
       }
       for (const service of type.services) {
-        if (seen.has(service.slug)) {
+        if (seen.has(service.slug) || !isServiceOffered(seed.category_slug, service.slug)) {
           continue;
         }
         seen.add(service.slug);

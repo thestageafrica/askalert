@@ -3,7 +3,9 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   buildRequestSchema,
+  bookingKindOf,
   buildSnapshotFromSeed,
+  isServiceOffered,
   CATALOG_STRUCTURE_VERSION,
   CATEGORY_AVAILABILITY_MESSAGE,
   categoryAvailability,
@@ -78,8 +80,9 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
     if (!catalogSeed) {
       return null;
     }
-    return resolveCatalogTree(buildSnapshotFromSeed(catalogSeed));
-  }, [catalogSeed]);
+    const services = catalogSeed.services.filter((s) => isServiceOffered(catalogSeed.category_slug, s.slug));
+    return resolveCatalogTree(buildSnapshotFromSeed({ ...catalogSeed, services }));
+  }, [catalogSeed, catalogVersion]);
 
   const snapshot = useMemo(
     () => (catalogSeed ? buildSnapshotFromSeed(catalogSeed) : null),
@@ -112,6 +115,22 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
     const prefill = catalogSeed ? readServicePrefill(window.location.search, tree) : null;
     if (catalogSeed && prefill) {
       const fresh = draftFromServicePrefill(catalogSeed.category_slug, prefill);
+      writeBuyerDraft(fresh);
+      setDraft(fresh);
+      window.history.replaceState(null, '', window.location.pathname);
+      setReady(true);
+      return;
+    }
+
+    // Travel & Tour links here with the service already chosen; the buyer still picks the type.
+    const linked = new URLSearchParams(window.location.search).get('linked');
+    if (linked && catalogSeed && tree?.types.some((type) => type.services.some((row) => row.slug === linked))) {
+      const fresh = emptyBuyerRequestDraft({
+        categorySlug: catalogSeed.category_slug,
+        catalogVersion: CATALOG_STRUCTURE_VERSION,
+        items: [{ serviceSlug: linked, quantity: 1, attributes: {} }],
+        currentStep: 'type',
+      });
       writeBuyerDraft(fresh);
       setDraft(fresh);
       window.history.replaceState(null, '', window.location.pathname);
@@ -183,6 +202,8 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
     });
   }, [tree, draft, geoNodes]);
 
+  const scheduled = bookingKindOf(draft.categorySlug, draft.items[0]?.serviceSlug) === 'scheduled_service';
+
   const inspection = inspectionNeed(
     draft.items
       .map((item) => tree?.types.flatMap((type) => type.services).find((s) => s.slug === item.serviceSlug))
@@ -201,6 +222,7 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
     const message = validateBuyerStep(step, draft, {
       locationRequired: locationRule !== 'none',
       inspection,
+      scheduled,
     });
     if (message) {
       setError(message);
@@ -236,6 +258,7 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
       const message = validateBuyerStep(item, draft, {
         locationRequired: locationRule !== 'none',
         inspection,
+        scheduled,
       });
       if (message) {
         setError(message);
@@ -454,8 +477,16 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
                 onSelect={(slug) =>
                   patchDraft({
                     typeSlug: slug,
-                    // Picking the same type again keeps the service chosen on the all-services page.
-                    items: slug === draft.typeSlug ? draft.items : [],
+                    // Picking the same type again keeps the service chosen on the all-services page, and so does
+                    // the first type after a Travel & Tour link.
+                    items:
+                      slug === draft.typeSlug ||
+                      (!draft.typeSlug &&
+                        draft.items.every((item) =>
+                          tree.types.find((type) => type.slug === slug)?.services.some((row) => row.slug === item.serviceSlug),
+                        ))
+                        ? draft.items
+                        : [],
                     attributes: slug === draft.typeSlug ? draft.attributes : {},
                   })
                 }
@@ -474,11 +505,14 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
                     .find((row) => row.slug === serviceSlug);
                   const uncounted = quantityRules(draft.categorySlug, serviceSlug).mode === 'none';
                   const defaultQty = uncounted ? 1 : (service?.min_value ?? 1);
+                  // A scheduled service is booked on its own.
+                  const alone = (slug: string) => bookingKindOf(draft.categorySlug, slug) === 'scheduled_service';
+                  const kept = alone(serviceSlug) ? [] : draft.items.filter((item) => !alone(item.serviceSlug));
                   patchDraft({
                     items: exists
                       ? draft.items.filter((item) => item.serviceSlug !== serviceSlug)
                       : [
-                          ...draft.items,
+                          ...kept,
                           { serviceSlug, quantity: defaultQty, attributes: {} },
                         ],
                   });
@@ -510,6 +544,7 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
             {step === 'date' ? (
               <DateStep
                 draft={draft}
+                scheduled={scheduled}
                 onChange={(patch) => patchDraft(patch)}
               />
             ) : null}
@@ -531,12 +566,14 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
                     })
                   }
                 />
-                <Input
-                  label="Venue or address (optional)"
-                  value={draft.venueText}
-                  onChange={(event) => patchDraft({ venueText: event.target.value })}
-                  hint="Private until booking."
-                />
+                {scheduled ? null : (
+                  <Input
+                    label="Venue or address (optional)"
+                    value={draft.venueText}
+                    onChange={(event) => patchDraft({ venueText: event.target.value })}
+                    hint="Private until booking."
+                  />
+                )}
               </div>
             ) : null}
 
@@ -886,8 +923,10 @@ function DetailsStep({
 
 function DateStep({
   draft,
+  scheduled,
   onChange,
 }: {
+  scheduled: boolean;
   draft: BuyerRequestDraft;
   onChange: (patch: Partial<BuyerRequestDraft>) => void;
 }) {
@@ -900,18 +939,44 @@ function DateStep({
         value={draft.startDate}
         onChange={(event) => onChange({ startDate: event.target.value })}
       />
+      {scheduled ? null : (
+        <Input
+          label="End date (optional)"
+          type="date"
+          value={draft.endDate}
+          onChange={(event) => onChange({ endDate: event.target.value })}
+        />
+      )}
       <Input
-        label="End date (optional)"
-        type="date"
-        value={draft.endDate}
-        onChange={(event) => onChange({ endDate: event.target.value })}
-      />
-      <Input
-        label="Time (optional)"
+        label={scheduled ? 'Pickup time' : 'Time (optional)'}
         type="time"
         value={draft.startTime}
         onChange={(event) => onChange({ startTime: event.target.value })}
       />
+      {scheduled ? (
+        <>
+          <Input
+            label="Pickup place"
+            value={draft.venueText}
+            maxLength={240}
+            onChange={(event) => onChange({ venueText: event.target.value })}
+            hint="For example the airport and terminal. Private until booking."
+          />
+          <Input
+            label="Flight number (optional)"
+            value={String(draft.items[0]?.attributes.flight_number ?? '')}
+            maxLength={8}
+            onChange={(event) =>
+              onChange({
+                items: draft.items.map((item) => ({
+                  ...item,
+                  attributes: { ...item.attributes, flight_number: event.target.value.toUpperCase() },
+                })),
+              })
+            }
+          />
+        </>
+      ) : null}
     </div>
   );
 }

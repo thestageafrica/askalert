@@ -11,6 +11,7 @@ import {
   searchServices,
   startRequestHref,
 } from '../../lib/app/service-search';
+import { useCatalogVersion } from '../../lib/catalog/catalog-sync';
 import { useCategories } from '../../lib/use-categories';
 
 export function ServicesView() {
@@ -25,7 +26,8 @@ export function ServicesView() {
     }
   }, [searchParams]);
 
-  const index = useMemo(() => buildServiceIndex(categories), [categories]);
+  const catalogVersion = useCatalogVersion();
+  const index = useMemo(() => buildServiceIndex(categories), [categories, catalogVersion]);
   const groups = useMemo(() => groupServices(searchServices(index, query)), [index, query]);
 
   return (

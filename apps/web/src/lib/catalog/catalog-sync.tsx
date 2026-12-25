@@ -3,6 +3,10 @@
 import {
   applyCachedCatalog,
   getActiveCatalogVersion,
+  getServiceSwitchKey,
+  subscribeServiceSwitches,
+  syncServiceSwitches,
+  type SwitchRpcClient,
   subscribeActiveCatalog,
   syncPublishedCatalog,
   type CatalogRpcClient,
@@ -20,14 +24,16 @@ const CHECK_EVERY_MS = 60_000;
 function subscribe(listener: () => void): () => void {
   const stopCatalog = subscribeActiveCatalog(listener);
   const stopGeo = subscribeActiveGeo(listener);
+  const stopSwitches = subscribeServiceSwitches(listener);
   return () => {
     stopCatalog();
     stopGeo();
+    stopSwitches();
   };
 }
 
 function currentKey(): string {
-  return `${getActiveCatalogVersion()}:${getActiveGeoVersion()}`;
+  return `${getActiveCatalogVersion()}:${getActiveGeoVersion()}:${getServiceSwitchKey()}`;
 }
 
 /**
@@ -64,6 +70,7 @@ export function CatalogSyncProvider({ children }: { children: ReactNode }) {
 
     const check = () => {
       void syncPublishedCatalog(client, { storage, surface });
+      void syncServiceSwitches(client as unknown as SwitchRpcClient);
     };
     check();
 

@@ -1,6 +1,10 @@
 import {
   findCatalogSeedBySlug,
   listLiveCatalogSeeds,
+  bookingKindOf,
+  isServiceOffered,
+  TRAVEL_TOUR,
+  travelLinks,
   quantityPhrase,
   quantityQuestion,
   quantityRules,
@@ -132,10 +136,13 @@ function promptForStep(session: CaptureSession, page = 0): CaptureOutbound {
     case 'category':
       return buildListMessage(
         'What do you need help with?',
-        seeds.map((seed) => ({
-          id: `category:${seed.category_slug}`,
-          title: seed.category_name,
-        })),
+        [
+          ...(travelLinks().length ? [{ id: `category:${TRAVEL_TOUR.slug}`, title: TRAVEL_TOUR.name }] : []),
+          ...seeds.map((seed) => ({
+            id: `category:${seed.category_slug}`,
+            title: seed.category_name,
+          })),
+        ],
         { page, buttonLabel: 'Categories' },
       );
     case 'type': {
@@ -144,6 +151,11 @@ function promptForStep(session: CaptureSession, page = 0): CaptureOutbound {
         `Which ${(seed?.type_label ?? 'type').toLowerCase()} is this?`,
         (seed?.types ?? [])
           .filter((type) => type.status === 'active')
+          .filter(
+            (type) =>
+              !session.draft.linkedService ||
+              seed?.services.find((s) => s.slug === session.draft.linkedService)?.type_slugs.includes(type.slug),
+          )
           .map((type) => ({ id: `type:${type.slug}`, title: type.name })),
         { page, buttonLabel: 'Types' },
       );
@@ -154,6 +166,7 @@ function promptForStep(session: CaptureSession, page = 0): CaptureOutbound {
       const services = (seed?.services ?? []).filter(
         (service) =>
           service.status === 'active' &&
+          isServiceOffered(session.draft.categorySlug, service.slug) &&
           (!typeSlug || service.type_slugs.includes(typeSlug)),
       );
       const rows = services.map((service) => ({
@@ -181,6 +194,12 @@ function promptForStep(session: CaptureSession, page = 0): CaptureOutbound {
     }
     case 'date':
       return buildTextMessage('What date do you need this? (for example 20 December)');
+    case 'time':
+      return buildTextMessage('What time should the driver be there? (for example 3:30pm)');
+    case 'pickup':
+      return buildTextMessage('Where should the driver pick you up? (for example the airport and terminal, or your address)');
+    case 'flight':
+      return buildReplyButtons('What is your flight number? Tap Skip if you have none.', [{ id: 'flight:skip', title: 'Skip' }]);
     case 'location_state':
       return buildListMessage(
         'Which state?',
@@ -242,7 +261,9 @@ export function summarizeDraft(draft: CaptureDraft): string {
     'Please confirm your ask:',
     `• ${seed?.category_name ?? draft.categorySlug ?? 'Category'} · ${typeName ?? 'Type'}`,
     `• ${services || 'No services'}`,
-    `• ${draft.startDate ?? 'Date TBD'} · ${draft.locationSlug ?? 'Location TBD'}`,
+    `• ${draft.startDate ?? 'Date TBD'}${draft.startTime ? ` ${draft.startTime}` : ''} · ${draft.locationSlug ?? 'Location TBD'}`,
+    ...(draft.venueText ? [`• Pickup: ${draft.venueText}`] : []),
+    ...(draft.flightNumber ? [`• Flight: ${draft.flightNumber}`] : []),
     draft.budgetMaxMinor != null
       ? `• Budget up to ₦${Math.round(draft.budgetMaxMinor / 100).toLocaleString('en-NG')}`
       : '• Budget not set',
@@ -264,11 +285,20 @@ function applyTap(session: CaptureSession, id: string): CaptureSession {
   if (id.startsWith('category:')) {
     const rawSlug = id.slice('category:'.length);
     const chosen = findCatalogSeedBySlug(rawSlug);
+    if (rawSlug === TRAVEL_TOUR.slug) {
+      const link = travelLinks()[0];
+      if (!link) return session;
+      return {
+        ...withDraft(session, { categorySlug: link.categorySlug, linkedService: link.serviceSlug, typeSlug: null, items: [] }),
+        step: 'type',
+      };
+    }
     const categorySlug =
       chosen?.status === 'archived' && chosen.redirect_slug ? chosen.redirect_slug : rawSlug;
     return {
       ...withDraft(session, {
         categorySlug,
+        linkedService: null,
         typeSlug: null,
         items: [],
       }),
@@ -276,6 +306,14 @@ function applyTap(session: CaptureSession, id: string): CaptureSession {
     };
   }
   if (id.startsWith('type:')) {
+    const linked = session.draft.linkedService;
+    if (linked && isServiceOffered(session.draft.categorySlug, linked)) {
+      return {
+        ...withDraft(session, { typeSlug: id.slice('type:'.length), items: [{ serviceSlug: linked, quantity: null }] }),
+        step: 'details',
+        pendingServiceLoop: false,
+      };
+    }
     return {
       ...withDraft(session, { typeSlug: id.slice('type:'.length), items: [] }),
       step: 'services',
@@ -289,6 +327,16 @@ function applyTap(session: CaptureSession, id: string): CaptureSession {
     const serviceSlug = id.slice('service:'.length);
     if (session.draft.items.some((item) => item.serviceSlug === serviceSlug)) {
       return session;
+    }
+    const category = session.draft.categorySlug;
+    if (!isServiceOffered(category, serviceSlug)) return session;
+    // A scheduled service is booked on its own.
+    if (bookingKindOf(category, serviceSlug) === 'scheduled_service') {
+      return {
+        ...withDraft(session, { items: [{ serviceSlug, quantity: null }] }),
+        step: 'details',
+        pendingServiceLoop: false,
+      };
     }
     return withDraft(session, {
       items: [...session.draft.items, { serviceSlug, quantity: null }],
@@ -308,6 +356,9 @@ function applyTap(session: CaptureSession, id: string): CaptureSession {
       ...withDraft(session, { locationSlug: id.slice('place:'.length) }),
       step: 'budget',
     };
+  }
+  if (id === 'flight:skip') {
+    return { ...withDraft(session, { flightNumber: '' }), step: 'budget' };
   }
   if (id === 'budget:skip') {
     return { ...withDraft(session, { budgetMaxMinor: null }), step: 'mode' };
@@ -341,6 +392,32 @@ export function parseQuantity(text: string): number | null {
   if (found?.length !== 1) return null;
   const value = Number(found[0]);
   return Number.isFinite(value) && value > 0 ? value : null;
+}
+
+/** "3:30pm", "15:30", "7 am" to HH:MM. Null when it is not a time. */
+export function parseClock(text: string): string | null {
+  const match = text.trim().toLowerCase().match(/^(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)?$/);
+  if (!match || (!match[2] && !match[3])) return null;
+  let hour = Number(match[1]);
+  const minute = Number(match[2] ?? 0);
+  if (match[3]) {
+    if (hour < 1 || hour > 12) return null;
+    hour = (hour % 12) + (match[3] === 'pm' ? 12 : 0);
+  }
+  if (hour > 23 || minute > 59) return null;
+  return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+}
+
+/** Whatever path got here, a scheduled service needs its time, pickup place and flight answer before the area. */
+function askScheduledFirst(session: CaptureSession): CaptureSession {
+  const { categorySlug, items, startTime, venueText, flightNumber, locationSlug } = session.draft;
+  if (!['location_state', 'location_place', 'budget', 'mode', 'confirm'].includes(session.step)) return session;
+  if (bookingKindOf(categorySlug, items[0]?.serviceSlug) !== 'scheduled_service') return session;
+  if (!startTime) return { ...session, step: 'time' };
+  if (!venueText) return { ...session, step: 'pickup' };
+  if (flightNumber == null) return { ...session, step: 'flight' };
+  // Answered after the area was already known: do not ask for it again.
+  return session.step === 'budget' && !locationSlug ? { ...session, step: 'location_state' } : session;
 }
 
 /** A service that is not counted needs no question: it is one of it. */
@@ -431,6 +508,22 @@ function applyText(session: CaptureSession, text: string): CaptureSession {
       return { ...next, step: 'details' };
     }
     return { ...next, step: 'date' };
+  }
+
+  if (session.step === 'time') {
+    const startTime = parseClock(trimmed);
+    return startTime ? { ...withDraft(session, { startTime }), step: 'pickup' } : session;
+  }
+
+  if (session.step === 'pickup') {
+    return trimmed.length >= 3 ? { ...withDraft(session, { venueText: trimmed.slice(0, 240) }), step: 'flight' } : session;
+  }
+
+  if (session.step === 'flight') {
+    const skip = /^(skip|no|none)$/i.test(trimmed);
+    const code = trimmed.replace(/\s+/g, '').toUpperCase();
+    if (!skip && !/^(?=.*[A-Z])[A-Z0-9]{2}\d{1,4}$/.test(code)) return session;
+    return { ...withDraft(session, { flightNumber: skip ? '' : code }), step: 'budget' };
   }
 
   if (session.step === 'date') {
@@ -663,6 +756,12 @@ export function advanceCapture(
     if (before === next.step && before === 'details') {
       outbound.push(buildTextMessage(quantityLimit(next, inbound.text) ?? 'Please send a number, for example 3.'));
     }
+    if (before === next.step && before === 'time') {
+      outbound.push(buildTextMessage('Try a time like 3:30pm or 15:30.'));
+    }
+    if (before === next.step && before === 'flight') {
+      outbound.push(buildTextMessage('Send a flight number like AB123, or tap Skip.'));
+    }
     if (before === next.step && before === 'date') {
       outbound.push(buildTextMessage('Try a date like 20 December.'));
     }
@@ -672,6 +771,7 @@ export function advanceCapture(
   }
 
   if (next.step !== 'services') next = fillUncounted(next);
+  next = askScheduledFirst(next);
 
   const tapId = tapAction?.action ?? '';
   if (next.step === 'services' && inbound.kind === 'tap' && tapId.startsWith('service:')) {

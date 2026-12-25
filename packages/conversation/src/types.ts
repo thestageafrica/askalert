@@ -6,6 +6,9 @@ export const CAPTURE_STEPS = [
   'services',
   'details',
   'date',
+  'time',
+  'pickup',
+  'flight',
   'location_state',
   'location_place',
   'budget',
@@ -40,6 +43,12 @@ export type CaptureDraft = {
   locationSlug: string | null;
   budgetMaxMinor: number | null;
   involvement: InvolvementMode | null;
+  /** Set when the buyer came in through Travel & Tour: the service is already chosen. */
+  linkedService?: string | null;
+  /** Asked only for a scheduled service. An empty flight number means skipped. */
+  startTime?: string | null;
+  venueText?: string | null;
+  flightNumber?: string | null;
 };
 
 export type CaptureSession = {

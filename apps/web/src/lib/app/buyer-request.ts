@@ -154,7 +154,7 @@ export function previousBuyerStep(step: BuyerRequestStepId): BuyerRequestStepId 
 export function validateBuyerStep(
   step: BuyerRequestStepId,
   draft: BuyerRequestDraft,
-  options?: { locationRequired?: boolean; inspection?: InspectionNeed },
+  options?: { locationRequired?: boolean; inspection?: InspectionNeed; scheduled?: boolean },
 ): string | null {
   const locationRequired = options?.locationRequired ?? true;
 
@@ -190,6 +190,12 @@ export function validateBuyerStep(
       }
       if (draft.endDate && draft.endDate < draft.startDate) {
         return 'End date must be on or after the start date.';
+      }
+      if (options?.scheduled) {
+        if (!draft.startTime) return 'Pick a pickup time.';
+        if (draft.venueText.trim().length < 3) return 'Say where to pick you up.';
+        const flight = String(draft.items[0]?.attributes.flight_number ?? '').replace(/\s+/g, '');
+        if (flight && !/^(?=.*[A-Za-z])[A-Za-z0-9]{2}\d{1,4}$/.test(flight)) return 'Check the flight number, for example AB123, or leave it blank.';
       }
       return null;
     case 'location':
