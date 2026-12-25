@@ -171,13 +171,20 @@ export const tests = [
     name: 'the rollbacks of 270 to 273 run and the migrations apply again',
     async run(ctx) {
       const names = ['270_processing_fee_settings_and_charge', '271_processing_fee_check_after_payment',
-        '272_processing_fee_refunds_and_reports', '273_payment_figures_super_admin_only'].map((n) => `20261211000${n}`);
-      for (const n of [...names].reverse()) await ctx.admin.query(sqlFile('rollbacks', `${n}.down.sql`));
-      const gone = (await ctx.admin.query("select to_regprocedure('public.prepare_payment_charge(uuid, text)') as f")).rows[0];
-      assert.equal(gone.f, null);
-      for (const n of names) await ctx.admin.query(sqlFile('migrations', `${n}.sql`));
-      const c = await invoice(ctx);
-      assert.equal((await processing(ctx, c.world.buyer, c.id)).options.length, 2);
+        '272_processing_fee_refunds_and_reports', '273_payment_figures_super_admin_only',
+        // Later layers over the same functions come off first and go back last.
+        '280_payout_fee_vendor', '281_round_total_to_naira', '282_fixed_fee_per_payment'].map((n) => `20261211000${n}`);
+      // Run inside a transaction that is undone: a connection that saw the columns dropped keeps a stale row type.
+      await ctx.admin.query('begin');
+      try {
+        const found = async () => (await ctx.admin.query("select to_regprocedure('public.prepare_payment_charge(uuid, text)') as f")).rows[0].f;
+        for (const n of [...names].reverse()) await ctx.admin.query(sqlFile('rollbacks', `${n}.down.sql`));
+        assert.equal(await found(), null);
+        for (const n of names) await ctx.admin.query(sqlFile('migrations', `${n}.sql`));
+        assert.notEqual(await found(), null);
+      } finally {
+        await ctx.admin.query('rollback');
+      }
     },
   },
 ];

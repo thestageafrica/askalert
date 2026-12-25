@@ -95,10 +95,19 @@ export const tests = [
     name: 'the rollback of 281 runs and the migration applies again',
     async run(ctx) {
       const file = (dir, n) => readFileSync(new URL(`../../../supabase/${dir}/${n}`, import.meta.url), 'utf8');
-      await ctx.admin.query(file('rollbacks', '20261211000281_round_total_to_naira.down.sql'));
-      assert.notEqual((await lines(ctx, { enabled: true, local_bps: 200, fee_vat_bps: 750, round_to_naira: true }, [1522500], 'local'))[0].total_minor % 100, 0);
-      await ctx.admin.query(file('migrations', '20261211000281_round_total_to_naira.sql'));
-      assert.equal((await lines(ctx, await snapshot(ctx), [1522500], 'local'))[0].total_minor, 1556000);
+      // 282 sits on the same functions, so it comes off first and goes back last.
+      // Run inside a transaction that is undone: a connection that saw the columns dropped keeps a stale row type.
+      await ctx.admin.query('begin');
+      try {
+        await ctx.admin.query(file('rollbacks', '20261211000282_fixed_fee_per_payment.down.sql'));
+        await ctx.admin.query(file('rollbacks', '20261211000281_round_total_to_naira.down.sql'));
+        assert.notEqual((await lines(ctx, { enabled: true, local_bps: 200, fee_vat_bps: 750, round_to_naira: true }, [1522500], 'local'))[0].total_minor % 100, 0);
+        await ctx.admin.query(file('migrations', '20261211000281_round_total_to_naira.sql'));
+        await ctx.admin.query(file('migrations', '20261211000282_fixed_fee_per_payment.sql'));
+        assert.equal((await lines(ctx, await snapshot(ctx), [1522500], 'local'))[0].total_minor, 1556000);
+      } finally {
+        await ctx.admin.query('rollback');
+      }
     },
   },
 ];

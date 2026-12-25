@@ -22,6 +22,7 @@ const settingsSchema = z.object({
   proc_fee_refund_policy: z.record(z.string()),
   min_commission_minor: z.number(),
   round_total_to_naira: z.boolean(),
+  proc_fee_fixed_minor: z.number(),
 });
 type Settings = z.infer<typeof settingsSchema>;
 
@@ -73,6 +74,7 @@ const NUMBERS: [keyof Settings, string][] = [
   ['shortfall_tolerance_minor', 'Rounding tolerance (₦)'],
   ['min_commission_minor', 'Smallest commission per payment (₦)'],
   ['shortfall_wait_hours', 'Shortfall wait (hours)'],
+  ['proc_fee_fixed_minor', 'Fixed fee per payment (₦, inside the processing fee; up to 1,000)'],
 ];
 
 function fmt(minor: number): string {

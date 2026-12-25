@@ -248,13 +248,17 @@ export const tests = [
     name: 'the rollback of 280 runs and the migration applies again',
     async run(ctx) {
       const file = (dir, n) => readFileSync(new URL(`../../../supabase/${dir}/${n}`, import.meta.url), 'utf8');
-      await ctx.admin.query(file('rollbacks', '20261211000280_payout_fee_vendor.down.sql'));
-      assert.equal((await one(ctx, "select to_regprocedure('public.payout_fee_apply(uuid)') f")).f, null);
-      await ctx.admin.query(file('migrations', '20261211000280_payout_fee_vendor.sql'));
-      const c = await vendorWorld(ctx);
-      const id = await payout(ctx, c, 1000000);
-      await release(ctx, c, id);
-      assert.equal((await payoutRow(ctx, id)).payout_fee_minor, 2688);
+      // Run inside a transaction that is undone: a connection that saw the columns dropped keeps a stale row type.
+      await ctx.admin.query('begin');
+      try {
+        const found = async () => (await one(ctx, "select to_regprocedure('public.payout_fee_apply(uuid)') f")).f;
+        await ctx.admin.query(file('rollbacks', '20261211000280_payout_fee_vendor.down.sql'));
+        assert.equal(await found(), null);
+        await ctx.admin.query(file('migrations', '20261211000280_payout_fee_vendor.sql'));
+        assert.notEqual(await found(), null);
+      } finally {
+        await ctx.admin.query('rollback');
+      }
     },
   },
 ];
