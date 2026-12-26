@@ -76,4 +76,18 @@ export const tests = [
       assert.ok(!(await mask(admin, 'insta chidifix')).includes('chidi'));
     },
   },
+  {
+    name: 'the rule list rollback removes the three handle rules and the reload puts them back',
+    async run({ admin }) {
+      const file = (kind, end) =>
+        readFileSync(new URL('../../../supabase/' + kind + '/20261211000303_moderation_rules_update3' + end, import.meta.url), 'utf8');
+      const count = async () =>
+        (await admin.query("select count(*)::int as n from public.moderation_rules where active and id like 'con-handle-%'")).rows[0].n;
+      assert.equal(await count(), 3);
+      await admin.query(file('rollbacks', '.down.sql'));
+      assert.equal(await count(), 0);
+      await admin.query(file('migrations', '.sql'));
+      assert.equal(await count(), 3);
+    },
+  },
 ];
