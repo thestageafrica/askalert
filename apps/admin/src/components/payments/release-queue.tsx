@@ -7,6 +7,7 @@ import { Button } from '@askalert/ui';
 import { adminBrowserClient } from '../../lib/supabase-browser';
 import { adminRpc } from '../../lib/admin-rpc';
 import { formatNairaFromKobo } from '../../lib/format-naira';
+import { paymentHref } from '../../lib/payment-links';
 import { accountLabel, ledgerBalanced, queueSchema, releasedNote, sinceText, stateLabel, transferBlockText, type QueueRow } from '../../lib/release-queue';
 import { moneyProblem, type MoneyProblem } from '../../lib/money-errors';
 import { MoneyProblemNotice } from '../money-problem';
@@ -112,7 +113,11 @@ function Row({ row, handled, mode, transfersAllowed, defaultRoute, onDone }: { r
           <p className="text-xs capitalize text-muted-foreground">{row.stage?.replaceAll('_', ' ') ?? 'payout'}</p>
         </div>
         <div className="flex flex-col items-end gap-1.5">
-          <p className="text-xl font-extrabold tabular-nums">{formatNairaFromKobo(row.net_minor)}</p>
+          <p className="text-xl font-extrabold tabular-nums">
+            {row.payment_id ? (
+              <Link href={paymentHref(row.payment_id)} className="inline-flex min-h-11 items-center underline">{formatNairaFromKobo(row.net_minor)}</Link>
+            ) : formatNairaFromKobo(row.net_minor)}
+          </p>
           <StatusBadge status={row.state}>{stateLabel(row)}</StatusBadge>
           {row.state === 'processing' ? <p className="text-xs text-muted-foreground">{sinceText(row.released_at)}</p> : null}
         </div>
@@ -300,6 +305,11 @@ export function ReleaseQueue({ onCounts }: { onCounts?: (counts: { ready: number
   const [version, setVersion] = useState(0);
   const [handled, setHandled] = useState<HandlingMap>({});
   const [days, setDays] = useState('2');
+  const loaded = rows !== null;
+  // A link to one card: the cards arrive after the page, so scroll once they are here.
+  useEffect(() => {
+    if (loaded && window.location.hash.startsWith('#payout-')) document.getElementById(window.location.hash.slice(1))?.scrollIntoView();
+  }, [loaded]);
 
   const saveDays = async () => {
     const sb = adminBrowserClient();

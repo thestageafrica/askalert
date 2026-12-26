@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { Button, Input } from '@askalert/ui';
+import Link from 'next/link';
 import { adminBrowserClient } from '../../lib/supabase-browser';
+import { paymentHref } from '../../lib/payment-links';
 import { adminRpc } from '../../lib/admin-rpc';
 import { formatNairaFromKobo } from '../../lib/format-naira';
 import { useAdminStore } from '../../lib/admin-store';
@@ -86,7 +88,7 @@ export function RefundsPanel() {
                 <li key={row.payment_id} className="space-y-2 rounded-2xl border border-border p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-sm font-extrabold tabular-nums">
-                      {formatNairaFromKobo(row.amount_minor)}
+                      <Link href={paymentHref(row.payment_id)} className="inline-flex min-h-11 items-center underline">{formatNairaFromKobo(row.amount_minor)}</Link>
                       {row.fee_minor > 0 ? <span className="font-normal text-muted-foreground"> (includes {formatNairaFromKobo(row.fee_minor)} processing fee)</span> : null}
                     </p>
                     <StatusBadge tone={row.state === 'sending' ? 'accent' : 'warning'}>{row.state === 'sending' ? 'Sending' : 'Approved'}</StatusBadge>

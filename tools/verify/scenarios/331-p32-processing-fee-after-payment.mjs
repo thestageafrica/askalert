@@ -84,7 +84,9 @@ export const tests = [
         await svc(ctx.as, 'select public.release_due_payouts()');
         assert.equal((await payout(ctx, c.id)).status, 'pending');
         await assert.rejects(() => call(ctx.as, c.world.buyer, "select public.admin_mark_payment_settled($1, 'seen in bank')", [c.id]), /permission_denied/);
-        await call(ctx.as, ops, "select public.admin_mark_payment_settled($1, 'seen in bank')", [c.id]);
+        await assert.rejects(() => call(ctx.as, ops, "select public.admin_mark_payment_settled($1, 'seen in bank')", [c.id]), /permission_denied/);
+        const sup = await createAdmin(ctx.admin, 'admin_super');
+        await call(ctx.as, sup, "select public.admin_mark_payment_settled($1, 'seen in bank')", [c.id]);
         await svc(ctx.as, 'select public.release_due_payouts()');
         assert.equal((await payout(ctx, c.id)).status, 'processing');
       } finally {

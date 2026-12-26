@@ -19,6 +19,7 @@ import { formatNairaFromKobo } from '../../lib/format-naira';
 import { formatWhen, labelForSlug, requestAdminClient, waitingText } from '../../lib/request-admin';
 import { toneForStatus } from '../../lib/status-tone';
 import { DetailLayout, EmptyState, ErrorState, KeyFacts, LoadingRows, PageHeader, Panel, StatusBadge, Timeline } from '../admin-ui';
+import { PaymentsList } from '../payments/payment-links';
 import { RequestActions } from './request-actions';
 import { RequestBuyerCard } from './request-buyer-card';
 import { RequestChatPanel } from './request-chat-panel';
@@ -470,6 +471,8 @@ export function RequestDetailPage({ requestId }: { requestId: string }) {
           </ul>
         )}
       </Section>
+
+      <PaymentsList kind="request" id={requestId} />
 
       <Section title="Timeline">
         <Timeline

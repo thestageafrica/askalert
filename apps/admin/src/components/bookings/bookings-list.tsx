@@ -20,6 +20,7 @@ import {
   StatusBadge,
   type Column,
 } from '../admin-ui';
+import { PaymentLink, usePaymentLinks } from '../payments/payment-links';
 
 const when = (iso: string) => new Date(iso).toLocaleString('en-NG');
 
@@ -120,6 +121,8 @@ export function BookingsList() {
     };
   }, [rows]);
 
+  const payments = usePaymentLinks('booking', (rows ?? []).map((row) => row.id));
+
   return (
     <div className="space-y-5">
       <PageHeader
@@ -169,7 +172,19 @@ export function BookingsList() {
       ) : (
         <DataTable
           caption="Bookings"
-          columns={COLUMNS}
+          columns={[...COLUMNS, {
+    key: 'payments',
+    header: 'Payments',
+    hideOnMobile: true,
+    cell: (r) => (
+      <span className="flex flex-col">
+        {(payments?.[r.id] ?? []).map((p) => (
+          <PaymentLink key={p.id} row={p} />
+        ))}
+        {payments && !payments[r.id] ? <span className="text-muted-foreground">—</span> : null}
+      </span>
+    ),
+  } satisfies Column<AdminBookingRow>]}
           rows={rows}
           rowKey={(r) => r.id}
           rowHref={(r) => `/bookings/detail/?id=${encodeURIComponent(r.id)}`}

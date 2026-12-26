@@ -1,6 +1,7 @@
 'use client';
 
 import { listCatalogSeeds } from '@askalert/catalog';
+import { PaymentsList } from '../../components/payments/payment-links';
 import { InspectionFunnel } from '../../components/requests/inspection-funnel';
 import { formatNairaFromKobo } from '../../lib/format-naira';
 
@@ -24,6 +25,8 @@ export default function InspectionsPage() {
       </div>
 
       <InspectionFunnel />
+
+      <PaymentsList kind="recent_visit_fees" title="Latest visit fee payments" />
 
       <div className="overflow-x-auto rounded-2xl border border-border bg-card">
         <table className="w-full min-w-[48rem] text-left text-sm">

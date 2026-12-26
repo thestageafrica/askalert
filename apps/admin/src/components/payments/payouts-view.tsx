@@ -5,6 +5,8 @@ import type { AdminRpcClient } from '@askalert/db';
 import { fetchAdminPayouts, type AdminPayoutRow } from '../../lib/payments-admin';
 import { adminBrowserClient } from '../../lib/supabase-browser';
 import { formatNairaFromKobo } from '../../lib/format-naira';
+import type { PaymentRow } from '../../lib/payment-page';
+import { PaymentLink, usePaymentLinks } from './payment-links';
 import { csvCell, feeChangeText, handlerLabel, methodLabel, type HandlingMap } from '../../lib/payout-handling';
 import { fetchPayoutHandling } from '../../lib/fetch-payout-handling';
 import { Button } from '@askalert/ui';
@@ -52,7 +54,12 @@ function downloadCsv(rows: readonly AdminPayoutRow[], handling: HandlingMap) {
   URL.revokeObjectURL(link.href);
 }
 
-const columns = (handling: HandlingMap): ReadonlyArray<Column<AdminPayoutRow>> => [
+const columns = (handling: HandlingMap, payments: Record<string, PaymentRow[]> | null): ReadonlyArray<Column<AdminPayoutRow>> => [
+  {
+    key: 'payment',
+    header: 'Payment',
+    cell: (r) => (payments?.[r.id] ?? []).map((p) => <PaymentLink key={p.id} row={p} />),
+  },
   {
     key: 'amount',
     header: 'Amount',
@@ -87,6 +94,7 @@ export function PayoutsView({ onTotal }: { onTotal?: (total: number) => void }) 
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
   const [handling, setHandling] = useState<HandlingMap>({});
+  const payments = usePaymentLinks('payout', (rows ?? []).map((r) => r.id));
   const filter: string | null = statusParam || null;
 
   useEffect(() => {
@@ -154,7 +162,7 @@ export function PayoutsView({ onTotal }: { onTotal?: (total: number) => void }) 
             description={rows.length === 0 ? 'Vendor payouts appear here once bookings are paid.' : 'Try a different status, search or date.'}
           />
         ) : (
-          <DataTable caption="Payout ledger" columns={columns(handling)} rows={shown} rowKey={(r) => r.id} />
+          <DataTable caption="Payout ledger" columns={columns(handling, payments)} rows={shown} rowKey={(r) => r.id} />
         )}
       </div>
     </Panel>

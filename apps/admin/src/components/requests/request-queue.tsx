@@ -29,6 +29,7 @@ import {
   StatusBadge,
   type Column,
 } from '../admin-ui';
+import { PaymentLink, usePaymentLinks } from '../payments/payment-links';
 
 const ALL = 'all';
 
@@ -52,6 +53,8 @@ export function RequestQueue() {
   const [configured, setConfigured] = useState(true);
   const [knownCategories, setKnownCategories] = useState<string[]>([]);
   const [knownAreas, setKnownAreas] = useState<string[]>([]);
+
+  const payments = usePaymentLinks('request', (rows ?? []).map((row) => row.id));
 
   const load = useCallback(async () => {
     const client = requestAdminClient();
@@ -289,7 +292,19 @@ export function RequestQueue() {
         <>
           <DataTable
             caption="Requests"
-            columns={columns}
+            columns={[...columns, {
+    key: 'payments',
+    header: 'Payments',
+    hideOnMobile: true,
+    cell: (r) => (
+      <span className="flex flex-col">
+        {(payments?.[r.id] ?? []).map((p) => (
+          <PaymentLink key={p.id} row={p} />
+        ))}
+        {payments && !payments[r.id] ? <span className="text-muted-foreground">—</span> : null}
+      </span>
+    ),
+  } satisfies Column<AdminRequestRow>]}
             rows={rows}
             rowKey={(row) => row.id}
             rowHref={(row) => `/requests/detail/?id=${encodeURIComponent(row.id)}`}

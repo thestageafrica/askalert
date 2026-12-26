@@ -1,10 +1,12 @@
 'use client';
 
+import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { Button, cn } from '@askalert/ui';
 import { adminBrowserClient } from '../../lib/supabase-browser';
 import { adminRpc } from '../../lib/admin-rpc';
 import { formatNairaFromKobo } from '../../lib/format-naira';
+import { paymentHref } from '../../lib/payment-links';
 import {
   SETTLEMENT_LABELS,
   settlementLines,
@@ -47,7 +49,9 @@ function Row({ row, settleAfterDays, onSettle }: { row: SettlementRow; settleAft
   return (
     <li className={cn('min-w-0 rounded-2xl border bg-card p-4 text-sm shadow-sm', bad ? 'border-warning/60' : 'border-border/70')}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="min-w-0 font-extrabold">{settlementTitle(row)}</h3>
+        <h3 id={`settlement-${row.payment_id}`} className="min-w-0 font-extrabold">
+          <Link href={paymentHref(row.payment_id)} className="inline-flex min-h-11 items-center underline">{settlementTitle(row)}</Link>
+        </h3>
         <StatusBadge status={row.state}>{SETTLEMENT_LABELS[row.state]}</StatusBadge>
       </div>
       <dl className="mt-3 space-y-1 rounded-xl bg-card-muted/50 p-3 text-xs">
@@ -131,6 +135,15 @@ export function ReconciliationPanel({ onDifferences }: { onDifferences?: (count:
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Arriving from a payment: show every row and go to that one.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('payment')) setFilter('all');
+  }, []);
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get('payment');
+    if (id && data) document.getElementById(`settlement-${id}`)?.scrollIntoView({ block: 'center' });
+  }, [data]);
 
   const [refused, setRefused] = useState<MoneyProblem | null>(null);
   const settle = async (row: SettlementRow, naira: number) => {

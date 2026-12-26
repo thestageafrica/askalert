@@ -1,5 +1,7 @@
 'use client';
 
+import { PaymentsList } from '../payments/payment-links';
+
 import { useCallback, useEffect, useState } from 'react';
 import { Button, cn } from '@askalert/ui';
 import {
@@ -106,6 +108,7 @@ export function VendorReviewPage({ vendorId }: { vendorId: string }) {
         </p>
       </div>
 
+      <PaymentsList kind="vendor" id={vendorId} />
       <ProfileSection detail={detail} />
       <IdentitySection detail={detail} role={role} onChanged={load} />
       {filesAllowed ? <FilesSection files={files} error={filesError} /> : null}

@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Button, Input } from '@askalert/ui';
 import { useAdminStore } from '../../lib/admin-store';
 import { useOpsStore } from '../../lib/ops-store';
@@ -12,6 +12,10 @@ export default function AuditPage() {
   const { role } = useAdminStore();
   const [action, setAction] = useState('');
   const [tableName, setTableName] = useState('');
+  const [record, setRecord] = useState('');
+  useEffect(() => {
+    setRecord(new URLSearchParams(window.location.search).get('record') ?? '');
+  }, []);
 
   const filtered = useMemo(() => {
     return audit.filter((row) => {
@@ -21,9 +25,12 @@ export default function AuditPage() {
       if (tableName && row.tableName !== tableName) {
         return false;
       }
+      if (record && row.recordId !== record) {
+        return false;
+      }
       return true;
     });
-  }, [action, audit, tableName]);
+  }, [action, audit, record, tableName]);
 
   if (!canViewAuditLog(role)) {
     return (
@@ -43,6 +50,11 @@ export default function AuditPage() {
           Every admin invite, vendor review and user status change.
         </p>
       </div>
+      {record ? (
+        <p className="text-sm">
+          Showing entries for one record. <button type="button" className="min-h-11 font-bold underline" onClick={() => setRecord('')}>Show all</button>
+        </p>
+      ) : null}
       <div className="grid gap-3 sm:grid-cols-2">
         <Input
           label="Filter action"

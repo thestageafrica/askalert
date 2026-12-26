@@ -1,5 +1,7 @@
 'use client';
 
+import { PaymentsList } from './payments/payment-links';
+
 import { useCallback, useEffect, useState } from 'react';
 import { Button, Input, Select } from '@askalert/ui';
 import { adminRpc } from '../lib/admin-rpc';
@@ -848,6 +850,7 @@ export function UserDetailPage({ userId }: { userId: string }) {
   return (
     <>
       <DetailLayout header={header} main={main} aside={aside} />
+      <PaymentsList kind="user" id={userId} />
       <ConfirmDialog
         open={confirm !== null}
         busy={confirmBusy}

@@ -5,13 +5,14 @@ import type { AdminRpcClient } from '@askalert/db';
 import {
   adminLedgerHoldWarning,
   defaultPaymentsAdminState,
-  fetchAdminPayments,
   fetchPaymentProviderSettings,
   savePaymentProviderSettings,
-  type AdminPaymentRow,
   type PaymentsAdminState,
 } from '../../lib/payments-admin';
 import { adminBrowserClient } from '../../lib/supabase-browser';
+import { adminRpc } from '../../lib/admin-rpc';
+import { searchSchema, type PaymentRow } from '../../lib/payment-page';
+import { paymentHref } from '../../lib/payment-links';
 import { formatNairaFromKobo } from '../../lib/format-naira';
 import { statusLabel } from '../../lib/status-tone';
 import {
@@ -47,21 +48,20 @@ const STATUS_OPTIONS = [
 
 const when = (iso: string) => new Date(iso).toLocaleString('en-NG');
 
-const COLUMNS: ReadonlyArray<Column<AdminPaymentRow>> = [
+const COLUMNS: ReadonlyArray<Column<PaymentRow>> = [
   {
     key: 'amount',
     header: 'Amount',
     primary: true,
-    cell: (r) => <span className="font-extrabold tabular-nums">{formatNairaFromKobo(r.amount_minor)}</span>,
+    cell: (r) => <span className="font-extrabold tabular-nums">{formatNairaFromKobo(r.total_minor)}</span>,
   },
   { key: 'status', header: 'Status', cell: (r) => <StatusBadge status={r.status} /> },
   { key: 'purpose', header: 'For', cell: (r) => statusLabel(r.purpose) },
-  { key: 'provider', header: 'Provider', hideOnMobile: true, cell: (r) => <span className="capitalize">{r.provider}</span> },
-  {
-    key: 'ref',
-    header: 'Reference',
-    cell: (r) => (r.tx_ref ? <span className="break-all font-mono text-[11px]">{r.tx_ref}</span> : <span className="text-muted-foreground">—</span>),
-  },
+  { key: 'provider', header: 'Provider', hideOnMobile: true, cell: (r) => <span>{r.provider}</span> },
+  { key: 'ref', header: 'Payment', cell: (r) => <span className="break-all font-mono text-[11px]">{r.reference}</span> },
+  { key: 'who', header: 'Buyer and vendor', hideOnMobile: true, cell: (r) => [r.buyer_name, r.vendor_name].filter(Boolean).join(' · ') || '—' },
+  { key: 'request', header: 'Request', cell: (r) => r.request_ref ?? '—' },
+  { key: 'invoice', header: 'Invoice', hideOnMobile: true, cell: (r) => r.invoice_number ?? '—' },
   {
     key: 'note',
     header: 'Note',
@@ -100,7 +100,7 @@ function Switch({ on, label, busy, onToggle }: { on: boolean; label: string; bus
 
 export function PaymentsConsole() {
   const [state, setState] = useState<PaymentsAdminState | null>(null);
-  const [rows, setRows] = useState<AdminPaymentRow[] | null>(null);
+  const [rows, setRows] = useState<PaymentRow[] | null>(null);
   const [total, setTotal] = useState(0);
   const [filter, setFilter] = useState('');
   const [q, setQ] = useState('');
@@ -119,31 +119,32 @@ export function PaymentsConsole() {
     }
     setRows(null);
     void fetchPaymentProviderSettings(client).then(setState);
-    void fetchAdminPayments(client, filter || null)
-      .then((result) => {
-        setFailed(false);
-        setRows(result.rows);
-        setTotal(result.total);
-      })
-      .catch(() => {
-        setFailed(true);
-        setRows([]);
+    const sb = adminBrowserClient();
+    if (!sb) return;
+    // Typing waits a moment before it asks, and an older answer is dropped.
+    let current = true;
+    const timer = setTimeout(() => {
+      void adminRpc(sb, 'admin_search_payments', { p_search: q.trim() || null, p_status: filter || null }).then(({ data, error }) => {
+        if (!current) return;
+        const parsed = searchSchema.safeParse(data);
+        setFailed(Boolean(error) || !parsed.success);
+        setRows(parsed.success ? parsed.data.rows : []);
+        setTotal(parsed.success ? parsed.data.total : 0);
       });
-  }, [filter, attempt]);
+    }, q ? 300 : 0);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [filter, q, attempt]);
 
-  const shown = useMemo(() => {
-    const needle = q.trim().toLowerCase();
-    if (!needle) return rows ?? [];
-    return (rows ?? []).filter((r) =>
-      [r.tx_ref, r.purpose, r.status, r.failed_reason].some((f) => (f ?? '').toLowerCase().includes(needle)),
-    );
-  }, [rows, q]);
+  const shown = rows ?? [];
 
   const stats = useMemo(() => {
     const list = rows ?? [];
     const paid = list.filter((r) => r.status === 'paid');
     return {
-      paidMinor: paid.reduce((n, r) => n + r.amount_minor, 0),
+      paidMinor: paid.reduce((n, r) => n + r.total_minor, 0),
       paidCount: paid.length,
       pending: list.filter((r) => r.status === 'pending' || r.status === 'pending_payment' || r.status === 'processing').length,
       failed: list.filter((r) => r.status === 'failed').length,
@@ -211,7 +212,7 @@ export function PaymentsConsole() {
         <div className="space-y-4">
           <FilterChips label="Payment status" value={filter} options={STATUS_OPTIONS} onChange={setFilter} />
           <FilterBar
-            summary={rows === null ? 'Loading…' : active ? `Showing ${shown.length} of ${rows.length}` : `${rows.length} loaded`}
+            summary={rows === null ? 'Loading…' : active ? `${shown.length} of ${total} found` : `${rows.length} loaded`}
             onClear={
               active
                 ? () => {
@@ -221,7 +222,7 @@ export function PaymentsConsole() {
                 : null
             }
           >
-            <SearchField value={q} onChange={setQ} placeholder="Reference, purpose or note" />
+            <SearchField value={q} onChange={setQ} placeholder="Payment ID, request ID, name or invoice" />
           </FilterBar>
           {failed ? (
             <ErrorState message="The payments could not be loaded." onRetry={() => setAttempt((n) => n + 1)} />
@@ -229,11 +230,11 @@ export function PaymentsConsole() {
             <LoadingRows label="Loading payments" />
           ) : shown.length === 0 ? (
             <EmptyState
-              title={rows.length === 0 ? 'No payments yet' : 'No payments match'}
-              description={rows.length === 0 ? 'Payments appear here as buyers pay.' : 'Try a different status or search.'}
+              title={active ? 'No payments match' : 'No payments yet'}
+              description={active ? 'Try a different status or search.' : 'Payments appear here as buyers pay.'}
             />
           ) : (
-            <DataTable caption="Payments" columns={COLUMNS} rows={shown} rowKey={(r) => r.id} />
+            <DataTable caption="Payments" columns={COLUMNS} rows={shown} rowKey={(r) => r.id} rowHref={(r) => paymentHref(r.id)} />
           )}
         </div>
       </Panel>

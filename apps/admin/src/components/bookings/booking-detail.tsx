@@ -1,7 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
+import { paymentHref } from '../../lib/payment-links';
 import type { AdminRpcClient } from '@askalert/db';
 import { Button, Input } from '@askalert/ui';
 import { fetchAdminBooking, reviewNoShow, stageText, type AdminBookingDetail } from '../../lib/bookings-admin';
@@ -156,7 +158,7 @@ export function BookingDetail() {
           ) : (
             <ul className="space-y-2">
               {detail.payments.map((p) => (
-                <ListRow key={p.id} title={`${stageText(p.purpose)} · ${money(p.amount_minor)}`} subtitle={when(p.at)} badge={<StatusBadge status={p.status} />} />
+                <ListRow key={p.id} title={<Link href={paymentHref(p.id)} className="inline-flex min-h-11 items-center underline">{`${stageText(p.purpose)} · ${money(p.amount_minor)}`}</Link>} subtitle={when(p.at)} badge={<StatusBadge status={p.status} />} />
               ))}
             </ul>
           )}

@@ -1,10 +1,12 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { z } from 'zod';
 import { Button, Input } from '@askalert/ui';
 import { adminBrowserClient } from '../lib/supabase-browser';
 import { adminRpc } from '../lib/admin-rpc';
+import { paymentHref } from '../lib/payment-links';
 import { moneyProblem, type MoneyProblem } from '../lib/money-errors';
 import { MoneyProblemNotice } from './money-problem';
 
@@ -88,7 +90,7 @@ function Awaiting({ rows, focus, onSettle }: { rows: PaymentRow[]; focus: string
         {rows.map((r) => (
           <li key={r.payment_id} className={`rounded-xl border p-3 text-xs ${focus === r.payment_id ? 'border-orange-500' : 'border-border'}`}>
             <p className="font-semibold">
-              {fmt(r.total_minor)} · {r.purpose} · paid {day(r.paid_at)}
+              <Link href={paymentHref(r.payment_id)} className="underline">{fmt(r.total_minor)}</Link> · {r.purpose} · paid {day(r.paid_at)}
               {r.holds_payout ? ' · a payout is waiting on this' : ''}
             </p>
             <p className="break-all font-mono text-[11px] text-muted-foreground">{r.payment_id}</p>
@@ -138,7 +140,7 @@ function ObservedRates({ rows, average }: { rows: Report['observed_rates']; aver
                 <td className="py-1 pr-3">{day(r.paid_at)}</td>
                 <td className="py-1 pr-3">{r.purpose}</td>
                 <td className="py-1 pr-3">{r.card_class ?? 'unknown'}</td>
-                <td className="py-1 pr-3 text-right font-mono">{fmt(r.total_minor)}</td>
+                <td className="py-1 pr-3 text-right font-mono"><Link href={paymentHref(r.payment_id)} className="underline">{fmt(r.total_minor)}</Link></td>
                 <td className="py-1 pr-3 text-right font-mono">{fmt(r.cost_minor)}</td>
                 <td className="py-1 pr-3 text-right font-mono">{r.rate_pct}%</td>
                 <td className="py-1 pr-3">{sourceLabel(r.cost_source)}</td>
@@ -174,7 +176,7 @@ function List({ title, rows }: { title: string; rows: Report['variance'] }) {
           <tbody>
             {rows.map((r) => (
               <tr key={r.payment_id} className="border-t border-border">
-                <td className="py-1 pr-3 font-mono">{r.payment_id}</td>
+                <td className="py-1 pr-3 font-mono"><Link href={paymentHref(r.payment_id)} className="underline">{r.payment_id}</Link></td>
                 <td className="py-1 pr-3">{day(r.paid_at)}</td>
                 <td className="py-1 pr-3">{r.purpose}</td>
                 <td className="py-1 pr-3 text-right font-mono">{fmt(r.variance_minor)}</td>
@@ -248,7 +250,7 @@ export function PaymentMargin({ days }: { days: number }) {
               <ul className="space-y-1 text-xs">
                 {report.recently_settled.map((r) => (
                   <li key={r.payment_id} className={focus === r.payment_id ? 'font-bold' : ''}>
-                    {fmt(r.total_minor)} · {r.purpose} · paid {day(r.paid_at)} · {settledText(r)}
+                    <Link href={paymentHref(r.payment_id)} className="underline">{fmt(r.total_minor)}</Link> · {r.purpose} · paid {day(r.paid_at)} · {settledText(r)}
                   </li>
                 ))}
               </ul>

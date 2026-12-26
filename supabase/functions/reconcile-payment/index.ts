@@ -80,9 +80,9 @@ Deno.serve(async (request: Request) => {
   }
 
   // ── 2. Parse body ─────────────────────────────────────────────────────────
-  let body: { payment_id?: string; tx_ref?: string } = {};
+  let body: { payment_id?: string; tx_ref?: string; reason?: string } = {};
   try {
-    body = (await request.json()) as { payment_id?: string; tx_ref?: string };
+    body = (await request.json()) as { payment_id?: string; tx_ref?: string; reason?: string };
   } catch {
     log('reconcile_invalid_json', {});
     return json({ code: 'invalid_json' }, 400, request);
@@ -114,7 +114,22 @@ Deno.serve(async (request: Request) => {
     return json({ code: 'payment_not_found' }, 404, request);
   }
 
-  if (buyerId && payRow.buyer_user_id !== buyerId) {
+  // A super admin checking from the payment page sends a reason. The database checks the role and records it.
+  let staffCheck = false;
+  if (buyerId && body.reason) {
+    const asCaller = createClient(supabaseUrl, Deno.env.get('SUPABASE_ANON_KEY') ?? '', {
+      global: { headers: { Authorization: authHeader } },
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { error: refused } = await asCaller.rpc('admin_request_provider_check', { p_payment_id: paymentId, p_reason: body.reason });
+    if (refused) {
+      log('reconcile_not_authorised', { payment_id: paymentId });
+      return json({ code: 'not_authorised' }, 403, request);
+    }
+    staffCheck = true;
+  }
+
+  if (buyerId && !staffCheck && payRow.buyer_user_id !== buyerId) {
     log('reconcile_not_authorised', { payment_id: paymentId });
     return json({ code: 'not_authorised' }, 403, request);
   }
