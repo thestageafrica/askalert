@@ -15,15 +15,8 @@ const svc = (as, sql, params = []) => as({ role: 'service_role' }, (c) => c.quer
 const VISIT = new Date(Date.now() + 2 * 24 * 3600 * 1000);
 VISIT.setUTCHours(9, 0, 0, 0);
 
-async function applyAll(admin) {
-  await admin.query(read('20261211000100_vendor_offer_notice.sql'));
-  await admin.query(read('20261211000109_fee_limits_one_source_and_choose_notice.sql'));
-  await admin.query(read('20261211000111_stale_choose_guard.sql'));
-  await admin.query(read('20261211000112_quiet_hours_exemptions.sql'));
-  await admin.query(read('20261211000113_acronyms_in_notices.sql'));
-}
+// No migration is re-applied here: that would put back functions a later migration replaced, for every scenario after this one.
 async function setup(admin, as) {
-  await applyAll(admin);
   const w = await world(admin, as);
   await admin.query("update public.requests set status = 'active', need_payload = coalesce(need_payload, '{}'::jsonb) || '{\"title\":\"Generator repair\"}'::jsonb where id = $1", [w.requestId]);
   await admin.query('update public.vendor_leads set mission_id = (select m.id from public.missions m where m.request_id = $1 limit 1) where id = $2', [w.requestId, w.leadId]);
@@ -206,7 +199,6 @@ export const tests = guarded([
   {
     name: 'during quiet hours payment_due, booking_confirmed and check_in_code are sent; a vendor_offer on a request the buyer has not touched stays held',
     async run({ admin, as }) {
-      await applyAll(admin);
       const { drainBuyerUpdateDeliveries } = await loadDrain();
       const w = await world(admin, as);
       await admin.query('delete from public.buyer_update_deliveries');
@@ -231,7 +223,6 @@ export const tests = guarded([
   {
     name: 'a buyer who acted on a request in the last 30 minutes has that request’s notices sent; another request, and activity older than 30 minutes, stay held',
     async run({ admin, as }) {
-      await applyAll(admin);
       const { drainBuyerUpdateDeliveries } = await loadDrain();
       const a = await world(admin, as);
       const b = await world(admin, as);
@@ -274,7 +265,6 @@ export const tests = guarded([
   {
     name: 'the offer throttle is per request and vendor: two requests, same vendor, same buyer, inside 10 minutes are both notified; two offers on one request inside 10 minutes notify once',
     async run({ admin, as }) {
-      await applyAll(admin);
       const w1 = await setup(admin, as);
       const w2 = await world(admin, as);
       await admin.query('delete from public.buyer_update_deliveries');
@@ -301,7 +291,6 @@ export const tests = guarded([
   {
     name: 'AC, TV, CCTV and DSTV are written in capitals in the notices WhatsApp, push, in-app and email are made from; other words are left alone',
     async run({ admin, as }) {
-      await applyAll(admin);
       const w = await world(admin, as);
       const label = async (t) => (await svc(as, 'select public.display_label($1) as r', [t])).rows[0].r;
       assert.equal(await label('Ac Repair and Ac Servicing'), 'AC Repair and AC Servicing');

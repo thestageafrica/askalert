@@ -167,4 +167,10 @@ export const tests = [
       assert.match(worker, /tag: data\.tag, renotify: true/);
     },
   },
+  {
+    name: 'cleanup: the chat push window is put back to its default',
+    async run(ctx) {
+      await ctx.admin.query("update public.app_settings set value = '30'::jsonb where key = 'chat_push_throttle_seconds'");
+    },
+  },
 ];

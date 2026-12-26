@@ -85,6 +85,8 @@ export const tests = [
   {
     name: 'the throttle: a second vendor message inside the window is flagged throttled when claimed, the first is not',
     async run({ admin, as }) {
+      // The claim takes 50 rows, oldest first: rows that earlier scenarios left queued must not crowd these two out.
+      await admin.query("update public.push_event_deliveries set status = 'skipped', reason = 'test_cleanup' where status = 'queued'");
       const u = randomUUID();
       await notice(admin, u, 'chat_message', 'vendor');
       await notice(admin, u, 'chat_message', 'vendor');
