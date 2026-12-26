@@ -27,6 +27,8 @@ export const visitCaseSchema = z.object({
   vendor_name: z.string().nullable().optional(),
   vendor_phone: z.string().nullable().optional(),
   buyer_name: z.string().nullable().optional(),
+  buyer_user_id: z.string().nullable().optional(),
+  vendor_profile_id: z.string().nullable().optional(),
   buyer_phone: z.string().nullable().optional(),
   recommendation: caseRecommendationSchema.nullable().optional(),
   decision: z.string().nullable().optional(),

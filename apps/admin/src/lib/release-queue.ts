@@ -21,6 +21,7 @@ export const queueRowSchema = z.object({
   paused_until: z.string().nullable().optional(),
   failure_reason: z.string().nullable().optional(),
   vendor_name: z.string().nullable().optional(),
+  vendor_profile_id: z.string().nullable().optional(),
   state: z.enum(['ready', 'waiting', 'frozen', 'paused', 'failed', 'processing', 'paid']),
   payment_id: z.string().nullable().optional(),
   method: z.string().nullable().optional(),

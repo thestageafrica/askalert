@@ -25,10 +25,10 @@ function when(iso: string | null | undefined): string {
   return iso ? new Date(iso).toLocaleString('en-NG') : 'never';
 }
 
-function Person({ label, name, phone }: { label: string; name?: string | null; phone?: string | null }) {
+function Person({ label, name, phone, id }: { label: string; name?: string | null; phone?: string | null; id?: string | null }) {
   return (
     <p>
-      {label}: <strong>{name ?? 'Unknown'}</strong>
+      {label}: <strong>{name ?? 'Unknown'}</strong> <RecordCode id={id} />
       {phone ? (
         <>
           {' · '}
@@ -203,8 +203,8 @@ export function VisitCasesDesk() {
                   <StatusBadge tone={waiting ? (c.hours_open >= 24 ? 'danger' : 'warning') : 'success'}>{waiting ? `Waiting ${c.hours_open}h` : 'Decided'}</StatusBadge>
                 </div>
                 <div className="mt-2 space-y-1 text-muted-foreground">
-                  <Person label="Buyer" name={c.buyer_name} phone={c.buyer_phone} />
-                  <Person label="Vendor" name={c.vendor_name} phone={c.vendor_phone} />
+                  <Person label="Buyer" name={c.buyer_name} phone={c.buyer_phone} id={c.buyer_user_id} />
+                  <Person label="Vendor" name={c.vendor_name} phone={c.vendor_phone} id={c.vendor_profile_id} />
                   <RecordCode id={c.booking_id} />
                   <RecordPayments kind="booking" id={c.booking_id} />
                   <p>Visit time: {when(c.visit_at)}</p>

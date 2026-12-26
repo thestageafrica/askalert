@@ -19,6 +19,8 @@ export const paymentRowSchema = z.object({
   invoice_number: text,
   buyer_name: text,
   vendor_name: text,
+  buyer_user_id: text.optional(),
+  vendor_profile_id: text.optional(),
   request_ref: text,
 });
 export type PaymentRow = z.infer<typeof paymentRowSchema>;

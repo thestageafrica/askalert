@@ -111,7 +111,7 @@ function Row({ row, handled, mode, transfersAllowed, defaultRoute, onDone }: { r
     <li id={`payout-${row.id}`} className="min-w-0 rounded-2xl border border-border/70 bg-card p-4 shadow-sm">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="truncate font-extrabold">{row.vendor_name ?? 'Vendor'} <RecordCode id={row.booking_id} /></p>
+          <p className="truncate font-extrabold">{row.vendor_name ?? 'Vendor'} <RecordCode id={row.vendor_profile_id} /></p>
           <p className="text-xs capitalize text-muted-foreground">{row.stage?.replaceAll('_', ' ') ?? 'payout'}</p>
         </div>
         <div className="flex flex-col items-end gap-1.5">

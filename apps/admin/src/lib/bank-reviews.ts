@@ -10,6 +10,7 @@ export const bankReviewRowSchema = z.object({
   created_at: z.string(),
   review_note: z.string().nullable().optional(),
   vendor_name: z.string().nullable().optional(),
+  vendor_profile_id: z.string().nullable().optional(),
   verified_name: z.string().nullable().optional(),
   has_account: z.boolean(),
 });

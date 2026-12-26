@@ -34,6 +34,7 @@ import {
   type Column,
 } from '../admin-ui';
 import { RefundsPanel } from './refunds-panel';
+import { RecordCode } from '../record-code';
 
 function rpcClient(): AdminRpcClient | null {
   return adminBrowserClient() as unknown as AdminRpcClient | null;
@@ -60,7 +61,13 @@ const COLUMNS: ReadonlyArray<Column<PaymentRow>> = [
   { key: 'purpose', header: 'For', cell: (r) => statusLabel(r.purpose) },
   { key: 'provider', header: 'Provider', hideOnMobile: true, cell: (r) => <span>{r.provider}</span> },
   { key: 'ref', header: 'Payment', cell: (r) => <span className="break-all font-mono text-[11px]">{r.reference}</span> },
-  { key: 'who', header: 'Buyer and vendor', hideOnMobile: true, cell: (r) => [r.buyer_name, r.vendor_name].filter(Boolean).join(' · ') || '—' },
+  { key: 'who', header: 'Buyer and vendor', hideOnMobile: true, cell: (r) =>
+      r.buyer_name || r.vendor_name ? (
+        <span>
+          {r.buyer_name ? <span className="block">{r.buyer_name} <RecordCode id={r.buyer_user_id} /></span> : null}
+          {r.vendor_name ? <span className="block">{r.vendor_name} <RecordCode id={r.vendor_profile_id} /></span> : null}
+        </span>
+      ) : '—' },
   { key: 'request', header: 'Request', cell: (r) => r.request_ref ?? '—' },
   { key: 'invoice', header: 'Invoice', hideOnMobile: true, cell: (r) => r.invoice_number ?? '—' },
   {
