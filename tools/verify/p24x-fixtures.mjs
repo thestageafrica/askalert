@@ -4,14 +4,16 @@ import { randomUUID } from 'node:crypto';
 
 export const lists = JSON.parse(readFileSync(new URL('./security/lockdown-functions.json', import.meta.url), 'utf8'));
 
-export const anonAllowed = new Map(
-  readFileSync(new URL('./security/anon-functions.allow', import.meta.url), 'utf8')
-    .split(/\r?\n/)
-    .filter((line) => line.trim() && !line.startsWith('#'))
-    .map((line) => {
-      const [name, ...why] = line.split(' - ');
-      return [name.trim(), why.join(' - ').trim()];
-    }),
+const allowLines = readFileSync(new URL('./security/anon-functions.allow', import.meta.url), 'utf8')
+  .split(/\r?\n/)
+  .filter((line) => line.trim() && !line.startsWith('#'))
+  .map((line) => {
+    const [name, ...why] = line.split(' - ');
+    return [name.trim(), why.join(' - ').trim()];
+  });
+export const anonAllowed = new Map(allowLines.filter(([name]) => !name.startsWith('table:')));
+export const anonTables = new Map(
+  allowLines.filter(([name]) => name.startsWith('table:')).map(([name, why]) => [name.slice(6), why]),
 );
 
 export const svc = (as, sql, params = []) => as({ role: 'service_role' }, (c) => c.query(sql, params));

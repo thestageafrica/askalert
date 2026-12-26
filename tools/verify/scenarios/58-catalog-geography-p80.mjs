@@ -46,6 +46,8 @@ const geoDoc = (suffix, extra = {}) => ({
 
 const call = (as, who, sql, params = []) => run(as, who, sql, params);
 const anon = (as, sql, params = []) => as({ role: 'anon' }, (c) => c.query(sql, params));
+const asMember = (as, sql, params = []) =>
+  as({ role: 'authenticated', sub: '00000000-0000-4000-8000-000000000058' }, (c) => c.query(sql, params));
 const service = (as, sql, params = []) => as({ role: 'service_role' }, (c) => c.query(sql, params));
 
 async function createBuyer(admin) {
@@ -185,7 +187,7 @@ export const tests = [
       const kept = await admin.query('select doc from public.catalog_drafts where category_slug = $1', [later]);
       assert.equal(kept.rows[0].doc.status, 'draft', 'the later category is kept as a draft, not deleted');
 
-      const old = (await anon(as, 'select public.catalog_get_version($1) as p', [second])).rows[0].p;
+      const old = (await asMember(as, 'select public.catalog_get_version($1) as p', [second])).rows[0].p;
       assert.equal(old.categories.find((c) => c.category_slug === keep).category_name, 'Renamed', 'old versions stay readable');
 
       await assert.rejects(() => call(as, ops, 'select public.admin_catalog_rollback(999999)'), /version_not_found/);
@@ -223,7 +225,7 @@ export const tests = [
       );
       assert.equal(pinned.rows[0].version_number, pinnedVersion, 'request still points at the version it was made with');
 
-      const stillThere = (await anon(as, 'select public.catalog_get_version($1) as p', [pinnedVersion])).rows[0].p;
+      const stillThere = (await asMember(as, 'select public.catalog_get_version($1) as p', [pinnedVersion])).rows[0].p;
       assert.equal(stillThere.categories.find((c) => c.category_slug === slug).category_name, 'Before');
     },
   },
@@ -332,7 +334,7 @@ export const tests = [
       assert.deepEqual(after.category_activation, { events: [`area-${tag}a`] });
       assert.ok(after.nodes.some((n) => n.slug === `area-${tag}a`));
 
-      const older = (await anon(as, 'select public.geo_get_version($1) as p', [v2])).rows[0].p;
+      const older = (await asMember(as, 'select public.geo_get_version($1) as p', [v2])).rows[0].p;
       assert.ok(older.nodes.some((n) => n.slug === `area-${tag}b`), 'old geography versions stay readable');
     },
   },
@@ -394,9 +396,10 @@ export const tests = [
       const intact = await admin.query("select count(*)::int as n from public.categories where slug like 'hack%'");
       assert.equal(intact.rows[0].n, 0);
 
-      // The public read still works.
-      const read = await anon(as, 'select count(*)::int as n from public.categories');
-      assert.equal(typeof read.rows[0].n, 'number');
+      // A signed-out visitor reads the catalogue through the published snapshot, not the table (migration 300).
+      await assert.rejects(() => anon(as, 'select count(*)::int as n from public.categories'), /permission denied/);
+      const read = await anon(as, 'select public.catalog_published_version() as v');
+      assert.equal(typeof read.rows[0].v, 'number');
     },
   },
   {

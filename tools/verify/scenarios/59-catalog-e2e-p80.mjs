@@ -86,7 +86,8 @@ export const tests = [
         assert.equal(byName[reader].catalog_match, true, `${reader} is on the current version in health`);
       }
 
-      const old = (await anon(as, 'select public.catalog_get_version($1) as p', [v1])).rows[0].p;
+      const old = (await as({ role: 'authenticated', sub: '00000000-0000-4000-8000-000000000059' }, (c) =>
+        c.query('select public.catalog_get_version($1) as p', [v1]))).rows[0].p;
       assert.equal(old.categories.find((c) => c.category_slug === slug).services[0].name, 'Old name', 'the old version is unchanged');
     },
   },
