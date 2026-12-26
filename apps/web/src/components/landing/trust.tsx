@@ -15,7 +15,7 @@ const buildItems = (copy: StagedCopy) => [
   },
   {
     title: 'Private contact details',
-    body: 'Your number stays private until you book. No open broadcasts.',
+    body: 'Your number stays private until payment. No open broadcasts.',
   },
   {
     title: 'Real reviews',

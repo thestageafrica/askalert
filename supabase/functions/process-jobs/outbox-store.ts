@@ -96,6 +96,17 @@ export function createSupabaseOutboxStore(
     },
 
     /** A relayed message did not reach the recipient's WhatsApp: tell the sender it waits in the app. */
+    async relayPhonePass(input: { body: string; conversationId?: string; identityId?: string }) {
+      const { data, error } = await client.rpc('whatsapp_relay_phone_pass', {
+        p_body: input.body,
+        p_conversation_id: input.conversationId ?? null,
+        p_identity_id: input.identityId ?? null,
+      });
+      if (error) throw new Error('relay_phone_pass_failed');
+      const row = data as { body?: string; kept?: string[] } | null;
+      return { body: row?.body ?? input.body, kept: row?.kept ?? [] };
+    },
+
     async onRelayNotDelivered(input: { idempotencyKey: string; reason: string }) {
       const { error } = await client.rpc('whatsapp_relay_skipped_notice', {
         p_idempotency_key: input.idempotencyKey,

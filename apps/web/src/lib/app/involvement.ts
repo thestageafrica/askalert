@@ -16,7 +16,7 @@ export const involvementOptions: ReadonlyArray<{
     id: 'relay',
     title: 'Chat through AskAlert',
     label: 'Relay',
-    blurb: 'Messages stay inside AskAlert until you book.',
+    blurb: 'Messages stay inside AskAlert until you pay.',
   },
   {
     id: 'assist',

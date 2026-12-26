@@ -73,7 +73,7 @@ export function answerVendorLiaison(
     return vendorLiaisonReplySchema.parse({
       role: 'vendor_liaison',
       kind: 'process_faq',
-      body: `This lead is for ${facts.summary ?? 'this request'} in ${facts.areaSlug ?? 'the listed area'}. Quote in AskAlert, keep chat here, and payout follows a completed booking. No sharing phones until booking.`,
+      body: `This lead is for ${facts.summary ?? 'this request'} in ${facts.areaSlug ?? 'the listed area'}. Quote in AskAlert, keep chat here, and payout follows a completed booking. No sharing phones until payment.`,
       parsedQuote: null,
       confidence: 0.85,
       needsClaude: false,

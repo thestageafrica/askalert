@@ -54,7 +54,7 @@ export function VendorChatView({ conversationId }: { conversationId: string }) {
   const [draft, setDraft] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
   const [maskNotice, setMaskNotice] = useState(false);
-  const [problem, setProblem] = useState<{ messageId: string | null } | null>(null);
+  const [problem, setProblem] = useState<{ messageId: string | null; hidden?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -120,7 +120,7 @@ export function VendorChatView({ conversationId }: { conversationId: string }) {
   }, [hub.hubMessages, meta]);
 
   const sharingOpen = useContactSharing(meta?.kind === 'buyer_vendor' ? conversationId : null, hub.hubMessages.length);
-  const privacyLabel = contactLabel(sharingOpen, 'Private until booking');
+  const privacyLabel = contactLabel(sharingOpen, 'Private until payment');
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
@@ -290,7 +290,7 @@ export function VendorChatView({ conversationId }: { conversationId: string }) {
                 peerName={alias}
                 peerPhotoUrl={meta?.counterpartAvatarUrl}
                 selfFrom="vendor"
-                onReportMistake={meta?.kind === 'buyer_vendor' && isUuid(item.message.id) ? (messageId) => setProblem({ messageId }) : undefined}
+                onReportMistake={meta?.kind === 'buyer_vendor' && isUuid(item.message.id) ? (messageId, hidden) => setProblem({ messageId, hidden }) : undefined}
               />
             ),
           )}

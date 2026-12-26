@@ -51,7 +51,7 @@ export function ChatView({ chatId }: { chatId: string }) {
   const { consume, check, refresh: refreshPlan, state: planState } = usePlanStore();
   const mockChat = getChat(chatId);
   const hubConversationId = isUuid(chatId) ? chatId : null;
-  const [problem, setProblem] = useState<{ messageId: string | null } | null>(null);
+  const [problem, setProblem] = useState<{ messageId: string | null; hidden?: boolean } | null>(null);
   const [problemThanks, setProblemThanks] = useState<string | null>(null);
   const liveRevision = useChatLive(hubConversationId ?? chatId);
 
@@ -325,7 +325,7 @@ export function ChatView({ chatId }: { chatId: string }) {
       <aside className="hidden overflow-hidden rounded-[1.5rem] border border-border/60 bg-card lg:block">
         <div className="border-b border-border/70 px-4 py-3">
           <p className="text-sm font-extrabold text-foreground">Messages</p>
-          <p className="text-xs text-muted-foreground">Private until you book</p>
+          <p className="text-xs text-muted-foreground">Private until payment</p>
         </div>
         <div className="aa-scroll max-h-[calc(100vh-12rem)] space-y-2 overflow-y-auto p-3">
           {(hubRows
@@ -524,7 +524,7 @@ export function ChatView({ chatId }: { chatId: string }) {
           </div>
         ) : null}
         <p className="mx-auto max-w-md rounded-full border border-dashed border-border/80 bg-card/90 px-3 py-1.5 text-center text-[11px] font-semibold text-muted-foreground">
-          {contactLabel(sharingOpen, 'Contact details stay private until you book')}
+          {contactLabel(sharingOpen, 'Contact details stay private until payment')}
         </p>
 
         {compare && request ? (
@@ -564,7 +564,7 @@ export function ChatView({ chatId }: { chatId: string }) {
               peerName={chat.vendorAlias}
               peerPhotoUrl={hubMeta?.photoUrl}
               requestHref={hubMeta?.requestId ? requestHref(hubMeta.requestId) : null}
-              onReportMistake={hubMeta?.relay && isUuid(item.message.id) ? (messageId) => setProblem({ messageId }) : undefined}
+              onReportMistake={hubMeta?.relay && isUuid(item.message.id) ? (messageId, hidden) => setProblem({ messageId, hidden }) : undefined}
             />
           ),
         )}

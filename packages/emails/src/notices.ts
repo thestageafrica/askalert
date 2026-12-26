@@ -7,7 +7,7 @@ import { safeWebPath, webLinks } from './web-links';
  * Buyer and vendor notice emails. One function per audience, all through renderEmail.
  *
  * Product rule (docs/WHATSAPP_GUIDE_SOURCE.md): a buyer sees vendor BUSINESS NAMES on quotes and offers.
- * What stays private until a booking is confirmed is CONTACT DETAILS (phone, email, address, account numbers).
+ * What stays private until payment is CONTACT DETAILS (phone, email, address, account numbers).
  * So no email says names are private, and no email carries a vendor contact detail or the buyer's budget.
  */
 
@@ -96,7 +96,7 @@ const BUYER_COPY: Record<BuyerNoticeMilestone, BuyerCopy> = {
     subject: 'Vendors have your request',
     label: 'Vendors contacted',
     heading: 'We asked vendors for quotes',
-    intro: 'Verified vendors near you have your request. You will see each vendor’s name with their quote. Contact details stay private until you book.',
+    intro: 'Verified vendors near you have your request. You will see each vendor’s name with their quote. Contact details stay private until payment.',
     next: 'Quotes usually start arriving within a few hours.',
     button: 'View your request',
     footnote: FOOT,

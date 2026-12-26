@@ -17,19 +17,21 @@ export function ReportProblemSheet({
   /** True in a buyer and vendor chat. */
   relay: boolean;
   /** null = closed. */
-  target: { messageId: string | null } | null;
+  target: { messageId: string | null; hidden?: boolean } | null;
   onClose: () => void;
   onSent: (thanks: string) => void;
 }) {
-  const [choice, setChoice] = useState<ProblemChoice>('abuse');
+  const [choice, setChoice] = useState<ProblemChoice | null>(null);
   const [abuseCategory, setAbuseCategory] = useState<ReportCategory>('harassment');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   if (!target) return null;
-  const choices = problemChoices(relay);
-  const picked = choices.some((c) => c.value === choice) ? choice : 'abuse';
+  const choices = problemChoices(relay, Boolean(target.hidden));
+  // From "My message was wrongly hidden" that choice is already picked.
+  const wanted = choice ?? (target.hidden ? 'blocked' : 'abuse');
+  const picked = choices.some((c) => c.value === wanted) ? wanted : 'abuse';
 
   const submit = () => {
     if (busy) return;
@@ -42,7 +44,7 @@ export function ReportProblemSheet({
         return;
       }
       setNote('');
-      setChoice('abuse');
+      setChoice(null);
       setAbuseCategory('harassment');
       onSent(result.thanks);
     });

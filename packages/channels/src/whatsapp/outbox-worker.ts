@@ -1,3 +1,4 @@
+import { maskContactDetails, restoreKeptPhones, type RelayPhonePass } from '../mask-contact';
 import { estimateCost, type UserPlanState } from '@askalert/core';
 import { buildFromOutboxPayload } from './builders';
 import { mapWhatsAppError } from './errors';
@@ -67,6 +68,8 @@ export type OutboxStore = {
    * The store tells the sender it is waiting in the app chat, so nothing is dropped without the sender knowing.
    */
   onRelayNotDelivered?: (input: { idempotencyKey: string; reason: string }) => Promise<void>;
+  /** Which phone numbers of a relayed chat message may pass: the database decides (paid, active booking). */
+  relayPhonePass?: (input: { body: string; conversationId: string }) => Promise<RelayPhonePass>;
   /** Resolve private storage into a Graph media id before send. */
   preparePayload?: (
     row: OutboxRowClaim,
@@ -150,10 +153,20 @@ export async function processWhatsAppOutboxBatch(
 
     const planState = store.loadPlanState ? await store.loadPlanState(row.identityId) : null;
     const rawBody = bodyFromPayload(row.payload);
+    let phones: RelayPhonePass = { body: rawBody, kept: [] };
+    const conversationId = row.payload.conversationId;
+    if (row.idempotencyKey.startsWith('relay:') && typeof conversationId === 'string' && store.relayPhonePass) {
+      try {
+        phones = await store.relayPhonePass({ body: rawBody, conversationId });
+      } catch {
+        // Unknown means not allowed: every number is masked.
+        store.log({ event: 'relay_phone_pass_failed', id: row.id });
+      }
+    }
     const gate = decideSendGate({
       config,
       identity,
-      body: rawBody,
+      body: phones.body,
       planState,
       skipEntitlement: true,
     });
@@ -226,7 +239,7 @@ export async function processWhatsAppOutboxBatch(
 
     const sendBody = gate.action === 'send' || gate.action === 'require_template'
       ? gate.action === 'send'
-        ? gate.body
+        ? restoreKeptPhones(gate.body, phones.kept)
         : bodyFromPayload(row.payload)
       : rawBody;
 
@@ -349,7 +362,8 @@ export async function processWhatsAppOutboxBatch(
       await store.insertOutboundMessage({
         threadId: row.threadId,
         wamid: graphResult.wamid,
-        body: sendBody,
+        // The delivery log never keeps a phone number.
+        body: phones.kept.length ? maskContactDetails(sendBody).text : sendBody,
         messageId: row.messageId,
       });
     }

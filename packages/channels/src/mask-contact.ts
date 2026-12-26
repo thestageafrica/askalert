@@ -95,6 +95,14 @@ function phoneWindowPattern(compactDigits: string): RegExp {
   return new RegExp(body, 'i');
 }
 
+/** A chat's text with the phone numbers the database allowed set aside, so masking cannot touch them. */
+export type RelayPhonePass = { body: string; kept: string[] };
+
+/** kept[n] goes back where chr(58201 + n) stands, as written by the database function relay_set_aside_phones. */
+export function restoreKeptPhones(text: string, kept: readonly string[]): string {
+  return kept.reduce((out, value, index) => out.split(String.fromCharCode(58201 + index)).join(value), text);
+}
+
 /**
  * Mask Nigerian contact details before relay. Pure and side-effect free.
  */

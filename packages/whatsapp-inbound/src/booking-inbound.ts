@@ -469,7 +469,7 @@ async function handleInspectionStepText(
     const masked = maskContactDetails(input.text.trim());
     const note = masked.text.slice(0, NOTE_MAX);
     const replies = await sendInspectionOffer(deps, input, p, note);
-    return masked.masked ? [text('We removed contact details from your note. Phone numbers and links are not shared before booking.'), ...replies] : replies;
+    return masked.masked ? [text('We removed contact details from your note. Phone numbers and links are not shared before payment.'), ...replies] : replies;
   }
   // step 'fee' (or none): the fee, validated against the same limits as the web.
   const parsed = parseBookingInput('counter_amount', input.text);

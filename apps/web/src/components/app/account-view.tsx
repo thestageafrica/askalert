@@ -663,7 +663,7 @@ function AccountViewInner({
             <section className="rounded-[1.5rem] border border-border/60 bg-card p-4 shadow-[0_10px_24px_color-mix(in_srgb,var(--navy-950)_6%,transparent)]">
               <h2 className="text-sm font-bold text-foreground">Data and privacy</h2>
               <p className="mt-2 text-sm text-muted-foreground">
-                Vendors only see your contact after you book. Account deletion is a soft request first —
+                Vendors only see your contact after you pay. Account deletion is a soft request first —
                 we keep what we need for disputes and the law, then remove the rest.
               </p>
               {deleteMessage ? (

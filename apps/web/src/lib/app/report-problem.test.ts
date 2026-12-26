@@ -35,8 +35,9 @@ describe('report a problem', () => {
     });
   });
 
-  it('offers four choices in buyer and vendor chats, and only abuse elsewhere', () => {
-    expect(problemChoices(true)).toEqual([...PROBLEM_CHOICES]);
+  it('offers wrongly hidden only for an own hidden message, and only abuse outside buyer and vendor chats', () => {
+    expect(problemChoices(true, true)).toEqual([...PROBLEM_CHOICES]);
+    expect(problemChoices(true).map((c) => c.value)).toEqual(['abuse', 'wrong', 'other']);
     expect(problemChoices(false).map((c) => c.value)).toEqual(['abuse']);
   });
 

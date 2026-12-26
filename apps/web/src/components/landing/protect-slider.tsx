@@ -56,7 +56,7 @@ export function ProtectSlider() {
               {[
                 'One checkout — no surprise fees in the browser',
                 'Vendor earnings match the published split',
-                'Your contact stays private until you book',
+                'Your contact stays private until payment',
               ].map((item) => (
                 <li key={item} className="flex gap-2">
                   <span className="mt-1 size-1.5 shrink-0 rounded-full bg-orange-500" aria-hidden />

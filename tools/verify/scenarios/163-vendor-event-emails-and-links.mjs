@@ -155,7 +155,7 @@ export const tests = [
     name: 'the vendors-contacted notice no longer says names stay private; other notices are unchanged',
     async run(ctx) {
       const copy = (m) => ctx.admin.query('select public.buyer_milestone_copy($1) as c', [m]).then((r) => r.rows[0].c);
-      assert.equal((await copy('vendors_contacted')).body, 'We asked vendors for quotes. Contact details stay private until you book.');
+      assert.equal((await copy('vendors_contacted')).body, 'We asked vendors for quotes. Contact details stay private until payment.');
       assert.equal((await copy('request_received')).body, 'AskAlert is matching verified vendors near you.');
       assert.equal((await copy('first_quote')).title, 'First quote in');
     },

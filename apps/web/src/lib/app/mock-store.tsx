@@ -351,7 +351,7 @@ export function MockStoreProvider({
           {
             id: `${chatId}_m2`,
             from: 'system',
-            text: 'Contact details are shared after booking.',
+            text: 'Contact details are shared after payment.',
             at,
           },
         ],

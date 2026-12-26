@@ -234,7 +234,7 @@ export const tests = [
         assert.equal(r.ok, true, c.id);
         const row = (await stored()).at(-1);
         if (HAS_ADDRESS.includes(c.id)) {
-          assert.ok(row.body.includes('[address shared after booking]'), c.id + ' arrives with the address hidden');
+          assert.ok(row.body.includes('[address shared after payment]'), c.id + ' arrives with the address hidden');
           continue;
         }
         assert.equal(row.body, c.input, c.id + ' arrives exactly as written');

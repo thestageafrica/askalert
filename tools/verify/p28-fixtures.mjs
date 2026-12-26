@@ -9,6 +9,7 @@ const FILES = {
   220: '20261211000220_paid_booking_rule.sql',
   221: '20261211000221_phone_after_payment.sql',
   247: '20261211000247_paid_chat_number_not_flagged.sql',
+  294: '20261211000294_after_payment_wording_and_whatsapp_phones.sql',
 };
 
 export async function reapplyLater(admin, ...numbers) {

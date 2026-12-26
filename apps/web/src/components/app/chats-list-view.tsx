@@ -113,7 +113,7 @@ export function ChatsListView() {
           <div>
             <h1 className="text-2xl font-extrabold tracking-tight text-foreground lg:text-3xl">Messages</h1>
             <p className="mt-1 text-xs text-muted-foreground lg:text-sm">
-              {usingHub ? 'WhatsApp and in-app chat share one timeline when your number is linked.' : 'Private until you book.'}
+              {usingHub ? 'WhatsApp and in-app chat share one timeline when your number is linked.' : 'Private until payment.'}
             </p>
           </div>
           {unreadTotal > 0 ? (

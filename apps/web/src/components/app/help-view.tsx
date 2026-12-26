@@ -14,7 +14,7 @@ const FAQ_ITEMS = [
   },
   {
     q: 'Are my phone number and address private?',
-    a: 'Yes. AskAlert masks contact details in chat until a booking is confirmed.',
+    a: 'Yes. AskAlert masks contact details in chat until payment. Once a booking is paid, phone numbers can be shared; emails, handles and links stay hidden.',
   },
 ];
 

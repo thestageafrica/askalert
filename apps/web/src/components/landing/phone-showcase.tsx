@@ -226,7 +226,7 @@ function CheckoutScreen() {
       </div>
 
       <div className="mt-3 rounded-2xl bg-navy-900/80 p-2.5 text-[9px] text-surface/65">
-        Contact stays private until you book.
+        Contact stays private until payment.
       </div>
 
       <div className="mt-3 rounded-full bg-orange-500 py-2.5 text-center text-[11px] font-extrabold text-navy-900 shadow-[0_8px_20px_var(--glow-orange)]">

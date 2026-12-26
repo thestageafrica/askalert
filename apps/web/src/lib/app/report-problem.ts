@@ -4,10 +4,12 @@ import { MISTAKE_THANKS, submitMistakeReport, type MistakeCategory } from './mis
 /** The one "Report a problem" form, in the buyer and the vendor chat. */
 export const REPORT_PROBLEM = 'Report a problem';
 
+export const WRONGLY_HIDDEN = 'My message was wrongly hidden';
+
 export const PROBLEM_CHOICES = [
   { value: 'abuse', label: 'Abuse, harassment or scam' },
   { value: 'wrong', label: 'A wrong amount or wrong information' },
-  { value: 'blocked', label: 'My message was wrongly blocked or hidden' },
+  { value: 'blocked', label: WRONGLY_HIDDEN },
   { value: 'other', label: 'Something else' },
 ] as const;
 
@@ -22,8 +24,12 @@ const MISTAKE_FOR: Record<Exclude<ProblemChoice, 'abuse'>, MistakeCategory> = {
   other: 'other',
 };
 
-/** The mistake queue only takes buyer and vendor chats; other chats offer the abuse report. */
-export const problemChoices = (relay: boolean) => PROBLEM_CHOICES.filter((c) => relay || c.value === 'abuse');
+/**
+ * The mistake queue only takes buyer and vendor chats; other chats offer the abuse report. The wrongly-hidden choice is
+ * there only when the report is about the person's own hidden or held message.
+ */
+export const problemChoices = (relay: boolean, ownHidden = false) =>
+  PROBLEM_CHOICES.filter((c) => (relay || c.value === 'abuse') && (ownHidden || c.value !== 'blocked'));
 
 export async function submitProblem(input: {
   choice: ProblemChoice;

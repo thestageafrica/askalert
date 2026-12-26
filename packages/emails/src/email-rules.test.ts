@@ -395,14 +395,14 @@ describe('rule 7: copy', () => {
       expect(text, rel(file)).not.toMatch(/staged payouts?/i);
       expect(text, rel(file)).not.toMatch(/names stay private/i);
     }
-    expect(sampleBuyer('vendors_contacted').text).toMatch(/Contact details stay private until you book/);
+    expect(sampleBuyer('vendors_contacted').text).toMatch(/Contact details stay private until payment/);
   });
 
   it('says the same thing in the milestone copy the in-app, push and WhatsApp notices use', () => {
     const core = readFileSync(join(ROOT, 'packages/core/src/buyer-milestones.ts'), 'utf8');
-    expect(core).toContain('Contact details stay private until you book.');
+    expect(core).toContain('Contact details stay private until payment.');
     expect(core).not.toMatch(/Names stay private/);
-    const migration = readFileSync(join(ROOT, 'supabase/migrations/20261211000105_vendor_event_emails_and_links.sql'), 'utf8');
-    expect(migration).toContain('Contact details stay private until you book.');
+    const migration = readFileSync(join(ROOT, 'supabase/migrations/20261211000294_after_payment_wording_and_whatsapp_phones.sql'), 'utf8');
+    expect(migration).toContain('Contact details stay private until payment.');
   });
 });

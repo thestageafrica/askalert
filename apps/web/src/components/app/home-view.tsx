@@ -597,7 +597,7 @@ export function HomeView() {
             {[
               { icon: '✓', label: 'Verified vendors', body: 'Each vendor passes identity and service checks before they quote.' },
               { icon: '⚖', label: 'Compare offers', body: 'Price, rating, and response time shown side by side.' },
-              { icon: '🔒', label: 'Your number is private', body: 'Contact details are only shared after you book.' },
+              { icon: '🔒', label: 'Your number is private', body: 'Contact details are only shared after you pay.' },
             ].map((item) => (
               <li key={item.label} className="flex items-start gap-3">
                 <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-orange-500/10 text-xs text-orange-text">

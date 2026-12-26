@@ -198,7 +198,7 @@ export function VendorChatInbox() {
         <div className="flex min-h-[28rem] flex-col items-center justify-center rounded-[1.5rem] border border-dashed border-border/70 bg-card/60 px-6 text-center">
           <p className="text-sm font-extrabold text-foreground">Select a chat</p>
           <p className="mt-2 max-w-xs text-sm text-muted-foreground">
-            Pick a conversation on the left to reply. Numbers stay hidden until booking.
+            Pick a conversation on the left to reply. Numbers stay hidden until payment.
           </p>
         </div>
       </div>

@@ -38,7 +38,7 @@ const buildItems = (copy: StagedCopy) => [
     id: 'phone',
     title: 'Is my phone number shared?',
     content:
-      'Not by default. Your contact stays private until you book. After that, only what you need to complete the job is shared.',
+      'Not by default. Your contact stays private until payment. After that, only what you need to complete the job is shared.',
   },
   {
     id: 'areas',

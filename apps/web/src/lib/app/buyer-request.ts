@@ -33,7 +33,7 @@ export type BuyerRequestDraft = {
   startTime: string;
   stateSlug: string;
   locationSlug: string;
-  /** Private until booking. */
+  /** Private until payment. */
   venueText: string;
   budgetMinMinor: number | null;
   budgetMaxMinor: number | null;

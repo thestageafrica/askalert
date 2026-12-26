@@ -11210,6 +11210,9 @@ function phoneWindowPattern(compactDigits) {
   }).join("[\\s.\\-()]*");
   return new RegExp(body, "i");
 }
+function restoreKeptPhones(text3, kept) {
+  return kept.reduce((out, value, index) => out.split(String.fromCharCode(58201 + index)).join(value), text3);
+}
 function maskContactDetails(text3) {
   let next = text3;
   const reasons = /* @__PURE__ */ new Set();
@@ -12931,7 +12934,7 @@ async function handleInspectionStepText(deps, input, p, again) {
     const masked = maskContactDetails(input.text.trim());
     const note = masked.text.slice(0, NOTE_MAX);
     const replies = await sendInspectionOffer(deps, input, p, note);
-    return masked.masked ? [text2("We removed contact details from your note. Phone numbers and links are not shared before booking."), ...replies] : replies;
+    return masked.masked ? [text2("We removed contact details from your note. Phone numbers and links are not shared before payment."), ...replies] : replies;
   }
   const parsed = parseBookingInput("counter_amount", input.text);
   if (!parsed.ok || parsed.amountMinor == null) return again(BOOKING_PROMPT.counter_amount);
@@ -13303,6 +13306,18 @@ async function processInboundEventInner(event, config, baseStore, ctx, claude, m
         return null;
       }
     };
+    const passPhones = async (body, scope) => {
+      try {
+        return await store.relayPhonePass?.({ body, ...scope }) ?? { body, kept: [] };
+      } catch {
+        return { body, kept: [] };
+      }
+    };
+    const textToHold = async (text3) => {
+      const phones = await passPhones(text3, { identityId: identity.id });
+      return restoreKeptPhones(redactAccountNumbers(maskContactDetails(phones.body).text).text, phones.kept);
+    };
+    const wasHidden = async (text3, conversationId) => maskContactDetails((await passPhones(text3, conversationId ? { conversationId } : {})).body).masked;
     const partyFor = async (conversationId, fallback) => {
       if (conversationId && store.chatParty) {
         try {
@@ -13940,7 +13955,7 @@ Open: ${link}`,
             senderRole: "vendor"
           });
           await store.clearPendingAction(identity.id);
-          const body = relayed.ok ? sentLine(await partyFor(relayed.conversationId, "buyer"), await titleFor(relayed.conversationId), Boolean(relayed.filtered || maskContactDetails(pendingBody).masked)) : relayFailureReply(relayed, "Could not send. Try again in the app.");
+          const body = relayed.ok ? sentLine(await partyFor(relayed.conversationId, "buyer"), await titleFor(relayed.conversationId), Boolean(relayed.filtered) || await wasHidden(pendingBody, relayed.conversationId)) : relayFailureReply(relayed, "Could not send. Try again in the app.");
           await confirmSent(`lead-pick-send:${event.wamid}`, body, relayed.ok ? relayed.messageId : void 0);
           return { outbox };
         }
@@ -14007,7 +14022,6 @@ Open: ${link}`,
       return { outbox };
     }
     if (pending && store.relayAskMessage && store.clearPendingAction) {
-      const masked = maskContactDetails(inboundText);
       if (pending.kind === "buyer_ask_prompt") {
         const requestId = String(pending.payload.requestId ?? "");
         const vendorProfileId = String(pending.payload.vendorProfileId ?? "");
@@ -14019,7 +14033,7 @@ Open: ${link}`,
             senderRole: "buyer"
           });
           await store.clearPendingAction(identity.id);
-          const body = relayed.ok ? sentLine(await partyFor(relayed.conversationId, "vendor"), await titleFor(relayed.conversationId), Boolean(relayed.filtered || masked.masked)) : relayFailureReply(relayed, "Could not send that question. Try again in the app.");
+          const body = relayed.ok ? sentLine(await partyFor(relayed.conversationId, "vendor"), await titleFor(relayed.conversationId), Boolean(relayed.filtered) || await wasHidden(inboundText, relayed.conversationId)) : relayFailureReply(relayed, "Could not send that question. Try again in the app.");
           await confirmSent(`buyer-ask-send:${event.wamid}`, body, relayed.ok ? relayed.messageId : void 0);
           return { outbox };
         }
@@ -14036,7 +14050,7 @@ Open: ${link}`,
             senderRole: "vendor"
           });
           await store.clearPendingAction(identity.id);
-          const body = relayed.ok ? sentLine(await partyFor(relayed.conversationId, "buyer"), await titleFor(relayed.conversationId), Boolean(relayed.filtered || masked.masked)) : relayFailureReply(relayed, "Could not send. Try again in the app.");
+          const body = relayed.ok ? sentLine(await partyFor(relayed.conversationId, "buyer"), await titleFor(relayed.conversationId), Boolean(relayed.filtered) || await wasHidden(inboundText, relayed.conversationId)) : relayFailureReply(relayed, "Could not send. Try again in the app.");
           await confirmSent(`vendor-ask-send:${event.wamid}`, body, relayed.ok ? relayed.messageId : void 0);
           return { outbox };
         }
@@ -14049,7 +14063,7 @@ Open: ${link}`,
               return { outbox };
             }
             await store.setPendingAction?.(identity.id, "vendor_lead_pick", {
-              pendingBody: redactAccountNumbers(masked.text).text
+              pendingBody: await textToHold(inboundText)
             });
             const buttons = leads.slice(0, 3).map((lead, index) => ({
               id: `lead:pick:${lead.leadId}`,
@@ -14149,7 +14163,7 @@ Open: ${link}`,
         await store.setPendingAction(
           identity.id,
           "relay_chat_pick",
-          { body: redactAccountNumbers(maskContactDetails(inboundText).text).text },
+          { body: await textToHold(inboundText) },
           CHAT_PICK_HOLD_MINUTES
         );
         const options = result.options.slice(0, 10);
@@ -14203,7 +14217,7 @@ Open: ${link}`,
         await enterVendorMode();
         const lead = await store.resolveLeadContext({ leadId: result.leadId, identityId: identity.id });
         const relayed = lead ? await store.relayAskMessage({ requestId: lead.requestId, vendorProfileId: lead.vendorProfileId, body: inboundText, senderRole: "vendor" }) : null;
-        const body = !relayed ? "That request is no longer open." : relayed.ok ? sentLine(await partyFor(relayed.conversationId, "buyer"), await titleFor(relayed.conversationId), Boolean(relayed.filtered || maskContactDetails(inboundText).masked)) : relayFailureReply(relayed, "Could not send. Try again in the app.");
+        const body = !relayed ? "That request is no longer open." : relayed.ok ? sentLine(await partyFor(relayed.conversationId, "buyer"), await titleFor(relayed.conversationId), Boolean(relayed.filtered) || await wasHidden(inboundText, relayed.conversationId)) : relayFailureReply(relayed, "Could not send. Try again in the app.");
         await confirmSent(`lead-swipe:${event.wamid}`, body, relayed?.ok ? relayed.messageId : void 0);
         return { outbox };
       }
@@ -14238,7 +14252,7 @@ Open: ${link}`,
           title: (opt.label || opt.lead_ref || `Lead ${index + 1}`).slice(0, 20)
         }));
         await store.setPendingAction?.(identity.id, "vendor_lead_pick", {
-          pendingBody: redactAccountNumbers(inboundText).text
+          pendingBody: await textToHold(inboundText)
         });
         const inserted = await store.enqueueOutbox({
           identityId: identity.id,
@@ -14256,14 +14270,13 @@ Open: ${link}`,
         return { outbox };
       }
       if (routed.status === "attached") {
-        const masked = maskContactDetails(inboundText);
         const inserted = await writeOutbox(
           store,
           config,
           identity,
           thread.id,
           `vendor-route:${event.wamid}`,
-          routed.refused ? MESSAGE_REFUSED_COPY : sentLine(await partyFor(routed.conversationId, "buyer"), await titleFor(routed.conversationId), Boolean(routed.filtered || masked.masked))
+          routed.refused ? MESSAGE_REFUSED_COPY : sentLine(await partyFor(routed.conversationId, "buyer"), await titleFor(routed.conversationId), Boolean(routed.filtered) || await wasHidden(inboundText, routed.conversationId))
         );
         if (inserted) outbox += 1;
         return { outbox };

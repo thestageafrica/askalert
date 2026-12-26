@@ -150,7 +150,7 @@ export const tests = [
         for (const c of clean) {
           const r = await send(route, c.input);
           const asExpected = HAS_ADDRESS.includes(c.id)
-            ? r.row?.body.includes('[address shared after booking]')
+            ? r.row?.body.includes('[address shared after payment]')
             : r.row?.body === c.input && !r.row.filtered;
           if (r.delivered && asExpected) s.cleanAsWritten += 1;
           else s.cleanOther.push(`${c.id}:${r.delivered ? 'changed' : 'not_delivered'}`);

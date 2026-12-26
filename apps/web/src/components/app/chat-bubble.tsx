@@ -6,7 +6,8 @@ import { ChatMessageBody, chatBodyIsStructured } from './chat-message-body';
 import { ChatPhotoGrid } from './chat-photos';
 import { PHOTO_ONLY_TEXT } from '../../lib/app/chat-photo';
 import { parseAddressCard } from '../../lib/app/address-card';
-import { REPORT_PROBLEM } from '../../lib/app/report-problem';
+import { ownMessageWasHidden } from '../../lib/app/hidden-message';
+import { REPORT_PROBLEM, WRONGLY_HIDDEN } from '../../lib/app/report-problem';
 import type { TimelineMessage } from '../../lib/app/chat-timeline';
 
 export function ChatDayPill({ label }: { label: string }) {
@@ -48,10 +49,11 @@ export function ChatBubble({
   selfFrom?: TimelineMessage['from'];
   /** Where a request reference in a team message leads. */
   requestHref?: string | null;
-  /** Set in Relay chats: opens "Report a problem" for this message. */
-  onReportMistake?: (messageId: string) => void;
+  /** Set in Relay chats: opens "Report a problem" for this message. hidden: it is your own, and was hidden or held. */
+  onReportMistake?: (messageId: string, hidden: boolean) => void;
 }) {
   const mine = message.from === selfFrom;
+  const ownHidden = ownMessageWasHidden(message, selfFrom);
   const system = message.from === 'system';
   const agent = message.from === 'agent';
   const staff = message.from === 'staff';
@@ -174,6 +176,15 @@ export function ChatBubble({
           <p className="mt-1 text-[10px] font-semibold opacity-80">Some details hidden</p>
         ) : null}
         {message.notice ? <p className="mt-1 text-xs font-semibold">{message.notice}</p> : null}
+        {ownHidden && onReportMistake ? (
+          <button
+            type="button"
+            className="mt-1 flex min-h-11 items-center text-left text-xs font-bold underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-navy-900"
+            onClick={() => onReportMistake(message.id, true)}
+          >
+            {WRONGLY_HIDDEN}
+          </button>
+        ) : null}
         {!system ? (
           <p
             className={cn(
@@ -202,7 +213,7 @@ export function ChatBubble({
           )}
           aria-label={`${REPORT_PROBLEM} with this message`}
           title={REPORT_PROBLEM}
-          onClick={() => onReportMistake(message.id)}
+          onClick={() => onReportMistake(message.id, ownHidden)}
         >
           <span aria-hidden>⋯</span>
         </button>

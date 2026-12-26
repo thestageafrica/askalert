@@ -9,7 +9,7 @@ const glanceItems = [
   { label: 'Live', rest: 'in Lagos' },
   { label: 'Verified', rest: 'vendors only' },
   { label: 'You choose', rest: 'payout timing' },
-  { label: 'Private', rest: 'until you book' },
+  { label: 'Private', rest: 'until payment' },
 ] as const;
 
 export function Hero() {

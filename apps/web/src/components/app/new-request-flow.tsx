@@ -553,7 +553,7 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
               <div className="space-y-4">
                 <StepIntro
                   title="Where is this?"
-                  body="State then location. Venue or address stays private until you book."
+                  body="State then location. Venue or address stays private until payment."
                 />
                 <LocationSelect
                   nodes={geoNodes}
@@ -571,7 +571,7 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
                     label="Venue or address (optional)"
                     value={draft.venueText}
                     onChange={(event) => patchDraft({ venueText: event.target.value })}
-                    hint="Private until booking."
+                    hint="Private until payment."
                   />
                 )}
               </div>
@@ -960,7 +960,7 @@ function DateStep({
             value={draft.venueText}
             maxLength={240}
             onChange={(event) => onChange({ venueText: event.target.value })}
-            hint="For example the airport and terminal. Private until booking."
+            hint="For example the airport and terminal. Private until payment."
           />
           <Input
             label="Flight number (optional)"

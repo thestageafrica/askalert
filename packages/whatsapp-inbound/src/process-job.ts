@@ -1,6 +1,8 @@
 import {
   buildVendorAskTypePrompt,
   maskContactDetails,
+  restoreKeptPhones,
+  type RelayPhonePass,
   parseAssistSuggestionButtonReply,
   parseLeadActionButtonReply,
   parseLeadAskButtonReply,
@@ -243,6 +245,8 @@ export type WhatsAppStore = {
   /** Would the chat refuse this text? Asked before an unsent text is parked for the lead pick. */
   isRelayRefused?: (body: string) => Promise<boolean>;
   /** Prompt 101: ensure buyer_vendor + send. The body is as typed: the database judges it, then masks it. */
+  /** Which phone numbers may pass: the database decides, by chat, or for held text by the sender's chats. */
+  relayPhonePass?: (input: { body: string; conversationId?: string; identityId?: string }) => Promise<RelayPhonePass>;
   relayAskMessage?: (input: {
     requestId: string;
     vendorProfileId: string;
@@ -734,6 +738,20 @@ async function processInboundEventInner(
     };
 
     /** Who the message went to: the vendor's business name or the buyer's first name, else "the vendor" or "the buyer". */
+    const passPhones = async (body: string, scope: { conversationId?: string; identityId?: string }): Promise<RelayPhonePass> => {
+      try {
+        return (await store.relayPhonePass?.({ body, ...scope })) ?? { body, kept: [] };
+      } catch {
+        return { body, kept: [] };
+      }
+    };
+    /** Text kept while the sender picks a chat or a lead. The chat it goes to is checked again when it is stored. */
+    const textToHold = async (text: string): Promise<string> => {
+      const phones = await passPhones(text, { identityId: identity.id });
+      return restoreKeptPhones(redactAccountNumbers(maskContactDetails(phones.body).text).text, phones.kept);
+    };
+    const wasHidden = async (text: string, conversationId: string | null | undefined): Promise<boolean> =>
+      maskContactDetails((await passPhones(text, conversationId ? { conversationId } : {})).body).masked;
     const partyFor = async (conversationId: string | undefined, fallback: 'buyer' | 'vendor'): Promise<string> => {
       if (conversationId && store.chatParty) {
         try {
@@ -1483,7 +1501,7 @@ async function processInboundEventInner(
           });
           await store.clearPendingAction(identity.id);
           const body = relayed.ok
-            ? sentLine(await partyFor(relayed.conversationId, 'buyer'), await titleFor(relayed.conversationId), Boolean(relayed.filtered || maskContactDetails(pendingBody).masked))
+            ? sentLine(await partyFor(relayed.conversationId, 'buyer'), await titleFor(relayed.conversationId), Boolean(relayed.filtered) || (await wasHidden(pendingBody, relayed.conversationId)))
             : relayFailureReply(relayed, 'Could not send. Try again in the app.');
           await confirmSent(`lead-pick-send:${event.wamid}`, body, relayed.ok ? relayed.messageId : undefined);
           return { outbox };
@@ -1561,7 +1579,6 @@ async function processInboundEventInner(
       return { outbox };
     }
     if (pending && store.relayAskMessage && store.clearPendingAction) {
-      const masked = maskContactDetails(inboundText);
       if (pending.kind === 'buyer_ask_prompt') {
         const requestId = String(pending.payload.requestId ?? '');
         const vendorProfileId = String(pending.payload.vendorProfileId ?? '');
@@ -1574,7 +1591,7 @@ async function processInboundEventInner(
           });
           await store.clearPendingAction(identity.id);
           const body = relayed.ok
-            ? sentLine(await partyFor(relayed.conversationId, 'vendor'), await titleFor(relayed.conversationId), Boolean(relayed.filtered || masked.masked))
+            ? sentLine(await partyFor(relayed.conversationId, 'vendor'), await titleFor(relayed.conversationId), Boolean(relayed.filtered) || (await wasHidden(inboundText, relayed.conversationId)))
             : relayFailureReply(relayed, 'Could not send that question. Try again in the app.');
           await confirmSent(`buyer-ask-send:${event.wamid}`, body, relayed.ok ? relayed.messageId : undefined);
           return { outbox };
@@ -1597,7 +1614,7 @@ async function processInboundEventInner(
           });
           await store.clearPendingAction(identity.id);
           const body = relayed.ok
-            ? sentLine(await partyFor(relayed.conversationId, 'buyer'), await titleFor(relayed.conversationId), Boolean(relayed.filtered || masked.masked))
+            ? sentLine(await partyFor(relayed.conversationId, 'buyer'), await titleFor(relayed.conversationId), Boolean(relayed.filtered) || (await wasHidden(inboundText, relayed.conversationId)))
             : relayFailureReply(relayed, 'Could not send. Try again in the app.');
           await confirmSent(`vendor-ask-send:${event.wamid}`, body, relayed.ok ? relayed.messageId : undefined);
           return { outbox };
@@ -1612,7 +1629,7 @@ async function processInboundEventInner(
               return { outbox };
             }
             await store.setPendingAction?.(identity.id, 'vendor_lead_pick', {
-              pendingBody: redactAccountNumbers(masked.text).text,
+              pendingBody: await textToHold(inboundText),
             });
             const buttons = leads.slice(0, 3).map((lead, index) => ({
               id: `lead:pick:${lead.leadId}`,
@@ -1740,7 +1757,7 @@ async function processInboundEventInner(
         await store.setPendingAction(
           identity.id,
           'relay_chat_pick',
-          { body: redactAccountNumbers(maskContactDetails(inboundText).text).text },
+          { body: await textToHold(inboundText) },
           CHAT_PICK_HOLD_MINUTES,
         );
         const options = result.options.slice(0, 10);
@@ -1804,7 +1821,7 @@ async function processInboundEventInner(
         const body = !relayed
           ? 'That request is no longer open.'
           : relayed.ok
-            ? sentLine(await partyFor(relayed.conversationId, 'buyer'), await titleFor(relayed.conversationId), Boolean(relayed.filtered || maskContactDetails(inboundText).masked))
+            ? sentLine(await partyFor(relayed.conversationId, 'buyer'), await titleFor(relayed.conversationId), Boolean(relayed.filtered) || (await wasHidden(inboundText, relayed.conversationId)))
             : relayFailureReply(relayed, 'Could not send. Try again in the app.');
         await confirmSent(`lead-swipe:${event.wamid}`, body, relayed?.ok ? relayed.messageId : undefined);
         return { outbox };
@@ -1852,7 +1869,7 @@ async function processInboundEventInner(
           title: (opt.label || opt.lead_ref || `Lead ${index + 1}`).slice(0, 20),
         }));
         await store.setPendingAction?.(identity.id, 'vendor_lead_pick', {
-          pendingBody: redactAccountNumbers(inboundText).text,
+          pendingBody: await textToHold(inboundText),
         });
         const inserted = await store.enqueueOutbox({
           identityId: identity.id,
@@ -1870,7 +1887,6 @@ async function processInboundEventInner(
         return { outbox };
       }
       if (routed.status === 'attached') {
-        const masked = maskContactDetails(inboundText);
         const inserted = await writeOutbox(
           store,
           config,
@@ -1879,7 +1895,7 @@ async function processInboundEventInner(
           `vendor-route:${event.wamid}`,
           routed.refused
             ? MESSAGE_REFUSED_COPY
-            : sentLine(await partyFor(routed.conversationId, 'buyer'), await titleFor(routed.conversationId), Boolean(routed.filtered || masked.masked)),
+            : sentLine(await partyFor(routed.conversationId, 'buyer'), await titleFor(routed.conversationId), Boolean(routed.filtered) || (await wasHidden(inboundText, routed.conversationId))),
         );
         if (inserted) outbox += 1;
         return { outbox };

@@ -1,6 +1,6 @@
 export { AppAdapter } from './app-adapter';
 export { WhatsAppAdapterStub } from './whatsapp-adapter';
-export { maskContactDetails } from './mask-contact';
+export { maskContactDetails, restoreKeptPhones, type RelayPhonePass } from './mask-contact';
 export {
   WhatsAppCloudAdapter,
   buildTextMessage,

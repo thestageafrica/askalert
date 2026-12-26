@@ -5739,6 +5739,9 @@ function phoneWindowPattern(compactDigits) {
   }).join("[\\s.\\-()]*");
   return new RegExp(body, "i");
 }
+function restoreKeptPhones(text, kept) {
+  return kept.reduce((out, value, index) => out.split(String.fromCharCode(58201 + index)).join(value), text);
+}
 function maskContactDetails(text) {
   let next = text;
   const reasons = /* @__PURE__ */ new Set();
@@ -5912,10 +5915,19 @@ async function processWhatsAppOutboxBatch(store, config) {
     };
     const planState = store.loadPlanState ? await store.loadPlanState(row.identityId) : null;
     const rawBody = bodyFromPayload(row.payload);
+    let phones = { body: rawBody, kept: [] };
+    const conversationId = row.payload.conversationId;
+    if (row.idempotencyKey.startsWith("relay:") && typeof conversationId === "string" && store.relayPhonePass) {
+      try {
+        phones = await store.relayPhonePass({ body: rawBody, conversationId });
+      } catch {
+        store.log({ event: "relay_phone_pass_failed", id: row.id });
+      }
+    }
     const gate = decideSendGate({
       config,
       identity,
-      body: rawBody,
+      body: phones.body,
       planState,
       skipEntitlement: true
     });
@@ -5974,7 +5986,7 @@ async function processWhatsAppOutboxBatch(store, config) {
       result.shadow += 1;
       continue;
     }
-    const sendBody = gate.action === "send" || gate.action === "require_template" ? gate.action === "send" ? gate.body : bodyFromPayload(row.payload) : rawBody;
+    const sendBody = gate.action === "send" || gate.action === "require_template" ? gate.action === "send" ? restoreKeptPhones(gate.body, phones.kept) : bodyFromPayload(row.payload) : rawBody;
     if (gate.action === "send" && (row.payload.kind === "text" || row.payload.kind === "cta_url")) {
       row.payload = { ...row.payload, body: sendBody };
     }
@@ -6072,7 +6084,8 @@ async function processWhatsAppOutboxBatch(store, config) {
       await store.insertOutboundMessage({
         threadId: row.threadId,
         wamid: graphResult.wamid,
-        body: sendBody,
+        // The delivery log never keeps a phone number.
+        body: phones.kept.length ? maskContactDetails(sendBody).text : sendBody,
         messageId: row.messageId
       });
     }
