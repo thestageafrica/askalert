@@ -134,9 +134,11 @@ export const tests = [
     async run(ctx) {
       const sql = (kind, name, end) => readFileSync(new URL(`../../../supabase/${kind}/${name}${end}`, import.meta.url), 'utf8');
       const names = ['20261211000297_readable_record_ids', '20261211000298_refund_wording_until_sent'];
+      // Migration 299 wraps reads that 297 patches, so it comes off first and goes back on last.
+      await ctx.admin.query(sql('rollbacks', '20261211000299_recorded_staff_reads', '.down.sql'));
       for (const name of [...names].reverse()) await ctx.admin.query(sql('rollbacks', name, '.down.sql'));
       assert.equal((await ctx.admin.query("select to_regprocedure('public.admin_record_codes(uuid[])') is null as gone")).rows[0].gone, true);
-      for (const name of names) await ctx.admin.query(sql('migrations', name, '.sql'));
+      for (const name of [...names, '20261211000299_recorded_staff_reads']) await ctx.admin.query(sql('migrations', name, '.sql'));
       for (const table of ['profiles', 'vendor_profiles', 'bookings', 'inspection_bookings']) {
         const r = await ctx.admin.query(`select count(*)::int as missing from public.${table} where public_code is null`);
         assert.equal(r.rows[0].missing, 0, table);

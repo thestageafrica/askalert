@@ -10,6 +10,7 @@ import { useAdminStore } from '../../lib/admin-store';
 import { useOpsStore } from '../../lib/ops-store';
 import { canViewAuditLog } from '../../lib/roles';
 import { payoutAuditText } from '../../lib/payout-handling';
+import { staffReadText } from '../../lib/staff-reads';
 
 export default function AuditPage() {
   const { audit, users } = useOpsStore();
@@ -51,7 +52,7 @@ export default function AuditPage() {
       <div>
         <h1 className="text-3xl font-extrabold tracking-tight">Audit log</h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          Every admin invite, vendor review and user status change.
+          Every admin invite, vendor review and user status change, and each time staff open personal data.
         </p>
       </div>
       {record ? (
@@ -85,6 +86,7 @@ export default function AuditPage() {
                 {new Date(row.createdAt).toLocaleString('en-NG')}
               </p>
             </div>
+            {staffReadText(row, nameOf) ? <p className="mt-1 font-semibold text-foreground">{staffReadText(row, nameOf)}</p> : null}
             {payoutAuditText(row, nameOf) ? <p className="mt-1 font-semibold text-foreground">{payoutAuditText(row, nameOf)}</p> : null}
             {row.tableName === 'payments' && row.recordId ? (
               <Link href={paymentHref(row.recordId)} className="inline-flex min-h-11 items-center font-bold underline">Open the payment</Link>

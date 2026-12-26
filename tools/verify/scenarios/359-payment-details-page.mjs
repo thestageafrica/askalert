@@ -163,7 +163,9 @@ export const tests = [
       const sql = (kind, end) => readFileSync(new URL('../../../supabase/' + kind + '/20261211000296_payment_details_page' + end, import.meta.url), 'utf8');
       const state = async () => (await ctx.admin.query(
         "select to_regprocedure('public.admin_payment_page(uuid)') is null as gone, to_regprocedure('public.admin_mark_payment_settled_pre296(uuid, text)') is null as unwrapped")).rows[0];
-      // Migration 297 patches these functions, so it comes off first and goes back on after.
+      // Migration 299 wraps the reads and 297 patches these functions, so both come off first and go back on after.
+      const reads = (kind, end) => readFileSync(new URL('../../../supabase/' + kind + '/20261211000299_recorded_staff_reads' + end, import.meta.url), 'utf8');
+      await ctx.admin.query(reads('rollbacks', '.down.sql'));
       const ids = (kind, end) => readFileSync(new URL('../../../supabase/' + kind + '/20261211000297_readable_record_ids' + end, import.meta.url), 'utf8');
       await ctx.admin.query(ids('rollbacks', '.down.sql'));
       await ctx.admin.query(sql('rollbacks', '.down.sql'));
@@ -171,6 +173,7 @@ export const tests = [
       await ctx.admin.query(sql('migrations', '.sql'));
       assert.deepEqual(await state(), { gone: false, unwrapped: false });
       await ctx.admin.query(ids('migrations', '.sql'));
+      await ctx.admin.query(reads('migrations', '.sql'));
     },
   },
 ];
