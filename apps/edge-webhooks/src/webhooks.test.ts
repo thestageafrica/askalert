@@ -8,8 +8,9 @@ import {
   whatsappMessagePayload,
   whatsappStatusOnlyPayload,
 } from './fixtures';
-import { handleRequest } from './index';
+import { handleRequest, workerLimits } from './index';
 import { filterWhatsAppPayload } from './whatsapp';
+import { MAX_PAYMENT_BYTES, MAX_WHATSAPP_BYTES } from '../../../supabase/functions/_shared/webhook-guard';
 
 const env: EdgeWebhookEnv = {
   WHATSAPP_VERIFY_TOKEN: 'verify-token-test',
@@ -84,7 +85,7 @@ describe('handleRequest', () => {
     const response = await handleRequest(
       new Request('https://hooks.example/whatsapp', {
         method: 'POST',
-        headers: { 'x-hub-signature-256': 'sha256=deadbeef' },
+        headers: { 'content-type': 'application/json', 'x-hub-signature-256': 'sha256=deadbeef' },
         body,
       }),
       env,
@@ -100,7 +101,7 @@ describe('handleRequest', () => {
     const response = await handleRequest(
       new Request('https://hooks.example/whatsapp', {
         method: 'POST',
-        headers: { 'x-hub-signature-256': `sha256=${digest}` },
+        headers: { 'content-type': 'application/json', 'x-hub-signature-256': `sha256=${digest}` },
         body,
       }),
       env,
@@ -119,7 +120,7 @@ describe('handleRequest', () => {
     const response = await handleRequest(
       new Request('https://hooks.example/whatsapp', {
         method: 'POST',
-        headers: { 'x-hub-signature-256': `sha256=${digest}` },
+        headers: { 'content-type': 'application/json', 'x-hub-signature-256': `sha256=${digest}` },
         body,
       }),
       env,
@@ -134,7 +135,7 @@ describe('handleRequest', () => {
   it('does not forward duplicate WhatsApp messages', async () => {
     const body = JSON.stringify(whatsappMessagePayload);
     const digest = await hmacHex('SHA-256', env.WHATSAPP_APP_SECRET, body);
-    const headers = { 'x-hub-signature-256': `sha256=${digest}` };
+    const headers = { 'content-type': 'application/json', 'x-hub-signature-256': `sha256=${digest}` };
 
     const first = await handleRequest(
       new Request('https://hooks.example/whatsapp', { method: 'POST', headers, body }),
@@ -158,7 +159,7 @@ describe('handleRequest', () => {
     const response = await handleRequest(
       new Request('https://hooks.example/paystack', {
         method: 'POST',
-        headers: { 'x-paystack-signature': 'nope' },
+        headers: { 'content-type': 'application/json', 'x-paystack-signature': 'nope' },
         body,
       }),
       env,
@@ -174,7 +175,7 @@ describe('handleRequest', () => {
     const response = await handleRequest(
       new Request('https://hooks.example/paystack', {
         method: 'POST',
-        headers: { 'x-paystack-signature': digest },
+        headers: { 'content-type': 'application/json', 'x-paystack-signature': digest },
         body,
       }),
       env,
@@ -192,7 +193,7 @@ describe('handleRequest', () => {
     const response = await handleRequest(
       new Request('https://hooks.example/flutterwave', {
         method: 'POST',
-        headers: { 'verif-hash': 'nope' },
+        headers: { 'content-type': 'application/json', 'verif-hash': 'nope' },
         body,
       }),
       env,
@@ -210,7 +211,7 @@ describe('handleRequest', () => {
     const response = await handleRequest(
       new Request('https://hooks.example/flutterwave', {
         method: 'POST',
-        headers: { 'verif-hash': env.FLW_SECRET_HASH },
+        headers: { 'content-type': 'application/json', 'verif-hash': env.FLW_SECRET_HASH },
         body,
       }),
       env,
@@ -224,14 +225,14 @@ describe('handleRequest', () => {
     const down = (async () => new Response('down', { status: 500 })) as typeof fetch;
     const flw = JSON.stringify({ event: 'charge.completed', data: { id: 2, status: 'successful', tx_ref: 'tx' } });
     const payment = await handleRequest(
-      new Request('https://hooks.example/flutterwave', { method: 'POST', headers: { 'verif-hash': env.FLW_SECRET_HASH }, body: flw }),
+      new Request('https://hooks.example/flutterwave', { method: 'POST', headers: { 'content-type': 'application/json', 'verif-hash': env.FLW_SECRET_HASH }, body: flw }),
       env,
       { dedupe, fetchImpl: down },
     );
     expect(payment.status).toBe(502);
 
     const body = JSON.stringify(whatsappMessagePayload);
-    const headers = { 'x-hub-signature-256': `sha256=${await hmacHex('SHA-256', env.WHATSAPP_APP_SECRET, body)}` };
+    const headers = { 'content-type': 'application/json', 'x-hub-signature-256': `sha256=${await hmacHex('SHA-256', env.WHATSAPP_APP_SECRET, body)}` };
     const first = await handleRequest(new Request('https://hooks.example/whatsapp', { method: 'POST', headers, body }), env, {
       dedupe,
       fetchImpl: down,
@@ -243,5 +244,70 @@ describe('handleRequest', () => {
     expect(first.status).toBe(502);
     expect(retry.status).toBe(200);
     expect(forwarded).toHaveLength(1);
+  });
+});
+
+describe('webhook hardening', () => {
+  let forwarded: Array<{ body: string }>;
+  const fetchImpl = (async (_input: unknown, init?: RequestInit) => {
+    forwarded.push({ body: String(init?.body) });
+    return new Response('{}', { status: 200 });
+  }) as typeof fetch;
+  beforeEach(() => {
+    forwarded = [];
+  });
+
+  const flw = (body: string, headers: Record<string, string> = {}, limits = workerLimits()) =>
+    handleRequest(
+      new Request('https://hooks.example/flutterwave', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'verif-hash': env.FLW_SECRET_HASH, ...headers },
+        body,
+      }),
+      env,
+      { fetchImpl, limits },
+    );
+
+  it('refuses an oversized body and a wrong content type before anything is forwarded', async () => {
+    expect((await flw(JSON.stringify({ event: 'charge.completed', pad: 'x'.repeat(MAX_PAYMENT_BYTES) }))).status).toBe(413);
+    expect((await flw('{}', { 'content-type': 'text/plain' })).status).toBe(415);
+    const big = 'x'.repeat(MAX_WHATSAPP_BYTES + 1);
+    const meta = await handleRequest(
+      new Request('https://hooks.example/whatsapp', { method: 'POST', headers: { 'content-type': 'application/json' }, body: big }),
+      env,
+      { fetchImpl, limits: workerLimits() },
+    );
+    expect(meta.status).toBe(413);
+    expect(forwarded).toHaveLength(0);
+  });
+
+  it('cuts off an address that keeps sending bad signatures', async () => {
+    const limits = workerLimits();
+    for (let i = 0; i < 20; i += 1) expect((await flw('{}', { 'verif-hash': 'wrong' }, limits)).status).toBe(401);
+    expect((await flw('{}', { 'verif-hash': 'wrong' }, limits)).status).toBe(429);
+    expect(forwarded).toHaveLength(0);
+  });
+
+  it('sends a refund message that has no event name on to the refund check', async () => {
+    const response = await flw(JSON.stringify({ id: 75923, AmountRefunded: 100, status: 'completed', FlwRef: 'x' }));
+    expect(response.status).toBe(200);
+    expect(forwarded).toHaveLength(1);
+    expect((JSON.parse(forwarded[0]!.body) as { event: string }).event).toBe('refund.unnamed');
+  });
+
+  it('still drops a nameless message that is not a refund', async () => {
+    expect((await flw(JSON.stringify({ id: 1, status: 'successful', tx_ref: 'tx' }))).status).toBe(200);
+    expect(forwarded).toHaveLength(0);
+  });
+
+  it('never writes a payload to the log', async () => {
+    const lines: string[] = [];
+    const spies = (['log', 'error'] as const).map((k) => vi.spyOn(console, k).mockImplementation((...a) => void lines.push(a.join(' '))));
+    await flw(JSON.stringify({ event: 'charge.completed Ada ada@example.test', data: { id: 3, customer: 'Ada Obi' } }));
+    await flw(JSON.stringify({ event: 'charge.completed', data: { id: 4, customer: 'Ada Obi' } }));
+    spies.forEach((spy) => spy.mockRestore());
+    expect(lines.length).toBeGreaterThan(0);
+    expect(lines.join('\n')).not.toContain('Ada Obi');
+    expect(lines.join('\n')).not.toContain('@');
   });
 });

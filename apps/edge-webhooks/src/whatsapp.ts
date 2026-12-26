@@ -1,3 +1,4 @@
+import { secretsMatch } from '../../../supabase/functions/_shared/webhook-guard';
 import { hmacHex, timingSafeEqualHex } from './crypto';
 import type { DedupeStore } from './dedupe';
 import { forwardToSupabase } from './forward';
@@ -50,15 +51,15 @@ export type FilterResult = {
 };
 
 /** Meta webhook verification challenge. */
-export function handleWhatsAppVerify(
+export async function handleWhatsAppVerify(
   url: URL,
   verifyToken: string,
-): Response {
+): Promise<Response> {
   const mode = url.searchParams.get('hub.mode');
   const token = url.searchParams.get('hub.verify_token');
   const challenge = url.searchParams.get('hub.challenge');
 
-  if (mode === 'subscribe' && token === verifyToken && challenge) {
+  if (mode === 'subscribe' && (await secretsMatch(token, verifyToken)) && challenge) {
     logInfo('whatsapp_verify', { ok: true });
     return new Response(challenge, { status: 200 });
   }
@@ -69,7 +70,7 @@ export function handleWhatsAppVerify(
 
 export async function verifyWhatsAppSignature(
   appSecret: string,
-  rawBody: string,
+  rawBody: string | Uint8Array,
   signatureHeader: string | null,
 ): Promise<boolean> {
   if (!signatureHeader?.startsWith('sha256=')) {
@@ -165,6 +166,8 @@ export function filterWhatsAppPayload(
 
 export async function handleWhatsAppPost(options: {
   rawBody: string;
+  /** The bytes as received: what Meta signed. */
+  rawBytes?: Uint8Array;
   signatureHeader: string | null;
   appSecret: string;
   sharedSecret: string;
@@ -175,7 +178,7 @@ export async function handleWhatsAppPost(options: {
 }): Promise<Response> {
   const valid = await verifyWhatsAppSignature(
     options.appSecret,
-    options.rawBody,
+    options.rawBytes ?? options.rawBody,
     options.signatureHeader,
   );
   if (!valid) {

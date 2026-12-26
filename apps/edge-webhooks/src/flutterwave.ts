@@ -1,25 +1,9 @@
+import { UNNAMED_REFUND_EVENT, isUnnamedRefund, secretsMatch } from '../../../supabase/functions/_shared/webhook-guard';
 import { forwardToSupabase } from './forward';
-import { logInfo } from './log';
+import { logInfo, safeName } from './log';
 
-function safeEqual(a: string, b: string): boolean {
-  if (a.length !== b.length) {
-    return false;
-  }
-  let mismatch = 0;
-  for (let i = 0; i < a.length; i += 1) {
-    mismatch |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  }
-  return mismatch === 0;
-}
-
-export function verifyFlutterwaveSignature(
-  secretHash: string,
-  verifHashHeader: string | null,
-): boolean {
-  if (!secretHash || !verifHashHeader) {
-    return false;
-  }
-  return safeEqual(secretHash, verifHashHeader);
+export function verifyFlutterwaveSignature(secretHash: string, verifHashHeader: string | null): Promise<boolean> {
+  return secretsMatch(verifHashHeader, secretHash);
 }
 
 export function isNoiseFlutterwaveEvent(eventName: string | undefined): boolean {
@@ -42,7 +26,7 @@ export async function handleFlutterwavePost(options: {
   supabaseAnonKey?: string;
   fetchImpl?: typeof fetch;
 }): Promise<Response> {
-  const valid = verifyFlutterwaveSignature(
+  const valid = await verifyFlutterwaveSignature(
     options.flutterwaveSecretHash,
     options.verifHashHeader,
   );
@@ -59,23 +43,25 @@ export async function handleFlutterwavePost(options: {
     return new Response('Bad Request', { status: 400 });
   }
 
-  const event =
+  const named =
     typeof parsed === 'object' &&
     parsed !== null &&
     'event' in parsed &&
     typeof (parsed as { event?: unknown }).event === 'string'
       ? (parsed as { event: string }).event
-      : 'unknown';
+      : '';
+  // A refund message without a name goes to the refund status check instead of being dropped.
+  const event = named || (isUnnamedRefund(parsed) ? UNNAMED_REFUND_EVENT : 'unknown');
 
   if (isNoiseFlutterwaveEvent(event)) {
-    logInfo('flutterwave_noise', { event });
+    logInfo('flutterwave_noise', { event: safeName(event) });
     return new Response(JSON.stringify({ ok: true, dropped: true }), {
       status: 200,
       headers: { 'content-type': 'application/json' },
     });
   }
 
-  logInfo('flutterwave_accepted', { event });
+  logInfo('flutterwave_accepted', { event: safeName(event) });
 
   const forward = await forwardToSupabase({
     url: options.supabaseFunctionUrl,

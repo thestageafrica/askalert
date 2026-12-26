@@ -1,6 +1,6 @@
 import { hmacHex, timingSafeEqualHex } from './crypto';
 import { forwardToSupabase } from './forward';
-import { logInfo } from './log';
+import { logInfo, safeName } from './log';
 
 export async function verifyPaystackSignature(
   secret: string,
@@ -49,7 +49,7 @@ export async function handlePaystackPost(options: {
       ? (parsed as { event: string }).event
       : 'unknown';
 
-  logInfo('paystack_accepted', { event });
+  logInfo('paystack_accepted', { event: safeName(event) });
 
   const forward = await forwardToSupabase({
     url: options.supabaseFunctionUrl,

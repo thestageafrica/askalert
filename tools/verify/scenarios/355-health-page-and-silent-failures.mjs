@@ -277,7 +277,7 @@ export const tests = [
       }
       assert.match(jobs, /service_record_payment_mismatch/);
       assert.match(jobs, /service_heartbeat/);
-      const ingest = source('supabase/functions/ingest-webhook/index.ts');
+      const ingest = source('supabase/functions/_shared/webhook-ingest.ts');
       assert.match(ingest, /await forget\('enqueue_failed'\)/);
       assert.match(source('supabase/functions/process-jobs/outbox-store.ts'), /message_not_saved/);
       assert.match(source('supabase/functions/send-auth-email/index.ts'), /recordOutcome\(false\)/);

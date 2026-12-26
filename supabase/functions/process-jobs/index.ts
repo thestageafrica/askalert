@@ -461,7 +461,8 @@ async function handleFlutterwaveWebhookJob(
     message.payload && typeof message.payload === 'object'
       ? (message.payload as Record<string, unknown>)
       : {};
-  const eventName = String(payload.event ?? payload.event_type ?? '');
+  // The Worker names a refund message that arrived without a name; that name is on the job, not in the message.
+  const eventName = String(payload.event ?? payload.event_type ?? message.event ?? '');
   const data =
     payload.data && typeof payload.data === 'object'
       ? (payload.data as Record<string, unknown>)

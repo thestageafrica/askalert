@@ -19,7 +19,7 @@ export function timingSafeEqualHex(a: string, b: string): boolean {
 export async function hmacHex(
   algorithm: 'SHA-256' | 'SHA-512',
   secret: string,
-  body: string,
+  body: string | Uint8Array,
 ): Promise<string> {
   const key = await crypto.subtle.importKey(
     'raw',
@@ -28,6 +28,7 @@ export async function hmacHex(
     false,
     ['sign'],
   );
-  const signature = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(body));
+  const bytes = typeof body === 'string' ? new TextEncoder().encode(body) : body;
+  const signature = await crypto.subtle.sign('HMAC', key, bytes as BufferSource);
   return toHex(signature);
 }
