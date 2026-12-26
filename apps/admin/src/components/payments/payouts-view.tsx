@@ -5,6 +5,9 @@ import type { AdminRpcClient } from '@askalert/db';
 import { fetchAdminPayouts, type AdminPayoutRow } from '../../lib/payments-admin';
 import { adminBrowserClient } from '../../lib/supabase-browser';
 import { formatNairaFromKobo } from '../../lib/format-naira';
+import { csvCell, handlerLabel, methodLabel, type HandlingMap } from '../../lib/payout-handling';
+import { fetchPayoutHandling } from '../../lib/fetch-payout-handling';
+import { Button } from '@askalert/ui';
 import { textMatches, useUrlFilter, withinRange, ADMIN_RANGES } from '../url-filters';
 import {
   DataTable,
@@ -34,7 +37,22 @@ const STATUS_OPTIONS = [
 
 const when = (iso: string) => new Date(iso).toLocaleString('en-NG');
 
-const COLUMNS: ReadonlyArray<Column<AdminPayoutRow>> = [
+function downloadCsv(rows: readonly AdminPayoutRow[], handling: HandlingMap) {
+  const head = ['Payout', 'Amount (NGN)', 'Status', 'Method', 'Handled by', 'Handled at', 'Bank reference', 'Created', 'Paid'];
+  const lines = rows.map((r) => {
+    const h = handling[r.id];
+    return [r.id, (r.amount_minor / 100).toFixed(2), r.status, methodLabel(h), handlerLabel(h), h?.handled_at ?? '', h?.bank_reference ?? '', r.created_at, r.paid_at ?? '']
+      .map(csvCell)
+      .join(',');
+  });
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([[head.map(csvCell).join(','), ...lines].join('\r\n')], { type: 'text/csv' }));
+  link.download = `payouts-${new Date().toISOString().slice(0, 10)}.csv`;
+  link.click();
+  URL.revokeObjectURL(link.href);
+}
+
+const columns = (handling: HandlingMap): ReadonlyArray<Column<AdminPayoutRow>> => [
   {
     key: 'amount',
     header: 'Amount',
@@ -42,6 +60,8 @@ const COLUMNS: ReadonlyArray<Column<AdminPayoutRow>> = [
     cell: (r) => <span className="font-extrabold tabular-nums">{formatNairaFromKobo(r.amount_minor)}</span>,
   },
   { key: 'status', header: 'Status', cell: (r) => <StatusBadge status={r.status} /> },
+  { key: 'method', header: 'Method', cell: (r) => <span className="text-xs">{r.status === 'pending' ? '—' : methodLabel(handling[r.id])}</span> },
+  { key: 'handler', header: 'Handled by', cell: (r) => <span className="text-xs">{r.status === 'pending' ? '—' : handlerLabel(handling[r.id])}</span> },
   { key: 'vendor', header: 'Vendor', cell: (r) => <span className="font-mono text-xs">{r.vendor_profile_id.slice(0, 8)}…</span> },
   {
     key: 'note',
@@ -65,6 +85,7 @@ export function PayoutsView({ onTotal }: { onTotal?: (total: number) => void }) 
   const [range, setRange] = useUrlFilter('range');
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
+  const [handling, setHandling] = useState<HandlingMap>({});
   const filter: string | null = statusParam || null;
 
   useEffect(() => {
@@ -75,6 +96,7 @@ export function PayoutsView({ onTotal }: { onTotal?: (total: number) => void }) 
       .then((result) => {
         setFailed(false);
         setRows(result.rows);
+        void fetchPayoutHandling(result.rows.map((r) => r.id)).then(setHandling);
         setTotal(result.total);
         if (!filter) onTotal?.(result.total);
       })
@@ -118,6 +140,9 @@ export function PayoutsView({ onTotal }: { onTotal?: (total: number) => void }) 
             </label>
           </div>
         </FilterBar>
+        <Button type="button" variant="secondary" disabled={shown.length === 0} onClick={() => downloadCsv(shown, handling)}>
+          Export CSV
+        </Button>
         {failed ? (
           <ErrorState message="The payouts could not be loaded." onRetry={() => setAttempt((n) => n + 1)} />
         ) : rows === null ? (
@@ -128,7 +153,7 @@ export function PayoutsView({ onTotal }: { onTotal?: (total: number) => void }) 
             description={rows.length === 0 ? 'Vendor payouts appear here once bookings are paid.' : 'Try a different status, search or date.'}
           />
         ) : (
-          <DataTable caption="Payout ledger" columns={COLUMNS} rows={shown} rowKey={(r) => r.id} />
+          <DataTable caption="Payout ledger" columns={columns(handling)} rows={shown} rowKey={(r) => r.id} />
         )}
       </div>
     </Panel>

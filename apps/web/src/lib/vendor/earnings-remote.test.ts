@@ -46,6 +46,6 @@ describe('vendor earnings', () => {
       'Approved. AskAlert pays you by bank transfer within 1 business day.',
     );
     expect(earningStatus(row({ status: 'processing', sent: true }), NOW)).toBe('On its way to your bank');
-    expect(earningStatus(row({ status: 'paid', paid_at: '2026-12-13T10:00:00Z', bank_reference: 'TRF-9' }), NOW)).toMatch(/^Paid .*2026, reference TRF-9$/);
+    expect(earningStatus(row({ status: 'paid', paid_at: '2026-12-13T10:00:00Z', bank_reference: 'TRF-9' }), NOW)).toMatch(/^Paid by bank transfer on .*2026, reference TRF-9$/);
   });
 });

@@ -68,7 +68,7 @@ export const tests = [
       assert.equal(audit.reason, 'agreed with vendor');
       const seen = await mine(ctx, x);
       assert.deepEqual([seen.fee_adjusted, seen.payout_fee_minor, seen.net_minor, seen.bank_reference], [true, 100, amount - 100, 'TRF-348-B']);
-      assert.match(earningStatus(seen), /^Paid \d{1,2} \w+ \d{4}, reference TRF-348-B$/);
+      assert.match(earningStatus(seen), /^Paid by bank transfer on \d{1,2} \w+ \d{4}, reference TRF-348-B$/);
     },
   },
   {

@@ -5,6 +5,8 @@ import { Button } from '@askalert/ui';
 import { adminBrowserClient } from '../../../lib/supabase-browser';
 import { adminRpc } from '../../../lib/admin-rpc';
 import { PaymentMargin } from '../../../components/payment-margin';
+import { csvCell, handlerLabel, methodLabel, type HandlingMap } from '../../../lib/payout-handling';
+import { fetchPayoutHandling } from '../../../lib/fetch-payout-handling';
 
 interface FeeRow {
   id: string;
@@ -39,9 +41,9 @@ function fmt(minor: number): string {
   return new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' }).format(minor / 100);
 }
 
-function toCSV(report: FeesReport): string {
+function toCSV(report: FeesReport, handling: HandlingMap): string {
   const lines = [
-    'Section,Reference,Amount (₦),Bearer,Source,Date',
+    'Section,Reference,Amount (₦),Bearer,Source,Date,Method,Handled by',
   ];
   for (const r of report.collection_fees.rows ?? []) {
     lines.push([
@@ -51,9 +53,12 @@ function toCSV(report: FeesReport): string {
       'platform',
       r.source,
       new Date(r.created_at).toISOString(),
+      '',
+      '',
     ].join(','));
   }
   for (const r of report.payout_fees.rows ?? []) {
+    const h = handling[r.payout_id ?? ''];
     lines.push([
       'Payout',
       r.payout_id ?? r.id,
@@ -61,6 +66,8 @@ function toCSV(report: FeesReport): string {
       r.bearer ?? '',
       r.source,
       new Date(r.created_at).toISOString(),
+      csvCell(methodLabel(h)),
+      csvCell(handlerLabel(h)),
     ].join(','));
   }
   return lines.join('\n');
@@ -91,9 +98,10 @@ export default function FeesReportPage() {
     setReport(data);
   }
 
-  function downloadCSV() {
+  async function downloadCSV() {
     if (!report) return;
-    const csv = toCSV(report);
+    const handling = await fetchPayoutHandling((report.payout_fees.rows ?? []).flatMap((r) => (r.payout_id ? [r.payout_id] : [])));
+    const csv = toCSV(report, handling);
     const blob = new Blob([csv], { type: 'text/csv' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -127,7 +135,7 @@ export default function FeesReportPage() {
           {loading ? 'Loading…' : 'Run report'}
         </Button>
         {report && (
-          <Button size="md" variant="secondary" onClick={downloadCSV}>
+          <Button size="md" variant="secondary" onClick={() => void downloadCSV()}>
             Export CSV
           </Button>
         )}

@@ -273,6 +273,7 @@ export const tests = [
       const has = async () => (await dbRow(ctx, "select to_regprocedure('public.admin_release_payout(uuid,text,text)') is not null as n", [])).n;
       await ctx.admin.query('begin');
       try {
+        await ctx.admin.query(source('supabase/rollbacks/20261211000289_payout_handling_record.down.sql'));
         await ctx.admin.query(source('supabase/rollbacks/20261211000288_payout_method_choice.down.sql'));
         assert.equal(await has(), false);
         await ctx.admin.query(source('supabase/migrations/20261211000288_payout_method_choice.sql'));

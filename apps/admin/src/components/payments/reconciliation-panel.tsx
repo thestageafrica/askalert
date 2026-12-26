@@ -7,6 +7,8 @@ import { adminBrowserClient } from '../../lib/supabase-browser';
 import { adminRpc } from '../../lib/admin-rpc';
 import { formatNairaFromKobo } from '../../lib/format-naira';
 import { RECON_LABELS, reconProblem, reconSchema, reconRoute, reconWaiting, type ReconRow } from '../../lib/payout-reconciliation';
+import { handlingText, type HandlingMap } from '../../lib/payout-handling';
+import { fetchPayoutHandling } from '../../lib/fetch-payout-handling';
 import { moneyProblem, type MoneyProblem } from '../../lib/money-errors';
 import { MoneyProblemNotice } from '../money-problem';
 import {
@@ -26,7 +28,7 @@ const FILTERS: ReadonlyArray<{ value: Filter; label: string }> = [
   { value: 'all', label: 'All' },
 ];
 
-function Row({ row, settleAfterDays, onRetry, onSettle }: { row: ReconRow; settleAfterDays: number | undefined; onRetry: (id: string) => Promise<void>; onSettle: (row: ReconRow, naira: number) => Promise<void> }) {
+function Row({ row, handling, settleAfterDays, onRetry, onSettle }: { row: ReconRow; handling: HandlingMap; settleAfterDays: number | undefined; onRetry: (id: string) => Promise<void>; onSettle: (row: ReconRow, naira: number) => Promise<void> }) {
   const [busy, setBusy] = useState(false);
   const [amount, setAmount] = useState('');
   const naira = Number(amount);
@@ -34,6 +36,7 @@ function Row({ row, settleAfterDays, onRetry, onSettle }: { row: ReconRow; settl
   const canSettle = row.split
     ? row.state === 'unsettled' || row.state === 'difference'
     : row.state !== 'matched' && row.status !== 'failed';
+  const byHand = row.state === 'paid_by_hand';
   const problem = reconProblem(row.last_error_code);
   const bad = row.state === 'difference' || row.state === 'failed' || row.state === 'unsettled';
   return (
@@ -42,6 +45,7 @@ function Row({ row, settleAfterDays, onRetry, onSettle }: { row: ReconRow; settl
         <p className="min-w-0 break-all font-mono text-[11px] text-muted-foreground">{row.reference ?? row.payout_id}</p>
         <StatusBadge status={row.state}>{RECON_LABELS[row.state]}</StatusBadge>
       </div>
+      {byHand ? null : (
       <dl className="mt-3 grid grid-cols-3 gap-3 rounded-xl bg-card-muted/50 p-3 text-xs">
         <div>
           <dt className="text-muted-foreground">Expected</dt>
@@ -60,6 +64,8 @@ function Row({ row, settleAfterDays, onRetry, onSettle }: { row: ReconRow; settl
           </dd>
         </div>
       </dl>
+      )}
+      {row.status !== 'pending' && !row.split ? <p className="mt-2 text-xs">{handlingText(handling[row.payout_id])}</p> : null}
       <p className="mt-2 text-xs capitalize text-muted-foreground">
         {row.stage?.replaceAll('_', ' ') ?? 'payout'} · {reconRoute(row)}
         {row.attempts > 0 ? ` · ${row.attempts} attempt${row.attempts === 1 ? '' : 's'}` : ''}
@@ -103,7 +109,7 @@ function Row({ row, settleAfterDays, onRetry, onSettle }: { row: ReconRow; settl
           }}
         >
           <label className="min-w-0 flex-1 text-xs font-medium text-muted-foreground">
-            {row.split ? 'Amount on the provider statement (₦)' : 'Provider settled to AskAlert (₦)'}
+            {row.split ? 'Amount on the provider statement (₦)' : byHand ? 'Provider settled to AskAlert (₦), optional' : 'Provider settled to AskAlert (₦)'}
             <input
               type="number"
               inputMode="decimal"
@@ -127,6 +133,7 @@ export function ReconciliationPanel({ onDifferences }: { onDifferences?: (count:
   const [filter, setFilter] = useState<Filter>('attention');
   const [data, setData] = useState<ReturnType<typeof reconSchema.parse> | null>(null);
   const [failed, setFailed] = useState(false);
+  const [handling, setHandling] = useState<HandlingMap>({});
 
   const load = useCallback(async () => {
     const sb = adminBrowserClient();
@@ -140,6 +147,7 @@ export function ReconciliationPanel({ onDifferences }: { onDifferences?: (count:
     }
     setFailed(false);
     setData(parsed.data);
+    void fetchPayoutHandling(parsed.data.rows.map((r) => r.payout_id)).then(setHandling);
     onDifferences?.(parsed.data.totals.differences);
   }, [filter, onDifferences]);
 
@@ -200,7 +208,7 @@ export function ReconciliationPanel({ onDifferences }: { onDifferences?: (count:
         {data && data.rows.length > 0 ? (
           <ul className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 xl:grid-cols-2">
             {data.rows.map((r) => (
-              <Row key={r.payout_id} row={r} settleAfterDays={data.settle_after_days} onRetry={retry} onSettle={settle} />
+              <Row key={r.payout_id} row={r} handling={handling} settleAfterDays={data.settle_after_days} onRetry={retry} onSettle={settle} />
             ))}
           </ul>
         ) : null}

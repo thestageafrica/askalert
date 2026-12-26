@@ -53,9 +53,11 @@ export async function listEarnings(client: AskAlertSupabase): Promise<Earning[] 
 
 export function earningStatus(row: Earning, now: number): string {
   if (row.status === 'paid') {
-    if (!row.paid_at) return 'Paid to your bank';
+    // The method only: a vendor is never told which staff member handled it.
+    const how = row.split ? 'Paid to your bank' : 'Paid by bank transfer';
+    if (!row.paid_at) return how;
     const on = new Date(row.paid_at).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Africa/Lagos' });
-    return row.bank_reference ? `Paid ${on}, reference ${row.bank_reference}` : `Paid ${on}`;
+    return row.bank_reference ? `${how} on ${on}, reference ${row.bank_reference}` : `${how} on ${on}`;
   }
   if (row.status === 'cancelled') return 'Cancelled';
   if (row.status === 'processing') {

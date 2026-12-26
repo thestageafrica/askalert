@@ -11,6 +11,8 @@ import { accountLabel, ledgerBalanced, queueSchema, releasedNote, sinceText, sta
 import { moneyProblem, type MoneyProblem } from '../../lib/money-errors';
 import { MoneyProblemNotice } from '../money-problem';
 import { PayoutMethod } from './payout-method';
+import { handlingText, type HandlingMap } from '../../lib/payout-handling';
+import { fetchPayoutHandling } from '../../lib/fetch-payout-handling';
 import {
   ConfirmDialog,
   EmptyState,
@@ -37,7 +39,7 @@ const day = (iso: string) => new Date(iso).toLocaleDateString('en-NG', { day: 'n
 
 type Route = 'transfer' | 'manual';
 
-function Row({ row, mode, transfersAllowed, defaultRoute, onDone }: { row: QueueRow; mode: string; transfersAllowed: boolean; defaultRoute: Route; onDone: (message: string) => void }) {
+function Row({ row, handled, mode, transfersAllowed, defaultRoute, onDone }: { row: QueueRow; handled: HandlingMap; mode: string; transfersAllowed: boolean; defaultRoute: Route; onDone: (message: string) => void }) {
   const [route, setRoute] = useState<Route>('manual');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<MoneyProblem | null>(null);
@@ -132,6 +134,7 @@ function Row({ row, mode, transfersAllowed, defaultRoute, onDone }: { row: Queue
           )}
         </p>
       ) : null}
+      {row.state === 'processing' || row.state === 'failed' ? <p className="mt-1 text-xs">{handlingText(handled[row.id])}</p> : null}
       {row.state === 'processing' ? <p className="mt-1 text-xs font-semibold text-muted-foreground">{releasedNote(row, transfersAllowed)}</p> : null}
       <dl className="mt-3 grid grid-cols-3 gap-2 text-xs tabular-nums">
         <div><dt className="text-muted-foreground">Gross</dt><dd className="font-semibold">{formatNairaFromKobo(row.gross_minor)}</dd></div>
@@ -289,6 +292,7 @@ export function ReleaseQueue({ onCounts }: { onCounts?: (counts: { ready: number
   const [todo, setTodo] = useState<Todo | null>(null);
   const [defaultRoute, setDefaultRoute] = useState<Route>('manual');
   const [version, setVersion] = useState(0);
+  const [handled, setHandled] = useState<HandlingMap>({});
   const [days, setDays] = useState('2');
 
   const saveDays = async () => {
@@ -326,6 +330,7 @@ export function ReleaseQueue({ onCounts }: { onCounts?: (counts: { ready: number
     setFailed(false);
     setMode(parsed.data.release_mode ?? 'manual');
     setRows(parsed.data.rows);
+    void fetchPayoutHandling(parsed.data.rows.map((r) => r.id)).then(setHandled);
     setTransfersAllowed(parsed.data.transfers_allowed ?? false);
     setDefaultRoute(parsed.data.default_route ?? 'manual');
     if (parsed.data.status_check_minutes) setMinutes(String(parsed.data.status_check_minutes));
@@ -396,6 +401,7 @@ export function ReleaseQueue({ onCounts }: { onCounts?: (counts: { ready: number
               <Row
                 key={r.id}
                 row={r}
+                handled={handled}
                 mode={mode}
                 transfersAllowed={transfersAllowed}
                 defaultRoute={defaultRoute}

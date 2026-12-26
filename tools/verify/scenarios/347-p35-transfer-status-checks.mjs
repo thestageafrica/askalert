@@ -148,7 +148,7 @@ export const tests = [
       const sql = (name, down) => readFileSync(new URL(`../../../supabase/${down ? 'rollbacks' : 'migrations'}/${name}${down ? '.down' : ''}.sql`, import.meta.url), 'utf8');
       const layers = ['20261211000284_settlement_visible', '20261211000285_payout_release_clarity',
         '20261211000286_provider_settlement_is_payment_in', '20261211000287_payout_fee_on_every_route',
-        '20261211000288_payout_method_choice'];
+        '20261211000288_payout_method_choice', '20261211000289_payout_handling_record'];
       const found = async () => (await dbRow(ctx, "select to_regproc('public.admin_mark_payout_paid_manually') a, to_regprocedure('public.payment_settlement_info(uuid)') b"));
       // Inside a transaction that is undone, so this connection keeps no stale definitions.
       await ctx.admin.query('begin');

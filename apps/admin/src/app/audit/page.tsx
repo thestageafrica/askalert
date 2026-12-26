@@ -5,9 +5,10 @@ import { Button, Input } from '@askalert/ui';
 import { useAdminStore } from '../../lib/admin-store';
 import { useOpsStore } from '../../lib/ops-store';
 import { canViewAuditLog } from '../../lib/roles';
+import { payoutAuditText } from '../../lib/payout-handling';
 
 export default function AuditPage() {
-  const { audit } = useOpsStore();
+  const { audit, users } = useOpsStore();
   const { role } = useAdminStore();
   const [action, setAction] = useState('');
   const [tableName, setTableName] = useState('');
@@ -31,6 +32,8 @@ export default function AuditPage() {
       </p>
     );
   }
+
+  const nameOf = (userId: string) => users.find((u) => u.userId === userId)?.displayName || undefined;
 
   return (
     <div className="space-y-5">
@@ -66,6 +69,7 @@ export default function AuditPage() {
                 {new Date(row.createdAt).toLocaleString('en-NG')}
               </p>
             </div>
+            {payoutAuditText(row, nameOf) ? <p className="mt-1 font-semibold text-foreground">{payoutAuditText(row, nameOf)}</p> : null}
             <p className="mt-1 text-muted-foreground">
               {row.actor} · {row.tableName}
               {row.recordId ? ` · ${row.recordId}` : ''}

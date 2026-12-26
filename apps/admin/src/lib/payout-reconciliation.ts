@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const reconStateSchema = z.enum(['difference', 'failed', 'unsettled', 'open', 'matched']);
+export const reconStateSchema = z.enum(['difference', 'failed', 'unsettled', 'open', 'matched', 'paid_by_hand']);
 export type ReconState = z.infer<typeof reconStateSchema>;
 
 export const reconRowSchema = z.object({
@@ -36,6 +36,7 @@ export const RECON_LABELS: Record<ReconState, string> = {
   unsettled: 'Not settled yet',
   open: 'Waiting',
   matched: 'Matched',
+  paid_by_hand: 'Paid by hand: nobody needs to act',
 };
 
 const day = (ms: number) => new Date(ms).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', timeZone: 'Africa/Lagos' });
@@ -63,6 +64,8 @@ export function reconWaiting(
       return `The AskAlert owner must act: find this payment on the provider statement and record the amount, or ask Flutterwave where it is.${vendor}`;
     case 'difference':
       return `The AskAlert owner must act: ask Flutterwave why the amount differs, then record the corrected amount.${vendor}`;
+    case 'paid_by_hand':
+      return 'AskAlert paid the vendor by hand. No provider settlement is recorded for this payment.';
     case 'matched':
       return `The provider money is accounted for.${vendor}`;
   }
