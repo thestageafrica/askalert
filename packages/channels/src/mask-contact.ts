@@ -36,7 +36,7 @@ function isAllowedAskAlertUrl(raw: string): boolean {
 
 /** Words that follow "insta", "ig" or "snap" in ordinary talk. The same list as mask_relay_contacts in the database. */
 const HANDLE_STOP =
-  'down|up|not|the|a|an|my|your|on|off|fine|ok|okay|working|same|available|open|there|here|this|that|faster|better|easier|slow|free|bad|good|broken|busy|for|to|and|or|is|na|now|pot|later|tomorrow|today|yesterday|page|story|stories|post|posts|reel|reels|photo|photos|picture|pictures|pics|shot|shots|video|videos|live|account|handle|username|number|message|chat|group|link|app|too|also|please|abeg|just|yet';
+  'down|up|not|the|a|an|my|your|on|off|fine|ok|okay|working|same|available|open|there|here|this|that|faster|better|easier|slow|free|bad|good|broken|busy|for|to|and|or|is|na|now|pot|later|tomorrow|today|yesterday|page|story|stories|post|posts|reel|reels|photo|photos|picture|pictures|pics|shot|shots|video|videos|live|account|handle|username|number|message|chat|group|link|app|too|also|please|abeg|just|yet|new|old|gone|private|public|hacked|back|nice|dead|blocked|updated|active|tonight|morning|week|weekend|full|empty|looking|verified';
 const NAME = `@?(?!(?:${HANDLE_STOP})(?![a-z0-9._]))[a-z0-9._]{3,}`;
 
 /** "IG: name", "snap - name", "my insta name", or a message that is just "insta name". The lead-in is kept. */

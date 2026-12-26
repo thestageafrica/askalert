@@ -41,9 +41,9 @@ describe('mask rules (contact details the phone and email masks do not read)', (
       expect(() => new RegExp(r.pattern, 'i'), r.id).not.toThrow();
       expect(r.pattern, r.id).not.toMatch(/\\b|\(\?<[=!a-z]/i);
     }
-    const sql = readFileSync(join(root, 'supabase', 'migrations', '20261211000078_contact_mask_rules.sql'), 'utf8');
+    const sql = readFileSync(join(root, 'supabase', 'migrations', '20261211000306_handle_rules_need_a_handle.sql'), 'utf8');
     const m = /\$rules\$(.*?)\$rules\$/s.exec(sql);
-    expect(JSON.parse(m![1]!)).toEqual({ version: 1, rules: MODERATION_MASK_RULES });
+    expect(JSON.parse(m![1]!)).toEqual({ version: 2, rules: MODERATION_MASK_RULES });
   });
   it('hide the six extra contact cases and nothing in the clean messages', () => {
     // The six extra contact cases the phone and email masks leave alone (labels: yoruba words, emoji digits, full-width digits,
@@ -53,6 +53,10 @@ describe('mask rules (contact details the phone and email masks do not read)', (
     for (const c of six) expect(maskByRules(c.input), c.id).toContain(MASK_TOKEN);
     for (const c of cases.filter((x) => x.clean)) expect(maskByRules(c.input), c.id).toBe(c.input);
     for (const text of MODERATION_SAMPLES.clean) expect(maskByRules(text), text).toBe(text);
+  });
+  it('leaves a channel named with a past time, and an app page or news about it, alone', () => {
+    for (const text of ['on insta yesterday', 'I saw it on instagram last week', 'my insta page is new']) expect(maskByRules(text), text).toBe(text);
+    expect(maskByRules('send it on instagram please')).toBe('send it ' + MASK_TOKEN + ' please');
   });
   it('keeps the rest of the sentence', () => {
     expect(maskByRules('Let us continue on telegram')).toBe('Let us continue ' + MASK_TOKEN);

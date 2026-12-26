@@ -1,6 +1,6 @@
 {
-  "version": 4,
-  "maskVersion": 1,
+  "version": 5,
+  "maskVersion": 2,
   "rules": [
     {
       "id": "inj-ignore",
@@ -300,21 +300,21 @@
       "flags": [
         "contact_leak"
       ],
-      "pattern": "(^|[^a-z])(instagram|insta|snapchat|snap|ig)\\s*([:=]|\\s-\\s)\\s*@?(?!(down|up|not|the|a|an|my|your|on|off|fine|ok|okay|working|same|available|open|there|here|this|that|faster|better|easier|slow|free|bad|good|broken|busy|for|to|and|or|is|na|now|pot|later|tomorrow|today|yesterday|page|story|stories|post|posts|reel|reels|photo|photos|picture|pictures|pics|shot|shots|video|videos|live|account|handle|username|number|message|chat|group|link|app|too|also|please|abeg|just|yet)($|[^a-z0-9._]))[a-z0-9._]{3,}"
+      "pattern": "(^|[^a-z])(instagram|insta|snapchat|snap|ig)\\s*([:=]|\\s-\\s)\\s*@?(?!(down|up|not|the|a|an|my|your|on|off|fine|ok|okay|working|same|available|open|there|here|this|that|faster|better|easier|slow|free|bad|good|broken|busy|for|to|and|or|is|na|now|pot|later|tomorrow|today|yesterday|page|story|stories|post|posts|reel|reels|photo|photos|picture|pictures|pics|shot|shots|video|videos|live|account|handle|username|number|message|chat|group|link|app|too|also|please|abeg|just|yet|new|old|gone|private|public|hacked|back|nice|dead|blocked|updated|active|tonight|morning|week|weekend|full|empty|looking|verified)($|[^a-z0-9._]))[a-z0-9._]{3,}"
     },
     {
       "id": "con-handle-mine",
       "flags": [
         "contact_leak"
       ],
-      "pattern": "(^|[^a-z])(my|our|add|follow|me\\s+on)\\s+(insta|ig|snap)\\s+((is|na)\\s+)?@?(?!(down|up|not|the|a|an|my|your|on|off|fine|ok|okay|working|same|available|open|there|here|this|that|faster|better|easier|slow|free|bad|good|broken|busy|for|to|and|or|is|na|now|pot|later|tomorrow|today|yesterday|page|story|stories|post|posts|reel|reels|photo|photos|picture|pictures|pics|shot|shots|video|videos|live|account|handle|username|number|message|chat|group|link|app|too|also|please|abeg|just|yet)($|[^a-z0-9._]))[a-z0-9._]{3,}"
+      "pattern": "(^|[^a-z])(my|our|add|follow|me\\s+on)\\s+(insta|ig|snap)\\s+((is|na)\\s+)?@?(?!(down|up|not|the|a|an|my|your|on|off|fine|ok|okay|working|same|available|open|there|here|this|that|faster|better|easier|slow|free|bad|good|broken|busy|for|to|and|or|is|na|now|pot|later|tomorrow|today|yesterday|page|story|stories|post|posts|reel|reels|photo|photos|picture|pictures|pics|shot|shots|video|videos|live|account|handle|username|number|message|chat|group|link|app|too|also|please|abeg|just|yet|new|old|gone|private|public|hacked|back|nice|dead|blocked|updated|active|tonight|morning|week|weekend|full|empty|looking|verified)($|[^a-z0-9._]))[a-z0-9._]{3,}"
     },
     {
       "id": "con-handle-short",
       "flags": [
         "contact_leak"
       ],
-      "pattern": "(^\\s*|[.!?,;:]\\s*)(insta|ig|snap)\\s+@?(?!(down|up|not|the|a|an|my|your|on|off|fine|ok|okay|working|same|available|open|there|here|this|that|faster|better|easier|slow|free|bad|good|broken|busy|for|to|and|or|is|na|now|pot|later|tomorrow|today|yesterday|page|story|stories|post|posts|reel|reels|photo|photos|picture|pictures|pics|shot|shots|video|videos|live|account|handle|username|number|message|chat|group|link|app|too|also|please|abeg|just|yet)($|[^a-z0-9._]))[a-z0-9._]{3,}\\s*($|[.!?,;])"
+      "pattern": "(^\\s*|[.!?,;:]\\s*)(insta|ig|snap)\\s+@?(?!(down|up|not|the|a|an|my|your|on|off|fine|ok|okay|working|same|available|open|there|here|this|that|faster|better|easier|slow|free|bad|good|broken|busy|for|to|and|or|is|na|now|pot|later|tomorrow|today|yesterday|page|story|stories|post|posts|reel|reels|photo|photos|picture|pictures|pics|shot|shots|video|videos|live|account|handle|username|number|message|chat|group|link|app|too|also|please|abeg|just|yet|new|old|gone|private|public|hacked|back|nice|dead|blocked|updated|active|tonight|morning|week|weekend|full|empty|looking|verified)($|[^a-z0-9._]))[a-z0-9._]{3,}\\s*($|[.!?,;])"
     }
   ],
   "maskRules": [
@@ -332,7 +332,7 @@
     },
     {
       "id": "mask-channel-move",
-      "pattern": "(on|via|through|to|in)\\s+(telegram|facebook|whatsapp|insta(gram)?|snap(chat)?|tiktok)"
+      "pattern": "(on|via|through|to|in)\\s+(telegram|facebook|whatsapp|insta(gram)?|snap(chat)?|tiktok)(?![a-z])(?!\\s+(yesterday|earlier|last\\s+(night|week|month)|the\\s+other\\s+day))"
     },
     {
       "id": "mask-channel-better",

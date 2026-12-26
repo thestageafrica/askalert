@@ -11,6 +11,7 @@ const FILES = {
   247: '20261211000247_paid_chat_number_not_flagged.sql',
   294: '20261211000294_after_payment_wording_and_whatsapp_phones.sql',
   302: '20261211000302_handles_and_split_numbers.sql',
+  306: '20261211000306_handle_rules_need_a_handle.sql',
 };
 
 export async function reapplyLater(admin, ...numbers) {
@@ -18,5 +19,7 @@ export async function reapplyLater(admin, ...numbers) {
   const all = numbers.includes(221) && !numbers.includes(247) ? [...numbers, 247] : [...numbers];
   // 302 rewrites what 217 and 221 define.
   if (numbers.includes(217) || numbers.includes(221)) all.push(302);
+  // 306 changes the mask 302 writes.
+  if (all.includes(302)) all.push(306);
   for (const n of all) await admin.query(readFileSync(new URL(`../../supabase/migrations/${FILES[n]}`, import.meta.url), 'utf8'));
 }

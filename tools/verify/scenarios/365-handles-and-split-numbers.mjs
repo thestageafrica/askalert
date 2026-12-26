@@ -9,6 +9,8 @@ export const title = 'Handles written as "IG: name", "insta name", "snap - name"
 
 const sql = (kind, end) =>
   readFileSync(new URL(`../../../supabase/${kind}/20261211000302_handles_and_split_numbers${end}`, import.meta.url), 'utf8');
+// 306 changes the mask this migration writes, so it goes back on after it.
+const later = () => readFileSync(new URL('../../../supabase/migrations/20261211000306_handle_rules_need_a_handle.sql', import.meta.url), 'utf8');
 const mask = async (admin, text) => (await admin.query('select public.conversation_hub_mask_body($1) as r', [text])).rows[0].r.body;
 const stored = async (admin, conversationId) =>
   (await admin.query(
@@ -23,6 +25,7 @@ const CLEAN = ['The price is N45,000', '₦85,000 and I can start on Monday', 'M
 
 export const setup = async ({ admin }) => {
   await admin.query(sql('migrations', '.sql'));
+  await admin.query(later());
 };
 
 export const tests = [
@@ -73,6 +76,7 @@ export const tests = [
       assert.equal((await admin.query("select to_regprocedure('public.mask_split_number(uuid, text, text)') is null as gone")).rows[0].gone, true);
       assert.equal(await mask(admin, 'insta chidifix'), 'insta chidifix');
       await admin.query(sql('migrations', '.sql'));
+      await admin.query(later());
       assert.ok(!(await mask(admin, 'insta chidifix')).includes('chidi'));
     },
   },

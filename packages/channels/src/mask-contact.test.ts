@@ -79,6 +79,9 @@ describe('maskContactDetails short handle forms', () => {
     'Oh snap, sorry',
     'the insta pot is broken',
     'I saw it on insta yesterday',
+    'my insta page is new',
+    'on insta yesterday',
+    'my insta is new',
     'Snap a photo of the meter',
   ])('leaves %s alone', (input) => {
     expect(maskContactDetails(input).text).toBe(input);
