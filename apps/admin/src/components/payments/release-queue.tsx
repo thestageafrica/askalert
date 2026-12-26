@@ -6,7 +6,9 @@ import { Button } from '@askalert/ui';
 import { adminBrowserClient } from '../../lib/supabase-browser';
 import { adminRpc } from '../../lib/admin-rpc';
 import { formatNairaFromKobo } from '../../lib/format-naira';
-import { STATE_LABELS, accountLabel, ledgerBalanced, queueSchema, type QueueRow } from '../../lib/release-queue';
+import { accountLabel, ledgerBalanced, queueSchema, releasedNote, sinceText, stateLabel, type QueueRow } from '../../lib/release-queue';
+import { moneyProblem, type MoneyProblem } from '../../lib/money-errors';
+import { MoneyProblemNotice } from '../money-problem';
 import {
   ConfirmDialog,
   EmptyState,
@@ -29,16 +31,20 @@ const FILTER_OPTIONS: ReadonlyArray<{ value: Filter; label: string }> = [
   { value: 'failed', label: 'Failed' },
 ];
 
-function Row({ row, mode, onDone }: { row: QueueRow; mode: string; onDone: (message: string) => void }) {
+const day = (iso: string) => new Date(iso).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Africa/Lagos' });
+
+function Row({ row, mode, transfersAllowed, onDone }: { row: QueueRow; mode: string; transfersAllowed: boolean; onDone: (message: string) => void }) {
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<MoneyProblem | null>(null);
   const [note, setNote] = useState('');
+  const [why, setWhy] = useState('');
+  const [bankRef, setBankRef] = useState('');
   const [asking, setAsking] = useState<ReleaseFn | null>(null);
 
   const act = async (fn: ReleaseFn) => {
     const sb = adminBrowserClient();
     if (!sb) {
-      setError('Sign in required.');
+      setError({ text: 'Sign in required.' });
       setAsking(null);
       return;
     }
@@ -49,23 +55,36 @@ function Row({ row, mode, onDone }: { row: QueueRow; mode: string; onDone: (mess
     setBusy(false);
     setAsking(null);
     if (rpcError) {
-      setError(
-        rpcError.message.includes('payout_frozen')
-          ? 'A reported issue is open on this booking.'
-          : rpcError.message.includes('not_eligible')
-            ? 'The booking has not reached the stage that releases this payout.'
-            : rpcError.message.includes('permission_denied')
-              ? 'Only operations or super admins can release payouts.'
-              : 'Could not do that. Try again.',
-      );
+      setError(moneyProblem(rpcError.message, { paymentId: row.payment_id }));
       return;
     }
     if ((data as { reason?: string } | null)?.reason === 'below_minimum') {
       onDone('Not sent: it is below the minimum payout and goes out with the next one. The vendor has been told.');
       return;
     }
-    onDone(fn === 'admin_release_payout' ? 'Payout released. The vendor has been told.' : 'Payout is ready to release again.');
+    if (fn === 'admin_retry_payout') onDone('Payout is ready to release again.');
+    else if ((data as { will_send?: boolean } | null)?.will_send === false) {
+      onDone('Released, but AskAlert sends no money for this payout: automatic transfer was off when it was made. Pay it or confirm it on the provider statement.');
+    } else onDone('Payout released. The vendor has been told.');
   };
+
+  const run = async (fn: string, args: Record<string, unknown>, done: string) => {
+    const sb = adminBrowserClient();
+    if (!sb) {
+      setError({ text: 'Sign in required.' });
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    const { data, error: rpcError } = await adminRpc(sb, fn, args);
+    setBusy(false);
+    if (rpcError) {
+      setError(moneyProblem(rpcError.message, { paymentId: row.payment_id }));
+      return;
+    }
+    onDone((data as { reason?: string } | null)?.reason === 'below_minimum' ? 'Not paid: it is below the minimum payout.' : done);
+  };
+  const canPayByHand = (row.state === 'ready' || row.state === 'processing') && !row.transfer_sent;
 
   const balanced = ledgerBalanced(row);
 
@@ -78,10 +97,29 @@ function Row({ row, mode, onDone }: { row: QueueRow; mode: string; onDone: (mess
         </div>
         <div className="flex flex-col items-end gap-1.5">
           <p className="text-xl font-extrabold tabular-nums">{formatNairaFromKobo(row.net_minor)}</p>
-          <StatusBadge status={row.state}>{STATE_LABELS[row.state]}</StatusBadge>
+          <StatusBadge status={row.state}>{stateLabel(row)}</StatusBadge>
+          {row.state === 'processing' ? <p className="text-xs text-muted-foreground">{sinceText(row.released_at)}</p> : null}
         </div>
       </div>
       {row.reference ? <p className="mt-2 break-all font-mono text-[11px] text-muted-foreground">{row.reference}</p> : null}
+      {row.settlement ? (
+        <p className="mt-2 text-xs">
+          <span className="text-muted-foreground">Settlement: </span>
+          {row.settlement.settled_at ? (
+            <span className="font-semibold">Settled {day(row.settlement.settled_at)}{row.settlement.settled_by ? ` by ${row.settlement.settled_by}` : ''}</span>
+          ) : row.settlement.waiting ? (
+            <>
+              <span className="font-semibold">Waiting for settlement</span>{' '}
+              <Link href={`/reports/fees/?payment=${encodeURIComponent(row.payment_id ?? '')}`} className="inline-flex min-h-11 items-center font-bold underline">
+                Open the Fees report
+              </Link>
+            </>
+          ) : (
+            <span className="font-semibold">Not needed for this payment</span>
+          )}
+        </p>
+      ) : null}
+      {row.state === 'processing' ? <p className="mt-1 text-xs font-semibold text-muted-foreground">{releasedNote(row, transfersAllowed)}</p> : null}
       <dl className="mt-3 grid grid-cols-3 gap-2 text-xs tabular-nums">
         <div><dt className="text-muted-foreground">Gross</dt><dd className="font-semibold">{formatNairaFromKobo(row.gross_minor)}</dd></div>
         <div><dt className="text-muted-foreground">{row.fee_estimated ? 'Payout fee (expected)' : 'Payout fee'}</dt><dd className="font-semibold">{formatNairaFromKobo(row.payout_fee_minor)}</dd></div>
@@ -149,7 +187,36 @@ function Row({ row, mode, onDone }: { row: QueueRow; mode: string; onDone: (mess
       {row.state === 'waiting' && mode === 'automatic' ? (
         <p className="mt-2 text-xs text-muted-foreground">Release is automatic: this goes out by itself once the booking is done.</p>
       ) : null}
-      {error ? <Notice tone="danger" className="mt-3">{error}</Notice> : null}
+      {row.state === 'processing' && row.transfer_sent ? (
+        <Button
+          type="button"
+          variant="secondary"
+          className="mt-3"
+          loading={busy}
+          onClick={() => void run('admin_request_payout_status_check', { p_payout_id: row.id }, 'Asked Flutterwave. The answer shows here within a few minutes.')}
+        >
+          Check status
+        </Button>
+      ) : null}
+      {canPayByHand ? (
+        <details className="mt-3 border-t border-border/60 pt-2">
+          <summary className="flex min-h-11 cursor-pointer items-center text-sm font-bold">Mark paid manually (super admin)</summary>
+          <div className="flex flex-wrap items-end gap-2">
+            <input value={why} onChange={(e) => setWhy(e.target.value)} placeholder="Reason" aria-label="Reason" className={`${FILTER_FIELD_CLASS} min-w-40 flex-1 text-sm`} />
+            <input value={bankRef} onChange={(e) => setBankRef(e.target.value)} placeholder="Bank transfer reference (not an account number)" aria-label="Bank transfer reference" className={`${FILTER_FIELD_CLASS} min-w-40 flex-1 text-sm`} />
+            <Button
+              type="button"
+              variant="secondary"
+              loading={busy}
+              disabled={why.trim().length < 5 || bankRef.trim().length < 3}
+              onClick={() => void run('admin_mark_payout_paid_manually', { p_payout_id: row.id, p_reason: why.trim(), p_bank_reference: bankRef.trim() }, 'Marked paid. The vendor has been told.')}
+            >
+              Mark paid
+            </Button>
+          </div>
+        </details>
+      ) : null}
+      {error ? <MoneyProblemNotice problem={error} className="mt-3" /> : null}
 
       <ConfirmDialog
         open={asking !== null}
@@ -174,6 +241,17 @@ export function ReleaseQueue({ onCounts }: { onCounts?: (counts: { ready: number
   const [rows, setRows] = useState<QueueRow[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [transfersAllowed, setTransfersAllowed] = useState(false);
+  const [minutes, setMinutes] = useState('15');
+  const [minutesProblem, setMinutesProblem] = useState<MoneyProblem | null>(null);
+
+  const saveMinutes = async () => {
+    const sb = adminBrowserClient();
+    if (!sb) return;
+    const { error } = await adminRpc(sb, 'admin_set_payout_status_check_minutes', { p_minutes: Math.round(Number(minutes)) });
+    setMinutesProblem(error ? moneyProblem(error.message) : null);
+    if (!error) setNotice('Saved.');
+  };
 
   const reload = useCallback(async () => {
     const sb = adminBrowserClient();
@@ -188,6 +266,8 @@ export function ReleaseQueue({ onCounts }: { onCounts?: (counts: { ready: number
     setFailed(false);
     setMode(parsed.data.release_mode ?? 'manual');
     setRows(parsed.data.rows);
+    setTransfersAllowed(parsed.data.transfers_allowed ?? false);
+    if (parsed.data.status_check_minutes) setMinutes(String(parsed.data.status_check_minutes));
     if (filter === 'all') {
       const count = (state: QueueRow['state']) => parsed.data.rows.filter((r) => r.state === state).length;
       onCounts?.({ ready: count('ready'), frozen: count('frozen'), failed: count('failed') });
@@ -211,6 +291,14 @@ export function ReleaseQueue({ onCounts }: { onCounts?: (counts: { ready: number
     >
       <div className="space-y-4">
         <FilterChips label="Show payouts" value={filter} options={FILTER_OPTIONS} onChange={setFilter} />
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="text-xs font-medium text-muted-foreground">
+            Check sent transfers after (minutes)
+            <input type="number" min="1" max="1440" value={minutes} onChange={(e) => setMinutes(e.target.value)} className={`${FILTER_FIELD_CLASS} mt-1 w-32 text-sm`} />
+          </label>
+          <Button type="button" variant="secondary" onClick={() => void saveMinutes()}>Save</Button>
+        </div>
+        {minutesProblem ? <MoneyProblemNotice problem={minutesProblem} /> : null}
         {notice ? <Notice tone="success">{notice}</Notice> : null}
         {failed ? (
           <ErrorState message="Could not load the payouts." onRetry={() => void reload()} />
@@ -225,6 +313,7 @@ export function ReleaseQueue({ onCounts }: { onCounts?: (counts: { ready: number
                 key={r.id}
                 row={r}
                 mode={mode}
+                transfersAllowed={transfersAllowed}
                 onDone={(m) => {
                   setNotice(m);
                   void reload();

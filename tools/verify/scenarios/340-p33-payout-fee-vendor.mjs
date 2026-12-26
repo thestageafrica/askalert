@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { createAdmin } from '../helpers.mjs';
 import { asAnon, svc } from '../p24x-fixtures.mjs';
 import { JOB, booking, call, fixedBookingInService, makeWorld } from '../p13x-fixtures.mjs';
+import { addBank } from '../p35-fixtures.mjs';
 import { transferOutcome } from '../../../supabase/functions/process-jobs/payout-transfers.ts';
 
 export const title = 'Payout fee: the vendor pays it, small payouts carry over, snapshots, notices, screens and margin';
@@ -36,6 +37,7 @@ async function vendorWorld(ctx) {
   const x = await fixedBookingInService(ctx, w, JOB);
   const profile = await one(ctx, 'select vendor_profile_id as id from public.bookings where id = $1', [x.bookingId]);
   const ops = await createAdmin(ctx.admin, 'admin_operations');
+  await addBank(ctx, x.vendor);
   return { w, x, ops, profileId: profile.id, vendor: x.vendor };
 }
 async function payout(ctx, c, amount, method = 'transfer') {
@@ -110,7 +112,7 @@ export const tests = [
   },
   {
     name: 'the minimum payout holds, and the automatic run combines what was carried',
-    async run(ctx) {
+    run: withSwitch(async (ctx) => {
       const sup = await createAdmin(ctx.admin, 'admin_super');
       try {
         await setFees(ctx, sup, RANGES, 1000000);
@@ -128,11 +130,11 @@ export const tests = [
         await ctx.admin.query("update public.booking_policy_settings set payout_release_mode = 'manual'");
         await setFees(ctx, sup);
       }
-    },
+    }),
   },
   {
     name: 'a change to the table applies to new payouts only',
-    async run(ctx) {
+    run: withSwitch(async (ctx) => {
       const sup = await createAdmin(ctx.admin, 'admin_super');
       const c = await vendorWorld(ctx);
       const old = await payout(ctx, c, 600000);
@@ -147,11 +149,11 @@ export const tests = [
       } finally {
         await setFees(ctx, sup);
       }
-    },
+    }),
   },
   {
     name: 'vendor, admin and notices show gross, fee and net, with no commission or buyer on the vendor side',
-    async run(ctx) {
+    run: withSwitch(async (ctx) => {
       const c = await vendorWorld(ctx);
       const id = await payout(ctx, c, 1000000);
       const before = await earning(ctx, c, id);
@@ -172,7 +174,7 @@ export const tests = [
       assert.doesNotMatch(Object.keys(after).join(), /commission|buyer|budget/i);
       const detail = await rpc(ctx, c.vendor, 'select public.get_vendor_payout_detail($1) as r', [id]);
       assert.deepEqual([detail.gross_amount_minor, detail.payout_fee_minor, detail.net_amount_minor], [1000000, 2688, 997312]);
-    },
+    }),
   },
   {
     name: 'a real booking payout takes the transfer path and sends the net; the margin list includes fee and stamp duty',
@@ -182,6 +184,7 @@ export const tests = [
       try {
         const w = await makeWorld(ctx);
         const x = await fixedBookingInService(ctx, w, JOB);
+        await addBank(ctx, x.vendor);
         let b = await booking(ctx.admin, x.bookingId);
         await call(ctx.as, x.vendor, 'select public.booking_vendor_mark_job_done($1,$2)', [x.bookingId, b.state_version]);
         b = await booking(ctx.admin, x.bookingId);
@@ -252,9 +255,12 @@ export const tests = [
       await ctx.admin.query('begin');
       try {
         const found = async () => (await one(ctx, "select to_regprocedure('public.payout_fee_apply(uuid)') f")).f;
+        // The later layer over the release and queue functions comes off first and goes back last.
+        await ctx.admin.query(file('rollbacks', '20261211000285_payout_release_clarity.down.sql'));
         await ctx.admin.query(file('rollbacks', '20261211000280_payout_fee_vendor.down.sql'));
         assert.equal(await found(), null);
         await ctx.admin.query(file('migrations', '20261211000280_payout_fee_vendor.sql'));
+        await ctx.admin.query(file('migrations', '20261211000285_payout_release_clarity.sql'));
         assert.notEqual(await found(), null);
       } finally {
         await ctx.admin.query('rollback');

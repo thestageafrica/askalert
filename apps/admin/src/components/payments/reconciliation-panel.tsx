@@ -6,7 +6,9 @@ import { Button, cn } from '@askalert/ui';
 import { adminBrowserClient } from '../../lib/supabase-browser';
 import { adminRpc } from '../../lib/admin-rpc';
 import { formatNairaFromKobo } from '../../lib/format-naira';
-import { RECON_LABELS, reconProblem, reconSchema, type ReconRow } from '../../lib/payout-reconciliation';
+import { RECON_LABELS, reconProblem, reconSchema, reconWaiting, type ReconRow } from '../../lib/payout-reconciliation';
+import { moneyProblem, type MoneyProblem } from '../../lib/money-errors';
+import { MoneyProblemNotice } from '../money-problem';
 import {
   EmptyState,
   ErrorState,
@@ -24,7 +26,7 @@ const FILTERS: ReadonlyArray<{ value: Filter; label: string }> = [
   { value: 'all', label: 'All' },
 ];
 
-function Row({ row, onRetry, onSettle }: { row: ReconRow; onRetry: (id: string) => Promise<void>; onSettle: (id: string, naira: number) => Promise<void> }) {
+function Row({ row, settleAfterDays, onRetry, onSettle }: { row: ReconRow; settleAfterDays: number | undefined; onRetry: (id: string) => Promise<void>; onSettle: (id: string, naira: number) => Promise<void> }) {
   const [busy, setBusy] = useState(false);
   const [amount, setAmount] = useState('');
   const naira = Number(amount);
@@ -59,6 +61,7 @@ function Row({ row, onRetry, onSettle }: { row: ReconRow; onRetry: (id: string) 
         {row.stage?.replaceAll('_', ' ') ?? 'payout'} · {row.method === 'transfer' ? 'sent by transfer' : 'split at payment'}
         {row.attempts > 0 ? ` · ${row.attempts} attempt${row.attempts === 1 ? '' : 's'}` : ''}
       </p>
+      <p className="mt-2 text-xs font-semibold">{reconWaiting(row, settleAfterDays)}</p>
       {problem ? <p className="mt-1 text-xs font-semibold text-danger">{problem}</p> : null}
       <div className="mt-3 flex flex-wrap gap-2">
         {row.booking_id ? (
@@ -141,19 +144,18 @@ export function ReconciliationPanel({ onDifferences }: { onDifferences?: (count:
     void load();
   }, [load]);
 
-  const retry = async (id: string) => {
+  const [refused, setRefused] = useState<MoneyProblem | null>(null);
+  const act = async (fn: string, args: Record<string, unknown>) => {
     const sb = adminBrowserClient();
     if (!sb) return;
-    await adminRpc(sb, 'admin_retry_payout', { p_payout_id: id });
+    const { error } = await adminRpc(sb, fn, args);
+    setRefused(error ? moneyProblem(error.message) : null);
     await load();
   };
+  const retry = (id: string) => act('admin_retry_payout', { p_payout_id: id });
 
-  const settle = async (id: string, naira: number) => {
-    const sb = adminBrowserClient();
-    if (!sb) return;
-    await adminRpc(sb, 'admin_record_payout_settlement', { p_payout_id: id, p_amount_minor: Math.round(naira * 100) });
-    await load();
-  };
+  const settle = (id: string, naira: number) =>
+    act('admin_record_payout_settlement', { p_payout_id: id, p_amount_minor: Math.round(naira * 100) });
 
   return (
     <Panel
@@ -162,6 +164,11 @@ export function ReconciliationPanel({ onDifferences }: { onDifferences?: (count:
       description="What we expected to pay out against what the provider settled. Differences and unsettled payouts come first."
     >
       <div className="space-y-4">
+        <p className="text-xs text-muted-foreground">
+          “Split at payment” payouts are confirmed by entering the amount from the provider statement. AskAlert’s checkout does not
+          ask Flutterwave to split payments, so check that the statement really shows the vendor’s share before recording it.
+        </p>
+        {refused ? <MoneyProblemNotice problem={refused} /> : null}
         {data ? (
           <dl className="grid grid-cols-3 gap-3 rounded-xl border border-border/60 bg-card-muted/40 p-3 text-xs">
             <div>
@@ -187,7 +194,7 @@ export function ReconciliationPanel({ onDifferences }: { onDifferences?: (count:
         {data && data.rows.length > 0 ? (
           <ul className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 xl:grid-cols-2">
             {data.rows.map((r) => (
-              <Row key={r.payout_id} row={r} onRetry={retry} onSettle={settle} />
+              <Row key={r.payout_id} row={r} settleAfterDays={data.settle_after_days} onRetry={retry} onSettle={settle} />
             ))}
           </ul>
         ) : null}

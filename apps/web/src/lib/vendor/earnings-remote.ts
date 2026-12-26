@@ -7,6 +7,8 @@ const rowSchema = z.object({
   id: z.string(),
   amount_minor: z.number().int(),
   status: z.enum(['pending', 'processing', 'paid', 'failed', 'cancelled']),
+  /** A transfer to the vendor's bank was actually sent. */
+  sent: z.boolean().optional(),
   stage: z.string().nullable(),
   frozen: z.boolean(),
   review_status: z.string().nullable(),
@@ -48,7 +50,7 @@ export async function listEarnings(client: AskAlertSupabase): Promise<Earning[] 
 export function earningStatus(row: Earning, now: number): string {
   if (row.status === 'paid') return 'Paid to your bank';
   if (row.status === 'cancelled') return 'Cancelled';
-  if (row.status === 'processing') return 'On its way';
+  if (row.status === 'processing') return row.sent ? 'On its way to your bank' : 'Approved, not yet confirmed as paid';
   if (row.status === 'failed') return 'Delayed. Our team is on it';
   if (row.frozen) return 'Paused while an issue is checked';
   if (row.below_minimum) return 'Below the minimum payout';

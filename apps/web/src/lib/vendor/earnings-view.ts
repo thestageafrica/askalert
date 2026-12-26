@@ -14,7 +14,7 @@ export function earningTone(row: Earning, now: number): EarningTone {
   return row.eligible_at && Date.parse(row.eligible_at) <= now ? 'ready' : 'waiting';
 }
 
-export const TRACK_STEPS = ['Earned', 'Ready', 'On its way', 'Paid'] as const;
+export const TRACK_STEPS = ['Earned', 'Ready', 'Approved', 'Paid'] as const;
 
 /** How far the money has come: 0 earned, 1 ready, 2 on its way, 3 paid. */
 export function earningTrack(row: Earning, now: number): number {

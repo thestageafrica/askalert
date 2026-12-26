@@ -6,6 +6,7 @@
  */
 import assert from 'node:assert/strict';
 import { JOB, booking, call, fixedBookingInService, makeWorld } from '../p13x-fixtures.mjs';
+import { addBank } from '../p35-fixtures.mjs';
 
 export const title = 'Payout transfers: claim, retry with backoff, webhook once, dispute stops it, reconciliation';
 
@@ -19,6 +20,7 @@ const result = async (ctx, id, outcome, provider = null, code = null) =>
 async function releasedPayout(ctx) {
   const w = await makeWorld(ctx);
   const x = await fixedBookingInService(ctx, w, JOB);
+  await addBank(ctx, x.vendor);
   let b = await booking(ctx.admin, x.bookingId);
   await call(ctx.as, x.vendor, 'select public.booking_vendor_mark_job_done($1,$2)', [x.bookingId, b.state_version]);
   b = await booking(ctx.admin, x.bookingId);
@@ -52,7 +54,7 @@ export const tests = [
     },
   },
   {
-    name: 'unclear keeps the reference, definite changes it, and the end is failed plus an admin alert with no refund',
+    name: 'unclear keeps the reference, a refusal returns it to ready, and no answer at all ends failed with an alert and no refund',
     async run(ctx) {
       await setSwitch(ctx, true);
       try {
@@ -68,13 +70,15 @@ export const tests = [
         let rows = (await claim(ctx)).filter((x) => x.payout_id === a.payoutId);
         assert.equal(rows[0].send_reference, po.reference, 'an unclear result is retried with the same reference');
 
-        await result(ctx, a.payoutId, 'definite', null, 'invalid_account');
-        await due();
+        // A refusal hands the payout back to a person, with the reason; the next send has a new reference.
+        r = await result(ctx, a.payoutId, 'definite', null, 'invalid_account');
+        assert.equal(r.status, 'pending');
+        await call(ctx.as, a.w.ops, 'select public.admin_release_payout($1,$2)', [a.payoutId, 'again']);
         rows = (await claim(ctx)).filter((x) => x.payout_id === a.payoutId);
         assert.equal(rows[0].send_reference, `${po.reference}-a1`, 'a definite failure uses a new reference');
 
         for (let i = 0; i < 4; i += 1) {
-          r = await result(ctx, a.payoutId, 'definite', null, 'invalid_account');
+          r = await result(ctx, a.payoutId, 'unclear', null, 'timeout');
           await due();
         }
         const end = await one(ctx, 'select status, attempts from public.payouts where id = $1', [a.payoutId]);

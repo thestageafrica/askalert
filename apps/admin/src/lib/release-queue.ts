@@ -20,6 +20,16 @@ export const queueRowSchema = z.object({
   failure_reason: z.string().nullable().optional(),
   vendor_name: z.string().nullable().optional(),
   state: z.enum(['ready', 'waiting', 'frozen', 'paused', 'failed', 'processing', 'paid']),
+  payment_id: z.string().nullable().optional(),
+  method: z.string().nullable().optional(),
+  released_at: z.string().nullable().optional(),
+  /** A transfer left us, or may have (a timeout). */
+  transfer_sent: z.boolean().optional(),
+  status_checked_at: z.string().nullable().optional(),
+  settlement: z
+    .object({ settled_at: z.string().nullable(), settled_by: z.string().nullable(), waiting: z.boolean() })
+    .nullable()
+    .optional(),
   ledger: z.array(z.object({
     account: z.string(),
     debit_minor: z.number().int(),
@@ -31,6 +41,8 @@ export type QueueRow = z.infer<typeof queueRowSchema>;
 
 export const queueSchema = z.object({
   release_mode: z.string().nullable().optional(),
+  transfers_allowed: z.boolean().optional(),
+  status_check_minutes: z.number().int().optional(),
   rows: z.array(queueRowSchema),
 });
 
@@ -54,6 +66,30 @@ const ACCOUNT_LABELS: Record<string, string> = {
 
 export function accountLabel(account: string): string {
   return ACCOUNT_LABELS[account] ?? account.replaceAll('_', ' ');
+}
+
+/** "Being paid out" only when something was sent. */
+export function stateLabel(row: Pick<QueueRow, 'state' | 'transfer_sent'>): string {
+  return row.state === 'processing' && !row.transfer_sent ? 'Released, nothing sent' : STATE_LABELS[row.state];
+}
+
+export function sinceText(iso: string | null | undefined, now = Date.now()): string {
+  if (!iso) return '';
+  const minutes = Math.max(0, Math.floor((now - Date.parse(iso)) / 60_000));
+  if (minutes < 60) return `since ${minutes} min`;
+  if (minutes < 2880) return `since ${Math.floor(minutes / 60)} h`;
+  return `since ${Math.floor(minutes / 1440)} days`;
+}
+
+/** What a released payout that has not been paid is waiting for, and who has to act. */
+export function releasedNote(row: Pick<QueueRow, 'method' | 'transfer_sent'>, transfersAllowed: boolean): string {
+  if (row.transfer_sent) return 'Sent to Flutterwave. Waiting for its answer; it is checked automatically.';
+  if (row.method !== 'transfer') {
+    return 'AskAlert sends nothing for this one. Check the provider statement and record it in Reconciliation, or pay the vendor by bank transfer and mark it paid.';
+  }
+  return transfersAllowed
+    ? 'Not sent yet. It goes to Flutterwave on the next run.'
+    : 'Automatic transfer is off, so nothing will be sent. Pay the vendor by bank transfer and mark it paid.';
 }
 
 /** Whether the ledger lines add up, shown to the admin before releasing. */

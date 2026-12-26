@@ -173,7 +173,8 @@ export const tests = [
       const names = ['270_processing_fee_settings_and_charge', '271_processing_fee_check_after_payment',
         '272_processing_fee_refunds_and_reports', '273_payment_figures_super_admin_only',
         // Later layers over the same functions come off first and go back last.
-        '280_payout_fee_vendor', '281_round_total_to_naira', '282_fixed_fee_per_payment'].map((n) => `20261211000${n}`);
+        '280_payout_fee_vendor', '281_round_total_to_naira', '282_fixed_fee_per_payment',
+        '284_settlement_visible', '285_payout_release_clarity'].map((n) => `20261211000${n}`);
       // Run inside a transaction that is undone: a connection that saw the columns dropped keeps a stale row type.
       await ctx.admin.query('begin');
       try {

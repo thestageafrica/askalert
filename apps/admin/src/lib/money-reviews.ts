@@ -1,3 +1,4 @@
+import { moneyProblem } from './money-errors';
 import { z } from 'zod';
 
 /** What admin_list_inspection_reviews and admin_list_price_cases return. */
@@ -104,5 +105,5 @@ export function reviewError(message: string): string {
   if (/not_pending|not_releasable|not_open/.test(message)) return 'This was already decided. Refresh the list.';
   if (message.includes('booking_moved_on')) return 'The booking moved on. Refresh the list.';
   if (message.includes('nothing_to_refund')) return 'There is nothing left to refund on this booking.';
-  return 'Could not save the decision. Try again.';
+  return moneyProblem(message).text;
 }

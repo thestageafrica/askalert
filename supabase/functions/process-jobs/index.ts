@@ -42,7 +42,7 @@ import { raiseJobAlert } from './job-alert.ts';
 import { HANDLED_JOB_TYPES } from './job-types.ts';
 import { drainBookingWhatsApp } from './booking-deliveries.ts';
 import { drainVendorAlerts } from './vendor-alert-deliveries.ts';
-import { runPayoutTransfers } from './payout-transfers.ts';
+import { runPayoutStatusChecks, runPayoutTransfers } from './payout-transfers.ts';
 import { createBankDeps, drainBankDecisions } from './bank-whatsapp.ts';
 import { renderEmail } from '../_shared/auth-email/email.ts';
 import { ResendEmailProvider } from '../_shared/auth-email/providers/resend.ts';
@@ -1374,6 +1374,7 @@ Deno.serve(async (request) => {
   let payoutTransfers: unknown = null;
   try {
     payoutTransfers = await runPayoutTransfers(client, safeLog);
+    await runPayoutStatusChecks(client, safeLog);
   } catch (err) {
     const code = err instanceof Error ? err.message : 'payout_transfer_error';
     safeLog({ event: 'payout_transfer_run_error', code: code.slice(0, 80) });

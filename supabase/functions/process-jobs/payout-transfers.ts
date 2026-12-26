@@ -113,3 +113,72 @@ export async function runPayoutTransfers(client: JobClient, log: SafeLog): Promi
   }
   return result;
 }
+
+/** The provider's answer about one sent transfer: its status, or null when it cannot be read. */
+export function transferStatusOf(body: Record<string, unknown> | null, reference: string): string | null {
+  if (body?.status !== 'success') return null;
+  const data = body.data as unknown;
+  const one = (Array.isArray(data) ? data.find((d) => (d as Record<string, unknown>)?.reference === reference) : data) as
+    | Record<string, unknown>
+    | null
+    | undefined;
+  // Never act on an answer about a different transfer.
+  if (!one || one.reference !== reference) return null;
+  const state = String(one.status ?? '').toUpperCase();
+  return state || null;
+}
+
+export type PayoutStatusResult = { checked: number; paid: number; failed: number; waiting: number };
+
+/** Asks the provider about transfers that were sent and have had no answer. The webhook stays the usual route. */
+export async function runPayoutStatusChecks(client: JobClient, log: SafeLog): Promise<PayoutStatusResult> {
+  const result: PayoutStatusResult = { checked: 0, paid: 0, failed: 0, waiting: 0 };
+  const due = await client.rpc('service_payout_status_due', { p_limit: 10 });
+  if (due.error) {
+    log({ event: 'payout_status_due_failed', code: String(due.error.message ?? '').slice(0, 80) });
+    return result;
+  }
+  const rows = (Array.isArray(due.data) ? due.data : []) as { payout_id: string; send_reference: string; provider_transfer_id: string }[];
+  if (rows.length === 0) return result;
+
+  const { data: settings } = await client.from('payment_provider_settings').select('sandbox').eq('id', 'default').maybeSingle();
+  const key = (settings?.sandbox ?? true)
+    ? (Deno.env.get('FLW_SECRET_KEY_TEST') ?? Deno.env.get('FLW_SECRET_KEY') ?? '')
+    : (Deno.env.get('FLW_SECRET_KEY') ?? '');
+  if (!key) {
+    log({ event: 'payout_status_no_key' });
+    return result;
+  }
+
+  for (const row of rows) {
+    result.checked += 1;
+    // A numeric id names the transfer; otherwise (a duplicate answer) it is looked up by our own reference.
+    const url = /^[0-9]+$/.test(row.provider_transfer_id)
+      ? `https://api.flutterwave.com/v3/transfers/${row.provider_transfer_id}`
+      : `https://api.flutterwave.com/v3/transfers?reference=${encodeURIComponent(row.send_reference)}`;
+    let state: string | null = null;
+    try {
+      const res = await fetch(url, { headers: { Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(20_000) });
+      if (res.ok) state = transferStatusOf((await res.json().catch(() => null)) as Record<string, unknown> | null, row.send_reference);
+    } catch {
+      state = null;
+    }
+    if (state === 'SUCCESSFUL' || state === 'FAILED' || state === 'REVERSED') {
+      const done = await client.rpc('service_payout_transfer_event', {
+        p_reference: row.send_reference,
+        p_status: state,
+        p_provider_id: row.provider_transfer_id,
+      });
+      if (done.error) {
+        log({ event: 'payout_status_report_failed', payoutId: row.payout_id, code: String(done.error.message ?? '').slice(0, 80) });
+        continue;
+      }
+      if (state === 'SUCCESSFUL') result.paid += 1;
+      else result.failed += 1;
+    } else {
+      result.waiting += 1;
+    }
+    log({ event: 'payout_status_checked', payoutId: row.payout_id, state });
+  }
+  return result;
+}
