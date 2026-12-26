@@ -5690,6 +5690,13 @@ function isAllowedAskAlertUrl(raw) {
     return false;
   }
 }
+var HANDLE_STOP = "down|up|not|the|a|an|my|your|on|off|fine|ok|okay|working|same|available|open|there|here|this|that|faster|better|easier|slow|free|bad|good|broken|busy|for|to|and|or|is|na|now|pot|later|tomorrow|today|yesterday|page|story|stories|post|posts|reel|reels|photo|photos|picture|pictures|pics|shot|shots|video|videos|live|account|handle|username|number|message|chat|group|link|app|too|also|please|abeg|just|yet";
+var NAME = `@?(?!(?:${HANDLE_STOP})(?![a-z0-9._]))[a-z0-9._]{3,}`;
+var HANDLE_FORMS = [
+  new RegExp(`()(?<![a-z])(?:instagram|insta|snapchat|snap|ig)\\s*(?:[:=]|\\s[-\u2013\u2014]\\s)\\s*${NAME}`, "gi"),
+  new RegExp(`((?<![a-z])(?:my|our|add|follow|me\\s+on)\\s+(?:insta|ig|snap)\\s+(?:(?:is|na)\\s+)?)${NAME}`, "gi"),
+  new RegExp(`(^\\s*|[.!?,;:]\\s*)(?:insta|ig|snap)\\s+${NAME}(?=\\s*(?:$|[.!?,;]))`, "gi")
+];
 function replaceDigitLookalikes(input) {
   return input.replace(/[Oo]/g, "0").replace(/[Il|]/g, "1").replace(/[Ss]/g, "5").replace(/[Bb]/g, "8");
 }
@@ -5762,6 +5769,12 @@ function maskContactDetails(text) {
   if (handleRe.test(next)) {
     next = next.replace(handleRe, `$1${MASK}`);
     reasons.add("social");
+  }
+  for (const form of HANDLE_FORMS) {
+    next = next.replace(form, (_match, lead) => {
+      reasons.add("social");
+      return `${lead}${MASK}`;
+    });
   }
   const phraseRe = /\b(?:call\s*me|dm\s*me|text\s*me|whatsapp\s*me|wa\s*me|hit\s*me\s*up|ping\s*me|reach\s*me)\b/gi;
   if (phraseRe.test(next)) {

@@ -34,6 +34,18 @@ function isAllowedAskAlertUrl(raw: string): boolean {
   }
 }
 
+/** Words that follow "insta", "ig" or "snap" in ordinary talk. The same list as mask_relay_contacts in the database. */
+const HANDLE_STOP =
+  'down|up|not|the|a|an|my|your|on|off|fine|ok|okay|working|same|available|open|there|here|this|that|faster|better|easier|slow|free|bad|good|broken|busy|for|to|and|or|is|na|now|pot|later|tomorrow|today|yesterday|page|story|stories|post|posts|reel|reels|photo|photos|picture|pictures|pics|shot|shots|video|videos|live|account|handle|username|number|message|chat|group|link|app|too|also|please|abeg|just|yet';
+const NAME = `@?(?!(?:${HANDLE_STOP})(?![a-z0-9._]))[a-z0-9._]{3,}`;
+
+/** "IG: name", "snap - name", "my insta name", or a message that is just "insta name". The lead-in is kept. */
+const HANDLE_FORMS: readonly RegExp[] = [
+  new RegExp(`()(?<![a-z])(?:instagram|insta|snapchat|snap|ig)\\s*(?:[:=]|\\s[-–—]\\s)\\s*${NAME}`, 'gi'),
+  new RegExp(`((?<![a-z])(?:my|our|add|follow|me\\s+on)\\s+(?:insta|ig|snap)\\s+(?:(?:is|na)\\s+)?)${NAME}`, 'gi'),
+  new RegExp(`(^\\s*|[.!?,;:]\\s*)(?:insta|ig|snap)\\s+${NAME}(?=\\s*(?:$|[.!?,;]))`, 'gi'),
+];
+
 function replaceDigitLookalikes(input: string): string {
   return input
     .replace(/[Oo]/g, '0')
@@ -129,6 +141,13 @@ export function maskContactDetails(text: string): MaskResult {
   if (handleRe.test(next)) {
     next = next.replace(handleRe, `$1${MASK}`);
     reasons.add('social');
+  }
+
+  for (const form of HANDLE_FORMS) {
+    next = next.replace(form, (_match, lead: string) => {
+      reasons.add('social');
+      return `${lead}${MASK}`;
+    });
   }
 
   const phraseRe =

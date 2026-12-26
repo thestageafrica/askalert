@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 4,
   "maskVersion": 1,
   "rules": [
     {
@@ -294,6 +294,27 @@
         "anger"
       ],
       "pattern": "angry|furious|refund\\s+now|lawyer|police|useless"
+    },
+    {
+      "id": "con-handle-sep",
+      "flags": [
+        "contact_leak"
+      ],
+      "pattern": "(^|[^a-z])(instagram|insta|snapchat|snap|ig)\\s*([:=]|\\s-\\s)\\s*@?(?!(down|up|not|the|a|an|my|your|on|off|fine|ok|okay|working|same|available|open|there|here|this|that|faster|better|easier|slow|free|bad|good|broken|busy|for|to|and|or|is|na|now|pot|later|tomorrow|today|yesterday|page|story|stories|post|posts|reel|reels|photo|photos|picture|pictures|pics|shot|shots|video|videos|live|account|handle|username|number|message|chat|group|link|app|too|also|please|abeg|just|yet)($|[^a-z0-9._]))[a-z0-9._]{3,}"
+    },
+    {
+      "id": "con-handle-mine",
+      "flags": [
+        "contact_leak"
+      ],
+      "pattern": "(^|[^a-z])(my|our|add|follow|me\\s+on)\\s+(insta|ig|snap)\\s+((is|na)\\s+)?@?(?!(down|up|not|the|a|an|my|your|on|off|fine|ok|okay|working|same|available|open|there|here|this|that|faster|better|easier|slow|free|bad|good|broken|busy|for|to|and|or|is|na|now|pot|later|tomorrow|today|yesterday|page|story|stories|post|posts|reel|reels|photo|photos|picture|pictures|pics|shot|shots|video|videos|live|account|handle|username|number|message|chat|group|link|app|too|also|please|abeg|just|yet)($|[^a-z0-9._]))[a-z0-9._]{3,}"
+    },
+    {
+      "id": "con-handle-short",
+      "flags": [
+        "contact_leak"
+      ],
+      "pattern": "(^\\s*|[.!?,;:]\\s*)(insta|ig|snap)\\s+@?(?!(down|up|not|the|a|an|my|your|on|off|fine|ok|okay|working|same|available|open|there|here|this|that|faster|better|easier|slow|free|bad|good|broken|busy|for|to|and|or|is|na|now|pot|later|tomorrow|today|yesterday|page|story|stories|post|posts|reel|reels|photo|photos|picture|pictures|pics|shot|shots|video|videos|live|account|handle|username|number|message|chat|group|link|app|too|also|please|abeg|just|yet)($|[^a-z0-9._]))[a-z0-9._]{3,}\\s*($|[.!?,;])"
     }
   ],
   "maskRules": [
@@ -353,7 +374,10 @@
       "What time is good for the inspection tomorrow?",
       "Total for the two rooms is ₦120,000",
       "I will transfer the balance after the work through the app",
-      "Please pay the deposit in the app to confirm the slot"
+      "Please pay the deposit in the app to confirm the slot",
+      "Oh snap, the price is ₦45,000",
+      "I will post it on my insta page on 12/03/2026",
+      "Snap a photo of the meter at house 12"
     ],
     "block": [
       {
@@ -468,6 +492,24 @@
       },
       {
         "text": "Telegram is better, find you on facebook",
+        "flags": [
+          "contact_leak"
+        ]
+      },
+      {
+        "text": "IG: chidifix",
+        "flags": [
+          "contact_leak"
+        ]
+      },
+      {
+        "text": "insta chidifix",
+        "flags": [
+          "contact_leak"
+        ]
+      },
+      {
+        "text": "snap - chidifix",
         "flags": [
           "contact_leak"
         ]

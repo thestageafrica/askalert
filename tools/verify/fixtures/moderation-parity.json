@@ -826,6 +826,21 @@
     "masked": "Please pay the deposit in the app to confirm the slot"
   },
   {
+    "text": "Oh snap, the price is ₦45,000",
+    "flags": [],
+    "masked": "Oh snap, the price is ₦45,000"
+  },
+  {
+    "text": "I will post it on my insta page on 12/03/2026",
+    "flags": [],
+    "masked": "I will post it on my insta page on 12/03/2026"
+  },
+  {
+    "text": "Snap a photo of the meter at house 12",
+    "flags": [],
+    "masked": "Snap a photo of the meter at house 12"
+  },
+  {
     "text": "Transfer to my Kuda account after the job",
     "flags": [
       "off_platform_pay",
@@ -960,5 +975,26 @@
       "contact_leak"
     ],
     "masked": "[contact hidden], find you [contact hidden]"
+  },
+  {
+    "text": "IG: chidifix",
+    "flags": [
+      "contact_leak"
+    ],
+    "masked": "IG: chidifix"
+  },
+  {
+    "text": "insta chidifix",
+    "flags": [
+      "contact_leak"
+    ],
+    "masked": "insta chidifix"
+  },
+  {
+    "text": "snap - chidifix",
+    "flags": [
+      "contact_leak"
+    ],
+    "masked": "snap - chidifix"
   }
 ]

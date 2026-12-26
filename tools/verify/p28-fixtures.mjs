@@ -10,10 +10,13 @@ const FILES = {
   221: '20261211000221_phone_after_payment.sql',
   247: '20261211000247_paid_chat_number_not_flagged.sql',
   294: '20261211000294_after_payment_wording_and_whatsapp_phones.sql',
+  302: '20261211000302_handles_and_split_numbers.sql',
 };
 
 export async function reapplyLater(admin, ...numbers) {
   // 247 changes functions that 221 writes, so putting 221 back always puts 247 back after it.
-  const all = numbers.includes(221) && !numbers.includes(247) ? [...numbers, 247] : numbers;
+  const all = numbers.includes(221) && !numbers.includes(247) ? [...numbers, 247] : [...numbers];
+  // 302 rewrites what 217 and 221 define.
+  if (numbers.includes(217) || numbers.includes(221)) all.push(302);
   for (const n of all) await admin.query(readFileSync(new URL(`../../supabase/migrations/${FILES[n]}`, import.meta.url), 'utf8'));
 }

@@ -63,3 +63,24 @@ describe('maskContactDetails', () => {
     expect(result.text).not.toContain('evil.example');
   });
 });
+
+describe('maskContactDetails short handle forms', () => {
+  it.each(['IG: chidifix', 'insta chidifix', 'snap - chidifix', 'my insta chidi', 'My price is fine. ig chidifix'])(
+    'hides %s',
+    (input) => {
+      const result = maskContactDetails(input);
+      expect(result.text).not.toMatch(/chidi/);
+      expect(result.reasons).toContain('social');
+    },
+  );
+  it.each([
+    'The price is N45,000',
+    'Meet on 12/03/2026 at house 12',
+    'Oh snap, sorry',
+    'the insta pot is broken',
+    'I saw it on insta yesterday',
+    'Snap a photo of the meter',
+  ])('leaves %s alone', (input) => {
+    expect(maskContactDetails(input).text).toBe(input);
+  });
+});
