@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PAYOUT_FEE_SENTENCE, earningStatus, earningTotals, payoutFigures, type Earning } from './earnings-remote';
+import { PAYOUT_FEE_SENTENCE, earningStatus, feeAdjustedText, earningTotals, payoutFigures, type Earning } from './earnings-remote';
 import { earningTabCounts, earningTone, earningTrack, earningsCsv, filterEarnings, groupEarningsByMonth, monthlyBars } from './earnings-view';
 
 const NOW = Date.parse('2026-12-15T12:00:00Z');
@@ -73,5 +73,21 @@ describe('payout fee on the earnings screen', () => {
     expect(head).toContain('"Payout fee (NGN)","You receive (NGN)"');
     expect(line).toContain('"6020.00","26.88","5993.12"');
     expect(PAYOUT_FEE_SENTENCE).not.toMatch(/escrow|held|hold|protected|commission/i);
+  });
+});
+
+describe('a payout whose fee AskAlert changed', () => {
+  const changed = row({ fee_adjusted: true, gross_minor: 100_000, payout_fee_minor: 100, net_minor: 99_900, fee_original_minor: 2_688, fee_message: 'Waived in part.' });
+
+  it('has fixed wording with both amounts on screen', () => {
+    expect(feeAdjustedText(changed)).toMatch(/^Payout fee adjusted by AskAlert: original fee ₦\s?26\.88, fee charged ₦\s?1\.00\.$/);
+    expect(feeAdjustedText(row({}))).toBeNull();
+  });
+
+  it('carries the wording, the original fee and the message into the CSV', () => {
+    const [head, line] = earningsCsv([changed], NOW).split('\r\n');
+    expect(head).toContain('"Fee note","Original fee (NGN)","Message from AskAlert"');
+    expect(line).toContain('"Payout fee adjusted by AskAlert","26.88","Waived in part."');
+    expect(earningsCsv([row({})], NOW).split('\r\n')[1]).toMatch(/"","",""$/);
   });
 });

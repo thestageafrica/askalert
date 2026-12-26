@@ -13,6 +13,8 @@ const rowSchema = z.object({
   business_days: z.number().int().optional(),
   bank_reference: z.string().nullable().optional(),
   fee_adjusted: z.boolean().optional(),
+  fee_original_minor: z.number().int().nullable().optional(),
+  fee_message: z.string().nullable().optional(),
   stage: z.string().nullable(),
   frozen: z.boolean(),
   review_status: z.string().nullable(),
@@ -49,6 +51,18 @@ export async function listEarnings(client: AskAlertSupabase): Promise<Earning[] 
   const { data, error } = await (client as unknown as SupabaseClient).rpc('vendor_list_earnings');
   const parsed = z.array(rowSchema).safeParse(data);
   return !error && parsed.success ? parsed.data : null;
+}
+
+export const FEE_ADJUSTED = 'Payout fee adjusted by AskAlert';
+const naira = new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' });
+
+/** What the vendor is told about a changed fee. The reason for it is never sent to the browser. */
+export function feeAdjustedText(row: Earning): string | null {
+  if (!row.fee_adjusted) return null;
+  const charged = naira.format(payoutFigures(row).feeMinor / 100);
+  return row.fee_original_minor == null
+    ? `${FEE_ADJUSTED}: fee charged ${charged}.`
+    : `${FEE_ADJUSTED}: original fee ${naira.format(row.fee_original_minor / 100)}, fee charged ${charged}.`;
 }
 
 export function earningStatus(row: Earning, now: number): string {

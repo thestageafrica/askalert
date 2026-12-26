@@ -303,3 +303,20 @@ describe('buyer wording', () => {
     expect(negotiation.text).not.toMatch(/\boffer\b/i);
   });
 });
+
+describe('a payout whose fee AskAlert changed', () => {
+  it('says so, shows both fees, even when the new fee is nothing, and carries the message', () => {
+    const email = renderVendorEventEmail({
+      kind: 'payout',
+      eventType: 'payout.sent',
+      title: 'Payout sent',
+      body: '',
+      path: '/vendor/earnings/',
+      logoUrl: LOGO,
+      facts: { amountMinor: 1000000, payoutGrossMinor: 1000000, payoutFeeMinor: 0, payoutFeeOriginalMinor: 2688, payoutFeeMessage: 'Waived this once.' },
+    });
+    for (const part of ['Payout fee adjusted by AskAlert', 'Original payout fee', '26.88', 'Payout fee charged', 'Message from AskAlert: Waived this once.']) {
+      expect(email.text).toContain(part);
+    }
+  });
+});

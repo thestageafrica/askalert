@@ -258,6 +258,7 @@ export const tests = [
       try {
         const found = async () => (await one(ctx, "select to_regprocedure('public.payout_fee_apply(uuid)') f")).f;
         // The later layer over the release and queue functions comes off first and goes back last.
+        await ctx.admin.query(file('rollbacks', '20261211000292_payout_fee_note.down.sql'));
         await ctx.admin.query(file('rollbacks', '20261211000289_payout_handling_record.down.sql'));
         await ctx.admin.query(file('rollbacks', '20261211000288_payout_method_choice.down.sql'));
         await ctx.admin.query(file('rollbacks', '20261211000287_payout_fee_on_every_route.down.sql'));
@@ -269,6 +270,7 @@ export const tests = [
         await ctx.admin.query(file('migrations', '20261211000287_payout_fee_on_every_route.sql'));
         await ctx.admin.query(file('migrations', '20261211000288_payout_method_choice.sql'));
         await ctx.admin.query(file('migrations', '20261211000289_payout_handling_record.sql'));
+        await ctx.admin.query(file('migrations', '20261211000292_payout_fee_note.sql'));
         assert.notEqual(await found(), null);
       } finally {
         await ctx.admin.query('rollback');

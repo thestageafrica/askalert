@@ -11,7 +11,7 @@ import { accountLabel, ledgerBalanced, queueSchema, releasedNote, sinceText, sta
 import { moneyProblem, type MoneyProblem } from '../../lib/money-errors';
 import { MoneyProblemNotice } from '../money-problem';
 import { PayoutMethod } from './payout-method';
-import { handlingText, type HandlingMap } from '../../lib/payout-handling';
+import { feeChangeText, handlingText, type HandlingMap } from '../../lib/payout-handling';
 import { fetchPayoutHandling } from '../../lib/fetch-payout-handling';
 import {
   ConfirmDialog,
@@ -48,6 +48,7 @@ function Row({ row, handled, mode, transfersAllowed, defaultRoute, onDone }: { r
   const [bankRef, setBankRef] = useState('');
   const [newFee, setNewFee] = useState('');
   const [feeWhy, setFeeWhy] = useState('');
+  const [feeMessage, setFeeMessage] = useState('');
   const [asking, setAsking] = useState<ReleaseFn | null>(null);
 
   const act = async (fn: ReleaseFn) => {
@@ -135,6 +136,7 @@ function Row({ row, handled, mode, transfersAllowed, defaultRoute, onDone }: { r
         </p>
       ) : null}
       {row.state === 'processing' || row.state === 'failed' ? <p className="mt-1 text-xs">{handlingText(handled[row.id])}</p> : null}
+      {feeChangeText(handled[row.id]) ? <p className="mt-1 text-xs">{feeChangeText(handled[row.id])}</p> : null}
       {row.state === 'processing' ? <p className="mt-1 text-xs font-semibold text-muted-foreground">{releasedNote(row, transfersAllowed)}</p> : null}
       <dl className="mt-3 grid grid-cols-3 gap-2 text-xs tabular-nums">
         <div><dt className="text-muted-foreground">Gross</dt><dd className="font-semibold">{formatNairaFromKobo(row.gross_minor)}</dd></div>
@@ -233,6 +235,9 @@ function Row({ row, handled, mode, transfersAllowed, defaultRoute, onDone }: { r
             {newFee !== '' ? (
               <input value={feeWhy} onChange={(e) => setFeeWhy(e.target.value)} placeholder="Why the fee changes" aria-label="Why the fee changes" className={`${FILTER_FIELD_CLASS} min-w-40 flex-1 text-sm`} />
             ) : null}
+            {newFee !== '' ? (
+              <input value={feeMessage} onChange={(e) => setFeeMessage(e.target.value)} maxLength={140} placeholder="Message for the vendor (optional, they see this)" aria-label="Message for the vendor" className={`${FILTER_FIELD_CLASS} min-w-40 flex-1 text-sm`} />
+            ) : null}
             <input value={why} onChange={(e) => setWhy(e.target.value)} placeholder="Reason" aria-label="Reason" className={`${FILTER_FIELD_CLASS} min-w-40 flex-1 text-sm`} />
             <input value={bankRef} onChange={(e) => setBankRef(e.target.value)} placeholder="Bank transfer reference (not an account number)" aria-label="Bank transfer reference" className={`${FILTER_FIELD_CLASS} min-w-40 flex-1 text-sm`} />
             <Button
@@ -245,6 +250,7 @@ function Row({ row, handled, mode, transfersAllowed, defaultRoute, onDone }: { r
                 p_reason: why.trim(),
                 p_bank_reference: bankRef.trim(),
                 ...(newFee !== '' ? { p_fee_override_minor: Math.round(Number(newFee) * 100), p_fee_reason: feeWhy.trim() } : {}),
+                ...(newFee !== '' && feeMessage.trim() ? { p_fee_vendor_message: feeMessage.trim() } : {}),
               }, 'Marked paid. The vendor has been told.')}
             >
               Mark paid

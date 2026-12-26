@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { cn } from '@askalert/ui';
-import { PAYOUT_FEE_SENTENCE, earningStage, earningStatus, payoutFigures, type Earning } from '../../../lib/vendor/earnings-remote';
+import { PAYOUT_FEE_SENTENCE, earningStage, earningStatus, feeAdjustedText, payoutFigures, type Earning } from '../../../lib/vendor/earnings-remote';
 import { TRACK_STEPS, earningDate, earningTone, earningTrack, type EarningTone } from '../../../lib/vendor/earnings-view';
 import { formatKoboNGN } from '../../../lib/vendor/format-money';
 import { ChevronDownIcon } from '../../support/icons';
@@ -119,9 +119,14 @@ export function EarningRow({ row, now }: { row: Earning; now: number }) {
               : row.below_minimum
                 ? 'Your balance is below the minimum payout. This will be sent with your next payout.'
                 : PAYOUT_FEE_SENTENCE}
-            {row.fee_adjusted ? ' AskAlert changed the payout fee on this one.' : ''}
             {row.carried_in_minor ? ` Includes ${formatKoboNGN(row.carried_in_minor)} carried over from earlier.` : ''}
           </p>
+          {row.fee_adjusted ? (
+            <p className="break-words text-xs font-semibold text-foreground">
+              {feeAdjustedText(row)}
+              {row.fee_message ? <span className="block font-normal">Message from AskAlert: {row.fee_message}</span> : null}
+            </p>
+          ) : null}
           <div className="flex flex-wrap gap-x-5">
             {row.request_id ? (
               <Link href={`/vendor/bookings/detail/?id=${row.request_id}`} className="inline-flex min-h-11 items-center text-sm font-bold text-orange-text">

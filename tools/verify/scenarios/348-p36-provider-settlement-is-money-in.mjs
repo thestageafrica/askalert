@@ -99,6 +99,7 @@ export const tests = [
       const file = (name) => readFileSync(repo(`supabase/rollbacks/${name}.down.sql`), 'utf8');
       await ctx.admin.query('begin');
       try {
+        await ctx.admin.query(file('20261211000292_payout_fee_note'));
         await ctx.admin.query(file('20261211000289_payout_handling_record'));
         await ctx.admin.query(file('20261211000288_payout_method_choice'));
         await ctx.admin.query(file('20261211000287_payout_fee_on_every_route'));

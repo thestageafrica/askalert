@@ -1,5 +1,5 @@
 /** What the Earnings screen shows: tabs, months, the chart and the download. Pure, so it can be tested. */
-import { countedMinor, earningStage, earningStatus, payoutFigures, type Earning } from './earnings-remote';
+import { countedMinor, earningStage, earningStatus, FEE_ADJUSTED, payoutFigures, type Earning } from './earnings-remote';
 
 export type EarningTab = 'all' | 'waiting' | 'paid' | 'attention';
 export type EarningTone = 'paid' | 'ready' | 'waiting' | 'paused' | 'problem' | 'cancelled';
@@ -98,7 +98,7 @@ const naira = (minor: number) => `${Math.trunc(minor / 100)}.${String(minor % 10
 const cell = (value: string) => `"${(/^[=+\-@\t\r]/.test(value) ? `'${value}` : value).replace(/"/g, '""')}"`;
 
 export function earningsCsv(rows: readonly Earning[], now: number): string {
-  const head = ['Date', 'Job reference', 'Service', 'Job', 'Stage', 'Status', 'Amount (NGN)', 'Payout fee (NGN)', 'You receive (NGN)'];
+  const head = ['Date', 'Job reference', 'Service', 'Job', 'Stage', 'Status', 'Amount (NGN)', 'Payout fee (NGN)', 'You receive (NGN)', 'Fee note', 'Original fee (NGN)', 'Message from AskAlert'];
   const lines = rows.map((row) =>
     [
       new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Lagos' }).format(new Date(earningDate(row))),
@@ -110,6 +110,9 @@ export function earningsCsv(rows: readonly Earning[], now: number): string {
       naira(payoutFigures(row).grossMinor),
       naira(payoutFigures(row).feeMinor),
       naira(countedMinor(row)),
+      row.fee_adjusted ? FEE_ADJUSTED : '',
+      row.fee_adjusted && row.fee_original_minor != null ? naira(row.fee_original_minor) : '',
+      row.fee_adjusted ? (row.fee_message ?? '') : '',
     ]
       .map(cell)
       .join(','),

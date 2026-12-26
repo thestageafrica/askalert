@@ -86,6 +86,10 @@ export type VendorEventFacts = {
   amountMinor?: number;
   payoutGrossMinor?: number;
   payoutFeeMinor?: number;
+  /** Set when AskAlert changed the payout fee: what it would have been. */
+  payoutFeeOriginalMinor?: number;
+  /** What an admin wrote for the vendor about that change. */
+  payoutFeeMessage?: string;
   planName?: string;
 };
 
@@ -103,6 +107,11 @@ function idOf(value: unknown): string | undefined {
 }
 function minor(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : undefined;
+}
+
+/** A fee can be nothing at all, unlike other amounts. */
+function feeMinorOf(value: unknown): number | undefined {
+  return value === 0 ? 0 : minor(value);
 }
 
 /** Reads the facts the database sent. Unknown keys are dropped, so a budget field can never reach an email. */
@@ -128,7 +137,9 @@ export function parseVendorFacts(raw: unknown): VendorEventFacts {
     when: text(r.when, 60),
     amountMinor: minor(r.amountMinor),
     payoutGrossMinor: minor(r.payoutGrossMinor),
-    payoutFeeMinor: minor(r.payoutFeeMinor),
+    payoutFeeMinor: feeMinorOf(r.payoutFeeMinor),
+    payoutFeeOriginalMinor: feeMinorOf(r.payoutFeeOriginalMinor),
+    payoutFeeMessage: text(r.payoutFeeMessage, 140),
     planName: text(r.planName, 60),
   };
   for (const key of Object.keys(facts) as Array<keyof VendorEventFacts>) {
@@ -390,19 +401,27 @@ function build(kind: VendorEventKind, input: VendorEventEmailInput, facts: Vendo
           : state === 'failed'
             ? `We could not send ${amount ?? 'your payout'}. Check your payout details and we will try again.`
             : `We are processing ${amount ?? 'your payout'}. We tell you when it is sent.`;
+      const original = facts.payoutFeeOriginalMinor;
       return {
         subject: heading,
         label: 'Payout',
         heading,
         intro:
-          facts.payoutFeeMinor !== undefined
-            ? `${intro} The payout fee is the cost of sending money to your bank.`
-            : intro,
+          original !== undefined
+            ? `${intro} Payout fee adjusted by AskAlert.${facts.payoutFeeMessage ? ` Message from AskAlert: ${facts.payoutFeeMessage}` : ''}`
+            : facts.payoutFeeMinor !== undefined
+              ? `${intro} The payout fee is the cost of sending money to your bank.`
+              : intro,
         rows: [
           ...(facts.payoutFeeMinor !== undefined && facts.payoutGrossMinor !== undefined
             ? [
                 ...row('Amount', formatMoneyMinor(facts.payoutGrossMinor, facts.currency ?? 'NGN')),
-                ...row('Payout fee', formatMoneyMinor(facts.payoutFeeMinor, facts.currency ?? 'NGN')),
+                ...(original !== undefined
+                  ? [
+                      ...row('Original payout fee', formatMoneyMinor(original, facts.currency ?? 'NGN')),
+                      ...row('Payout fee charged', formatMoneyMinor(facts.payoutFeeMinor, facts.currency ?? 'NGN')),
+                    ]
+                  : row('Payout fee', formatMoneyMinor(facts.payoutFeeMinor, facts.currency ?? 'NGN'))),
                 ...row('You receive', amount),
               ]
             : row('Amount', amount)),

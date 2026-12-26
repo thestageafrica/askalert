@@ -5,7 +5,7 @@ import type { AdminRpcClient } from '@askalert/db';
 import { fetchAdminPayouts, type AdminPayoutRow } from '../../lib/payments-admin';
 import { adminBrowserClient } from '../../lib/supabase-browser';
 import { formatNairaFromKobo } from '../../lib/format-naira';
-import { csvCell, handlerLabel, methodLabel, type HandlingMap } from '../../lib/payout-handling';
+import { csvCell, feeChangeText, handlerLabel, methodLabel, type HandlingMap } from '../../lib/payout-handling';
 import { fetchPayoutHandling } from '../../lib/fetch-payout-handling';
 import { Button } from '@askalert/ui';
 import { textMatches, useUrlFilter, withinRange, ADMIN_RANGES } from '../url-filters';
@@ -38,10 +38,10 @@ const STATUS_OPTIONS = [
 const when = (iso: string) => new Date(iso).toLocaleString('en-NG');
 
 function downloadCsv(rows: readonly AdminPayoutRow[], handling: HandlingMap) {
-  const head = ['Payout', 'Amount (NGN)', 'Status', 'Method', 'Handled by', 'Handled at', 'Bank reference', 'Created', 'Paid'];
+  const head = ['Payout', 'Amount (NGN)', 'Status', 'Method', 'Handled by', 'Handled at', 'Bank reference', 'Created', 'Paid', 'Fee change'];
   const lines = rows.map((r) => {
     const h = handling[r.id];
-    return [r.id, (r.amount_minor / 100).toFixed(2), r.status, methodLabel(h), handlerLabel(h), h?.handled_at ?? '', h?.bank_reference ?? '', r.created_at, r.paid_at ?? '']
+    return [r.id, (r.amount_minor / 100).toFixed(2), r.status, methodLabel(h), handlerLabel(h), h?.handled_at ?? '', h?.bank_reference ?? '', r.created_at, r.paid_at ?? '', feeChangeText(h) ?? '']
       .map(csvCell)
       .join(',');
   });
@@ -62,6 +62,7 @@ const columns = (handling: HandlingMap): ReadonlyArray<Column<AdminPayoutRow>> =
   { key: 'status', header: 'Status', cell: (r) => <StatusBadge status={r.status} /> },
   { key: 'method', header: 'Method', cell: (r) => <span className="text-xs">{r.status === 'pending' ? '—' : methodLabel(handling[r.id])}</span> },
   { key: 'handler', header: 'Handled by', cell: (r) => <span className="text-xs">{r.status === 'pending' ? '—' : handlerLabel(handling[r.id])}</span> },
+  { key: 'fee', header: 'Fee change', cell: (r) => <span className="text-xs">{feeChangeText(handling[r.id]) ?? '—'}</span> },
   { key: 'vendor', header: 'Vendor', cell: (r) => <span className="font-mono text-xs">{r.vendor_profile_id.slice(0, 8)}…</span> },
   {
     key: 'note',

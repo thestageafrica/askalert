@@ -175,7 +175,7 @@ export const tests = [
         // Later layers over the same functions come off first and go back last.
         '280_payout_fee_vendor', '281_round_total_to_naira', '282_fixed_fee_per_payment',
         '284_settlement_visible', '285_payout_release_clarity',
-        '286_provider_settlement_is_payment_in', '287_payout_fee_on_every_route', '288_payout_method_choice', '289_payout_handling_record'].map((n) => `20261211000${n}`);
+        '286_provider_settlement_is_payment_in', '287_payout_fee_on_every_route', '288_payout_method_choice', '289_payout_handling_record', '292_payout_fee_note'].map((n) => `20261211000${n}`);
       // Run inside a transaction that is undone: a connection that saw the columns dropped keeps a stale row type.
       await ctx.admin.query('begin');
       try {

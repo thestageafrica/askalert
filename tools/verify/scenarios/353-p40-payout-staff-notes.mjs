@@ -58,9 +58,10 @@ export const tests = [
         await assert.rejects(() => call(ctx.as, x.vendor, `select id from public.payouts where ${column} is not null`), /permission denied/, column);
       }
       const own = (await call(ctx.as, x.vendor,
-        'select paid_at, manual_reference, fee_override_minor, fee_override_reason from public.payouts where id = $1', [x.payoutId])).rows[0];
+        'select paid_at, manual_reference, fee_override_minor from public.payouts where id = $1', [x.payoutId])).rows[0];
       assert.ok(own.paid_at);
-      assert.deepEqual([own.manual_reference, own.fee_override_minor, own.fee_override_reason], ['TRF-353', 100, 'agreed with vendor']);
+      // The fee override reason went the same way in migration 292 (scenario 354).
+      assert.deepEqual([own.manual_reference, own.fee_override_minor], ['TRF-353', 100]);
 
       const notes = (await one(ctx, sup, 'select public.admin_payout_staff($1::uuid[]) as r', [[x.payoutId]]))[x.payoutId];
       assert.deepEqual([notes.release_note, notes.review_note, notes.manual_reason], ['test', 'NOTE-review', 'NOTE-manual from the company account']);

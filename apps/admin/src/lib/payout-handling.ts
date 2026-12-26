@@ -6,6 +6,16 @@ export const handlingSchema = z.object({
   scheduled: z.boolean(),
   handled_at: z.string().nullable(),
   bank_reference: z.string().nullable(),
+  /** Only for staff: why the fee was changed, and what the vendor was told. */
+  fee_change: z
+    .object({
+      original_minor: z.number().int().nullable(),
+      fee_minor: z.number().int(),
+      reason: z.string().nullable(),
+      message: z.string().nullable(),
+    })
+    .nullable()
+    .optional(),
 });
 export type Handling = z.infer<typeof handlingSchema>;
 export const handlingMapSchema = z.record(handlingSchema);
@@ -34,11 +44,25 @@ export function handlingText(h: Handling | undefined): string {
   return `Method not recorded, handled by ${handlerLabel(h)}, ${when}`;
 }
 
+const naira = new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' });
+
+export function feeChangeText(h: Handling | undefined): string | null {
+  const c = h?.fee_change;
+  if (!c) return null;
+  const from = c.original_minor === null ? 'not recorded' : naira.format(c.original_minor / 100);
+  const said = c.message ? ` Vendor was told: ${c.message}` : '';
+  return `Fee changed from ${from} to ${naira.format(c.fee_minor / 100)}. Internal reason: ${c.reason ?? NOT_RECORDED}.${said}`;
+}
+
 /** The audit log sentence for a payout entry, or null for other entries. */
 export function payoutAuditText(
   row: { action: string; actor: string; tableName: string; payload: Record<string, unknown> },
   nameOf: (userId: string) => string | undefined,
 ): string | null {
+  if (row.tableName === 'payouts' && row.action === 'payout_fee_overridden') {
+    const why = typeof row.payload.reason === 'string' ? row.payload.reason : NOT_RECORDED;
+    return `Payout fee changed by ${nameOf(row.actor) ?? NOT_RECORDED}. Internal reason: ${why}`;
+  }
   if (row.tableName !== 'payouts' || !['payout_handled', 'payout_released', 'payout_marked_paid_manually'].includes(row.action)) return null;
   const who = row.actor === 'scheduled run' ? 'scheduled run' : (nameOf(row.actor) ?? NOT_RECORDED);
   if (row.action === 'payout_marked_paid_manually') return `Manual payout marked paid by ${who}`;
