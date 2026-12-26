@@ -5,6 +5,7 @@ export { Chip } from './chip';
 export { Badge } from './badge';
 export { Card } from './card';
 export { Input } from './input';
+export { keepText, readKeptText, useKeptText } from './kept-text';
 export { Select } from './select';
 export { CoveragePicker } from './coverage-picker';
 export { LocationSelect } from './location-select';

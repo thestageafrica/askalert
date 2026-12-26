@@ -11,7 +11,7 @@ import { PaymentLink, usePaymentLinks } from './payment-links';
 import { csvCell, feeChangeText, handlerLabel, methodLabel, type HandlingMap } from '../../lib/payout-handling';
 import { fetchPayoutHandling } from '../../lib/fetch-payout-handling';
 import { Button } from '@askalert/ui';
-import { textMatches, useUrlFilter, withinRange, ADMIN_RANGES } from '../url-filters';
+import { textMatches, useSearchText, useUrlFilter, withinRange, ADMIN_RANGES } from '../url-filters';
 import {
   DataTable,
   EmptyState,
@@ -90,7 +90,7 @@ export function PayoutsView({ onTotal }: { onTotal?: (total: number) => void }) 
   const [rows, setRows] = useState<AdminPayoutRow[] | null>(null);
   const [total, setTotal] = useState(0);
   const [statusParam, setStatusParam] = useUrlFilter('status');
-  const [q, setQ] = useUrlFilter('q');
+  const [q, setQ] = useSearchText();
   const [range, setRange] = useUrlFilter('range');
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);

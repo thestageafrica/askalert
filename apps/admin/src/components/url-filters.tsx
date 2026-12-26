@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback } from 'react';
-import { Button, Select } from '@askalert/ui';
+import { Button, Select, useKeptText } from '@askalert/ui';
 
 /** Date windows an admin list can be narrowed to. */
 export const ADMIN_RANGES = [
@@ -43,6 +43,11 @@ export function useUrlFilter(key: string): [string, (value: string) => void] {
     [key, params, pathname, router],
   );
   return [value, set];
+}
+
+/** A list's search text: kept in memory, never in the address, because staff search by name. */
+export function useSearchText(): [string, (value: string) => void] {
+  return useKeptText(`admin-search:${usePathname()}`);
 }
 
 type ToolbarProps = {

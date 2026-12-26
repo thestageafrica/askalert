@@ -4,9 +4,8 @@ import Link from 'next/link';
 import { CATEGORY_AVAILABILITY_MESSAGE, TRAVEL_TOUR, travelLinks } from '@askalert/catalog';
 import { useCatalogVersion } from '../../lib/catalog/catalog-sync';
 import { createMoney, formatNaira } from '@askalert/payments/browser';
-import { useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'next/navigation';
-import { Button, Chip, Input, cn } from '@askalert/ui';
+import { useEffect, useMemo } from 'react';
+import { Button, Chip, Input, cn, useKeptText } from '@askalert/ui';
 import { AppHeader } from './app-header';
 import { CategoryGlyph } from './category-glyph';
 import { EmptyState } from './empty-state';
@@ -83,21 +82,13 @@ function isLiveCategory(status: string) {
 }
 
 export function HomeView() {
-  const searchParams = useSearchParams();
   const { requests, ready: storeReady, latestRequest, notifyInterest, addNotifyInterest } = useMockStore();
   const { planName, refresh: refreshPlan } = usePlanStore();
   const { requestRemaining: planRemaining, requestLimit: planLimit, requestUsed: planUsed } =
     useBuyerPlanAllowances();
   const { profile } = useAuth();
   const { categories: allCategories, loading } = useCategories();
-  const [query, setQuery] = useState('');
-
-  useEffect(() => {
-    const fromUrl = searchParams.get('q');
-    if (fromUrl) {
-      setQuery(fromUrl);
-    }
-  }, [searchParams]);
+  const [query, setQuery] = useKeptText('service-search');
 
   // Refresh plan usage from the server each time the home screen mounts,
   // so the card reflects requests created since the last login fetch.
@@ -119,9 +110,6 @@ export function HomeView() {
         serviceMatches.has(category.slug)
       : true,
   );
-  const allServicesHref = query.trim()
-    ? `/app/services/?q=${encodeURIComponent(query.trim())}`
-    : '/app/services/';
 
   const liveChips = allCategories
     .filter((category) => isLiveCategory(category.status))
@@ -503,7 +491,7 @@ export function HomeView() {
               <p className="mt-0.5 text-xs text-muted-foreground">Live now and coming soon</p>
             </div>
             <Link
-              href={allServicesHref}
+              href="/app/services/"
               className="inline-flex min-h-11 shrink-0 items-center text-sm font-semibold text-orange-text"
             >
               See All Services

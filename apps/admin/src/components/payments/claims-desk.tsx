@@ -6,7 +6,7 @@ import { Button } from '@askalert/ui';
 import { fetchAdminClaims, type AdminClaimRow } from '../../lib/payments-admin';
 import { adminBrowserClient } from '../../lib/supabase-browser';
 import { statusLabel } from '../../lib/status-tone';
-import { textMatches, useUrlFilter, withinRange, ADMIN_RANGES } from '../url-filters';
+import { textMatches, useSearchText, useUrlFilter, withinRange, ADMIN_RANGES } from '../url-filters';
 import { ClaimResolution } from '../support/case-resolution';
 import { EmptyState, FILTER_FIELD_CLASS, FilterBar, FilterChips, LoadingRows, Notice, Panel, SearchField, StatusBadge } from '../admin-ui';
 
@@ -27,7 +27,7 @@ export function ClaimsDesk() {
   const [rows, setRows] = useState<AdminClaimRow[] | null>(null);
   const [total, setTotal] = useState(0);
   const [statusParam, setStatusParam] = useUrlFilter('status');
-  const [q, setQ] = useUrlFilter('q');
+  const [q, setQ] = useSearchText();
   const [range, setRange] = useUrlFilter('range');
   // No choice in the address bar means the open claims; "all" is chosen explicitly.
   const status = statusParam || 'open';

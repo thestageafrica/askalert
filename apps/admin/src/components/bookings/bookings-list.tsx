@@ -7,7 +7,7 @@ import { Input, Select } from '@askalert/ui';
 import { BOOKING_STAGES, fetchAdminBookings, stageText, type AdminBookingRow } from '../../lib/bookings-admin';
 import { adminBrowserClient } from '../../lib/supabase-browser';
 import { formatNairaFromKobo } from '../../lib/format-naira';
-import { useUrlFilter } from '../url-filters';
+import { useSearchText, useUrlFilter } from '../url-filters';
 import {
   DataTable,
   EmptyState,
@@ -85,7 +85,7 @@ const COLUMNS: ReadonlyArray<Column<AdminBookingRow>> = [
 
 export function BookingsList() {
   const [stage, setStage] = useUrlFilter('stage');
-  const [q, setQ] = useUrlFilter('q');
+  const [q, setQ] = useSearchText();
   const [from, setFrom] = useUrlFilter('from');
   const [to, setTo] = useUrlFilter('to');
   const [rows, setRows] = useState<AdminBookingRow[] | null>(null);

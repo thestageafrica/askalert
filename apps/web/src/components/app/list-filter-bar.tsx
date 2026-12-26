@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useMemo } from 'react';
-import { Button, cn } from '@askalert/ui';
+import { Button, cn, useKeptText } from '@askalert/ui';
 import {
   RANGE_OPTIONS,
   filtersToQuery,
@@ -14,13 +14,15 @@ import {
 
 /**
  * Keeps the list filters in the address bar (?service=…&status=…), so they survive a reload and can be
- * shared. The page that uses this must sit inside a Suspense boundary.
+ * shared. The search text is kept in memory only, because it can hold names. The page that uses this must
+ * sit inside a Suspense boundary.
  */
 export function useListFilters(): { filters: ListFilters; setFilter: (key: keyof ListFilters, value: string) => void; clear: () => void } {
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
-  const filters = useMemo(() => readFilters(params), [params]);
+  const [q, setQ] = useKeptText(`list-search:${pathname}`);
+  const filters = useMemo(() => ({ ...readFilters(params), q }), [params, q]);
 
   const go = useCallback(
     (next: ListFilters) => {
@@ -32,8 +34,11 @@ export function useListFilters(): { filters: ListFilters; setFilter: (key: keyof
 
   return {
     filters,
-    setFilter: (key, value) => go({ ...filters, [key]: value }),
-    clear: () => go({ q: '', service: '', status: '', range: '', tab: filters.tab }),
+    setFilter: (key, value) => (key === 'q' ? setQ(value) : go({ ...filters, [key]: value })),
+    clear: () => {
+      setQ('');
+      go({ q: '', service: '', status: '', range: '', tab: filters.tab });
+    },
   };
 }
 

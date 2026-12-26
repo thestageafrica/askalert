@@ -1,7 +1,7 @@
 import type { AppRequest } from './types';
 import type { VendorBooking } from '../vendor/types';
 
-/** The choices kept in the address bar. An empty value means "no filter". */
+/** A list's filters. An empty value means "no filter". The search text `q` stays out of the address. */
 export type ListFilters = {
   q: string;
   service: string;
@@ -23,7 +23,7 @@ export const RANGE_OPTIONS = [
 
 export function readFilters(params: { get(name: string): string | null }): ListFilters {
   return {
-    q: (params.get('q') ?? '').slice(0, 80),
+    q: '',
     service: params.get('service') ?? '',
     status: params.get('status') ?? '',
     range: params.get('range') ?? '',
@@ -35,6 +35,7 @@ export function readFilters(params: { get(name: string): string | null }): ListF
 export function filtersToQuery(filters: ListFilters): string {
   const out = new URLSearchParams();
   for (const key of FILTER_KEYS) {
+    if (key === 'q') continue;
     const value = filters[key].trim();
     if (value) out.set(key, value);
   }

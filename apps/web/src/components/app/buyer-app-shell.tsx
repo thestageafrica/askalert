@@ -11,7 +11,7 @@ import {
   type FormEvent,
   type ReactNode,
 } from 'react';
-import { Logo, cn } from '@askalert/ui';
+import { Logo, cn, keepText } from '@askalert/ui';
 import { useAuth } from '../../lib/auth/auth-provider';
 import { useMode } from '../../lib/auth/mode-provider';
 import { useMockStore } from '../../lib/app/mock-store';
@@ -126,11 +126,9 @@ function DesktopBuyerHeader() {
     (event: FormEvent) => {
       event.preventDefault();
       const q = query.trim();
-      if (q) {
-        router.push(`/app/?q=${encodeURIComponent(q)}`);
-      } else {
-        router.push('/app/');
-      }
+      // The text is kept in memory, not in the address: people type names here.
+      keepText('service-search', q);
+      router.push('/app/');
     },
     [query, router],
   );

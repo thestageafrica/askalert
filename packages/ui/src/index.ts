@@ -24,6 +24,8 @@ export type { CardProps } from './card';
 export { Input } from './input';
 export type { InputProps } from './input';
 
+export { keepText, readKeptText, useKeptText } from './kept-text';
+
 export { Select } from './select';
 export type { SelectOption, SelectProps } from './select';
 

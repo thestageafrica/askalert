@@ -1,8 +1,7 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'next/navigation';
-import { Button, Input } from '@askalert/ui';
+import { useMemo } from 'react';
+import { Button, Input, useKeptText } from '@askalert/ui';
 import { AppHeader } from './app-header';
 import { EmptyState } from './empty-state';
 import {
@@ -15,16 +14,8 @@ import { useCatalogVersion } from '../../lib/catalog/catalog-sync';
 import { useCategories } from '../../lib/use-categories';
 
 export function ServicesView() {
-  const searchParams = useSearchParams();
   const { categories, loading } = useCategories();
-  const [query, setQuery] = useState('');
-
-  useEffect(() => {
-    const fromUrl = searchParams.get('q');
-    if (fromUrl) {
-      setQuery(fromUrl);
-    }
-  }, [searchParams]);
+  const [query, setQuery] = useKeptText('service-search');
 
   const catalogVersion = useCatalogVersion();
   const index = useMemo(() => buildServiceIndex(categories), [categories, catalogVersion]);
