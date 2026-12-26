@@ -199,6 +199,18 @@ Buyers and vendors report from a chat with **Report a problem**. Abuse goes to *
 3. Open a chat only when a case needs it. The default limit is 30 openings per staff member per hour.
 4. If the checker should have caught something, use **Checker missed this**.
 
+### Staff reads: what is recorded and what is not
+
+The **Audit log** records who opened what for: vendor and request records, the vendor list, visit cases, bank account checks, price cases, usage, the payments search and payment pages, visit and profile photos, the WhatsApp desk, request chats and buyer messages, payment flags, claims, support cases, booking disputes and appeals, mistake reports, a person's phone number, and the Users search. Opening the same record again within 10 minutes is one entry, because the desk refreshes itself.
+
+**Not recorded for the pilot.** An entry is not written when staff:
+
+- read the money and booking tables directly: payments (with their provider details), payouts, bookings, visit bookings (with the check-in code), quotes, invoices, refunds, booking events, extra-work reasons, visit case notes, chat thread ids, admin notification text, agent decision summaries, negotiation records, the audit log itself, and admin invitations (staff emails);
+- use these screens' functions: admin notifications, agent decisions, the booking list and one booking, the payments list, the payouts list, the payout release queue (vendor names), a payment invoice, booking links, moderation review and payout handling;
+- read the database with the Supabase dashboard or the service key.
+
+**Why this is accepted for the pilot.** These are mainly money and status records, and staff need them for daily work. Contact details, identity and bank records, and message text are closed to direct reads or recorded. Closing the rest means rebuilding many admin screens. During the pilot: keep the number of staff accounts small, give **read-only** to anyone who does not act, and limit Supabase dashboard access to the owner. Revisit before opening beyond the pilot.
+
 ---
 
 ## 5. Message moderation
