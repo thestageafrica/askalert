@@ -22,7 +22,8 @@ import {
   vendorHref,
   verifyLinks,
 } from '../../lib/payment-links';
-import { paymentPageSchema, type PaymentPage } from '../../lib/payment-page';
+import { paymentSections, type PaymentPage, type SectionName } from '../../lib/payment-page';
+import { loadSection, loadingSections, type SectionStates } from '../../lib/payment-load';
 import { MoneyProblemNotice } from '../money-problem';
 import { EmptyState, ErrorState, LoadingRows, Notice, PageHeader, Panel, StatusBadge } from '../admin-ui';
 
@@ -63,8 +64,20 @@ function Go({ href, children }: { href: string | null; children: ReactNode }) {
 
 const None = ({ text }: { text: string }) => <p className="text-sm text-muted-foreground">{text}</p>;
 
-function People({ page }: { page: PaymentPage }) {
-  const p = page.people;
+const SECTION_FAILED = 'Could not load this section. Try again.';
+
+/** One section's content: a placeholder while it loads, its own retry when it fails. */
+function Section<D>({ state, retry, children }: {
+  state: { status: 'loading' | 'failed' | 'missing' } | { status: 'ready'; data: D };
+  retry: () => void;
+  children: (data: D) => ReactNode;
+}) {
+  if (state.status === 'loading') return <LoadingRows rows={2} label="Loading this section" />;
+  if (!('data' in state)) return <ErrorState message={SECTION_FAILED} onRetry={retry} />;
+  return <>{children(state.data)}</>;
+}
+
+function People({ people: p }: { people: PaymentPage['people'] }) {
   return (
     <Facts
       rows={[
@@ -158,34 +171,31 @@ function Actions({ paymentId, onDone }: { paymentId: string; onDone: () => Promi
 export function PaymentDetail() {
   const id = useSearchParams().get('id')?.trim() ?? '';
   const { role } = useAdminStore();
-  const [page, setPage] = useState<PaymentPage | null>(null);
-  const [state, setState] = useState<'loading' | 'ready' | 'missing' | 'failed'>('loading');
+  const [sections, setSections] = useState<SectionStates>(loadingSections);
 
-  const load = useCallback(async () => {
-    const sb = adminBrowserClient();
-    if (!sb || !UUID.test(id)) {
-      setState(UUID.test(id) ? 'failed' : 'missing');
-      return;
-    }
-    const { data, error } = await adminRpc(sb, 'admin_payment_page', { p_payment_id: id });
-    if (!error && data === null) {
-      setState('missing');
-      return;
-    }
-    const parsed = paymentPageSchema.safeParse(data);
-    if (error || !parsed.success) {
-      setState('failed');
-      return;
-    }
-    setPage(parsed.data);
-    setState('ready');
-  }, [id]);
-  useEffect(() => {
-    void load();
+  const load = useCallback(
+    async (name: SectionName) => {
+      const sb = adminBrowserClient();
+      if (!sb || !UUID.test(id)) {
+        setSections((s) => ({ ...s, [name]: { status: UUID.test(id) ? 'failed' : 'missing' } }));
+        return;
+      }
+      setSections((s) => (s[name].status === 'ready' ? s : { ...s, [name]: { status: 'loading' } }));
+      const next = await loadSection((fn, args) => adminRpc(sb, fn, args), name, id);
+      setSections((s) => ({ ...s, [name]: next }));
+    },
+    [id],
+  );
+  const loadAll = useCallback(async () => {
+    await Promise.all(paymentSections.map((s) => load(s.name)));
   }, [load]);
+  useEffect(() => {
+    setSections(loadingSections());
+    void loadAll();
+  }, [loadAll]);
 
-  if (state === 'loading') return <LoadingRows rows={5} label="Loading the payment" />;
-  if (state === 'missing') {
+  const { summary, money: moneySection, payouts, refunds, history } = sections;
+  if (summary.status === 'missing') {
     return (
       <div className="space-y-4">
         <EmptyState title="No such payment" description="Pick one from the Payments list." />
@@ -193,37 +203,44 @@ export function PaymentDetail() {
       </div>
     );
   }
-  if (state === 'failed' || !page) return <ErrorState message="The payment could not be loaded." onRetry={() => void load()} />;
-
-  const { header: h, money: m, provider, flags, payouts, refunds } = page;
-  const raised = [
-    flags.fee_shortfall_minor > 0 ? `Fee shortfall ${money(flags.fee_shortfall_minor)}` : null,
-    flags.excess_minor > 0 ? `Excess ${money(flags.excess_minor)}` : null,
-    flags.variance_minor !== 0 ? `Variance ${money(flags.variance_minor)}` : null,
-    flags.negative_margin ? 'Negative margin' : null,
-    flags.open_dispute ? 'Open dispute' : null,
-    flags.report ? 'Chat reported' : null,
-    flags.chat_held ? 'Chat message held' : null,
-  ].filter((x): x is string => x !== null);
+  const retry = (name: SectionName) => () => void load(name);
+  const top = summary.status === 'ready' ? summary.data : null;
+  const h = top?.header;
+  const flags = top?.flags;
+  const raised = flags
+    ? [
+        flags.fee_shortfall_minor > 0 ? `Fee shortfall ${money(flags.fee_shortfall_minor)}` : null,
+        flags.excess_minor > 0 ? `Excess ${money(flags.excess_minor)}` : null,
+        flags.variance_minor !== 0 ? `Variance ${money(flags.variance_minor)}` : null,
+        flags.negative_margin ? 'Negative margin' : null,
+        flags.open_dispute ? 'Open dispute' : null,
+        flags.report ? 'Chat reported' : null,
+        flags.chat_held ? 'Chat message held' : null,
+      ].filter((x): x is string => x !== null)
+    : [];
 
   return (
     <div className="space-y-6">
       <PageHeader
         eyebrow="Payment"
-        title={`${h.reference} · ${money(h.total_minor)}`}
-        description={`${statusLabel(h.purpose)} · ${h.provider} · created ${when(h.created_at)} · paid ${when(h.paid_at)}`}
-        badges={<StatusBadge status={h.status} />}
+        title={h ? `${h.reference} · ${money(h.total_minor)}` : 'Payment'}
+        description={h ? `${statusLabel(h.purpose)} · ${h.provider} · created ${when(h.created_at)} · paid ${when(h.paid_at)}` : undefined}
+        badges={h ? <StatusBadge status={h.status} /> : undefined}
       />
 
       <Panel id="flags" title="Flags">
-        {raised.length === 0 ? <None text="Nothing to look at." /> : (
-          <ul className="flex flex-wrap gap-2">
-            {raised.map((f) => <li key={f}><StatusBadge tone="danger">{f}</StatusBadge></li>)}
-          </ul>
-        )}
+        <Section state={summary} retry={retry('summary')}>
+          {() => raised.length === 0 ? <None text="Nothing to look at." /> : (
+            <ul className="flex flex-wrap gap-2">
+              {raised.map((f) => <li key={f}><StatusBadge tone="danger">{f}</StatusBadge></li>)}
+            </ul>
+          )}
+        </Section>
       </Panel>
 
       <Panel id="money" title="Money">
+        <Section state={moneySection} retry={retry('money')}>
+        {({ money: m }) => (
         <div className="space-y-5">
           <Facts
             rows={[
@@ -274,14 +291,19 @@ export function PaymentDetail() {
             )}
           </div>
         </div>
+        )}
+        </Section>
       </Panel>
 
-      <Panel id="people" title="People and work"><People page={page} /></Panel>
+      <Panel id="people" title="People and work">
+        <Section state={summary} retry={retry('summary')}>{({ people }) => <People people={people} />}</Section>
+      </Panel>
 
       <Panel id="payout" title="Payout">
-        {payouts.length === 0 ? <None text="No payout for this payment." /> : (
+        <Section state={payouts} retry={retry('payouts')}>
+        {({ payouts: list }) => list.length === 0 ? <None text="No payout for this payment." /> : (
           <ul className="space-y-3">
-            {payouts.map((o) => (
+            {list.map((o) => (
               <li key={o.id} className="rounded-2xl border border-border p-3">
                 <Facts
                   rows={[
@@ -295,28 +317,33 @@ export function PaymentDetail() {
                 />
                 <div className="flex flex-wrap gap-4 text-sm">
                   <Go href={payoutHref(o.id)}>Payouts card</Go>
-                  <Go href={reconciliationHref(h.id)}>Reconciliation row</Go>
+                  <Go href={reconciliationHref(id)}>Reconciliation row</Go>
                 </div>
               </li>
             ))}
           </ul>
         )}
+        </Section>
       </Panel>
 
       <Panel id="refunds" title="Refunds">
-        {refunds.length === 0 ? <None text="No refunds." /> : (
+        <Section state={refunds} retry={retry('refunds')}>
+        {({ refunds: list }) => list.length === 0 ? <None text="No refunds." /> : (
           <ul className="space-y-1 text-sm">
-            {refunds.map((f) => (
+            {list.map((f) => (
               <li key={f.id}>
                 {money(f.amount_minor)}{f.covers === 'processing_fee' ? ' (processing fee)' : ''} · {statusLabel(f.status)} · approved by {f.approved_by} on {when(f.approved_at)}
               </li>
             ))}
           </ul>
         )}
+        </Section>
         <div className="text-sm"><Go href={REFUNDS_HREF}>Refunds to send</Go></div>
       </Panel>
 
       <Panel id="provider" title="Provider">
+        <Section state={history} retry={retry('history')}>
+        {({ provider }) => (
         <div className="space-y-4">
           <Facts
             rows={[
@@ -341,38 +368,50 @@ export function PaymentDetail() {
             )}
           </div>
         </div>
+        )}
+        </Section>
       </Panel>
 
       <Panel id="timeline" title="Timeline">
-        <ul className="space-y-1 text-sm">
-          {page.timeline.map((t, i) => (
-            <li key={i}><span className="font-semibold">{statusLabel(t.step)}</span> · {when(t.at)} · {t.by ?? 'Not recorded'}</li>
-          ))}
-        </ul>
+        <Section state={history} retry={retry('history')}>
+          {({ timeline }) => (
+            <ul className="space-y-1 text-sm">
+              {timeline.map((t, i) => (
+                <li key={i}><span className="font-semibold">{statusLabel(t.step)}</span> · {when(t.at)} · {t.by ?? 'Not recorded'}</li>
+              ))}
+            </ul>
+          )}
+        </Section>
       </Panel>
 
       <Panel id="verify" title="Verify">
-        <ul className="flex flex-wrap gap-x-5 text-sm">
-          {verifyLinks({
-            paymentId: h.id,
-            bookingId: page.people.booking?.id ?? null,
-            buyerId: page.people.buyer?.user_id ?? null,
-            vendorId: page.people.vendor?.id ?? null,
-            conversationId: page.people.conversation_id,
-            hasPayout: payouts.length > 0,
-            isVisit: page.people.visit !== null,
-          }).map((l) => <li key={l.label}><Go href={l.href}>{l.label}</Go></li>)}
-        </ul>
+        <Section state={summary} retry={retry('summary')}>
+          {({ people }) => (
+            <ul className="flex flex-wrap gap-x-5 text-sm">
+              {verifyLinks({
+                paymentId: id,
+                bookingId: people.booking?.id ?? null,
+                buyerId: people.buyer?.user_id ?? null,
+                vendorId: people.vendor?.id ?? null,
+                conversationId: people.conversation_id,
+                hasPayout: payouts.status === 'ready' && payouts.data.payouts.length > 0,
+                isVisit: people.visit !== null,
+              }).map((l) => <li key={l.label}><Go href={l.href}>{l.label}</Go></li>)}
+            </ul>
+          )}
+        </Section>
       </Panel>
 
       <Panel id="audit" title="Audit entries">
-        {page.audit.length === 0 ? <None text="No staff or system entries." /> : (
-          <ul className="space-y-1 text-xs">{page.audit.map((a, i) => <li key={i}>{statusLabel(a.action)} · {a.by ?? 'System'} · {when(a.at)}</li>)}</ul>
-        )}
-        <div className="text-sm"><Go href={auditHref(h.id)}>Open the audit log</Go></div>
+        <Section state={history} retry={retry('history')}>
+          {({ audit }) => audit.length === 0 ? <None text="No staff or system entries." /> : (
+            <ul className="space-y-1 text-xs">{audit.map((a, i) => <li key={i}>{statusLabel(a.action)} · {a.by ?? 'System'} · {when(a.at)}</li>)}</ul>
+          )}
+        </Section>
+        <div className="text-sm"><Go href={auditHref(id)}>Open the audit log</Go></div>
       </Panel>
 
-      {role === 'super_admin' ? <Actions paymentId={h.id} onDone={load} /> : null}
+      {role === 'super_admin' ? <Actions paymentId={id} onDone={loadAll} /> : null}
     </div>
   );
 }

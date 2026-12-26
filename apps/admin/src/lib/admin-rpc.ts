@@ -2,7 +2,7 @@ import type { AskAlertSupabase } from '@askalert/db';
 
 type RpcResult<T> = {
   data: T | null;
-  error: { message: string } | null;
+  error: { message: string; code?: string } | null;
 };
 
 /** Untyped RPC bridge until generated Database types include Prompt 27 functions. */

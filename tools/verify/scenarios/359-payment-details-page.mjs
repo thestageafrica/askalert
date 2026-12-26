@@ -174,6 +174,8 @@ export const tests = [
       assert.deepEqual(await state(), { gone: false, unwrapped: false });
       await ctx.admin.query(ids('migrations', '.sql'));
       await ctx.admin.query(reads('migrations', '.sql'));
+      const speed = new URL('../../../supabase/migrations/20261211000304_payment_page_speed.sql', import.meta.url);
+      await ctx.admin.query(readFileSync(speed, 'utf8'));
     },
   },
 ];

@@ -105,3 +105,14 @@ export const paymentPageSchema = z.object({
   audit: z.array(z.object({ action: z.string(), at: z.string(), by: text })),
 });
 export type PaymentPage = z.infer<typeof paymentPageSchema>;
+
+/** The page loads in five calls (admin_payment_<name>), so a slow one does not stop the rest. */
+export const paymentSections = [
+  { name: 'summary', schema: paymentPageSchema.pick({ header: true, people: true, flags: true }) },
+  { name: 'money', schema: paymentPageSchema.pick({ money: true }) },
+  { name: 'payouts', schema: paymentPageSchema.pick({ payouts: true }) },
+  { name: 'refunds', schema: paymentPageSchema.pick({ refunds: true }) },
+  { name: 'history', schema: paymentPageSchema.pick({ provider: true, timeline: true, audit: true }) },
+] as const;
+export type SectionName = (typeof paymentSections)[number]['name'];
+export type SectionData<N extends SectionName> = z.infer<Extract<(typeof paymentSections)[number], { name: N }>['schema']>;
