@@ -6,7 +6,7 @@ import { Button, cn } from '@askalert/ui';
 import { adminBrowserClient } from '../../lib/supabase-browser';
 import { adminRpc } from '../../lib/admin-rpc';
 import { formatNairaFromKobo } from '../../lib/format-naira';
-import { RECON_LABELS, reconProblem, reconSchema, reconWaiting, type ReconRow } from '../../lib/payout-reconciliation';
+import { RECON_LABELS, reconProblem, reconSchema, reconRoute, reconWaiting, type ReconRow } from '../../lib/payout-reconciliation';
 import { moneyProblem, type MoneyProblem } from '../../lib/money-errors';
 import { MoneyProblemNotice } from '../money-problem';
 import {
@@ -26,11 +26,14 @@ const FILTERS: ReadonlyArray<{ value: Filter; label: string }> = [
   { value: 'all', label: 'All' },
 ];
 
-function Row({ row, settleAfterDays, onRetry, onSettle }: { row: ReconRow; settleAfterDays: number | undefined; onRetry: (id: string) => Promise<void>; onSettle: (id: string, naira: number) => Promise<void> }) {
+function Row({ row, settleAfterDays, onRetry, onSettle }: { row: ReconRow; settleAfterDays: number | undefined; onRetry: (id: string) => Promise<void>; onSettle: (row: ReconRow, naira: number) => Promise<void> }) {
   const [busy, setBusy] = useState(false);
   const [amount, setAmount] = useState('');
   const naira = Number(amount);
-  const canSettle = row.method === 'direct_split' && (row.state === 'unsettled' || row.state === 'difference');
+  // Recording is money in to AskAlert; it never marks the vendor paid. A real split keeps the old meaning.
+  const canSettle = row.split
+    ? row.state === 'unsettled' || row.state === 'difference'
+    : row.state !== 'matched' && row.status !== 'failed';
   const problem = reconProblem(row.last_error_code);
   const bad = row.state === 'difference' || row.state === 'failed' || row.state === 'unsettled';
   return (
@@ -58,7 +61,7 @@ function Row({ row, settleAfterDays, onRetry, onSettle }: { row: ReconRow; settl
         </div>
       </dl>
       <p className="mt-2 text-xs capitalize text-muted-foreground">
-        {row.stage?.replaceAll('_', ' ') ?? 'payout'} · {row.method === 'transfer' ? 'sent by transfer' : 'split at payment'}
+        {row.stage?.replaceAll('_', ' ') ?? 'payout'} · {reconRoute(row)}
         {row.attempts > 0 ? ` · ${row.attempts} attempt${row.attempts === 1 ? '' : 's'}` : ''}
       </p>
       <p className="mt-2 text-xs font-semibold">{reconWaiting(row, settleAfterDays)}</p>
@@ -94,13 +97,13 @@ function Row({ row, settleAfterDays, onRetry, onSettle }: { row: ReconRow; settl
             e.preventDefault();
             if (!Number.isFinite(naira) || naira < 0) return;
             setBusy(true);
-            await onSettle(row.payout_id, naira);
+            await onSettle(row, naira);
             setBusy(false);
             setAmount('');
           }}
         >
           <label className="min-w-0 flex-1 text-xs font-medium text-muted-foreground">
-            Amount on the provider statement (₦)
+            {row.split ? 'Amount on the provider statement (₦)' : 'Provider settled to AskAlert (₦)'}
             <input
               type="number"
               inputMode="decimal"
@@ -154,19 +157,22 @@ export function ReconciliationPanel({ onDifferences }: { onDifferences?: (count:
   };
   const retry = (id: string) => act('admin_retry_payout', { p_payout_id: id });
 
-  const settle = (id: string, naira: number) =>
-    act('admin_record_payout_settlement', { p_payout_id: id, p_amount_minor: Math.round(naira * 100) });
+  const settle = (row: ReconRow, naira: number) =>
+    act(row.split ? 'admin_record_payout_settlement' : 'admin_record_provider_settlement', {
+      p_payout_id: row.payout_id,
+      p_amount_minor: Math.round(naira * 100),
+    });
 
   return (
     <Panel
       id="reconciliation"
       title="Reconciliation"
-      description="What we expected to pay out against what the provider settled. Differences and unsettled payouts come first."
+      description="What Flutterwave should settle to AskAlert against what it did. Differences and unsettled payments come first."
     >
       <div className="space-y-4">
         <p className="text-xs text-muted-foreground">
-          “Split at payment” payouts are confirmed by entering the amount from the provider statement. AskAlert’s checkout does not
-          ask Flutterwave to split payments, so check that the statement really shows the vendor’s share before recording it.
+          AskAlert collects each payment and pays the vendor itself. “Provider settled to AskAlert” records money in against the
+          provider statement; it does not pay the vendor. Pay vendors from the release queue.
         </p>
         {refused ? <MoneyProblemNotice problem={refused} /> : null}
         {data ? (

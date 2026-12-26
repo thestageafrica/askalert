@@ -90,7 +90,7 @@ export function PayoutsView({ onTotal }: { onTotal?: (total: number) => void }) 
   const active = q !== '' || range !== '';
 
   return (
-    <Panel id="payout-ledger" title="Payout ledger" description={`Vendor share ledger from DIRECT_SPLIT charges. ${total} rows.`}>
+    <Panel id="payout-ledger" title="Payout ledger" description={`Vendor payouts, paid by AskAlert. ${total} rows.`}>
       <div className="space-y-4">
         <FilterChips label="Payout status" value={statusParam} options={STATUS_OPTIONS} onChange={setStatusParam} />
         <FilterBar

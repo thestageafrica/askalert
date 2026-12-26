@@ -182,7 +182,7 @@ export function PaymentsConsole() {
       <PageHeader
         eyebrow="Money"
         title="Payments"
-        description="Live list from Supabase. DIRECT_SPLIT is the default. Bookings move to paid only after server verification."
+        description="Live list from Supabase. AskAlert collects each payment and pays vendors itself. Bookings move to paid only after server verification."
         badges={
           <StatusBadge tone={state.sandbox ? 'accent' : 'success'}>{state.sandbox ? 'Sandbox: test money only' : 'Live payments'}</StatusBadge>
         }
@@ -203,7 +203,7 @@ export function PaymentsConsole() {
       <Panel
         id="payment-list"
         title="Payment list"
-        description={`Provider: Flutterwave · Mode: DIRECT_SPLIT · showing up to 100 newest`}
+        description={`Provider: Flutterwave · showing up to 100 newest`}
       >
         <div className="space-y-4">
           <FilterChips label="Payment status" value={filter} options={STATUS_OPTIONS} onChange={setFilter} />

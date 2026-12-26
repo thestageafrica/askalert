@@ -85,7 +85,7 @@ export function sinceText(iso: string | null | undefined, now = Date.now()): str
 export function releasedNote(row: Pick<QueueRow, 'method' | 'transfer_sent'>, transfersAllowed: boolean): string {
   if (row.transfer_sent) return 'Sent to Flutterwave. Waiting for its answer; it is checked automatically.';
   if (row.method !== 'transfer') {
-    return 'AskAlert sends nothing for this one. Check the provider statement and record it in Reconciliation, or pay the vendor by bank transfer and mark it paid.';
+    return 'Paid by AskAlert, by hand. Nothing is sent automatically: pay the vendor the net amount by bank transfer, then mark it paid.';
   }
   return transfersAllowed
     ? 'Not sent yet. It goes to Flutterwave on the next run.'

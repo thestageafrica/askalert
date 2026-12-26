@@ -30,6 +30,14 @@ async function releasedPayout(ctx) {
   return { w, x, payoutId: po.id };
 }
 
+/** The checkout sends no split today; these tests cover the split path, so the payment is marked as one. */
+const markSplit = (ctx, payoutId) =>
+  ctx.admin.query(
+    `update public.payments set provider_split = true
+      where id = (select payment_id from public.payouts where id = $1)`,
+    [payoutId],
+  );
+
 export const tests = [
   {
     name: 'nothing is claimed while the switch is off; with it on a payout is claimed once with its reference',
@@ -137,6 +145,7 @@ export const tests = [
     async run(ctx) {
       await setSwitch(ctx, false);
       const a = await releasedPayout(ctx);
+      await markSplit(ctx, a.payoutId);
       const po = await one(ctx, 'select reference, amount_minor from public.payouts where id = $1', [a.payoutId]);
       const rec = (n) => ctx.admin.query('select public.service_payout_record_settlement($1,$2,$3) as r', [po.reference, n, 'SET-1']);
       assert.equal((await rec(po.amount_minor - 100)).rows[0].r.state, 'difference');
@@ -157,6 +166,7 @@ export const tests = [
     async run(ctx) {
       await setSwitch(ctx, false);
       const a = await releasedPayout(ctx);
+      await markSplit(ctx, a.payoutId);
       const po = await one(ctx, 'select id, amount_minor from public.payouts where id = $1', [a.payoutId]);
       await assert.rejects(() => call(ctx.as, a.w.buyer, 'select public.admin_record_payout_settlement($1,$2)', [po.id, po.amount_minor]), /permission_denied/);
       let r = (await call(ctx.as, a.w.ops, 'select public.admin_record_payout_settlement($1,$2) as r', [po.id, po.amount_minor - 100])).rows[0].r;

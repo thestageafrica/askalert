@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { z } from 'zod';
 import { Button } from '@askalert/ui';
 import { adminBrowserClient } from '../../lib/supabase-browser';
 import { adminRpc } from '../../lib/admin-rpc';
@@ -39,6 +40,8 @@ function Row({ row, mode, transfersAllowed, onDone }: { row: QueueRow; mode: str
   const [note, setNote] = useState('');
   const [why, setWhy] = useState('');
   const [bankRef, setBankRef] = useState('');
+  const [newFee, setNewFee] = useState('');
+  const [feeWhy, setFeeWhy] = useState('');
   const [asking, setAsking] = useState<ReleaseFn | null>(null);
 
   const act = async (fn: ReleaseFn) => {
@@ -64,7 +67,7 @@ function Row({ row, mode, transfersAllowed, onDone }: { row: QueueRow; mode: str
     }
     if (fn === 'admin_retry_payout') onDone('Payout is ready to release again.');
     else if ((data as { will_send?: boolean } | null)?.will_send === false) {
-      onDone('Released, but AskAlert sends no money for this payout: automatic transfer was off when it was made. Pay it or confirm it on the provider statement.');
+      onDone('Released. Nothing is sent automatically for this payout: pay the vendor by bank transfer and mark it paid.');
     } else onDone('Payout released. The vendor has been told.');
   };
 
@@ -201,15 +204,28 @@ function Row({ row, mode, transfersAllowed, onDone }: { row: QueueRow; mode: str
       {canPayByHand ? (
         <details className="mt-3 border-t border-border/60 pt-2">
           <summary className="flex min-h-11 cursor-pointer items-center text-sm font-bold">Mark paid manually (super admin)</summary>
+          <p className="mb-2 text-xs tabular-nums">
+            Gross {formatNairaFromKobo(row.gross_minor)} · Payout fee {formatNairaFromKobo(row.payout_fee_minor)} · Net to vendor{' '}
+            <span className="font-bold">{formatNairaFromKobo(row.net_minor)}</span>. Send the net amount.
+          </p>
           <div className="flex flex-wrap items-end gap-2">
+            <input value={newFee} onChange={(e) => setNewFee(e.target.value)} type="number" min="0" step="0.01" inputMode="decimal" placeholder="Change fee (₦, optional)" aria-label="Changed payout fee in naira" className={`${FILTER_FIELD_CLASS} min-w-32 text-sm`} />
+            {newFee !== '' ? (
+              <input value={feeWhy} onChange={(e) => setFeeWhy(e.target.value)} placeholder="Why the fee changes" aria-label="Why the fee changes" className={`${FILTER_FIELD_CLASS} min-w-40 flex-1 text-sm`} />
+            ) : null}
             <input value={why} onChange={(e) => setWhy(e.target.value)} placeholder="Reason" aria-label="Reason" className={`${FILTER_FIELD_CLASS} min-w-40 flex-1 text-sm`} />
             <input value={bankRef} onChange={(e) => setBankRef(e.target.value)} placeholder="Bank transfer reference (not an account number)" aria-label="Bank transfer reference" className={`${FILTER_FIELD_CLASS} min-w-40 flex-1 text-sm`} />
             <Button
               type="button"
               variant="secondary"
               loading={busy}
-              disabled={why.trim().length < 5 || bankRef.trim().length < 3}
-              onClick={() => void run('admin_mark_payout_paid_manually', { p_payout_id: row.id, p_reason: why.trim(), p_bank_reference: bankRef.trim() }, 'Marked paid. The vendor has been told.')}
+              disabled={why.trim().length < 5 || bankRef.trim().length < 3 || (newFee !== '' && feeWhy.trim().length < 5)}
+              onClick={() => void run('admin_mark_payout_paid_manually', {
+                p_payout_id: row.id,
+                p_reason: why.trim(),
+                p_bank_reference: bankRef.trim(),
+                ...(newFee !== '' ? { p_fee_override_minor: Math.round(Number(newFee) * 100), p_fee_reason: feeWhy.trim() } : {}),
+              }, 'Marked paid. The vendor has been told.')}
             >
               Mark paid
             </Button>
@@ -235,6 +251,15 @@ function Row({ row, mode, transfersAllowed, onDone }: { row: QueueRow; mode: str
   );
 }
 
+const todoSchema = z.object({
+  released_unpaid: z.number().int(),
+  oldest_released_at: z.string().nullable(),
+  waiting_settlement: z.number().int(),
+  waiting_finish: z.number().int(),
+  business_days: z.number().int(),
+});
+type Todo = z.infer<typeof todoSchema>;
+
 export function ReleaseQueue({ onCounts }: { onCounts?: (counts: { ready: number; frozen: number; failed: number }) => void }) {
   const [filter, setFilter] = useState<Filter>('all');
   const [mode, setMode] = useState('manual');
@@ -244,6 +269,16 @@ export function ReleaseQueue({ onCounts }: { onCounts?: (counts: { ready: number
   const [transfersAllowed, setTransfersAllowed] = useState(false);
   const [minutes, setMinutes] = useState('15');
   const [minutesProblem, setMinutesProblem] = useState<MoneyProblem | null>(null);
+  const [todo, setTodo] = useState<Todo | null>(null);
+  const [days, setDays] = useState('2');
+
+  const saveDays = async () => {
+    const sb = adminBrowserClient();
+    if (!sb) return;
+    const { error } = await adminRpc(sb, 'admin_set_payout_business_days', { p_days: Math.round(Number(days)) });
+    setMinutesProblem(error ? moneyProblem(error.message) : null);
+    if (!error) setNotice('Saved.');
+  };
 
   const saveMinutes = async () => {
     const sb = adminBrowserClient();
@@ -256,6 +291,12 @@ export function ReleaseQueue({ onCounts }: { onCounts?: (counts: { ready: number
   const reload = useCallback(async () => {
     const sb = adminBrowserClient();
     if (!sb) return;
+    void adminRpc(sb, 'admin_payout_todo', {}).then((r) => {
+      const counts = todoSchema.safeParse(r.data);
+      if (!counts.success) return;
+      setTodo(counts.data);
+      setDays(String(counts.data.business_days));
+    });
     const { data, error } = await adminRpc(sb, 'admin_list_release_queue', { p_state: filter });
     const parsed = queueSchema.safeParse(data);
     if (error || !parsed.success) {
@@ -290,6 +331,23 @@ export function ReleaseQueue({ onCounts }: { onCounts?: (counts: { ready: number
       }
     >
       <div className="space-y-4">
+        {todo ? (
+          <dl className="grid gap-2 text-sm sm:grid-cols-3" aria-label="To do today">
+            <div className="rounded-xl border border-border/60 p-3">
+              <dt className="text-xs text-muted-foreground">Released, not yet paid</dt>
+              <dd className="text-xl font-extrabold tabular-nums">{todo.released_unpaid}</dd>
+              {todo.oldest_released_at ? <dd className="text-xs text-muted-foreground">Oldest: {sinceText(todo.oldest_released_at)}</dd> : null}
+            </div>
+            <div className="rounded-xl border border-border/60 p-3">
+              <dt className="text-xs text-muted-foreground">Waiting for settlement</dt>
+              <dd className="text-xl font-extrabold tabular-nums">{todo.waiting_settlement}</dd>
+            </div>
+            <div className="rounded-xl border border-border/60 p-3">
+              <dt className="text-xs text-muted-foreground">Waiting for the booking to finish</dt>
+              <dd className="text-xl font-extrabold tabular-nums">{todo.waiting_finish}</dd>
+            </div>
+          </dl>
+        ) : null}
         <FilterChips label="Show payouts" value={filter} options={FILTER_OPTIONS} onChange={setFilter} />
         <div className="flex flex-wrap items-end gap-2">
           <label className="text-xs font-medium text-muted-foreground">
@@ -297,6 +355,11 @@ export function ReleaseQueue({ onCounts }: { onCounts?: (counts: { ready: number
             <input type="number" min="1" max="1440" value={minutes} onChange={(e) => setMinutes(e.target.value)} className={`${FILTER_FIELD_CLASS} mt-1 w-32 text-sm`} />
           </label>
           <Button type="button" variant="secondary" onClick={() => void saveMinutes()}>Save</Button>
+          <label className="text-xs font-medium text-muted-foreground">
+            Business days vendors are told (super admin)
+            <input type="number" min="1" max="30" value={days} onChange={(e) => setDays(e.target.value)} className={`${FILTER_FIELD_CLASS} mt-1 w-32 text-sm`} />
+          </label>
+          <Button type="button" variant="secondary" onClick={() => void saveDays()}>Save days</Button>
         </div>
         {minutesProblem ? <MoneyProblemNotice problem={minutesProblem} /> : null}
         {notice ? <Notice tone="success">{notice}</Notice> : null}

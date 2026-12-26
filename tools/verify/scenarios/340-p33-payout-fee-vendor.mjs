@@ -72,7 +72,8 @@ export const tests = [
       const split = await payout(ctx, c, 500000, 'direct_split');
       await release(ctx, c, split);
       const p = await payoutRow(ctx, split);
-      assert.deepEqual([p.fee_snapshot, p.payout_fee_minor], [null, 0]);
+      // Migration 287: the vendor pays the bank cost on this route too.
+      assert.ok(p.fee_snapshot && p.payout_fee_minor > 0);
     }),
   },
   {
@@ -256,11 +257,13 @@ export const tests = [
       try {
         const found = async () => (await one(ctx, "select to_regprocedure('public.payout_fee_apply(uuid)') f")).f;
         // The later layer over the release and queue functions comes off first and goes back last.
+        await ctx.admin.query(file('rollbacks', '20261211000287_payout_fee_on_every_route.down.sql'));
         await ctx.admin.query(file('rollbacks', '20261211000285_payout_release_clarity.down.sql'));
         await ctx.admin.query(file('rollbacks', '20261211000280_payout_fee_vendor.down.sql'));
         assert.equal(await found(), null);
         await ctx.admin.query(file('migrations', '20261211000280_payout_fee_vendor.sql'));
         await ctx.admin.query(file('migrations', '20261211000285_payout_release_clarity.sql'));
+        await ctx.admin.query(file('migrations', '20261211000287_payout_fee_on_every_route.sql'));
         assert.notEqual(await found(), null);
       } finally {
         await ctx.admin.query('rollback');

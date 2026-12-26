@@ -4,10 +4,10 @@ import { webSupabaseEnabled } from '../supabase-browser';
 
 /**
  * The badge on the checkout pull-up. People never see database values such as DIRECT_SPLIT: in sandbox
- * mode they see "Direct split · Sandbox", in live mode (or while the mode is not known) nothing at all.
+ * mode they see "Sandbox", in live mode (or while the mode is not known) nothing at all.
  */
 export function modeBadge(sandbox: boolean | null): string | null {
-  return sandbox === true ? 'Direct split · Sandbox' : null;
+  return sandbox === true ? 'Sandbox' : null;
 }
 
 /** true / false from the server, null while it is not known. Unknown shows no badge. */

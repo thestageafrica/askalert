@@ -40,4 +40,12 @@ describe('vendor earnings', () => {
     expect(earningStatus(row({}), NOW)).toBe('Waiting for the job to finish');
     expect(earningStatus(row({ eligible_at: '2026-12-13T00:00:00Z' }), NOW)).toBe('Ready to be paid');
   });
+
+  it('says AskAlert pays an approved payout by bank transfer, then when it was paid', () => {
+    expect(earningStatus(row({ status: 'processing', business_days: 1 }), NOW)).toBe(
+      'Approved. AskAlert pays you by bank transfer within 1 business day.',
+    );
+    expect(earningStatus(row({ status: 'processing', sent: true }), NOW)).toBe('On its way to your bank');
+    expect(earningStatus(row({ status: 'paid', paid_at: '2026-12-13T10:00:00Z', bank_reference: 'TRF-9' }), NOW)).toMatch(/^Paid .*2026, reference TRF-9$/);
+  });
 });

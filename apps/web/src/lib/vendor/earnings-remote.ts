@@ -9,6 +9,10 @@ const rowSchema = z.object({
   status: z.enum(['pending', 'processing', 'paid', 'failed', 'cancelled']),
   /** A transfer to the vendor's bank was actually sent. */
   sent: z.boolean().optional(),
+  split: z.boolean().optional(),
+  business_days: z.number().int().optional(),
+  bank_reference: z.string().nullable().optional(),
+  fee_adjusted: z.boolean().optional(),
   stage: z.string().nullable(),
   frozen: z.boolean(),
   review_status: z.string().nullable(),
@@ -48,9 +52,17 @@ export async function listEarnings(client: AskAlertSupabase): Promise<Earning[] 
 }
 
 export function earningStatus(row: Earning, now: number): string {
-  if (row.status === 'paid') return 'Paid to your bank';
+  if (row.status === 'paid') {
+    if (!row.paid_at) return 'Paid to your bank';
+    const on = new Date(row.paid_at).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Africa/Lagos' });
+    return row.bank_reference ? `Paid ${on}, reference ${row.bank_reference}` : `Paid ${on}`;
+  }
   if (row.status === 'cancelled') return 'Cancelled';
-  if (row.status === 'processing') return row.sent ? 'On its way to your bank' : 'Approved, not yet confirmed as paid';
+  if (row.status === 'processing') {
+    if (row.sent || row.split) return 'On its way to your bank';
+    const days = row.business_days ?? 2;
+    return `Approved. AskAlert pays you by bank transfer within ${days} business ${days === 1 ? 'day' : 'days'}.`;
+  }
   if (row.status === 'failed') return 'Delayed. Our team is on it';
   if (row.frozen) return 'Paused while an issue is checked';
   if (row.below_minimum) return 'Below the minimum payout';

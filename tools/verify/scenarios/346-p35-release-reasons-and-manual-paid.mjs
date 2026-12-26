@@ -110,7 +110,7 @@ export const tests = [
       assert.equal((await release(ctx, x)).will_send, false);
       const row = await queueRow(ctx, x);
       assert.equal(stateLabel(row), 'Released, nothing sent');
-      assert.match(releasedNote(row, false), /AskAlert sends nothing/);
+      assert.match(releasedNote(row, false), /Nothing is sent automatically/);
       const mine = await one(ctx, x.vendor, 'select public.vendor_list_earnings() as r', []);
       assert.equal(mine.find((r) => r.id === x.payoutId).sent, false);
     },
@@ -118,11 +118,15 @@ export const tests = [
   {
     name: 'paid by hand: super admin only, needs a reference, once, and the books match an automatic payment',
     async run(ctx) {
-      await setSwitch(ctx, false);
-      const auto = await job(ctx);
-      await release(ctx, auto);
-      const amount = (await payoutRow(ctx, auto.payoutId)).amount_minor;
-      await one(ctx, auto.world.ops, 'select public.admin_record_payout_settlement($1, $2) as r', [auto.payoutId, amount]);
+      await setSwitch(ctx, true);
+      let auto;
+      try {
+        auto = await job(ctx);
+        await release(ctx, auto);
+        await ctx.admin.query("select public.service_payout_transfer_result($1, 'paid', '900', null)", [auto.payoutId]);
+      } finally {
+        await setSwitch(ctx, false);
+      }
 
       const x = await job(ctx);
       const sup = await superAdmin(ctx);

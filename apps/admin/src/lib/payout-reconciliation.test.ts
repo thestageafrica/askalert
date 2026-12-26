@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { reconProblem, reconSchema } from './payout-reconciliation';
+import { reconProblem, reconRoute, reconSchema } from './payout-reconciliation';
 
 describe('payout reconciliation', () => {
   it('reads the database answer', () => {
@@ -8,6 +8,12 @@ describe('payout reconciliation', () => {
       totals: { expected_minor: 1000, settled_minor: 900, differences: 1 },
     });
     expect(parsed.success).toBe(true);
+  });
+
+  it('calls a payout split only when the payment really carried a split', () => {
+    expect(reconRoute({ split: false, method: 'direct_split', status: 'processing' })).toBe('Paid by AskAlert · by hand');
+    expect(reconRoute({ split: false, method: 'direct_split', status: 'pending' })).toBe('Paid by AskAlert · not released yet');
+    expect(reconRoute({ split: true, method: 'direct_split', status: 'processing' })).toBe('Split at payment');
   });
 
   it('turns an error code into words', () => {

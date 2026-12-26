@@ -56,7 +56,7 @@ export function EarningRow({ row, now }: { row: Earning; now: number }) {
         </span>
         <span className="mt-2 hidden text-sm text-muted-foreground md:mt-0 md:block">{earningStage(row.stage)}</span>
         <span className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 md:mt-0">
-          <span className={cn('inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold', PILL[tone])}>
+          <span className={cn('inline-flex items-center gap-1.5 rounded-2xl px-2.5 py-1 text-[11px] font-bold', PILL[tone])}>
             <span className={cn('size-1.5 rounded-full', DOT[tone])} aria-hidden />
             {status}
           </span>
@@ -119,6 +119,7 @@ export function EarningRow({ row, now }: { row: Earning; now: number }) {
               : row.below_minimum
                 ? 'Your balance is below the minimum payout. This will be sent with your next payout.'
                 : PAYOUT_FEE_SENTENCE}
+            {row.fee_adjusted ? ' AskAlert changed the payout fee on this one.' : ''}
             {row.carried_in_minor ? ` Includes ${formatKoboNGN(row.carried_in_minor)} carried over from earlier.` : ''}
           </p>
           <div className="flex flex-wrap gap-x-5">

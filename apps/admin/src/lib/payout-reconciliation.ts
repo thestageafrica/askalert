@@ -17,6 +17,10 @@ export const reconRowSchema = z.object({
   attempts: z.number().int().default(0),
   last_error_code: z.string().nullable(),
   released_at: z.string().nullable(),
+  /** True only when the checkout asked Flutterwave to split the payment. */
+  split: z.boolean().optional(),
+  payment_id: z.string().nullable().optional(),
+  money_in_at: z.string().nullable().optional(),
 });
 export type ReconRow = z.infer<typeof reconRowSchema>;
 
@@ -36,23 +40,31 @@ export const RECON_LABELS: Record<ReconState, string> = {
 
 const day = (ms: number) => new Date(ms).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', timeZone: 'Africa/Lagos' });
 
+/** How the vendor is paid, in words. Only a payment that really carries a split is called one. */
+export function reconRoute(row: Pick<ReconRow, 'split' | 'method' | 'status'>): string {
+  if (row.split) return 'Split at payment';
+  if (row.status === 'pending') return 'Paid by AskAlert · not released yet';
+  return `Paid by AskAlert · ${row.method === 'transfer' ? 'by transfer' : 'by hand'}`;
+}
+
 /** One sentence per card: what it is waiting for and who acts. */
-export function reconWaiting(row: Pick<ReconRow, 'state' | 'method' | 'released_at'>, settleAfterDays = 3): string {
-  const split = row.method !== 'transfer';
+export function reconWaiting(
+  row: Pick<ReconRow, 'state' | 'split' | 'status' | 'money_in_at' | 'released_at'>,
+  settleAfterDays = 3,
+): string {
+  if (row.state === 'failed') return 'Flutterwave or the vendor’s bank refused it; the AskAlert owner fixes the reason and presses Try again.';
+  const from = row.split ? row.released_at : row.money_in_at;
+  const due = from ? day(Date.parse(from) + settleAfterDays * 86_400_000) : null;
+  const vendor = row.split ? '' : row.status === 'paid' ? ' The vendor has been paid.' : ' The vendor is paid separately, in the release queue.';
   switch (row.state) {
-    case 'open': {
-      if (!split) return 'Waiting for Flutterwave to confirm the transfer; it is checked automatically and nobody needs to act yet.';
-      const due = row.released_at ? day(Date.parse(row.released_at) + settleAfterDays * 86_400_000) : null;
-      return `Waiting for the provider statement: the AskAlert owner records the amount, and the box for it appears ${due ? `after ${due}` : `${settleAfterDays} days after release`}.`;
-    }
+    case 'open':
+      return `Waiting for Flutterwave to settle this payment to AskAlert${due ? ` (expected by ${due})` : ''}; nobody needs to act yet.${vendor}`;
     case 'unsettled':
-      return 'The AskAlert owner must act: record the amount on the provider statement, or if the vendor’s share is not there, pay by bank transfer and mark it paid in the release queue.';
+      return `The AskAlert owner must act: find this payment on the provider statement and record the amount, or ask Flutterwave where it is.${vendor}`;
     case 'difference':
-      return 'The AskAlert owner must act: ask Flutterwave why the amount differs, then record the corrected amount.';
-    case 'failed':
-      return 'Flutterwave or the vendor’s bank refused it; the AskAlert owner fixes the reason and presses Try again.';
+      return `The AskAlert owner must act: ask Flutterwave why the amount differs, then record the corrected amount.${vendor}`;
     case 'matched':
-      return 'Done: nobody needs to act.';
+      return `The provider money is accounted for.${vendor}`;
   }
 }
 
