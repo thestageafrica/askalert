@@ -55,8 +55,9 @@ const notesOf = async (admin, userId) =>
   ).rows;
 
 /** The files that stop an approval, as the database sees them. */
-const blockersOf = async (as, who, profileId) =>
-  (await run(as, who, 'select public.vendor_document_approval_blockers($1) as b', [profileId])).rows[0].b;
+// Only the server asks this function directly; the admin app gets its answer through the review itself.
+const blockersOf = async (as, profileId) =>
+  (await as({ role: 'service_role' }, (c) => c.query('select public.vendor_document_approval_blockers($1) as b', [profileId]))).rows[0].b;
 
 export async function setup({ admin }) {
   const superAdmin = await createAdmin(admin, 'admin_super');
@@ -220,14 +221,15 @@ export const tests = [
       assert.equal(passport.status, 'expired');
 
       // The requirement check runs first and an expired file no longer counts, so the passport is named.
+      await assert.rejects(() => run(as, ops, 'select public.vendor_document_approval_blockers($1)', [v.profileId]), /permission denied/);
       await assert.rejects(review(as, ops, v.profileId, 'approve'), /incomplete:doc:passport_photo/);
       assert.equal((await statusOf(admin, v.profileId)).status, 'pending_review');
-      const before = await blockersOf(as, ops, v.profileId);
+      const before = await blockersOf(as, v.profileId);
       assert.deepEqual(before.map((b) => b.reason), ['expired'], 'the old passport is the only blocker');
 
       // A new file puts the requirement back, and the old expired file no longer blocks approval.
       await addDocument(admin, v.profileId, v.userId, 'passport_photo');
-      assert.deepEqual(await blockersOf(as, ops, v.profileId), [], 'the replacement clears the blocker');
+      assert.deepEqual(await blockersOf(as, v.profileId), [], 'the replacement clears the blocker');
       await review(as, ops, v.profileId, 'approve');
       assert.equal((await statusOf(admin, v.profileId)).status, 'approved');
     },

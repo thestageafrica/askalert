@@ -13,11 +13,12 @@ const render = (sandbox: boolean | null) =>
   );
 
 describe('checkout pull-up', () => {
-  it('shows "Direct split · Sandbox" only in sandbox mode, and nothing in live mode or while unknown', () => {
-    expect(render(true)).toContain('Direct split · Sandbox');
-    expect(render(false)).not.toMatch(/Direct split|Sandbox/);
-    expect(render(null)).not.toMatch(/Direct split|Sandbox/);
-    expect(modeBadge(true)).toBe('Direct split · Sandbox');
+  it('shows "Sandbox" only in sandbox mode, nothing in live mode or while unknown, and never says split', () => {
+    expect(render(true)).toContain('Sandbox');
+    expect(render(true)).not.toMatch(/split/i);
+    expect(render(false)).not.toMatch(/split|Sandbox/i);
+    expect(render(null)).not.toMatch(/split|Sandbox/i);
+    expect(modeBadge(true)).toBe('Sandbox');
     expect(modeBadge(false)).toBeNull();
   });
 

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { createAdmin, createVendor } from '../helpers.mjs';
+import { clearTestCatalog } from '../p13x-fixtures.mjs';
 
 export const title = 'Prompt 64 buyer journey: requests, offers, bookings, saved vendors, payments, reviews, claims, support';
 
@@ -21,6 +22,11 @@ async function createBuyer(admin) {
 
 /** Prompt 81: a request needs at least one service. Before any catalog is published, any slug is accepted. */
 const ITEMS = { items: [{ serviceSlug: 'kitchen-leak', quantity: 1, attributes: {} }] };
+
+export async function setup({ admin }) {
+  await clearTestCatalog(admin);
+  return {};
+}
 
 export const tests = [
   {
@@ -160,10 +166,15 @@ export const tests = [
       );
 
       const ops = await createAdmin(admin, 'admin_operations');
-      const ticketCount = await as({ role: 'authenticated', sub: ops.userId }, (c) =>
-        c.query('select count(*)::int as n from public.support_tickets where user_id = $1', [buyer]),
+      const ticket = (await admin.query('select id from public.support_tickets where user_id = $1', [buyer])).rows;
+      assert.equal(ticket.length, 1);
+      // Staff see it through the recorded support queue, not by reading the table.
+      const direct = await as({ role: 'authenticated', sub: ops.userId }, (c) =>
+        c.query('select id from public.support_tickets where user_id = $1', [buyer]),
       );
-      assert.equal(ticketCount.rows[0].n, 1);
+      assert.equal(direct.rows.length, 0);
+      const queue = await as({ role: 'authenticated', sub: ops.userId }, (c) => c.query("select public.admin_list_support_cases('open') as r"));
+      assert.ok(JSON.stringify(queue.rows).includes(ticket[0].id));
     },
   },
 ];

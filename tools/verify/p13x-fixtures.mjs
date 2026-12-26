@@ -210,3 +210,13 @@ export async function fixedBookingInService(ctx, world, amount = JOB) {
   const payment = await pay(ctx, world.buyer, chosen.bookingId, 'service_payment');
   return { quote, vendor: quote.vendor, bookingId: chosen.bookingId, payment };
 }
+
+/**
+ * Scenarios share one database, and some leave a catalog of made-up categories published. A scenario that
+ * books a real service calls this first, so the catalog check is as it was before any test published.
+ */
+export async function clearTestCatalog(admin) {
+  await admin.query("delete from public.catalog_versions where change_note in ('p144 moderator', 'p13x', 'p130b')");
+  await admin.query("delete from public.catalog_drafts where category_slug like 'p144-%' or category_slug like 'p13x-%' or category_slug like 'p130b-%'");
+  await admin.query("delete from public.catalog_service_rules where category_slug like 'p144-%' or category_slug like 'p13x-%'");
+}

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { assignHighRequestPlan, createAdmin, signedIn } from '../helpers.mjs';
-import { addQuote, choose, makeWorld, newBuyer } from '../p13x-fixtures.mjs';
+import { addQuote, choose, makeWorld, newBuyer, clearTestCatalog } from '../p13x-fixtures.mjs';
 
 export const title = 'Service switches and booking kind: off refuses, on books a scheduled service, old requests carry on';
 
@@ -31,6 +31,11 @@ async function buyerWithPlan(ctx) {
   const id = await newBuyer(ctx.admin);
   await assignHighRequestPlan(ctx.admin, id);
   return id;
+}
+
+export async function setup({ admin }) {
+  await clearTestCatalog(admin);
+  return {};
 }
 
 export const tests = [

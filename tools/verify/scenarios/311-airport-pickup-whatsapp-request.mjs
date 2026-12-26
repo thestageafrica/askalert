@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createAdmin, signedIn } from '../helpers.mjs';
-import { newBuyer } from '../p13x-fixtures.mjs';
+import { newBuyer, clearTestCatalog } from '../p13x-fixtures.mjs';
 
 export const title = 'Airport pickup on WhatsApp, with the deployed bundle: hidden while off, booked while on';
 
@@ -15,6 +15,11 @@ async function sync(ctx, bundle) {
   await bundle.syncServiceSwitches({
     rpc: async () => ({ data: (await ctx.as({ role: 'service_role' }, (c) => c.query('select public.public_service_switches() as r'))).rows[0].r, error: null }),
   });
+}
+
+export async function setup({ admin }) {
+  await clearTestCatalog(admin);
+  return {};
 }
 
 export const tests = [
