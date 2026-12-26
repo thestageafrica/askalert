@@ -33,7 +33,7 @@ function linkOutBody(options: {
   if (options.linkOutBodyTemplate) {
     return options.linkOutBodyTemplate.replace(/\{\{site_url\}\}/g, site);
   }
-  return `Thanks for messaging AskAlert. Sign in to continue on WhatsApp: ${site}/app`;
+  return `Thanks for messaging AskAlert. Sign in to continue on WhatsApp: ${site}/app/`;
 }
 
 function cooldownOrLinkOut(options: {

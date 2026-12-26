@@ -22,6 +22,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 import { preflight, jsonCors } from '../_shared/cors.ts';
 import { verifyUser } from '../_shared/auth.ts';
+import { publicSiteUrl } from '../_shared/auth-email/confirmation-url.ts';
 
 function json(data: unknown, status = 200, req?: Request): Response {
   return jsonCors(data, status, req);
@@ -146,7 +147,7 @@ Deno.serve(async (request: Request) => {
     .maybeSingle();
 
   const sandbox     = settings?.sandbox ?? true;
-  const redirectBase = (settings?.redirect_base_url ?? 'https://askalert.com').replace(/\/$/, '');
+  const redirectBase = publicSiteUrl(settings?.redirect_base_url ?? undefined);
   // P129D: all invoices return to the checkout page; legacy rows fall back to old path
   const redirectUrl  = pay.pay_number
     ? `${redirectBase}/checkout/?id=${encodeURIComponent(pay.id)}`

@@ -21,7 +21,7 @@ export function ProtectSlider() {
         feeBearer: DEMO_FEE_BEARER,
         vendorSubaccountId: 'RS_demo_landing',
         txRef: 'landing_demo',
-        redirectUrl: 'https://askalert.ng/app/payment/return/',
+        redirectUrl: 'https://www.askalert.com/app/payment/return/',
         customer: { email: 'demo@askalert.ng' },
       }),
     [],

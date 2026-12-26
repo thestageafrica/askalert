@@ -11047,7 +11047,7 @@ function linkOutBody(options) {
   if (options.linkOutBodyTemplate) {
     return options.linkOutBodyTemplate.replace(/\{\{site_url\}\}/g, site);
   }
-  return `Thanks for messaging AskAlert. Sign in to continue on WhatsApp: ${site}/app`;
+  return `Thanks for messaging AskAlert. Sign in to continue on WhatsApp: ${site}/app/`;
 }
 function cooldownOrLinkOut(options) {
   const last = options.linkOutSentAt ? Date.parse(options.linkOutSentAt) : NaN;
@@ -12306,7 +12306,7 @@ function buildReturningMenuOutbound(config, siteUrl) {
   });
   const body = config.includeEarnCredits ? `${baseBody}
 
-Earn credits by inviting friends: ${cleanSite}/app/referrals` : baseBody;
+Earn credits by inviting friends: ${cleanSite}/app/credits/` : baseBody;
   return {
     channel: "whatsapp",
     kind: "buttons",
@@ -12349,7 +12349,7 @@ function formatOpenRequestsStatus(requests, siteUrl, config) {
     "Your open AskAlert requests:",
     ...lines,
     "",
-    `View and manage all requests: ${cleanSite}/app/requests`
+    `View and manage all requests: ${cleanSite}/app/requests/`
   ].join("\n");
 }
 var VENDOR_CATEGORIES = [

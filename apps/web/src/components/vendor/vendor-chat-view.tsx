@@ -179,7 +179,7 @@ export function VendorChatView({ conversationId }: { conversationId: string }) {
   const alias = peerLabel(meta);
   const leadChip = shortLeadChip(meta);
   const leadHref = meta?.leadId
-    ? `/vendor/leads/?id=${encodeURIComponent(meta.leadId)}`
+    ? `/vendor/leads/?lead=${encodeURIComponent(meta.leadId)}`
     : null;
 
   return (

@@ -14,6 +14,7 @@ import {
 
 import { raiseJobAlert } from './job-alert.ts';
 import { VENDOR_OFFER_TEMPLATE, vendorOfferTemplateBlock, vendorOfferTemplateValues } from './vendor-offer-template.ts';
+import { publicSiteUrl } from '../_shared/auth-email/confirmation-url.ts';
 import { EmailRenderError } from '../_shared/auth-email/email.ts';
 import { renderBuyerNoticeEmail } from '../_shared/auth-email/notices.ts';
 import { ResendEmailProvider } from '../_shared/auth-email/providers/resend.ts';
@@ -80,11 +81,7 @@ export type BuyerDeliveryDrainResult = {
 type SafeLog = (fields: Record<string, unknown>) => void;
 
 function siteUrl(): string {
-  return (
-    Deno.env.get('EMAIL_SITE_URL') ??
-    Deno.env.get('NEXT_PUBLIC_SITE_URL') ??
-    'https://www.askalert.com'
-  ).replace(/\/$/, '');
+  return publicSiteUrl(Deno.env.get('EMAIL_SITE_URL') ?? Deno.env.get('NEXT_PUBLIC_SITE_URL'));
 }
 
 function logoUrl(): string {

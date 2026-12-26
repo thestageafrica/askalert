@@ -162,7 +162,7 @@ export function buildReturningMenuOutbound(
     site_url: cleanSite,
   });
   const body = config.includeEarnCredits
-    ? `${baseBody}\n\nEarn credits by inviting friends: ${cleanSite}/app/referrals`
+    ? `${baseBody}\n\nEarn credits by inviting friends: ${cleanSite}/app/credits/`
     : baseBody;
   return {
     channel: 'whatsapp',
@@ -221,7 +221,7 @@ export function formatOpenRequestsStatus(
     'Your open AskAlert requests:',
     ...lines,
     '',
-    `View and manage all requests: ${cleanSite}/app/requests`,
+    `View and manage all requests: ${cleanSite}/app/requests/`,
   ].join('\n');
 }
 

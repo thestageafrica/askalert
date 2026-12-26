@@ -3,7 +3,7 @@
 import { useEffect, type ReactNode } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from '../../lib/auth/auth-provider';
-import { safeNextPath } from '../../lib/auth/safe-next';
+import { safeNextPath, withNext } from '../../lib/auth/safe-next';
 
 export function RequireAuth({ children }: { children: ReactNode }) {
   const { ready, user, profile, supabaseConfigured } = useAuth();
@@ -26,7 +26,8 @@ export function RequireAuth({ children }: { children: ReactNode }) {
     }
     // Google (and any OAuth) signup skips the phone field — collect it before /app.
     if (profile && !profile.phoneE164) {
-      router.replace('/auth/complete-profile/');
+      const back = `${pathname}${typeof window === 'undefined' ? '' : window.location.search}`;
+      router.replace(withNext('/auth/complete-profile/', back));
     }
   }, [pathname, profile, ready, router, supabaseConfigured, user]);
 

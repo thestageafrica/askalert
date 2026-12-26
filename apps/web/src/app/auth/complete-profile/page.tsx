@@ -7,6 +7,10 @@ import { AuthShell } from '../../../components/auth/auth-shell';
 import { WhatsAppVerifyCard } from '../../../components/auth/whatsapp-verify-card';
 import { useAuth } from '../../../lib/auth/auth-provider';
 import { phoneHintError } from '../../../lib/auth/phone';
+import { callbackNextPath, withNext } from '../../../lib/auth/safe-next';
+
+/** Where the person was going before we asked for a number (a path inside this app, else the buyer home). */
+const returnTo = () => callbackNextPath(new URLSearchParams(window.location.search).get('next'));
 
 export default function CompleteProfilePage() {
   const { ready, user, profile, completePhone, refreshAccount, supabaseConfigured } = useAuth();
@@ -21,11 +25,11 @@ export default function CompleteProfilePage() {
       return;
     }
     if (!supabaseConfigured || !user) {
-      router.replace('/auth/sign-in/');
+      router.replace(withNext('/auth/sign-in/', returnTo()));
       return;
     }
     if (profile?.phoneE164 && profile.phoneVerifiedAt) {
-      router.replace('/app/');
+      router.replace(returnTo());
     }
   }, [profile?.phoneE164, profile?.phoneVerifiedAt, ready, router, supabaseConfigured, user]);
 
@@ -48,7 +52,7 @@ export default function CompleteProfilePage() {
             initialPhone={profile?.phoneE164 ?? phone}
             onVerified={() => {
               void refreshAccount().then(() => {
-                router.replace('/app/');
+                router.replace(returnTo());
               });
             }}
           />
@@ -56,7 +60,7 @@ export default function CompleteProfilePage() {
             type="button"
             variant="ghost"
             className="min-h-11 w-full"
-            onClick={() => router.replace('/app/')}
+            onClick={() => router.replace(returnTo())}
           >
             Continue setup for now (verify later)
           </Button>

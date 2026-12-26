@@ -152,7 +152,7 @@ export function confirmationMessage(input: {
   summaryLines?: string;
 }): string {
   const base = input.siteUrl.replace(/\/$/, '');
-  const path = input.viewPath ?? `/app/requests`;
+  const path = input.viewPath ?? `/app/requests/`;
   const link = `${base}${path.startsWith('/') ? path : `/${path}`}`;
   const detail = input.summaryLines?.trim() || input.summary;
   return [

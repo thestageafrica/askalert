@@ -65,7 +65,7 @@ export function defaultPaymentsAdminState(): PaymentsAdminState {
     commissionPct: 10,
     processingFeeMinor: 0,
     feeBearer: 'platform',
-    redirectBaseUrl: 'https://askalert.ng',
+    redirectBaseUrl: 'https://www.askalert.com',
   };
 }
 
@@ -96,7 +96,7 @@ export async function fetchPaymentProviderSettings(
     commissionPct: Number(row.commission_pct ?? 10),
     processingFeeMinor: Number(row.processing_fee_minor ?? 0),
     feeBearer: row.fee_bearer === 'vendor' ? 'vendor' : 'platform',
-    redirectBaseUrl: String(row.redirect_base_url ?? 'https://askalert.ng'),
+    redirectBaseUrl: String(row.redirect_base_url ?? 'https://www.askalert.com'),
   };
 }
 

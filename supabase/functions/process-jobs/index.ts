@@ -44,14 +44,15 @@ import { drainBookingWhatsApp } from './booking-deliveries.ts';
 import { drainVendorAlerts } from './vendor-alert-deliveries.ts';
 import { runPayoutStatusChecks, runPayoutTransfers } from './payout-transfers.ts';
 import { createBankDeps, drainBankDecisions } from './bank-whatsapp.ts';
+import { publicSiteUrl } from '../_shared/auth-email/confirmation-url.ts';
 import { renderEmail } from '../_shared/auth-email/email.ts';
 import { ResendEmailProvider } from '../_shared/auth-email/providers/resend.ts';
 import { NOT_BRANDED, sendEmail as sendBrandedEmail } from '../_shared/auth-email/send.ts';
 import { resolveNotificationSender } from '../_shared/auth-email/senders.ts';
 import { checkRefund, refundIdFromWebhook, type RefundAttempt } from '../_shared/flw-refunds.ts';
 
-const SITE_URL = (
-  Deno.env.get('EMAIL_SITE_URL') ?? Deno.env.get('NEXT_PUBLIC_SITE_URL') ?? 'https://www.askalert.com'
+const SITE_URL = publicSiteUrl(
+  Deno.env.get('EMAIL_SITE_URL') ?? Deno.env.get('NEXT_PUBLIC_SITE_URL')
 ).replace(/\/$/, '');
 const BATCH_SIZE = 10;
 const MAX_ATTEMPTS = 5;
@@ -246,8 +247,7 @@ function loadWhatsAppConfig() {
     replyMode: parseReplyMode(Deno.env.get('WHATSAPP_REPLY_MODE')),
     allowlist: parseAllowlist(Deno.env.get('WHATSAPP_ALLOWLIST')),
     inboundRatePerMinute: Number(Deno.env.get('WHATSAPP_INBOUND_RATE_PER_MINUTE') ?? '20'),
-    siteUrl:
-      Deno.env.get('EMAIL_SITE_URL') ?? Deno.env.get('NEXT_PUBLIC_SITE_URL') ?? 'https://askalert.com',
+    siteUrl: publicSiteUrl(Deno.env.get('EMAIL_SITE_URL') ?? Deno.env.get('NEXT_PUBLIC_SITE_URL')),
     mediaDownload: (Deno.env.get('WHATSAPP_MEDIA_DOWNLOAD') ?? 'false').toLowerCase() === 'true',
     // Default false: request quota must be enforced. Legacy "true" only meant
     // capture without a paid WhatsApp *chat* plan; that is handled by gating on
