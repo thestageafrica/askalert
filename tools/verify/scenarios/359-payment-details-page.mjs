@@ -176,6 +176,8 @@ export const tests = [
       await ctx.admin.query(reads('migrations', '.sql'));
       const speed = new URL('../../../supabase/migrations/20261211000304_payment_page_speed.sql', import.meta.url);
       await ctx.admin.query(readFileSync(speed, 'utf8'));
+      const listIds = new URL('../../../supabase/migrations/20261211000308_record_ids_on_admin_lists.sql', import.meta.url);
+      await ctx.admin.query(readFileSync(listIds, 'utf8'));
     },
   },
 ];
