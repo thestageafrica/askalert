@@ -9,7 +9,7 @@ import { LoadingRows, PageHeader, StatGrid, StatTile } from '../../components/ad
 
 const SECTIONS = [
   { href: '#release-queue', label: 'To release' },
-  { href: '#reconciliation', label: 'Reconciliation' },
+  { href: '#reconciliation', label: 'Provider settlements' },
   { href: '#bank-reviews', label: 'Account checks' },
   { href: '#payout-ledger', label: 'Ledger' },
 ] as const;

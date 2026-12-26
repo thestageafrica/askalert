@@ -4,7 +4,7 @@ import { createAdmin } from '../helpers.mjs';
 import { call } from '../p13x-fixtures.mjs';
 import { cleanup, dbRow, job, one, payoutRow, setSwitch } from '../p35-fixtures.mjs';
 import { csvCell, handlerLabel, handlingSchema, handlingText, methodLabel, payoutAuditText } from '../../../apps/admin/src/lib/payout-handling.ts';
-import { RECON_LABELS, reconSchema, reconWaiting } from '../../../apps/admin/src/lib/payout-reconciliation.ts';
+import { SETTLEMENT_LABELS, settlementSentence, settlementsSchema } from '../../../apps/admin/src/lib/payout-reconciliation.ts';
 import { earningStatus } from '../../../apps/web/src/lib/vendor/earnings-remote.ts';
 
 export const title = 'Every payout says how it was paid and who handled it';
@@ -23,7 +23,7 @@ const handlingOf = async (ctx, x) => {
   return all[x.payoutId] ? handlingSchema.parse(all[x.payoutId]) : undefined;
 };
 const reconRow = async (ctx, x, state = 'all') =>
-  reconSchema.parse(await one(ctx, x.world.ops, 'select public.admin_payout_reconciliation($1) as r', [state])).rows.find((r) => r.payout_id === x.payoutId);
+  settlementsSchema.parse(await one(ctx, x.world.ops, 'select public.admin_provider_settlements($1) as r', [state])).rows.find((r) => r.payment_id === x.paymentId);
 const audit = async (ctx, x) =>
   (await ctx.admin.query(
     "select actor, action, table_name, payload from public.audit_log where record_id = $1 and action = 'payout_handled' order by payload->>'step' desc",
@@ -49,8 +49,7 @@ export const tests = [
       assert.deepEqual([methodLabel(h), handlerLabel(h), h.bank_reference], ['Manual', 'Tunde Payer', 'TRF-351-A']);
 
       const list = await one(ctx, x.vendor, 'select public.vendor_list_earnings() as r', []);
-      const detail = await one(ctx, x.vendor, 'select public.get_vendor_payout_detail($1) as r', [x.payoutId]);
-      assert.doesNotMatch(JSON.stringify([list, detail]), /Ngozi|Tunde|handled/);
+      assert.doesNotMatch(JSON.stringify(list), /Ngozi|Tunde|handled/);
       assert.match(earningStatus(list.find((r) => r.id === x.payoutId)), /^Paid by bank transfer on .*, reference TRF-351-A$/);
       await assert.rejects(() => call(ctx.as, x.vendor, 'select public.admin_payout_handling($1::uuid[])', [[x.payoutId]]), /permission_denied/);
 
@@ -101,9 +100,9 @@ export const tests = [
       await markPaid(ctx, await staff(ctx, 'admin_super', 'Tunde Payer'), x, 'TRF-351-B');
       await ctx.admin.query('update public.payments set settled_at = null, provider_settled_minor = null where id = $1', [x.paymentId]);
       const row = await reconRow(ctx, x);
-      assert.deepEqual([row.state, row.settled_minor], ['paid_by_hand', null]);
-      assert.equal(RECON_LABELS[row.state], 'Paid by hand: nobody needs to act');
-      assert.match(reconWaiting(row), /No provider settlement is recorded/);
+      assert.deepEqual([row.state, row.by_hand, row.settled_minor], ['open', true, null]);
+      assert.equal(SETTLEMENT_LABELS[row.state], 'Waiting');
+      assert.match(settlementSentence(row, 3), /Recording it is optional/);
       assert.equal(await reconRow(ctx, x, 'matched'), undefined);
       assert.equal(await reconRow(ctx, x, 'attention'), undefined);
       await one(ctx, x.world.ops, 'select public.admin_record_provider_settlement($1, $2) as r', [x.payoutId, row.expected_minor]);

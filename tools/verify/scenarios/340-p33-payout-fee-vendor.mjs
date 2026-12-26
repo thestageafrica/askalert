@@ -174,8 +174,8 @@ export const tests = [
       const after = await earning(ctx, c, id);
       assert.deepEqual([after.net_minor, after.fee_estimated], [997312, false]);
       assert.doesNotMatch(Object.keys(after).join(), /commission|buyer|budget/i);
-      const detail = await rpc(ctx, c.vendor, 'select public.get_vendor_payout_detail($1) as r', [id]);
-      assert.deepEqual([detail.gross_amount_minor, detail.payout_fee_minor, detail.net_amount_minor], [1000000, 2688, 997312]);
+      // Migration 290: signed-in users no longer call the old detail function; the earnings list carries the figures.
+      assert.deepEqual([after.gross_minor, after.payout_fee_minor], [1000000, 2688]);
     }),
   },
   {

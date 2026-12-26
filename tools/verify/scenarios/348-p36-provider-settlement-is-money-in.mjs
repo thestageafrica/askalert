@@ -4,14 +4,14 @@ import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { call } from '../p13x-fixtures.mjs';
 import { cleanup, dbRow, job, one, payoutRow, release, setSwitch } from '../p35-fixtures.mjs';
-import { reconRoute, reconSchema } from '../../../apps/admin/src/lib/payout-reconciliation.ts';
+import { settlementsSchema, vendorLine } from '../../../apps/admin/src/lib/payout-reconciliation.ts';
 
 export const title = 'Provider settlement is money in to AskAlert; only a real split is called split';
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const repo = (path) => join(ROOT, path);
-const recon = async (ctx, x) => (await one(ctx, x.world.ops, "select public.admin_payout_reconciliation('all') as r", []));
-const rowFor = async (ctx, x) => (await recon(ctx, x)).rows.find((r) => r.payout_id === x.payoutId);
+const recon = async (ctx, x) => (await one(ctx, x.world.ops, "select public.admin_provider_settlements('all') as r", []));
+const rowFor = async (ctx, x) => settlementsSchema.parse(await recon(ctx, x)).rows.find((r) => r.payment_id === x.paymentId);
 const notices = async (ctx) => (await dbRow(ctx, 'select count(*)::int as n from public.notifications where user_id is not null and dedupe_key like $1', ['payout%'])).n;
 const record = (ctx, who, x, amount) => one(ctx, who, 'select public.admin_record_provider_settlement($1, $2) as r', [x.payoutId, amount]);
 const expectedFor = async (ctx, x) => (await dbRow(ctx, 'select public.provider_expected_minor($1) as n', [x.paymentId])).n;
@@ -37,9 +37,8 @@ export const tests = [
       await release(ctx, x);
       const row = await rowFor(ctx, x);
       assert.equal(row.split, false);
-      assert.equal(reconRoute(row), 'Paid by AskAlert · by hand');
-      assert.equal(reconRoute({ ...row, method: 'transfer' }), 'Paid by AskAlert · by transfer');
-      assert.equal(reconRoute({ ...row, split: true }), 'Split at payment');
+      assert.doesNotMatch(vendorLine(row.payouts[0]), /split/i);
+      assert.match(vendorLine({ ...row.payouts[0], split: true }), /split at payment/);
       assert.match(readFileSync(repo('apps/web/src/lib/app/payment-mode.ts'), 'utf8'), /sandbox === true \? 'Sandbox' : null/);
       const found = ['apps/admin/src', 'apps/web/src/components/vendor', 'apps/web/src/lib', 'packages/emails/src']
         .flatMap((dir) => sources(repo(dir)))
@@ -52,13 +51,13 @@ export const tests = [
     name: 'recording the statement amount leaves the payout unchanged, tells nobody, and counts once',
     async run(ctx) {
       await setSwitch(ctx, false);
-      const before = reconSchema.parse(await recon(ctx, await job(ctx))).totals;
+      const before = settlementsSchema.parse(await recon(ctx, await job(ctx))).totals;
       const x = await job(ctx, { fee: true });
       await release(ctx, x).catch(() => undefined);
       const payout = await payoutRow(ctx, x.payoutId);
       const due = await expectedFor(ctx, x);
       assert.ok(due > payout.amount_minor, 'the provider owes the whole payment, not the vendor share');
-      const added = reconSchema.parse(await recon(ctx, x)).totals.expected_minor - before.expected_minor;
+      const added = settlementsSchema.parse(await recon(ctx, x)).totals.expected_minor - before.expected_minor;
       assert.equal(added, due);
 
       const sent = await notices(ctx);
