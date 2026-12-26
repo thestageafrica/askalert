@@ -16,6 +16,9 @@ async function rates(admin, { vat = true, buyer = true } = {}) {
     [vat, buyer],
   );
 }
+// Signed-in users are shut out of the summary since the money lockdown; the server reads it for the buyer.
+const summary = async (as, who, bookingId, purpose) =>
+  (await as({ role: 'service_role', sub: who.userId ?? who }, (c) => c.query('select public.get_booking_payment_summary($1, $2) as r', [bookingId, purpose]))).rows[0].r;
 const clear = (admin) => admin.query("delete from public.rate_settings where note = 'p114'");
 
 export const tests = [
@@ -52,7 +55,8 @@ export const tests = [
         const pl = await plan(ctx.as, w.buyer, bookingId);
         assert.equal(pl.credited_fee_minor, FEE, 'the credit toward the job is the fee, not the fee plus VAT');
 
-        const sum = (await call(ctx.as, w.buyer, 'select public.get_booking_payment_summary($1, $2) as r', [bookingId, 'inspection_fee'])).rows[0].r;
+        await assert.rejects(() => call(ctx.as, w.buyer, 'select public.get_booking_payment_summary($1, $2)', [bookingId, 'inspection_fee']), /permission denied/);
+        const sum = await summary(ctx.as, w.buyer, bookingId, 'inspection_fee');
         assert.equal(sum.ok, false, 'the stage is already paid, so there is nothing more to pay');
       } finally { await clear(ctx.admin); }
     },
@@ -70,7 +74,7 @@ export const tests = [
         assert.equal(created.amount_minor, JOB + vat);
         const again = (await call(ctx.as, w.buyer, 'select public.create_booking_payment($1,$2,$3) as r', [bookingId, 'service_payment', null])).rows[0].r;
         assert.equal(again.payment_id, created.payment_id, 'asking again returns the same open invoice');
-        const sum = (await call(ctx.as, w.buyer, 'select public.get_booking_payment_summary($1, $2) as r', [bookingId, 'service_payment'])).rows[0].r;
+        const sum = await summary(ctx.as, w.buyer, bookingId, 'service_payment');
         assert.equal(sum.total_minor, JOB + vat, 'the summary total includes VAT');
         assert.equal(sum.vat_line.amount_minor, vat);
       } finally { await clear(ctx.admin); }

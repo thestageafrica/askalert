@@ -442,7 +442,7 @@ async function enqueueWhatsApp(
 
   const liveEnabled = (Deno.env.get('WHATSAPP_LIVE_ENABLED') ?? 'false').toLowerCase() === 'true';
   const replyMode = parseReplyMode(Deno.env.get('WHATSAPP_REPLY_MODE'));
-  const allowlist = new Set(parseAllowlist(Deno.env.get('WHATSAPP_ALLOWLIST')));
+  const allowlist = new Set<string>(parseAllowlist(Deno.env.get('WHATSAPP_ALLOWLIST')));
   // The buyer's request page in the static export: a query-string page, never /app/request/<id>.
   const compareUrl = `${siteUrl()}/app/request/open/?id=${row.request_id}`;
   const phone = await deliveryPhone(client, row);
@@ -507,7 +507,7 @@ async function enqueueWhatsApp(
       deliveryId: row.id,
       options,
       compareUrl,
-      formatMoney: (minor) => formatNaira(minor),
+      formatMoney: (minor: number) => formatNaira(minor),
     });
     if (row.buyer_user_id) {
       const meter = await consumeWhatsApp(
@@ -544,7 +544,7 @@ async function enqueueWhatsApp(
     });
     if (queued === 'sent') {
       // This is now the newest options message for the request: a Choose tap on an older one is refused.
-      const ids = built.quoteIds.filter((id) => id.length === 36);
+      const ids = built.quoteIds.filter((id: string) => id.length === 36);
       if (ids.length > 0) {
         const { error: listError } = await client.rpc('service_record_quote_list', {
           p_request_id: row.request_id,

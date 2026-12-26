@@ -737,7 +737,7 @@ Deno.serve(async (request) => {
     });
     // Every page of Meta's list, not only the first (Meta pages it; the old single request missed the rest).
     let metaError: string | null = null;
-    const collected = await collectMetaTemplates(async (pageUrl) => {
+    const collected = await collectMetaTemplates(async (pageUrl: string) => {
       const res = await fetch(pageUrl, { headers: { Authorization: `Bearer ${token}` } });
       const body = (await res.json().catch(() => null)) as {
         data?: Array<{ name?: string; language?: string; status?: string; id?: string; rejected_reason?: string }>;
@@ -921,17 +921,20 @@ Deno.serve(async (request) => {
       );
     }
 
-    const built =
+    // The bundle is JavaScript, so its result shapes are written out here.
+    const cta = (plan as { cta?: { displayText: string; url: string } }).cta;
+    const built = (
       plan.mode === 'free_form'
-        ? plan.cta
-          ? buildCtaUrlMessage(digits, plan.renderedText, plan.cta.displayText, plan.cta.url)
+        ? cta
+          ? buildCtaUrlMessage(digits, plan.renderedText, cta.displayText, cta.url)
           : buildTextMessage(digits, plan.renderedText)
         : buildTemplateMessage(
             digits,
             String(tplRow.name),
             String(tplRow.language_code ?? 'en'),
             plan.components,
-          );
+          )
+    ) as { ok: boolean; error?: string; payload?: unknown };
 
     if (!built.ok) {
       return json(
@@ -950,7 +953,12 @@ Deno.serve(async (request) => {
       );
     }
 
-    const sendRes = await postWhatsAppGraph(gate.graph, built.payload);
+    const sendRes = (await postWhatsAppGraph(gate.graph, built.payload as never)) as {
+      ok: boolean;
+      wamid?: string;
+      errorCode?: string;
+      errorMessage?: string;
+    };
 
     // Record usage cost in usage_events (non-fatal) and update template counters.
     try {
@@ -1047,7 +1055,7 @@ Deno.serve(async (request) => {
     });
     await raiseJobAlert(client, 'askalert_jobs', 'claim_failed');
     if (fallback.error) {
-      const desk = await runDeskMaintenance(client);
+      const desk = await runDeskMaintenance(client as never);
       return json(
         {
           ok: false,
@@ -1067,12 +1075,13 @@ Deno.serve(async (request) => {
     claimed = jobs.length;
     // Reads the newest published catalog and areas before any list is built.
     if (jobs.length > 0) {
-      await syncCatalogForWhatsApp(client);
+      await syncCatalogForWhatsApp(client as never);
       // Read every time: a switch must take effect at once. A failed read keeps the last one (at start: off).
       await syncServiceSwitches(client as never).catch(() => undefined);
     }
     const config = loadWhatsAppConfig();
-    const store = createSupabaseWhatsAppStore(client, safeLog);
+    const store: ReturnType<typeof createSupabaseWhatsAppStore> & { booking?: unknown; bank?: unknown } =
+      createSupabaseWhatsAppStore(client as never, safeLog);
     // Prompt 134: booking buttons. Without the signing secret no booking button is ever accepted.
     const bookingSecret = Deno.env.get('BOOKING_BUTTON_SECRET') ?? '';
     if (bookingSecret) {
@@ -1171,7 +1180,7 @@ Deno.serve(async (request) => {
         } else if (jobType === 'webhook_event') {
           const source = String(message.source ?? '');
           if (source === 'flutterwave') {
-            await handleFlutterwaveWebhookJob(client, message);
+            await handleFlutterwaveWebhookJob(client as never, message);
           } else {
             await raiseJobAlert(client, `webhook_${source}`, 'event_not_handled');
           }
@@ -1217,7 +1226,7 @@ Deno.serve(async (request) => {
           );
           processed += 1;
         } else if (jobType === 'delete_visit_photo') {
-          await runDeleteVisitPhotoJob(client, String(message.check_id ?? ''));
+          await runDeleteVisitPhotoJob(client as never, String(message.check_id ?? ''));
           await client.rpc('ack_askalert_job', { p_msg_id: job.msg_id });
           processed += 1;
         } else if (jobType === 'process_avatar') {
@@ -1306,7 +1315,7 @@ Deno.serve(async (request) => {
   let outbox: unknown = null;
   try {
     const gate = loadSendGateAndGraph();
-    const outboxStore = createSupabaseOutboxStore(client, safeLog);
+    const outboxStore = createSupabaseOutboxStore(client as never, safeLog);
     const outboundMedia =
       gate.graph.accessToken && gate.graph.phoneNumberId
         ? createWhatsAppMediaRuntime(client as never, gate.graph, async () => null)
@@ -1396,7 +1405,7 @@ Deno.serve(async (request) => {
     payoutTransfers = { ok: false, error: code.slice(0, 120) };
   }
 
-  const desk = await runDeskMaintenance(client);
+  const desk = await runDeskMaintenance(client as never);
   const failedSteps = Object.entries(desk).filter(([, v]) => (v as { ok?: boolean } | null)?.ok === false);
   for (const [step] of failedSteps) await raiseJobAlert(client, 'desk_maintenance', `${step}_failed`);
 

@@ -7,8 +7,8 @@ vi.mock('../auth/supabase-auth', () => ({ authClient: () => ({ rpc }) }));
 
 describe('booking-aware chat labels', () => {
   it('keeps the private wording until the booking is open', () => {
-    expect(contactLabel(false, 'Private until booking')).toBe('Private until booking');
-    expect(contactLabel(true, 'Private until booking')).toBe('Booked. Address and phone number can now be shared in this chat.');
+    expect(contactLabel(false, 'Private until payment')).toBe('Private until payment');
+    expect(contactLabel(true, 'Private until payment')).toBe('Booked. Address and phone number can now be shared in this chat.');
   });
 
   it('reads anything but a clear yes as private', async () => {

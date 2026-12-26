@@ -95,7 +95,7 @@ export async function drainPushEvents(client: JobClient, log: SafeLog): Promise<
       const locked = event.group === 'locked';
       const pref = locked
         ? { allowed: true }
-        : await checkNotificationPref(callRpc, { userId: row.user_id, mode: row.mode, channel: 'push', kind: GROUP_KIND[event.group] });
+        : await checkNotificationPref(callRpc, { userId: row.user_id, mode: row.mode, channel: 'push', kind: GROUP_KIND[event.group as keyof typeof GROUP_KIND] });
       const decision = decidePush({
         prefAllowed: pref.allowed,
         locked,

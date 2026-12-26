@@ -721,7 +721,7 @@ export function createSupabaseWhatsAppStore(
         .in('status', ['pending_send', 'sent', 'viewed', 'questioned', 'quoted'])
         .order('created_at', { ascending: false })
         .limit(5);
-      return (data ?? []).map((row, index) => {
+      return (data ?? []).map((row: Record<string, unknown>, index: number) => {
         const payload = (row.payload ?? {}) as Record<string, unknown>;
         const summary =
           typeof payload.summary === 'string' ? payload.summary : String(row.lead_ref ?? '');

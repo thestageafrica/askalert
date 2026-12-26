@@ -33,7 +33,7 @@ async function scanWithClamAV(imageBytes: Uint8Array): Promise<'clean' | 'infect
     const res = await fetch(CLAMAV_SCAN_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/octet-stream' },
-      body: imageBytes,
+      body: imageBytes as BodyInit,
       signal: AbortSignal.timeout(15_000),
     });
     if (!res.ok) return 'error';

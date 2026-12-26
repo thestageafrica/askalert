@@ -86,6 +86,8 @@ export const tests = [
   {
     name: 'by default, messages at 0, 10, 31 and 70 seconds push at 0, 31 and 70; the skipped one is recorded',
     async run(ctx) {
+      // Another scenario may have left another window behind: this one is about the default.
+      await ctx.admin.query("update public.app_settings set value = '30'::jsonb where key = 'chat_push_throttle_seconds'");
       const x = await chat(ctx);
       assert.deepEqual(await atSeconds(ctx, x, [0, 10, 31, 70]), [0, 31, 70]);
       const { rows } = await ctx.admin.query('select status, reason, event_key from public.push_event_deliveries where user_id = $1 order by created_at, id', [x.buyer]);

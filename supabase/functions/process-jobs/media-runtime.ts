@@ -9,8 +9,10 @@ import {
   DEFAULT_MEDIA_CONFIG,
   ingestInboundMedia,
   uploadWhatsAppMedia,
-  type MediaConfig,
 } from './whatsapp-bundle.js';
+
+/** The bundle is JavaScript and exports no types: the config has the shape of its default. */
+type MediaConfig = typeof DEFAULT_MEDIA_CONFIG;
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
