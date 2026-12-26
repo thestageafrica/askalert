@@ -41,6 +41,10 @@ Deno.serve(async (request: Request) => {
   const messageId = typeof body.message_id === 'string' && /^[0-9a-f-]{36}$/i.test(body.message_id) ? body.message_id : null;
   const runner = createEdgeRunner(admin);
 
+  const alert = async (code: string): Promise<void> => {
+    await admin.rpc('ops_raise_job_alert', { p_queue: 'moderator', p_code: code });
+  };
+
   let capHit = false;
   const summary = { checked: 0, released: 0, stopped: 0, to_person: 0, retried: 0, probe: 'none' as 'none' | 'ok' | 'failed' };
 
@@ -67,11 +71,13 @@ Deno.serve(async (request: Request) => {
     }
   } catch {
     summary.probe = 'failed';
+    await alert('probe_failed');
   }
 
   const claimed = await admin.rpc('moderation_claim_pending', { p_message_id: messageId, p_limit: 20 });
   if (claimed.error) {
     console.error(JSON.stringify({ fn: 'moderate-message', code: 'claim_failed' }));
+    await alert('claim_failed');
     return json({ ok: false, code: 'claim_failed' }, 500);
   }
   const rows = (Array.isArray(claimed.data) ? claimed.data : []) as Waiting[];
@@ -110,12 +116,13 @@ Deno.serve(async (request: Request) => {
       } else if (result.reason === MODERATOR_CAP_REASON) {
         // Own spend cap reached: rules only at once, admins alerted, waiting messages to a person, later ones by the rules.
         capHit = true;
-        await admin.rpc('moderation_report_cap');
+        if ((await admin.rpc('moderation_report_cap')).error) await alert('cap_not_recorded');
         summary.to_person += 1;
       } else {
         const provider = isProviderFailure(result.reason);
         await admin.rpc('moderation_report_health', { p_ok: !provider });
-        await admin.rpc('moderation_model_failed', { p_review_id: row.review_id, p_code: failureCode(result.reason, result.source === 'fallback' ? result.detail : undefined), p_retry: provider });
+        const noted = await admin.rpc('moderation_model_failed', { p_review_id: row.review_id, p_code: failureCode(result.reason, result.source === 'fallback' ? result.detail : undefined), p_retry: provider });
+        if (noted.error) await alert('failure_not_recorded');
         if (provider && row.attempts < 3) summary.retried += 1;
         else summary.to_person += 1;
       }
@@ -123,6 +130,7 @@ Deno.serve(async (request: Request) => {
       // Whatever went wrong, the message stays where it is. The sweep tries again, then a person decides.
       await admin.rpc('moderation_model_failed', { p_review_id: row.review_id, p_code: 'checker_error', p_retry: true });
       summary.retried += 1;
+      await alert('checker_error');
       console.error(JSON.stringify({ fn: 'moderate-message', code: 'checker_error', review_id: row.review_id }));
     }
   }

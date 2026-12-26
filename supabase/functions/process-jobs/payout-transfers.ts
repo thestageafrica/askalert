@@ -8,6 +8,8 @@
  * send). A duplicate-reference answer means the first send went through. Nothing here ever refunds
  * the buyer. Logs hold ids and codes only: no names, numbers or amounts.
  */
+import { raiseJobAlert } from './job-alert.ts';
+
 // deno-lint-ignore no-explicit-any
 type JobClient = any;
 type SafeLog = (fields: Record<string, unknown>) => void;
@@ -54,6 +56,7 @@ export async function runPayoutTransfers(client: JobClient, log: SafeLog): Promi
   const claimed = await client.rpc('service_payout_transfer_claim', { p_limit: 10, p_lease_seconds: 120 });
   if (claimed.error) {
     log({ event: 'payout_transfer_claim_failed', code: String(claimed.error.message ?? '').slice(0, 80) });
+    await raiseJobAlert(client, 'payout_transfers', 'claim_failed');
     return result;
   }
   const rows = (Array.isArray(claimed.data) ? claimed.data : []) as Claimed[];
@@ -93,7 +96,8 @@ export async function runPayoutTransfers(client: JobClient, log: SafeLog): Promi
       }
     }
     if (out.feeMinor !== undefined) {
-      await client.rpc('service_record_payout_actual_fee', { p_reference: row.send_reference, p_fee_minor: out.feeMinor });
+      const fee = await client.rpc('service_record_payout_actual_fee', { p_reference: row.send_reference, p_fee_minor: out.feeMinor });
+      if (fee?.error) await raiseJobAlert(client, 'payout_transfers', 'fee_not_recorded');
     }
     const done = await client.rpc('service_payout_transfer_result', {
       p_payout_id: row.payout_id,
@@ -103,6 +107,7 @@ export async function runPayoutTransfers(client: JobClient, log: SafeLog): Promi
     });
     if (done.error) {
       log({ event: 'payout_transfer_report_failed', payoutId: row.payout_id, code: String(done.error.message ?? '').slice(0, 80) });
+      await raiseJobAlert(client, 'payout_transfers', 'report_failed');
       continue;
     }
     const state = String((done.data as Record<string, unknown> | null)?.status ?? '');
@@ -137,6 +142,7 @@ export async function runPayoutStatusChecks(client: JobClient, log: SafeLog): Pr
   const due = await client.rpc('service_payout_status_due', { p_limit: 10 });
   if (due.error) {
     log({ event: 'payout_status_due_failed', code: String(due.error.message ?? '').slice(0, 80) });
+    await raiseJobAlert(client, 'payout_transfers', 'status_due_failed');
     return result;
   }
   const rows = (Array.isArray(due.data) ? due.data : []) as { payout_id: string; send_reference: string; provider_transfer_id: string }[];
@@ -172,6 +178,7 @@ export async function runPayoutStatusChecks(client: JobClient, log: SafeLog): Pr
       });
       if (done.error) {
         log({ event: 'payout_status_report_failed', payoutId: row.payout_id, code: String(done.error.message ?? '').slice(0, 80) });
+        await raiseJobAlert(client, 'payout_transfers', 'report_failed');
         continue;
       }
       if (state === 'SUCCESSFUL') result.paid += 1;

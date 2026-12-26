@@ -219,4 +219,29 @@ describe('handleRequest', () => {
     expect(response.status).toBe(200);
     expect(forwarded).toHaveLength(1);
   });
+
+  it('answers 502 when the event did not get through, and lets the retry through', async () => {
+    const down = (async () => new Response('down', { status: 500 })) as typeof fetch;
+    const flw = JSON.stringify({ event: 'charge.completed', data: { id: 2, status: 'successful', tx_ref: 'tx' } });
+    const payment = await handleRequest(
+      new Request('https://hooks.example/flutterwave', { method: 'POST', headers: { 'verif-hash': env.FLW_SECRET_HASH }, body: flw }),
+      env,
+      { dedupe, fetchImpl: down },
+    );
+    expect(payment.status).toBe(502);
+
+    const body = JSON.stringify(whatsappMessagePayload);
+    const headers = { 'x-hub-signature-256': `sha256=${await hmacHex('SHA-256', env.WHATSAPP_APP_SECRET, body)}` };
+    const first = await handleRequest(new Request('https://hooks.example/whatsapp', { method: 'POST', headers, body }), env, {
+      dedupe,
+      fetchImpl: down,
+    });
+    const retry = await handleRequest(new Request('https://hooks.example/whatsapp', { method: 'POST', headers, body }), env, {
+      dedupe,
+      fetchImpl,
+    });
+    expect(first.status).toBe(502);
+    expect(retry.status).toBe(200);
+    expect(forwarded).toHaveLength(1);
+  });
 });

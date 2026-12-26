@@ -64,9 +64,10 @@ export async function handlePaystackPost(options: {
   });
 
   return new Response(
-    JSON.stringify({ ok: true, upstreamOk: forward.ok }),
+    JSON.stringify({ ok: forward.ok, upstreamOk: forward.ok }),
     {
-      status: 200,
+      // Not 200 when it did not get through, so the provider sends it again.
+      status: forward.ok ? 200 : 502,
       headers: { 'content-type': 'application/json' },
     },
   );

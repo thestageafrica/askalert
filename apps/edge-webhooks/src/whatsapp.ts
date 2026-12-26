@@ -42,6 +42,8 @@ export type FilterResult = {
   events: Array<{
     kind: 'message' | 'status_failed';
     id: string;
+    /** The dedupe key claimed for this event. */
+    key: string;
     entryIndex: number;
     changeIndex: number;
   }>;
@@ -126,6 +128,7 @@ export function filterWhatsAppPayload(
         result.events.push({
           kind: 'message',
           id,
+          key: `wa:msg:${id}`,
           entryIndex,
           changeIndex,
         });
@@ -149,6 +152,7 @@ export function filterWhatsAppPayload(
         result.events.push({
           kind: 'status_failed',
           id,
+          key: `wa:status:${id}:${statusName}`,
           entryIndex,
           changeIndex,
         });
@@ -214,21 +218,26 @@ export async function handleWhatsAppPost(options: {
     source: 'whatsapp',
     body: {
       source: 'whatsapp',
-      kept: filtered.events,
+      kept: filtered.events.map(({ kind, id, entryIndex, changeIndex }) => ({ kind, id, entryIndex, changeIndex })),
       // Pass the original payload for the Edge Function; it must not log PII.
       payload: parsed,
     },
     fetchImpl: options.fetchImpl,
   });
 
+  // Saying 200 here would lose the message: Meta sends it again only when we do not.
+  if (!forward.ok) {
+    for (const event of filtered.events) options.dedupe.release(event.key);
+  }
+
   return new Response(
     JSON.stringify({
-      ok: true,
-      forwarded: filtered.events.length,
+      ok: forward.ok,
+      forwarded: forward.ok ? filtered.events.length : 0,
       upstreamOk: forward.ok,
     }),
     {
-      status: 200,
+      status: forward.ok ? 200 : 502,
       headers: { 'content-type': 'application/json' },
     },
   );

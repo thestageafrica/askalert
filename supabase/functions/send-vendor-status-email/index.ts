@@ -159,6 +159,7 @@ Deno.serve(async (request) => {
   const claimed = await rpc('claim_vendor_status_emails', { p_limit: BATCH_SIZE });
   if (!claimed.ok) {
     console.log(JSON.stringify({ event: 'vendor_status_email_claim_failed', code: claimed.code ?? 'unknown' }));
+    await rpc('ops_raise_job_alert', { p_queue: 'vendor_email', p_code: 'claim_failed' });
     return json({ error: 'claim_failed' }, 502);
   }
   const rows = claimedVendorStatusEmailSchema.array().safeParse(claimed.data ?? []);
@@ -242,6 +243,7 @@ Deno.serve(async (request) => {
     if (!STATUS_KINDS.has(row.kind)) {
       const looked = await rpc('vendor_event_email_facts', { p_outbox_id: row.outbox_id });
       facts = looked.ok ? looked.data : null;
+      if (!looked.ok) await rpc('ops_raise_job_alert', { p_queue: 'vendor_email', p_code: 'facts_failed' });
     }
 
     let mail: { subject: string; html: string; text: string };
@@ -272,6 +274,7 @@ Deno.serve(async (request) => {
     } catch {
       // The notice text breaks a copy rule (for example it contains banned wording). Nothing is sent.
       await finish('skipped', 'copy_rule');
+      await rpc('ops_raise_job_alert', { p_queue: 'vendor_email', p_code: 'copy_rule' });
       counts.skipped += 1;
       continue;
     }

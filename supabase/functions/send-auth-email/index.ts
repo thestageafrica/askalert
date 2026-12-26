@@ -51,6 +51,24 @@ function parseFromAddress(from: string): { email: string; name: string } {
   return { name: 'AskAlert', email: from };
 }
 
+/** Counts for the Health page: sent or failed, nothing about who. Never delays or fails the sign-in email. */
+async function recordOutcome(ok: boolean): Promise<void> {
+  const url = (Deno.env.get('SUPABASE_URL') ?? '').replace(/\/$/, '');
+  const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
+  if (!url || !key) return;
+  try {
+    const res = await fetch(`${url}/rest/v1/rpc/service_record_auth_email`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', apikey: key, authorization: `Bearer ${key}` },
+      body: JSON.stringify({ p_ok: ok }),
+      signal: AbortSignal.timeout(1500),
+    });
+    if (!res.ok) logCount('auth_email_record_failed', { status: res.status });
+  } catch {
+    logCount('auth_email_record_failed', { status: 0 });
+  }
+}
+
 Deno.serve(async (request) => {
   if (request.method !== 'POST') {
     return json({ error: { message: 'method_not_allowed' } }, 405);
@@ -131,6 +149,7 @@ Deno.serve(async (request) => {
         provider: result.provider,
         sent,
       });
+      await recordOutcome(false);
       return json(
         {
           error: {
@@ -149,6 +168,7 @@ Deno.serve(async (request) => {
     });
   }
 
+  await recordOutcome(true);
   // Empty 200 marks success for the Auth hook.
   return json({});
 });

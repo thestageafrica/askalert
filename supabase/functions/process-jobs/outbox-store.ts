@@ -1,4 +1,6 @@
 // deno-lint-ignore-file no-explicit-any
+import { raiseJobAlert } from './job-alert.ts';
+
 type AnyClient = {
   from: (table: string) => any;
   rpc: (fn: string, args?: Record<string, unknown>) => Promise<{ data: unknown; error: { message: string } | null }>;
@@ -8,6 +10,11 @@ export function createSupabaseOutboxStore(
   client: AnyClient,
   log: (fields: Record<string, unknown>) => void,
 ) {
+  // The message is already with WhatsApp or already failed: a record that does not save is said out loud, not thrown.
+  const check = async (result: { error?: { message: string } | null } | undefined, code: string): Promise<void> => {
+    if (result?.error) await raiseJobAlert(client, 'whatsapp_outbox', code);
+  };
+
   return {
     async claimBatch(limit: number, leaseSeconds: number, workerId: string) {
       const { data, error } = await client.rpc('claim_whatsapp_outbox', {
@@ -84,7 +91,7 @@ export function createSupabaseOutboxStore(
         if (status === 'failed' && patch?.errorCode === 'ambiguous_timeout') {
           msgUpdate.retryable = false;
         }
-        await client.from('messages').update(msgUpdate).eq('id', messageId);
+        await check(await client.from('messages').update(msgUpdate).eq('id', messageId), 'message_status_not_saved');
       }
     },
 
@@ -98,10 +105,10 @@ export function createSupabaseOutboxStore(
     },
 
     async markIdentityUnreachable(identityId: string) {
-      await client
+      await check(await client
         .from('whatsapp_identities')
         .update({ unreachable: true })
-        .eq('id', identityId);
+        .eq('id', identityId), 'unreachable_not_saved');
     },
 
     async insertOutboundMessage(input: {
@@ -111,7 +118,7 @@ export function createSupabaseOutboxStore(
       messageId?: string | null;
     }) {
       if (input.messageId) {
-        await client
+        await check(await client
           .from('messages')
           .update({
             status: 'sent',
@@ -119,10 +126,10 @@ export function createSupabaseOutboxStore(
             fail_reason: null,
             retryable: false,
           })
-          .eq('id', input.messageId);
+          .eq('id', input.messageId), 'message_status_not_saved');
         return;
       }
-      await client.from('messages').insert({
+      await check(await client.from('messages').insert({
         thread_id: input.threadId,
         sender_role: 'bot',
         channel: 'whatsapp',
@@ -131,7 +138,7 @@ export function createSupabaseOutboxStore(
         kind: 'text',
         body: input.body,
         status: 'sent',
-      });
+      }), 'message_not_saved');
     },
 
     async recordUsage(input: {

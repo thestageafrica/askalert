@@ -9,6 +9,8 @@ import { findBanks } from '../_shared/bank-match.ts';
 import { nameMatch } from '../_shared/bank-match.ts';
 import { buildSubaccountBody } from '../_shared/bank-subaccount.ts';
 
+import { raiseJobAlert } from './job-alert.ts';
+
 // deno-lint-ignore no-explicit-any
 type JobClient = any;
 type SafeLog = (fields: Record<string, unknown>) => void;
@@ -123,11 +125,15 @@ export function createBankDeps(client: JobClient, log: SafeLog, siteUrl: string)
           beneficiary_name: resolved,
         });
         const benId = ben.data?.id;
-        await client.rpc('service_vendor_bank_pending_set', {
+        const pending = await client.rpc('service_vendor_bank_pending_set', {
           p_check_id: checkId,
           p_subaccount_ref: subRef,
           p_beneficiary_ref: ben.ok && (typeof benId === 'number' || typeof benId === 'string') ? String(benId) : null,
         });
+        if (pending.error) {
+          await raiseJobAlert(client, 'bank_accounts', 'pending_not_saved');
+          return { status: 'error' as const };
+        }
       }
       return {
         status: 'ok' as const,
@@ -179,7 +185,11 @@ export function createBankDeps(client: JobClient, log: SafeLog, siteUrl: string)
       });
       const benId = ben.data?.id;
       if (ben.ok && (typeof benId === 'number' || typeof benId === 'string')) {
-        await client.rpc('service_vendor_bank_set_beneficiary', { p_user_id: input.userId, p_ref: String(benId) });
+        const saved = await client.rpc('service_vendor_bank_set_beneficiary', { p_user_id: input.userId, p_ref: String(benId) });
+        if (saved.error) await raiseJobAlert(client, 'bank_accounts', 'beneficiary_not_saved');
+      } else {
+        // Without it a transfer to this account is refused.
+        await raiseJobAlert(client, 'bank_accounts', 'beneficiary_not_created');
       }
       return { status: 'confirmed' as const, changed: (done.data as Json | null)?.changed === true };
     },
@@ -220,6 +230,7 @@ export async function drainBankDecisions(client: JobClient, log: SafeLog): Promi
   const claimed = await client.rpc('service_vendor_bank_notice_claim', { p_limit: 20 });
   if (claimed.error) {
     log({ event: 'bank_notice_claim_failed', code: String(claimed.error.message ?? '').slice(0, 80) });
+    await raiseJobAlert(client, 'bank_decisions', 'claim_failed');
     return { claimed: 0, sent: 0 };
   }
   const rows = (Array.isArray(claimed.data) ? claimed.data : []) as Notice[];
@@ -254,6 +265,7 @@ export async function drainBankDecisions(client: JobClient, log: SafeLog): Promi
       sent += 1;
     } catch (err) {
       log({ event: 'bank_notice_failed', checkId: n.check_id, code: (err instanceof Error ? err.message : 'failed').slice(0, 80) });
+      await raiseJobAlert(client, 'bank_decisions', 'send_failed');
     }
   }
   return { claimed: rows.length, sent };

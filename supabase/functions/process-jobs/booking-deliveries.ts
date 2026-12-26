@@ -25,6 +25,8 @@ import { checkNotificationPref, recordPrefSkip, type RpcData } from '../_shared/
 import { loadGlobalSwitches } from '../_shared/global-switches.ts';
 import { greetingNameFor } from '../_shared/recipient-name.ts';
 
+import { raiseJobAlert } from './job-alert.ts';
+
 // deno-lint-ignore no-explicit-any
 type JobClient = any;
 type SafeLog = (fields: Record<string, unknown>) => void;
@@ -79,6 +81,7 @@ export async function drainBookingWhatsApp(
   const claimed = await client.rpc('booking_wa_claim', { p_limit: 20, p_lease_seconds: 120 });
   if (claimed.error) {
     log({ event: 'booking_wa_claim_failed', code: String(claimed.error.message ?? '').slice(0, 80) });
+    await raiseJobAlert(client, 'booking_wa', 'claim_failed');
     return result;
   }
   const rows = (Array.isArray(claimed.data) ? claimed.data : []) as Claimed[];

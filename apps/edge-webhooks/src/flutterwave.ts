@@ -91,14 +91,15 @@ export async function handleFlutterwavePost(options: {
     fetchImpl: options.fetchImpl,
   });
 
+  // A 200 here would tell Flutterwave the payment message was received when it was not.
   return new Response(
     JSON.stringify({
-      ok: true,
+      ok: forward.ok,
       upstreamOk: forward.ok,
       upstreamStatus: forward.status,
     }),
     {
-      status: 200,
+      status: forward.ok ? 200 : 502,
       headers: { 'content-type': 'application/json' },
     },
   );

@@ -62,6 +62,29 @@ const SCAN_HOLD_SECONDS = 300;
 declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void } | undefined;
 
 /** One scan job from start to queue clean-up. Never rejects. */
+/** Puts a job back for another try. The old message is acknowledged only when the new one is in the queue. */
+// deno-lint-ignore no-explicit-any
+async function requeueJob(client: any, msgId: unknown, payload: Record<string, unknown>): Promise<void> {
+  const { error } = await client.rpc('enqueue_job', { p_payload: payload });
+  if (error) {
+    await raiseJobAlert(client, 'askalert_jobs', 'requeue_failed');
+    return;
+  }
+  await client.rpc('ack_askalert_job', { p_msg_id: msgId });
+}
+
+/** A job that has used up its tries: kept in the dead letter list and said out loud. */
+// deno-lint-ignore no-explicit-any
+async function giveUpJob(client: any, msgId: unknown, payload: Record<string, unknown>, code: string, attempts: number): Promise<void> {
+  const { error } = await client.rpc('dead_letter_askalert_job', {
+    p_msg_id: msgId,
+    p_payload: payload,
+    p_error_code: code.slice(0, 120),
+    p_attempts: attempts,
+  });
+  await raiseJobAlert(client, 'askalert_jobs', error ? 'dead_letter_failed' : 'job_gave_up');
+}
+
 async function runScanJob(
   client: any,
   msgId: unknown,
@@ -88,15 +111,9 @@ async function runScanJob(
     const code = err instanceof Error ? err.message : 'job_error';
     safeLog({ event: 'job_error', code: code.slice(0, 80), attempts });
     if (attempts >= MAX_ATTEMPTS) {
-      await client.rpc('dead_letter_askalert_job', {
-        p_msg_id: msgId,
-        p_payload: payload,
-        p_error_code: code.slice(0, 120),
-        p_attempts: attempts,
-      });
+      await giveUpJob(client, msgId, payload, code, attempts);
     } else {
-      await client.rpc('enqueue_job', { p_payload: payload });
-      await client.rpc('ack_askalert_job', { p_msg_id: msgId });
+      await requeueJob(client, msgId, payload);
     }
   }
 }
@@ -459,7 +476,10 @@ async function handleFlutterwaveWebhookJob(
     eventName === 'charge.failed' ||
     eventName === 'charge.refunded'
   ) {
-    if (!txRef && !flwId) return;
+    if (!txRef && !flwId) {
+      await raiseJobAlert(client, 'payments', 'webhook_without_reference');
+      return;
+    }
 
     // Re-verify via Flutterwave API — never trust webhook payload amounts. By numeric id when the
     // webhook has one, else by our own reference.
@@ -518,6 +538,10 @@ async function handleFlutterwaveWebhookJob(
     // A refusal (amount_mismatch, payment_not_found, flw_status_not_successful) used to vanish here.
     const result = (applied ?? {}) as { ok?: boolean; reason?: string };
     safeLog({ event: 'flw_webhook_applied', ok: result.ok === true, reason: result.reason ?? null, flw_status: decision.reading.status });
+    // Money was taken and nothing was marked paid: keep it on the Health page and tell an admin.
+    if (result.ok !== true && ['successful', 'completed'].includes(String(decision.reading.status))) {
+      await client.rpc('service_record_payment_mismatch', { p_tx_ref: decision.txRef, p_reason: result.reason ?? 'refused' });
+    }
   } else if (
     eventName === 'transfer.completed' ||
     eventName === 'transfer.failed'
@@ -1021,6 +1045,7 @@ Deno.serve(async (request) => {
       p_batch_size: BATCH_SIZE,
       p_max_attempts: MAX_ATTEMPTS,
     });
+    await raiseJobAlert(client, 'askalert_jobs', 'claim_failed');
     if (fallback.error) {
       const desk = await runDeskMaintenance(client);
       return json(
@@ -1130,24 +1155,13 @@ Deno.serve(async (request) => {
           });
 
           if (result.deadLetter) {
-            await client.rpc('dead_letter_askalert_job', {
-              p_msg_id: job.msg_id,
-              p_payload: payloadWithAttempts,
-              p_error_code: result.errorCode ?? 'whatsapp_process_failed',
-              p_attempts: attempts,
-            });
+            await giveUpJob(client, job.msg_id, payloadWithAttempts, result.errorCode ?? 'whatsapp_process_failed', attempts);
             deadLettered += 1;
           } else if (!result.ok && attempts >= MAX_ATTEMPTS) {
-            await client.rpc('dead_letter_askalert_job', {
-              p_msg_id: job.msg_id,
-              p_payload: payloadWithAttempts,
-              p_error_code: result.errorCode ?? 'whatsapp_process_failed',
-              p_attempts: attempts,
-            });
+            await giveUpJob(client, job.msg_id, payloadWithAttempts, result.errorCode ?? 'whatsapp_process_failed', attempts);
             deadLettered += 1;
           } else if (!result.ok) {
-            await client.rpc('enqueue_job', { p_payload: payloadWithAttempts });
-            await client.rpc('ack_askalert_job', { p_msg_id: job.msg_id });
+            await requeueJob(client, job.msg_id, payloadWithAttempts);
             safeLog({ event: 'whatsapp_retry', attempts, code: result.errorCode });
           } else {
             await client.rpc('ack_askalert_job', { p_msg_id: job.msg_id });
@@ -1158,6 +1172,8 @@ Deno.serve(async (request) => {
           const source = String(message.source ?? '');
           if (source === 'flutterwave') {
             await handleFlutterwaveWebhookJob(client, message);
+          } else {
+            await raiseJobAlert(client, `webhook_${source}`, 'event_not_handled');
           }
           await client.rpc('ack_askalert_job', { p_msg_id: job.msg_id });
           processed += 1;
@@ -1270,16 +1286,10 @@ Deno.serve(async (request) => {
           continue;
         }
         if (attempts >= MAX_ATTEMPTS) {
-          await client.rpc('dead_letter_askalert_job', {
-            p_msg_id: job.msg_id,
-            p_payload: payloadWithAttempts,
-            p_error_code: code.slice(0, 120),
-            p_attempts: attempts,
-          });
+          await giveUpJob(client, job.msg_id, payloadWithAttempts, code, attempts);
           deadLettered += 1;
         } else {
-          await client.rpc('enqueue_job', { p_payload: payloadWithAttempts });
-          await client.rpc('ack_askalert_job', { p_msg_id: job.msg_id });
+          await requeueJob(client, job.msg_id, payloadWithAttempts);
         }
       }
     }
@@ -1317,6 +1327,7 @@ Deno.serve(async (request) => {
   } catch (err) {
     const code = err instanceof Error ? err.message : 'outbox_error';
     safeLog({ event: 'outbox_error', code: code.slice(0, 80) });
+    await raiseJobAlert(client, 'whatsapp_outbox', 'drain_error');
     outbox = { ok: false, error: code.slice(0, 120) };
   }
 
@@ -1349,6 +1360,7 @@ Deno.serve(async (request) => {
   } catch (err) {
     const code = err instanceof Error ? err.message : 'booking_wa_error';
     safeLog({ event: 'booking_wa_drain_error', code: code.slice(0, 80) });
+    await raiseJobAlert(client, 'booking_wa', 'drain_error');
     bookingWhatsApp = { ok: false, error: code.slice(0, 120) };
   }
 
@@ -1359,6 +1371,7 @@ Deno.serve(async (request) => {
   } catch (err) {
     const code = err instanceof Error ? err.message : 'vendor_alert_error';
     safeLog({ event: 'vendor_alert_drain_error', code: code.slice(0, 80) });
+    await raiseJobAlert(client, 'vendor_alerts', 'drain_error');
     vendorAlerts = { ok: false, error: code.slice(0, 120) };
   }
 
@@ -1368,6 +1381,7 @@ Deno.serve(async (request) => {
     bankDecisions = await drainBankDecisions(client, safeLog);
   } catch (err) {
     safeLog({ event: 'bank_decision_drain_error', code: (err instanceof Error ? err.message : 'error').slice(0, 80) });
+    await raiseJobAlert(client, 'bank_decisions', 'drain_error');
   }
 
   // Payouts by transfer (only while the staged path is allowed; otherwise nothing is claimed).
@@ -1378,10 +1392,16 @@ Deno.serve(async (request) => {
   } catch (err) {
     const code = err instanceof Error ? err.message : 'payout_transfer_error';
     safeLog({ event: 'payout_transfer_run_error', code: code.slice(0, 80) });
+    await raiseJobAlert(client, 'payout_transfers', 'drain_error');
     payoutTransfers = { ok: false, error: code.slice(0, 120) };
   }
 
   const desk = await runDeskMaintenance(client);
+  const failedSteps = Object.entries(desk).filter(([, v]) => (v as { ok?: boolean } | null)?.ok === false);
+  for (const [step] of failedSteps) await raiseJobAlert(client, 'desk_maintenance', `${step}_failed`);
+
+  // The Health page reads this: the worker got to the end.
+  await client.rpc('service_heartbeat', { p_name: 'process-jobs' });
 
   return json({
     ok: true,

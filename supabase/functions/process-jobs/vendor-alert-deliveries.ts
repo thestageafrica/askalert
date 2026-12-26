@@ -12,6 +12,8 @@ import {
 import { greetingNameFor } from '../_shared/recipient-name.ts';
 import { PREF_OFF, checkNotificationPref, recordPrefSkip, type RpcData } from '../_shared/notification-prefs.ts';
 
+import { raiseJobAlert } from './job-alert.ts';
+
 // deno-lint-ignore no-explicit-any
 type JobClient = any;
 type SafeLog = (fields: Record<string, unknown>) => void;
@@ -34,6 +36,7 @@ export async function drainVendorAlerts(client: JobClient, log: SafeLog): Promis
   const claimed = await client.rpc('vendor_wa_alert_claim', { p_limit: 20, p_lease_seconds: 120 });
   if (claimed.error) {
     log({ event: 'vendor_alert_claim_failed', code: String(claimed.error.message ?? '').slice(0, 80) });
+    await raiseJobAlert(client, 'vendor_alerts', 'claim_failed');
     return result;
   }
   const rows = (Array.isArray(claimed.data) ? claimed.data : []) as Claimed[];

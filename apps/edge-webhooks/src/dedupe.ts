@@ -28,6 +28,11 @@ export class DedupeStore {
     return true;
   }
 
+  /** Forget an id whose event did not get through, so the provider's retry is not dropped. */
+  release(id: string): void {
+    this.seen.delete(id);
+  }
+
   clear(): void {
     this.seen.clear();
   }

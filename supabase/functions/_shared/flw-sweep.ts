@@ -36,6 +36,7 @@ export async function sweepStuckPayments(deps: SweepDeps): Promise<SweepResult> 
   const { data, error } = await deps.rpc('service_payments_to_verify', {});
   if (error) {
     deps.log({ event: 'sweep_list_failed' });
+    await deps.rpc('ops_raise_job_alert', { p_queue: 'payments', p_code: 'sweep_list_failed' });
     return out;
   }
   const rows = (Array.isArray(data) ? data : []) as Row[];
@@ -67,6 +68,7 @@ export async function sweepStuckPayments(deps: SweepDeps): Promise<SweepResult> 
         out.apply_errors += 1;
         // The message is a database error text: it carries codes and names, never a person's data.
         deps.log({ event: 'sweep_apply_error', payment_id: row.payment_id, message: applied.error.message.slice(0, 160) });
+        await deps.rpc('ops_raise_job_alert', { p_queue: 'payments', p_code: 'sweep_apply_error' });
         continue;
       }
       const r = (applied.data ?? {}) as { ok?: boolean; reason?: string };
@@ -75,6 +77,7 @@ export async function sweepStuckPayments(deps: SweepDeps): Promise<SweepResult> 
         break;
       }
       out.refused += 1;
+      await deps.rpc('service_record_payment_mismatch', { p_tx_ref: decision.txRef, p_reason: r.reason ?? 'refused' });
       deps.log({ event: 'sweep_refused', payment_id: row.payment_id, reason: r.reason ?? null });
     }
     if (confirmed) out.confirmed += 1;

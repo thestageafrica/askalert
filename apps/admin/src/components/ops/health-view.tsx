@@ -75,10 +75,7 @@ export function HealthView() {
   return (
     <div className="space-y-6">
       <header className="rounded-[1.75rem] border border-border/60 bg-card p-6">
-        <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-orange-text">
-          Prompt 89
-        </p>
-        <h1 className="mt-2 text-3xl font-extrabold tracking-tight">Loop health</h1>
+        <h2 className="text-xl font-extrabold tracking-tight">Watchdogs and runbooks</h2>
         <p className="mt-2 text-sm text-muted-foreground">
           Checked {new Date(health.checked_at).toLocaleString('en-NG')}.
         </p>

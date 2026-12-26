@@ -82,6 +82,12 @@ Deno.serve(async (request) => {
   const eventIds = collectEventIds(body);
   let inserted = 0;
   let duplicates = 0;
+  const insertedIds: string[] = [];
+  // Nothing is queued yet, so forget the ids: left in place, the provider's retry would look like a duplicate and be lost.
+  const forget = async (code: string): Promise<void> => {
+    if (insertedIds.length > 0) await client.from('webhook_events').delete().in('id', insertedIds);
+    await client.rpc('ops_raise_job_alert', { p_queue: `webhook_${source}`, p_code: code });
+  };
 
   const kept = Array.isArray(body.kept) ? body.kept : null;
   const payload = body.payload ?? body;
@@ -98,9 +104,11 @@ Deno.serve(async (request) => {
         duplicates += 1;
         continue;
       }
+      await forget('dedupe_insert_failed');
       return json({ error: 'dedupe_insert_failed', code: error.code }, 500);
     }
     inserted += 1;
+    insertedIds.push(id);
   }
 
   if (inserted === 0) {
@@ -121,6 +129,7 @@ Deno.serve(async (request) => {
   });
 
   if (enqueueError) {
+    await forget('enqueue_failed');
     return json({ error: 'enqueue_failed', code: enqueueError.code }, 500);
   }
 
