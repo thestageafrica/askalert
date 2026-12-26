@@ -1,0 +1,394 @@
+# Running the January pilot
+
+A guide for a small team. Screen names are written as they appear in the admin app. Path in brackets, for example **Health** (`/health`).
+
+Checked against the code on 26 December 2026. Some changes in the code may not be applied or deployed yet. If a screen or button here is missing on the live site, tell the developer.
+
+## Read this first: four things the app does not do for you
+
+1. **Live refunds are not sent automatically.** Approving a refund only records it. The job that sends refunds is not scheduled, and no screen has a "send" button. See section 3.
+2. **A payout by hand is not sent by the app.** You send the money yourself, then mark it paid. See section 2.
+3. **The payout screens do not show a vendor's full account number.** See section 2.
+4. **The message checker is off.** Messages are not checked by AI until someone turns it on. See section 5.
+
+## Who can do what
+
+| Role | Short meaning |
+|---|---|
+| Super admin | Everything |
+| Operations | Money decisions, releases, vendor approval, most day-to-day switches |
+| Support | Cases, replies, chat viewing, reports |
+| Read-only | Look only |
+
+Invite staff on **Settings** (`/settings`): **Work email**, **Role**, **Note**, **Save invitation**. Then create their sign-in user in Supabase. To remove someone's access quickly, disable their sign-in user in the Supabase dashboard.
+
+---
+
+## 1. Daily routine
+
+### Morning (about 20 minutes)
+
+1. **Health** (`/health`), "Is AskAlert working?"
+   - Each area says **Working**, **Check** or **Problem**. Open **Details** on anything that is not Working.
+   - Areas: Background jobs, Scheduled jobs, Push messages, Email, WhatsApp, Payment provider messages, Payments, Payouts, Message checker, Sign-in email.
+   - Under **Watchdogs and runbooks**, look at Dead letters (24h), Outbox failed (24h), Outbox sending, Webhook age, Payments pending and Bookings unpaid. **Run watchdogs now** refreshes them.
+2. **Payments** (`/payments`): look at **Waiting** and **Failed**. A payment that is still Pending after an hour needs a look (incident A).
+3. **Payouts** (`/payouts`): the tiles **Ready to release**, **Stopped by an issue**, **Failed**, **Different amounts**, **Accounts to check**. Then **To release**, **Provider settlements** (your reconciliation) and **Account checks**.
+4. **Dispute/Support** (`/disputes`), tab by tab:
+   - **Inbox**: "Waiting for AskAlert".
+   - **Booking issues** and **Claims**.
+   - **Money reviews**: refunds to approve, job price cases, vendor payouts to review, chat asking for payment, owed by vendors.
+   - **Visit cases**: visits nobody confirmed.
+   - **Appeals**.
+   - **Chat reports**: safety items (threats, scams) first.
+   - **Mistake reports**.
+5. **Messages under review** (`/messages-review`): **Needs a person** and **Overdue** (15 minutes, 08:00 to 20:00 Lagos). Nothing here is released by a timer.
+6. **Requests** (`/requests`): tick **Only stuck requests**. Stuck means no vendor has answered for the hours in **Stuck after (hours)** (24 by default). Open each and add a vendor, or tell the buyer.
+7. **Vendors** (`/vendors`): review new vendors waiting for approval.
+8. **Visit photos**: only if the visit photo is switched on.
+
+### Evening (about 10 minutes)
+
+1. **Health** again. Anything newly red?
+2. **Dispute/Support** → **Inbox** → **Needs reply**. Answer everyone, or tell them when you will.
+3. **Messages under review**: clear **Needs a person**.
+4. **Payouts**: every payout you sent today is marked paid with its reference.
+5. **Live WhatsApp** (`/whatsapp`): no conversation left waiting for a person.
+6. Write down, for the next shift, what is open. Use booking or case references, not names or phone numbers.
+
+---
+
+## 2. Paying a vendor
+
+Default: **Payout release** is **Manual** (an admin releases each payout) and **Default payout method** is **Manual: paid by hand**.
+
+### By hand
+
+1. **Check the money has arrived from Flutterwave.** On the payout card under **Payouts → To release**, the settlement line says "Settled …", "Waiting for settlement" or "Not needed for this payment".
+2. If it says **Waiting for settlement**: open the **Fees report** (`/reports/fees`). Check the Flutterwave statement first. Then use **Mark settled** with the **Payment ID** and a **Note** (write a full sentence). Super admin or operations. Do not mark it settled just to unblock a payout.
+3. Check the card. If it says "The ledger lines do not add up. Do not release; check the booking.", stop. Also check **Open the booking** for an open issue.
+4. Write a **Release note** if useful. Press **Release and pay by hand**, then **Release**. Super admin or operations. Nothing is sent yet.
+5. **Send the net amount** ("Net to vendor", not the gross) from the Flutterwave dashboard or the AskAlert bank account.
+   - The app does not show the full account number. The vendor's verified account is saved as a beneficiary in Flutterwave. Use that. If it is not there, stop and check **Account checks** and the vendor's status with the developer. Do not take new account details from a chat message.
+6. Open **Mark paid manually (super admin)** on the card and fill in:
+   - **Reason**: why, in a few words.
+   - **Bank transfer reference (not an account number)**.
+   - **Message for the vendor (optional, they see this)**.
+   - Press **Mark paid**.
+7. Never press **Mark paid** before the money has really left.
+
+### The payout fee and overrides
+
+- The vendor pays the payout fee. The card shows **Payout fee (expected)** and **Net to vendor**.
+- The fee table is on **Settings → Payout fee** (super admin). The starting figures are **not confirmed**. Check them against your Flutterwave price list before the pilot.
+- If the transfer really cost something else: in **Mark paid manually**, fill **Change fee (₦, optional)** and **Why the fee changes**. The vendor sees fixed wording, not your reason.
+- "Too small to cover the payout fee and the minimum payout": it goes out with the vendor's next payout.
+
+### Check it on Reconciliation
+
+1. **Payouts → Provider settlements** ("money Flutterwave owes AskAlert").
+2. Filter **Needs attention**.
+3. For each row, type the figure from the Flutterwave statement and press **Record**. Recording never marks a vendor paid.
+4. The totals **Expected from Flutterwave**, **Settled** and **Different** should make sense. Look into any **Different**.
+5. **Payouts → Ledger** → **Paid** → **Export CSV** and match it against the bank and Flutterwave statements once a week.
+
+### The automatic route (bank transfer)
+
+**Release and pay by bank transfer** appears only when transfers are allowed. It is blocked by any of these:
+
+| Screen says | Fix |
+|---|---|
+| “the automatic transfer switch is off” | **Payments → Provider settings → Staged strategies** |
+| “Flutterwave hold confirmed” is not ticked (live mode) | Same panel. Only with the written agreement |
+| “Legal opinion on file” is not ticked (live mode) | Same panel. Only with the written opinion |
+| Bank transfer needs a verified vendor account | Vendor verifies the account; check **Account checks** |
+| Too small to cover the payout fee and the minimum payout | Wait for the next payout |
+
+Note: **Staged strategies** also lets buyers split a booking payment. Do not switch it on just to get transfers without the owner's agreement.
+
+After **Release and send**, use **Check status** if it stays in progress, and **Try again** if it failed. While a transfer may already have gone, the screen will not let you pay by hand. Check the Flutterwave dashboard first.
+
+**Recommendation for January: stay on Manual.**
+
+A vendor who changes bank account has payouts paused for 48 hours. That is on purpose.
+
+---
+
+## 3. Refunds
+
+### Who approves and where
+
+Super admin or operations. Every decision needs a reason.
+
+| Where | What |
+|---|---|
+| **Dispute/Support → Money reviews → Refunds to approve** | **Approve refund** or **Reject** |
+| **Money reviews → Job price cases** | **Refund the fee** or **Give the vendor more time** |
+| **Dispute/Support → Booking issues** (or the case in **Inbox**) | Full refund, part refund, or release to the vendor |
+| **Dispute/Support → Visit cases** | Phone both sides first, then decide |
+| **Bookings** (missed visit) | **Refund the buyer** or **Confirm outcome** |
+
+### After you approve: send the money
+
+In sandbox mode the refund finishes by itself. **With real money it does not.** The record stays "processing".
+
+Choose **one** way, and use the same way for the whole pilot. Using both can refund a buyer twice.
+
+- **Way A (developer, preferred):** ask the developer to run the `refund-payment` function once with the action `process_pending`. It sends **every** pending refund to Flutterwave and records the result. Check the list of pending refunds before they run it.
+- **Way B (by hand):** refund the transaction in the Flutterwave dashboard. Then ask the developer to mark that one record complete. There is no screen for this.
+
+Keep a simple list of approved refunds: payment reference, amount, date approved, date sent. If a refund is still processing after a day, **Health → Payments** shows "refunds stuck for over a day".
+
+### What the buyer sees
+
+On a closed booking, one of: "No payment was taken.", "Refund under review.", "Your refund is on its way.", "Refunded in full.", "Refunded ₦X of ₦Y.", "No refund is due for this booking."
+
+"Your refund is on its way" shows while the record is processing. It stays there until someone completes it. So send refunds the same day.
+
+The processing fee is not refunded by default (**Settings → Processing fee and prices**). If Flutterwave returns its fee to you, record it on the **Fees report** with **Provider returned its fee**.
+
+---
+
+## 4. Disputes and chat reports
+
+### Disputes
+
+1. **Dispute/Support → Inbox → Needs reply**. Open the case.
+2. Read **What was reported** and the photos. Photos still being scanned, or failed, are labelled.
+3. To reply, use the **Conversation** tab and **Send reply**. Everyone on the case can read it. Do not put phone numbers, account numbers or another person's details in it.
+4. To decide, use the **Decide** tab. A booking issue pauses the vendor's payout until you decide, and both sides are told. Money decisions: super admin or operations.
+5. For other cases, **Close this case** with an outcome and a note the buyer can read.
+6. A person may ask for one appeal within 7 days of a decision. It shows under **Appeals**.
+
+How to decide: what did each side agree, what does the record show (arrival code, job price, messages), and what is the smallest fair fix. If you are unsure, phone both sides before moving money.
+
+### Chat reports
+
+1. **Dispute/Support → Chat reports → Needs a decision**. Safety items first.
+2. **Start review**.
+3. **Show the messages (recorded)**: you give a reason, and the opening is logged.
+4. **Show email and phone (recorded)**: only if you must contact someone.
+5. Write "What did you check, and what did you decide?" Then **Resolve** or **Dismiss**.
+
+Buyers and vendors report from a chat with **Report a problem**. Abuse goes to **Chat reports**. Wrong information and "My message was wrongly hidden" go to **Mistake reports**: write a **Resolution note (no names or contact details)** and press **Resolve**.
+
+### Chat viewer
+
+**Chat viewer** (`/chat-viewer`), super admin or support only.
+
+1. **Open a chat**: paste the **Chat id**, choose a **Reason**, add a **Short note (no names or contact details)**.
+2. **Every opening is recorded** with your name, the time and the reason. **Who opened what** shows the history. A super admin should look at it weekly.
+3. Open a chat only when a case needs it. The default limit is 30 openings per staff member per hour.
+4. If the checker should have caught something, use **Checker missed this**.
+
+---
+
+## 5. Message moderation
+
+**Messages under review → Moderator** (super admin). Three modes:
+
+| Mode | What happens |
+|---|---|
+| **Off** (default) | The AI checker does nothing |
+| **Test** | The checker records what it would have done. Messages are still delivered |
+| **On** | The checker decides. A stopped message is not delivered; unclear ones wait for a person |
+
+Start with **Test**. Give a **Reason for the change**, then **Save mode**. There is a daily spend cap (**Save cap**). If the checker fails, the screen shows **Rules only** under Outage.
+
+### Reading Moderation review (`/moderation-review`)
+
+Super admin or support.
+
+- **Ready to turn it on?**: the checklist. Each line says **Done** or **Not yet**.
+- **Verdicts per day**: the last 14 days.
+- **False positives by category**: from your marks.
+- **Flagged messages**: **Open message** (recorded), then **Correct flag** or **Wrong flag**. Do this daily while in Test.
+
+### When it is safe to switch to On
+
+Only when **every** line is Done:
+
+- at least 7 days of tester chats;
+- at least 200 messages checked;
+- every flag marked;
+- false positives at most 5% overall and 10% in any category;
+- nothing marked as missed in the last 7 days;
+- checker failures at most 2%;
+- the 108-case set passed (the developer runs the script; a super admin confirms it on the same page).
+
+And someone must be there to clear **Needs a person** between 08:00 and 20:00. To switch, choose **On** and type the word the screen asks for.
+
+---
+
+## 6. Tester onboarding
+
+### WhatsApp allowlist
+
+There is no admin screen to edit it. It is a secret in Supabase (Edge Functions → Secrets), changed by the owner or developer.
+
+| Secret | Pilot value |
+|---|---|
+| `WHATSAPP_LIVE_ENABLED` | `true` |
+| `WHATSAPP_REPLY_MODE` | `allowlist` (never `live` without the owner) |
+| `WHATSAPP_ALLOWLIST` | the testers' numbers |
+
+To add a tester:
+
+1. Keep the current list somewhere private. The new value **replaces** the old one.
+2. Write **the whole list**: every number in full international form, a comma between numbers, **no spaces**. Shape: `234XXXXXXXXXX,234XXXXXXXXXX`. A number starting with `0` will not match.
+3. Save.
+4. Check **WA rollout** (`/rollout`): **Live sending** and **Allowlist size** should match what you expect.
+5. Ask the tester to send a message, and watch **Live WhatsApp**.
+
+If `WHATSAPP_REPLY_MODE` is missing, it is `shadow`: nothing is really sent.
+
+### Adding a vendor
+
+1. The vendor signs up themselves on the website (vendor onboarding, `/vendor/onboarding`).
+2. **Vendors** → open the vendor. Check **Profile**, **Identity**, **Review checklist** (phone the guarantor), **Files and photos**.
+3. Under **Decision**: choose **Trust tier to give** and approve, or **Ask for more information**, or reject. Super admin or operations.
+4. The vendor adds a bank account under their payout account page. Check **Payouts → Account checks** if it needs review.
+5. To put an approved vendor on a request: open the request and use **Add a vendor by hand**.
+
+### Setting a business name
+
+The vendor sets it during sign-up: choose **business** (not individual), then fill **Business name**, **Business address** and **RC or BN number**. Admin screens show it but cannot edit it. If it is wrong, use **Ask for more information** so the vendor fixes it.
+
+### Push notifications on a device
+
+On the tester's own phone or computer:
+
+1. Sign in on the website.
+2. iPhone: tap Share → **Add to Home Screen** → Add, then open AskAlert from the home screen. Android: menu → **Add to Home screen** (recommended).
+3. Open **Account** and tap **Turn on notifications**. Allow it when the phone asks.
+4. If it says **Off on this device**, tap **Turn push back on for this device**.
+5. Open **Notification settings** and press **Send a test**.
+
+One device belongs to one account at a time.
+
+---
+
+## 7. Incidents: the first three steps
+
+### A. Payment stuck (buyer says they paid, app says pending)
+
+1. **Payments**: search the reference. Check **Health → Payments** and **Payment provider messages**.
+2. Look up the same reference in the Flutterwave dashboard. Did money arrive, and was the amount right? The system re-checks pending payments every few minutes.
+3. If Flutterwave shows success but the app does not after 30 minutes, send the developer the payment reference only. Do not ask the buyer to pay again, and do not tell the vendor it is paid.
+
+### B. Push not arriving
+
+1. **Health → Push messages**, and **Settings → Push for events** is on.
+2. On the device: **Account** → **Register this device again**, then **Send a test** in Notification settings.
+3. Check quiet hours (21:00 to 07:00) and the phone's own notification settings. In-app notices still appear, so tell the person to look there.
+
+### C. WhatsApp stopped
+
+1. **Health → WhatsApp** and **WA rollout**: **Live sending**, **Quality rating**, **Last webhook**.
+2. Check the three secrets in section 6, and **WA templates** for rejected or paused templates. Check Meta Business Manager for a block or an expired token.
+3. Tell testers to use the website. Phone anyone with a visit today. Call the developer.
+
+### D. Wrong refund or wrong payout
+
+1. **Stop further money:** keep **Default payout method** on Manual and **Payout release** on Manual. Do not approve or send anything else on that booking.
+2. **Check what really moved** in Flutterwave and the bank. A completed refund or transfer cannot be undone from the app.
+3. Write down references, amounts and times. Tell the owner the same day, then contact the recipient to get the money back. The developer corrects the records.
+
+### E. Someone reports abuse
+
+1. If anyone is in physical danger, tell them to contact the police or emergency services first.
+2. **Chat reports** (or **Inbox**): **Start review**, read the messages with a recorded reason.
+3. Stop the harm: **Vendors** → the vendor → **Decision** → suspend (stops new leads at once; jobs already agreed are not changed, so contact those buyers). For a buyer, use **Users**. Then reply to the reporter.
+
+### F. Suspected data leak
+
+1. **Contain it:** disable the account involved; ask the developer to change (rotate) the affected keys in Supabase, Flutterwave or Meta. Do not delete records.
+2. **Record it:** what, when noticed, which data, how many people. Use **Audit log** and **Chat viewer → Who opened what**. Keep personal data out of your notes.
+3. **Tell the owner and the lawyer at once.** Nigeria's data protection law can require a report to the regulator within 72 hours. The lawyer decides.
+
+---
+
+## 8. Switches and settings
+
+"Super" means super admin. "Ops" means operations. Change one thing at a time, give a reason when asked, and check **Audit log**.
+
+| Screen name | Where | Default | Who |
+|---|---|---|---|
+| Sandbox mode | Payments → Provider settings | On (test money) | Super, Ops |
+| Flutterwave hold confirmed | Payments → Provider settings | Off | Super, Ops |
+| Legal opinion on file | Payments → Provider settings | Off | Super, Ops |
+| Staged strategies | Payments → Provider settings | Off | Super, Ops |
+| Commission %, Fee bearer, Redirect base URL | Providers | 10%, Platform, askalert.ng | Super, Ops |
+| Default payout method | Payouts | Manual | Super |
+| Check sent transfers after (minutes) | Payouts | 15 | Super |
+| Business days vendors are told | Payouts | 2 | Super |
+| Payout release | Settings → Booking rules | Manual | Super |
+| Pay the inspection share only after the job price is sent | Settings → Booking rules | On | Super |
+| Inspection payout review | Settings → Booking rules | All of them | Super |
+| Payout pause after a bank change | Settings → Booking rules | 48 hours | Super |
+| Free cancellation until / Late cancellation: share of the fee returned | Settings → Booking rules | 24 hours / 100% | Super |
+| Visit auto-confirms after / Job auto-confirms after | Settings → Booking rules | 24 / 48 hours | Super |
+| Review an unconfirmed visit after | Settings → Booking rules | 24 hours | Super |
+| Other booking rules (check-in, reschedule, strikes, price cap) | Settings → Booking rules | as shown | Super |
+| Payout fee (table, minimum payout) | Settings → Payout fee | Unconfirmed starting figures | Super |
+| Rates & fees | Settings | Commission 10%, VAT off | Super |
+| Processing fee and prices | Settings | 2% local, 4.8% international, VAT on fee off; round to naira on; payout waits for settlement on | Super |
+| Inspection fee limits, service rules | Settings | No limits set | Super (tiers: Super, Ops) |
+| Visit reminders on WhatsApp | Settings | Off for free buyers | Super |
+| Require the visit photo | Settings → Visit photo | **Off. Keep off** until the lawyer approves | Super |
+| Use the virus scanner | Settings → Visit photo | On | Super |
+| Desk hours and escalation | Settings | Mon–Sat 08:00–20:00, Sun 10:00–16:00; warn 5, breach 15 minutes | Super, Ops, Support |
+| WhatsApp first-contact & free allowance | Settings | 1 free request | Super, Ops |
+| Request abuse limits | Settings | 10 per hour, 30 per day | Super, Ops |
+| Vendor lead WhatsApp live | Settings | Off | Super, Ops |
+| Vendor identity checks (Bytid face check, kill switch) | Settings | Off; a person checks the face | Super |
+| Vendor status emails | Settings | Off | Super |
+| Quiet hours (WhatsApp, push, email) | Settings | On | Super |
+| Push for events | Settings | On | Super |
+| Staged payout wording | Settings | **Off. Leave off** | Super |
+| Moderator mode, daily cap | Messages under review | Off | Super |
+| Openings per staff member per hour | Chat viewer | 30 | Super |
+| Health limits | Health → Limits | Red alert after 30 min; payment pending 60 min | Super |
+| Service switches | Service switches | Travel & tour off; airport transfer off | Super |
+| Assist, Autopilot | Agent modes | Off | Super |
+| Global kill switch | Agent | Off (agent allowed) | Super, Ops |
+| Models, prices, spend caps | Agent | as shown | Super |
+| Vendor WhatsApp template switches | WA templates | Off | Super |
+| Stuck after (hours) | Requests (a view filter) | 24 | Anyone viewing |
+| `WHATSAPP_LIVE_ENABLED`, `WHATSAPP_REPLY_MODE`, `WHATSAPP_ALLOWLIST` | Supabase secrets, no screen | false, shadow, empty | Owner or developer |
+
+---
+
+## 9. Decisions the owner still has to make
+
+**People**
+
+- Who handles support, and in which hours? Owner: ____
+- Who decides disputes and chat reports, and who covers weekends? Owner: ____
+- Who releases payouts, and who (super admin) marks them paid? Should these be two people? Owner: ____
+- Who approves refunds, and who makes sure they are sent the same day? Owner: ____
+- Refunds: developer run (Way A) or Flutterwave dashboard (Way B)? Should automatic sending be built or scheduled? Owner: ____
+- Who clears Messages under review once moderation is On? Owner: ____
+- Who is called for an incident, and how? Owner: ____
+
+**Backups**
+
+- Upgrade to Supabase Pro before real money is taken (daily backups, no pausing)? Nightly backup today runs from GitHub Actions; a restore should be tested once. See `docs/supabase-backup-restore.md`. Owner: ____
+
+**Flutterwave, answers in writing**
+
+- May AskAlert collect the money and pay vendors later in this way? (This is what "Flutterwave hold confirmed" records.) Owner: ____
+- The real transfer fees and stamp duty, to confirm the payout fee table. Owner: ____
+- When settlements arrive, and how refunds and chargebacks are charged. Owner: ____
+
+**Lawyer**
+
+- The written opinion behind "Legal opinion on file". Owner: ____
+- Visit photo wording and data protection (`docs/legal/visit-photo-drafts.md`). Owner: ____
+- VAT: whether and when to charge it, and on what. Owner: ____
+- Data breach reporting duty and who reports. Owner: ____
+
+**Money settings**
+
+- Confirm commission, processing fee and payout fee figures before live payments. Owner: ____
+- When to turn Sandbox mode off. Owner: ____
