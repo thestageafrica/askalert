@@ -45,6 +45,7 @@ export function transferOutcome(status: number, body: Record<string, unknown> | 
   if (message.includes('duplicate')) return { outcome: 'queued', providerId: 'duplicate' };
   if (status === 401 || status === 403) return { outcome: 'unclear', code: 'provider_auth' };
   if (status === 429 || status >= 500 || status === 0) return { outcome: 'unclear', code: status === 0 ? 'timeout' : `provider_${status}` };
+  if (message.includes('insufficient')) return { outcome: 'definite', code: 'insufficient_balance' };
   return { outcome: 'definite', code: `provider_${status}` };
 }
 

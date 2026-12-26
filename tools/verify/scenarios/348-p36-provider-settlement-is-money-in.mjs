@@ -100,6 +100,7 @@ export const tests = [
       const file = (name) => readFileSync(repo(`supabase/rollbacks/${name}.down.sql`), 'utf8');
       await ctx.admin.query('begin');
       try {
+        await ctx.admin.query(file('20261211000288_payout_method_choice'));
         await ctx.admin.query(file('20261211000287_payout_fee_on_every_route'));
         await ctx.admin.query(file('20261211000286_provider_settlement_is_payment_in'));
         const left = await dbRow(ctx, "select to_regprocedure('public.payout_is_split(uuid)') is null as gone, to_regprocedure('public.admin_mark_payout_paid_manually(uuid,text,text)') is not null as back", []);

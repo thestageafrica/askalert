@@ -24,6 +24,8 @@ const RULES: ReadonlyArray<[RegExp, string, { href: string; label: string }?]> =
   [/payout_already_paid/, 'This payout is already paid.'],
   [/payout_sent_with_another/, 'This amount is being paid inside a later payout.'],
   [/payout_not_releasable|payout_not_processing|payout_not_retryable/, 'This payout is already being paid or paid. Refresh the list.'],
+  [/transfer_unconfirmed/, 'A transfer for this payout may already have gone. Send it again by bank transfer (the same reference cannot pay twice) or wait for Flutterwave’s answer before paying by hand.'],
+  [/automatic_unavailable/, 'Automatic payment cannot be chosen yet: a condition under Payments, Provider settings is missing.'],
   [/not_split/, 'This payout is paid by AskAlert. Record the statement amount as money in, and pay the vendor from the release queue.'],
   [/split_payout/, 'Flutterwave pays this one by split, so it is not paid by hand.'],
   [/fee_reason_required/, 'Write why the fee is being changed (at least 5 characters).'],

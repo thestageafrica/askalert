@@ -12,7 +12,8 @@ export const title = 'Payout transfers: claim, retry with backoff, webhook once,
 
 const one = async (ctx, sql, params) => (await ctx.admin.query(sql, params)).rows[0];
 const setSwitch = (ctx, on) =>
-  ctx.admin.query('update public.payment_provider_settings set staged_strategies_enabled = $1, sandbox = true where id = $2', [on, 'default']);
+  ctx.admin.query('update public.payment_provider_settings set staged_strategies_enabled = $1, sandbox = true where id = $2', [on, 'default'])
+    .then(() => ctx.admin.query("update public.booking_policy_settings set default_payout_method = $1 where id = 'default'", [on ? 'automatic' : 'manual']));
 const claim = async (ctx) => (await ctx.admin.query('select * from public.service_payout_transfer_claim(10, 60)')).rows;
 const result = async (ctx, id, outcome, provider = null, code = null) =>
   (await ctx.admin.query('select public.service_payout_transfer_result($1,$2,$3,$4) as r', [id, outcome, provider, code])).rows[0].r;

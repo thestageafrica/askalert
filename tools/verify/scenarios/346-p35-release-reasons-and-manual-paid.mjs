@@ -97,7 +97,9 @@ export const tests = [
       } finally {
         await setSwitch(ctx, false);
       }
-      const problem = moneyProblem(await refusal(() => release(ctx, x)));
+      // Migration 288: the refusal is for asking to send it by transfer; with no route it would follow the default.
+      const problem = moneyProblem(await refusal(() =>
+        one(ctx, x.world.ops, "select public.admin_release_payout($1, 'test', 'transfer') as r", [x.payoutId])));
       assert.match(problem.text, /^Automatic transfer is off/);
       assert.equal((await payoutRow(ctx, x.payoutId)).status, 'pending');
     },

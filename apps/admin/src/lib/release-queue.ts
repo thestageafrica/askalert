@@ -1,6 +1,8 @@
 import { z } from 'zod';
 
 export const queueRowSchema = z.object({
+  transfer_block: z.enum(['off', 'bank', 'below_minimum']).nullable().optional(),
+  transfer_unconfirmed: z.boolean().optional(),
   id: z.string(),
   booking_id: z.string().nullable().optional(),
   stage: z.string().nullable().optional(),
@@ -39,9 +41,33 @@ export const queueRowSchema = z.object({
 });
 export type QueueRow = z.infer<typeof queueRowSchema>;
 
+export const payoutMethodSchema = z.object({
+  method: z.enum(['manual', 'automatic']),
+  effective: z.enum(['transfer', 'manual']),
+  missing: z.array(z.string()),
+});
+export const routeCountsSchema = z.array(z.object({ day: z.string(), by_transfer: z.number().int(), by_hand: z.number().int() }));
+
+const CONDITIONS: Record<string, string> = {
+  transfer_switch: 'the automatic transfer switch is off',
+  hold_confirmed: '“Flutterwave hold confirmed” is not ticked (live mode)',
+  legal_opinion: '“Legal opinion on file” is not ticked (live mode)',
+};
+/** Each missing condition in words. */
+export const missingWords = (missing: readonly string[]): string[] => missing.map((m) => CONDITIONS[m] ?? m);
+
+/** Why the automatic button is off for one card, or null when it can be pressed. */
+export function transferBlockText(block: string | null | undefined): string | null {
+  if (!block) return null;
+  if (block === 'off') return 'Bank transfer is not available yet: see “Default payout method” above.';
+  if (block === 'bank') return 'Bank transfer needs a verified vendor account.';
+  return 'Too small to cover the payout fee and the minimum payout.';
+}
+
 export const queueSchema = z.object({
   release_mode: z.string().nullable().optional(),
   transfers_allowed: z.boolean().optional(),
+  default_route: z.enum(['transfer', 'manual']).optional(),
   status_check_minutes: z.number().int().optional(),
   rows: z.array(queueRowSchema),
 });

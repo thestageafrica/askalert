@@ -18,7 +18,8 @@ const RANGES = [
 const setFees = (ctx, who, ranges = RANGES, min = 0, pct = 50, reason = 'fee test') =>
   call(ctx.as, who, 'select public.admin_set_payout_fee_settings($1::jsonb, $2, $3, $4)', [JSON.stringify(ranges), min, pct, reason]);
 const setSwitch = (ctx, on) =>
-  ctx.admin.query("update public.payment_provider_settings set staged_strategies_enabled = $1, sandbox = true where id = 'default'", [on]);
+  ctx.admin.query("update public.payment_provider_settings set staged_strategies_enabled = $1, sandbox = true where id = 'default'", [on])
+    .then(() => ctx.admin.query("update public.booking_policy_settings set default_payout_method = $1 where id = 'default'", [on ? 'automatic' : 'manual']));
 const withSwitch = (run) => async (ctx) => {
   await setSwitch(ctx, true);
   try {
@@ -257,6 +258,7 @@ export const tests = [
       try {
         const found = async () => (await one(ctx, "select to_regprocedure('public.payout_fee_apply(uuid)') f")).f;
         // The later layer over the release and queue functions comes off first and goes back last.
+        await ctx.admin.query(file('rollbacks', '20261211000288_payout_method_choice.down.sql'));
         await ctx.admin.query(file('rollbacks', '20261211000287_payout_fee_on_every_route.down.sql'));
         await ctx.admin.query(file('rollbacks', '20261211000285_payout_release_clarity.down.sql'));
         await ctx.admin.query(file('rollbacks', '20261211000280_payout_fee_vendor.down.sql'));
@@ -264,6 +266,7 @@ export const tests = [
         await ctx.admin.query(file('migrations', '20261211000280_payout_fee_vendor.sql'));
         await ctx.admin.query(file('migrations', '20261211000285_payout_release_clarity.sql'));
         await ctx.admin.query(file('migrations', '20261211000287_payout_fee_on_every_route.sql'));
+        await ctx.admin.query(file('migrations', '20261211000288_payout_method_choice.sql'));
         assert.notEqual(await found(), null);
       } finally {
         await ctx.admin.query('rollback');

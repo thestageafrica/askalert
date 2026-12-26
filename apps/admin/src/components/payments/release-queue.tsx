@@ -7,9 +7,10 @@ import { Button } from '@askalert/ui';
 import { adminBrowserClient } from '../../lib/supabase-browser';
 import { adminRpc } from '../../lib/admin-rpc';
 import { formatNairaFromKobo } from '../../lib/format-naira';
-import { accountLabel, ledgerBalanced, queueSchema, releasedNote, sinceText, stateLabel, type QueueRow } from '../../lib/release-queue';
+import { accountLabel, ledgerBalanced, queueSchema, releasedNote, sinceText, stateLabel, transferBlockText, type QueueRow } from '../../lib/release-queue';
 import { moneyProblem, type MoneyProblem } from '../../lib/money-errors';
 import { MoneyProblemNotice } from '../money-problem';
+import { PayoutMethod } from './payout-method';
 import {
   ConfirmDialog,
   EmptyState,
@@ -34,7 +35,10 @@ const FILTER_OPTIONS: ReadonlyArray<{ value: Filter; label: string }> = [
 
 const day = (iso: string) => new Date(iso).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Africa/Lagos' });
 
-function Row({ row, mode, transfersAllowed, onDone }: { row: QueueRow; mode: string; transfersAllowed: boolean; onDone: (message: string) => void }) {
+type Route = 'transfer' | 'manual';
+
+function Row({ row, mode, transfersAllowed, defaultRoute, onDone }: { row: QueueRow; mode: string; transfersAllowed: boolean; defaultRoute: Route; onDone: (message: string) => void }) {
+  const [route, setRoute] = useState<Route>('manual');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<MoneyProblem | null>(null);
   const [note, setNote] = useState('');
@@ -53,7 +57,7 @@ function Row({ row, mode, transfersAllowed, onDone }: { row: QueueRow; mode: str
     }
     setBusy(true);
     setError(null);
-    const args = fn === 'admin_release_payout' ? { p_payout_id: row.id, p_note: note.trim() } : { p_payout_id: row.id };
+    const args = fn === 'admin_release_payout' ? { p_payout_id: row.id, p_note: note.trim(), p_route: route } : { p_payout_id: row.id };
     const { data, error: rpcError } = await adminRpc(sb, fn, args);
     setBusy(false);
     setAsking(null);
@@ -66,9 +70,10 @@ function Row({ row, mode, transfersAllowed, onDone }: { row: QueueRow; mode: str
       return;
     }
     if (fn === 'admin_retry_payout') onDone('Payout is ready to release again.');
-    else if ((data as { will_send?: boolean } | null)?.will_send === false) {
-      onDone('Released. Nothing is sent automatically for this payout: pay the vendor by bank transfer and mark it paid.');
-    } else onDone('Payout released. The vendor has been told.');
+    else if ((data as { idempotent?: boolean } | null)?.idempotent) onDone('This payout was already released. Nothing changed.');
+    else if ((data as { route?: string } | null)?.route === 'manual') {
+      onDone('Released to pay by hand. Send the net amount from your bank, then use “Mark paid manually” on the card.');
+    } else onDone('Released. It goes to the vendor’s bank by transfer. The vendor has been told.');
   };
 
   const run = async (fn: string, args: Record<string, unknown>, done: string) => {
@@ -87,7 +92,12 @@ function Row({ row, mode, transfersAllowed, onDone }: { row: QueueRow; mode: str
     }
     onDone((data as { reason?: string } | null)?.reason === 'below_minimum' ? 'Not paid: it is below the minimum payout.' : done);
   };
-  const canPayByHand = (row.state === 'ready' || row.state === 'processing') && !row.transfer_sent;
+  const canPayByHand = row.state === 'processing' && !row.transfer_sent;
+  const blocked = transferBlockText(row.transfer_block);
+  const ask = (chosen: Route) => {
+    setRoute(chosen);
+    setAsking('admin_release_payout');
+  };
 
   const balanced = ledgerBalanced(row);
 
@@ -176,8 +186,11 @@ function Row({ row, mode, transfersAllowed, onDone }: { row: QueueRow; mode: str
               aria-label="Release note"
               className={`${FILTER_FIELD_CLASS} min-w-40 flex-1 text-sm`}
             />
-            <Button type="button" disabled={!balanced} onClick={() => setAsking('admin_release_payout')}>
-              Release payout
+            <Button type="button" variant={defaultRoute === 'transfer' ? 'primary' : 'secondary'} disabled={!balanced || blocked !== null} onClick={() => ask('transfer')}>
+              Release and pay by bank transfer
+            </Button>
+            <Button type="button" variant={defaultRoute === 'manual' ? 'primary' : 'secondary'} disabled={!balanced || row.transfer_unconfirmed === true} onClick={() => ask('manual')}>
+              Release and pay by hand
             </Button>
           </>
         ) : null}
@@ -187,6 +200,10 @@ function Row({ row, mode, transfersAllowed, onDone }: { row: QueueRow; mode: str
           </Button>
         ) : null}
       </div>
+      {row.state === 'ready' && blocked ? <p className="mt-2 text-xs text-muted-foreground">{blocked}</p> : null}
+      {row.state === 'ready' && row.transfer_unconfirmed ? (
+        <p className="mt-2 text-xs font-semibold text-danger">A transfer may already have gone, so this cannot be paid by hand yet.</p>
+      ) : null}
       {row.state === 'waiting' && mode === 'automatic' ? (
         <p className="mt-2 text-xs text-muted-foreground">Release is automatic: this goes out by itself once the booking is done.</p>
       ) : null}
@@ -240,10 +257,10 @@ function Row({ row, mode, transfersAllowed, onDone }: { row: QueueRow; mode: str
         title={asking === 'admin_release_payout' ? 'Release this payout?' : 'Make this payout ready again?'}
         description={
           asking === 'admin_release_payout'
-            ? `${formatNairaFromKobo(row.net_minor)} goes to ${row.vendor_name ?? 'the vendor'} (${formatNairaFromKobo(row.gross_minor)} less a ${formatNairaFromKobo(row.payout_fee_minor)} payout fee). The vendor is told straight away.`
+            ? `${route === 'transfer' ? 'AskAlert sends this by bank transfer.' : 'You send this yourself, then mark it paid.'} ${formatNairaFromKobo(row.net_minor)} goes to ${row.vendor_name ?? 'the vendor'} (${formatNairaFromKobo(row.gross_minor)} less a ${formatNairaFromKobo(row.payout_fee_minor)} payout fee). The vendor is told straight away.`
             : 'It keeps the same reference, so it cannot pay twice.'
         }
-        confirmLabel={asking === 'admin_release_payout' ? 'Release payout' : 'Make ready'}
+        confirmLabel={asking === 'admin_release_payout' ? (route === 'transfer' ? 'Release and send' : 'Release') : 'Make ready'}
         onCancel={() => setAsking(null)}
         onConfirm={() => asking && void act(asking)}
       />
@@ -270,6 +287,8 @@ export function ReleaseQueue({ onCounts }: { onCounts?: (counts: { ready: number
   const [minutes, setMinutes] = useState('15');
   const [minutesProblem, setMinutesProblem] = useState<MoneyProblem | null>(null);
   const [todo, setTodo] = useState<Todo | null>(null);
+  const [defaultRoute, setDefaultRoute] = useState<Route>('manual');
+  const [version, setVersion] = useState(0);
   const [days, setDays] = useState('2');
 
   const saveDays = async () => {
@@ -308,6 +327,7 @@ export function ReleaseQueue({ onCounts }: { onCounts?: (counts: { ready: number
     setMode(parsed.data.release_mode ?? 'manual');
     setRows(parsed.data.rows);
     setTransfersAllowed(parsed.data.transfers_allowed ?? false);
+    setDefaultRoute(parsed.data.default_route ?? 'manual');
     if (parsed.data.status_check_minutes) setMinutes(String(parsed.data.status_check_minutes));
     if (filter === 'all') {
       const count = (state: QueueRow['state']) => parsed.data.rows.filter((r) => r.state === state).length;
@@ -348,6 +368,7 @@ export function ReleaseQueue({ onCounts }: { onCounts?: (counts: { ready: number
             </div>
           </dl>
         ) : null}
+        <PayoutMethod version={version} onSaved={() => void reload()} />
         <FilterChips label="Show payouts" value={filter} options={FILTER_OPTIONS} onChange={setFilter} />
         <div className="flex flex-wrap items-end gap-2">
           <label className="text-xs font-medium text-muted-foreground">
@@ -377,8 +398,10 @@ export function ReleaseQueue({ onCounts }: { onCounts?: (counts: { ready: number
                 row={r}
                 mode={mode}
                 transfersAllowed={transfersAllowed}
+                defaultRoute={defaultRoute}
                 onDone={(m) => {
                   setNotice(m);
+                  setVersion((v) => v + 1);
                   void reload();
                 }}
               />

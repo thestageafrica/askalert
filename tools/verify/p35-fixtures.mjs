@@ -8,7 +8,8 @@ export const one = async (ctx, who, sql, params) => (await call(ctx.as, who, sql
 export const dbRow = async (ctx, sql, params) => (await ctx.admin.query(sql, params)).rows[0];
 export const payoutRow = (ctx, id) => dbRow(ctx, 'select * from public.payouts where id = $1', [id]);
 export const setSwitch = (ctx, on) =>
-  ctx.admin.query("update public.payment_provider_settings set staged_strategies_enabled = $1, sandbox = true where id = 'default'", [on]);
+  ctx.admin.query("update public.payment_provider_settings set staged_strategies_enabled = $1, sandbox = true where id = 'default'", [on])
+    .then(() => ctx.admin.query("update public.booking_policy_settings set default_payout_method = $1 where id = 'default'", [on ? 'automatic' : 'manual']));
 
 export const addBank = (ctx, vendor, nameMatch = 'match') =>
   ctx.admin.query(
