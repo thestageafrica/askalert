@@ -172,6 +172,9 @@ export const tests = [
       const set = (v) => call(ctx.as, sup, "select public.admin_update_rate_settings($1::jsonb, null, 'refund test')",
         [JSON.stringify({ proc_fee_refund_policy: { dispute: v } })]);
       const fees = async (id) => (await ctx.admin.query("select covers, amount_minor from public.refunds where payment_id = $1 order by covers", [id])).rows;
+      // The per-reason rules apply only while "Refund includes the processing fee" (migration 295, on by default) is off.
+      const include = (on) => call(ctx.as, sup, "select public.admin_set_refund_settings($1, 30, 'refund test')", [on]);
+      await include(false);
       try {
         for (const policy of ['never', 'always', 'provider_returns']) {
           await set(policy);
@@ -193,6 +196,7 @@ export const tests = [
         }
       } finally {
         await set('never');
+        await include(true);
       }
     },
   },

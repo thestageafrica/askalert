@@ -48,6 +48,7 @@ import { renderEmail } from '../_shared/auth-email/email.ts';
 import { ResendEmailProvider } from '../_shared/auth-email/providers/resend.ts';
 import { NOT_BRANDED, sendEmail as sendBrandedEmail } from '../_shared/auth-email/send.ts';
 import { resolveNotificationSender } from '../_shared/auth-email/senders.ts';
+import { checkRefund, refundIdFromWebhook, type RefundAttempt } from '../_shared/flw-refunds.ts';
 
 const SITE_URL = (
   Deno.env.get('EMAIL_SITE_URL') ?? Deno.env.get('NEXT_PUBLIC_SITE_URL') ?? 'https://www.askalert.com'
@@ -557,6 +558,32 @@ async function handleFlutterwaveWebhookJob(
       });
       if (transferError) throw new Error(transferError.message ?? 'payout_transfer_event_failed');
     }
+  } else if (eventName.startsWith('refund.')) {
+    // Only the refund id is taken from the message; the status is read from Flutterwave. A repeat changes nothing.
+    const refundId = refundIdFromWebhook(payload);
+    if (!refundId) return;
+    const { data: found } = await client.rpc('service_refund_attempt_by_provider', { p_provider_refund_id: refundId });
+    if (!found) return;
+    const { data: providerSettings } = await client
+      .from('payment_provider_settings')
+      .select('sandbox')
+      .eq('id', 'default')
+      .maybeSingle();
+    const key = (providerSettings?.sandbox ?? true)
+      ? (Deno.env.get('FLW_SECRET_KEY_TEST') ?? Deno.env.get('FLW_SECRET_KEY') ?? '')
+      : (Deno.env.get('FLW_SECRET_KEY') ?? '');
+    await checkRefund(
+      {
+        fetch,
+        key,
+        rpc: async (fn, args) => {
+          const { data: out, error } = await client.rpc(fn, args);
+          if (error) throw new Error(error.message);
+          return out;
+        },
+      },
+      found as RefundAttempt,
+    );
   } else {
     safeLog({ event: 'flw_unknown_event', eventName });
   }

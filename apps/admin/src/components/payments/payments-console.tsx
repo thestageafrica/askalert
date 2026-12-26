@@ -31,6 +31,7 @@ import {
   StatusBadge,
   type Column,
 } from '../admin-ui';
+import { RefundsPanel } from './refunds-panel';
 
 function rpcClient(): AdminRpcClient | null {
   return adminBrowserClient() as unknown as AdminRpcClient | null;
@@ -199,6 +200,8 @@ export function PaymentsConsole() {
         <strong>Admin warning. </strong>
         {adminLedgerHoldWarning()}
       </Notice>
+
+      <RefundsPanel />
 
       <Panel
         id="payment-list"

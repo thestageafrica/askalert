@@ -6,7 +6,7 @@ Checked against the code on 26 December 2026. Some changes in the code may not b
 
 ## Read this first: four things the app does not do for you
 
-1. **Live refunds are not sent automatically.** Approving a refund only records it. The job that sends refunds is not scheduled, and no screen has a "send" button. See section 3.
+1. **Refunds are not sent automatically.** Approving a refund only records it. A super admin then sends it, or marks it done by hand. See section 3.
 2. **A payout by hand is not sent by the app.** You send the money yourself, then mark it paid. See section 2.
 3. **The payout screens do not show a vendor's full account number.** See section 2.
 4. **The message checker is off.** Messages are not checked by AI until someone turns it on. See section 5.
@@ -130,22 +130,30 @@ Super admin or operations. Every decision needs a reason.
 
 ### After you approve: send the money
 
-In sandbox mode the refund finishes by itself. **With real money it does not.** The record stays "processing".
+**Payments → Refunds to send.** It shows how many approved refunds are waiting and how old the oldest is. Clear it every day.
 
-Choose **one** way, and use the same way for the whole pilot. Using both can refund a buyer twice.
+| Status | Meaning |
+|---|---|
+| Approved | Not sent yet. A "Failed: …" line says why the last try did not work |
+| Sending | With Flutterwave, or no clear answer yet. **Do not pay it another way** |
+| Recently sent | Flutterwave confirmed it, or a super admin marked it. The buyer has been told |
 
-- **Way A (developer, preferred):** ask the developer to run the `refund-payment` function once with the action `process_pending`. It sends **every** pending refund to Flutterwave and records the result. Check the list of pending refunds before they run it.
-- **Way B (by hand):** refund the transaction in the Flutterwave dashboard. Then ask the developer to mark that one record complete. There is no screen for this.
+1. A super admin presses **Send refund**, then confirms. It cannot be undone.
+2. If it stays **Sending**, press **Check status** (super admin or operations). It is also checked by itself after 30 minutes. A card refund can take 3 to 15 days.
+3. If **Not at Flutterwave: return to Approved** appears, look in the Flutterwave dashboard first. Press it only if there is no refund there.
+4. If you refunded from the dashboard or the bank instead: **Mark refunded manually**, with a reason and the reference (never an account number). Only after the money has really gone.
 
-Keep a simple list of approved refunds: payment reference, amount, date approved, date sent. If a refund is still processing after a day, **Health → Payments** shows "refunds stuck for over a day".
+In sandbox mode, test payments refund by themselves and Flutterwave is never called. **Sending to Flutterwave has not been tried for real yet.** For the first live refund, use a small one and check it in the Flutterwave dashboard.
+
+Partial refunds must be allowed in the Flutterwave dashboard, or Flutterwave will refuse them.
 
 ### What the buyer sees
 
-On a closed booking, one of: "No payment was taken.", "Refund under review.", "Your refund is on its way.", "Refunded in full.", "Refunded ₦X of ₦Y.", "No refund is due for this booking."
+On a closed booking, one of: "No payment was taken.", "Refund under review.", "Approved. Your refund is being processed.", "Refunded in full.", "Refunded ₦X of ₦Y.", "No refund is due for this booking."
 
-"Your refund is on its way" shows while the record is processing. It stays there until someone completes it. So send refunds the same day.
+The buyer gets "Your refund has been sent" only after Flutterwave confirms it, or a super admin marks it.
 
-The processing fee is not refunded by default (**Settings → Processing fee and prices**). If Flutterwave returns its fee to you, record it on the **Fees report** with **Provider returned its fee**.
+**Refund includes the processing fee** (Payments → Refunds to send, super admin) is on by default. Confirm with Flutterwave whether their own fee comes back; until then assume it does not.
 
 ---
 
@@ -319,6 +327,8 @@ One device belongs to one account at a time.
 | Legal opinion on file | Payments → Provider settings | Off | Super, Ops |
 | Staged strategies | Payments → Provider settings | Off | Super, Ops |
 | Commission %, Fee bearer, Redirect base URL | Providers | 10%, Platform, askalert.ng | Super, Ops |
+| Refund includes the processing fee | Payments → Refunds to send | On | Super |
+| Check a refund that is still Sending after (minutes) | Payments → Refunds to send | 30 | Super |
 | Default payout method | Payouts | Manual | Super |
 | Check sent transfers after (minutes) | Payouts | 15 | Super |
 | Business days vendors are told | Payouts | 2 | Super |
@@ -367,7 +377,7 @@ One device belongs to one account at a time.
 - Who decides disputes and chat reports, and who covers weekends? Owner: ____
 - Who releases payouts, and who (super admin) marks them paid? Should these be two people? Owner: ____
 - Who approves refunds, and who makes sure they are sent the same day? Owner: ____
-- Refunds: developer run (Way A) or Flutterwave dashboard (Way B)? Should automatic sending be built or scheduled? Owner: ____
+- Do Flutterwave fees come back on a refund, and should the processing fee stay included? Owner: ____
 - Who clears Messages under review once moderation is On? Owner: ____
 - Who is called for an incident, and how? Owner: ____
 

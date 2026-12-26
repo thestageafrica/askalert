@@ -83,7 +83,7 @@ export const tests = [
       assert.equal((await ctx.admin.query("select count(*)::int as n from public.audit_log where action = 'visit_case_decided' and record_id = $1", [x.caseId])).rows[0].n, 1);
       const told = await notificationsFor(ctx.admin, x.buyer, 'visit_resolved_refund_buyer');
       assert.equal(told.length, 1);
-      assert.match(told[0].body, /refunded/);
+      assert.match(told[0].body, /refund of .* is approved and being processed/);
       assert.equal((await notificationsFor(ctx.admin, x.vendor.userId, 'visit_resolved_refund_vendor')).length, 1);
       await assert.rejects(decide(ctx, ops, x, 'refund_full', null, 'Trying again for the same case'), /case_not_open/);
       assert.equal((await refunds(ctx, x.bookingId)).length, 1, 'no second refund');

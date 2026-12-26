@@ -142,7 +142,7 @@ export function buyerMoneyLine(money: z.infer<typeof buyerMoneySchema>, format: 
     case 'under_review':
       return 'Refund under review.';
     case 'refund_on_its_way':
-      return 'Your refund is on its way.';
+      return 'Approved. Your refund is being processed.';
     case 'refunded_full':
       return 'Refunded in full.';
     case 'refunded_part':
