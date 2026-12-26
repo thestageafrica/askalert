@@ -1,5 +1,6 @@
 'use client';
 
+import { RecordCode } from '../record-code';
 import { useEffect, useMemo, useState } from 'react';
 import type { AdminRpcClient } from '@askalert/db';
 import { Input, Select } from '@askalert/ui';
@@ -32,7 +33,8 @@ const COLUMNS: ReadonlyArray<Column<AdminBookingRow>> = [
     cell: (r) => (
       <span className="flex flex-col">
         <span>{r.category_name ?? r.category_slug ?? 'Booking'}</span>
-        <span className="font-mono text-[11px] font-normal text-muted-foreground">{r.id.slice(0, 8)}</span>
+        <span className="font-mono text-[11px] font-normal text-muted-foreground"></span>
+        <RecordCode id={r.id} />
       </span>
     ),
   },
@@ -156,7 +158,7 @@ export function BookingsList() {
             options={[{ value: '', label: 'All stages' }, ...BOOKING_STAGES.map((s) => ({ value: s, label: stageText(s) }))]}
             onChange={(event) => setStage(event.target.value)}
           />
-          <SearchField value={q} onChange={setQ} placeholder="Booking id or service" />
+          <SearchField value={q} onChange={setQ} placeholder="Booking ID or service" />
           <div className="grid grid-cols-2 gap-3 sm:col-span-2 lg:col-span-2">
             <Input label="From" type="date" value={from} onChange={(event) => setFrom(event.target.value)} />
             <Input label="To" type="date" value={to} onChange={(event) => setTo(event.target.value)} />

@@ -1,5 +1,6 @@
 'use client';
 
+import { Gate } from '../gate';
 import { useCallback, useEffect, useState } from 'react';
 import { Button } from '@askalert/ui';
 import { adminBrowserClient } from '../../lib/supabase-browser';
@@ -122,12 +123,12 @@ export function BankReviewDesk({ onCount }: { onCount?: (count: number) => void 
                     </label>
                     {error ? <Notice tone="danger">{error}</Notice> : null}
                     <div className="flex flex-wrap gap-2">
-                      <Button type="button" onClick={() => ask(r.id, true)}>
+                      <Gate rpc="admin_decide_bank_review"><Button type="button" onClick={() => ask(r.id, true)}>
                         Approve
-                      </Button>
-                      <Button type="button" variant="secondary" onClick={() => ask(r.id, false)}>
+                      </Button></Gate>
+                      <Gate rpc="admin_decide_bank_review"><Button type="button" variant="secondary" onClick={() => ask(r.id, false)}>
                         Do not approve
-                      </Button>
+                      </Button></Gate>
                     </div>
                   </div>
                 ) : null}

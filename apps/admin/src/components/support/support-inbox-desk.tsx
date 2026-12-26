@@ -1,5 +1,8 @@
 'use client';
 
+import { RecordPayments } from '../payments/payment-links';
+import { RecordCode } from '../record-code';
+import { Gate } from '../gate';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
@@ -335,6 +338,8 @@ function CasePane({
           ]}
         />
         <div className="flex flex-wrap gap-2">
+          <RecordCode id={item.booking_id} />
+          <RecordPayments kind="booking" id={item.booking_id} />
           {item.booking_id ? (
             <Link href={`/bookings/detail/?id=${encodeURIComponent(item.booking_id)}`} className="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-sm font-bold hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500">
               Open the booking
@@ -348,22 +353,22 @@ function CasePane({
           {item.kind === 'ticket' ? (
             <>
               {item.status !== 'in_progress' && open ? (
-                <Button type="button" variant="secondary" disabled={busy} onClick={() => void run((db) => setTicketStatus(db, item.id, 'in_progress'))}>
+                <Gate rpc="admin_set_ticket_status"><Button type="button" variant="secondary" disabled={busy} onClick={() => void run((db) => setTicketStatus(db, item.id, 'in_progress'))}>
                   Mark in progress
-                </Button>
+                </Button></Gate>
               ) : null}
-              <Button
+              <Gate rpc="admin_set_ticket_status"><Button
                 type="button"
                 variant={open ? 'primary' : 'secondary'}
                 disabled={busy}
                 onClick={() => void run((db) => setTicketStatus(db, item.id, finished ? 'open' : 'resolved'))}
               >
                 {finished ? 'Reopen' : 'Mark resolved'}
-              </Button>
+              </Button></Gate>
               {open ? (
-                <Button type="button" variant="ghost" disabled={busy} onClick={() => void run((db) => setTicketStatus(db, item.id, 'closed'))}>
+                <Gate rpc="admin_set_ticket_status"><Button type="button" variant="ghost" disabled={busy} onClick={() => void run((db) => setTicketStatus(db, item.id, 'closed'))}>
                   Close
-                </Button>
+                </Button></Gate>
               ) : null}
             </>
           ) : null}
@@ -478,9 +483,9 @@ function CasePane({
             />
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-[11px] text-muted-foreground">{body.length} / 2000</p>
-              <Button type="submit" loading={busy} disabled={body.trim().length < 2}>
+              <Gate rpc="support_case_reply"><Button type="submit" loading={busy} disabled={body.trim().length < 2}>
                 Send reply
-              </Button>
+              </Button></Gate>
             </div>
           </form>
         </>

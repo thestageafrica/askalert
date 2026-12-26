@@ -1,5 +1,7 @@
 'use client';
 
+import { RecordCode, useRecordCodes } from './record-code';
+import { Gate } from './gate';
 import { useMemo, useState } from 'react';
 import { formatNaira, parseNairaInput } from '@askalert/payments/browser';
 import { getPlanById } from '@askalert/core';
@@ -15,6 +17,7 @@ export function UsageAdminView() {
   const canGrant = canGrantCredits(role);
   const [query, setQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState('all');
+  const codeOf = useRecordCodes(users.map((user) => user.userId));
   const [selectedId, setSelectedId] = useState(users[0]?.userId ?? '');
   const [creditNaira, setCreditNaira] = useState('100');
   const [creditReason, setCreditReason] = useState('');
@@ -28,7 +31,8 @@ export function UsageAdminView() {
     }
     return (
       user.displayName.toLowerCase().includes(q) ||
-      user.userId.toLowerCase().includes(q)
+      user.userId.toLowerCase().includes(q) ||
+      (codeOf(user.userId) ?? '').toLowerCase().includes(q)
     );
   });
 
@@ -171,7 +175,7 @@ export function UsageAdminView() {
                 }}
               >
                 <p className="font-extrabold">{user.displayName}</p>
-                <p className="text-xs text-muted-foreground">{user.userId}</p>
+                <p className="text-xs text-muted-foreground"><RecordCode id={user.userId} /></p>
               </button>
             </li>
           ))}
@@ -228,10 +232,10 @@ export function UsageAdminView() {
               />
             </div>
             <div className="mt-4 flex flex-wrap gap-2">
-              <Button type="button" className="min-h-11" disabled={!canGrant} onClick={onGrant}>
+              <Gate rpc="admin_grant_credits"><Button type="button" className="min-h-11" disabled={!canGrant} onClick={onGrant}>
                 Grant credit
-              </Button>
-              <Button
+              </Button></Gate>
+              <Gate rpc="admin_void_credits"><Button
                 type="button"
                 variant="secondary"
                 className="min-h-11"
@@ -239,7 +243,7 @@ export function UsageAdminView() {
                 onClick={onVoid}
               >
                 Void credit
-              </Button>
+              </Button></Gate>
             </div>
           </section>
 

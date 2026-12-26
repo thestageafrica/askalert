@@ -1,5 +1,6 @@
 'use client';
 
+import { Gate } from './gate';
 import { useEffect, useState } from 'react';
 import { Button, Input } from '@askalert/ui';
 import type { AdminRpcClient } from '@askalert/db';
@@ -99,9 +100,9 @@ export function StagedWordingPanel({ locked }: { locked: boolean }) {
             onChange={(event) => setTyped(event.target.value)}
             autoComplete="off"
           />
-          <Button disabled={busy || !stagedPhraseMatches(typed)} onClick={() => void save(true)}>
+          <Gate rpc="set_staged_wording"><Button disabled={busy || !stagedPhraseMatches(typed)} onClick={() => void save(true)}>
             Turn on staged payout wording
-          </Button>
+          </Button></Gate>
         </div>
       ) : null}
 
@@ -110,18 +111,18 @@ export function StagedWordingPanel({ locked }: { locked: boolean }) {
           <div className="space-y-3">
             <p className="text-sm font-medium text-foreground">Turn the staged wording off? The site and emails go back to the neutral wording.</p>
             <div className="flex flex-wrap gap-3">
-              <Button disabled={busy} onClick={() => void save(false)}>
+              <Gate rpc="set_staged_wording"><Button disabled={busy} onClick={() => void save(false)}>
                 Yes, turn it off
-              </Button>
+              </Button></Gate>
               <Button variant="secondary" disabled={busy} onClick={() => setConfirmOff(false)}>
                 Keep it on
               </Button>
             </div>
           </div>
         ) : (
-          <Button variant="secondary" disabled={busy} onClick={() => setConfirmOff(true)}>
+          <Gate rpc="set_staged_wording"><Button variant="secondary" disabled={busy} onClick={() => setConfirmOff(true)}>
             Turn off staged payout wording
-          </Button>
+          </Button></Gate>
         )
       ) : null}
 

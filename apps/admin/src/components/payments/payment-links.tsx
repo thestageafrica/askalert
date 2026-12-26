@@ -7,10 +7,11 @@ import { adminRpc } from '../../lib/admin-rpc';
 import { formatNairaFromKobo } from '../../lib/format-naira';
 import { statusLabel } from '../../lib/status-tone';
 import { paymentHref } from '../../lib/payment-links';
+import { createBatch } from '../../lib/record-batch';
 import { linksSchema, type PaymentRow } from '../../lib/payment-page';
 import { Panel } from '../admin-ui';
 
-export type PaymentLinkKind = 'request' | 'booking' | 'user' | 'vendor' | 'payout' | 'recent_visit_fees';
+export type PaymentLinkKind = 'request' | 'booking' | 'user' | 'vendor' | 'payout' | 'refund' | 'refund_attempt' | 'recent_visit_fees';
 
 /** Payments behind the records on a screen, keyed by the record's id. Null while loading or if it failed. */
 export function usePaymentLinks(kind: PaymentLinkKind, ids: ReadonlyArray<string>): Record<string, PaymentRow[]> | null {
@@ -57,4 +58,32 @@ export function PaymentsList({ kind, id, title = 'Payments' }: { kind: PaymentLi
       )}
     </Panel>
   );
+}
+
+const linkBatch = (kind: PaymentLinkKind) =>
+  createBatch<PaymentRow[]>(async (ids) => {
+    const sb = adminBrowserClient();
+    if (!sb) return null;
+    const { data, error } = await adminRpc(sb, 'admin_payment_links', { p_kind: kind, p_ids: ids });
+    const parsed = linksSchema.safeParse(data);
+    return !error && parsed.success ? parsed.data : null;
+  });
+
+const BATCHES = {
+  booking: linkBatch('booking'),
+  payout: linkBatch('payout'),
+  refund: linkBatch('refund'),
+  refund_attempt: linkBatch('refund_attempt'),
+};
+
+/** The payments behind one record on a list. Rows asking at once share one request. */
+export function RecordPayments({ kind, id }: { kind: keyof typeof BATCHES; id: string | null | undefined }) {
+  const rows = BATCHES[kind].useMany([id])(id);
+  return rows ? (
+    <span className="flex flex-wrap gap-x-3">
+      {rows.map((row) => (
+        <PaymentLink key={row.id} row={row} />
+      ))}
+    </span>
+  ) : null;
 }

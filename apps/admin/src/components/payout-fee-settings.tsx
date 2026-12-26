@@ -1,5 +1,6 @@
 'use client';
 
+import { Gate } from './gate';
 import { useState } from 'react';
 import { z } from 'zod';
 import { Button, Input } from '@askalert/ui';
@@ -115,7 +116,7 @@ export function PayoutFeeSettings({ locked }: { locked: boolean }) {
       {!locked && (
         <>
           <Input label="Reason for change" value={reason} onChange={(e) => setReason(e.target.value)} />
-          <Button size="md" disabled={reason.trim().length < 3} onClick={() => void save()}>Save payout fee settings</Button>
+          <Gate rpc="admin_set_payout_fee_settings"><Button size="md" disabled={reason.trim().length < 3} onClick={() => void save()}>Save payout fee settings</Button></Gate>
         </>
       )}
       {notice && <p className="text-xs text-muted-foreground">{notice}</p>}

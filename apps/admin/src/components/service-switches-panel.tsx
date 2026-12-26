@@ -1,5 +1,6 @@
 'use client';
 
+import { Gate } from './gate';
 import { useCallback, useEffect, useState } from 'react';
 import { Button, Input } from '@askalert/ui';
 import { changedText, modeErrorText } from '../lib/agent-modes';
@@ -70,9 +71,9 @@ export function ServiceSwitchesPanel() {
                 <>
                   <Input label="Reason (no names or contact details)" value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} />
                   <div className="flex flex-wrap gap-2">
-                    <Button type="button" className="min-h-11" disabled={busy || !reasonOk(reason)} onClick={() => void save(row)}>
+                    <Gate rpc="admin_set_service_switch"><Button type="button" className="min-h-11" disabled={busy || !reasonOk(reason)} onClick={() => void save(row)}>
                       {action} now
-                    </Button>
+                    </Button></Gate>
                     <Button type="button" variant="ghost" className="min-h-11" disabled={busy} onClick={() => setOpening(null)}>
                       Cancel
                     </Button>

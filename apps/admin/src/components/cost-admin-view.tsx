@@ -1,5 +1,6 @@
 'use client';
 
+import { RecordCode } from './record-code';
 import { useMemo, useState } from 'react';
 import { formatNaira, formatNairaInput, parseNairaInput } from '@askalert/payments/browser';
 import { Button, Input } from '@askalert/ui';
@@ -172,7 +173,7 @@ export function CostAdminView({ mode = 'dashboard' }: { mode?: 'dashboard' | 'se
           <ul className="mt-2 space-y-1 text-sm text-muted-foreground">
             {vendorsOver.map((vendor) => (
               <li key={vendor.userId}>
-                {vendor.displayName} · {vendor.usage.leadAlerts} alerts used
+                {vendor.displayName} <RecordCode id={vendor.userId} /> · {vendor.usage.leadAlerts} alerts used
               </li>
             ))}
           </ul>

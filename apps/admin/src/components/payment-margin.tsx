@@ -1,5 +1,6 @@
 'use client';
 
+import { Gate } from './gate';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { z } from 'zod';
@@ -102,8 +103,8 @@ function Awaiting({ rows, focus, onSettle }: { rows: PaymentRow[]; focus: string
                 aria-label="Settlement note"
                 className="min-h-11 min-w-40 flex-1 rounded-xl border border-border bg-background px-3 text-sm"
               />
-              <Button size="md" variant="secondary" disabled={(notes[r.payment_id] ?? '').trim().length < 5}
-                onClick={() => void onSettle(r.payment_id, (notes[r.payment_id] ?? '').trim())}>Mark settled</Button>
+              <Gate rpc="admin_mark_payment_settled"><Button size="md" variant="secondary" disabled={(notes[r.payment_id] ?? '').trim().length < 5}
+                onClick={() => void onSettle(r.payment_id, (notes[r.payment_id] ?? '').trim())}>Mark settled</Button></Gate>
             </div>
           </li>
         ))}
@@ -271,12 +272,12 @@ export function PaymentMargin({ days }: { days: number }) {
         <Input label="Provider reference" value={form.ref} onChange={set('ref')} />
       </div>
       <div className="flex flex-wrap gap-2">
-        <Button size="md" variant="secondary" disabled={!ready}
-          onClick={() => void record('admin_mark_payment_settled', { ...base, p_reason: form.note })}>Mark settled</Button>
-        <Button size="md" variant="secondary" disabled={!ready || !form.amount || !form.ref}
-          onClick={() => void record('admin_record_chargeback', { ...base, p_amount_minor: kobo(form.amount), p_fee_minor: kobo(form.fee), p_provider_ref: form.ref, p_note: form.note })}>Record chargeback</Button>
-        <Button size="md" variant="secondary" disabled={!ready}
-          onClick={() => void record('admin_record_provider_fee_returned', { ...base, p_reason: form.note })}>Provider returned its fee</Button>
+        <Gate rpc="admin_mark_payment_settled"><Button size="md" variant="secondary" disabled={!ready}
+          onClick={() => void record('admin_mark_payment_settled', { ...base, p_reason: form.note })}>Mark settled</Button></Gate>
+        <Gate rpc="admin_record_chargeback"><Button size="md" variant="secondary" disabled={!ready || !form.amount || !form.ref}
+          onClick={() => void record('admin_record_chargeback', { ...base, p_amount_minor: kobo(form.amount), p_fee_minor: kobo(form.fee), p_provider_ref: form.ref, p_note: form.note })}>Record chargeback</Button></Gate>
+        <Gate rpc="admin_record_provider_fee_returned"><Button size="md" variant="secondary" disabled={!ready}
+          onClick={() => void record('admin_record_provider_fee_returned', { ...base, p_reason: form.note })}>Provider returned its fee</Button></Gate>
       </div>
       {notice && <p className="text-xs text-muted-foreground">{notice}</p>}
       {problem && <MoneyProblemNotice problem={problem} />}

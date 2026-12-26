@@ -1,5 +1,6 @@
 'use client';
 
+import { Gate } from '../gate';
 import { useEffect, useMemo, useState } from 'react';
 import type { AdminRpcClient } from '@askalert/db';
 import {
@@ -250,7 +251,7 @@ export function PaymentsConsole() {
               </div>
               <div className="flex shrink-0 items-center gap-2">
                 <span className="hidden text-xs font-bold text-muted-foreground sm:inline">{state[s.key] ? 'On' : 'Off'}</span>
-                <Switch on={state[s.key]} label={s.label} busy={busy} onToggle={() => setAsking(s.key)} />
+                <Gate rpc="admin_save_payment_provider_settings"><Switch on={state[s.key]} label={s.label} busy={busy} onToggle={() => setAsking(s.key)} /></Gate>
               </div>
             </li>
           ))}

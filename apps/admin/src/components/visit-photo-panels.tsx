@@ -1,5 +1,7 @@
 'use client';
 
+import { RecordCode } from './record-code';
+import { Gate } from './gate';
 import { useCallback, useEffect, useState } from 'react';
 import { Button, Input } from '@askalert/ui';
 import { z } from 'zod';
@@ -184,12 +186,12 @@ export function VisitPhotoSettingsPanel({ locked }: { locked: boolean }) {
               <Input className="mt-1 min-h-11" value={service} onChange={(e) => setService(e.target.value)} />
             </label>
             <div className="mt-2 flex flex-wrap gap-2">
-              <Button type="button" variant="secondary" className="min-h-11" disabled={busy} onClick={() => setRule('none')}>
+              <Gate rpc="admin_set_visit_photo_rule"><Button type="button" variant="secondary" className="min-h-11" disabled={busy} onClick={() => setRule('none')}>
                 No photo needed
-              </Button>
-              <Button type="button" variant="secondary" className="min-h-11" disabled={busy} onClick={() => setRule('required')}>
+              </Button></Gate>
+              <Gate rpc="admin_set_visit_photo_rule"><Button type="button" variant="secondary" className="min-h-11" disabled={busy} onClick={() => setRule('required')}>
                 Photo needed
-              </Button>
+              </Button></Gate>
             </div>
           </div>
         </div>
@@ -285,13 +287,13 @@ export function VisitPhotoReportsDesk({ onCounts }: { onCounts?: (counts: { wait
                     items={[
                       { label: 'Visit', value: w.visit_at ? fmtWhen(w.visit_at) : 'Job in progress' },
                       { label: 'Photo sent', value: w.sent_at ? fmtWhen(w.sent_at) : '—' },
-                      { label: 'Booking', value: <span className="break-all font-mono text-xs">{w.booking_id}</span> },
+                      { label: 'Booking', value: <RecordCode id={w.booking_id} /> },
                     ]}
                   />
                   <div className="flex flex-wrap gap-2">
                     {w.status === 'awaiting_review' ? (
                       <>
-                        <Button
+                        <Gate rpc="admin_decide_visit_photo"><Button
                           type="button"
                           disabled={busy}
                           onClick={() =>
@@ -306,8 +308,8 @@ export function VisitPhotoReportsDesk({ onCounts }: { onCounts?: (counts: { wait
                           }
                         >
                           Approve
-                        </Button>
-                        <Button
+                        </Button></Gate>
+                        <Gate rpc="admin_decide_visit_photo"><Button
                           type="button"
                           variant="secondary"
                           disabled={busy}
@@ -324,12 +326,12 @@ export function VisitPhotoReportsDesk({ onCounts }: { onCounts?: (counts: { wait
                           }
                         >
                           Refuse
-                        </Button>
+                        </Button></Gate>
                       </>
                     ) : (
-                      <Button type="button" disabled={busy} onClick={() => void run('admin_rescan_visit_photo', { p_check_id: w.check_id }, 'Sent to the scanner again.')}>
+                      <Gate rpc="admin_rescan_visit_photo"><Button type="button" disabled={busy} onClick={() => void run('admin_rescan_visit_photo', { p_check_id: w.check_id }, 'Sent to the scanner again.')}>
                         Scan again
-                      </Button>
+                      </Button></Gate>
                     )}
                   </div>
                 </div>
@@ -365,7 +367,7 @@ export function VisitPhotoReportsDesk({ onCounts }: { onCounts?: (counts: { wait
                     columns={2}
                     items={[
                       { label: 'Reported', value: r.reported_at ? fmtWhen(r.reported_at) : '—' },
-                      { label: 'Booking', value: <span className="break-all font-mono text-xs">{r.booking_id}</span> },
+                      { label: 'Booking', value: <RecordCode id={r.booking_id} /> },
                     ]}
                   />
                   <label className="block text-sm font-medium">
@@ -379,8 +381,7 @@ export function VisitPhotoReportsDesk({ onCounts }: { onCounts?: (counts: { wait
                   </label>
                   <div className="flex flex-wrap gap-2">
                     {[true, false].map((strike) => (
-                      <Button
-                        key={String(strike)}
+                      <Gate key={String(strike)} rpc="admin_review_visit_photo"><Button
                         type="button"
                         variant={strike ? 'primary' : 'secondary'}
                         disabled={busy}
@@ -397,7 +398,7 @@ export function VisitPhotoReportsDesk({ onCounts }: { onCounts?: (counts: { wait
                         }
                       >
                         {strike ? 'Close with a strike' : 'Close without a strike'}
-                      </Button>
+                      </Button></Gate>
                     ))}
                   </div>
                 </div>
@@ -418,7 +419,7 @@ export function VisitPhotoReportsDesk({ onCounts }: { onCounts?: (counts: { wait
             <input className={`${FILTER_FIELD_CLASS} mt-1.5`} maxLength={500} value={override.reason} onChange={(e) => setOverride((o) => ({ ...o, reason: e.target.value }))} />
           </label>
         </div>
-        <Button
+        <Gate rpc="admin_override_visit_photo"><Button
           type="button"
           variant="secondary"
           className="mt-3"
@@ -436,7 +437,7 @@ export function VisitPhotoReportsDesk({ onCounts }: { onCounts?: (counts: { wait
           }
         >
           Override
-        </Button>
+        </Button></Gate>
       </Panel>
 
       <ConfirmDialog

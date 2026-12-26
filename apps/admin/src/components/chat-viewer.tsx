@@ -1,5 +1,6 @@
 'use client';
 
+import { Gate } from './gate';
 import { useCallback, useEffect, useState } from 'react';
 import { Button, Input } from '@askalert/ui';
 import { adminRpc } from '../lib/admin-rpc';
@@ -100,9 +101,9 @@ export function ChatViewer({
           </label>
           <Input label="Short note (no names or contact details)" value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} />
           <div className="sm:col-span-2">
-            <Button type="submit" className="min-h-11" disabled={busy || !conversation.trim() || !reason || (reason === 'safety_check' && note.trim().length < 5)}>
+            <Gate rpc="admin_open_conversation"><Button type="submit" className="min-h-11" disabled={busy || !conversation.trim() || !reason || (reason === 'safety_check' && note.trim().length < 5)}>
               {busy ? 'Opening…' : 'Open chat'}
-            </Button>
+            </Button></Gate>
           </div>
         </form>
       </Panel>
@@ -126,9 +127,9 @@ export function ChatViewer({
                     {m.flag ? <StatusBadge tone="warning">Flagged: {CATEGORY_TEXT[m.flag] ?? m.flag}</StatusBadge> : null}
                     {m.mark === 'missed' ? <StatusBadge tone="neutral">Marked missed</StatusBadge> : null}
                     {!m.flag && !m.mark && (m.role === 'buyer' || m.role === 'vendor') ? (
-                      <Button type="button" variant="ghost" className="ml-auto min-h-11" onClick={() => void markMissed(m.id)}>
+                      <Gate rpc="admin_moderation_mark"><Button type="button" variant="ghost" className="ml-auto min-h-11" onClick={() => void markMissed(m.id)}>
                         Checker missed this
-                      </Button>
+                      </Button></Gate>
                     ) : null}
                   </div>
                   {showsText(m.body, m.photos) ? <p className="mt-1 whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]">{m.body}</p> : null}
@@ -186,9 +187,9 @@ export function ChatViewAudit() {
           <div className="min-w-0 flex-1">
             <Input label="Why" value={why} maxLength={200} onChange={(e) => setWhy(e.target.value)} />
           </div>
-          <Button type="button" variant="secondary" className="min-h-11" disabled={!limit || why.trim().length < 5} onClick={() => void saveLimit()}>
+          <Gate rpc="admin_set_chat_view_limit"><Button type="button" variant="secondary" className="min-h-11" disabled={!limit || why.trim().length < 5} onClick={() => void saveLimit()}>
             Save limit
-          </Button>
+          </Button></Gate>
         </div>
       </Panel>
       <Panel id="views" title="Who opened what" description="Newest 200. Choose a name or a chat id to filter.">

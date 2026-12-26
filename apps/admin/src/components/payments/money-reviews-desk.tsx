@@ -1,5 +1,9 @@
 'use client';
 
+import { RecordPayments } from './payment-links';
+import { RecordCode } from '../record-code';
+import { Gate } from '../gate';
+import type { AdminAction } from '../../lib/permissions';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { Button } from '@askalert/ui';
@@ -22,7 +26,7 @@ import {
 
 const when = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString('en-NG') : 'no');
 
-type Choice = { label: string; fn: string; args: Record<string, unknown>; confirm: string; primary?: boolean };
+type Choice = { label: string; fn: AdminAction; args: Record<string, unknown>; confirm: string; primary?: boolean };
 
 /** One item: the facts, a note for the record, and the decisions. */
 function ReviewItem({
@@ -79,15 +83,19 @@ function ReviewItem({
       </label>
       {error ? <Notice tone="danger">{error}</Notice> : null}
       <div className="flex flex-wrap gap-2">
+        <RecordCode id={bookingId} />
+        <RecordPayments kind="booking" id={bookingId} />
         {bookingId ? (
           <Link href={`/bookings/detail/?id=${encodeURIComponent(bookingId)}`} className="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-sm font-bold hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500">
             Open the booking
           </Link>
         ) : null}
         {choices.map((c) => (
-          <Button key={c.label} type="button" variant={c.primary ? 'primary' : 'ghost'} disabled={busy} onClick={() => setPending(c)}>
-            {c.label}
-          </Button>
+          <Gate key={c.label} rpc={c.fn}>
+            <Button type="button" variant={c.primary ? 'primary' : 'ghost'} disabled={busy} onClick={() => setPending(c)}>
+              {c.label}
+            </Button>
+          </Gate>
         ))}
       </div>
       <ConfirmDialog

@@ -1,5 +1,6 @@
 'use client';
 
+import { Gate } from '../gate';
 import { useCallback, useEffect, useState } from 'react';
 import { Button } from '@askalert/ui';
 import { adminRpc } from '../../lib/admin-rpc';
@@ -106,9 +107,9 @@ function Thresholds({ settings, onSaved }: { settings: Record<string, number>; o
           {message.text}
         </Notice>
       ) : null}
-      <Button type="button" className="mt-3 min-h-11" loading={busy} onClick={() => void save()}>
+      <Gate rpc="admin_set_health_settings"><Button type="button" className="mt-3 min-h-11" loading={busy} onClick={() => void save()}>
         Save limits
-      </Button>
+      </Button></Gate>
     </Panel>
   );
 }

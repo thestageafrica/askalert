@@ -1,5 +1,6 @@
 'use client';
 
+import { Gate } from '../gate';
 import { useState } from 'react';
 import { Button, Input } from '@askalert/ui';
 import {
@@ -232,13 +233,13 @@ export function IdentitySection({ detail, role, onChanged }: IdentitySectionProp
                 onChange={(event) => setReason(event.target.value)}
                 maxLength={200}
               />
-              <Button
+              <Gate rpc="admin_reveal_guarantor_phone"><Button
                 variant="secondary"
                 disabled={busy || reason.trim().length < 5}
                 onClick={() => void reveal()}
               >
                 Show full number
-              </Button>
+              </Button></Gate>
             </div>
           ) : null}
           {notice ? (

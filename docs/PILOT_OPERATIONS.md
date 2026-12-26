@@ -24,6 +24,16 @@ Invite staff on **Settings** (`/settings`): **Work email**, **Role**, **Note**, 
 
 ---
 
+## IDs you can read out
+
+Every record has a short ID that never changes: **BY-000123** (buyer), **VN-000045** (vendor), **BK-000310** (booking), **VS-000021** (inspection visit). It shows beside the name on admin screens. In **Payments** search you can type any of the four; **Bookings** search takes a BK number, **Users** search a BY number.
+
+An ID is only a label. Knowing one gives no access, and it does not prove who is calling: check the caller the usual way.
+
+**A greyed-out button** with "Ask a super admin", "Ask an operations admin" or "Ask a support admin" means your role cannot do that step.
+
+Where a payment is mentioned (money reviews, disputes, visit cases, support, **Audit log**), a link opens its details page. On that page and the **Fees report**, **Mark settled**, **Record chargeback** and **Provider returned its fee** are for a super admin only.
+
 ## 1. Daily routine
 
 ### Morning (about 20 minutes)
@@ -65,7 +75,7 @@ Default: **Payout release** is **Manual** (an admin releases each payout) and **
 ### By hand
 
 1. **Check the money has arrived from Flutterwave.** On the payout card under **Payouts → To release**, the settlement line says "Settled …", "Waiting for settlement" or "Not needed for this payment".
-2. If it says **Waiting for settlement**: open the **Fees report** (`/reports/fees`). Check the Flutterwave statement first. Then use **Mark settled** with the **Payment ID** and a **Note** (write a full sentence). Super admin or operations. Do not mark it settled just to unblock a payout.
+2. If it says **Waiting for settlement**: open the **Fees report** (`/reports/fees`). Check the Flutterwave statement first. Then use **Mark settled** with the **Payment ID** and a **Note** (write a full sentence). **Super admin only.** An operations admin sees the button greyed out with "Ask a super admin". Do not mark it settled just to unblock a payout.
 3. Check the card. If it says "The ledger lines do not add up. Do not release; check the booking.", stop. Also check **Open the booking** for an open issue.
 4. Write a **Release note** if useful. Press **Release and pay by hand**, then **Release**. Super admin or operations. Nothing is sent yet.
 5. **Send the net amount** ("Net to vendor", not the gross) from the Flutterwave dashboard or the AskAlert bank account.
@@ -151,7 +161,7 @@ Partial refunds must be allowed in the Flutterwave dashboard, or Flutterwave wil
 
 On a closed booking, one of: "No payment was taken.", "Refund under review.", "Approved. Your refund is being processed.", "Refunded in full.", "Refunded ₦X of ₦Y.", "No refund is due for this booking."
 
-The buyer gets "Your refund has been sent" only after Flutterwave confirms it, or a super admin marks it.
+The buyer gets "Your refund has been sent" only after Flutterwave confirms it, or a super admin marks it. Until then the app says the refund is being checked, approved, or being processed. If the WhatsApp template **askalert_refund** that Meta approved says "on its way", it is still only sent after the refund is Sent.
 
 **Refund includes the processing fee** (Payments → Refunds to send, super admin) is on by default. Confirm with Flutterwave whether their own fee comes back; until then assume it does not.
 

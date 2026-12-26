@@ -1,5 +1,6 @@
 'use client';
 
+import { Gate } from './gate';
 import { useCallback, useEffect, useState } from 'react';
 import { Button } from '@askalert/ui';
 import { adminBrowserClient } from '../lib/supabase-browser';
@@ -128,7 +129,7 @@ export function ModeratorCard() {
             Reason for the change
             <input className={`${FILTER_FIELD_CLASS} mt-1 block min-h-11`} value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} disabled={busy} />
           </label>
-          <Button type="button" variant="primary" disabled={busy || mode === data.mode || reason.trim().length < 5} onClick={onSaveMode}>Save mode</Button>
+          <Gate rpc="admin_set_moderator_mode"><Button type="button" variant="primary" disabled={busy || mode === data.mode || reason.trim().length < 5} onClick={onSaveMode}>Save mode</Button></Gate>
         </div>
 
         <div className="flex flex-wrap items-end gap-3">
@@ -142,9 +143,9 @@ export function ModeratorCard() {
               disabled={busy}
             />
           </label>
-          <Button type="button" variant="primary" disabled={busy || nairaToKobo(capText) === null || nairaToKobo(capText) === capKobo} onClick={() => void saveCap()}>
+          <Gate rpc="admin_set_moderator_cap"><Button type="button" variant="primary" disabled={busy || nairaToKobo(capText) === null || nairaToKobo(capText) === capKobo} onClick={() => void saveCap()}>
             Save cap
-          </Button>
+          </Button></Gate>
         </div>
 
         <div>

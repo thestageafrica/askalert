@@ -1,5 +1,6 @@
 'use client';
 
+import { RecordCode } from '../record-code';
 import { PaymentsList } from '../payments/payment-links';
 
 import { useCallback, useEffect, useState } from 'react';
@@ -93,7 +94,7 @@ export function VendorReviewPage({ vendorId }: { vendorId: string }) {
       <div>
         <p className="text-xs font-bold uppercase tracking-wide text-orange-text">Vendor review</p>
         <h1 className="mt-2 text-3xl font-extrabold tracking-tight">
-          {detail.business_name || detail.display_name}
+          {detail.business_name || detail.display_name} <RecordCode id={vendorId} />
         </h1>
         <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
           <span

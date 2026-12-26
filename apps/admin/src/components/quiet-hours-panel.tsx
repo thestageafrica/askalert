@@ -1,5 +1,6 @@
 'use client';
 
+import { Gate } from './gate';
 import { useEffect, useState } from 'react';
 import { Button } from '@askalert/ui';
 import { adminBrowserClient } from '../lib/supabase-browser';
@@ -100,9 +101,9 @@ export function QuietHoursPanel({ locked }: { locked: boolean }) {
                 <div className="space-y-2">
                   <p className="text-sm font-semibold text-orange-700">People may be notified at night.</p>
                   <div className="flex flex-wrap gap-3">
-                    <Button disabled={busy} onClick={() => void save(channel, false)}>
+                    <Gate rpc="set_quiet_hours_switch"><Button disabled={busy} onClick={() => void save(channel, false)}>
                       Turn off for {LABELS[channel]}
-                    </Button>
+                    </Button></Gate>
                     <Button variant="secondary" disabled={busy} onClick={() => setAskOff(null)}>
                       Keep it on
                     </Button>

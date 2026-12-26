@@ -1,5 +1,6 @@
 'use client';
 
+import { Gate } from './gate';
 import { useCallback, useEffect, useState } from 'react';
 import { Button } from '@askalert/ui';
 import { z } from 'zod';
@@ -151,12 +152,12 @@ export function ModerationQueue() {
                 {item.id in texts ? (
                   <p className="mt-2 whitespace-pre-wrap break-words rounded-xl border border-border bg-card p-3 text-sm text-foreground">{texts[item.id] || 'No text'}</p>
                 ) : role !== 'read_only' ? (
-                  <OpenWithReason label="Show the message (recorded)" initialReason="moderation_flag" onOpen={(reason, note) => openMessage(item.id, reason, note)} />
+                  <Gate rpc="admin_open_review_message"><OpenWithReason label="Show the message (recorded)" initialReason="moderation_flag" onOpen={(reason, note) => openMessage(item.id, reason, note)} /></Gate>
                 ) : null}
                 {item.reason_code ? <p className="mt-1 text-xs text-muted-foreground">Why it is here: {item.reason_code.replace(/_/g, ' ')}</p> : null}
                 <div className="mt-3 flex flex-wrap gap-2">
-                  <Button type="button" variant="primary" disabled={busy || !(item.id in texts)} onClick={() => setConfirm({ id: item.id, action: 'release' })}>Release</Button>
-                  <Button type="button" variant="ghost" disabled={busy || !(item.id in texts)} onClick={() => setConfirm({ id: item.id, action: 'block' })}>Stop</Button>
+                  <Gate rpc="admin_moderation_decide"><Button type="button" variant="primary" disabled={busy || !(item.id in texts)} onClick={() => setConfirm({ id: item.id, action: 'release' })}>Release</Button></Gate>
+                  <Gate rpc="admin_moderation_decide"><Button type="button" variant="ghost" disabled={busy || !(item.id in texts)} onClick={() => setConfirm({ id: item.id, action: 'block' })}>Stop</Button></Gate>
                 </div>
               </li>
             ))}

@@ -1,5 +1,6 @@
 'use client';
 
+import { Gate } from './gate';
 import { useEffect, useState } from 'react';
 import { Button } from '@askalert/ui';
 import { adminRpc } from '../lib/admin-rpc';
@@ -61,21 +62,21 @@ export function LeadsLiveSettingsPanel({ locked }: { locked: boolean }) {
       {notice ? <p className="text-sm font-medium text-foreground">{notice}</p> : null}
 
       <div className="flex flex-wrap gap-3">
-        <Button
+        <Gate rpc="admin_set_leads_live"><Button
           className="min-h-11"
           disabled={locked || busy || enabled}
           onClick={() => void save(true)}
         >
           {busy && !enabled ? 'Saving…' : 'Turn WhatsApp live on'}
-        </Button>
-        <Button
+        </Button></Gate>
+        <Gate rpc="admin_set_leads_live"><Button
           className="min-h-11"
           variant="secondary"
           disabled={locked || busy || !enabled}
           onClick={() => void save(false)}
         >
           {busy && enabled ? 'Saving…' : 'Pause WhatsApp leads'}
-        </Button>
+        </Button></Gate>
       </div>
     </section>
   );

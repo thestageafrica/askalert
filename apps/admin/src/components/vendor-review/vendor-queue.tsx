@@ -1,5 +1,6 @@
 'use client';
 
+import { RecordCode } from '../record-code';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { Button, Select, cn } from '@askalert/ui';
@@ -158,7 +159,7 @@ export function VendorQueue() {
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
                       <p className="text-base font-extrabold text-foreground">
-                        {vendor.business_name || vendor.display_name}
+                        {vendor.business_name || vendor.display_name} <RecordCode id={vendor.id} />
                       </p>
                       <p className="mt-1 text-sm text-muted-foreground">
                         {vendor.entity_type === 'business' ? 'Registered business' : 'Person'}

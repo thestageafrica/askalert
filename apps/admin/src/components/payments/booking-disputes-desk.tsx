@@ -1,5 +1,7 @@
 'use client';
 
+import { RecordPayments } from './payment-links';
+import { RecordCode } from '../record-code';
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Button } from '@askalert/ui';
@@ -93,8 +95,10 @@ export function BookingDisputesDesk() {
                     >
                       Open the booking
                     </Link>
+                      <RecordCode id={row.booking_id} />
+                    <RecordPayments kind="booking" id={row.booking_id} />
                     {waiting ? (
-                      <Button type="button" variant="secondary" onClick={() => setOpenId(openId === row.id ? null : row.id)}>
+                    <Button type="button" variant="secondary" onClick={() => setOpenId(openId === row.id ? null : row.id)}>
                         {openId === row.id ? 'Close' : 'Decide'}
                       </Button>
                     ) : null}

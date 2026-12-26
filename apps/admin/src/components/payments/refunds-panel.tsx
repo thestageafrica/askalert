@@ -1,5 +1,6 @@
 'use client';
 
+import { Gate } from '../gate';
 import { useCallback, useEffect, useState } from 'react';
 import { Button, Input } from '@askalert/ui';
 import Link from 'next/link';
@@ -105,7 +106,7 @@ export function RefundsPanel() {
                       <Button type="button" disabled={busy} onClick={() => setAsking(row)}>Send refund</Button>
                     ) : null}
                     {row.state === 'sending' && row.attempt_id ? (
-                      <Button type="button" variant="secondary" disabled={busy} onClick={() => void invoke({ action: 'check', attempt_id: row.attempt_id })}>Check status</Button>
+                      <Gate rpc="refund-payment:check"><Button type="button" variant="secondary" disabled={busy} onClick={() => void invoke({ action: 'check', attempt_id: row.attempt_id })}>Check status</Button></Gate>
                     ) : null}
                     {isSuper && row.can_release && row.attempt_id ? (
                       <Button type="button" variant="ghost" disabled={busy} onClick={() => setRelease({ attemptId: row.attempt_id!, reason: '' })}>Not at Flutterwave: return to Approved</Button>

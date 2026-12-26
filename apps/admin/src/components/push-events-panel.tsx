@@ -1,5 +1,6 @@
 'use client';
 
+import { Gate } from './gate';
 import { useEffect, useState } from 'react';
 import { Button } from '@askalert/ui';
 import { adminBrowserClient } from '../lib/supabase-browser';
@@ -91,9 +92,9 @@ export function PushEventsPanel({ locked }: { locked: boolean }) {
           <div className="space-y-2">
             <p className="text-sm font-semibold text-orange-700">People will not get push for new quotes, bookings or messages.</p>
             <div className="flex flex-wrap gap-3">
-              <Button disabled={busy} onClick={() => void save(false)}>
+              <Gate rpc="set_push_events_enabled"><Button disabled={busy} onClick={() => void save(false)}>
                 Pause push
-              </Button>
+              </Button></Gate>
               <Button variant="secondary" disabled={busy} onClick={() => setAskOff(false)}>
                 Keep it on
               </Button>

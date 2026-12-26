@@ -1,5 +1,6 @@
 'use client';
 
+import { Gate } from './gate';
 import { useState } from 'react';
 import { z } from 'zod';
 import { Button, Input } from '@askalert/ui';
@@ -258,13 +259,13 @@ export function ProcessingFeeSettings({ locked }: { locked: boolean }) {
       {!locked && (
         <>
           <Input label="Reason for change" value={reason} onChange={(e) => setReason(e.target.value)} />
-          <Button size="md" disabled={!ready || Object.keys(patch).length === 0} onClick={() => void save()}>Save processing fee settings</Button>
+          <Gate rpc="admin_update_rate_settings"><Button size="md" disabled={!ready || Object.keys(patch).length === 0} onClick={() => void save()}>Save processing fee settings</Button></Gate>
           <div className="space-y-2">
             {PRICES.map(([key, label]) => (
               <div key={key} className="flex items-end gap-2">
                 <Input label={label} inputMode="decimal" placeholder={prices[key] == null ? 'Not set' : String(prices[key] / 100)}
                   value={priceText[key] ?? ''} onChange={(e) => setPriceText((t) => ({ ...t, [key]: e.target.value }))} />
-                <Button size="md" variant="secondary" disabled={!ready || !priceText[key]} onClick={() => void savePrice(key)}>Save price</Button>
+                <Gate rpc="admin_set_payment_price"><Button size="md" variant="secondary" disabled={!ready || !priceText[key]} onClick={() => void savePrice(key)}>Save price</Button></Gate>
               </div>
             ))}
           </div>

@@ -1,5 +1,6 @@
 'use client';
 
+import { Gate } from '../../components/gate';
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { Button, cn } from '@askalert/ui';
 import { adminBrowserClient } from '../../lib/supabase-browser';
@@ -260,15 +261,15 @@ export default function AvatarsPage() {
 
                 {statusTab === 'needs_review' ? (
                   <div className="flex shrink-0 flex-col gap-2 sm:flex-row">
-                    <Button
+                    <Gate rpc="decide_avatar"><Button
                       type="button"
                       className="min-h-10 text-xs"
                       loading={busy[row.id]}
                       onClick={() => void decide(row, 'approved')}
                     >
                       Approve
-                    </Button>
-                    <Button
+                    </Button></Gate>
+                    <Gate rpc="decide_avatar"><Button
                       type="button"
                       variant="secondary"
                       className="min-h-10 text-xs"
@@ -276,7 +277,7 @@ export default function AvatarsPage() {
                       onClick={() => setRejectId(row.id)}
                     >
                       Reject
-                    </Button>
+                    </Button></Gate>
                   </div>
                 ) : null}
               </div>

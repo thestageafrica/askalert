@@ -1,5 +1,6 @@
 'use client';
 
+import { Gate } from '../gate';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Button, cn } from '@askalert/ui';
@@ -305,16 +306,16 @@ function ReportCard({
                 ) : null}
                 <div className="flex flex-wrap gap-2">
                   {row.status === 'open' ? (
-                    <Button variant="secondary" className="min-h-11" disabled={busy} onClick={() => void set('reviewing', 'Marked as being reviewed.')}>
+                    <Gate rpc="admin_set_chat_report_status"><Button variant="secondary" className="min-h-11" disabled={busy} onClick={() => void set('reviewing', 'Marked as being reviewed.')}>
                       Start review
-                    </Button>
+                    </Button></Gate>
                   ) : null}
-                  <Button className="min-h-11" disabled={busy} onClick={() => void set('resolved', 'Report resolved.')}>
+                  <Gate rpc="admin_set_chat_report_status"><Button className="min-h-11" disabled={busy} onClick={() => void set('resolved', 'Report resolved.')}>
                     Resolve
-                  </Button>
-                  <Button variant="secondary" className="min-h-11" disabled={busy} onClick={() => void set('dismissed', 'Report dismissed.')}>
+                  </Button></Gate>
+                  <Gate rpc="admin_set_chat_report_status"><Button variant="secondary" className="min-h-11" disabled={busy} onClick={() => void set('dismissed', 'Report dismissed.')}>
                     Dismiss
-                  </Button>
+                  </Button></Gate>
                 </div>
               </div>
             ) : (

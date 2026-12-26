@@ -1,5 +1,6 @@
 'use client';
 
+import { Gate } from '../gate';
 import { useState } from 'react';
 import { Button, cn } from '@askalert/ui';
 import {
@@ -104,13 +105,13 @@ export function FilesSection({ files, error }: { files: VendorFileRow[] | null; 
                   </p>
                   {scan.reason ? <p className="text-xs text-muted-foreground">{scan.reason}</p> : null}
                 </div>
-                <Button
+                <Gate rpc="admin_open_vendor_document"><Button
                   variant="secondary"
                   disabled={openingId === file.id}
                   onClick={() => void open(file)}
                 >
                   Open
-                </Button>
+                </Button></Gate>
               </li>
             );
           })}

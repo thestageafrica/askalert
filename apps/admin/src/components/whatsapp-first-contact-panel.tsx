@@ -1,5 +1,6 @@
 'use client';
 
+import { Gate } from './gate';
 import { useEffect, useState } from 'react';
 import { Button, Input } from '@askalert/ui';
 import { adminRpc } from '../lib/admin-rpc';
@@ -119,14 +120,14 @@ export function WhatsAppFirstContactPanel({ locked }: { locked: boolean }) {
 
       {notice ? <p className="text-sm font-medium text-foreground">{notice}</p> : null}
 
-      <Button
+      <Gate rpc="set_whatsapp_first_contact_settings"><Button
         type="button"
         className="min-h-11"
         disabled={locked || busy}
         onClick={() => void save()}
       >
         {busy ? 'Saving...' : 'Save WhatsApp first-contact settings'}
-      </Button>
+      </Button></Gate>
     </section>
   );
 }

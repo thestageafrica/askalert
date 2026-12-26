@@ -1,5 +1,6 @@
 'use client';
 
+import { Gate } from '../gate';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { Button, cn } from '@askalert/ui';
@@ -103,9 +104,9 @@ function Row({ row, settleAfterDays, onSettle }: { row: SettlementRow; settleAft
               className={cn(FILTER_FIELD_CLASS, 'mt-1 text-sm')}
             />
           </label>
-          <Button type="submit" variant="secondary" loading={busy} disabled={amount === ''}>
+          <Gate rpc="admin_record_provider_settlement"><Button type="submit" variant="secondary" loading={busy} disabled={amount === ''}>
             Record
-          </Button>
+          </Button></Gate>
         </form>
       ) : null}
     </li>

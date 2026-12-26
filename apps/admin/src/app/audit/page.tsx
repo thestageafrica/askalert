@@ -1,6 +1,10 @@
 'use client';
 
+import { RecordPayments } from '../../components/payments/payment-links';
+import { RecordCode } from '../../components/record-code';
+import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
+import { paymentHref } from '../../lib/payment-links';
 import { Button, Input } from '@askalert/ui';
 import { useAdminStore } from '../../lib/admin-store';
 import { useOpsStore } from '../../lib/ops-store';
@@ -82,9 +86,18 @@ export default function AuditPage() {
               </p>
             </div>
             {payoutAuditText(row, nameOf) ? <p className="mt-1 font-semibold text-foreground">{payoutAuditText(row, nameOf)}</p> : null}
+            {row.tableName === 'payments' && row.recordId ? (
+              <Link href={paymentHref(row.recordId)} className="inline-flex min-h-11 items-center font-bold underline">Open the payment</Link>
+            ) : row.tableName === 'payouts' ? (
+              <RecordPayments kind="payout" id={row.recordId} />
+            ) : row.tableName === 'refunds' ? (
+              <RecordPayments kind="refund" id={row.recordId} />
+            ) : row.tableName === 'refund_attempts' ? (
+              <RecordPayments kind="refund_attempt" id={row.recordId} />
+            ) : null}
             <p className="mt-1 text-muted-foreground">
               {row.actor} · {row.tableName}
-              {row.recordId ? ` · ${row.recordId}` : ''}
+              {row.recordId ? ` · ${row.recordId}` : ''} <RecordCode id={row.recordId} />
             </p>
             <pre className="mt-2 overflow-x-auto rounded-xl bg-surface-subtle p-2 text-xs">
               {JSON.stringify(row.payload, null, 2)}

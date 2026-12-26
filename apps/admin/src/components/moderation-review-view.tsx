@@ -1,5 +1,6 @@
 'use client';
 
+import { Gate } from './gate';
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Button, Input } from '@askalert/ui';
@@ -131,12 +132,12 @@ export function ModerationReviewView({ canConfirm }: { canConfirm: boolean }) {
                       Open message
                     </Link>
                   ) : null}
-                  <Button type="button" variant="ghost" className="min-h-11" disabled={busy} onClick={() => void run('admin_moderation_mark', { p_message_id: item.message_id, p_mark: 'correct' }, 'Marked.')}>
+                  <Gate rpc="admin_moderation_mark"><Button type="button" variant="ghost" className="min-h-11" disabled={busy} onClick={() => void run('admin_moderation_mark', { p_message_id: item.message_id, p_mark: 'correct' }, 'Marked.')}>
                     Correct flag
-                  </Button>
-                  <Button type="button" variant="ghost" className="min-h-11" disabled={busy} onClick={() => void run('admin_moderation_mark', { p_message_id: item.message_id, p_mark: 'wrong' }, 'Marked.')}>
+                  </Button></Gate>
+                  <Gate rpc="admin_moderation_mark"><Button type="button" variant="ghost" className="min-h-11" disabled={busy} onClick={() => void run('admin_moderation_mark', { p_message_id: item.message_id, p_mark: 'wrong' }, 'Marked.')}>
                     Wrong flag
-                  </Button>
+                  </Button></Gate>
                 </span>
               </li>
             ))}

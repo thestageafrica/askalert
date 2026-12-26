@@ -1,5 +1,6 @@
 'use client';
 
+import { Gate } from './gate';
 import { useEffect, useState } from 'react';
 import { Button, Input } from '@askalert/ui';
 import { adminRpc } from '../lib/admin-rpc';
@@ -91,9 +92,9 @@ export function RequestAbuseLimitsPanel({ locked }: { locked: boolean }) {
 
       {notice ? <p className="text-sm font-medium text-foreground">{notice}</p> : null}
 
-      <Button className="min-h-11" disabled={locked || busy} onClick={() => void save()}>
+      <Gate rpc="set_request_abuse_limits"><Button className="min-h-11" disabled={locked || busy} onClick={() => void save()}>
         {busy ? 'Saving…' : 'Save abuse limits'}
-      </Button>
+      </Button></Gate>
     </section>
   );
 }

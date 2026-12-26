@@ -1,5 +1,6 @@
 'use client';
 
+import { RecordCode, useRecordCodes } from '../record-code';
 import { useEffect, useState } from 'react';
 import type { AdminRpcClient } from '@askalert/db';
 import { fetchAdminPayouts, type AdminPayoutRow } from '../../lib/payments-admin';
@@ -70,7 +71,7 @@ const columns = (handling: HandlingMap, payments: Record<string, PaymentRow[]> |
   { key: 'method', header: 'Method', cell: (r) => <span className="text-xs">{r.status === 'pending' ? '—' : methodLabel(handling[r.id])}</span> },
   { key: 'handler', header: 'Handled by', cell: (r) => <span className="text-xs">{r.status === 'pending' ? '—' : handlerLabel(handling[r.id])}</span> },
   { key: 'fee', header: 'Fee change', cell: (r) => <span className="text-xs">{feeChangeText(handling[r.id]) ?? '—'}</span> },
-  { key: 'vendor', header: 'Vendor', cell: (r) => <span className="font-mono text-xs">{r.vendor_profile_id.slice(0, 8)}…</span> },
+  { key: 'vendor', header: 'Vendor', cell: (r) => <RecordCode id={r.vendor_profile_id} /> },
   {
     key: 'note',
     header: 'Note',
@@ -95,6 +96,7 @@ export function PayoutsView({ onTotal }: { onTotal?: (total: number) => void }) 
   const [failed, setFailed] = useState(false);
   const [handling, setHandling] = useState<HandlingMap>({});
   const payments = usePaymentLinks('payout', (rows ?? []).map((r) => r.id));
+  const codeOf = useRecordCodes((rows ?? []).map((r) => r.vendor_profile_id));
   const filter: string | null = statusParam || null;
 
   useEffect(() => {
@@ -116,7 +118,7 @@ export function PayoutsView({ onTotal }: { onTotal?: (total: number) => void }) 
   }, [filter, attempt, onTotal]);
 
   const shown = (rows ?? []).filter(
-    (row) => withinRange(row.created_at, range) && textMatches(q, [row.vendor_profile_id, row.failure_reason]),
+    (row) => withinRange(row.created_at, range) && textMatches(q, [row.vendor_profile_id, codeOf(row.vendor_profile_id), row.failure_reason]),
   );
   const active = q !== '' || range !== '';
 
@@ -136,7 +138,7 @@ export function PayoutsView({ onTotal }: { onTotal?: (total: number) => void }) 
           }
         >
           <div className="grid gap-3 sm:grid-cols-2">
-            <SearchField value={q} onChange={setQ} placeholder="Vendor id or failure reason" />
+            <SearchField value={q} onChange={setQ} placeholder="Vendor ID or failure reason" />
             <label className="flex flex-col gap-1.5 text-sm font-medium">
               Date
               <select value={range} onChange={(e) => setRange(e.target.value)} className={FILTER_FIELD_CLASS}>

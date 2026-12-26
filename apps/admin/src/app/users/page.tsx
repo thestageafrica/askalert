@@ -1,5 +1,6 @@
 'use client';
 
+import { RecordCode, useRecordCodes } from '../../components/record-code';
 import { useMemo, useState } from 'react';
 import { useAdminStore } from '../../lib/admin-store';
 import { useOpsStore, type AdminUserRow } from '../../lib/ops-store';
@@ -36,7 +37,7 @@ const COLUMNS: ReadonlyArray<Column<AdminUserRow>> = [
     primary: true,
     cell: (u) => (
       <span className="flex flex-col">
-        <span>{u.displayName || u.email || u.userId.slice(0, 8)}</span>
+        <span>{u.displayName || u.email || u.userId.slice(0, 8)} <RecordCode id={u.userId} /></span>
         {u.displayName && u.email ? <span className="break-all text-xs font-normal text-muted-foreground">{u.email}</span> : null}
       </span>
     ),
@@ -76,6 +77,7 @@ export default function UsersPage() {
   const [query, setQuery] = useState('');
   const [group, setGroup] = useState<Group>('all');
   const canManage = canManageUsers(role);
+  const codeOf = useRecordCodes(users.map((u) => u.userId));
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -85,9 +87,10 @@ export default function UsersPage() {
         (!q ||
           user.email.toLowerCase().includes(q) ||
           user.displayName.toLowerCase().includes(q) ||
-          user.phoneE164.toLowerCase().includes(q)),
+          user.phoneE164.toLowerCase().includes(q) ||
+          (codeOf(user.userId) ?? '').toLowerCase().includes(q)),
     );
-  }, [group, query, users]);
+  }, [group, query, users, codeOf]);
 
   const count = (g: Group) => users.filter((u) => matchesGroup(u, g)).length;
   const active = query !== '' || group !== 'all';
@@ -117,7 +120,7 @@ export default function UsersPage() {
             : null
         }
       >
-        <SearchField value={query} onChange={setQuery} placeholder="Email, name or phone" />
+        <SearchField value={query} onChange={setQuery} placeholder="Email, name, phone or ID" />
         <FilterChips
           label="Show"
           value={group}

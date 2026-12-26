@@ -1,5 +1,6 @@
 'use client';
 
+import { Gate } from '../gate';
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -236,12 +237,12 @@ export function BookingDetail() {
           />
           {notice ? <Notice tone={notice.tone}>{notice.text}</Notice> : null}
           <ActionGroup title="Decide">
-            <Button type="button" variant="secondary" disabled={busy} onClick={() => ask('confirm')}>
+            <Gate rpc="admin_review_noshow"><Button type="button" variant="secondary" disabled={busy} onClick={() => ask('confirm')}>
               Confirm the outcome
-            </Button>
-            <Button type="button" disabled={busy} onClick={() => ask('refund_buyer')}>
+            </Button></Gate>
+            <Gate rpc="admin_review_noshow"><Button type="button" disabled={busy} onClick={() => ask('refund_buyer')}>
               Refund the buyer
-            </Button>
+            </Button></Gate>
           </ActionGroup>
         </div>
       ) : (

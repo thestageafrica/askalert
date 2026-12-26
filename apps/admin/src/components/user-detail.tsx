@@ -1,5 +1,7 @@
 'use client';
 
+import { RecordCode } from './record-code';
+import { Gate } from './gate';
 import { PaymentsList } from './payments/payment-links';
 
 import { useCallback, useEffect, useState } from 'react';
@@ -789,7 +791,7 @@ export function UserDetailPage({ userId }: { userId: string }) {
             <Input label="Credits" hint="Whole number." type="number" min={1} value={creditAmount} onChange={(event) => setCreditAmount(event.target.value)} />
             <Input label="Reason (required)" hint="At least 5 characters. Audited." value={creditReason} onChange={(event) => setCreditReason(event.target.value)} maxLength={500} />
             {planNoticeView(creditNotice, creditNotifId)}
-            <Button
+            <Gate rpc="admin_grant_credits"><Button
               disabled={creditBusy || creditReason.trim().length < 5 || !creditAmount || parseInt(creditAmount, 10) < 1}
               onClick={() =>
                 setConfirm({
@@ -802,7 +804,7 @@ export function UserDetailPage({ userId }: { userId: string }) {
               }
             >
               {creditAction === 'grant' ? 'Grant credits' : 'Revoke credits'}
-            </Button>
+            </Button></Gate>
           </div>
         </Panel>
       ) : null}
@@ -850,6 +852,7 @@ export function UserDetailPage({ userId }: { userId: string }) {
   return (
     <>
       <DetailLayout header={header} main={main} aside={aside} />
+      <p className="text-sm">Buyer ID <RecordCode id={userId} /></p>
       <PaymentsList kind="user" id={userId} />
       <ConfirmDialog
         open={confirm !== null}

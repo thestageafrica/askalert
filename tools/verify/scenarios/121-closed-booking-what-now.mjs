@@ -156,7 +156,7 @@ export const tests = [
       await one(ctx, ops, 'select public.admin_resolve_visit_case($1,$2,$3,$4,$5) as r', [c.id, 'refund_full', null, 'Phoned both, vendor did not go', false]);
       s = await summary(ctx, x.vendor, x);
       assert.equal(s.closed, true);
-      assert.equal(s.reason, 'AskAlert reviewed the visit and refunded the inspection fee.');
+      assert.equal(s.reason, 'AskAlert reviewed the visit and approved a refund of the inspection fee.');
       assert.equal(s.appeal.available, true);
       assert.equal(s.appeal.kind, 'appeal', 'a decision exists, so it is an appeal');
 

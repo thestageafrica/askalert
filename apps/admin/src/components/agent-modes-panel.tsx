@@ -1,5 +1,6 @@
 'use client';
 
+import { Gate } from './gate';
 import { useCallback, useEffect, useState } from 'react';
 import { Button, Input } from '@askalert/ui';
 import {
@@ -73,17 +74,17 @@ export function AgentModesPanel() {
             {mode.reason ? <p className="text-sm text-muted-foreground">Reason: {mode.reason}</p> : null}
             <div className="mt-3 space-y-3">
               {mode.enabled ? (
-                <Button type="button" variant="secondary" className="min-h-11" disabled={busy} onClick={() => void save(mode.key, false)}>
+                <Gate rpc="admin_set_assist_enabled"><Button type="button" variant="secondary" className="min-h-11" disabled={busy} onClick={() => void save(mode.key, false)}>
                   Turn off {info.label}
-                </Button>
+                </Button></Gate>
               ) : opening === mode.key ? (
                 <div className="max-w-md space-y-3">
                   <Input label="Reason (no names or contact details)" value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} />
                   <Input label={`Type ${TURN_ON_WORD} to confirm`} value={typed} autoComplete="off" onChange={(e) => setTyped(e.target.value)} />
                   <div className="flex flex-wrap gap-2">
-                    <Button type="button" className="min-h-11" disabled={busy || !canTurnOn(typed, reason)} onClick={() => void save(mode.key, true)}>
+                    <Gate rpc="admin_set_assist_enabled"><Button type="button" className="min-h-11" disabled={busy || !canTurnOn(typed, reason)} onClick={() => void save(mode.key, true)}>
                       Turn on {info.label}
-                    </Button>
+                    </Button></Gate>
                     <Button type="button" variant="ghost" className="min-h-11" disabled={busy} onClick={() => setOpening(null)}>
                       Keep it off
                     </Button>

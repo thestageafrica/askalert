@@ -1,5 +1,6 @@
 'use client';
 
+import { RecordCode } from './record-code';
 import { useCallback, useEffect, useState } from 'react';
 import { Button } from '@askalert/ui';
 import { z } from 'zod';
@@ -120,7 +121,7 @@ export function VisitPhotoLog() {
                     { label: 'Inspection fee', value: naira(r.inspection_fee_minor) },
                     { label: 'Job price', value: naira(r.job_price_minor) },
                     { label: 'Reference ID', value: r.request_ref ?? '—' },
-                    { label: 'Booking', value: <span className="break-all font-mono text-xs">{r.booking_id}{r.booking_stage ? ` (${r.booking_stage.replace(/_/g, ' ')})` : ''}</span> },
+                    { label: 'Booking', value: <span className="break-all font-mono text-xs"><RecordCode id={r.booking_id} />{r.booking_stage ? ` (${r.booking_stage.replace(/_/g, ' ')})` : ''}</span> },
                   ]}
                 />
               </div>

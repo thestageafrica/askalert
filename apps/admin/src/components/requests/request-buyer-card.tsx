@@ -1,5 +1,6 @@
 'use client';
 
+import { RecordCode } from '../record-code';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { z } from 'zod';
@@ -52,7 +53,7 @@ export function RequestBuyerCard({ requestId }: { requestId: string }) {
       ) : (
         <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-2">
-            <p className="text-base font-extrabold">{buyer.display_name ?? 'No name on file'}</p>
+            <p className="text-base font-extrabold">{buyer.display_name ?? 'No name on file'} <RecordCode id={buyer.user_id} /></p>
             {buyer.whatsapp_linked ? <StatusBadge tone="success">WhatsApp linked</StatusBadge> : null}
           </div>
           <KeyFacts

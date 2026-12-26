@@ -549,9 +549,14 @@ export const tests = [
       await ctx.admin.query('select public.service_mark_payout_paid($1,$2)', [jp.id, 'TRF-9']);
       await ctx.admin.query('select public.service_mark_payout_paid($1,$2)', [jp.id, 'TRF-9']);
       const paidRows = await ctx.admin.query(`select account, direction, debit_minor, credit_minor from public.ledger_entries where payout_id = $1`, [jp.id]);
-      assert.equal(paidRows.rows.length, 2);
-      assert.equal(sumBy(paidRows.rows, 'vendor_payable', 'debit_minor'), jp.amount_minor);
-      assert.equal(sumBy(paidRows.rows, 'vendor_paid', 'credit_minor'), jp.amount_minor);
+      // The vendor bears the payout fee (migration 280): owed in full, paid net, the fee recovered.
+      const fee = (await ctx.admin.query('select payout_fee_minor from public.payouts where id = $1', [jp.id])).rows[0].payout_fee_minor;
+      const net = (account, side) => sumBy(paidRows.rows, account, side);
+      assert.ok(fee > 0, 'a payout carries a fee');
+      assert.equal(paidRows.rows.length, 4);
+      assert.equal(net('vendor_payable', 'debit_minor'), jp.amount_minor);
+      assert.equal(net('vendor_paid', 'credit_minor') - net('vendor_paid', 'debit_minor'), jp.amount_minor - fee);
+      assert.equal(net('payout_fee_recovered', 'credit_minor'), fee);
       assert.equal((await notificationsFor(ctx.admin, x.vendor.userId, 'payout.paid')).length, 1);
       } finally {
         await ctx.admin.query("update public.booking_policy_settings set conditional_payout_release = true where id = 'default'");

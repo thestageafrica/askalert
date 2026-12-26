@@ -1,5 +1,8 @@
 'use client';
 
+import { RecordPayments } from './payment-links';
+import { RecordCode } from '../record-code';
+import { Gate } from '../gate';
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Button } from '@askalert/ui';
@@ -147,6 +150,8 @@ export function BookingAppealsDesk() {
                   >
                     Open the booking
                   </Link>
+                    <RecordCode id={a.booking_id} />
+                    <RecordPayments kind="booking" id={a.booking_id} />
                   {waiting ? (
                     <Button type="button" variant="secondary" onClick={() => setOpenId(openId === a.id ? null : a.id)}>
                       {openId === a.id ? 'Close' : 'Review and reply'}
@@ -154,7 +159,7 @@ export function BookingAppealsDesk() {
                   ) : null}
                 </div>
                 {waiting && openId === a.id ? (
-                  <ClosePanel a={a} onDone={(m) => { setNotice(m); setOpenId(null); void reload(); }} />
+                  <Gate rpc="admin_close_booking_appeal"><ClosePanel a={a} onDone={(m) => { setNotice(m); setOpenId(null); void reload(); }} /></Gate>
                 ) : null}
               </li>
             );

@@ -1,5 +1,6 @@
 'use client';
 
+import { Gate } from '../gate';
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Button, Input } from '@askalert/ui';
@@ -111,9 +112,9 @@ function Card({
           <div className="min-w-0 flex-1">
             <Input label="Resolution note (no names or contact details)" value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} />
           </div>
-          <Button type="button" className="min-h-11" disabled={note.trim().length < 5} onClick={() => void onResolve(row.id, note.trim())}>
+          <Gate rpc="admin_resolve_mistake_report"><Button type="button" className="min-h-11" disabled={note.trim().length < 5} onClick={() => void onResolve(row.id, note.trim())}>
             Resolve
-          </Button>
+          </Button></Gate>
         </div>
       ) : null}
     </li>

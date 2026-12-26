@@ -1,5 +1,6 @@
 'use client';
 
+import { Gate } from '../../components/gate';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Button, Input, cn } from '@askalert/ui';
@@ -597,13 +598,13 @@ export default function WhatsAppTemplatesPage() {
             </p>
 
             {isVendorCopy(row.name) ? (
-              <VendorCopyControl
+              <Gate rpc="set_wa_vendor_template_approved"><VendorCopyControl
                 row={row}
                 state={switches[row.name]}
                 canSwitch={canSwitch}
                 busy={busy}
                 onToggle={(next) => void onToggleVendorCopy(row, next)}
-              />
+              /></Gate>
             ) : null}
 
             <div className="mt-4 grid grid-cols-2 gap-2">

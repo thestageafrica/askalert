@@ -1,5 +1,6 @@
 'use client';
 
+import { Gate } from '../gate';
 import { useEffect, useState } from 'react';
 import type { AdminRpcClient } from '@askalert/db';
 import { Button } from '@askalert/ui';
@@ -79,14 +80,14 @@ export function HealthView() {
         <p className="mt-2 text-sm text-muted-foreground">
           Checked {new Date(health.checked_at).toLocaleString('en-NG')}.
         </p>
-        <Button
+        <Gate rpc="admin_run_watchdogs"><Button
           type="button"
           className="mt-4 min-h-11"
           loading={busy}
           onClick={() => void runWatchdogs()}
         >
           Run watchdogs now
-        </Button>
+        </Button></Gate>
       </header>
 
       <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

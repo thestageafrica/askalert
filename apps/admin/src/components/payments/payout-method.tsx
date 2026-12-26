@@ -1,5 +1,6 @@
 'use client';
 
+import { Gate } from '../gate';
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Button } from '@askalert/ui';
@@ -79,7 +80,7 @@ export function PayoutMethod({ version, onSaved }: { version: number; onSaved: (
       {choice !== setting.method ? (
         <div className="flex flex-wrap items-end gap-2">
           <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason for the change" aria-label="Reason for the change" className={`${FILTER_FIELD_CLASS} min-w-40 flex-1 text-sm`} />
-          <Button type="button" disabled={reason.trim().length < 5} onClick={() => void save()}>Save method</Button>
+          <Gate rpc="admin_set_payout_method"><Button type="button" disabled={reason.trim().length < 5} onClick={() => void save()}>Save method</Button></Gate>
         </div>
       ) : null}
       {problem ? <MoneyProblemNotice problem={problem} /> : null}

@@ -1,5 +1,6 @@
 'use client';
 
+import { Gate } from '../gate';
 import { useCallback, useEffect, useState } from 'react';
 import type { AdminRpcClient } from '@askalert/db';
 import { Button, Input, Select } from '@askalert/ui';
@@ -220,22 +221,22 @@ export function ProviderSettings() {
           }
         />
         <div className="flex flex-wrap gap-2">
-          <Button
+          <Gate rpc="admin_save_payment_provider_settings"><Button
             type="button"
             className="min-h-11"
             loading={busy}
             onClick={() => void persist(state)}
           >
             Save
-          </Button>
-          <Button
+          </Button></Gate>
+          <Gate rpc="admin_save_payment_provider_settings"><Button
             type="button"
             variant="ghost"
             className="min-h-11"
             onClick={() => void persist({ ...state, sandbox: !state.sandbox })}
           >
             Sandbox {state.sandbox ? 'on' : 'off'}
-          </Button>
+          </Button></Gate>
         </div>
       </section>
     </div>
@@ -294,9 +295,9 @@ function AssistantAvatarSection() {
         onChange={(e) => setUrl(e.target.value)}
       />
       {notice ? <p className="text-xs text-muted-foreground">{notice}</p> : null}
-      <Button type="button" loading={busy} onClick={() => void save()}>
+      <Gate rpc="publish-avatar"><Button type="button" loading={busy} onClick={() => void save()}>
         Save assistant avatar
-      </Button>
+      </Button></Gate>
     </section>
   );
 }

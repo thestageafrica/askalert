@@ -1,5 +1,7 @@
 'use client';
 
+import { RecordCode } from '../record-code';
+import { Gate } from '../gate';
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { z } from 'zod';
@@ -109,7 +111,7 @@ function Row({ row, handled, mode, transfersAllowed, defaultRoute, onDone }: { r
     <li id={`payout-${row.id}`} className="min-w-0 rounded-2xl border border-border/70 bg-card p-4 shadow-sm">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="truncate font-extrabold">{row.vendor_name ?? 'Vendor'}</p>
+          <p className="truncate font-extrabold">{row.vendor_name ?? 'Vendor'} <RecordCode id={row.booking_id} /></p>
           <p className="text-xs capitalize text-muted-foreground">{row.stage?.replaceAll('_', ' ') ?? 'payout'}</p>
         </div>
         <div className="flex flex-col items-end gap-1.5">
@@ -196,18 +198,18 @@ function Row({ row, handled, mode, transfersAllowed, defaultRoute, onDone }: { r
               aria-label="Release note"
               className={`${FILTER_FIELD_CLASS} min-w-40 flex-1 text-sm`}
             />
-            <Button type="button" variant={defaultRoute === 'transfer' ? 'primary' : 'secondary'} disabled={!balanced || blocked !== null} onClick={() => ask('transfer')}>
+            <Gate rpc="admin_release_payout"><Button type="button" variant={defaultRoute === 'transfer' ? 'primary' : 'secondary'} disabled={!balanced || blocked !== null} onClick={() => ask('transfer')}>
               Release and pay by bank transfer
-            </Button>
-            <Button type="button" variant={defaultRoute === 'manual' ? 'primary' : 'secondary'} disabled={!balanced || row.transfer_unconfirmed === true} onClick={() => ask('manual')}>
+            </Button></Gate>
+            <Gate rpc="admin_release_payout"><Button type="button" variant={defaultRoute === 'manual' ? 'primary' : 'secondary'} disabled={!balanced || row.transfer_unconfirmed === true} onClick={() => ask('manual')}>
               Release and pay by hand
-            </Button>
+            </Button></Gate>
           </>
         ) : null}
         {row.state === 'failed' ? (
-          <Button type="button" variant="secondary" onClick={() => setAsking('admin_retry_payout')}>
+          <Gate rpc="admin_retry_payout"><Button type="button" variant="secondary" onClick={() => setAsking('admin_retry_payout')}>
             Try again
-          </Button>
+          </Button></Gate>
         ) : null}
       </div>
       {row.state === 'ready' && blocked ? <p className="mt-2 text-xs text-muted-foreground">{blocked}</p> : null}
@@ -218,7 +220,7 @@ function Row({ row, handled, mode, transfersAllowed, defaultRoute, onDone }: { r
         <p className="mt-2 text-xs text-muted-foreground">Release is automatic: this goes out by itself once the booking is done.</p>
       ) : null}
       {row.state === 'processing' && row.transfer_sent ? (
-        <Button
+        <Gate rpc="admin_request_payout_status_check"><Button
           type="button"
           variant="secondary"
           className="mt-3"
@@ -226,7 +228,7 @@ function Row({ row, handled, mode, transfersAllowed, defaultRoute, onDone }: { r
           onClick={() => void run('admin_request_payout_status_check', { p_payout_id: row.id }, 'Asked Flutterwave. The answer shows here within a few minutes.')}
         >
           Check status
-        </Button>
+        </Button></Gate>
       ) : null}
       {canPayByHand ? (
         <details className="mt-3 border-t border-border/60 pt-2">
@@ -245,7 +247,7 @@ function Row({ row, handled, mode, transfersAllowed, defaultRoute, onDone }: { r
             ) : null}
             <input value={why} onChange={(e) => setWhy(e.target.value)} placeholder="Reason" aria-label="Reason" className={`${FILTER_FIELD_CLASS} min-w-40 flex-1 text-sm`} />
             <input value={bankRef} onChange={(e) => setBankRef(e.target.value)} placeholder="Bank transfer reference (not an account number)" aria-label="Bank transfer reference" className={`${FILTER_FIELD_CLASS} min-w-40 flex-1 text-sm`} />
-            <Button
+            <Gate rpc="admin_mark_payout_paid_manually"><Button
               type="button"
               variant="secondary"
               loading={busy}
@@ -259,7 +261,7 @@ function Row({ row, handled, mode, transfersAllowed, defaultRoute, onDone }: { r
               }, 'Marked paid. The vendor has been told.')}
             >
               Mark paid
-            </Button>
+            </Button></Gate>
           </div>
         </details>
       ) : null}
@@ -396,12 +398,12 @@ export function ReleaseQueue({ onCounts }: { onCounts?: (counts: { ready: number
             Check sent transfers after (minutes)
             <input type="number" min="1" max="1440" value={minutes} onChange={(e) => setMinutes(e.target.value)} className={`${FILTER_FIELD_CLASS} mt-1 w-32 text-sm`} />
           </label>
-          <Button type="button" variant="secondary" onClick={() => void saveMinutes()}>Save</Button>
+          <Gate rpc="admin_set_payout_status_check_minutes"><Button type="button" variant="secondary" onClick={() => void saveMinutes()}>Save</Button></Gate>
           <label className="text-xs font-medium text-muted-foreground">
             Business days vendors are told (super admin)
             <input type="number" min="1" max="30" value={days} onChange={(e) => setDays(e.target.value)} className={`${FILTER_FIELD_CLASS} mt-1 w-32 text-sm`} />
           </label>
-          <Button type="button" variant="secondary" onClick={() => void saveDays()}>Save days</Button>
+          <Gate rpc="admin_set_payout_business_days"><Button type="button" variant="secondary" onClick={() => void saveDays()}>Save days</Button></Gate>
         </div>
         {minutesProblem ? <MoneyProblemNotice problem={minutesProblem} /> : null}
         {notice ? <Notice tone="success">{notice}</Notice> : null}

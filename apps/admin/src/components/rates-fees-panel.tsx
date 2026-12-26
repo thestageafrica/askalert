@@ -1,5 +1,6 @@
 'use client';
 
+import { Gate } from './gate';
 import { useState } from 'react';
 import { Button, Input } from '@askalert/ui';
 import { adminBrowserClient } from '../lib/supabase-browser';
@@ -290,9 +291,9 @@ export function RatesFeesPanel({ locked }: { locked: boolean }) {
               placeholder="e.g. FGN VAT rate change Jan 2027"
             />
           </div>
-          <Button size="md" onClick={() => void save()} disabled={busy || !note.trim()}>
+          <Gate rpc="admin_update_rate_settings"><Button size="md" onClick={() => void save()} disabled={busy || !note.trim()}>
             {busy ? 'Saving…' : 'Save new rate row'}
-          </Button>
+          </Button></Gate>
         </>
       )}
 

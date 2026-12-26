@@ -68,11 +68,11 @@ function People({ page }: { page: PaymentPage }) {
   return (
     <Facts
       rows={[
-        ['Buyer', p.buyer ? <Go href={userHref(p.buyer.user_id)}>{p.buyer.name} (BY-{p.buyer.code})</Go> : 'None'],
-        ['Vendor', p.vendor ? <Go href={vendorHref(p.vendor.id)}>{p.vendor.name} (VN-{p.vendor.code})</Go> : 'No vendor'],
+        ['Buyer', p.buyer ? <Go href={userHref(p.buyer.user_id)}>{p.buyer.name} ({p.buyer.code})</Go> : 'None'],
+        ['Vendor', p.vendor ? <Go href={vendorHref(p.vendor.id)}>{p.vendor.name} ({p.vendor.code})</Go> : 'No vendor'],
         ['Request', p.request ? <Go href={requestHref(p.request.id)}>{p.request.ref}</Go> : 'No request'],
-        ['Booking', p.booking ? <Go href={bookingHref(p.booking.id)}>BK-{p.booking.code} ({statusLabel(p.booking.status)})</Go> : 'No booking'],
-        ['Visit', p.visit ? `VS-${p.visit.code} (${statusLabel(p.visit.state)})` : 'No visit'],
+        ['Booking', p.booking ? <Go href={bookingHref(p.booking.id)}>{p.booking.code} ({statusLabel(p.booking.status)})</Go> : 'No booking'],
+        ['Visit', p.visit ? `${p.visit.code} (${statusLabel(p.visit.state)})` : 'No visit'],
         ['Lead', p.lead?.ref ? <Go href={requestHref(p.request?.id)}>{p.lead.ref}</Go> : 'No lead'],
         ['Quote', p.quote ? `Version ${p.quote.version}, ${money(p.quote.amount_minor)} (${statusLabel(p.quote.status)})` : 'No quote'],
         ['Chat', p.conversation_id ? <Go href={chatHref(p.conversation_id)}>Open in Chat viewer</Go> : 'No chat'],

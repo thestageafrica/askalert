@@ -1,5 +1,8 @@
 'use client';
 
+import { RecordPayments } from './payment-links';
+import { RecordCode } from '../record-code';
+import { Gate } from '../gate';
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Button } from '@askalert/ui';
@@ -202,6 +205,8 @@ export function VisitCasesDesk() {
                 <div className="mt-2 space-y-1 text-muted-foreground">
                   <Person label="Buyer" name={c.buyer_name} phone={c.buyer_phone} />
                   <Person label="Vendor" name={c.vendor_name} phone={c.vendor_phone} />
+                  <RecordCode id={c.booking_id} />
+                  <RecordPayments kind="booking" id={c.booking_id} />
                   <p>Visit time: {when(c.visit_at)}</p>
                   <p>
                     Vendor checked in: {c.arrived_at ? `${when(c.arrived_at)}${c.arrival_proof === 'code' ? ' (code matched)' : ' (no code)'}` : 'no'} · Buyer ready: {c.buyer_ready_at ? when(c.buyer_ready_at) : 'no'}
@@ -252,7 +257,7 @@ export function VisitCasesDesk() {
                   ) : null}
                 </div>
                 {waiting && openId === c.id ? (
-                  <DecisionPanel c={c} onDone={(m) => { setNotice(m); setOpenId(null); void reload(); }} />
+                  <Gate rpc="admin_resolve_visit_case"><DecisionPanel c={c} onDone={(m) => { setNotice(m); setOpenId(null); void reload(); }} /></Gate>
                 ) : null}
               </li>
             );
