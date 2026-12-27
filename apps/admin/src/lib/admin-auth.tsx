@@ -59,7 +59,6 @@ type AdminAuthContextValue = {
   /** Shown once, after setup, until the person says they saved them. */
   recoveryCodes: string[] | null;
   clearRecoveryCodes: () => void;
-  acceptInvitation: () => Promise<boolean>;
   refreshRoles: () => Promise<AdminUiRole | null>;
   signOut: (everywhere?: boolean) => Promise<void>;
 };
@@ -211,7 +210,6 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
     }
     setUser({ id: nextUser.id, email: nextUser.email });
     touchAdminActivity();
-    await adminRpc(client, 'admin_accept_invitation');
     await refreshRoles();
     await evaluateMfa();
     setReady(true);
@@ -280,7 +278,6 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
         }
         setUser({ id: data.user.id, email: data.user.email });
         touchAdminActivity();
-        await adminRpc(client, 'admin_accept_invitation');
         const nextRole = await refreshRoles();
         if (!nextRole) {
           // This browser only: a non-admin who tried the admin site keeps their other devices signed in.
@@ -364,18 +361,6 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
     [client, evaluateMfa],
   );
 
-  const acceptInvitation = useCallback(async () => {
-    if (!client) {
-      return false;
-    }
-    const { data, error } = await adminRpc<boolean>(client, 'admin_accept_invitation');
-    if (error) {
-      return false;
-    }
-    await refreshRoles();
-    return Boolean(data);
-  }, [client, refreshRoles]);
-
   const value = useMemo<AdminAuthContextValue>(
     () => ({
       ready,
@@ -396,12 +381,10 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
       verifyEmailCode,
       recoveryCodes,
       clearRecoveryCodes,
-      acceptInvitation,
       refreshRoles,
       signOut,
     }),
     [
-      acceptInvitation,
       client,
       enrollState,
       mfaRequired,

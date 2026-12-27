@@ -88,6 +88,9 @@ verify_jwt = false
 
 # Preflight carries no token; the caller is checked inside (verifyUser).
 # Open to signed-out visitors; it is the sign-in itself.
+[functions.admin-staff]
+verify_jwt = false
+
 [functions.auth-sign-in]
 verify_jwt = false
 

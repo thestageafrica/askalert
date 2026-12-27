@@ -17,7 +17,7 @@ function isAuthRoute(pathname: string | null) {
   if (!pathname) {
     return false;
   }
-  return pathname === '/sign-in' || pathname.startsWith('/sign-in/');
+  return ['/sign-in', '/accept-invite'].some((route) => pathname === route || pathname.startsWith(`${route}/`));
 }
 
 export function Providers({

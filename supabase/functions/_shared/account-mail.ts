@@ -1,9 +1,9 @@
 /** The three account emails, in the shared branded layout. Says nothing about who on failure. */
 import { renderEmail, type RenderEmailInput } from './auth-email/email.ts';
 
-export type AccountMailKind = 'number_removed' | 'email_code' | 'password_changed' | 'password_reset' | 'two_factor_on' | 'two_factor_off' | 'recovery_used' | 'two_factor_reset_waiting' | 'login_code' | 'new_device' | 'signin_blocked';
+export type AccountMailKind = 'number_removed' | 'email_code' | 'password_changed' | 'password_reset' | 'two_factor_on' | 'two_factor_off' | 'recovery_used' | 'two_factor_reset_waiting' | 'login_code' | 'new_device' | 'signin_blocked' | 'staff_invite';
 
-export type AccountMailData = { code?: string; link?: string; device?: string };
+export type AccountMailData = { code?: string; link?: string; device?: string; hours?: number };
 
 const SITE = 'https://www.askalert.com';
 
@@ -78,6 +78,13 @@ const COPY: Record<AccountMailKind, (data: AccountMailData) => Omit<RenderEmailI
     button: { label: 'Reset password', absoluteUrl: `${SITE}/auth/forgot-password/` },
     footnote: 'AskAlert will never ask you to send a code somebody else gave you.',
   }),
+  staff_invite: (data) => ({
+    subject: 'You are invited to AskAlert admin',
+    heading: 'You are invited to AskAlert admin',
+    intro: `Use the button below to set your password, then set up two-factor authentication. The link works once and expires in ${data.hours ?? 48} hours. For the person who invited you: Add this email to the Cloudflare Access policy for admin.askalert.com before they sign in.`,
+    button: { label: 'Set up your account', absoluteUrl: data.link ?? 'https://admin.askalert.com/' },
+    footnote: 'If you were not expecting this, you can ignore it.',
+  }),
   password_reset: (data) => ({
     subject: 'Set a new AskAlert password',
     heading: 'Set a new password',
@@ -88,5 +95,5 @@ const COPY: Record<AccountMailKind, (data: AccountMailData) => Omit<RenderEmailI
 };
 
 export function renderAccountMail(kind: AccountMailKind, data: AccountMailData, logoUrl: string) {
-  return renderEmail({ ...COPY[kind](data), label: 'Your account', logoUrl });
+  return renderEmail({ ...COPY[kind](data), label: kind === 'staff_invite' ? 'Staff invitation' : 'Your account', logoUrl });
 }
