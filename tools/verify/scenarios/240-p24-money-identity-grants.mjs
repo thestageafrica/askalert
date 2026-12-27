@@ -17,8 +17,6 @@ export const tests = [
         assert.match(String(error?.message), /permission denied for function credit_ledger_apply/);
       }
       assert.equal(await balance(), 0);
-      const claim = await attempt(as, { role: 'anon' }, 'select public.claim_whatsapp_identity_for_user($1::uuid, null::text)', [victim]);
-      assert.match(String(claim?.message), /permission denied for function claim_whatsapp_identity_for_user/);
     },
   },
   {

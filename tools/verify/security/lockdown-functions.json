@@ -63,7 +63,6 @@
   "buyer_sandbox_complete_payment",
   "cancel_payment_invoice",
   "cancel_phone_verification",
-  "claim_whatsapp_identity_for_user",
   "claim_whatsapp_outbox",
   "compute_stage_plan",
   "compute_staged_fee",

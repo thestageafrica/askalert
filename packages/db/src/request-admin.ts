@@ -430,12 +430,15 @@ export const requestRowSchema = z.object({
   is_stuck: z.boolean().nullable().transform((v) => v ?? false),
   waiting_hours: z.number().nullable().transform((v) => (v === null ? null : Math.round(v))),
   total_count: z.coerce.number().int(),
+  /** The code of a likely twin from the other channel. Staff decide; nothing is merged. */
+  duplicate_of: z.string().nullish().transform((v) => v ?? null),
 });
 export type AdminRequestRow = z.infer<typeof requestRowSchema>;
 
 const vendorLineSchema = z.object({ vendor_name: z.string() });
 
 export const requestDetailSchema = z.object({
+  duplicate_of: z.string().nullish().transform((v) => v ?? null),
   id: z.string().uuid(),
   reference: z.string(),
   source: z.string(),
@@ -666,6 +669,18 @@ export const DEFAULT_REQUEST_FILTERS: RequestFilters = {
   pageSize: 25,
 };
 
+/** Request id to the code of its likely twin. A list still loads when this cannot be read. */
+async function possibleDuplicates(client: AdminRpcClient, ids: string[]): Promise<Map<string, string>> {
+  if (ids.length === 0) return new Map();
+  const { data, error } = await client.rpc('admin_request_duplicates', { p_request_ids: ids });
+  const rows = !error && Array.isArray(data) ? (data as Array<{ request_id?: unknown; other_ref?: unknown }>) : [];
+  return new Map(
+    rows.flatMap((row) =>
+      typeof row.request_id === 'string' && typeof row.other_ref === 'string' ? [[row.request_id, row.other_ref] as const] : [],
+    ),
+  );
+}
+
 export async function listRequests(
   client: AdminRpcClient,
   filters: RequestFilters,
@@ -693,7 +708,9 @@ export async function listRequests(
   if (!parsed.success) {
     return { ok: false, error: 'The request list came back in a shape we did not expect.' };
   }
-  return { ok: true, value: { rows: parsed.data, total: parsed.data[0]?.total_count ?? 0 } };
+  const twins = await possibleDuplicates(client, parsed.data.map((row) => row.id));
+  const rows = parsed.data.map((row) => ({ ...row, duplicate_of: twins.get(row.id) ?? null }));
+  return { ok: true, value: { rows, total: rows[0]?.total_count ?? 0 } };
 }
 
 export async function getRequestDetail(
@@ -724,9 +741,10 @@ export async function getRequestDetail(
     Array.isArray((deliveriesCall.data as { deliveries?: unknown }).deliveries)
       ? (deliveriesCall.data as { deliveries: unknown[] }).deliveries
       : [];
+  const duplicate_of = (await possibleDuplicates(client, [requestId])).get(requestId) ?? null;
   const parsed = requestDetailSchema.safeParse(
     data && typeof data === 'object'
-      ? { ...(data as object), lifecycle, outreach, buyerDeliveries }
+      ? { ...(data as object), lifecycle, outreach, buyerDeliveries, duplicate_of }
       : data,
   );
   if (!parsed.success) {

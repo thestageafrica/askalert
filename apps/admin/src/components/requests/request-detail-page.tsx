@@ -107,9 +107,10 @@ export function RequestDetailPage({ requestId }: { requestId: string }) {
       badges={
         <>
           <StatusBadge tone={toneForStatus(detail.status)}>
-            {detail.lifecycle ? lifecycleLabel(detail.lifecycle) : requestStatusLabel(detail.status)}
+            {detail.lifecycle && detail.status !== 'waiting_for_account' ? lifecycleLabel(detail.lifecycle) : requestStatusLabel(detail.status)}
           </StatusBadge>
           {waiting ? <StatusBadge tone="warning">{waiting}</StatusBadge> : null}
+          {detail.duplicate_of ? <StatusBadge tone="warning">Possible duplicate of {detail.duplicate_of}</StatusBadge> : null}
           <StatusBadge tone="info" className="!bg-surface/15 !text-surface">
             {inspectionStateLabel(detail.inspection_state)}
           </StatusBadge>

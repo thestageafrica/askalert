@@ -128,6 +128,7 @@ export function RequestQueue() {
           <StatusBadge tone={toneForStatus(row.status)}>{requestStatusLabel(row.status)}</StatusBadge>
           {row.is_stuck ? <StatusBadge tone="danger">Stuck · {waitingText(row.waiting_hours)}</StatusBadge> : null}
           {row.lifecycle === 'NEEDS_ADMIN' ? <StatusBadge tone="warning">Needs admin</StatusBadge> : null}
+          {row.duplicate_of ? <StatusBadge tone="warning">Possible duplicate of {row.duplicate_of}</StatusBadge> : null}
         </span>
       ),
     },

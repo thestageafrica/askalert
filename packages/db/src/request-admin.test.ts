@@ -397,7 +397,8 @@ describe('reading from the database', () => {
       stuckOnly: true,
       hasQuotes: false,
     });
-    expect(result).toEqual({ ok: true, value: { rows: [row], total: 41 } });
+    expect(result).toEqual({ ok: true, value: { rows: [{ ...row, duplicate_of: null }], total: 41 } });
+    expect(calls[1]?.args).toEqual({ p_request_ids: [ID] });
     expect(calls[0]?.name).toBe('admin_list_requests');
     expect(calls[0]?.args).toMatchObject({
       p_limit: 10,
