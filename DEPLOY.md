@@ -116,10 +116,10 @@ Admin `robots.txt` still disallows all crawlers. `_headers` also sends `X-Robots
 - [ ] `admin.askalert.com` custom domain on the Admin Pages project
 - [ ] Admin Pages env: `NEXT_PUBLIC_USE_SUPABASE=true`, Supabase URL + anon key, `NEXT_PUBLIC_SITE_URL=https://admin.askalert.com`
 - [ ] Migration `20260330000001_admin_ops.sql` applied (`pnpm db:push` / remote)
-- [ ] First super admin: Auth user created + `user_roles` row `admin_super` / `active`
+- [ ] First super admin: see "A locked-out super admin" in `docs/PILOT_OPERATIONS.md`
 - [ ] Supabase Auth → MFA (TOTP) enabled for the project
-- [ ] Staff invited only via Settings → Invite (or SQL), never public sign-up
-- [ ] Cloudflare Access policy on `admin.askalert.com` (optional but recommended)
+- [ ] Staff invited only on the admin Staff page (`/staff`), never public sign-up; each email also added to the Access policy
+- [ ] Cloudflare Access policy on `admin.askalert.com`, with each staff email on its allow-list
 - [ ] No `SUPABASE_SERVICE_ROLE_KEY` in Pages environment variables
 - [ ] Idle timeout (30 minutes) and “Sign out everywhere” verified on a staff laptop
 

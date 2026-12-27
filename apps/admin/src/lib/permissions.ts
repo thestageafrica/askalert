@@ -23,7 +23,6 @@ export const ACTIONS = {
   admin_decide_visit_photo: OPS,
   admin_grant_credits: OPS,
   admin_grant_plan: OPS,
-  admin_invite_staff: SUPER,
   admin_mark_payment_settled: SUPER,
   admin_mark_payout_paid_manually: SUPER,
   admin_mark_refunded_manually: SUPER,

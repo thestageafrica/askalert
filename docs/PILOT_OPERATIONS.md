@@ -20,7 +20,20 @@ Checked against the code on 26 December 2026. Some changes in the code may not b
 | Support | Cases, replies, chat viewing, reports |
 | Read-only | Look only |
 
-Invite staff on **Settings** (`/settings`): **Work email**, **Role**, **Note**, **Save invitation**. Then create their sign-in user in Supabase. To remove someone's access quickly, disable their sign-in user in the Supabase dashboard.
+Exactly what each role can do is listed in [ADMIN_ROLES.md](ADMIN_ROLES.md).
+
+### Inviting and removing staff
+
+Super admins only, on **Staff** (`/staff`).
+
+1. **First, in Cloudflare:** add this email to the Cloudflare Access policy for admin.askalert.com before they sign in (Cloudflare dashboard → Zero Trust → Access → Applications → the admin application → the policy's email list). Nothing in the app can do this, and without it the link in the email opens a Cloudflare refusal.
+2. **Invite staff:** work email, role, optional note, **Review invitation**, read the address again, **Send invitation**. Inviting a super admin also asks for your password and authenticator code.
+3. They open the link (it works once, for 48 hours unless the lifetime on that page was changed), set a password, then set up two-factor. Someone who already has an AskAlert account enters its password instead.
+4. **Resend** makes a new link and stops the old one. **Revoke** stops the link at once.
+
+Limits: one open invitation for each email, 10 open at most, and 3 sent (resends included) in an hour by each super admin.
+
+**To remove access:** Staff → the person → **Deactivate**. It signs them out everywhere. Then remove their email from the Cloudflare Access policy. **Reactivate** brings the role back. You cannot change your own role or deactivate yourself, and the last super admin cannot be changed or deactivated.
 
 ---
 
@@ -440,8 +453,46 @@ do nothing until then: the database refuses, not only the screen. Save the ten r
 4. At that sign-in the authenticator and codes are removed and they set two-factor up again.
 
 Keep **at least two super admins**. Nobody can reset their own two-factor, so a single super admin who loses both
-the app and the codes cannot be helped from the admin app. The last resort is the Supabase dashboard (Authentication
-→ Users → the account → remove the authenticator factor), used by the project owner, who must write down when and why.
+the app and the codes cannot be helped from the admin app.
+
+### A locked-out super admin, with nobody else to reset them
+
+For the project owner only, when there is no second super admin and no recovery code. It needs the Supabase login,
+so protect that login with its own two-factor and keep its recovery codes somewhere else.
+
+1. Check you are speaking to the person. Write down who asked, who did it, when and why.
+2. Supabase dashboard → SQL editor. Find the account:
+
+   ```sql
+   select id, email from auth.users where lower(email) = lower('<their work email>');
+   ```
+
+3. Remove the lost authenticator and its codes, end their sessions, and record it (use the id from step 2):
+
+   ```sql
+   begin;
+   delete from auth.mfa_factors where user_id = '<id>';
+   delete from public.mfa_approved_factors where user_id = '<id>';
+   delete from public.mfa_recovery_codes where user_id = '<id>';
+   delete from public.mfa_session_passes where user_id = '<id>';
+   delete from public.account_devices where user_id = '<id>';
+   delete from public.account_freezes where user_id = '<id>';
+   delete from auth.sessions where user_id = '<id>';
+   insert into public.audit_log (actor, action, table_name, record_id, payload)
+   values ('owner (break-glass)', 'staff.break_glass_two_factor', 'auth.users', '<id>', jsonb_build_object('reason', '<why>'));
+   commit;
+   ```
+
+4. They sign in at admin.askalert.com with their password, enter the emailed code, and set two-factor up again. If the password is lost too, they use "Forgot password" on www.askalert.com first.
+5. Add a second super admin the same day.
+
+**No super admin account at all** (deleted or never made): the owner creates one in the SQL editor for an account that has already signed up and confirmed its email, then that person sets two-factor up at first sign-in:
+
+```sql
+insert into public.user_roles (user_id, role, status)
+values ((select id from auth.users where lower(email) = lower('<their work email>')), 'admin_super', 'active')
+on conflict (user_id, role) do update set status = 'active';
+```
 
 **A user who lost both:** check who they are first, then use the same panel; a note of the check is required. They
 get the email with the cancel link, and a WhatsApp note if their chat is linked and was active in the last 24 hours.

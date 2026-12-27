@@ -13,7 +13,6 @@ const REFUSAL = /permission_denied|not_authori[sz]ed|forbidden|admin_only|only s
 
 // Arguments for the few functions that look at their input before they look at the caller.
 const ARGS = {
-  admin_invite_staff: ["'nobody@example.test'", "'admin_support'", "'role test reason'"],
   admin_review_vendor: ['gen_random_uuid()', "'request_info'", "'role test reason'"],
   // With a reply. Without one the server lets a read-only admin take a chat over (reported, not changed).
   admin_whatsapp_takeover: ['gen_random_uuid()', 'true', "'role test reply'"],

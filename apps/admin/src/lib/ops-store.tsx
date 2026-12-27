@@ -45,11 +45,6 @@ type OpsStore = {
     status: string;
     reason: string;
   }) => Promise<{ ok: true } | { ok: false; error: string }>;
-  inviteStaff: (input: {
-    email: string;
-    role: string;
-    note?: string;
-  }) => Promise<{ ok: true; id?: string } | { ok: false; error: string }>;
 };
 
 const OpsStoreContext = createContext<OpsStore | null>(null);
@@ -135,23 +130,6 @@ export function OpsStoreProvider({ children }: { children: ReactNode }) {
     return { ok: true };
   }, [refresh]);
 
-  const inviteStaff = useCallback<OpsStore['inviteStaff']>(async (input) => {
-    const client = adminBrowserClient();
-    if (!client) {
-      return { ok: false, error: 'No database connection.' };
-    }
-    const { data, error } = await adminRpc(client, 'admin_invite_staff', {
-      p_email: input.email,
-      p_role: input.role,
-      p_note: input.note ?? '',
-    });
-    if (error) {
-      return { ok: false, error: error.message };
-    }
-    await refresh();
-    return { ok: true, id: String(data) };
-  }, [refresh]);
-
   const value = useMemo(
     () => ({
       users,
@@ -160,9 +138,8 @@ export function OpsStoreProvider({ children }: { children: ReactNode }) {
       loadError,
       refresh,
       setUserRoleStatus,
-      inviteStaff,
     }),
-    [audit, inviteStaff, loadError, loading, refresh, setUserRoleStatus, users],
+    [audit, loadError, loading, refresh, setUserRoleStatus, users],
   );
 
   return <OpsStoreContext.Provider value={value}>{children}</OpsStoreContext.Provider>;
