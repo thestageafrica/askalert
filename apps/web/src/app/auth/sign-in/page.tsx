@@ -7,6 +7,9 @@ import { Button, Input, useTurnstile } from '@askalert/ui';
 import { AuthShell } from '../../../components/auth/auth-shell';
 import { GoogleGlyph, MailGlyph } from '../../../components/auth/auth-icons';
 import { PasswordField } from '../../../components/auth/password-field';
+import { WhatsAppLogin } from '../../../components/auth/whatsapp-login';
+import { recovery } from '../../../lib/auth/account-security';
+import { authClient } from '../../../lib/auth/supabase-auth';
 import { useAuth } from '../../../lib/auth/auth-provider';
 import { checkEmailRoute, clearHandedOffEmail, handedOffEmail } from '../../../lib/auth/email-handoff';
 import { safeNextPath, withNext } from '../../../lib/auth/safe-next';
@@ -25,6 +28,7 @@ function SignInForm() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<Busy>(null);
+  const [withWhatsApp, setWithWhatsApp] = useState(false);
 
   const onPasswordSignIn = async () => {
     setError(null);
@@ -125,6 +129,21 @@ function SignInForm() {
           <MailGlyph className="shrink-0" />
           Continue with email link
         </Button>
+        {withWhatsApp ? (
+          <WhatsAppLogin
+            start={() => recovery('wa_start', {})}
+            check={async (attempt) => {
+              const reply = await recovery('wa_check', { attempt });
+              if (reply.session) await authClient()?.auth.setSession(reply.session);
+              return reply;
+            }}
+            onDone={() => router.replace(next)}
+          />
+        ) : (
+          <Button className="w-full justify-center" variant="secondary" disabled={busy !== null} onClick={() => setWithWhatsApp(true)}>
+            Sign in with WhatsApp
+          </Button>
+        )}
         <Button
           className="w-full justify-center border-navy-900/15 bg-surface text-navy-900 shadow-sm"
           variant="secondary"

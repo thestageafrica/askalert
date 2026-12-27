@@ -1,11 +1,16 @@
 /**
  * auth-recovery: { action: "forgot", identifier }, { action: "reset", token, password } and
- * { action: "cancel_reset", token } (the link in a two-factor reset email). Open to signed-out visitors. Logs hold the function name, outcome and duration only.
+ * { action: "cancel_reset", token } (the link in a two-factor reset email), and { action: "wa_start" | "wa_check" }
+ * to sign in by WhatsApp. Open to signed-out visitors. Logs hold the function name, outcome and duration only.
  */
 import { preflight, jsonCors } from '../_shared/cors.ts';
 import { forgotPassword, resetPassword, type RecoveryDeps } from '../_shared/account-recovery.ts';
 import { passwordDeps } from '../_shared/account-password-env.ts';
 import { sendAccountMail } from '../_shared/account-mail-send.ts';
+import { deviceLabels, tellOfNewDevice, type Visit } from '../_shared/account-second-code.ts';
+import { codeDeps } from '../_shared/account-mfa-env.ts';
+import { checkWaLogin, roughPlace, startWaLogin } from '../_shared/wa-login.ts';
+import { sessionFor, waDeps } from '../_shared/wa-login-env.ts';
 import { clientIp, hashValue, logOutcome, rpc, serviceClient, throttleBegin, verifyTurnstile } from '../_shared/account-env.ts';
 
 declare const EdgeRuntime: { waitUntil: (work: Promise<unknown>) => void };
@@ -37,8 +42,32 @@ Deno.serve(async (req: Request) => {
       later: (work) => EdgeRuntime.waitUntil(work),
     };
     const action = text(body.action, 16);
-    const reply =
-      action === 'forgot'
+    const labels = deviceLabels(req.headers.get('user-agent') ?? '');
+    /** Signing in with WhatsApp: an allowed attempt is exchanged for a session, once. */
+    const checkSignIn = async () => {
+      const claim = await checkWaLogin(waDeps(admin), text(body.attempt, 64), (seen) => seen.purpose === 'signin');
+      if (claim.status !== 'allowed' || !claim.user_id) return { ok: true, status: claim.status };
+      const session = await sessionFor(admin, claim.user_id);
+      if (!session) return { ok: false, code: 'failed' };
+      const device = text(body.device, 64);
+      if (device) {
+        const seen = await rpc<Visit>(admin, 'device_visit', {
+          p_user_id: claim.user_id, p_hash: await hashValue(`device:${device}`), p_browser: labels.browser, p_os: labels.os,
+          p_session_id: null, p_remember: false,
+        });
+        const email = (await admin.auth.admin.getUserById(claim.user_id)).data.user?.email;
+        if (email) await tellOfNewDevice(codeDeps(admin, null), { id: claim.user_id, email }, seen, `${labels.browser} on ${labels.os}`, true);
+      }
+      return { ok: true, status: 'allowed', session };
+    };
+    const reply: { ok: boolean; code?: string } =
+      action === 'wa_start'
+        ? await startWaLogin(waDeps(admin), {
+            purpose: 'signin', userId: null, sessionId: null, ...labels, place: roughPlace((name) => req.headers.get(name)), ip,
+          })
+        : action === 'wa_check'
+          ? await checkSignIn()
+          : action === 'forgot'
         ? await forgotPassword(deps, { identifier: text(body.identifier, 320), captchaToken: text(body.captcha_token, 4096), device: text(body.device, 64), ip })
         : action === 'reset'
           ? await resetPassword(deps, text(body.token, 128), text(body.password, 200))
