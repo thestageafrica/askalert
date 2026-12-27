@@ -4,7 +4,7 @@
  */
 import type { Reply, Throttle } from './account-security.ts';
 import { readIdentifier, type Session } from './account-signin.ts';
-import { passwordProblem } from './password-rules.ts';
+import { passwordProblem, type PasswordOwner } from './password-rules.ts';
 
 export type RecoveryDeps = {
   verifyCaptcha: (token: string) => Promise<boolean>;
@@ -13,6 +13,8 @@ export type RecoveryDeps = {
   newToken: () => string;
   /** False when no account has this email. */
   issueLink: (email: string, token: string) => Promise<boolean>;
+  /** Whose link this is, without using it. Null when it is no good. */
+  linkOwner: (token: string) => Promise<PasswordOwner | null>;
   consumeLink: (token: string) => Promise<{ id: string; email: string } | null>;
   setPassword: (userId: string, password: string) => Promise<boolean>;
   passwordSession: (email: string, password: string) => Promise<Session | null>;
@@ -51,6 +53,10 @@ export async function resetPassword(deps: RecoveryDeps, token: string, password:
   // Checked first, so a refused password does not use up the link.
   const problem = passwordProblem(password);
   if (problem) return { ok: false, code: problem };
+  const owner = token ? await deps.linkOwner(token) : null;
+  if (!owner) return { ok: false, code: 'bad_link' };
+  const personal = passwordProblem(password, owner);
+  if (personal) return { ok: false, code: personal };
   const account = token ? await deps.consumeLink(token) : null;
   if (!account) return { ok: false, code: 'bad_link' };
   if (!(await deps.setPassword(account.id, password))) return { ok: false, code: 'failed' };

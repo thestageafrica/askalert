@@ -27,6 +27,7 @@ Deno.serve(async (req: Request) => {
       emailForPhone: (phone) => rpc<string | null>(admin, 'account_email_for_phone', { p_phone: phone }),
       newToken: () => Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, '0')).join(''),
       issueLink: async (email, token) => rpc<boolean>(admin, 'password_reset_issue', { p_email: email, p_token_hash: await hashValue(token) }),
+      linkOwner: async (token) => rpc<{ email?: string; phone?: string } | null>(admin, 'password_reset_peek', { p_token_hash: await hashValue(token) }),
       consumeLink: async (token) => rpc<{ id: string; email: string } | null>(admin, 'password_reset_consume', { p_token_hash: await hashValue(token) }),
       // Opening the emailed link also proves the address.
       setPassword: async (id, password) => !(await admin.auth.admin.updateUserById(id, { password, email_confirm: true })).error,

@@ -36,6 +36,24 @@ export const tests = [
     },
   },
   {
+    name: 'the owner details come from the account, and looking does not use the link; 321 rolls back',
+    async run(ctx) {
+      const user = await newBuyer(ctx.admin);
+      await ctx.admin.query('update public.profiles set phone_e164 = $2 where id = $1', [user, '+2348039994310']);
+      const hash = randomUUID();
+      await issue(ctx, user, hash);
+      const peek = await service(ctx, 'select public.password_reset_peek($1) r', [hash]);
+      assert.equal(peek.email, `${user}@p13x.test`);
+      assert.equal(peek.phone, '+2348039994310');
+      assert.equal((await consume(ctx, hash)).id, user);
+      assert.equal(await service(ctx, 'select public.password_reset_peek($1) r', [hash]), null);
+      await assert.rejects(ctx.as(signedIn(user), (c) => c.query('select public.account_password_context($1)', [user])), /permission denied/);
+      const file = (dir, ext) => readFileSync(new URL(`../../../supabase/${dir}/20261211000321_password_owner_details${ext}`, import.meta.url), 'utf8');
+      await ctx.admin.query(file('rollbacks', '.down.sql'));
+      await ctx.admin.query(file('migrations', '.sql'));
+    },
+  },
+  {
     name: 'changing the password voids a waiting link; no browser role can use the functions; 320 rolls back',
     async run(ctx) {
       const user = await newBuyer(ctx.admin);

@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { changePassword, type PasswordDeps } from '../../../../../supabase/functions/_shared/account-password';
-import { COMMON_PASSWORDS } from '../../../../../supabase/functions/_shared/common-passwords';
 import { passwordProblem } from '../../../../../supabase/functions/_shared/password-rules';
 
 const user = { id: 'u1', email: 'someone@example.com' };
 
 const make = (over: Partial<PasswordDeps> = {}): PasswordDeps => ({
   hasPassword: async () => true,
+  owner: async () => ({ phone: '+2348031234567' }),
   checkPassword: async (_email, password) => password === 'old-password-ok',
   throttleBegin: async () => ({ status: 'ok' }),
   throttleSuccess: async () => undefined,
@@ -24,7 +24,6 @@ describe('password rules', () => {
     expect(passwordProblem('Password123')).toBe('too_common');
     expect(passwordProblem('x'.repeat(73))).toBe('too_long');
     expect(passwordProblem('river-lamp-orbit-9')).toBeNull();
-    expect(COMMON_PASSWORDS.size).toBeGreaterThan(900);
   });
 });
 

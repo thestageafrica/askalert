@@ -9,6 +9,7 @@ const make = (over: Partial<RecoveryDeps> = {}): RecoveryDeps => ({
   emailForPhone: async (phone) => (phone === '+2348030000001' ? 'known@example.com' : null),
   newToken: () => 'tok',
   issueLink: vi.fn(async (email: string) => email === 'known@example.com'),
+  linkOwner: async (token) => (token === 'tok' ? { email: 'known@example.com', phone: '+2348031234567' } : null),
   consumeLink: vi.fn(async (token: string) => (token === 'tok' ? { id: 'u1', email: 'known@example.com' } : null)),
   setPassword: vi.fn(async () => true),
   passwordSession: async () => ({ access_token: 'a', refresh_token: 'r' }),
@@ -44,6 +45,14 @@ describe('setting a new password from the link', () => {
     expect(deps.consumeLink).not.toHaveBeenCalled();
     expect(await resetPassword(deps, 'other', 'river-lamp-orbit-9')).toEqual({ ok: false, code: 'bad_link' });
     expect(deps.setPassword).not.toHaveBeenCalled();
+  });
+
+  it('refuses the person\'s own details and keeps the link', async () => {
+    const deps = make();
+    for (const password of ['known-and-more-1', 'my-8031234567-pw']) {
+      expect(await resetPassword(deps, 'tok', password)).toEqual({ ok: false, code: 'too_personal' });
+    }
+    expect(deps.consumeLink).not.toHaveBeenCalled();
   });
 
   it('ends every session and emails', async () => {

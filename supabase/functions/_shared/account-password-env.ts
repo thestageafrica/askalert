@@ -6,6 +6,7 @@ import { checkPassword, rpc, serviceClient, sleep, throttleBegin, throttleSucces
 export function passwordDeps(admin: SupabaseClient): PasswordDeps {
   return {
     hasPassword: (id) => rpc<boolean>(admin, 'account_has_password', { p_user_id: id }),
+    owner: async (id) => (await rpc<{ email?: string; phone?: string } | null>(admin, 'account_password_context', { p_user_id: id })) ?? {},
     checkPassword,
     throttleBegin: (key) => throttleBegin(admin, [key], true),
     throttleSuccess: async (key) => {

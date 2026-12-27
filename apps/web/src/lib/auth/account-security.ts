@@ -42,6 +42,7 @@ const MESSAGES: Record<string, string> = {
   too_short: 'Use at least 10 characters.',
   too_long: 'Use 72 characters or fewer.',
   too_common: 'That password is too common. Choose another.',
+  too_personal: 'Do not use AskAlert, your email name or your phone number in your password.',
   same: 'Choose a password different from your current one.',
 };
 

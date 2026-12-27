@@ -1,10 +1,11 @@
 /** Changing, and setting a forgotten, password. No platform imports, so it can be tested. */
 import type { AccountUser, Reply, Throttle } from './account-security.ts';
 import type { Session } from './account-signin.ts';
-import { passwordProblem } from './password-rules.ts';
+import { passwordProblem, type PasswordOwner } from './password-rules.ts';
 
 export type PasswordDeps = {
   hasPassword: (userId: string) => Promise<boolean>;
+  owner: (userId: string) => Promise<PasswordOwner>;
   checkPassword: (email: string, password: string) => Promise<boolean>;
   throttleBegin: (key: string) => Promise<Throttle>;
   throttleSuccess: (key: string) => Promise<void>;
@@ -26,7 +27,7 @@ export async function changePassword(deps: PasswordDeps, user: AccountUser, curr
   if (!(await deps.hasPassword(user.id))) return { ok: false, code: 'no_password' };
   if (!(await deps.checkPassword(user.email, current))) return { ok: false, code: 'wrong_password' };
   await deps.throttleSuccess(key);
-  const problem = next === current ? 'same' : passwordProblem(next);
+  const problem = next === current ? 'same' : passwordProblem(next, { ...(await deps.owner(user.id)), email: user.email });
   if (problem) return { ok: false, code: problem };
   if (!(await deps.setPassword(user.id, next))) return { ok: false, code: 'failed' };
   // This device gets a fresh session and every other one is ended.
