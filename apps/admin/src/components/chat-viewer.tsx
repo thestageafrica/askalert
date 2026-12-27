@@ -70,6 +70,7 @@ export function ChatViewer({
     const client = adminBrowserClient();
     if (!client) return;
     const res = await adminRpc<{ ok?: boolean }>(client, 'admin_moderation_mark', { p_message_id: messageId, p_mark: 'missed' });
+    if (res.error?.message.includes('permission_denied')) return setNotice(viewerErrorText(res.error.message));
     if (res.error || res.data?.ok === false) return setNotice('Could not mark it. Only checked messages that were not flagged can be marked missed.');
     setView((v) => (v ? { ...v, messages: v.messages.map((m) => (m.id === messageId ? { ...m, mark: 'missed' } : m)) } : v));
   }

@@ -250,6 +250,9 @@ export async function loadApprovedTemplates(): Promise<
   }));
 }
 
+/** The server's refusal of a role that may only read, in the words used elsewhere. */
+export const deskError = (message: string): string => (/read_only/.test(message) ? 'Ask a super admin' : message);
+
 export async function takeoverHubConversationForThread(threadId: string): Promise<void> {
   const client = asClient();
   if (!client) return;
@@ -277,7 +280,7 @@ export async function takeoverWhatsAppThread(input: {
     p_controlled: input.controlled,
     p_reply_body: input.replyBody ?? null,
   });
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: deskError(error.message) };
   const payload = data as { ok?: boolean; message_id?: string } | null;
   const result = {
     ok: Boolean(payload?.ok ?? true),
@@ -299,7 +302,7 @@ export async function replyWhatsAppThread(input: {
     p_thread_id: input.threadId,
     p_body: input.body,
   });
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: deskError(error.message) };
   const payload = data as { ok?: boolean; message_id?: string } | null;
   return {
     ok: Boolean(payload?.ok ?? true),
@@ -370,7 +373,7 @@ export async function assignWhatsAppThread(input: {
     p_thread_id: input.threadId,
     p_assignee: input.assigneeId ?? null,
   });
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: deskError(error.message) };
   const payload = data as { ok?: boolean; assigned_to?: string } | null;
   return {
     ok: Boolean(payload?.ok ?? true),
@@ -388,7 +391,7 @@ export async function resolveWhatsAppThread(input: {
     p_thread_id: input.threadId,
     p_resolved: input.resolved ?? true,
   });
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: deskError(error.message) };
   const payload = data as { ok?: boolean; resolved?: boolean } | null;
   return {
     ok: Boolean(payload?.ok ?? true),
@@ -406,7 +409,7 @@ export async function noteWhatsAppThread(input: {
     p_thread_id: input.threadId,
     p_body: input.body,
   });
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: deskError(error.message) };
   const payload = data as { ok?: boolean; message_id?: string } | null;
   return {
     ok: Boolean(payload?.ok ?? true),
@@ -424,7 +427,7 @@ export async function setWhatsAppTags(input: {
     p_thread_id: input.threadId,
     p_tags: input.tags,
   });
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: deskError(error.message) };
   const payload = data as { ok?: boolean; tags?: string[] } | null;
   const tagsRaw = payload?.tags;
   return {
@@ -443,7 +446,7 @@ export async function markWhatsAppThreadRead(input: {
     p_thread_id: input.threadId,
     p_last_read_seq: input.lastReadSeq ?? null,
   });
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: deskError(error.message) };
   const payload = data as { ok?: boolean; last_read_seq?: number } | null;
   return {
     ok: Boolean(payload?.ok ?? true),

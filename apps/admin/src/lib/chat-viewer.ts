@@ -76,7 +76,7 @@ export function chatViewerHref(conversationId: string, reason: ViewReason, caseI
 }
 
 const ERRORS: Array<[RegExp, string]> = [
-  [/permission_denied/, 'Your role cannot open this.'],
+  [/permission_denied/, 'Ask a super admin'],
   [/rate_limited/, 'You have opened the most chats allowed for one hour. Try again later.'],
   [/case_not_found/, 'No matching report, dispute, flag or ticket was found for this chat.'],
   [/report_not_found|review_not_found/, 'That item is no longer there. Reload the page.'],

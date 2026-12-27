@@ -60,6 +60,6 @@ export function sortReports(rows: ChatReportRow[]): ChatReportRow[] {
 
 export function reportErrorText(message: string | undefined): string {
   if (message && /note_required/i.test(message)) return 'Add a short note before closing a report.';
-  if (message && /not_authori[sz]ed|permission_denied/i.test(message)) return 'Your role cannot change reports.';
+  if (message && /not_authori[sz]ed|permission_denied/i.test(message)) return 'Ask a super admin';
   return 'Could not save that. Please try again.';
 }

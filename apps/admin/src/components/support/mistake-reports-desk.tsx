@@ -39,7 +39,7 @@ export function MistakeReportsDesk() {
     const client = adminBrowserClient();
     if (!client) return setNotice('Sign in required.');
     const res = await adminRpc<{ ok?: boolean }>(client, 'admin_resolve_mistake_report', { p_report_id: id, p_note: note });
-    setNotice(res.error || res.data?.ok === false ? 'Could not resolve it. The note needs 5 to 200 characters and no contact details.' : 'Resolved.');
+    setNotice(res.error?.message.includes('permission_denied') ? 'Ask a super admin' : res.error || res.data?.ok === false ? 'Could not resolve it. The note needs 5 to 200 characters and no contact details.' : 'Resolved.');
     await load();
   }
 
