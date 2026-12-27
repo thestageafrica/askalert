@@ -3,66 +3,100 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { Button } from '@askalert/ui';
-import { securityMessage } from '../../lib/auth/account-security';
-import { useRecoveryCode as spendRecoveryCode, verifyCode } from '../../lib/auth/account-mfa';
+import { accountSecurity, deviceId, securityMessage } from '../../lib/auth/account-security';
+import { passSecondStep } from '../../lib/auth/account-mfa';
 import { CodeField } from './code-field';
 
-export function TwoFactorChallenge({ onPassed, onSignOut }: { onPassed: () => void; onSignOut: () => void }) {
-  const [recovery, setRecovery] = useState(false);
+type Way = 'totp' | 'recovery' | 'email';
+
+export function TwoFactorChallenge({ need, onPassed, onSignOut }: { need: 'totp' | 'code'; onPassed: () => void; onSignOut: () => void }) {
+  const [way, setWay] = useState<Way | null>(need === 'totp' ? 'totp' : null);
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
+  const sendEmail = async () => {
+    setNotice(null);
+    setBusy(true);
+    const reply = await accountSecurity('code_send', { device: deviceId() });
+    setBusy(false);
+    if (reply.ok) setWay('email');
+    else setNotice(securityMessage(reply.code));
+  };
+
   const submit = async () => {
     setNotice(null);
     setBusy(true);
-    const reply = recovery ? await spendRecoveryCode(code) : await verifyCode(code);
+    const reply = await passSecondStep(way === 'totp' ? 'mfa_verify' : way === 'recovery' ? 'recovery_verify' : 'code_verify', code);
     setBusy(false);
     setCode('');
     if (reply.ok) onPassed();
     else setNotice(securityMessage(reply.code));
   };
 
+  const title = need === 'totp' ? 'Two-factor code' : 'Check it is you';
+
   return (
     <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center gap-4 px-4">
-      <h1 className="text-2xl font-extrabold text-foreground">Two-factor code</h1>
+      <h1 className="text-2xl font-extrabold text-foreground">{title}</h1>
       <p className="text-sm text-muted-foreground">
-        {recovery ? 'Enter one of your recovery codes.' : 'Enter the 6-digit code from your authenticator app.'}
+        {way === 'recovery'
+          ? 'Enter one of your recovery codes.'
+          : way === 'totp'
+            ? 'Enter the 6-digit code from your authenticator app.'
+            : way === 'email'
+              ? 'Enter the 6-digit code we emailed you. It works for 10 minutes.'
+              : 'Your password was right. Choose how to get a code.'}
       </p>
-      <form
-        className="space-y-3"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void submit();
-        }}
-      >
-        <CodeField label={recovery ? 'Recovery code' : 'Code'} value={code} onChange={setCode} recovery={recovery} />
-        {notice ? (
-          <p role="alert" className="text-sm text-foreground">
-            {notice}
-          </p>
-        ) : null}
-        <Button type="submit" className="min-h-11 w-full" loading={busy}>
-          Continue
+      {notice ? (
+        <p role="alert" className="text-sm text-foreground">
+          {notice}
+        </p>
+      ) : null}
+      {way === null ? (
+        <Button type="button" className="min-h-11 w-full" loading={busy} onClick={() => void sendEmail()}>
+          Email me a code
         </Button>
-      </form>
-      <button
-        type="button"
-        className="min-h-11 text-sm font-semibold text-foreground underline underline-offset-2"
-        onClick={() => {
-          setRecovery(!recovery);
-          setCode('');
-          setNotice(null);
-        }}
-      >
-        {recovery ? 'Use my authenticator app' : 'Use a recovery code'}
-      </button>
-      <p className="text-center text-sm text-muted-foreground">
-        Lost your app and your codes?{' '}
-        <Link href="/contact/" className="font-semibold underline underline-offset-2">
-          Contact support
-        </Link>
-      </p>
+      ) : (
+        <form
+          className="space-y-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void submit();
+          }}
+        >
+          <CodeField label={way === 'recovery' ? 'Recovery code' : 'Code'} value={code} onChange={setCode} recovery={way === 'recovery'} />
+          <Button type="submit" className="min-h-11 w-full" loading={busy}>
+            Continue
+          </Button>
+        </form>
+      )}
+      {way === 'email' ? (
+        <button type="button" className="min-h-11 text-sm font-semibold text-foreground underline underline-offset-2" onClick={() => void sendEmail()}>
+          Send another code
+        </button>
+      ) : null}
+      {need === 'totp' ? (
+        <>
+          <button
+            type="button"
+            className="min-h-11 text-sm font-semibold text-foreground underline underline-offset-2"
+            onClick={() => {
+              setWay(way === 'recovery' ? 'totp' : 'recovery');
+              setCode('');
+              setNotice(null);
+            }}
+          >
+            {way === 'recovery' ? 'Use my authenticator app' : 'Use a recovery code'}
+          </button>
+          <p className="text-center text-sm text-muted-foreground">
+            Lost your app and your codes?{' '}
+            <Link href="/contact/" className="font-semibold underline underline-offset-2">
+              Contact support
+            </Link>
+          </p>
+        </>
+      ) : null}
       <button type="button" className="min-h-11 text-sm text-muted-foreground underline underline-offset-2" onClick={onSignOut}>
         Sign out
       </button>

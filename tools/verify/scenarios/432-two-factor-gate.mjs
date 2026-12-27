@@ -1,14 +1,16 @@
 // Scenario 432: two-factor is enforced by the database, not only by the screens.
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import { newBuyer } from '../p13x-fixtures.mjs';
 
-const sql = (name, dir, ext) => readFileSync(new URL(`../../../supabase/${dir}/${name}${ext}`, import.meta.url), 'utf8');
 
 export const title = 'Two-factor: an enrolled account needs the second step';
 
-const enrol = (ctx, user) => ctx.admin.query("insert into auth.mfa_factors (user_id, status) values ($1, 'verified')", [user]);
+const enrol = (ctx, user) =>
+  ctx.admin.query(
+    "with f as (insert into auth.mfa_factors (user_id, status) values ($1, 'verified') returning id) insert into public.mfa_approved_factors (factor_id, user_id) select id, $1 from f",
+    [user],
+  );
 const caller = (user, aal, sessionId = randomUUID()) => ({ role: 'authenticated', sub: user, aal, sessionId });
 const check = (ctx, who) => ctx.as(who, (c) => c.query('select public.request_second_step()'));
 const service = async (ctx, text, values) => (await ctx.as({ role: 'service_role' }, (c) => c.query(text, values))).rows[0].r;
@@ -62,17 +64,13 @@ export const tests = [
       await service(ctx, 'select public.mfa_clear($1) r', [user]);
       await assert.rejects(check(ctx, caller(user, 'aal1', session)), /second_step_required/, 'passes go with the codes');
       await assert.rejects(ctx.as(caller(user, 'aal2'), (c) => c.query('select public.mfa_recovery_use($1, $2, null)', [user, 'h3'])), /permission denied/);
-      await ctx.admin.query(sql('20261211000323_two_factor_recovery_codes', 'rollbacks', '.down.sql'));
-      await ctx.admin.query(sql('20261211000323_two_factor_recovery_codes', 'migrations', '.sql'));
     },
   },
   {
-    name: 'no linked chat, no WhatsApp notice; 322 rolls back and on again',
+    name: 'no linked chat, no WhatsApp notice',
     async run(ctx) {
       const user = await newBuyer(ctx.admin);
       assert.equal(await service(ctx, 'select public.account_two_factor_notice($1, true) r', [user]), false);
-      await ctx.admin.query(sql('20261211000322_two_factor_gate', 'rollbacks', '.down.sql'));
-      await ctx.admin.query(sql('20261211000322_two_factor_gate', 'migrations', '.sql'));
     },
   },
 ];

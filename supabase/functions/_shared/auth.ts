@@ -18,7 +18,7 @@
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 import { jsonCors } from './cors.ts';
-import { secondStepOk, staffStepOk, tokenClaims, type FactorUser } from './second-step.ts';
+import { secondStepState, staffStepOk, tokenClaims, type FactorUser, type SecondStepState } from './second-step.ts';
 
 export type UserAuth =
   | { ok: true; userId: string; email: string; token: string; sessionId: string | null; user: FactorUser }
@@ -28,15 +28,23 @@ export type UserAuth =
  * Verify the bearer JWT and return the authenticated Supabase user.
  * Returns a ready-to-send Response (with CORS headers) on any failure.
  */
-/** True when a recovery code was accepted for this session. */
-export async function sessionPassed(userId: string, sessionId: string): Promise<boolean> {
+async function serviceRpc<T>(name: string, args: Record<string, unknown>): Promise<T | null> {
   const admin = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '', { auth: { persistSession: false } });
-  const { data } = await admin.rpc('second_step_passed', { p_user_id: userId, p_session_id: sessionId });
-  return data === true;
+  const { data } = await admin.rpc(name, args);
+  return data as T | null;
 }
 
+/** What the database says this session still owes. A failed lookup owes a code: never let through by mistake. */
+export const sessionState = (user: FactorUser, token: string): Promise<SecondStepState> =>
+  secondStepState(user, token, async (id, session, aal, password) =>
+    (await serviceRpc<SecondStepState>('second_step_state', { p_user_id: id, p_session_id: session, p_aal: aal, p_password: password })) ?? { ok: false, need: 'code' });
+
+export const secondStepOk = async (user: FactorUser, token: string): Promise<boolean> => (await sessionState(user, token)).ok;
+
 /** Staff functions call this as well as checking the role. */
-export const staffPassed = (auth: { user: FactorUser; token: string }) => staffStepOk(auth.user, auth.token, sessionPassed);
+export const staffPassed = (auth: { user: FactorUser; token: string }) =>
+  staffStepOk(auth.user, auth.token, async (id, session, aal) =>
+    (await serviceRpc<boolean>('staff_step_ok', { p_user_id: id, p_session_id: session, p_aal: aal })) === true);
 
 /**
  * `allowFirstStep` is only for the function that asks for the second step: everywhere else an account with
@@ -98,7 +106,7 @@ export async function verifyUser(request: Request, options: { allowFirstStep?: b
     };
   }
 
-  if (!options.allowFirstStep && !(await secondStepOk(data.user, token, sessionPassed))) {
+  if (!options.allowFirstStep && !(await secondStepOk(data.user, token))) {
     return { ok: false, response: jsonCors({ code: 'second_step_required' }, 403, request) };
   }
 

@@ -52,6 +52,10 @@ type AdminAuthContextValue = {
   verifyMfaEnroll: (code: string) => Promise<{ error: string | null }>;
   verifyMfaChallenge: (code: string) => Promise<{ error: string | null }>;
   verifyRecoveryCode: (code: string) => Promise<{ error: string | null }>;
+  /** A password alone is not enough to set up an authenticator: an emailed code comes first. */
+  emailCodeNeeded: boolean;
+  sendEmailCode: () => Promise<{ error: string | null }>;
+  verifyEmailCode: (code: string) => Promise<{ error: string | null }>;
   /** Shown once, after setup, until the person says they saved them. */
   recoveryCodes: string[] | null;
   clearRecoveryCodes: () => void;
@@ -65,6 +69,7 @@ type SecurityReply = {
   code?: string;
   reset?: boolean;
   second_step_ok?: boolean;
+  need?: string | null;
   session?: { access_token: string; refresh_token: string };
   recovery_codes?: string[];
 };
@@ -87,6 +92,7 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
   const [pendingMfaFactorId, setPendingMfaFactorId] = useState<string | null>(null);
   const [enrollState, setEnrollState] = useState<MfaEnrollState | null>(null);
   const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null);
+  const [emailCodeNeeded, setEmailCodeNeeded] = useState(false);
   const idleTimer = useRef<number | null>(null);
 
   const clearIdleTimer = () => {
@@ -145,7 +151,11 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
       return;
     }
     const verified = data.totp.filter((factor) => factor.status === 'verified');
-    if (verified.length === 0) {
+    const { data: aal } = await client.auth.mfa.getAuthenticatorAssuranceLevel();
+    // Below the authenticator level, the server says what is owed.
+    const status = aal?.currentLevel === 'aal2' ? null : await accountSecurity(client, { action: 'status' });
+    setEmailCodeNeeded(status?.need === 'code');
+    if (verified.length === 0 || status?.need === 'code') {
       setMfaRequired(true);
       setMfaVerified(false);
       setPendingMfaFactorId(null);
@@ -153,19 +163,16 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
     }
     setMfaRequired(true);
     setPendingMfaFactorId(verified[0]!.id);
-    // After password login AAL1; require challenge for AAL2.
-    const { data: aal } = await client.auth.mfa.getAuthenticatorAssuranceLevel();
-    let ok = aal?.currentLevel === 'aal2';
-    if (!ok) {
+    let ok = status === null;
+    if (status) {
       // A recovery code may already have let this session through, or a reset may be due.
-      const reply = await accountSecurity(client, { action: 'status' });
-      if (reply.reset) {
+      if (status.reset) {
         await client.auth.refreshSession();
         setMfaVerified(false);
         setPendingMfaFactorId(null);
         return;
       }
-      ok = reply.ok === true && reply.second_step_ok === true;
+      ok = status.ok === true && status.second_step_ok === true;
     }
     setMfaVerified(Boolean(ok));
   }, [client]);
@@ -339,6 +346,24 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
   const verifyRecoveryCode = useCallback((code: string) => sendCode('recovery_verify', code), [sendCode]);
   const clearRecoveryCodes = useCallback(() => setRecoveryCodes(null), []);
 
+  const sendEmailCode = useCallback(async () => {
+    if (!client) return { error: 'Supabase is not configured.' };
+    const reply = await accountSecurity(client, { action: 'code_send' });
+    if (reply.ok) return { error: null };
+    return { error: reply.code === 'too_many_sends' ? 'You have had three codes. Wait 10 minutes.' : 'The code could not be sent.' };
+  }, [client]);
+
+  const verifyEmailCode = useCallback(
+    async (code: string) => {
+      if (!client) return { error: 'Supabase is not configured.' };
+      const reply = await accountSecurity(client, { action: 'code_verify', code: code.trim() });
+      if (!reply.ok) return { error: reply.code === 'locked' ? 'Too many tries. Wait 15 minutes, then try again.' : 'That code is not right.' };
+      await evaluateMfa();
+      return { error: null };
+    },
+    [client, evaluateMfa],
+  );
+
   const acceptInvitation = useCallback(async () => {
     if (!client) {
       return false;
@@ -366,6 +391,9 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
       verifyMfaEnroll,
       verifyMfaChallenge,
       verifyRecoveryCode,
+      emailCodeNeeded,
+      sendEmailCode,
+      verifyEmailCode,
       recoveryCodes,
       clearRecoveryCodes,
       acceptInvitation,
@@ -389,6 +417,9 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
       verifyMfaChallenge,
       verifyMfaEnroll,
       verifyRecoveryCode,
+      emailCodeNeeded,
+      sendEmailCode,
+      verifyEmailCode,
       recoveryCodes,
       clearRecoveryCodes,
     ],

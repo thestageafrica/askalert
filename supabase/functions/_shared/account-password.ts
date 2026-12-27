@@ -11,6 +11,8 @@ export type PasswordDeps = {
   throttleSuccess: (key: string) => Promise<void>;
   setPassword: (userId: string, password: string) => Promise<boolean>;
   passwordSession: (email: string, password: string) => Promise<Session | null>;
+  /** Marks the session made here as through the second step: the person was, a moment ago. */
+  grant: (userId: string, accessToken: string) => Promise<void>;
   /** Ends sessions of the account that the token belongs to: all the others, or every one. */
   signOut: (accessToken: string, scope: 'others' | 'global') => Promise<void>;
   mail: (to: string, kind: 'password_changed') => Promise<boolean>;
@@ -32,7 +34,10 @@ export async function changePassword(deps: PasswordDeps, user: AccountUser, curr
   if (!(await deps.setPassword(user.id, next))) return { ok: false, code: 'failed' };
   // This device gets a fresh session and every other one is ended.
   const session = await deps.passwordSession(user.email, next);
-  if (session) await deps.signOut(session.access_token, 'others');
+  if (session) {
+    await deps.grant(user.id, session.access_token);
+    await deps.signOut(session.access_token, 'others');
+  }
   await deps.mail(user.email, 'password_changed');
   return session ? { ok: true, session } : { ok: true };
 }

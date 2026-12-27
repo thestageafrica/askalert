@@ -4,11 +4,12 @@ import type { MfaDeps } from './account-mfa.ts';
 import type { ResetDeps } from './account-mfa-reset.ts';
 import { makeRecoveryCodes, normaliseRecoveryCode } from './recovery-codes.ts';
 import { tokenClaims } from './second-step.ts';
+import type { CodeDeps } from './account-second-code.ts';
 import { sendAccountMail } from './account-mail-send.ts';
 import { checkPassword, hashValue, rpc, throttleSuccess } from './account-env.ts';
 
 /** `token` is the caller's own, so the platform checks the code against their own authenticator. */
-export function mfaDeps(admin: SupabaseClient, token: string): MfaDeps {
+export function mfaDeps(admin: SupabaseClient, token: string, mayEnrol: () => Promise<boolean> = async () => false): MfaDeps {
   const auth = async (path: string, body: unknown): Promise<Record<string, unknown> | null> => {
     const res = await fetch(`${Deno.env.get('SUPABASE_URL') ?? ''}/auth/v1${path}`, {
       method: 'POST',
@@ -19,6 +20,10 @@ export function mfaDeps(admin: SupabaseClient, token: string): MfaDeps {
   };
   const codeHash = (salt: string, code: string) => hashValue(`recovery:${salt}:${code}`);
   return {
+    mayEnrol,
+    approveFactor: async (id, factorId) => {
+      await rpc<null>(admin, 'mfa_approve_factor', { p_user_id: id, p_factor_id: factorId });
+    },
     newRecoveryCodes: async (id) => {
       const codes = makeRecoveryCodes();
       const salt = crypto.randomUUID();
@@ -75,5 +80,21 @@ export function resetDeps(admin: SupabaseClient, mfa: MfaDeps): ResetDeps {
     },
     newToken: () => crypto.randomUUID().replace(/-/g, '') + crypto.randomUUID().replace(/-/g, ''),
     hash: hashValue,
+  };
+}
+
+export const sixDigits = (): string => String(crypto.getRandomValues(new Uint32Array(1))[0]! % 1_000_000).padStart(6, '0');
+
+export function codeDeps(admin: SupabaseClient, sessionId: string | null): CodeDeps {
+  const hash = (id: string, code: string) => hashValue(`code:${id}:${code}`);
+  return {
+    issue: async (id, code) => rpc<boolean>(admin, 'login_code_issue', { p_user_id: id, p_code_hash: await hash(id, code) }),
+    consume: async (id, code) => rpc<boolean>(admin, 'login_code_consume', { p_user_id: id, p_code_hash: await hash(id, code), p_session_id: sessionId }),
+    throttleBegin: async (key) => rpc<boolean>(admin, 'mfa_throttle_begin', { p_key_hash: await hashValue(key) }),
+    throttleSuccess: async (key) => {
+      await throttleSuccess(admin, [key]);
+    },
+    mail: sendAccountMail,
+    newCode: sixDigits,
   };
 }

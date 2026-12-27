@@ -23,6 +23,9 @@ function AdminSignInForm() {
     verifyMfaEnroll,
     verifyMfaChallenge,
     verifyRecoveryCode,
+    emailCodeNeeded,
+    sendEmailCode,
+    verifyEmailCode,
     recoveryCodes,
     clearRecoveryCodes,
   } = useAdminAuth();
@@ -41,6 +44,7 @@ function AdminSignInForm() {
   const [step, setStep] = useState<'password' | 'mfa'>('password');
   const [recovery, setRecovery] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [sent, setSent] = useState(false);
 
   useEffect(() => {
     if (!ready || !user || !role) {
@@ -56,10 +60,10 @@ function AdminSignInForm() {
   }, [mfaRequired, mfaVerified, next, ready, recoveryCodes, role, router, user]);
 
   useEffect(() => {
-    if (step === 'mfa' && !pendingMfaFactorId && !enrollState) {
+    if (step === 'mfa' && !emailCodeNeeded && !pendingMfaFactorId && !enrollState) {
       void startMfaEnroll();
     }
-  }, [enrollState, pendingMfaFactorId, startMfaEnroll, step]);
+  }, [emailCodeNeeded, enrollState, pendingMfaFactorId, startMfaEnroll, step]);
 
   if (recoveryCodes) {
     return (
@@ -94,6 +98,35 @@ function AdminSignInForm() {
           </label>
           <Button className="w-full" disabled={!saved} onClick={clearRecoveryCodes}>
             Finish
+          </Button>
+        </div>
+      </AdminAuthShell>
+    );
+  }
+
+  if (step === 'mfa' && emailCodeNeeded) {
+    return (
+      <AdminAuthShell title="Check it is you" subtitle={sent ? 'Enter the 6-digit code we emailed you.' : 'Your password was right. We will email you a code.'}>
+        <div className="space-y-4">
+          {sent ? (
+            <Input label="Code" inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))} />
+          ) : null}
+          {error ? <p className="rounded-2xl border border-danger/40 bg-danger/15 px-3 py-2 text-sm text-navy-900">{error}</p> : null}
+          <Button
+            className="w-full"
+            loading={loading}
+            onClick={() => {
+              setError(null);
+              setLoading(true);
+              void (sent ? verifyEmailCode(code) : sendEmailCode()).then((result) => {
+                setLoading(false);
+                setCode('');
+                if (result.error) setError(result.error);
+                else setSent(true);
+              });
+            }}
+          >
+            {sent ? 'Continue' : 'Email me a code'}
           </Button>
         </div>
       </AdminAuthShell>

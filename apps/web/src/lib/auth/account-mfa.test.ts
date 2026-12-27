@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { freshCheck, replaceRecoveryCodes, turnOff, useRecovery, verifySecondStep, type MfaDeps } from '../../../../../supabase/functions/_shared/account-mfa';
 import { makeRecoveryCodes, normaliseRecoveryCode } from '../../../../../supabase/functions/_shared/recovery-codes';
 import { secondStepOwed } from './second-step-owed';
-import { secondStepOk } from '../../../../../supabase/functions/_shared/second-step';
+import { secondStepState, usedPassword, tokenClaims } from '../../../../../supabase/functions/_shared/second-step';
 
 const user = { id: 'u1', email: 'a@example.com' };
 const session = { access_token: 'a', refresh_token: 'r' };
@@ -21,6 +21,8 @@ function make(overrides: Partial<MfaDeps> = {}): MfaDeps {
     checkPassword: async (_email, password) => password === 'right-password',
     consumeEmailCode: async () => false,
     removeFactors: vi.fn(async () => true),
+    mayEnrol: async () => true,
+    approveFactor: vi.fn(async () => {}),
     newRecoveryCodes: vi.fn(async () => ['aaaaa-bbbbb']),
     useRecoveryCode: spendOnce('aaaaabbbbb'),
     mail: vi.fn(async () => true),
@@ -91,23 +93,31 @@ describe('two-factor', () => {
     expect(normaliseRecoveryCode(' AB2CD-ef3gh ')).toBe('ab2cdef3gh');
   });
 
-  it('shows the challenge only to an enrolled account that has not passed', () => {
-    const access_token = (aal: string) => `x.${Buffer.from(JSON.stringify({ aal })).toString('base64url')}.y`;
+  it('asks the server about a password session or an enrolled account, not once the app code is in', () => {
+    const access_token = (aal: string, method = 'otp') => `x.${Buffer.from(JSON.stringify({ aal, amr: [{ method }] })).toString('base64url')}.y`;
     const enrolled = { factors: [{ status: 'verified' }] };
     expect(secondStepOwed(null)).toBe(false);
     expect(secondStepOwed({ access_token: access_token('aal1'), user: {} })).toBe(false);
+    expect(secondStepOwed({ access_token: access_token('aal1', 'password'), user: {} })).toBe(true);
     expect(secondStepOwed({ access_token: access_token('aal1'), user: enrolled })).toBe(true);
-    expect(secondStepOwed({ access_token: access_token('aal2'), user: enrolled })).toBe(false);
+    expect(secondStepOwed({ access_token: access_token('aal2', 'password'), user: enrolled })).toBe(false);
   });
 
-  it('asks for the second step only of an account that has an authenticator', async () => {
-    const token = (claims: object) => `x.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.y`;
-    const passed = vi.fn(async (_user: string, session_id: string) => session_id === 's-recovered');
-    const enrolled = { id: 'u1', factors: [{ id: 'f', status: 'verified' }] };
-    expect(await secondStepOk({ id: 'u1', factors: [] }, token({ aal: 'aal1' }), passed)).toBe(true);
-    expect(await secondStepOk(enrolled, token({ aal: 'aal1', session_id: 's' }), passed)).toBe(false);
-    expect(await secondStepOk(enrolled, token({ aal: 'aal2' }), passed)).toBe(true);
-    expect(await secondStepOk(enrolled, token({ aal: 'aal1', session_id: 's-recovered' }), passed)).toBe(true);
+  it('hands the database the session, its level and whether a password opened it', async () => {
+    const token = `x.${Buffer.from(JSON.stringify({ aal: 'aal1', session_id: 's', amr: [{ method: 'password' }] })).toString('base64url')}.y`;
+    const lookup = vi.fn(async () => ({ ok: false, need: 'code' as const }));
+    expect(await secondStepState({ id: 'u1' }, token, lookup)).toEqual({ ok: false, need: 'code' });
+    expect(lookup).toHaveBeenCalledWith('u1', 's', 'aal1', true);
+    expect(usedPassword(tokenClaims('not-a-token'))).toBe(false);
+  });
+
+  it('sets up an authenticator only in a session that had already passed', async () => {
+    const early = make({ mayEnrol: async () => false });
+    expect(await verifySecondStep(early, user, { verified: null, pending: 'f' }, '123456')).toEqual({ ok: false, code: 'second_step_required' });
+    expect(early.verifyCode).not.toHaveBeenCalled();
+    const deps = make();
+    await verifySecondStep(deps, user, { verified: null, pending: 'f' }, '123456');
+    expect(deps.approveFactor).toHaveBeenCalledWith('u1', 'f');
   });
 });
 

@@ -1,10 +1,7 @@
 // Scenario 433: staff roles need the second step; a reset waits 24 hours and can be cancelled.
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import { newBuyer } from '../p13x-fixtures.mjs';
-
-const sql = (dir, ext) => readFileSync(new URL(`../../../supabase/${dir}/20261211000324_staff_two_factor_and_reset${ext}`, import.meta.url), 'utf8');
 
 export const title = 'Staff need two-factor; a reset waits a day';
 
@@ -16,7 +13,12 @@ const isAdmin = async (ctx, who) =>
 async function staff(ctx, role = 'admin_super', enrolled = true) {
   const id = await newBuyer(ctx.admin);
   await ctx.admin.query("insert into public.user_roles (user_id, role, status) values ($1, $2, 'active') on conflict do nothing", [id, role]);
-  if (enrolled) await ctx.admin.query("insert into auth.mfa_factors (user_id, status) values ($1, 'verified')", [id]);
+  if (enrolled) {
+    await ctx.admin.query(
+      "with f as (insert into auth.mfa_factors (user_id, status) values ($1, 'verified') returning id) insert into public.mfa_approved_factors (factor_id, user_id) select id, $1 from f",
+      [id],
+    );
+  }
   return id;
 }
 const request = (ctx, actor, target, note = null) =>
@@ -89,8 +91,6 @@ export const tests = [
       const support = await staff(ctx, 'admin_support');
       await assert.rejects(request(ctx, support, user), /not_authorised/);
       await assert.rejects(ctx.as(asUser(one), (c) => c.query('select public.mfa_reset_take_due($1)', [user])), /permission denied/);
-      await ctx.admin.query(sql('rollbacks', '.down.sql'));
-      await ctx.admin.query(sql('migrations', '.sql'));
     },
   },
 ];

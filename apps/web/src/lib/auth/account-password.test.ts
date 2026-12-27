@@ -6,6 +6,7 @@ const user = { id: 'u1', email: 'someone@example.com' };
 
 const make = (over: Partial<PasswordDeps> = {}): PasswordDeps => ({
   hasPassword: async () => true,
+  grant: async () => {},
   owner: async () => ({ phone: '+2348031234567' }),
   checkPassword: async (_email, password) => password === 'old-password-ok',
   throttleBegin: async () => ({ status: 'ok' }),

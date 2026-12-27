@@ -1,10 +1,10 @@
 /** Calls to the account-security function. The function checks who is calling; nothing here is trusted. */
 import { authClient } from './supabase-auth';
 
-export type SecurityReply = { ok: boolean; code?: string; has_password?: boolean; second_step_ok?: boolean; reset?: boolean };
+export type SecurityReply = { ok: boolean; code?: string; has_password?: boolean; second_step_ok?: boolean; reset?: boolean; need?: 'totp' | 'code' | null; devices?: unknown };
 
-export async function changePassword(current: string, password: string): Promise<SecurityReply> {
-  const reply = (await accountSecurity('change_password', { current, password })) as SecurityReply & {
+export async function changePassword(current: string, password: string, totp = ''): Promise<SecurityReply> {
+  const reply = (await accountSecurity('change_password', { current, password, totp })) as SecurityReply & {
     session?: { access_token: string; refresh_token: string };
   };
   // The old session ended with the others; this one replaces it on this device.
@@ -12,7 +12,7 @@ export async function changePassword(current: string, password: string): Promise
   return reply;
 }
 
-export async function accountSecurity(action: string, fields: Record<string, string> = {}): Promise<SecurityReply> {
+export async function accountSecurity(action: string, fields: Record<string, string | boolean> = {}): Promise<SecurityReply> {
   const client = authClient();
   if (!client) return { ok: false, code: 'failed' };
   const { data, error } = await client.functions.invoke('account-security', { body: { action, ...fields } });
@@ -36,6 +36,7 @@ const MESSAGES: Record<string, string> = {
   wrong_email_code: 'That emailed code is not right, or it has expired.',
   no_authenticator: 'Two-factor is not set up. Start again.',
   second_step_required: 'Enter your two-factor code first.',
+  too_many_sends: 'You have had three codes. Wait 10 minutes, then try again.',
   wrong_recovery_code: 'That recovery code is not right, or it has been used.',
   locked: 'Too many tries. Wait 15 minutes, then try again.',
   active_booking: 'You have a paid booking that is not finished. You can remove the number after it is done.',

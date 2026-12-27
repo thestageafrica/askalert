@@ -1,4 +1,5 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
+import { tokenClaims } from './second-step.ts';
 import { sendAccountMail } from './account-mail-send.ts';
 import type { PasswordDeps } from './account-password.ts';
 import { checkPassword, rpc, serviceClient, sleep, throttleBegin, throttleSuccess } from './account-env.ts';
@@ -8,6 +9,10 @@ export function passwordDeps(admin: SupabaseClient): PasswordDeps {
     hasPassword: (id) => rpc<boolean>(admin, 'account_has_password', { p_user_id: id }),
     owner: async (id) => (await rpc<{ email?: string; phone?: string } | null>(admin, 'account_password_context', { p_user_id: id })) ?? {},
     checkPassword,
+    grant: async (id, accessToken) => {
+      const session = tokenClaims(accessToken).session_id;
+      if (session) await rpc<null>(admin, 'second_step_grant', { p_user_id: id, p_session_id: session, p_method: 'password_change' });
+    },
     throttleBegin: (key) => throttleBegin(admin, [key], true),
     throttleSuccess: async (key) => {
       await throttleSuccess(admin, [key]);

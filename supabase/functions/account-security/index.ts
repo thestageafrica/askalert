@@ -9,15 +9,17 @@
  *   { action: "recovery_verify" } → a recovery code at sign-in
  *   { action: "recovery_new" }   → new recovery codes, with a code from the app
  *   { action: "reset_request" | "reset_skip" } → super admin only: a lost authenticator, after a day's wait
- * An account with two-factor may only call "status" and "mfa_verify" before it has passed the second step.
+ *   { action: "code_send" | "code_verify" } → the emailed second-step code, for an account with no authenticator
+ * Before the second step is passed only status and the actions that pass it are allowed.
  * The account comes from the token, never from the body. Logs hold the function name, outcome and duration only.
  */
 import { preflight, jsonCors } from '../_shared/cors.ts';
-import { sessionPassed, staffPassed, verifyUser } from '../_shared/auth.ts';
+import { sessionState, staffPassed, verifyUser } from '../_shared/auth.ts';
 import { freshCheck, replaceRecoveryCodes, turnOff, useRecovery, verifySecondStep } from '../_shared/account-mfa.ts';
-import { mfaDeps, resetDeps } from '../_shared/account-mfa-env.ts';
+import { codeDeps, mfaDeps, resetDeps, sixDigits } from '../_shared/account-mfa-env.ts';
 import { applyDueReset, requestReset, skipDelay } from '../_shared/account-mfa-reset.ts';
-import { secondStepOk, verifiedFactor } from '../_shared/second-step.ts';
+import { verifiedFactor } from '../_shared/second-step.ts';
+import { checkLoginCode, sendLoginCode } from '../_shared/account-second-code.ts';
 import { sendAccountMail } from '../_shared/account-mail-send.ts';
 import { emailCode, removeNumber, type RemoveNumberDeps, type Reply } from '../_shared/account-security.ts';
 import { changePassword } from '../_shared/account-password.ts';
@@ -46,29 +48,43 @@ Deno.serve(async (req: Request) => {
         await admin.auth.admin.updateUserById(id, { user_metadata: { phone_e164: null } });
       },
       mail: sendAccountMail,
-      newCode: () => String(crypto.getRandomValues(new Uint32Array(1))[0]! % 1_000_000).padStart(6, '0'),
+      newCode: sixDigits,
     };
 
     const factor = verifiedFactor(auth.user);
     const pending = auth.user.factors?.find((f) => f.status !== 'verified')?.id ?? null;
     const given = { password: text(body.password), emailCode: text(body.email_code).trim(), totp: text(body.totp).trim() };
+    const state = await sessionState(auth.user, auth.token);
+    const mfa = () => mfaDeps(admin, auth.token, async () => state.ok);
+    const codes = codeDeps(admin, auth.sessionId);
+    const PASSING = ['status', 'mfa_verify', 'recovery_verify', 'code_send', 'code_verify'];
     let reply: Reply;
-    if (action !== 'status' && action !== 'mfa_verify' && action !== 'recovery_verify' && !(await secondStepOk(auth.user, auth.token, sessionPassed))) reply = { ok: false, code: 'second_step_required' };
-    else if (action === 'mfa_verify') reply = await verifySecondStep(mfaDeps(admin, auth.token), user, { verified: factor, pending }, text(body.code).trim());
-    else if (action === 'recovery_verify') reply = await useRecovery(mfaDeps(admin, auth.token), user, text(body.code));
-    else if (action === 'recovery_new') reply = await replaceRecoveryCodes(mfaDeps(admin, auth.token), user, factor, text(body.code).trim());
-    else if (action === 'mfa_off') reply = await turnOff(mfaDeps(admin, auth.token), user, factor, given);
-    else if (action === 'status') {
+    if (!PASSING.includes(action) && !state.ok) reply = { ok: false, code: 'second_step_required' };
+    else if (action === 'mfa_verify' || action === 'recovery_verify' || action === 'code_verify') {
+      const code = text(body.code).trim();
+      reply =
+        action === 'mfa_verify' ? await verifySecondStep(mfa(), user, { verified: factor, pending }, code)
+        : action === 'recovery_verify' ? await useRecovery(mfa(), user, code)
+        : await checkLoginCode(codes, user, code);
+    } else if (action === 'code_send') reply = await sendLoginCode(codes, user);
+    } else if (action === 'status') {
       // A reset whose day has passed takes effect now, as the person signs in.
-      const reset = factor ? await applyDueReset(resetDeps(admin, mfaDeps(admin, auth.token)), user.id) : false;
-      reply = { ok: true, has_password: await deps.hasPassword(user.id), second_step_ok: reset || (await secondStepOk(auth.user, auth.token, sessionPassed)), reset };
+      const reset = factor ? await applyDueReset(resetDeps(admin, mfa()), user.id) : false;
+      const after = await sessionState(auth.user, auth.token);
+      const ok = reset || after.ok;
+      if (ok) {
+        for (const id of await rpc<string[]>(admin, 'mfa_unapproved_factors', { p_user_id: user.id })) await admin.auth.admin.mfa.deleteFactor({ id, userId: user.id });
+      }
+      reply = { ok: true, has_password: await deps.hasPassword(user.id), second_step_ok: ok, need: ok ? null : after.need, reset };
     } else if (action === 'reset_request' || action === 'reset_skip') {
       if (!(await staffPassed(auth))) reply = { ok: false, code: 'second_step_required' };
-      else if (action === 'reset_skip') reply = await skipDelay(resetDeps(admin, mfaDeps(admin, auth.token)), user.id, text(body.id));
-      else reply = await requestReset(resetDeps(admin, mfaDeps(admin, auth.token)), user.id, text(body.account).trim(), text(body.reason), text(body.identity_note));
+      else if (action === 'reset_skip') reply = await skipDelay(resetDeps(admin, mfa()), user.id, text(body.id));
+      else reply = await requestReset(resetDeps(admin, mfa()), user.id, text(body.account).trim(), text(body.reason), text(body.identity_note));
     }
+    else if (action === 'recovery_new') reply = await replaceRecoveryCodes(mfa(), user, factor, text(body.code).trim());
+    else if (action === 'mfa_off') reply = await turnOff(mfa(), user, factor, given);
     else if (action === 'email_code') reply = await emailCode(deps, user);
-    else if (action === 'remove_number') reply = await removeNumber(deps, user, () => freshCheck(mfaDeps(admin, auth.token), user, factor, given));
+    else if (action === 'remove_number') reply = await removeNumber(deps, user, () => freshCheck(mfa(), user, factor, given));
     else if (action === 'change_password') reply = await changePassword(passwordDeps(admin), user, text(body.current), text(body.password));
     else reply = { ok: false, code: 'unknown_action' };
 

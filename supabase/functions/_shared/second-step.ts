@@ -1,12 +1,14 @@
 /**
- * Has this signed-in request passed two-factor? The token was already verified by auth.getUser, so its claims can
- * be read. An account with no authenticator has nothing to pass.
+ * What a signed-in request still owes. The token was already verified by auth.getUser, so its claims can be read;
+ * the database decides, with the same rule it applies to every API request.
  */
 export type FactorUser = { id: string; factors?: { id: string; status: string; factor_type?: string }[] | null };
 
-export function tokenClaims(token: string): { aal?: string; session_id?: string } {
+export type Claims = { aal?: string; session_id?: string; amr?: { method?: string }[] };
+
+export function tokenClaims(token: string): Claims {
   try {
-    return JSON.parse(atob((token.split('.')[1] ?? '').replace(/-/g, '+').replace(/_/g, '/'))) as { aal?: string; session_id?: string };
+    return JSON.parse(atob((token.split('.')[1] ?? '').replace(/-/g, '+').replace(/_/g, '/'))) as Claims;
   } catch {
     return {};
   }
@@ -14,16 +16,21 @@ export function tokenClaims(token: string): { aal?: string; session_id?: string 
 
 export const verifiedFactor = (user: FactorUser): string | null => user.factors?.find((f) => f.status === 'verified')?.id ?? null;
 
-export async function secondStepOk(user: FactorUser, token: string, passed: (userId: string, sessionId: string) => Promise<boolean>): Promise<boolean> {
-  if (!verifiedFactor(user)) return true;
+export const usedPassword = (claims: Claims): boolean => claims.amr?.some((entry) => entry.method === 'password') ?? false;
+
+export type SecondStepState = { ok: boolean; need: 'totp' | 'code' | null };
+
+export type StateLookup = (userId: string, sessionId: string | null, aal: string, password: boolean) => Promise<SecondStepState>;
+
+export function secondStepState(user: FactorUser, token: string, lookup: StateLookup): Promise<SecondStepState> {
   const claims = tokenClaims(token);
-  if (claims.aal === 'aal2') return true;
-  return claims.session_id ? passed(user.id, claims.session_id) : false;
+  return lookup(user.id, claims.session_id ?? null, claims.aal ?? '', usedPassword(claims));
 }
 
-/** For staff actions: the session must actually have passed, so an account with no authenticator never passes. */
-export async function staffStepOk(user: FactorUser, token: string, passed: (userId: string, sessionId: string) => Promise<boolean>): Promise<boolean> {
+export type StaffLookup = (userId: string, sessionId: string | null, aal: string) => Promise<boolean>;
+
+/** For staff actions: the authenticator, or a recovery code, in this very session. */
+export function staffStepOk(user: FactorUser, token: string, lookup: StaffLookup): Promise<boolean> {
   const claims = tokenClaims(token);
-  if (claims.aal === 'aal2') return true;
-  return claims.session_id ? passed(user.id, claims.session_id) : false;
+  return lookup(user.id, claims.session_id ?? null, claims.aal ?? '');
 }

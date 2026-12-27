@@ -2,43 +2,46 @@
 
 import { usePathname } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
-import { accountSecurity } from '../../lib/auth/account-security';
+import { accountSecurity, deviceId } from '../../lib/auth/account-security';
 import { secondStepOwed } from '../../lib/auth/second-step-owed';
 import { useAuth } from '../../lib/auth/auth-provider';
 import { authClient } from '../../lib/auth/supabase-auth';
+import { tokenClaims } from '../../../../../supabase/functions/_shared/second-step';
 import { TwoFactorChallenge } from './two-factor-challenge';
 
 /** Pages that must work before the second step: getting in, and getting back in. */
 const OPEN = ['/auth/sign-in', '/auth/sign-up', '/auth/forgot-password', '/auth/reset-password', '/auth/cancel-reset', '/contact'];
 
+type Answer = { sessionId: string; need: 'totp' | 'code' | null };
+
 /**
- * A signed-in account with two-factor sees only the challenge until this session has passed it. The database
- * refuses it anyway; this is what the person sees.
+ * A signed-in person who still owes the second step sees only the challenge. The database refuses them anyway; this
+ * is what they see.
  */
 export function TwoFactorGate({ children }: { children: ReactNode }) {
   const { session, signOut } = useAuth();
   const pathname = usePathname() || '/';
   const owed = secondStepOwed(session);
-  const token = session?.access_token;
-  // null while the server is asked whether a recovery code already let this session through.
-  const [passed, setPassed] = useState<boolean | null>(null);
+  const sessionId = session ? (tokenClaims(session.access_token).session_id ?? session.user.id) : null;
+  const [answer, setAnswer] = useState<Answer | null>(null);
 
+  // Once per session: the server also notes the device, and lets a remembered one through.
   useEffect(() => {
-    if (!owed) return;
+    if (!sessionId) return;
     let live = true;
-    setPassed(null);
-    void accountSecurity('status').then(async (reply) => {
+    void accountSecurity('status', { device: deviceId() }).then(async (reply) => {
       // A staff reset removed the authenticator: take the new account details.
       if (reply.reset) await authClient()?.auth.refreshSession();
-      if (live) setPassed(reply.ok && reply.second_step_ok === true);
+      if (live) setAnswer({ sessionId, need: reply.ok && reply.second_step_ok ? null : (reply.need ?? 'code') });
     });
     return () => {
       live = false;
     };
-  }, [owed, token]);
+  }, [sessionId]);
 
-  if (!owed || passed === true || OPEN.some((path) => pathname.startsWith(path))) return <>{children}</>;
-  if (passed === null) return <p className="p-6 text-center text-sm text-muted-foreground">Checking your sign-in…</p>;
+  if (!owed || OPEN.some((path) => pathname.startsWith(path))) return <>{children}</>;
+  if (!answer || answer.sessionId !== sessionId) return <p className="p-6 text-center text-sm text-muted-foreground">Checking your sign-in…</p>;
+  if (!answer.need) return <>{children}</>;
   // Reload, so everything that was refused is asked for again.
-  return <TwoFactorChallenge onPassed={() => window.location.reload()} onSignOut={() => void signOut()} />;
+  return <TwoFactorChallenge need={answer.need} onPassed={() => window.location.reload()} onSignOut={() => void signOut()} />;
 }

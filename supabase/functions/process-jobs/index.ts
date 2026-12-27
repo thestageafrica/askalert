@@ -50,8 +50,7 @@ import { ResendEmailProvider } from '../_shared/auth-email/providers/resend.ts';
 import { NOT_BRANDED, sendEmail as sendBrandedEmail } from '../_shared/auth-email/send.ts';
 import { resolveNotificationSender } from '../_shared/auth-email/senders.ts';
 import { checkRefund, refundIdFromWebhook, type RefundAttempt } from '../_shared/flw-refunds.ts';
-import { staffStepOk } from '../_shared/second-step.ts';
-import { sessionPassed } from '../_shared/auth.ts';
+import { staffPassed } from '../_shared/auth.ts';
 
 const SITE_URL = publicSiteUrl(
   Deno.env.get('EMAIL_SITE_URL') ?? Deno.env.get('NEXT_PUBLIC_SITE_URL')
@@ -172,7 +171,7 @@ async function verifyAdminJwt(
     auth: { persistSession: false, autoRefreshToken: false },
   });
   const { data: userData, error: userError } = await client.auth.getUser(token);
-  if (userError || !userData?.user?.id || !(await staffStepOk(userData.user, token, sessionPassed))) {
+  if (userError || !userData?.user?.id || !(await staffPassed({ user: userData.user, token }))) {
     return { ok: false, userId: null };
   }
   const { data: roleRow } = await client

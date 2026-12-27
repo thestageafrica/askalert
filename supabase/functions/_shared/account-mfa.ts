@@ -15,6 +15,9 @@ export type MfaDeps = {
   checkPassword: (email: string, password: string) => Promise<boolean>;
   consumeEmailCode: (userId: string, code: string) => Promise<boolean>;
   removeFactors: (userId: string) => Promise<boolean>;
+  /** Whether this session had already passed before it asked to set up an authenticator. */
+  mayEnrol: () => Promise<boolean>;
+  approveFactor: (userId: string, factorId: string) => Promise<void>;
   /** A new set of codes; only their hashes are kept. */
   newRecoveryCodes: (userId: string) => Promise<string[]>;
   /** Spends a code and lets this session through the second step. */
@@ -42,9 +45,12 @@ async function checkTotp(deps: MfaDeps, userId: string, factorId: string, code: 
 export async function verifySecondStep(deps: MfaDeps, user: AccountUser, factors: Factors, code: string): Promise<MfaReply> {
   const factorId = factors.verified ?? factors.pending;
   if (!factorId) return { ok: false, code: 'no_authenticator' };
+  // Someone holding only the password must not set up their own authenticator and walk in with it.
+  if (!factors.verified && !(await deps.mayEnrol())) return { ok: false, code: 'second_step_required' };
   const result = await checkTotp(deps, user.id, factorId, code);
   if ('refused' in result) return { ok: false, code: result.refused };
   if (factors.verified) return { ok: true, session: result.session };
+  await deps.approveFactor(user.id, factorId);
   const recovery_codes = await deps.newRecoveryCodes(user.id);
   await deps.mail(user.email, 'two_factor_on');
   await deps.whatsappNotice(user.id, true);

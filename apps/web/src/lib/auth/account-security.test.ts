@@ -22,6 +22,8 @@ const proofs = (over: Partial<MfaDeps> = {}): MfaDeps => ({
   checkPassword: async (_email, password) => password === 'right-password',
   consumeEmailCode: async (_id, code) => code === '123456',
   removeFactors: async () => true,
+  mayEnrol: async () => true,
+  approveFactor: async () => {},
   newRecoveryCodes: async () => [],
   useRecoveryCode: async () => false,
   mail: async () => true,

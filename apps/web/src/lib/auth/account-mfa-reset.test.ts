@@ -38,6 +38,6 @@ describe('two-factor reset by staff', () => {
 
   it('never lets an account with no authenticator act as staff', async () => {
     const token = `x.${Buffer.from(JSON.stringify({ aal: 'aal1', session_id: 's' })).toString('base64url')}.y`;
-    expect(await staffStepOk({ id: 'u', factors: [] }, token, async () => false)).toBe(false);
+    expect(await staffStepOk({ id: 'u', factors: [] }, token, async (_user, _session, aal) => aal === 'aal2')).toBe(false);
   });
 });

@@ -38,9 +38,10 @@ export async function verifyCode(code: string, action: 'mfa_verify' | 'recovery_
 /** The downloaded file holds the codes and nothing about whose they are. */
 export const recoveryFileText = (codes: string[]): string => `AskAlert recovery codes. Each works once.\n\n${codes.join('\n')}\n`;
 
-export async function useRecoveryCode(code: string): Promise<SecurityReply> {
-  const reply = await accountSecurity('recovery_verify', { code: code.trim() });
-  if (reply.ok) await authClient()?.auth.refreshSession();
+/** The second step at sign-in: the app's code, a recovery code, or the emailed one. */
+export async function passSecondStep(action: 'mfa_verify' | 'recovery_verify' | 'code_verify', code: string): Promise<SecurityReply> {
+  const reply = (await accountSecurity(action, { code: code.trim() })) as Verified;
+  if (reply.ok && reply.session) await authClient()?.auth.setSession(reply.session);
   return reply;
 }
 

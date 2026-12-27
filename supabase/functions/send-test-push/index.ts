@@ -12,8 +12,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 import { jsonCors, preflight } from '../_shared/cors.ts';
 import { refusal, refusalFromBegin, resultFromSend, type TestPushResult } from './result.ts';
-import { secondStepOk } from '../_shared/second-step.ts';
-import { sessionPassed } from '../_shared/auth.ts';
+import { secondStepOk } from '../_shared/auth.ts';
 
 const log = (event: string, fields: Record<string, unknown> = {}) => console.log(JSON.stringify({ event, ...fields }));
 
@@ -35,7 +34,7 @@ Deno.serve(async (request) => {
   const { data: userData, error: userError } = jwt ? await client.auth.getUser(jwt) : { data: null, error: new Error('no_token') };
   const userId = userData?.user?.id;
   if (userError || !userId) return reply(refusal('not_signed_in'), 401);
-  if (!(await secondStepOk(userData.user, jwt, sessionPassed))) return reply(refusal('not_signed_in'), 403);
+  if (!(await secondStepOk(userData.user, jwt))) return reply(refusal('not_signed_in'), 403);
 
   const body = (await request.json().catch(() => null)) as { mode?: unknown } | null;
   const mode = body?.mode === 'vendor' ? 'vendor' : 'buyer';
