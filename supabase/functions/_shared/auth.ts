@@ -18,7 +18,7 @@
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 import { jsonCors } from './cors.ts';
-import { secondStepOk, tokenClaims, type FactorUser } from './second-step.ts';
+import { secondStepOk, staffStepOk, tokenClaims, type FactorUser } from './second-step.ts';
 
 export type UserAuth =
   | { ok: true; userId: string; email: string; token: string; sessionId: string | null; user: FactorUser }
@@ -34,6 +34,9 @@ export async function sessionPassed(userId: string, sessionId: string): Promise<
   const { data } = await admin.rpc('second_step_passed', { p_user_id: userId, p_session_id: sessionId });
   return data === true;
 }
+
+/** Staff functions call this as well as checking the role. */
+export const staffPassed = (auth: { user: FactorUser; token: string }) => staffStepOk(auth.user, auth.token, sessionPassed);
 
 /**
  * `allowFirstStep` is only for the function that asks for the second step: everywhere else an account with

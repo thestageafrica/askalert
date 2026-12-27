@@ -26,7 +26,7 @@
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 import { jsonCors, preflight } from '../_shared/cors.ts';
-import { verifyUser } from '../_shared/auth.ts';
+import { staffPassed, verifyUser } from '../_shared/auth.ts';
 
 const SUPABASE_URL     = Deno.env.get('SUPABASE_URL') ?? '';
 const SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
@@ -41,6 +41,7 @@ Deno.serve(async (req: Request) => {
     // 1. Verify caller is a signed-in admin.
     const auth = await verifyUser(req);
     if (!auth.ok) return auth.response;
+    if (!(await staffPassed(auth))) return jsonCors({ code: 'second_step_required' }, 403, req);
 
     if (!SUPABASE_URL || !SERVICE_ROLE_KEY) {
       return jsonCors({ ok: false, code: 'server_misconfigured', message: 'Missing env vars.' }, 500, req);

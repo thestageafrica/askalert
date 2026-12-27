@@ -13,7 +13,7 @@
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 import { preflight, jsonCors } from '../_shared/cors.ts';
-import { verifyUser } from '../_shared/auth.ts';
+import { staffPassed, verifyUser } from '../_shared/auth.ts';
 
 const ADMIN_ROLES = new Set(['admin_super', 'admin_operations', 'admin_support', 'admin_readonly']);
 
@@ -34,6 +34,7 @@ Deno.serve(async (request: Request) => {
   // ── Authentication — shared verifyUser helper ───────────────────────────
   const auth = await verifyUser(request);
   if (!auth.ok) return auth.response;
+  if (!(await staffPassed(auth))) return jsonCors({ code: 'second_step_required' }, 403, request);
   const { userId } = auth;
 
   const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';

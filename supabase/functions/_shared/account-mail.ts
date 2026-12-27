@@ -1,7 +1,7 @@
 /** The three account emails, in the shared branded layout. Says nothing about who on failure. */
 import { renderEmail, type RenderEmailInput } from './auth-email/email.ts';
 
-export type AccountMailKind = 'number_removed' | 'email_code' | 'password_changed' | 'password_reset' | 'two_factor_on' | 'two_factor_off' | 'recovery_used';
+export type AccountMailKind = 'number_removed' | 'email_code' | 'password_changed' | 'password_reset' | 'two_factor_on' | 'two_factor_off' | 'recovery_used' | 'two_factor_reset_waiting';
 
 export type AccountMailData = { code?: string; link?: string };
 
@@ -49,6 +49,13 @@ const COPY: Record<AccountMailKind, (data: AccountMailData) => Omit<RenderEmailI
     intro: 'One of your AskAlert recovery codes was used. It cannot be used again. If this was not you, reset your password now.',
     button: { label: 'Reset password', absoluteUrl: `${SITE}/auth/forgot-password/` },
     footnote: 'You can create new codes on your Security page.',
+  }),
+  two_factor_reset_waiting: (data) => ({
+    subject: 'Your two-factor authentication will be reset',
+    heading: 'A two-factor reset is waiting',
+    intro: 'AskAlert staff started a reset of two-factor authentication on your account. It takes effect the next time you sign in, at least 24 hours from now. If you did not ask for this, cancel it.',
+    button: { label: 'Cancel the reset', absoluteUrl: data.link ?? `${SITE}/app/account/security/` },
+    footnote: 'If you asked for it, you do not need to do anything.',
   }),
   password_reset: (data) => ({
     subject: 'Set a new AskAlert password',

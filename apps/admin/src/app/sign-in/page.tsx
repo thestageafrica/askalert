@@ -22,6 +22,9 @@ function AdminSignInForm() {
     startMfaEnroll,
     verifyMfaEnroll,
     verifyMfaChallenge,
+    verifyRecoveryCode,
+    recoveryCodes,
+    clearRecoveryCodes,
   } = useAdminAuth();
   const router = useRouter();
   const captcha = useTurnstile(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY);
@@ -36,6 +39,8 @@ function AdminSignInForm() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [step, setStep] = useState<'password' | 'mfa'>('password');
+  const [recovery, setRecovery] = useState(false);
+  const [saved, setSaved] = useState(false);
 
   useEffect(() => {
     if (!ready || !user || !role) {
@@ -45,16 +50,55 @@ function AdminSignInForm() {
       setStep('mfa');
       return;
     }
-    if (!mfaRequired || mfaVerified) {
+    if ((!mfaRequired || mfaVerified) && !recoveryCodes) {
       router.replace(next);
     }
-  }, [mfaRequired, mfaVerified, next, ready, role, router, user]);
+  }, [mfaRequired, mfaVerified, next, ready, recoveryCodes, role, router, user]);
 
   useEffect(() => {
     if (step === 'mfa' && !pendingMfaFactorId && !enrollState) {
       void startMfaEnroll();
     }
   }, [enrollState, pendingMfaFactorId, startMfaEnroll, step]);
+
+  if (recoveryCodes) {
+    return (
+      <AdminAuthShell title="Recovery codes" subtitle="Each works once if you lose your authenticator app. You will not see them again.">
+        <div className="space-y-4">
+          <ul className="grid grid-cols-2 gap-1 font-mono text-sm">
+            {recoveryCodes.map((value) => (
+              <li key={value}>{value}</li>
+            ))}
+          </ul>
+          <div className="flex gap-2">
+            <Button variant="secondary" onClick={() => void navigator.clipboard.writeText(recoveryCodes.join('\n'))}>
+              Copy
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                const url = URL.createObjectURL(new Blob([`AskAlert recovery codes. Each works once.\n\n${recoveryCodes.join('\n')}\n`], { type: 'text/plain' }));
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = 'recovery-codes.txt';
+                link.click();
+                URL.revokeObjectURL(url);
+              }}
+            >
+              Download
+            </Button>
+          </div>
+          <label className="flex min-h-11 items-center gap-2 text-sm">
+            <input type="checkbox" checked={saved} onChange={(event) => setSaved(event.target.checked)} />
+            I saved these
+          </label>
+          <Button className="w-full" disabled={!saved} onClick={clearRecoveryCodes}>
+            Finish
+          </Button>
+        </div>
+      </AdminAuthShell>
+    );
+  }
 
   return (
     <AdminAuthShell
@@ -113,12 +157,24 @@ function AdminSignInForm() {
               </div>
             ) : null}
             <Input
-              label="Authenticator code"
-              inputMode="numeric"
+              label={recovery ? 'Recovery code' : 'Authenticator code'}
+              inputMode={recovery ? 'text' : 'numeric'}
               autoComplete="one-time-code"
               value={code}
-              onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
+              onChange={(event) => setCode(recovery ? event.target.value.slice(0, 13) : event.target.value.replace(/\D/g, '').slice(0, 6))}
             />
+            {pendingMfaFactorId ? (
+              <button
+                type="button"
+                className="min-h-11 text-sm font-semibold underline underline-offset-2"
+                onClick={() => {
+                  setRecovery(!recovery);
+                  setCode('');
+                }}
+              >
+                {recovery ? 'Use my authenticator app' : 'Use a recovery code'}
+              </button>
+            ) : null}
           </>
         )}
 
@@ -169,9 +225,7 @@ function AdminSignInForm() {
               return;
             }
             setLoading(true);
-            const run = pendingMfaFactorId
-              ? verifyMfaChallenge(code)
-              : verifyMfaEnroll(code);
+            const run = !pendingMfaFactorId ? verifyMfaEnroll(code) : recovery ? verifyRecoveryCode(code) : verifyMfaChallenge(code);
             void run
               .then(({ error: mfaError }) => {
                 setLoading(false);
@@ -180,7 +234,7 @@ function AdminSignInForm() {
                   return;
                 }
                 window.localStorage.removeItem(ADMIN_SIGNIN_ATTEMPTS_KEY);
-                router.replace(next);
+                // The session effect moves on, after any recovery codes are saved.
               })
               .catch(() => {
                 setLoading(false);

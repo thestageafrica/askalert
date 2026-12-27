@@ -8,13 +8,15 @@
  *   { action: "mfa_off" }        → password and code, then the authenticator is removed
  *   { action: "recovery_verify" } → a recovery code at sign-in
  *   { action: "recovery_new" }   → new recovery codes, with a code from the app
+ *   { action: "reset_request" | "reset_skip" } → super admin only: a lost authenticator, after a day's wait
  * An account with two-factor may only call "status" and "mfa_verify" before it has passed the second step.
  * The account comes from the token, never from the body. Logs hold the function name, outcome and duration only.
  */
 import { preflight, jsonCors } from '../_shared/cors.ts';
-import { sessionPassed, verifyUser } from '../_shared/auth.ts';
+import { sessionPassed, staffPassed, verifyUser } from '../_shared/auth.ts';
 import { replaceRecoveryCodes, turnOff, useRecovery, verifySecondStep } from '../_shared/account-mfa.ts';
-import { mfaDeps } from '../_shared/account-mfa-env.ts';
+import { mfaDeps, resetDeps } from '../_shared/account-mfa-env.ts';
+import { applyDueReset, requestReset, skipDelay } from '../_shared/account-mfa-reset.ts';
 import { secondStepOk, verifiedFactor } from '../_shared/second-step.ts';
 import { sendAccountMail } from '../_shared/account-mail-send.ts';
 import { emailCode, removeNumber, type RemoveNumberDeps, type Reply } from '../_shared/account-security.ts';
@@ -63,7 +65,15 @@ Deno.serve(async (req: Request) => {
     else if (action === 'recovery_verify') reply = await useRecovery(mfaDeps(admin, auth.token), user, text(body.code));
     else if (action === 'recovery_new') reply = await replaceRecoveryCodes(mfaDeps(admin, auth.token), user, factor, text(body.code).trim());
     else if (action === 'mfa_off') reply = await turnOff(mfaDeps(admin, auth.token), user, factor, given);
-    else if (action === 'status') reply = { ok: true, has_password: await deps.hasPassword(user.id), second_step_ok: await secondStepOk(auth.user, auth.token, sessionPassed) };
+    else if (action === 'status') {
+      // A reset whose day has passed takes effect now, as the person signs in.
+      const reset = factor ? await applyDueReset(resetDeps(admin, mfaDeps(admin, auth.token)), user.id) : false;
+      reply = { ok: true, has_password: await deps.hasPassword(user.id), second_step_ok: reset || (await secondStepOk(auth.user, auth.token, sessionPassed)), reset };
+    } else if (action === 'reset_request' || action === 'reset_skip') {
+      if (!(await staffPassed(auth))) reply = { ok: false, code: 'second_step_required' };
+      else if (action === 'reset_skip') reply = await skipDelay(resetDeps(admin, mfaDeps(admin, auth.token)), user.id, text(body.id));
+      else reply = await requestReset(resetDeps(admin, mfaDeps(admin, auth.token)), user.id, text(body.account).trim(), text(body.reason), text(body.identity_note));
+    }
     else if (action === 'email_code') reply = await emailCode(deps, user);
     else if (action === 'remove_number') reply = await removeNumber(deps, user, text(body.password), text(body.code).trim());
     else if (action === 'change_password') reply = await changePassword(passwordDeps(admin), user, text(body.current), text(body.password));

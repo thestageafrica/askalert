@@ -5,7 +5,7 @@
  */
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 import { preflight, jsonCors } from '../_shared/cors.ts';
-import { verifyUser } from '../_shared/auth.ts';
+import { staffPassed, verifyUser } from '../_shared/auth.ts';
 import { buildMessagesRequest, connectionTestInput, createClaudeClient, describeConnectionFailure } from '../_shared/claude/index.ts';
 import { createSupabaseRunnerDb } from '../_shared/claude/supabase-db.ts';
 
@@ -15,6 +15,7 @@ Deno.serve(async (request: Request) => {
 
   const auth = await verifyUser(request);
   if (!auth.ok) return auth.response;
+  if (!(await staffPassed(auth))) return jsonCors({ code: 'second_step_required' }, 403, request);
 
   const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
   const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';

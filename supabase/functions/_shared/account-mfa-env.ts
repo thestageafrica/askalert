@@ -1,6 +1,7 @@
 /** The platform calls behind two-factor. Nothing here logs a value: codes and tokens pass straight through. */
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 import type { MfaDeps } from './account-mfa.ts';
+import type { ResetDeps } from './account-mfa-reset.ts';
 import { makeRecoveryCodes, normaliseRecoveryCode } from './recovery-codes.ts';
 import { tokenClaims } from './second-step.ts';
 import { sendAccountMail } from './account-mail-send.ts';
@@ -58,5 +59,21 @@ export function mfaDeps(admin: SupabaseClient, token: string): MfaDeps {
     whatsappNotice: async (id, on) => {
       await admin.rpc('account_two_factor_notice', { p_user_id: id, p_on: on });
     },
+  };
+}
+
+export function resetDeps(admin: SupabaseClient, mfa: MfaDeps): ResetDeps {
+  return {
+    request: (actor, account, reason, note, cancelHash) =>
+      rpc(admin, 'mfa_reset_request', { p_actor: actor, p_user_id: account, p_reason: reason, p_identity_note: note || null, p_cancel_hash: cancelHash }),
+    skip: (actor, id) => rpc(admin, 'mfa_reset_skip_delay', { p_actor: actor, p_id: id }),
+    takeDue: (id) => rpc<boolean>(admin, 'mfa_reset_take_due', { p_user_id: id }),
+    removeFactors: mfa.removeFactors,
+    mail: sendAccountMail,
+    whatsappNotice: async (id) => {
+      await admin.rpc('account_two_factor_reset_notice', { p_user_id: id });
+    },
+    newToken: () => crypto.randomUUID().replace(/-/g, '') + crypto.randomUUID().replace(/-/g, ''),
+    hash: hashValue,
   };
 }

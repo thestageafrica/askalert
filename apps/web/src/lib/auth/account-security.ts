@@ -1,7 +1,7 @@
 /** Calls to the account-security function. The function checks who is calling; nothing here is trusted. */
 import { authClient } from './supabase-auth';
 
-export type SecurityReply = { ok: boolean; code?: string; has_password?: boolean; second_step_ok?: boolean };
+export type SecurityReply = { ok: boolean; code?: string; has_password?: boolean; second_step_ok?: boolean; reset?: boolean };
 
 export async function changePassword(current: string, password: string): Promise<SecurityReply> {
   const reply = (await accountSecurity('change_password', { current, password })) as SecurityReply & {
@@ -86,7 +86,7 @@ export async function signInByIdentifier(identifier: string, password: string, c
 
 export const FORGOT_ANSWER = 'If an account matches, we sent instructions.';
 
-export async function recovery(action: 'forgot' | 'reset', fields: Record<string, string>): Promise<SecurityReply> {
+export async function recovery(action: 'forgot' | 'reset' | 'cancel_reset', fields: Record<string, string>): Promise<SecurityReply> {
   const client = authClient();
   if (!client) return { ok: false, code: 'failed' };
   const { data, error } = await client.functions.invoke('auth-recovery', { body: { action, device: deviceId(), ...fields } });

@@ -20,3 +20,10 @@ export async function secondStepOk(user: FactorUser, token: string, passed: (use
   if (claims.aal === 'aal2') return true;
   return claims.session_id ? passed(user.id, claims.session_id) : false;
 }
+
+/** For staff actions: the session must actually have passed, so an account with no authenticator never passes. */
+export async function staffStepOk(user: FactorUser, token: string, passed: (userId: string, sessionId: string) => Promise<boolean>): Promise<boolean> {
+  const claims = tokenClaims(token);
+  if (claims.aal === 'aal2') return true;
+  return claims.session_id ? passed(user.id, claims.session_id) : false;
+}

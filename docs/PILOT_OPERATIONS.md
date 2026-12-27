@@ -424,3 +424,27 @@ One device belongs to one account at a time.
 
 - Confirm commission, processing fee and payout fee figures before live payments. Owner: ____
 - When to turn Sandbox mode off. Owner: ____
+
+## Two-factor for staff, and getting back in
+
+Every admin role must have two-factor. A staff account without it is asked to set it up at its next sign-in and can
+do nothing until then: the database refuses, not only the screen. Save the ten recovery codes shown at setup.
+
+**Lost the app, have a recovery code:** sign in, choose "Use a recovery code".
+
+**Lost both (break-glass):**
+
+1. Another super admin opens Settings → Reset two-factor, enters the account record ID and a reason.
+2. The person is emailed a cancel link. The reset takes effect at their next sign-in, 24 hours later at the earliest.
+3. Only a second super admin (not the one who asked, not the person) can skip the 24 hours.
+4. At that sign-in the authenticator and codes are removed and they set two-factor up again.
+
+Keep **at least two super admins**. Nobody can reset their own two-factor, so a single super admin who loses both
+the app and the codes cannot be helped from the admin app. The last resort is the Supabase dashboard (Authentication
+→ Users → the account → remove the authenticator factor), used by the project owner, who must write down when and why.
+
+**A user who lost both:** check who they are first, then use the same panel; a note of the check is required. They
+get the email with the cancel link, and a WhatsApp note if their chat is linked and was active in the last 24 hours.
+
+**Before the first deploy:** every current staff member will be asked to set two-factor up. Do this yourself first.
+

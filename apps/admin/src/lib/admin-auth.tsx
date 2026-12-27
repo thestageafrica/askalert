@@ -51,10 +51,28 @@ type AdminAuthContextValue = {
   startMfaEnroll: () => Promise<{ error: string | null }>;
   verifyMfaEnroll: (code: string) => Promise<{ error: string | null }>;
   verifyMfaChallenge: (code: string) => Promise<{ error: string | null }>;
+  verifyRecoveryCode: (code: string) => Promise<{ error: string | null }>;
+  /** Shown once, after setup, until the person says they saved them. */
+  recoveryCodes: string[] | null;
+  clearRecoveryCodes: () => void;
   acceptInvitation: () => Promise<boolean>;
   refreshRoles: () => Promise<AdminUiRole | null>;
   signOut: (everywhere?: boolean) => Promise<void>;
 };
+
+type SecurityReply = {
+  ok?: boolean;
+  code?: string;
+  reset?: boolean;
+  second_step_ok?: boolean;
+  session?: { access_token: string; refresh_token: string };
+  recovery_codes?: string[];
+};
+
+async function accountSecurity(client: NonNullable<ReturnType<typeof adminBrowserClient>>, body: Record<string, string>): Promise<SecurityReply> {
+  const { data, error } = await client.functions.invoke('account-security', { body });
+  return error || !data ? { ok: false } : (data as SecurityReply);
+}
 
 const AdminAuthContext = createContext<AdminAuthContextValue | null>(null);
 
@@ -68,6 +86,7 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
   const [mfaVerified, setMfaVerified] = useState(false);
   const [pendingMfaFactorId, setPendingMfaFactorId] = useState<string | null>(null);
   const [enrollState, setEnrollState] = useState<MfaEnrollState | null>(null);
+  const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null);
   const idleTimer = useRef<number | null>(null);
 
   const clearIdleTimer = () => {
@@ -119,9 +138,9 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
     }
     const { data, error } = await client.auth.mfa.listFactors();
     if (error) {
-      // MFA may be disabled on the project — still require password session only.
-      setMfaRequired(false);
-      setMfaVerified(true);
+      // Two-factor is required for staff: if it cannot be checked, nobody gets in.
+      setMfaRequired(true);
+      setMfaVerified(false);
       setPendingMfaFactorId(null);
       return;
     }
@@ -136,7 +155,18 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
     setPendingMfaFactorId(verified[0]!.id);
     // After password login AAL1; require challenge for AAL2.
     const { data: aal } = await client.auth.mfa.getAuthenticatorAssuranceLevel();
-    const ok = aal?.currentLevel === 'aal2';
+    let ok = aal?.currentLevel === 'aal2';
+    if (!ok) {
+      // A recovery code may already have let this session through, or a reset may be due.
+      const reply = await accountSecurity(client, { action: 'status' });
+      if (reply.reset) {
+        await client.auth.refreshSession();
+        setMfaVerified(false);
+        setPendingMfaFactorId(null);
+        return;
+      }
+      ok = reply.ok === true && reply.second_step_ok === true;
+    }
     setMfaVerified(Boolean(ok));
   }, [client]);
 
@@ -284,55 +314,30 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
     return { error: null };
   }, [client]);
 
-  const verifyMfaEnroll = useCallback(
-    async (code: string) => {
-      if (!client || !enrollState) {
-        return { error: 'Start authenticator setup first.' };
+  // The server checks the code (it counts wrong tries) and hands back the stronger session.
+  const sendCode = useCallback(
+    async (action: 'mfa_verify' | 'recovery_verify', code: string) => {
+      if (!client) {
+        return { error: 'Supabase is not configured.' };
       }
-      const challenge = await client.auth.mfa.challenge({ factorId: enrollState.factorId });
-      if (challenge.error || !challenge.data) {
-        return { error: challenge.error?.message ?? 'Challenge failed.' };
+      const reply = await accountSecurity(client, { action, code: code.trim() });
+      if (!reply.ok) {
+        return { error: reply.code === 'locked' ? 'Too many tries. Wait 15 minutes, then try again.' : 'That code is not right.' };
       }
-      const verified = await client.auth.mfa.verify({
-        factorId: enrollState.factorId,
-        challengeId: challenge.data.id,
-        code: code.trim(),
-      });
-      if (verified.error) {
-        return { error: verified.error.message };
-      }
+      if (reply.session) await client.auth.setSession(reply.session);
+      if (reply.recovery_codes) setRecoveryCodes(reply.recovery_codes);
       setEnrollState(null);
       setMfaVerified(true);
-      setPendingMfaFactorId(enrollState.factorId);
       touchAdminActivity();
       return { error: null };
     },
-    [client, enrollState],
+    [client],
   );
 
-  const verifyMfaChallenge = useCallback(
-    async (code: string) => {
-      if (!client || !pendingMfaFactorId) {
-        return { error: 'No authenticator is enrolled on this account.' };
-      }
-      const challenge = await client.auth.mfa.challenge({ factorId: pendingMfaFactorId });
-      if (challenge.error || !challenge.data) {
-        return { error: challenge.error?.message ?? 'Challenge failed.' };
-      }
-      const verified = await client.auth.mfa.verify({
-        factorId: pendingMfaFactorId,
-        challengeId: challenge.data.id,
-        code: code.trim(),
-      });
-      if (verified.error) {
-        return { error: verified.error.message };
-      }
-      setMfaVerified(true);
-      touchAdminActivity();
-      return { error: null };
-    },
-    [client, pendingMfaFactorId],
-  );
+  const verifyMfaEnroll = useCallback((code: string) => sendCode('mfa_verify', code), [sendCode]);
+  const verifyMfaChallenge = useCallback((code: string) => sendCode('mfa_verify', code), [sendCode]);
+  const verifyRecoveryCode = useCallback((code: string) => sendCode('recovery_verify', code), [sendCode]);
+  const clearRecoveryCodes = useCallback(() => setRecoveryCodes(null), []);
 
   const acceptInvitation = useCallback(async () => {
     if (!client) {
@@ -360,6 +365,9 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
       startMfaEnroll,
       verifyMfaEnroll,
       verifyMfaChallenge,
+      verifyRecoveryCode,
+      recoveryCodes,
+      clearRecoveryCodes,
       acceptInvitation,
       refreshRoles,
       signOut,
@@ -380,6 +388,9 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
       user,
       verifyMfaChallenge,
       verifyMfaEnroll,
+      verifyRecoveryCode,
+      recoveryCodes,
+      clearRecoveryCodes,
     ],
   );
 
