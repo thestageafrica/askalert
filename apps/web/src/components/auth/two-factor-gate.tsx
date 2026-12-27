@@ -12,7 +12,7 @@ import { TwoFactorChallenge } from './two-factor-challenge';
 /** Pages that must work before the second step: getting in, and getting back in. */
 const OPEN = ['/auth/sign-in', '/auth/sign-up', '/auth/forgot-password', '/auth/reset-password', '/auth/cancel-reset', '/contact'];
 
-type Answer = { sessionId: string; need: 'totp' | 'code' | null };
+type Answer = { sessionId: string; need: 'totp' | 'code' | null; whatsapp: boolean };
 
 /**
  * A signed-in person who still owes the second step sees only the challenge. The database refuses them anyway; this
@@ -32,7 +32,7 @@ export function TwoFactorGate({ children }: { children: ReactNode }) {
     void accountSecurity('status', { device: deviceId() }).then(async (reply) => {
       // A staff reset removed the authenticator: take the new account details.
       if (reply.reset) await authClient()?.auth.refreshSession();
-      if (live) setAnswer({ sessionId, need: reply.ok && reply.second_step_ok ? null : (reply.need ?? 'code') });
+      if (live) setAnswer({ sessionId, need: reply.ok && reply.second_step_ok ? null : (reply.need ?? 'code'), whatsapp: reply.whatsapp === true });
     });
     return () => {
       live = false;
@@ -43,5 +43,5 @@ export function TwoFactorGate({ children }: { children: ReactNode }) {
   if (!answer || answer.sessionId !== sessionId) return <p className="p-6 text-center text-sm text-muted-foreground">Checking your sign-in…</p>;
   if (!answer.need) return <>{children}</>;
   // Reload, so everything that was refused is asked for again.
-  return <TwoFactorChallenge need={answer.need} onPassed={() => window.location.reload()} onSignOut={() => void signOut()} />;
+  return <TwoFactorChallenge need={answer.need} whatsapp={answer.whatsapp} onPassed={() => window.location.reload()} onSignOut={() => void signOut()} />;
 }

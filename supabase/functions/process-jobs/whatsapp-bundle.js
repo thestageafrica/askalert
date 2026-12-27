@@ -4431,6 +4431,10 @@ function detectPhoneVerifyCode(text3) {
   if (!match?.[1]) return null;
   return `AA-${match[1].toUpperCase()}`;
 }
+function detectLoginCode(text3) {
+  const match = /^\s*LOGIN[\s:]*(\d{3})[\s-]?(\d{3})\s*$/i.exec(text3 ?? "");
+  return match ? `${match[1]}${match[2]}` : null;
+}
 function phoneVerifyReplyBody(outcome, meta) {
   switch (outcome) {
     case "verified":
@@ -13162,6 +13166,22 @@ function optOutAck() {
 function optInAck() {
   return "Welcome back. You can message AskAlert on WhatsApp again.";
 }
+function signInCopy(out, siteUrl) {
+  switch (out.result) {
+    case "ask":
+      return `A sign-in to your AskAlert account was started from ${out.browser ?? "a browser"} on ${out.os ?? "an unknown system"}${out.place ? `, near ${out.place}` : ""}.
+
+Reply 1 to allow, 2 to block. Only allow it if you started it yourself.`;
+    case "no_account":
+      return `No AskAlert account uses this number yet. Create my account: ${siteUrl.replace(/\/$/, "")}/auth/sign-up/`;
+    case "allowed":
+      return "Done. Go back to your browser to continue.";
+    case "blocked":
+      return "Blocked. Nobody was signed in. We have emailed you: if you did not start this, change your password.";
+    default:
+      return "That sign-in code is not active. Start again on the sign-in page and send the new code.";
+  }
+}
 async function writeOutbox(store, config, identity, threadId, idempotencyKey, body, extra) {
   const status = initialOutboxStatus(config, identity.phoneE164);
   const result = await store.enqueueOutbox({
@@ -13445,7 +13465,8 @@ async function processInboundEventInner(event, config, baseStore, ctx, claude, m
       );
       return { outbox, quiet: "rate_limited" };
     }
-    const rawBody = event.text ?? (event.kind === "unsupported" ? "[unsupported]" : event.kind === "audio" ? "[voice note]" : null);
+    const loginCode = store.signIn ? detectLoginCode(event.text) : null;
+    const rawBody = (loginCode ? "[sign-in code]" : event.text) ?? (event.kind === "unsupported" ? "[unsupported]" : event.kind === "audio" ? "[voice note]" : null);
     let storedBody = rawBody;
     let filtered = false;
     if (storedBody) {
@@ -13496,6 +13517,16 @@ async function processInboundEventInner(event, config, baseStore, ctx, claude, m
         inboundAt,
         humanControlled: Boolean(thread.humanControlled)
       });
+    }
+    if (store.signIn && !identity.blocked && !refused) {
+      const answer = loginCode || event.replyId ? null : /^\s*([12])\s*$/.exec(event.text ?? "")?.[1];
+      const out = loginCode ? await store.signIn.code(loginCode, phoneE164, event.wamid) : answer ? await store.signIn.reply(phoneE164, answer === "1", event.wamid) : null;
+      if (out && out.result !== "none") {
+        if (out.result === "duplicate") return { outbox, quiet: "duplicate" };
+        if (out.result === "locked") return { outbox, quiet: "rate_limited" };
+        if (await writeOutbox(store, config, identity, thread.id, `login:${event.wamid}`, signInCopy(out, config.siteUrl))) outbox += 1;
+        return { outbox };
+      }
     }
     let captureEvent = event;
     let skipCaptureForMedia = false;

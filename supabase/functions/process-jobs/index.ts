@@ -51,6 +51,7 @@ import { NOT_BRANDED, sendEmail as sendBrandedEmail } from '../_shared/auth-emai
 import { resolveNotificationSender } from '../_shared/auth-email/senders.ts';
 import { checkRefund, refundIdFromWebhook, type RefundAttempt } from '../_shared/flw-refunds.ts';
 import { staffPassed } from '../_shared/auth.ts';
+import { signInHook } from './sign-in-hook.ts';
 
 const SITE_URL = publicSiteUrl(
   Deno.env.get('EMAIL_SITE_URL') ?? Deno.env.get('NEXT_PUBLIC_SITE_URL')
@@ -1109,8 +1110,9 @@ Deno.serve(async (request) => {
       await syncServiceSwitches(client as never).catch(() => undefined);
     }
     const config = loadWhatsAppConfig();
-    const store: ReturnType<typeof createSupabaseWhatsAppStore> & { booking?: unknown; bank?: unknown } =
+    const store: ReturnType<typeof createSupabaseWhatsAppStore> & { booking?: unknown; bank?: unknown; signIn?: unknown } =
       createSupabaseWhatsAppStore(client as never, safeLog);
+    store.signIn = signInHook(client as never);
     // Prompt 134: booking buttons. Without the signing secret no booking button is ever accepted.
     const bookingSecret = Deno.env.get('BOOKING_BUTTON_SECRET') ?? '';
     if (bookingSecret) {

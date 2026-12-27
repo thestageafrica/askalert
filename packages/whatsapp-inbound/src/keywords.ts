@@ -93,6 +93,12 @@ export function detectPhoneVerifyCode(text: string | undefined): string | null {
   return `AA-${match[1].toUpperCase()}`;
 }
 
+/** "LOGIN 482 913", the whole message. */
+export function detectLoginCode(text: string | undefined): string | null {
+  const match = /^\s*LOGIN[\s:]*(\d{3})[\s-]?(\d{3})\s*$/i.exec(text ?? '');
+  return match ? `${match[1]}${match[2]}` : null;
+}
+
 export type PhoneVerifyOutcome =
   | 'verified'
   | 'already_processed'

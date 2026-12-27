@@ -10,6 +10,7 @@
  *   { action: "recovery_new" }   → new recovery codes, with a code from the app
  *   { action: "reset_request" | "reset_skip" } → super admin only: a lost authenticator, after a day's wait
  *   { action: "code_send" | "code_verify" } → the emailed second-step code, for an account with no authenticator
+ *   { action: "wa_start" | "wa_check" } → WhatsApp as the second step
  *   { action: "devices" | "forget_device" } → remembered devices
  * Before the second step is passed only status and the actions that pass it are allowed.
  * The account comes from the token, never from the body. Logs hold the function name, outcome and duration only.
@@ -20,6 +21,8 @@ import { freshCheck, replaceRecoveryCodes, turnOff, useRecovery, verifySecondSte
 import { codeDeps, mfaDeps, resetDeps, sixDigits } from '../_shared/account-mfa-env.ts';
 import { applyDueReset, requestReset, skipDelay } from '../_shared/account-mfa-reset.ts';
 import { verifiedFactor } from '../_shared/second-step.ts';
+import { checkWaLogin, roughPlace, startWaLogin } from '../_shared/wa-login.ts';
+import { waDeps } from '../_shared/wa-login-env.ts';
 import { checkLoginCode, deviceLabels, sendLoginCode, tellOfNewDevice, type Visit } from '../_shared/account-second-code.ts';
 import { sendAccountMail } from '../_shared/account-mail-send.ts';
 import { emailCode, removeNumber, type RemoveNumberDeps, type Reply } from '../_shared/account-security.ts';
@@ -70,7 +73,9 @@ Deno.serve(async (req: Request) => {
       await tellOfNewDevice(codes, user, seen, `${labels.browser} on ${labels.os}`, secondStep);
       return seen;
     };
-    const PASSING = ['status', 'mfa_verify', 'recovery_verify', 'code_send', 'code_verify'];
+    const hasWhatsApp = async (id: string) =>
+      Boolean((await admin.from('profiles').select('phone_verified_at').eq('id', id).maybeSingle()).data?.phone_verified_at);
+    const PASSING = ['status', 'mfa_verify', 'recovery_verify', 'code_send', 'code_verify', 'wa_start', 'wa_check'];
     let reply: Reply;
     if (!PASSING.includes(action) && !state.ok) reply = { ok: false, code: 'second_step_required' };
     else if (action === 'mfa_verify' || action === 'recovery_verify' || action === 'code_verify') {
@@ -81,6 +86,20 @@ Deno.serve(async (req: Request) => {
         : await checkLoginCode(codes, user, code);
       if (reply.ok) await visit(true, body.remember === true);
     } else if (action === 'code_send') reply = await sendLoginCode(codes, user);
+    else if (action === 'wa_start') {
+      reply = await startWaLogin(waDeps(admin), {
+        purpose: 'second_step', userId: user.id, sessionId: auth.sessionId, ...labels,
+        place: roughPlace((name) => req.headers.get(name)), ip: req.headers.get('cf-connecting-ip') ?? user.id,
+      });
+    } else if (action === 'wa_check') {
+      // Only the session that asked can spend it.
+      const claim = await checkWaLogin(waDeps(admin), text(body.attempt), (seen) => seen.user_id === user.id && seen.session_id === auth.sessionId);
+      if (claim.status === 'allowed' && auth.sessionId) {
+        await rpc(admin, 'second_step_grant', { p_user_id: user.id, p_session_id: auth.sessionId, p_method: 'whatsapp' });
+        await visit(true, body.remember === true);
+      }
+      reply = { ok: true, status: claim.status };
+    }
     else if (action === 'devices') reply = { ok: true, devices: await rpc(admin, 'device_list', { p_user_id: user.id }) };
     else if (action === 'forget_device') {
       await rpc(admin, 'device_remove', { p_user_id: user.id, p_device_id: text(body.id) || null });
@@ -95,7 +114,7 @@ Deno.serve(async (req: Request) => {
       if (ok) {
         for (const id of await rpc<string[]>(admin, 'mfa_unapproved_factors', { p_user_id: user.id })) await admin.auth.admin.mfa.deleteFactor({ id, userId: user.id });
       }
-      reply = { ok: true, has_password: await deps.hasPassword(user.id), second_step_ok: ok, need: ok ? null : after.need, reset };
+      reply = { ok: true, has_password: await deps.hasPassword(user.id), second_step_ok: ok, need: ok ? null : after.need, reset, whatsapp: await hasWhatsApp(user.id) };
     } else if (action === 'reset_request' || action === 'reset_skip') {
       if (!(await staffPassed(auth))) reply = { ok: false, code: 'second_step_required' };
       else if (action === 'reset_skip') reply = await skipDelay(resetDeps(admin, mfa()), user.id, text(body.id));

@@ -1,7 +1,7 @@
 /** The three account emails, in the shared branded layout. Says nothing about who on failure. */
 import { renderEmail, type RenderEmailInput } from './auth-email/email.ts';
 
-export type AccountMailKind = 'number_removed' | 'email_code' | 'password_changed' | 'password_reset' | 'two_factor_on' | 'two_factor_off' | 'recovery_used' | 'two_factor_reset_waiting' | 'login_code' | 'new_device';
+export type AccountMailKind = 'number_removed' | 'email_code' | 'password_changed' | 'password_reset' | 'two_factor_on' | 'two_factor_off' | 'recovery_used' | 'two_factor_reset_waiting' | 'login_code' | 'new_device' | 'signin_blocked';
 
 export type AccountMailData = { code?: string; link?: string; device?: string };
 
@@ -70,6 +70,13 @@ const COPY: Record<AccountMailKind, (data: AccountMailData) => Omit<RenderEmailI
     intro: `Your account was signed in from a new device: ${data.device ?? 'unknown'}. If this was not you, reset your password now.`,
     button: { label: 'Reset password', absoluteUrl: `${SITE}/auth/forgot-password/` },
     footnote: 'You can remove remembered devices on your Security page.',
+  }),
+  signin_blocked: () => ({
+    subject: 'A sign-in to your AskAlert account was blocked',
+    heading: 'Sign-in blocked',
+    intro: 'A WhatsApp sign-in was started and you blocked it. Nobody was signed in. If you did not start it, reset your password.',
+    button: { label: 'Reset password', absoluteUrl: `${SITE}/auth/forgot-password/` },
+    footnote: 'AskAlert will never ask you to send a code somebody else gave you.',
   }),
   password_reset: (data) => ({
     subject: 'Set a new AskAlert password',

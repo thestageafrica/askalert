@@ -7,10 +7,11 @@ import { accountSecurity, deviceId, securityMessage } from '../../lib/auth/accou
 import { passSecondStep } from '../../lib/auth/account-mfa';
 import { CodeField } from './code-field';
 import { RememberDevice } from './remember-device';
+import { WhatsAppLogin } from './whatsapp-login';
 
-type Way = 'totp' | 'recovery' | 'email';
+type Way = 'totp' | 'recovery' | 'email' | 'whatsapp';
 
-export function TwoFactorChallenge({ need, onPassed, onSignOut }: { need: 'totp' | 'code'; onPassed: () => void; onSignOut: () => void }) {
+export function TwoFactorChallenge({ need, whatsapp, onPassed, onSignOut }: { need: 'totp' | 'code'; whatsapp?: boolean; onPassed: () => void; onSignOut: () => void }) {
   const [way, setWay] = useState<Way | null>(need === 'totp' ? 'totp' : null);
   const [code, setCode] = useState('');
   const [remember, setRemember] = useState(false);
@@ -48,7 +49,9 @@ export function TwoFactorChallenge({ need, onPassed, onSignOut }: { need: 'totp'
             ? 'Enter the 6-digit code from your authenticator app.'
             : way === 'email'
               ? 'Enter the 6-digit code we emailed you. It works for 10 minutes.'
-              : 'Your password was right. Choose how to get a code.'}
+              : way === 'whatsapp'
+                ? 'Confirm on WhatsApp.'
+                : 'Your password was right. Choose how to get a code.'}
       </p>
       {notice ? (
         <p role="alert" className="text-sm text-foreground">
@@ -56,9 +59,28 @@ export function TwoFactorChallenge({ need, onPassed, onSignOut }: { need: 'totp'
         </p>
       ) : null}
       {way === null ? (
-        <Button type="button" className="min-h-11 w-full" loading={busy} onClick={() => void sendEmail()}>
-          Email me a code
-        </Button>
+        <>
+          <Button type="button" className="min-h-11 w-full" loading={busy} onClick={() => void sendEmail()}>
+            Email me a code
+          </Button>
+          {whatsapp ? (
+            <Button type="button" variant="secondary" className="min-h-11 w-full" onClick={() => setWay('whatsapp')}>
+              Use WhatsApp
+            </Button>
+          ) : null}
+        </>
+      ) : way === 'whatsapp' ? (
+        <>
+          <RememberDevice checked={remember} onChange={setRemember} />
+          <WhatsAppLogin
+            start={() => accountSecurity('wa_start')}
+            check={(attempt) => accountSecurity('wa_check', { attempt, device: deviceId(), remember })}
+            onDone={onPassed}
+          />
+          <button type="button" className="min-h-11 text-sm font-semibold text-foreground underline underline-offset-2" onClick={() => setWay(null)}>
+            Use email instead
+          </button>
+        </>
       ) : (
         <form
           className="space-y-3"

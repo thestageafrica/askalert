@@ -29,6 +29,7 @@ import {
 import {
   detectCommandKeyword,
   detectPhoneVerifyCode,
+  detectLoginCode,
   helpBody,
   humanAckBody,
   menuBody,
@@ -191,6 +192,11 @@ export type WhatsAppStore = {
     quoteId?: string | null;
     listAtSeconds?: number | null;
   }) => Promise<{ ok: true; bookingId?: string | null; notice?: string | null } | { ok: false; error: string }>;
+  /** Signing in to the web by WhatsApp. `reply` answers 'none' when no sign-in is waiting for a 1 or 2. */
+  signIn?: {
+    code: (code: string, phoneE164: string, wamid: string) => Promise<{ result: string; browser?: string; os?: string; place?: string | null }>;
+    reply: (phoneE164: string, allow: boolean, wamid: string) => Promise<{ result: string }>;
+  };
   /** Prompt 134: booking buttons and the typed answers to the questions they ask. */
   booking?: Omit<BookingInboundDeps, 'getPending' | 'setPending' | 'clearPending'>;
   /** The vendor's payout account on WhatsApp (Yes / No on the name). */
@@ -427,6 +433,24 @@ function optOutAck(): string {
 
 function optInAck(): string {
   return 'Welcome back. You can message AskAlert on WhatsApp again.';
+}
+
+function signInCopy(out: { result: string; browser?: string; os?: string; place?: string | null }, siteUrl: string): string {
+  switch (out.result) {
+    case 'ask':
+      return (
+        `A sign-in to your AskAlert account was started from ${out.browser ?? 'a browser'} on ${out.os ?? 'an unknown system'}${out.place ? `, near ${out.place}` : ''}.\n\n` +
+        'Reply 1 to allow, 2 to block. Only allow it if you started it yourself.'
+      );
+    case 'no_account':
+      return `No AskAlert account uses this number yet. Create my account: ${siteUrl.replace(/\/$/, '')}/auth/sign-up/`;
+    case 'allowed':
+      return 'Done. Go back to your browser to continue.';
+    case 'blocked':
+      return 'Blocked. Nobody was signed in. We have emailed you: if you did not start this, change your password.';
+    default:
+      return 'That sign-in code is not active. Start again on the sign-in page and send the new code.';
+  }
 }
 
 async function writeOutbox(
@@ -859,8 +883,10 @@ async function processInboundEventInner(
       return { outbox, quiet: 'rate_limited' };
     }
 
+    const loginCode = store.signIn ? detectLoginCode(event.text) : null;
+    // A sign-in code is a secret: staff reading the chat never see it.
     const rawBody =
-      event.text ??
+      (loginCode ? '[sign-in code]' : event.text) ??
       (event.kind === 'unsupported'
         ? '[unsupported]'
         : event.kind === 'audio'
@@ -931,6 +957,22 @@ async function processInboundEventInner(
         inboundAt,
         humanControlled: Boolean(thread.humanControlled),
       });
+    }
+
+    // Sign-in comes before the menus, a staff takeover and quiet hours: the person is waiting at the screen.
+    if (store.signIn && !identity.blocked && !refused) {
+      const answer = loginCode || event.replyId ? null : /^\s*([12])\s*$/.exec(event.text ?? '')?.[1];
+      const out = loginCode
+        ? await store.signIn.code(loginCode, phoneE164, event.wamid)
+        : answer
+          ? await store.signIn.reply(phoneE164, answer === '1', event.wamid)
+          : null;
+      if (out && out.result !== 'none') {
+        if (out.result === 'duplicate') return { outbox, quiet: 'duplicate' };
+        if (out.result === 'locked') return { outbox, quiet: 'rate_limited' };
+        if (await writeOutbox(store, config, identity, thread.id, `login:${event.wamid}`, signInCopy(out, config.siteUrl))) outbox += 1;
+        return { outbox };
+      }
     }
 
     let captureEvent: InboundEvent = event;
