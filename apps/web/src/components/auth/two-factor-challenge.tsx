@@ -11,7 +11,7 @@ import { WhatsAppLogin } from './whatsapp-login';
 
 type Way = 'totp' | 'recovery' | 'email' | 'whatsapp';
 
-export function TwoFactorChallenge({ need, whatsapp, onPassed, onSignOut }: { need: 'totp' | 'code'; whatsapp?: boolean; onPassed: () => void; onSignOut: () => void }) {
+export function TwoFactorChallenge({ need, whatsapp, onPassed, onSignOut }: { need: 'totp' | 'code' | 'frozen'; whatsapp?: boolean; onPassed: () => void; onSignOut: () => void }) {
   const [way, setWay] = useState<Way | null>(need === 'totp' ? 'totp' : null);
   const [code, setCode] = useState('');
   const [remember, setRemember] = useState(false);
@@ -36,6 +36,21 @@ export function TwoFactorChallenge({ need, whatsapp, onPassed, onSignOut }: { ne
     if (reply.ok) onPassed();
     else setNotice(securityMessage(reply.code));
   };
+
+  if (need === 'frozen') {
+    return (
+      <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center gap-4 px-4">
+        <h1 className="text-2xl font-extrabold text-foreground">Account frozen</h1>
+        <p className="text-sm text-foreground">Sign-in is frozen on this account. Contact support; we will check it is you.</p>
+        <Link href="/contact/" className="font-semibold underline underline-offset-2">
+          Contact support
+        </Link>
+        <button type="button" className="min-h-11 text-sm text-muted-foreground underline underline-offset-2" onClick={onSignOut}>
+          Sign out
+        </button>
+      </main>
+    );
+  }
 
   const title = need === 'totp' ? 'Two-factor code' : 'Check it is you';
 

@@ -1,7 +1,7 @@
 /** Calls to the account-security function. The function checks who is calling; nothing here is trusted. */
 import { authClient } from './supabase-auth';
 
-export type SecurityReply = { ok: boolean; code?: string; has_password?: boolean; second_step_ok?: boolean; reset?: boolean; need?: 'totp' | 'code' | null; devices?: unknown; status?: string; login?: string; attempt?: string; session?: { access_token: string; refresh_token: string }; whatsapp?: boolean };
+export type SecurityReply = { ok: boolean; code?: string; has_password?: boolean; second_step_ok?: boolean; reset?: boolean; need?: 'totp' | 'code' | 'frozen' | null; need_code?: boolean; devices?: unknown; status?: string; login?: string; attempt?: string; session?: { access_token: string; refresh_token: string }; whatsapp?: boolean };
 
 export async function changePassword(current: string, password: string, totp = ''): Promise<SecurityReply> {
   const reply = (await accountSecurity('change_password', { current, password, totp })) as SecurityReply & {
@@ -36,6 +36,7 @@ const MESSAGES: Record<string, string> = {
   wrong_email_code: 'That emailed code is not right, or it has expired.',
   no_authenticator: 'Two-factor is not set up. Start again.',
   second_step_required: 'Enter your two-factor code first.',
+  bad_link: 'That request has expired. Start again.',
   too_many_sends: 'You have had three codes. Wait 10 minutes, then try again.',
   wrong_recovery_code: 'That recovery code is not right, or it has been used.',
   locked: 'Too many tries. Wait 15 minutes, then try again.',
@@ -87,7 +88,7 @@ export async function signInByIdentifier(identifier: string, password: string, c
 
 export const FORGOT_ANSWER = 'If an account matches, we sent instructions.';
 
-export async function recovery(action: 'forgot' | 'reset' | 'cancel_reset' | 'wa_start' | 'wa_check', fields: Record<string, string>): Promise<SecurityReply> {
+export async function recovery(action: 'forgot' | 'reset' | 'cancel_reset' | 'wa_start' | 'wa_check' | 'wa_reset', fields: Record<string, string>): Promise<SecurityReply> {
   const client = authClient();
   if (!client) return { ok: false, code: 'failed' };
   const { data, error } = await client.functions.invoke('auth-recovery', { body: { action, device: deviceId(), ...fields } });

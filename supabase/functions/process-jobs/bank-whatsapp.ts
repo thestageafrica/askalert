@@ -162,6 +162,7 @@ export function createBankDeps(client: JobClient, log: SafeLog, siteUrl: string)
       const ctx = ctxRes.data as Json | null;
       if (!ctx || ctx.vendor !== true) return { status: 'error' as const };
       if (ctx.identity_ok !== true) return { status: 'identity_not_verified' as const };
+      if ((await client.rpc('payout_lock_until', { p_user_id: input.userId })).data) return { status: 'payout_locked' as const };
       const key = await keyFor();
       if (!key) return { status: 'error' as const };
       const again = await flw('/accounts/resolve', key, { account_number: input.accountNumber, account_bank: String(c.bank_code) });

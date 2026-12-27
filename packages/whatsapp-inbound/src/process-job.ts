@@ -196,6 +196,8 @@ export type WhatsAppStore = {
   signIn?: {
     code: (code: string, phoneE164: string, wamid: string) => Promise<{ result: string; browser?: string; os?: string; place?: string | null }>;
     reply: (phoneE164: string, allow: boolean, wamid: string) => Promise<{ result: string }>;
+    /** BLOCK after a reset by WhatsApp. False when there was none: the word is then an ordinary message. */
+    block?: (phoneE164: string) => Promise<boolean>;
   };
   /** Prompt 134: booking buttons and the typed answers to the questions they ask. */
   booking?: Omit<BookingInboundDeps, 'getPending' | 'setPending' | 'clearPending'>;
@@ -446,6 +448,8 @@ function signInCopy(out: { result: string; browser?: string; os?: string; place?
       return `No AskAlert account uses this number yet. Create my account: ${siteUrl.replace(/\/$/, '')}/auth/sign-up/`;
     case 'allowed':
       return 'Done. Go back to your browser to continue.';
+    case 'frozen':
+      return 'Your AskAlert account is now frozen and signed out everywhere. Contact support to unfreeze it.';
     case 'blocked':
       return 'Blocked. Nobody was signed in. We have emailed you: if you did not start this, change your password.';
     default:
@@ -962,7 +966,10 @@ async function processInboundEventInner(
     // Sign-in comes before the menus, a staff takeover and quiet hours: the person is waiting at the screen.
     if (store.signIn && !identity.blocked && !refused) {
       const answer = loginCode || event.replyId ? null : /^\s*([12])\s*$/.exec(event.text ?? '')?.[1];
-      const out = loginCode
+      const blocked = !loginCode && /^\s*block\s*$/i.test(event.text ?? '') && (await store.signIn.block?.(phoneE164)) === true;
+      const out = blocked
+        ? { result: 'frozen' }
+        : loginCode
         ? await store.signIn.code(loginCode, phoneE164, event.wamid)
         : answer
           ? await store.signIn.reply(phoneE164, answer === '1', event.wamid)

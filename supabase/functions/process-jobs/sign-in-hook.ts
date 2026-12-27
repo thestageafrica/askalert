@@ -20,5 +20,6 @@ export function signInHook(admin: SupabaseClient) {
       }
       return { result: out.result };
     },
+    block: (phoneE164: string) => rpc<boolean>(admin, 'wa_block', { p_phone: phoneE164 }),
   };
 }

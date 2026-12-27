@@ -29,7 +29,7 @@ export type BankAnswerResult = {
 };
 
 export type BankFinishResult = {
-  status: 'confirmed' | 'number_changed' | 'account_changed' | 'check_not_usable' | 'identity_not_verified' | 'error';
+  status: 'confirmed' | 'number_changed' | 'account_changed' | 'check_not_usable' | 'identity_not_verified' | 'payout_locked' | 'error';
   changed?: boolean;
 };
 
@@ -153,6 +153,8 @@ export async function handleBankText(
         return [text('That is not the account that was approved. Tap the approval message again and send the approved account, or send "add bank" to start again.')];
       case 'identity_not_verified':
         return [text('We need to finish verifying your identity first. Open the app to continue.')];
+      case 'payout_locked':
+        return [text('Your password was reset by WhatsApp recently, so the payout account cannot be changed yet. Try again in a few days.')];
       case 'check_not_usable':
         return [text('That approval has expired. Send "add bank" to start again.')];
       default:

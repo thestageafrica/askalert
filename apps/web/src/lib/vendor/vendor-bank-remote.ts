@@ -57,6 +57,7 @@ const MESSAGES: Record<string, string> = {
   too_many_checks: 'Too many tries. Please wait an hour and try again.',
   invalid_input: 'Check the bank and enter all 10 digits.',
   check_not_usable: 'This check has expired. Please start again.',
+  payout_locked: 'Your password was reset by WhatsApp recently, so the payout account cannot be changed yet. Try again in a few days.',
   number_changed: 'The number is not the one we checked. Please start again.',
   account_changed: 'The account details changed. Please start again.',
   provider_not_configured: 'Account checks are not ready yet. Please try again later.',

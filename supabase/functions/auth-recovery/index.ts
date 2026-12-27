@@ -1,15 +1,16 @@
 /**
  * auth-recovery: { action: "forgot", identifier }, { action: "reset", token, password } and
- * { action: "cancel_reset", token } (the link in a two-factor reset email), and { action: "wa_start" | "wa_check" }
- * to sign in by WhatsApp. Open to signed-out visitors. Logs hold the function name, outcome and duration only.
+ * { action: "cancel_reset", token } (the link in a two-factor reset email), and { action: "wa_start" | "wa_check" | "wa_reset" }
+ * to sign in, or reset a password, by WhatsApp. Open to signed-out visitors. Logs hold the function name, outcome and duration only.
  */
 import { preflight, jsonCors } from '../_shared/cors.ts';
 import { forgotPassword, resetPassword, type RecoveryDeps } from '../_shared/account-recovery.ts';
 import { passwordDeps } from '../_shared/account-password-env.ts';
 import { sendAccountMail } from '../_shared/account-mail-send.ts';
 import { deviceLabels, tellOfNewDevice, type Visit } from '../_shared/account-second-code.ts';
-import { codeDeps } from '../_shared/account-mfa-env.ts';
-import { checkWaLogin, roughPlace, startWaLogin } from '../_shared/wa-login.ts';
+import { useRecovery } from '../_shared/account-mfa.ts';
+import { codeDeps, mfaDeps } from '../_shared/account-mfa-env.ts';
+import { checkWaLogin, resetByWhatsApp, roughPlace, startWaLogin, type WaResetDeps } from '../_shared/wa-login.ts';
 import { sessionFor, waDeps } from '../_shared/wa-login-env.ts';
 import { clientIp, hashValue, logOutcome, rpc, serviceClient, throttleBegin, verifyTurnstile } from '../_shared/account-env.ts';
 
@@ -43,8 +44,43 @@ Deno.serve(async (req: Request) => {
     };
     const action = text(body.action, 16);
     const labels = deviceLabels(req.headers.get('user-agent') ?? '');
+    const emailOf = async (id: string) => (await admin.auth.admin.getUserById(id)).data.user?.email ?? null;
+    const resetDeps: WaResetDeps = {
+      ...waDeps(admin),
+      owner: shared.owner,
+      factor: async (id) => {
+        const factors = (await admin.auth.admin.getUserById(id)).data.user?.factors ?? [];
+        const unapproved = await rpc<string[]>(admin, 'mfa_unapproved_factors', { p_user_id: id });
+        return factors.find((f) => f.status === 'verified' && !unapproved.includes(f.id))?.id ?? null;
+      },
+      // Checked with a throwaway session made here, which the reset then ends with all the others.
+      secondFactor: async (id, factorId, code) => {
+        const temporary = await sessionFor(admin, id);
+        const email = await emailOf(id);
+        if (!temporary || !email) return { ok: false, code: 'failed' };
+        const mfa = mfaDeps(admin, temporary.access_token);
+        if (!/^\d{6}$/.test(code)) return useRecovery(mfa, { id, email }, code);
+        if (!(await mfa.throttleBegin(`mfa:${id}`))) return { ok: false, code: 'locked' };
+        if (!(await mfa.verifyCode(factorId, code))) return { ok: false, code: 'wrong_code' };
+        await mfa.throttleSuccess(`mfa:${id}`);
+        return { ok: true };
+      },
+      setPassword: deps.setPassword,
+      done: async (id) => {
+        await rpc<null>(admin, 'wa_recovery_done', { p_user_id: id });
+      },
+      mail: async (id) => {
+        const email = await emailOf(id);
+        if (email) await sendAccountMail(email, 'password_changed');
+      },
+    };
     /** Signing in with WhatsApp: an allowed attempt is exchanged for a session, once. */
     const checkSignIn = async () => {
+      // A reset attempt is only looked at here: it is spent when the new password is saved.
+      const peek = await checkWaLogin(waDeps(admin), text(body.attempt, 64), () => true, false);
+      if (peek.status === 'allowed' && peek.purpose === 'recovery' && peek.user_id) {
+        return { ok: true, status: 'allowed', need_code: Boolean(await resetDeps.factor(peek.user_id)) };
+      }
       const claim = await checkWaLogin(waDeps(admin), text(body.attempt, 64), (seen) => seen.purpose === 'signin');
       if (claim.status !== 'allowed' || !claim.user_id) return { ok: true, status: claim.status };
       const session = await sessionFor(admin, claim.user_id);
@@ -63,10 +99,12 @@ Deno.serve(async (req: Request) => {
     const reply: { ok: boolean; code?: string } =
       action === 'wa_start'
         ? await startWaLogin(waDeps(admin), {
-            purpose: 'signin', userId: null, sessionId: null, ...labels, place: roughPlace((name) => req.headers.get(name)), ip,
+            purpose: text(body.purpose, 16) === 'recovery' ? 'recovery' : 'signin', userId: null, sessionId: null, ...labels, place: roughPlace((name) => req.headers.get(name)), ip,
           })
         : action === 'wa_check'
           ? await checkSignIn()
+          : action === 'wa_reset'
+          ? await resetByWhatsApp(resetDeps, { attempt: text(body.attempt, 64), password: text(body.password, 200), code: text(body.code, 32).trim() })
           : action === 'forgot'
         ? await forgotPassword(deps, { identifier: text(body.identifier, 320), captchaToken: text(body.captcha_token, 4096), device: text(body.device, 64), ip })
         : action === 'reset'

@@ -133,6 +133,9 @@ Deno.serve(async (req: Request) => {
     if (account.slice(-4) !== c.last4) return jsonCors({ code: 'number_changed' }, 409, req);
     if (ctx.identity_ok !== true) return jsonCors({ code: 'identity_not_verified' }, 409, req);
 
+    // No new payout account for a while after a password reset by WhatsApp.
+    if ((await admin.rpc('payout_lock_until', { p_user_id: auth.userId })).data) return jsonCors({ code: 'payout_locked' }, 409, req);
+
     // Where the money goes: the person proves themselves again, with two-factor where it is on.
     const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
     const proof = await freshCheck(mfaDeps(admin, auth.token), { id: auth.userId, email: auth.email }, verifiedFactor(auth.user), {

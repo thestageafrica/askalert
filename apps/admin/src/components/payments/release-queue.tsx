@@ -42,7 +42,7 @@ const day = (iso: string) => new Date(iso).toLocaleDateString('en-NG', { day: 'n
 
 type Route = 'transfer' | 'manual';
 
-function Row({ row, handled, mode, transfersAllowed, defaultRoute, onDone }: { row: QueueRow; handled: HandlingMap; mode: string; transfersAllowed: boolean; defaultRoute: Route; onDone: (message: string) => void }) {
+function Row({ row, lockedUntil, handled, mode, transfersAllowed, defaultRoute, onDone }: { row: QueueRow; lockedUntil?: string; handled: HandlingMap; mode: string; transfersAllowed: boolean; defaultRoute: Route; onDone: (message: string) => void }) {
   const [route, setRoute] = useState<Route>('manual');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<MoneyProblem | null>(null);
@@ -124,6 +124,11 @@ function Row({ row, handled, mode, transfersAllowed, defaultRoute, onDone }: { r
           {row.state === 'processing' ? <p className="text-xs text-muted-foreground">{sinceText(row.released_at)}</p> : null}
         </div>
       </div>
+      {lockedUntil ? (
+        <p className="mt-2 text-xs font-semibold">
+          Password reset by WhatsApp: the payout account cannot be changed until {day(lockedUntil)}. Check it is the right one before releasing.
+        </p>
+      ) : null}
       {row.reference ? <p className="mt-2 break-all font-mono text-[11px] text-muted-foreground">{row.reference}</p> : null}
       {row.settlement ? (
         <p className="mt-2 text-xs">
@@ -306,6 +311,7 @@ export function ReleaseQueue({ onCounts }: { onCounts?: (counts: { ready: number
   const [defaultRoute, setDefaultRoute] = useState<Route>('manual');
   const [version, setVersion] = useState(0);
   const [handled, setHandled] = useState<HandlingMap>({});
+  const [locked, setLocked] = useState<ReadonlyMap<string, string>>(new Map());
   const [days, setDays] = useState('2');
   const loaded = rows !== null;
   // A link to one card: the cards arrive after the page, so scroll once they are here.
@@ -349,6 +355,10 @@ export function ReleaseQueue({ onCounts }: { onCounts?: (counts: { ready: number
     setMode(parsed.data.release_mode ?? 'manual');
     setRows(parsed.data.rows);
     void fetchPayoutHandling(parsed.data.rows.map((r) => r.id)).then(setHandled);
+    void adminRpc(sb, 'admin_payout_locks', {}).then((r) => {
+      const locks = z.array(z.object({ vendor_profile_id: z.string(), until: z.string() })).safeParse(r.data);
+      if (locks.success) setLocked(new Map(locks.data.map((l) => [l.vendor_profile_id, l.until])));
+    });
     setTransfersAllowed(parsed.data.transfers_allowed ?? false);
     setDefaultRoute(parsed.data.default_route ?? 'manual');
     if (parsed.data.status_check_minutes) setMinutes(String(parsed.data.status_check_minutes));
@@ -420,6 +430,7 @@ export function ReleaseQueue({ onCounts }: { onCounts?: (counts: { ready: number
                 key={r.id}
                 row={r}
                 handled={handled}
+                lockedUntil={locked.get(r.vendor_profile_id ?? '')}
                 mode={mode}
                 transfersAllowed={transfersAllowed}
                 defaultRoute={defaultRoute}

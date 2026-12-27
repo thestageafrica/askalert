@@ -12,7 +12,7 @@ import { TwoFactorChallenge } from './two-factor-challenge';
 /** Pages that must work before the second step: getting in, and getting back in. */
 const OPEN = ['/auth/sign-in', '/auth/sign-up', '/auth/forgot-password', '/auth/reset-password', '/auth/cancel-reset', '/contact'];
 
-type Answer = { sessionId: string; need: 'totp' | 'code' | null; whatsapp: boolean };
+type Answer = { sessionId: string; need: 'totp' | 'code' | 'frozen' | null; whatsapp: boolean };
 
 /**
  * A signed-in person who still owes the second step sees only the challenge. The database refuses them anyway; this
@@ -39,7 +39,9 @@ export function TwoFactorGate({ children }: { children: ReactNode }) {
     };
   }, [sessionId]);
 
-  if (!owed || OPEN.some((path) => pathname.startsWith(path))) return <>{children}</>;
+  // A frozen account is told so however it signed in; the database refuses it either way.
+  const frozen = answer?.sessionId === sessionId && answer?.need === 'frozen';
+  if ((!owed && !frozen) || OPEN.some((path) => pathname.startsWith(path))) return <>{children}</>;
   if (!answer || answer.sessionId !== sessionId) return <p className="p-6 text-center text-sm text-muted-foreground">Checking your sign-in…</p>;
   if (!answer.need) return <>{children}</>;
   // Reload, so everything that was refused is asked for again.

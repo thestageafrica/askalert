@@ -12622,6 +12622,8 @@ async function handleBankText(deps, input) {
         return [text('That is not the account that was approved. Tap the approval message again and send the approved account, or send "add bank" to start again.')];
       case "identity_not_verified":
         return [text("We need to finish verifying your identity first. Open the app to continue.")];
+      case "payout_locked":
+        return [text("Your password was reset by WhatsApp recently, so the payout account cannot be changed yet. Try again in a few days.")];
       case "check_not_usable":
         return [text('That approval has expired. Send "add bank" to start again.')];
       default:
@@ -13176,6 +13178,8 @@ Reply 1 to allow, 2 to block. Only allow it if you started it yourself.`;
       return `No AskAlert account uses this number yet. Create my account: ${siteUrl.replace(/\/$/, "")}/auth/sign-up/`;
     case "allowed":
       return "Done. Go back to your browser to continue.";
+    case "frozen":
+      return "Your AskAlert account is now frozen and signed out everywhere. Contact support to unfreeze it.";
     case "blocked":
       return "Blocked. Nobody was signed in. We have emailed you: if you did not start this, change your password.";
     default:
@@ -13520,7 +13524,8 @@ async function processInboundEventInner(event, config, baseStore, ctx, claude, m
     }
     if (store.signIn && !identity.blocked && !refused) {
       const answer = loginCode || event.replyId ? null : /^\s*([12])\s*$/.exec(event.text ?? "")?.[1];
-      const out = loginCode ? await store.signIn.code(loginCode, phoneE164, event.wamid) : answer ? await store.signIn.reply(phoneE164, answer === "1", event.wamid) : null;
+      const blocked = !loginCode && /^\s*block\s*$/i.test(event.text ?? "") && await store.signIn.block?.(phoneE164) === true;
+      const out = blocked ? { result: "frozen" } : loginCode ? await store.signIn.code(loginCode, phoneE164, event.wamid) : answer ? await store.signIn.reply(phoneE164, answer === "1", event.wamid) : null;
       if (out && out.result !== "none") {
         if (out.result === "duplicate") return { outbox, quiet: "duplicate" };
         if (out.result === "locked") return { outbox, quiet: "rate_limited" };

@@ -86,3 +86,17 @@ describe('LOGIN by WhatsApp', () => {
     expect(sent).toHaveLength(0);
   });
 });
+
+describe('BLOCK after a reset by WhatsApp', () => {
+  it('freezes and says so, and is an ordinary word otherwise', async () => {
+    const { store, sent, run } = setup();
+    const block = vi.fn(async () => true);
+    store.signIn!.block = block;
+    await run('wamid.4', ' block ');
+    expect(block).toHaveBeenCalledWith('+2348031112222');
+    expect(sent[0]).toContain('frozen');
+    block.mockResolvedValue(false);
+    await run('wamid.5', 'BLOCK');
+    expect(sent.at(-1)).not.toContain('frozen');
+  });
+});
