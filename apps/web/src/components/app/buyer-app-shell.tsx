@@ -22,6 +22,7 @@ import { useBuyerPlanAllowances } from '../../lib/app/use-buyer-plan-allowances'
 import { webSupabaseEnabled } from '../../lib/supabase-browser';
 import { MockDataBanner } from '../dev/mock-data-banner';
 import { useModeAvatar } from '../../lib/app/use-mode-avatar';
+import { TwoFactorBanner } from '../auth/two-factor-banner';
 import { Avatar } from './avatar';
 import { BottomNav } from './bottom-nav';
 import { MobileTopBar } from './mobile-top-bar';
@@ -82,6 +83,8 @@ function BuyerAppShellInner({ children }: { children: ReactNode }) {
       <div className="hidden lg:block">
         <DesktopBuyerHeader />
       </div>
+
+      <TwoFactorBanner />
 
       <div
         className={cn(

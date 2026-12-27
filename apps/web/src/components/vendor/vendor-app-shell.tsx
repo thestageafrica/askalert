@@ -19,6 +19,7 @@ import { MockDataBanner } from '../dev/mock-data-banner';
 import { Avatar } from '../app/avatar';
 import { VendorBottomNav } from './vendor-bottom-nav';
 import { VendorPlanMenuCard } from './vendor-plan-pill';
+import { TwoFactorBanner } from '../auth/two-factor-banner';
 
 const PRIMARY_NAV = [
   { href: '/vendor/', label: 'Home', match: (p: string) => p === '/vendor' || p === '/vendor/' },
@@ -307,6 +308,8 @@ export function VendorAppShell({ children }: { children: ReactNode }) {
           ) : null}
         </header>
       ) : null}
+
+      <TwoFactorBanner />
 
       <div
         className={cn(
