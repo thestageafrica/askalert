@@ -130,4 +130,49 @@ create trigger on_password_change_forget_devices
 revoke all on function public.device_visit(uuid, text, text, text, uuid, boolean), public.device_list(uuid), public.device_remove(uuid, uuid) from public, anon, authenticated;
 grant execute on function public.device_visit(uuid, text, text, text, uuid, boolean), public.device_list(uuid), public.device_remove(uuid, uuid) to service_role;
 
+-- Replacing a verified WhatsApp number is asked again, on a remembered device too.
+create table if not exists public.number_change_grants (
+  user_id uuid primary key references auth.users (id) on delete cascade,
+  expires_at timestamptz not null
+);
+alter table public.number_change_grants enable row level security;
+revoke all on public.number_change_grants from public, anon, authenticated;
+
+create or replace function public.number_change_grant(p_user_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if coalesce(auth.role(), '') <> 'service_role' then
+    raise exception 'not_authorised' using errcode = '42501';
+  end if;
+  insert into public.number_change_grants (user_id, expires_at) values (p_user_id, timezone('utc', now()) + interval '15 minutes')
+  on conflict (user_id) do update set expires_at = excluded.expires_at;
+end;
+$$;
+revoke all on function public.number_change_grant(uuid) from public, anon, authenticated;
+grant execute on function public.number_change_grant(uuid) to service_role;
+
+create or replace function public.require_number_change_grant()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if exists (select 1 from public.profiles p where p.id = new.user_id and p.phone_verified_at is not null and p.phone_e164 <> new.phone_e164)
+     and not exists (select 1 from public.number_change_grants g where g.user_id = new.user_id and g.expires_at > timezone('utc', now())) then
+    raise exception 'fresh_check_needed' using errcode = 'P0001';
+  end if;
+  return new;
+end;
+$$;
+revoke all on function public.require_number_change_grant() from public, anon, authenticated;
+drop trigger if exists number_change_needs_grant on public.phone_verification_codes;
+create trigger number_change_needs_grant
+  before insert on public.phone_verification_codes
+  for each row execute function public.require_number_change_grant();
+
 notify pgrst, 'reload schema';

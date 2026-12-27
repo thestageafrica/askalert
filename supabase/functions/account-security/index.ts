@@ -11,6 +11,7 @@
  *   { action: "reset_request" | "reset_skip" } → super admin only: a lost authenticator, after a day's wait
  *   { action: "code_send" | "code_verify" } → the emailed second-step code, for an account with no authenticator
  *   { action: "wa_start" | "wa_check" } → WhatsApp as the second step
+ *   { action: "number_change", … } → asked before a verified WhatsApp number is replaced
  *   { action: "devices" | "forget_device" } → remembered devices
  * Before the second step is passed only status and the actions that pass it are allowed.
  * The account comes from the token, never from the body. Logs hold the function name, outcome and duration only.
@@ -124,6 +125,11 @@ Deno.serve(async (req: Request) => {
     else if (action === 'mfa_off') reply = await turnOff(mfa(), user, factor, given);
     else if (action === 'email_code') reply = await emailCode(deps, user);
     else if (action === 'remove_number') reply = await removeNumber(deps, user, () => freshCheck(mfa(), user, factor, given));
+    else if (action === 'number_change') {
+      reply = await freshCheck(mfa(), user, factor, given);
+      if (reply.ok) await rpc(admin, 'number_change_grant', { p_user_id: user.id });
+      reply = { ok: reply.ok, code: reply.code };
+    }
     else if (action === 'change_password') {
       // Asked again even on a remembered device: with two-factor on, a current code too.
       const proof = factor ? await freshCheck(mfa(), user, factor, { password: text(body.current), emailCode: '', totp: given.totp }) : { ok: true };

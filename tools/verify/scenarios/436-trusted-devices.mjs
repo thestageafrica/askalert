@@ -33,6 +33,17 @@ export const tests = [
     },
   },
   {
+    name: 'a verified WhatsApp number is replaced only after the fresh check',
+    async run(ctx) {
+      const user = await newBuyer(ctx.admin);
+      await ctx.admin.query("update public.profiles set phone_e164 = '+2348035550911', phone_verified_at = now() where id = $1", [user]);
+      const ask = () => ctx.as({ role: 'authenticated', sub: user }, (c) => c.query("select public.request_phone_verification('+2348035550912')"));
+      await assert.rejects(ask(), /fresh_check_needed/);
+      await service(ctx, 'select public.number_change_grant($1) r', [user]);
+      await ask();
+    },
+  },
+  {
     name: 'removing a device, or changing the password, takes the pass away',
     async run(ctx) {
       const user = await newBuyer(ctx.admin);

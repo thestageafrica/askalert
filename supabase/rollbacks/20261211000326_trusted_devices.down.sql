@@ -1,3 +1,7 @@
+drop trigger if exists number_change_needs_grant on public.phone_verification_codes;
+drop function if exists public.require_number_change_grant();
+drop function if exists public.number_change_grant(uuid);
+drop table if exists public.number_change_grants;
 drop trigger if exists on_password_change_forget_devices on auth.users;
 drop function if exists public.forget_devices_on_password_change();
 drop function if exists public.device_remove(uuid, uuid);

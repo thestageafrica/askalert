@@ -14,6 +14,7 @@ import { useMode } from '../../lib/auth/mode-provider';
 import { useMockStore } from '../../lib/app/mock-store';
 import type { AccountSettings } from '../../lib/app/types';
 import { useNotificationsStore } from '../../lib/app/notifications-store';
+import { ConfirmNumberChange } from '../auth/confirm-number-change';
 import { WhatsAppVerifyCard } from '../auth/whatsapp-verify-card';
 import { WhatsAppNumberSection } from '../auth/whatsapp-number-section';
 import {
@@ -84,6 +85,7 @@ function AccountViewInner({
   const [pushMessage, setPushMessage] = useState<string | null>(null);
   const [deleteMessage, setDeleteMessage] = useState<string | null>(null);
   const [changingNumber, setChangingNumber] = useState(false);
+  const [numberChangeConfirmed, setNumberChangeConfirmed] = useState(false);
   const [vendorAlertsEnabled, setVendorAlertsEnabled] = useState(true);
   const [vendorAlertsBusy, setVendorAlertsBusy] = useState(false);
   const [vendorAlertsNotice, setVendorAlertsNotice] = useState<string | null>(null);
@@ -381,12 +383,15 @@ function AccountViewInner({
                         Change number
                       </Button>
                     </div>
+                  ) : changingNumber && !numberChangeConfirmed ? (
+                    <ConfirmNumberChange onConfirmed={() => setNumberChangeConfirmed(true)} onCancel={() => setChangingNumber(false)} />
                   ) : (
                     <WhatsAppVerifyCard
                       initialPhone={changingNumber ? '' : profile?.phoneE164}
                       isChangeFlow={changingNumber}
                       onVerified={() => {
                         setChangingNumber(false);
+                        setNumberChangeConfirmed(false);
                         void refreshAccount();
                       }}
                       onCancel={changingNumber ? () => setChangingNumber(false) : undefined}
