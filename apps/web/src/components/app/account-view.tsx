@@ -15,6 +15,7 @@ import { useMockStore } from '../../lib/app/mock-store';
 import type { AccountSettings } from '../../lib/app/types';
 import { useNotificationsStore } from '../../lib/app/notifications-store';
 import { WhatsAppVerifyCard } from '../auth/whatsapp-verify-card';
+import { WhatsAppNumberSection } from '../auth/whatsapp-number-section';
 import {
   getPushPermissionState,
   pushStateLabel,
@@ -627,6 +628,8 @@ function AccountViewInner({
 
         {tab === 'settings' ? (
           <>
+            {supabaseConfigured ? <WhatsAppNumberSection /> : null}
+
             <AppearanceSection />
 
             <section className="rounded-[1.5rem] border border-border/60 bg-card p-4 shadow-[0_10px_24px_color-mix(in_srgb,var(--navy-950)_6%,transparent)]">

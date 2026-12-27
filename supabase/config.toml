@@ -86,6 +86,10 @@ verify_jwt = false
 [functions.refund-payment]
 verify_jwt = false
 
+# Preflight carries no token; the caller is checked inside (verifyUser).
+[functions.account-security]
+verify_jwt = false
+
 [functions.vendor-bank]
 verify_jwt = false
 

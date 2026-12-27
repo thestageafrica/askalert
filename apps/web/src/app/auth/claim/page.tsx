@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { Button } from '@askalert/ui';
 import { AuthShell } from '../../../components/auth/auth-shell';
+import { ClaimConfirm } from '../../../components/auth/claim-confirm';
 import { useAuth } from '../../../lib/auth/auth-provider';
 import { PHONE_TAKEN_MESSAGE, callPhoneRpc } from '../../../lib/auth/phone';
 import { authClient } from '../../../lib/auth/supabase-auth';
@@ -37,7 +38,7 @@ type ClaimRedeemResult = {
 
 export default function ClaimWhatsAppPage() {
   const router = useRouter();
-  const { user, ready, refreshAccount } = useAuth();
+  const { user, ready, refreshAccount, signOut } = useAuth();
   const authLoading = !ready;
   const [token, setToken] = useState<string>('');
   const [loading, setLoading] = useState(true);
@@ -207,18 +208,7 @@ export default function ClaimWhatsAppPage() {
           ) : null}
 
           {user ? (
-            <Button
-              type="button"
-              className="min-h-11 w-full"
-              disabled={redeeming}
-              onClick={() => void redeem()}
-            >
-              {redeeming
-                ? 'Linking your WhatsApp number...'
-                : info.purpose === 'vendor_onboarding'
-                  ? 'Continue to vendor onboarding'
-                  : 'Link WhatsApp number & open AskAlert'}
-            </Button>
+            <ClaimConfirm email={user.email} busy={redeeming} onConfirm={() => void redeem()} onSwitch={() => void signOut()} />
           ) : (
             <div className="space-y-3">
               <p className="text-sm text-muted-foreground">
