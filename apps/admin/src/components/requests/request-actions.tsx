@@ -156,7 +156,13 @@ export function RequestActions({ detail, onDone }: Props) {
         </div>
       ) : null}
 
-      {canAct('nudge') && open ? (
+      {detail.request_status === 'waiting_for_account' ? (
+        <p className="border-t border-border pt-4 text-sm text-muted-foreground">
+          Waiting for account. Nothing goes to vendors until the buyer links their number.
+        </p>
+      ) : null}
+
+      {canAct('nudge') && open && detail.request_status !== 'waiting_for_account' ? (
         <div className="space-y-3 border-t border-border pt-4">
           <h3 className="text-sm font-bold">Vendors</h3>
           {!detail.leads_live ? (

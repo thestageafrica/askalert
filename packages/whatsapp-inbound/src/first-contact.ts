@@ -188,6 +188,10 @@ function plainRequestStatus(status: string): string {
   switch (status) {
     case 'draft':
       return 'Draft';
+    case 'waiting_for_account':
+      return 'Saved, waiting for your account (not sent to vendors)';
+    case 'needs_clarification':
+      return 'One detail needed';
     case 'searching':
     case 'open':
       return 'Finding vendors';

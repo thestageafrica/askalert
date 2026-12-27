@@ -23,6 +23,7 @@ export {
   startCapture,
   summarizeDraft,
   promptResumeOrRestart,
+  resumeAtGap,
   promptContinueRequest,
   isSessionStale,
 } from './machine';

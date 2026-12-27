@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { newNumber, serviceConnection, waPhone } from '../wa-client.mjs';
+
+const sql = (dir, ext) => readFileSync(new URL(`../../../supabase/${dir}/20261211000311_whatsapp_safe_concurrency${ext}`, import.meta.url), 'utf8');
 
 export const title = 'WhatsApp: two first messages from a new number at once make one identity, one buyer, one thread';
 
@@ -55,6 +58,16 @@ export const tests = [
     async run(ctx) {
       await assert.rejects(ctx.as({ role: 'authenticated' }, (c) => c.query("select public.whatsapp_identity_ensure('+2348000000001', 'h', null, now(), 'v')")), /permission denied/);
       await assert.rejects(ctx.as({ role: 'anon' }, (c) => c.query("select public.lock_whatsapp_identity(gen_random_uuid(), gen_random_uuid())")), /permission denied/);
+    },
+  },
+  {
+    name: 'migration 311 rolls back and applies again',
+    async run(ctx) {
+      const has = async () => (await ctx.admin.query("select to_regclass('public.whatsapp_identity_leases') is not null as yes")).rows[0].yes;
+      await ctx.admin.query(sql('rollbacks', '.down.sql'));
+      assert.equal(await has(), false);
+      await ctx.admin.query(sql('migrations', '.sql'));
+      assert.equal(await has(), true);
     },
   },
 ];

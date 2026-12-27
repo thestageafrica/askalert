@@ -178,6 +178,8 @@ export function requestSourceLabel(source: string): string {
 
 /** The statuses the queue can filter by. They follow the search, then the outcome. */
 export const REQUEST_STATUSES: ReadonlyArray<{ value: string; label: string }> = [
+  { value: 'waiting_for_account', label: 'Waiting for account' },
+  { value: 'needs_clarification', label: 'Needs one detail' },
   { value: 'draft', label: 'Draft' },
   { value: 'clarifying', label: 'Getting details' },
   { value: 'searching', label: 'Searching' },

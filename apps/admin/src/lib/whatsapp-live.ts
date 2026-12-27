@@ -131,6 +131,13 @@ export type DeskPollResult = {
   error: string | null;
 };
 
+async function markWaiting(client: LooseClient, threads: LiveWhatsAppThread[]): Promise<LiveWhatsAppThread[]> {
+  if (threads.length === 0) return threads;
+  const { data } = await client.rpc('admin_waiting_threads', { p_thread_ids: threads.map((t) => t.id) });
+  const waiting = new Set(Array.isArray(data) ? data.map(String) : []);
+  return threads.map((t) => ({ ...t, waitingForAccount: waiting.has(t.id) }));
+}
+
 export async function deskPoll(input: {
   sinceMessageSeq: number;
   sinceThreadSeq?: number;
@@ -199,7 +206,7 @@ export async function deskPoll(input: {
     cursor: messageCursor,
     messageCursor,
     threadCursor,
-    threads: threadsRaw.map((row) => mapThread(row as Record<string, unknown>)),
+    threads: await markWaiting(client, threadsRaw.map((row) => mapThread(row as Record<string, unknown>))),
     messages: messagesRaw.map((row) => mapMessage(row as Record<string, unknown>)),
     counts: {
       needsHuman: Number(countsRaw.needsHuman ?? 0),

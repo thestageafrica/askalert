@@ -806,6 +806,7 @@ export default function LiveWhatsAppPage() {
                         <span className="mt-1.5 flex flex-wrap items-center gap-1">
                           <StatusBadge tone={deskTone(thread.deskStatus)}>{deskStatusLabel(thread.deskStatus)}</StatusBadge>
                           {isVendor ? <StatusBadge tone="accent">Vendor</StatusBadge> : null}
+                          {thread.waitingForAccount ? <StatusBadge tone="warning">Waiting for account</StatusBadge> : null}
                           {urgent ? <StatusBadge tone="danger">Waiting {formatWaiting(thread.waitingMs)}</StatusBadge> : null}
                           {thread.assignedTo ? <StatusBadge tone={isMine ? 'success' : 'neutral'}>{isMine ? 'Yours' : 'Assigned'}</StatusBadge> : null}
                         </span>
@@ -862,6 +863,7 @@ export default function LiveWhatsAppPage() {
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
                   <StatusBadge tone={deskTone(selected.deskStatus)}>{deskStatusLabel(selected.deskStatus)}</StatusBadge>
+                  {selected.waitingForAccount ? <StatusBadge tone="warning">Waiting for account</StatusBadge> : null}
                   <StatusBadge tone={windowOpen ? 'success' : 'warning'}>
                     {windowOpen ? `Window ${formatCountdown(windowMs)}` : 'Window closed'}
                   </StatusBadge>

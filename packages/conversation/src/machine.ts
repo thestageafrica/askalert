@@ -444,11 +444,65 @@ function quantityLimit(session: CaptureSession, text: string): string | null {
   return min != null && quantity < min ? `Send a number from ${min}.` : null;
 }
 
+/** The one option a typed answer names, by its name or slug. Nothing when none or several fit. */
+function typedChoice(text: string, options: ReadonlyArray<{ slug: string; name: string }>): string | null {
+  const plain = (value: string) => ` ${value.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()} `;
+  const said = plain(text);
+  if (said.trim().length < 3) return null;
+  const exact = options.filter((o) => plain(o.name) === said || plain(o.slug) === said);
+  const found = exact.length
+    ? exact
+    : options.filter((o) => said.includes(plain(o.name)) || plain(o.name).includes(said) || said.includes(plain(o.slug)));
+  return found.length === 1 ? found[0]!.slug : null;
+}
+
+/** A typed answer to "which type?" or "which service?", read as the answer. */
+function applyTypedChoice(session: CaptureSession, text: string): CaptureSession | null {
+  const seed = findCatalogSeedBySlug(session.draft.categorySlug ?? '');
+  if (!seed) return null;
+  if (session.step === 'type') {
+    const slug = typedChoice(text, (seed.types ?? []).filter((t) => t.status === 'active'));
+    return slug ? applyTap(session, `type:${slug}`) : null;
+  }
+  if (session.step !== 'services') return null;
+  const slug = typedChoice(
+    text,
+    (seed.services ?? []).filter(
+      (s) =>
+        s.status === 'active' &&
+        isServiceOffered(session.draft.categorySlug, s.slug) &&
+        (!session.draft.typeSlug || s.type_slugs.includes(session.draft.typeSlug)),
+    ),
+  );
+  if (!slug) return null;
+  const next = applyTap(session, `service:${slug}`);
+  if (next === session) return null;
+  return next.step === 'services' ? { ...next, step: nextAfterServices(next), pendingServiceLoop: false } : next;
+}
+
+/** Goes back to the first thing the draft still lacks and asks for it. */
+export function resumeAtGap(session: CaptureSession): { session: CaptureSession; message: CaptureOutbound } {
+  const d = session.draft;
+  const step: CaptureSession['step'] = !d.categorySlug ? 'category'
+    : !d.typeSlug ? 'type'
+    : d.items.length === 0 ? 'services'
+    : d.items.some((item) => item.quantity == null) ? 'details'
+    : !d.startDate ? 'date'
+    : !d.stateSlug ? 'location_state'
+    : !d.locationSlug ? 'location_place'
+    : !d.involvement ? 'mode'
+    : 'confirm';
+  return bumpAndPrompt({ ...session, step });
+}
+
 function applyText(session: CaptureSession, text: string): CaptureSession {
   const trimmed = text.trim();
   if (!trimmed) {
     return session;
   }
+
+  const chosen = applyTypedChoice(session, trimmed);
+  if (chosen) return chosen;
 
   if (session.step === 'category' || (session.step === 'type' && !session.draft.categorySlug)) {
     const parsed = parseFreeTextRequest(trimmed);

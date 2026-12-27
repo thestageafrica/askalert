@@ -1050,6 +1050,7 @@ export function createSupabaseWhatsAppStore(
       whatsappIdentityId: string;
       buyerUserId: string | null;
       threadId: string;
+      savedRequestId?: string | null;
     }) {
       const { buildCreateRequestRow, canCreateStub } = await import('./create-request.ts');
 
@@ -1062,23 +1063,31 @@ export function createSupabaseWhatsAppStore(
         buyerUserId: input.buyerUserId,
       });
       if (!row) {
-        // If the category and area are known but no service was identified, create a
-        // needs_clarification stub and let the caller ask the buyer one question.
+        // Category and area are known but something is missing. A number with no account keeps what there is, waiting;
+        // for a linked account nothing is saved until the answer completes it.
         if (canCreateStub(input.draft)) {
+          let linkedUser = input.buyerUserId;
+          if (!linkedUser) {
+            const identity = await client.from('whatsapp_identities').select('user_id').eq('id', input.whatsappIdentityId).maybeSingle();
+            linkedUser = identity.data?.user_id ? String(identity.data.user_id) : null;
+          }
+          if (linkedUser || input.savedRequestId) {
+            return {
+              ok: true as const,
+              needsClarification: true,
+              request: { id: input.savedRequestId ?? '', requestRef: '', summary: '' },
+            };
+          }
           const stubResult = await this.createRequestStub({
             categorySlug: input.draft.categorySlug!,
             areaSlug: input.draft.locationSlug!,
             whatsappBuyerId: input.whatsappBuyerId,
             whatsappIdentityId: input.whatsappIdentityId,
-            buyerUserId: input.buyerUserId,
+            buyerUserId: null,
             threadId: input.threadId,
           });
           if (stubResult.ok) {
-            return {
-              ok: true as const,
-              needsClarification: true,
-              request: stubResult.request,
-            };
+            return { ok: true as const, needsClarification: true, waiting: true, request: stubResult.request };
           }
         }
         return { ok: false as const, code: 'incomplete_draft' };
@@ -1112,11 +1121,12 @@ export function createSupabaseWhatsAppStore(
         p_buyer_user_id: buyerUserId,
         p_whatsapp_buyer_id: input.whatsappBuyerId,
         p_whatsapp_identity_id: input.whatsappIdentityId,
-        p_payload: row.needPayload,
-        p_idempotency_key: idempotencyKey,
+        // A change to a saved request must not be answered with an earlier save of the same words.
+        p_payload: input.savedRequestId ? { ...row.needPayload, waitingRequestId: input.savedRequestId } : row.needPayload,
+        p_idempotency_key: input.savedRequestId ? null : idempotencyKey,
       });
 
-      const result = created.data as { request_id?: unknown; request_ref?: unknown } | null;
+      const result = created.data as { request_id?: unknown; request_ref?: unknown; waiting?: unknown } | null;
       if (created.error || typeof result?.request_id !== 'string') {
         const raw = created.error?.message ?? 'no_result';
         const code = raw.includes('plan_limit_reached')
@@ -1149,12 +1159,38 @@ export function createSupabaseWhatsAppStore(
 
       return {
         ok: true as const,
+        waiting: result.waiting === true,
         request: {
           id: result.request_id,
           requestRef: typeof result.request_ref === 'string' ? result.request_ref : row.requestRef,
           summary: row.needPayload.summary,
         },
       };
+    },
+
+    async pendingWaitingConfirm(identityId: string) {
+      const { data } = await client
+        .from('requests')
+        .select('id')
+        .eq('whatsapp_identity_id', identityId)
+        .eq('status', 'waiting_for_account')
+        .not('waiting_asked_at', 'is', null)
+        .not('buyer_user_id', 'is', null)
+        .order('waiting_asked_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      return data?.id ? String(data.id) : null;
+    },
+
+    async confirmWaiting(input: { requestId: string; identityId: string; send: boolean }) {
+      const { data, error } = await client.rpc('request_confirm_waiting', {
+        p_request_id: input.requestId,
+        p_identity_id: input.identityId,
+        p_send: input.send,
+      });
+      const row = (data ?? {}) as { ok?: boolean; reason?: string; request_ref?: string };
+      if (error) return { ok: false, reason: 'error' };
+      return { ok: row.ok === true, reason: row.reason, requestRef: row.request_ref };
     },
 
     async persistCatalogGaps(input: {

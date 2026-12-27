@@ -22,6 +22,8 @@ export type DeskMessage = {
 };
 
 export type DeskThread = {
+  /** A request from this number is saved and has not gone to vendors, because the number has no account. */
+  waitingForAccount?: boolean;
   id: string;
   requestId: string;
   humanControlled: boolean;

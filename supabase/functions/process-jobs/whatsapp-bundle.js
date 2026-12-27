@@ -9735,11 +9735,46 @@ function quantityLimit(session, text3) {
   }
   return min != null && quantity < min ? `Send a number from ${min}.` : null;
 }
+function typedChoice(text3, options) {
+  const plain = (value) => ` ${value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()} `;
+  const said = plain(text3);
+  if (said.trim().length < 3)
+    return null;
+  const exact = options.filter((o) => plain(o.name) === said || plain(o.slug) === said);
+  const found = exact.length ? exact : options.filter((o) => said.includes(plain(o.name)) || plain(o.name).includes(said) || said.includes(plain(o.slug)));
+  return found.length === 1 ? found[0].slug : null;
+}
+function applyTypedChoice(session, text3) {
+  const seed = findCatalogSeedBySlug(session.draft.categorySlug ?? "");
+  if (!seed)
+    return null;
+  if (session.step === "type") {
+    const slug2 = typedChoice(text3, (seed.types ?? []).filter((t) => t.status === "active"));
+    return slug2 ? applyTap(session, `type:${slug2}`) : null;
+  }
+  if (session.step !== "services")
+    return null;
+  const slug = typedChoice(text3, (seed.services ?? []).filter((s) => s.status === "active" && isServiceOffered(session.draft.categorySlug, s.slug) && (!session.draft.typeSlug || s.type_slugs.includes(session.draft.typeSlug))));
+  if (!slug)
+    return null;
+  const next = applyTap(session, `service:${slug}`);
+  if (next === session)
+    return null;
+  return next.step === "services" ? { ...next, step: nextAfterServices(next), pendingServiceLoop: false } : next;
+}
+function resumeAtGap(session) {
+  const d = session.draft;
+  const step = !d.categorySlug ? "category" : !d.typeSlug ? "type" : d.items.length === 0 ? "services" : d.items.some((item) => item.quantity == null) ? "details" : !d.startDate ? "date" : !d.stateSlug ? "location_state" : !d.locationSlug ? "location_place" : !d.involvement ? "mode" : "confirm";
+  return bumpAndPrompt({ ...session, step });
+}
 function applyText(session, text3) {
   const trimmed = text3.trim();
   if (!trimmed) {
     return session;
   }
+  const chosen = applyTypedChoice(session, trimmed);
+  if (chosen)
+    return chosen;
   if (session.step === "category" || session.step === "type" && !session.draft.categorySlug) {
     const parsed2 = parseFreeTextRequest(trimmed);
     const next = {
@@ -10160,7 +10195,7 @@ function buildCreateRequestRow(input) {
 }
 function confirmationMessage(input) {
   const base = input.siteUrl.replace(/\/$/, "");
-  const path = input.viewPath ?? `/app/requests`;
+  const path = input.viewPath ?? `/app/requests/`;
   const link = `${base}${path.startsWith("/") ? path : `/${path}`}`;
   const detail = input.summaryLines?.trim() || input.summary;
   return [
@@ -12322,6 +12357,10 @@ function plainRequestStatus(status) {
   switch (status) {
     case "draft":
       return "Draft";
+    case "waiting_for_account":
+      return "Saved, waiting for your account (not sent to vendors)";
+    case "needs_clarification":
+      return "One detail needed";
     case "searching":
     case "open":
       return "Finding vendors";
@@ -13085,6 +13124,19 @@ async function sendQuote(deps, input, p, f) {
 function outboundToPayload(outbound) {
   return { ...outbound };
 }
+async function waitingBody(store, config, identity, requestRef) {
+  const saved = `Your request is saved (ref: ${requestRef}) and will go to vendors once your account is linked.`;
+  const url = await claimUrlFor(store, config, identity);
+  return url ? `${saved}
+
+Create your account: ${url}` : `${saved}
+
+Reply LINK for your account link.`;
+}
+async function claimUrlFor(store, config, identity) {
+  const claim = await store.createClaimToken?.({ identityId: identity.id, purpose: "buyer_claim" });
+  return claim ? `${config.siteUrl.replace(/\/$/, "")}/auth/claim/?token=${encodeURIComponent(claim.token)}` : null;
+}
 function rateNoticeBody() {
   return "You are sending messages too quickly. Please wait a moment, then try again.";
 }
@@ -13518,6 +13570,16 @@ async function processInboundEventInner(event, config, baseStore, ctx, claude, m
       store.log(assertLogSafe({ event: "blocked_identity", identity: phoneLogToken(phoneE164) }));
       if (await writeOutbox(store, config, identity, thread.id, `blocked:${identity.id}:${inboundAt.slice(0, 10)}`, BLOCKED_COPY)) outbox += 1;
       return { outbox, quiet: "blocked" };
+    }
+    const waitTap = /^wait:(send|cancel):([0-9a-f-]{36})$/.exec(event.replyId ?? "");
+    const waitWord = /^\s*(yes|no)\s*$/i.exec(event.replyId ? "" : event.text ?? "");
+    const waitId = waitTap ? waitTap[2] : waitWord ? await store.pendingWaitingConfirm?.(identity.id) ?? null : null;
+    if (waitId && store.confirmWaiting) {
+      const send = waitTap ? waitTap[1] === "send" : waitWord[1].toLowerCase() === "yes";
+      const result = await store.confirmWaiting({ requestId: waitId, identityId: identity.id, send });
+      const body = !send && result.ok ? `Cancelled. Request ${result.requestRef ?? ""} was not sent to any vendor.` : result.ok ? `Done. Request ${result.requestRef ?? ""} is now going to vendors.` : result.reason === "plan_limit" ? `You have used your plan's requests for this month, so this one is not sent yet. See ${config.siteUrl.replace(/\/$/, "")}/app/requests/` : "That request is no longer waiting.";
+      if (await writeOutbox(store, config, identity, thread.id, `wait-answer:${event.wamid}`, body)) outbox += 1;
+      return { outbox };
     }
     const verifyCode = detectPhoneVerifyCode(event.text);
     if (verifyCode && store.completePhoneVerification) {
@@ -14564,6 +14626,9 @@ Open: ${link}`,
       }
     }
     let captureInbound = event.replyId === FIRST_CONTACT_BUTTONS.MAKE_REQUEST ? null : inboundEventToCapture(captureEvent);
+    if (sessionBase?.step === "done" && sessionBase.savedRequestId && (event.replyId?.endsWith(":confirm:edit") || !event.replyId && inboundText.toLowerCase() === "edit")) {
+      captureInbound = { kind: "edit" };
+    }
     if (captureInbound?.kind === "text" && claude) {
       const enriched = await parseFreeTextWithOptionalClaude(captureInbound.text, claude);
       if (enriched.notes.includes("claude_enriched") && sessionBase) {
@@ -14618,7 +14683,8 @@ Open: ${link}`,
         whatsappBuyerId: buyerId,
         whatsappIdentityId: identity.id,
         buyerUserId: identity.userId,
-        threadId: thread.id
+        threadId: thread.id,
+        savedRequestId: session.savedRequestId ?? null
       });
       if (!created2.ok) {
         const site = config.siteUrl.replace(/\/$/, "");
@@ -14634,18 +14700,24 @@ Open: ${link}`,
         outbound = [{ channel: "whatsapp", kind: "text", body }];
       } else if (created2.needsClarification) {
         const request = created2.request;
+        if (request.id && media?.linkPhotos) {
+          await media.linkPhotos(thread.id, request.id);
+        }
+        const asked = resumeAtGap({ ...session, savedRequestId: request.id || session.savedRequestId });
+        session = asked.session;
+        draft = asked.session.draft;
+        outbound = [];
+        if (created2.waiting) {
+          outbound.push({ channel: "whatsapp", kind: "text", body: await waitingBody(store, config, identity, request.requestRef) });
+        }
+        outbound.push({ channel: "whatsapp", kind: "text", body: "To find the right vendors, I need one more detail." }, asked.message);
+      } else if (created2.waiting) {
+        const request = created2.request;
         if (media?.linkPhotos) {
           await media.linkPhotos(thread.id, request.id);
         }
-        const categoryLabel = draft.categorySlug ? draft.categorySlug.replace(/-/g, " ") : "your request";
-        outbound = [
-          {
-            channel: "whatsapp",
-            kind: "text",
-            body: `Your request is saved (ref: ${request.requestRef}). To find the right vendors, I need one more detail: what specific ${categoryLabel} service do you need? For example: laundry, dry cleaning, or ironing.`
-          }
-        ];
-        session = { ...session, step: "confirm", draft };
+        outbound = [{ channel: "whatsapp", kind: "text", body: await waitingBody(store, config, identity, request.requestRef) }];
+        session = { ...session, step: "done", draft, savedRequestId: request.id };
       } else {
         const request = created2.request;
         if (media?.linkPhotos) {

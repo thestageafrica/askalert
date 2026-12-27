@@ -63,6 +63,8 @@ export type CaptureSession = {
   replyVersion: number;
   /** When true, waiting for Resume/Restart after 24h idle. */
   awaitingResumeChoice?: boolean;
+  /** The request already saved from this draft while it waits for an account: submitting again changes it. */
+  savedRequestId?: string;
   /** Which optional modes are switched on, set on every message by the caller. Absent means off. */
   offeredModes?: { assist?: boolean; autopilot?: boolean };
 };

@@ -18,6 +18,7 @@ import {
   isSessionStale,
   promptResumeOrRestart,
   promptContinueRequest,
+  resumeAtGap,
   constrainedOptionsForPrompt,
   normaliseTranscript,
   parseFreeTextRequest,
@@ -344,10 +345,15 @@ export type WhatsAppStore = {
     whatsappIdentityId: string;
     buyerUserId: string | null;
     threadId: string;
+    /** The request this draft already saved while waiting for an account. */
+    savedRequestId?: string | null;
   }) => Promise<
-    | { ok: true; needsClarification?: boolean; request: CreatedRequest }
+    | { ok: true; needsClarification?: boolean; waiting?: boolean; request: CreatedRequest }
     | { ok: false; code: string }
   >;
+  /** A request whose buyer we asked "should we still send it?". */
+  pendingWaitingConfirm?: (identityId: string) => Promise<string | null>;
+  confirmWaiting?: (input: { requestId: string; identityId: string; send: boolean }) => Promise<{ ok: boolean; reason?: string; requestRef?: string }>;
   persistCatalogGaps?: (input: {
     gaps: CaptureSession['gaps'];
     identityId: string;
@@ -383,6 +389,18 @@ export type ProcessJobResult = {
 
 function outboundToPayload(outbound: CaptureOutbound): Record<string, unknown> {
   return { ...outbound };
+}
+
+/** A request saved for a number with no account: what happens next, with the link that does it. */
+async function waitingBody(store: WhatsAppStore, config: WhatsAppInboundConfig, identity: IdentityRecord, requestRef: string): Promise<string> {
+  const saved = `Your request is saved (ref: ${requestRef}) and will go to vendors once your account is linked.`;
+  const url = await claimUrlFor(store, config, identity);
+  return url ? `${saved}\n\nCreate your account: ${url}` : `${saved}\n\nReply LINK for your account link.`;
+}
+
+async function claimUrlFor(store: WhatsAppStore, config: WhatsAppInboundConfig, identity: IdentityRecord): Promise<string | null> {
+  const claim = await store.createClaimToken?.({ identityId: identity.id, purpose: 'buyer_claim' });
+  return claim ? `${config.siteUrl.replace(/\/$/, '')}/auth/claim/?token=${encodeURIComponent(claim.token)}` : null;
 }
 
 function rateNoticeBody(): string {
@@ -993,6 +1011,24 @@ async function processInboundEventInner(
       // One short answer a day, so a blocked number is not left guessing and cannot be used to flood.
       if (await writeOutbox(store, config, identity, thread.id, `blocked:${identity.id}:${inboundAt.slice(0, 10)}`, BLOCKED_COPY)) outbox += 1;
       return { outbox, quiet: 'blocked' };
+    }
+
+    // The answer to "should we still send it?": a button, or a typed yes or no while the question is open.
+    const waitTap = /^wait:(send|cancel):([0-9a-f-]{36})$/.exec(event.replyId ?? '');
+    const waitWord = /^\s*(yes|no)\s*$/i.exec(event.replyId ? '' : (event.text ?? ''));
+    const waitId = waitTap ? waitTap[2]! : waitWord ? ((await store.pendingWaitingConfirm?.(identity.id)) ?? null) : null;
+    if (waitId && store.confirmWaiting) {
+      const send = waitTap ? waitTap[1] === 'send' : waitWord![1]!.toLowerCase() === 'yes';
+      const result = await store.confirmWaiting({ requestId: waitId, identityId: identity.id, send });
+      const body = !send && result.ok
+        ? `Cancelled. Request ${result.requestRef ?? ''} was not sent to any vendor.`
+        : result.ok
+          ? `Done. Request ${result.requestRef ?? ''} is now going to vendors.`
+          : result.reason === 'plan_limit'
+            ? `You have used your plan's requests for this month, so this one is not sent yet. See ${config.siteUrl.replace(/\/$/, '')}/app/requests/`
+            : 'That request is no longer waiting.';
+      if (await writeOutbox(store, config, identity, thread.id, `wait-answer:${event.wamid}`, body)) outbox += 1;
+      return { outbox };
     }
 
     const verifyCode = detectPhoneVerifyCode(event.text);
@@ -2238,6 +2274,12 @@ async function processInboundEventInner(
         ? null
         : inboundEventToCapture(captureEvent);
 
+    // Edit after the request was saved and is still waiting: open the draft again, so Submit changes that request.
+    if (sessionBase?.step === 'done' && sessionBase.savedRequestId
+      && (event.replyId?.endsWith(':confirm:edit') || (!event.replyId && inboundText.toLowerCase() === 'edit'))) {
+      captureInbound = { kind: 'edit' };
+    }
+
     // Optional Claude enrichment for messy free text (falls back to heuristic).
     if (captureInbound?.kind === 'text' && claude) {
       const enriched = await parseFreeTextWithOptionalClaude(captureInbound.text, claude);
@@ -2298,6 +2340,7 @@ async function processInboundEventInner(
         whatsappIdentityId: identity.id,
         buyerUserId: identity.userId,
         threadId: thread.id,
+        savedRequestId: session.savedRequestId ?? null,
       });
       if (!created.ok) {
         const site = config.siteUrl.replace(/\/$/, '');
@@ -2315,23 +2358,26 @@ async function processInboundEventInner(
         }
         outbound = [{ channel: 'whatsapp', kind: 'text', body }];
       } else if (created.needsClarification) {
-        // Service could not be identified — stub request created with needs_clarification.
-        // Ask the buyer one focused question instead of a full confirmation.
+        // One detail is missing. Go back to that question, so the typed answer is read as the answer to it.
+        const request = created.request;
+        if (request.id && media?.linkPhotos) {
+          await media.linkPhotos(thread.id, request.id);
+        }
+        const asked = resumeAtGap({ ...session, savedRequestId: request.id || session.savedRequestId });
+        session = asked.session;
+        draft = asked.session.draft;
+        outbound = [];
+        if (created.waiting) {
+          outbound.push({ channel: 'whatsapp', kind: 'text', body: await waitingBody(store, config, identity, request.requestRef) });
+        }
+        outbound.push({ channel: 'whatsapp', kind: 'text', body: 'To find the right vendors, I need one more detail.' }, asked.message);
+      } else if (created.waiting) {
         const request = created.request;
         if (media?.linkPhotos) {
           await media.linkPhotos(thread.id, request.id);
         }
-        const categoryLabel = draft.categorySlug
-          ? draft.categorySlug.replace(/-/g, ' ')
-          : 'your request';
-        outbound = [
-          {
-            channel: 'whatsapp',
-            kind: 'text',
-            body: `Your request is saved (ref: ${request.requestRef}). To find the right vendors, I need one more detail: what specific ${categoryLabel} service do you need? For example: laundry, dry cleaning, or ironing.`,
-          },
-        ];
-        session = { ...session, step: 'confirm', draft };
+        outbound = [{ channel: 'whatsapp', kind: 'text', body: await waitingBody(store, config, identity, request.requestRef) }];
+        session = { ...session, step: 'done', draft, savedRequestId: request.id };
       } else {
         const request = created.request;
         if (media?.linkPhotos) {

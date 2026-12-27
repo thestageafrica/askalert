@@ -153,7 +153,7 @@ export function supabaseClient(db) {
 
 export const waConfig = (over = {}) => ({
   phoneNumberId: 'PNID_WA', phoneHashSecret: 'wa-test', liveEnabled: true, replyMode: 'live', allowlist: [],
-  inboundRatePerMinute: 1000, siteUrl: 'https://www.askalert.com', mediaDownload: false, pilotCaptureOverride: false,
+  inboundRatePerMinute: 1000, siteUrl: 'https://www.askalert.com', mediaDownload: false, pilotCaptureOverride: false, firstContactEnabled: true,
   ...over,
 });
 
@@ -205,4 +205,34 @@ export async function waPhone(admin, { waId = newNumber(), config = {}, db = nul
       if (!db) await connection.end();
     },
   };
+}
+
+/** A coming date, with its year: the free-text reader takes a day and month as this year. */
+export const soon = () => new Date(Date.now() + 20 * 86400_000).toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' });
+
+/**
+ * Answers the capture questions the bot asks, from the reply to the buyer's first words, up to Submit. Returns the reply
+ * to Submit.
+ */
+export async function answerCapture(phone, reply, { service = 'ac-repair', place = 'lekki', mode = 'match', stopAtConfirm = false } = {}) {
+  let r = reply;
+  for (let step = 0; step < 20; step += 1) {
+    const said = r.replies.map((x) => x.payload.body ?? '').join(' ');
+    const choices = r.replies.flatMap((x) => [...(x.payload.buttons ?? []), ...(x.payload.rows ?? [])]);
+    const find = (re) => choices.find((c) => re.test(c.id));
+    const tap = (choice) => phone.tap(choice.id, choice.title);
+    if (find(/confirm:submit/)) return stopAtConfirm ? r : tap(find(/confirm:submit/));
+    if (find(/services:done/)) r = await tap(find(/services:done/));
+    else if (find(new RegExp(`service:${service}$`))) r = await tap(find(new RegExp(`service:${service}$`)));
+    else if (find(/:category:home-care$/)) r = await tap(find(/:category:home-care$/));
+    else if (find(/:type:/)) r = await tap(find(/:type:/));
+    else if (find(/state:lagos/)) r = await tap(find(/state:lagos/));
+    else if (find(new RegExp(`place:${place}$`))) r = await tap(find(new RegExp(`place:${place}$`)));
+    else if (find(/budget:skip/)) r = await tap(find(/budget:skip/));
+    else if (find(new RegExp(`mode:${mode}$`))) r = await tap(find(new RegExp(`mode:${mode}$`)));
+    else if (/date/i.test(said)) r = await phone.say(soon());
+    else if (/how many|number/i.test(said)) r = await phone.say('1');
+    else throw new Error(`capture stopped at: ${said.slice(0, 160)}`);
+  }
+  throw new Error('capture did not reach Submit');
 }
