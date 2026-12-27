@@ -13,6 +13,9 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 import { preflight, jsonCors } from '../_shared/cors.ts';
 import { verifyUser } from '../_shared/auth.ts';
+import { freshCheck } from '../_shared/account-mfa.ts';
+import { mfaDeps } from '../_shared/account-mfa-env.ts';
+import { verifiedFactor } from '../_shared/second-step.ts';
 import { nameMatch } from '../_shared/bank-match.ts';
 import { buildSubaccountBody } from '../_shared/bank-subaccount.ts';
 
@@ -129,6 +132,15 @@ Deno.serve(async (req: Request) => {
     if (!c || c.usable !== true) return jsonCors({ code: 'check_not_usable' }, 409, req);
     if (account.slice(-4) !== c.last4) return jsonCors({ code: 'number_changed' }, 409, req);
     if (ctx.identity_ok !== true) return jsonCors({ code: 'identity_not_verified' }, 409, req);
+
+    // Where the money goes: the person proves themselves again, with two-factor where it is on.
+    const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
+    const proof = await freshCheck(mfaDeps(admin, auth.token), { id: auth.userId, email: auth.email }, verifiedFactor(auth.user), {
+      password: typeof body.password === 'string' ? body.password : '',
+      emailCode: text(body.email_code),
+      totp: text(body.totp),
+    });
+    if (!proof.ok) return jsonCors({ code: proof.code }, 403, req);
 
     // A different name waits for an admin; the number is not kept.
     if (c.status === 'resolved' && c.name_match !== 'match') {

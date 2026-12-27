@@ -6,6 +6,7 @@ import { findBanks } from '@askalert/payments/browser';
 import { authClient } from '../../lib/auth/supabase-auth';
 import { PAYOUT_FEE_SENTENCE } from '../../lib/vendor/earnings-remote';
 import { BankAccountCard } from './bank-account-card';
+import { FreshCheckFields, NO_PROOF } from '../auth/fresh-check';
 import { CheckIcon, ClockIcon, ShieldAlertIcon } from '../support/icons';
 import {
   bankErrorText,
@@ -35,6 +36,7 @@ export function PayoutAccountView() {
   const [message, setMessage] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [askNotMe, setAskNotMe] = useState(false);
+  const [proof, setProof] = useState(NO_PROOF);
 
   const reload = async () => {
     const client = authClient();
@@ -89,12 +91,13 @@ export function PayoutAccountView() {
     if (!client || !found) return;
     setBusy(true);
     setMessage(null);
-    const r = await confirmBankAccount(client, found.check_id, number);
+    const r = await confirmBankAccount(client, found.check_id, number, proof);
     setBusy(false);
     if (!r.ok) {
       setMessage(bankErrorText(r.code));
       return;
     }
+    setProof(NO_PROOF);
     setNumber('');
     setFound(null);
     setBank(null);
@@ -276,6 +279,7 @@ export function PayoutAccountView() {
                   This name is not the same as your verified name. If you say yes, we will check it before we use it.
                 </p>
               ) : null}
+              <FreshCheckFields value={proof} onChange={setProof} />
               <div className="flex gap-2">
                 <Button size="lg" variant="primary" className="min-h-11" disabled={busy} onClick={() => void confirm()}>Yes, it is mine</Button>
                 <Button size="lg" variant="secondary" className="min-h-11" disabled={busy} onClick={startAgain}>No</Button>

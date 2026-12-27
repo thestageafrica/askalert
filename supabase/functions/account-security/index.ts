@@ -14,7 +14,7 @@
  */
 import { preflight, jsonCors } from '../_shared/cors.ts';
 import { sessionPassed, staffPassed, verifyUser } from '../_shared/auth.ts';
-import { replaceRecoveryCodes, turnOff, useRecovery, verifySecondStep } from '../_shared/account-mfa.ts';
+import { freshCheck, replaceRecoveryCodes, turnOff, useRecovery, verifySecondStep } from '../_shared/account-mfa.ts';
 import { mfaDeps, resetDeps } from '../_shared/account-mfa-env.ts';
 import { applyDueReset, requestReset, skipDelay } from '../_shared/account-mfa-reset.ts';
 import { secondStepOk, verifiedFactor } from '../_shared/second-step.ts';
@@ -22,7 +22,7 @@ import { sendAccountMail } from '../_shared/account-mail-send.ts';
 import { emailCode, removeNumber, type RemoveNumberDeps, type Reply } from '../_shared/account-security.ts';
 import { changePassword } from '../_shared/account-password.ts';
 import { passwordDeps } from '../_shared/account-password-env.ts';
-import { checkPassword, hashValue, logOutcome, rpc, serviceClient, sleep, throttleBegin, throttleSuccess } from '../_shared/account-env.ts';
+import { hashValue, logOutcome, rpc, serviceClient } from '../_shared/account-env.ts';
 
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
 
@@ -40,20 +40,13 @@ Deno.serve(async (req: Request) => {
     const admin = serviceClient();
     const deps: RemoveNumberDeps = {
       hasPassword: (id) => rpc<boolean>(admin, 'account_has_password', { p_user_id: id }),
-      checkPassword,
-      throttleBegin: (key) => throttleBegin(admin, [key], true),
-      throttleSuccess: async (key) => {
-        await throttleSuccess(admin, [key]);
-      },
       issueCode: async (id, code) => rpc<boolean>(admin, 'account_code_issue', { p_user_id: id, p_code_hash: await hashValue(`${id}:${code}`) }),
-      consumeCode: async (id, code) => rpc<boolean>(admin, 'account_code_consume', { p_user_id: id, p_code_hash: await hashValue(`${id}:${code}`) }),
       removeNumber: (id) => rpc<{ ok: boolean; reason?: string }>(admin, 'service_remove_whatsapp_number', { p_user_id: id }),
       clearPhoneMetadata: async (id) => {
         await admin.auth.admin.updateUserById(id, { user_metadata: { phone_e164: null } });
       },
       mail: sendAccountMail,
       newCode: () => String(crypto.getRandomValues(new Uint32Array(1))[0]! % 1_000_000).padStart(6, '0'),
-      sleep,
     };
 
     const factor = verifiedFactor(auth.user);
@@ -75,7 +68,7 @@ Deno.serve(async (req: Request) => {
       else reply = await requestReset(resetDeps(admin, mfaDeps(admin, auth.token)), user.id, text(body.account).trim(), text(body.reason), text(body.identity_note));
     }
     else if (action === 'email_code') reply = await emailCode(deps, user);
-    else if (action === 'remove_number') reply = await removeNumber(deps, user, text(body.password), text(body.code).trim());
+    else if (action === 'remove_number') reply = await removeNumber(deps, user, () => freshCheck(mfaDeps(admin, auth.token), user, factor, given));
     else if (action === 'change_password') reply = await changePassword(passwordDeps(admin), user, text(body.current), text(body.password));
     else reply = { ok: false, code: 'unknown_action' };
 

@@ -61,6 +61,12 @@ const MESSAGES: Record<string, string> = {
   account_changed: 'The account details changed. Please start again.',
   provider_not_configured: 'Account checks are not ready yet. Please try again later.',
   subaccount_failed: 'We could not finish setting up your account. Please try again.',
+  wrong_password: 'That password is not right.',
+  wrong_email_code: 'That emailed code is not right, or it has expired.',
+  wrong_code: 'That two-factor code is not right.',
+  wrong_recovery_code: 'That recovery code is not right, or it has been used.',
+  locked: 'Too many tries. Wait 15 minutes, then try again.',
+  second_step_required: 'Enter your two-factor code first.',
 };
 
 export function bankErrorText(code: string): string {
@@ -119,8 +125,9 @@ export async function confirmBankAccount(
   client: AskAlertSupabase,
   checkId: string,
   accountNumber: string,
+  proof: { password: string; email_code: string; totp: string },
 ): Promise<BankResult<{ status: 'confirmed' | 'pending_review'; paused_until: string | null }>> {
-  const r = await invoke(client, { action: 'confirm', check_id: checkId, account_number: accountNumber });
+  const r = await invoke(client, { action: 'confirm', check_id: checkId, account_number: accountNumber, ...proof });
   if (!r.ok) return r;
   const parsed = z
     .object({ status: z.enum(['confirmed', 'pending_review']), paused_until: z.string().nullable().optional() })

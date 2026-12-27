@@ -1,42 +1,30 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { Button, Input } from '@askalert/ui';
+import { useState } from 'react';
+import { Button } from '@askalert/ui';
 import { accountSecurity, lastFour, securityMessage } from '../../lib/auth/account-security';
 import { useAuth } from '../../lib/auth/auth-provider';
-import { PasswordField } from './password-field';
+import { FreshCheckFields, NO_PROOF } from './fresh-check';
 
 /** The number, last four digits only, and the way to take it off the account. */
 export function WhatsAppNumberSection() {
   const { profile, refreshAccount } = useAuth();
   const [open, setOpen] = useState(false);
-  const [hasPassword, setHasPassword] = useState<boolean | null>(null);
-  const [password, setPassword] = useState('');
-  const [code, setCode] = useState('');
+  const [proof, setProof] = useState(NO_PROOF);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!open) return;
-    void accountSecurity('status').then((reply) => setHasPassword(reply.has_password ?? null));
-  }, [open]);
-
-  const run = async (action: 'email_code' | 'remove_number') => {
+  const remove = async () => {
     setBusy(true);
     setNotice(null);
-    const reply = await accountSecurity(action, { password, code });
+    const reply = await accountSecurity('remove_number', proof);
     setBusy(false);
     if (!reply.ok) {
       setNotice(securityMessage(reply.code));
       return;
     }
-    if (action === 'email_code') {
-      setNotice('We emailed you a 6-digit code.');
-      return;
-    }
     setOpen(false);
-    setPassword('');
-    setCode('');
+    setProof(NO_PROOF);
     setNotice('Your WhatsApp number was removed.');
     await refreshAccount();
   };
@@ -54,23 +42,14 @@ export function WhatsAppNumberSection() {
           Remove WhatsApp number
         </Button>
       ) : null}
-      {open && hasPassword !== null ? (
+      {open ? (
         <div className="space-y-3">
           <p className="text-sm text-muted-foreground">
             You will stop getting AskAlert messages on this number. Your requests stay on your account.
           </p>
-          {hasPassword ? (
-            <PasswordField value={password} onChange={setPassword} />
-          ) : (
-            <>
-              <Button type="button" variant="secondary" className="min-h-11" disabled={busy} onClick={() => void run('email_code')}>
-                Email me a code
-              </Button>
-              <Input label="Code from the email" inputMode="numeric" value={code} onChange={(event) => setCode(event.target.value)} />
-            </>
-          )}
+          <FreshCheckFields value={proof} onChange={setProof} />
           <div className="flex flex-wrap gap-2">
-            <Button type="button" className="min-h-11" loading={busy} onClick={() => void run('remove_number')}>
+            <Button type="button" className="min-h-11" loading={busy} onClick={() => void remove()}>
               Remove number
             </Button>
             <Button type="button" variant="ghost" className="min-h-11" onClick={() => setOpen(false)}>
