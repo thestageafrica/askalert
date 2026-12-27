@@ -150,7 +150,7 @@ export type WhatsAppStore = {
     senderPhoneE164: string;
     code: string;
     wamid: string;
-    identityId: string;
+    identityId: string | null;
     acceptSenderNumber?: boolean;
   }) => Promise<{
     outcome: PhoneVerifyOutcome;
@@ -366,6 +366,9 @@ export type WhatsAppStore = {
   markLinkOutSent: (identityId: string, at: string) => Promise<void>;
   loadPlanState: (userId: string | null) => Promise<import('@askalert/core').UserPlanState | null>;
   markWebhookProcessed: (eventIds: string[], errorCode?: string) => Promise<void>;
+  /** A message from a number that cannot be answered: counted, never stored. */
+  recordRefusedContact?: (input: { reason: 'reply_mode_off' | 'not_allowlisted'; stopPhone: string | null }) => Promise<void>;
+  clearWebhookPayloads?: (eventIds: string[]) => Promise<void>;
   log: (fields: Record<string, unknown>) => void;
 };
 
@@ -612,6 +615,8 @@ type InboundResult = {
   outbox: number;
   retry?: boolean;
   errorCode?: string;
+  /** A number that cannot be answered: counted, nothing stored. */
+  refused?: boolean;
   /** Silence that is on purpose (a blocked number, a repeated message, a rate limit already told). */
   quiet?: InboundOutcome;
 };
@@ -637,7 +642,7 @@ async function processInboundEvent(
   baseStore: WhatsAppStore,
   claude?: ClaudeFreeTextClient | null,
   media?: InboundMediaHooks | null,
-): Promise<{ outbox: number; retry?: boolean; errorCode?: string }> {
+): Promise<{ outbox: number; retry?: boolean; errorCode?: string; refused?: boolean }> {
   const ctx: InboundContext = {};
   const record = async (outcome: InboundOutcome, errorCode?: string): Promise<void> => {
     try {
@@ -671,7 +676,7 @@ async function processInboundEvent(
     await record('error', errorCode);
     throw err;
   }
-  if (result.retry) return result;
+  if (result.retry || result.refused) return result;
   if (result.quiet) {
     await record(result.quiet);
     return result;
@@ -731,6 +736,18 @@ async function processInboundEventInner(
   if (!phoneE164) {
     store.log(assertLogSafe({ event: 'skip_bad_wa_id', wamid: event.wamid }));
     return { outbox: 0, quiet: 'blocked' };
+  }
+
+  // Replies off, or not on the allow list: nothing about this number is kept.
+  const refused = config.replyMode === 'off' ? 'reply_mode_off'
+    : config.replyMode === 'allowlist' && !config.allowlist.some((n) => n.replace(/\D/g, '') === phoneE164.replace(/\D/g, '')) ? 'not_allowlisted'
+    : null;
+  if (refused && store.recordRefusedContact) {
+    // Verifying a number an account asked to verify needs no record of the chat.
+    const code = detectPhoneVerifyCode(event.text);
+    if (code) await store.completePhoneVerification?.({ senderPhoneE164: phoneE164, code, wamid: event.wamid, identityId: null });
+    await store.recordRefusedContact({ reason: refused, stopPhone: detectCommandKeyword(event.text) === 'stop' ? phoneE164 : null });
+    return { outbox: 0, refused: true };
   }
 
   const phoneHash = await hashPhoneE164(phoneE164, config.phoneHashSecret);
@@ -2530,11 +2547,13 @@ export async function processWhatsAppWebhookJob(
   }
 
   let retryCode: string | null = null;
+  let refusedAny = false;
   for (const event of parsed.inbound) {
     const result = await processInboundEvent(event, config, store, input.claude, input.media);
     inboundProcessed += 1;
     outboxWritten += result.outbox;
     if (result.retry) retryCode = result.errorCode ?? 'stt_upstream';
+    if (result.refused) refusedAny = true;
   }
 
   if (retryCode) {
@@ -2548,6 +2567,7 @@ export async function processWhatsAppWebhookJob(
   }
 
   await store.markWebhookProcessed(eventIds);
+  if (refusedAny) await store.clearWebhookPayloads?.(eventIds);
 
   return {
     ok: true,

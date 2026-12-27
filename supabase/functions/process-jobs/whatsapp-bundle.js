@@ -13302,7 +13302,7 @@ async function processInboundEvent(event, config, baseStore, claude, media) {
     await record("error", errorCode);
     throw err;
   }
-  if (result.retry) return result;
+  if (result.retry || result.refused) return result;
   if (result.quiet) {
     await record(result.quiet);
     return result;
@@ -13347,6 +13347,13 @@ async function processInboundEventInner(event, config, baseStore, ctx, claude, m
   if (!phoneE164) {
     store.log(assertLogSafe({ event: "skip_bad_wa_id", wamid: event.wamid }));
     return { outbox: 0, quiet: "blocked" };
+  }
+  const refused = config.replyMode === "off" ? "reply_mode_off" : config.replyMode === "allowlist" && !config.allowlist.some((n) => n.replace(/\D/g, "") === phoneE164.replace(/\D/g, "")) ? "not_allowlisted" : null;
+  if (refused && store.recordRefusedContact) {
+    const code = detectPhoneVerifyCode(event.text);
+    if (code) await store.completePhoneVerification?.({ senderPhoneE164: phoneE164, code, wamid: event.wamid, identityId: null });
+    await store.recordRefusedContact({ reason: refused, stopPhone: detectCommandKeyword(event.text) === "stop" ? phoneE164 : null });
+    return { outbox: 0, refused: true };
   }
   const phoneHash = await hashPhoneE164(phoneE164, config.phoneHashSecret);
   const inboundAt = new Date(event.timestamp * 1e3).toISOString();
@@ -14857,11 +14864,13 @@ async function processWhatsAppWebhookJob(input) {
     if (result.inserted) statusesProcessed += 1;
   }
   let retryCode = null;
+  let refusedAny = false;
   for (const event of parsed.inbound) {
     const result = await processInboundEvent(event, config, store, input.claude, input.media);
     inboundProcessed += 1;
     outboxWritten += result.outbox;
     if (result.retry) retryCode = result.errorCode ?? "stt_upstream";
+    if (result.refused) refusedAny = true;
   }
   if (retryCode) {
     return {
@@ -14873,6 +14882,7 @@ async function processWhatsAppWebhookJob(input) {
     };
   }
   await store.markWebhookProcessed(eventIds);
+  if (refusedAny) await store.clearWebhookPayloads?.(eventIds);
   return {
     ok: true,
     inboundProcessed,

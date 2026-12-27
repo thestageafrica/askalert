@@ -136,7 +136,7 @@ export function createSupabaseWhatsAppStore(
       senderPhoneE164: string;
       code: string;
       wamid: string;
-      identityId: string;
+      identityId: string | null;
       acceptSenderNumber?: boolean;
     }) {
       const { data, error } = await client.rpc('complete_phone_verification_from_whatsapp', {
@@ -1506,6 +1506,16 @@ export function createSupabaseWhatsAppStore(
         },
         bonusLeadAlerts: Number(row.bonusLeadAlerts ?? 0) || 0,
       };
+    },
+
+    async recordRefusedContact(input: { reason: 'reply_mode_off' | 'not_allowlisted'; stopPhone: string | null }) {
+      const { error } = await client.rpc('whatsapp_record_refused', { p_reason: input.reason, p_stop_phone: input.stopPhone });
+      if (error) log({ event: 'refused_count_failed', code: error.code ?? 'unknown' });
+    },
+
+    async clearWebhookPayloads(eventIds: string[]) {
+      const { error } = await client.rpc('whatsapp_clear_webhook_payloads', { p_event_ids: eventIds });
+      if (error) log({ event: 'webhook_payload_clear_failed', code: error.code ?? 'unknown' });
     },
 
     async markWebhookProcessed(eventIds: string[], errorCode?: string) {
