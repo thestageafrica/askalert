@@ -6,6 +6,8 @@
 import { createClient } from '@supabase/supabase-js';
 import { MAX_WHATSAPP_CHARS, allowedAmountsForTurn, assembleTurnSystem, maskForClaude, prepareTurnMessages, wrapUntrusted } from '../_shared/claude/index.ts';
 import { createEdgeRunner } from '../_shared/claude/supabase-db.ts';
+import { secondStepOk } from '../_shared/second-step.ts';
+import { sessionPassed } from '../_shared/auth.ts';
 
 // Model names live in the agent_models table (admin Agent page), never in code.
 
@@ -79,6 +81,9 @@ Deno.serve(async (request) => {
     const { data, error } = await userClient.auth.getUser();
     if (error || !data.user) {
       return json({ error: 'unauthorized' }, 401);
+    }
+    if (!(await secondStepOk(data.user, auth.replace(/^Bearer\s+/i, ''), sessionPassed))) {
+      return json({ error: 'second_step_required' }, 403);
     }
     userId = data.user.id;
   }

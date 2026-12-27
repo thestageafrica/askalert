@@ -18,16 +18,28 @@
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 import { jsonCors } from './cors.ts';
+import { secondStepOk, tokenClaims, type FactorUser } from './second-step.ts';
 
 export type UserAuth =
-  | { ok: true; userId: string; email: string }
+  | { ok: true; userId: string; email: string; token: string; sessionId: string | null; user: FactorUser }
   | { ok: false; response: Response };
 
 /**
  * Verify the bearer JWT and return the authenticated Supabase user.
  * Returns a ready-to-send Response (with CORS headers) on any failure.
  */
-export async function verifyUser(request: Request): Promise<UserAuth> {
+/** True when a recovery code was accepted for this session. */
+export async function sessionPassed(userId: string, sessionId: string): Promise<boolean> {
+  const admin = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '', { auth: { persistSession: false } });
+  const { data } = await admin.rpc('second_step_passed', { p_user_id: userId, p_session_id: sessionId });
+  return data === true;
+}
+
+/**
+ * `allowFirstStep` is only for the function that asks for the second step: everywhere else an account with
+ * two-factor must already have passed it.
+ */
+export async function verifyUser(request: Request, options: { allowFirstStep?: boolean } = {}): Promise<UserAuth> {
   const authHeader = request.headers.get('authorization') ?? '';
 
   if (!authHeader.startsWith('Bearer ')) {
@@ -83,8 +95,15 @@ export async function verifyUser(request: Request): Promise<UserAuth> {
     };
   }
 
+  if (!options.allowFirstStep && !(await secondStepOk(data.user, token, sessionPassed))) {
+    return { ok: false, response: jsonCors({ code: 'second_step_required' }, 403, request) };
+  }
+
   return {
     ok: true,
+    token,
+    sessionId: tokenClaims(token).session_id ?? null,
+    user: data.user,
     userId: data.user.id,
     email: data.user.email ?? `${data.user.id}@askalert.internal`,
   };

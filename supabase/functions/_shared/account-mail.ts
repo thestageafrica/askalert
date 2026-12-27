@@ -1,7 +1,7 @@
 /** The three account emails, in the shared branded layout. Says nothing about who on failure. */
 import { renderEmail, type RenderEmailInput } from './auth-email/email.ts';
 
-export type AccountMailKind = 'number_removed' | 'email_code' | 'password_changed' | 'password_reset';
+export type AccountMailKind = 'number_removed' | 'email_code' | 'password_changed' | 'password_reset' | 'two_factor_on' | 'two_factor_off';
 
 export type AccountMailData = { code?: string; link?: string };
 
@@ -28,6 +28,20 @@ const COPY: Record<AccountMailKind, (data: AccountMailData) => Omit<RenderEmailI
     intro: 'Your AskAlert password was changed. If this was not you, reset it now.',
     button: { label: 'Reset password', absoluteUrl: `${SITE}/auth/forgot-password/` },
     footnote: 'Other devices have been signed out.',
+  }),
+  two_factor_on: () => ({
+    subject: 'Two-factor authentication was turned on',
+    heading: 'Two-factor authentication is on',
+    intro: 'Two-factor authentication was turned on for your AskAlert account. If this was not you, reset your password now.',
+    button: { label: 'Reset password', absoluteUrl: `${SITE}/auth/forgot-password/` },
+    footnote: 'You will need your authenticator app when you sign in.',
+  }),
+  two_factor_off: () => ({
+    subject: 'Two-factor authentication was turned off',
+    heading: 'Two-factor authentication is off',
+    intro: 'Two-factor authentication was turned off for your AskAlert account. If this was not you, reset your password now.',
+    button: { label: 'Reset password', absoluteUrl: `${SITE}/auth/forgot-password/` },
+    footnote: 'You can turn it on again from your account.',
   }),
   password_reset: (data) => ({
     subject: 'Set a new AskAlert password',

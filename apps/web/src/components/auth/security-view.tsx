@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { ChangePasswordSection } from './change-password-section';
+import { TwoFactorSection } from './two-factor-section';
 import { WhatsAppNumberSection } from './whatsapp-number-section';
 
 function ComingNext({ title }: { title: string }) {
@@ -22,7 +23,7 @@ export function SecurityView() {
       <h1 className="text-2xl font-extrabold tracking-tight text-foreground">Security</h1>
       <ChangePasswordSection />
       <WhatsAppNumberSection />
-      <ComingNext title="Two-factor" />
+      <TwoFactorSection />
       <ComingNext title="Devices" />
     </div>
   );

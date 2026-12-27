@@ -33,6 +33,9 @@ export function maskEmail(email: string | null | undefined): string {
 const MESSAGES: Record<string, string> = {
   wrong_password: 'That password is not right.',
   wrong_code: 'That code is not right, or it has expired.',
+  wrong_email_code: 'That emailed code is not right, or it has expired.',
+  no_authenticator: 'Two-factor is not set up. Start again.',
+  second_step_required: 'Enter your two-factor code first.',
   locked: 'Too many tries. Wait 15 minutes, then try again.',
   active_booking: 'You have a paid booking that is not finished. You can remove the number after it is done.',
   no_number: 'There is no WhatsApp number on this account.',

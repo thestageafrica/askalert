@@ -4,10 +4,16 @@
  *   { action: "email_code" }     → a 6-digit code by email, for an account with no password
  *   { action: "remove_number" }  → after the password (or the code), takes the WhatsApp number off the account
  *   { action: "change_password" } → current and new password; ends every other session
+ *   { action: "mfa_verify" }     → the authenticator code, at sign-in or to turn two-factor on
+ *   { action: "mfa_off" }        → password and code, then the authenticator is removed
+ * An account with two-factor may only call "status" and "mfa_verify" before it has passed the second step.
  * The account comes from the token, never from the body. Logs hold the function name, outcome and duration only.
  */
 import { preflight, jsonCors } from '../_shared/cors.ts';
-import { verifyUser } from '../_shared/auth.ts';
+import { sessionPassed, verifyUser } from '../_shared/auth.ts';
+import { turnOff, verifySecondStep } from '../_shared/account-mfa.ts';
+import { mfaDeps } from '../_shared/account-mfa-env.ts';
+import { secondStepOk, verifiedFactor } from '../_shared/second-step.ts';
 import { sendAccountMail } from '../_shared/account-mail-send.ts';
 import { emailCode, removeNumber, type RemoveNumberDeps, type Reply } from '../_shared/account-security.ts';
 import { changePassword } from '../_shared/account-password.ts';
@@ -20,7 +26,7 @@ Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return preflight(req);
   if (req.method !== 'POST') return jsonCors({ code: 'method_not_allowed' }, 405, req);
   const started = Date.now();
-  const auth = await verifyUser(req);
+  const auth = await verifyUser(req, { allowFirstStep: true });
   if (!auth.ok) return auth.response;
   const user = { id: auth.userId, email: auth.email };
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
@@ -46,8 +52,14 @@ Deno.serve(async (req: Request) => {
       sleep,
     };
 
+    const factor = verifiedFactor(auth.user);
+    const pending = auth.user.factors?.find((f) => f.status !== 'verified')?.id ?? null;
+    const given = { password: text(body.password), emailCode: text(body.email_code).trim(), totp: text(body.totp).trim() };
     let reply: Reply;
-    if (action === 'status') reply = { ok: true, has_password: await deps.hasPassword(user.id) };
+    if (action !== 'status' && action !== 'mfa_verify' && !(await secondStepOk(auth.user, auth.token, sessionPassed))) reply = { ok: false, code: 'second_step_required' };
+    else if (action === 'mfa_verify') reply = await verifySecondStep(mfaDeps(admin, auth.token), user, { verified: factor, pending }, text(body.code).trim());
+    else if (action === 'mfa_off') reply = await turnOff(mfaDeps(admin, auth.token), user, factor, given);
+    else if (action === 'status') reply = { ok: true, has_password: await deps.hasPassword(user.id) };
     else if (action === 'email_code') reply = await emailCode(deps, user);
     else if (action === 'remove_number') reply = await removeNumber(deps, user, text(body.password), text(body.code).trim());
     else if (action === 'change_password') reply = await changePassword(passwordDeps(admin), user, text(body.current), text(body.password));

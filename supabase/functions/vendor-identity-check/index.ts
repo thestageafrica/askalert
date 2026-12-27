@@ -27,6 +27,8 @@ import {
   startVendorLivenessCheck,
   validateBytidEnvironment,
 } from './identity-bundle.js';
+import { secondStepOk } from '../_shared/second-step.ts';
+import { sessionPassed } from '../_shared/auth.ts';
 
 type LivenessStatus = 'pending' | 'passed' | 'failed' | 'expired' | 'unknown';
 type LivenessStartCall =
@@ -170,6 +172,9 @@ Deno.serve(async (req) => {
   const { data: userData, error: userError } = await client.auth.getUser(token);
   if (userError || !userData.user) {
     return reply({ error: 'not_signed_in' }, 401);
+  }
+  if (!(await secondStepOk(userData.user, token, sessionPassed))) {
+    return reply({ error: 'second_step_required' }, 403);
   }
 
   const { data: profile, error: profileError } = await client
