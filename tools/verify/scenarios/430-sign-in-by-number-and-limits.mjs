@@ -6,14 +6,15 @@ import { newBuyer } from '../p13x-fixtures.mjs';
 
 const sql = (dir, ext) => readFileSync(new URL(`../../../supabase/${dir}/20261211000319_sign_in_by_number${ext}`, import.meta.url), 'utf8');
 
-export const title = 'Sign-in by number needs a verified number; eight failures lock every key';
+export const title = 'Sign-in by number needs a verified number; eight failures lock a person or device; an address has 60 an hour';
 
 export async function setup() {
   return {};
 }
 
 const service = async (ctx, text, values) => (await ctx.as({ role: 'service_role' }, (c) => c.query(text, values))).rows[0].r;
-const begin = (ctx, keys, captcha = true) => service(ctx, 'select public.auth_throttle_begin($1::text[], $2) r', [keys, captcha]);
+const begin = (ctx, keys, captcha = true, shared = []) =>
+  service(ctx, 'select public.auth_throttle_begin($1::text[], $2, $3::text[]) r', [keys, captcha, shared]);
 
 export const tests = [
   {
@@ -48,6 +49,22 @@ export const tests = [
     },
   },
   {
+    name: 'eight failures from one address lock nobody else; sixty in an hour do, until the hour ends',
+    async run(ctx) {
+      const address = randomUUID();
+      const attempt = () => begin(ctx, [randomUUID(), randomUUID()], true, [address]);
+      for (let i = 0; i < 60; i += 1) assert.equal((await attempt()).status, 'ok', `attempt ${i + 1}`);
+      assert.equal((await attempt()).status, 'locked');
+      // Quiet for a quarter hour is not enough for an address: the lock runs to the end of its hour.
+      await ctx.admin.query("update public.auth_throttle set last_failure_at = now() - interval '20 minutes' where key_hash = $1", [address]);
+      assert.equal((await attempt()).status, 'locked');
+      await ctx.admin.query("update public.auth_throttle set window_started_at = window_started_at - interval '61 minutes', locked_until = locked_until - interval '61 minutes' where key_hash = $1", [address]);
+      assert.equal((await attempt()).status, 'ok');
+      const row = (await ctx.admin.query('select failures from public.auth_throttle where key_hash = $1', [address])).rows[0];
+      assert.equal(row.failures, 1);
+    },
+  },
+  {
     name: 'success clears the person and gives a shared address only its own attempt back',
     async run(ctx) {
       const [person, address] = [randomUUID(), randomUUID()];
@@ -58,10 +75,13 @@ export const tests = [
     },
   },
   {
-    name: '319 rolls back and applies again',
+    name: '319 and 330 roll back and apply again',
     async run(ctx) {
       await ctx.admin.query(sql('rollbacks', '.down.sql'));
       await ctx.admin.query(sql('migrations', '.sql'));
+      for (const [dir, ext] of [['rollbacks', '.down.sql'], ['migrations', '.sql']]) {
+        await ctx.admin.query(readFileSync(new URL(`../../../supabase/${dir}/20261211000330_sign_in_lock_limits${ext}`, import.meta.url), 'utf8'));
+      }
     },
   },
 ];

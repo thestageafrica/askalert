@@ -57,7 +57,7 @@ export function securityMessage(code: string | undefined): string {
 }
 
 export const SIGN_IN_FAILED = 'That did not work. Check your details and try again.';
-export const SIGN_IN_LOCKED = 'Too many tries. Wait 15 minutes, then try again.';
+export const SIGN_IN_LOCKED = 'Too many tries. Wait 15 minutes, then try again. On a shared network it can take up to an hour.';
 
 const DEVICE_KEY = 'askalert.auth.device';
 

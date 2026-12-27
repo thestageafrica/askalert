@@ -6,6 +6,8 @@ import { answerCapture, waPhone } from '../wa-client.mjs';
 
 const sql = (dir, ext) => readFileSync(new URL(`../../../supabase/${dir}/20261211000318_remove_whatsapp_number${ext}`, import.meta.url), 'utf8');
 
+const later = (dir, ext) => readFileSync(new URL(`../../../supabase/${dir}/20261211000330_sign_in_lock_limits${ext}`, import.meta.url), 'utf8');
+
 export const title = 'Removing a WhatsApp number: the number is new again, the account keeps its requests';
 
 export async function setup() {
@@ -95,14 +97,17 @@ export const tests = [
     },
   },
   {
-    name: 'no browser role can call the server functions; 318 rolls back and applies again',
+    name: 'no browser role can call the server functions; 318 and 330 roll back and apply again',
     async run(ctx) {
       for (const call of ['select public.service_remove_whatsapp_number(gen_random_uuid())', "select public.unlink_whatsapp_number(gen_random_uuid(), 'x')",
         "select public.auth_throttle_begin(array['a'])", "select public.account_code_consume(gen_random_uuid(), 'x')"]) {
         await assert.rejects(ctx.as(signedIn(await newBuyer(ctx.admin)), (c) => c.query(call)), /permission denied/);
       }
+      // 330 replaced 318's throttle function, so it comes off first and goes back on after.
+      await ctx.admin.query(later('rollbacks', '.down.sql'));
       await ctx.admin.query(sql('rollbacks', '.down.sql'));
       await ctx.admin.query(sql('migrations', '.sql'));
+      await ctx.admin.query(later('migrations', '.sql'));
     },
   },
 ];

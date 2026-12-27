@@ -28,7 +28,7 @@ export type Session = { access_token: string; refresh_token: string };
 
 export type SignInDeps = {
   verifyCaptcha: (token: string) => Promise<boolean>;
-  throttleBegin: (keys: string[], captchaOk: boolean) => Promise<Throttle>;
+  throttleBegin: (keys: string[], captchaOk: boolean, shared: string[]) => Promise<Throttle>;
   throttleSuccess: (clear: string[], refund: string[]) => Promise<void>;
   emailForPhone: (phone: string) => Promise<string | null>;
   passwordSession: (email: string, password: string) => Promise<Session | null>;
@@ -42,10 +42,11 @@ export type SignInReply = { ok: true; session: Session } | { ok: false; code: 'f
 
 export async function signIn(deps: SignInDeps, input: SignInInput): Promise<SignInReply> {
   const who = readIdentifier(input.identifier);
-  const own = [`id:${who.value}`, `dev:${input.device || 'none'}`];
+  // Visitors with no device id must not share one counter.
+  const own = [`id:${who.value}`, ...(input.device ? [`dev:${input.device}`] : [])];
   const shared = `ip:${input.ip || 'none'}`;
   const captchaOk = input.captchaToken ? await deps.verifyCaptcha(input.captchaToken) : false;
-  const gate = await deps.throttleBegin([...own, shared], captchaOk);
+  const gate = await deps.throttleBegin(own, captchaOk, [shared]);
   if (gate.status === 'ok') await deps.sleep(gate.delay_ms ?? 0);
   const started = deps.now();
   const refuse = async (code: 'failed' | 'locked' | 'captcha_required'): Promise<SignInReply> => {

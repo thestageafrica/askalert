@@ -20,7 +20,7 @@ Deno.serve(async (req: Request) => {
     const reply = await signIn(
       {
         verifyCaptcha: (token) => verifyTurnstile(token, ip),
-        throttleBegin: (keys, captchaOk) => throttleBegin(admin, keys, captchaOk),
+        throttleBegin: (keys, captchaOk, shared) => throttleBegin(admin, keys, captchaOk, shared),
         throttleSuccess: async (clear, refund) => {
           await throttleSuccess(admin, clear, refund);
         },

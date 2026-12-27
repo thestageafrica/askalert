@@ -49,7 +49,14 @@ describe('sign-in with email or number', () => {
     const run = make();
     expect(await signIn(run.deps, ask('08030000001', 'right'))).toEqual({ ok: true, session });
     expect(run.deps.throttleSuccess).toHaveBeenCalledWith(['id:+2348030000001', 'dev:d'], ['ip:1.2.3.4']);
+    expect(run.deps.throttleBegin).toHaveBeenCalledWith(['id:+2348030000001', 'dev:d'], true, ['ip:1.2.3.4']);
     expect(await signIn(make().deps, ask('08030000009', 'right'))).toEqual({ ok: false, code: 'failed' });
+  });
+
+  it('gives visitors without a device id no shared device lock', async () => {
+    const run = make();
+    await signIn(run.deps, { ...ask('known@example.com'), device: '' });
+    expect(run.deps.throttleBegin).toHaveBeenCalledWith(['id:known@example.com'], true, ['ip:1.2.3.4']);
   });
 
   it('checks no password while locked or without the CAPTCHA', async () => {

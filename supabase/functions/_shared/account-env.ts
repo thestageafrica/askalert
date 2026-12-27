@@ -25,8 +25,13 @@ export async function rpc<T>(client: SupabaseClient, name: string, args: Record<
   return data as T;
 }
 
-export const throttleBegin = async (client: SupabaseClient, keys: string[], captchaOk = false) =>
-  rpc<Throttle>(client, 'auth_throttle_begin', { p_keys: await Promise.all(keys.map(hashValue)), p_captcha_ok: captchaOk });
+/** `shared` keys (a network address) get the generous hourly limit instead of the eight-failure lock. */
+export const throttleBegin = async (client: SupabaseClient, keys: string[], captchaOk = false, shared: string[] = []) =>
+  rpc<Throttle>(client, 'auth_throttle_begin', {
+    p_keys: await Promise.all(keys.map(hashValue)),
+    p_captcha_ok: captchaOk,
+    p_shared: await Promise.all(shared.map(hashValue)),
+  });
 
 export const throttleSuccess = async (client: SupabaseClient, clear: string[], refund: string[] = []) =>
   rpc<null>(client, 'auth_throttle_success', {
