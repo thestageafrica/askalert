@@ -629,6 +629,11 @@ function AccountViewInner({
         {tab === 'settings' ? (
           <>
             {supabaseConfigured ? <WhatsAppNumberSection /> : null}
+            {supabaseConfigured ? (
+              <Button href="/app/account/security/" variant="secondary" className="min-h-11 w-full">
+                Security
+              </Button>
+            ) : null}
 
             <AppearanceSection />
 
