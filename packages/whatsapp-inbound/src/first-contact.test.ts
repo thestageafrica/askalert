@@ -193,7 +193,7 @@ describe('Prompt 78: WhatsApp first-contact flow', () => {
     expect(detectStatusIntent('I need a plumber')).toBe(false);
   });
 
-  it('new buyer with referral code gets welcome + 3 buttons, stores attribution, and meters outbound', async () => {
+  it('new buyer with referral code gets welcome with four choices, stores attribution, and meters outbound', async () => {
     const { store, usageEvents, referrals } = createFirstContactStore();
     const res = await processWhatsAppWebhookJob({
       payload: makeTextPayload('2348031000001', 'wamid.fc.1', 'Hi! PLUG ADA777'),
@@ -204,13 +204,14 @@ describe('Prompt 78: WhatsApp first-contact flow', () => {
 
     expect(res.outboxWritten).toBe(1);
     const out = [...store.outbox.values()][0] as {
-      payload?: { kind?: string; body?: string; buttons?: Array<{ id: string; title: string }> };
+      payload?: { kind?: string; body?: string; buttons?: Array<{ id: string; title: string }>; rows?: Array<{ id: string; title: string }> };
     };
-    expect(out.payload?.kind).toBe('buttons');
+    expect(out.payload?.kind).toBe('list');
     expect(out.payload?.body).toMatch(/AI assistant/i);
     expect(out.payload?.body).toMatch(/\/terms/i);
-    expect(out.payload?.buttons?.map((b) => b.id)).toEqual([
+    expect(out.payload?.rows?.map((b) => b.id)).toEqual([
       FIRST_CONTACT_BUTTONS.MAKE_REQUEST,
+      FIRST_CONTACT_BUTTONS.ACCOUNT,
       FIRST_CONTACT_BUTTONS.VENDOR,
       FIRST_CONTACT_BUTTONS.HUMAN,
     ]);
@@ -342,7 +343,7 @@ describe('Prompt 78: WhatsApp first-contact flow', () => {
     const { store } = createFirstContactStore();
     const waId = '2348031000005';
 
-    // Unrelated question from new prospect gets the welcome with 3 buttons.
+    // Unrelated question from new prospect gets the welcome with its four choices.
     await processWhatsAppWebhookJob({
       payload: makeTextPayload(waId, 'wamid.misc.1', 'What is the capital of France?'),
       eventIds: ['m-1'],
@@ -350,7 +351,7 @@ describe('Prompt 78: WhatsApp first-contact flow', () => {
       config: fcConfig,
     });
     const first = [...store.outbox.values()][0] as { payload?: { kind?: string } };
-    expect(first.payload?.kind).toBe('buttons');
+    expect(first.payload?.kind).toBe('list');
 
     // HUMAN triggers handoff.
     await processWhatsAppWebhookJob({

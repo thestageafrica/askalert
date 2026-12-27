@@ -132,6 +132,7 @@ export const FIRST_CONTACT_BUTTONS = {
   VENDOR: 'fc:vendor',
   HUMAN: 'fc:human',
   MY_REQUESTS: 'fc:my_requests',
+  ACCOUNT: 'fc:account',
 } as const;
 
 export function buildWelcomeOutbound(
@@ -141,15 +142,20 @@ export function buildWelcomeOutbound(
   const cleanSite = siteUrl.replace(/\/$/, '');
   const body = interpolateTemplate(config.texts.welcome_body, { site_url: cleanSite });
   const footer = interpolateTemplate(config.texts.welcome_footer, { site_url: cleanSite });
+  // WhatsApp shows at most three buttons, so four choices are a list.
   return {
     channel: 'whatsapp',
-    kind: 'buttons',
+    kind: 'list',
     body: `${body}\n\n${footer}`,
-    buttons: [
+    buttonLabel: 'Choose',
+    rows: [
       { id: FIRST_CONTACT_BUTTONS.MAKE_REQUEST, title: 'Make a request' },
+      { id: FIRST_CONTACT_BUTTONS.ACCOUNT, title: 'Create my account' },
       { id: FIRST_CONTACT_BUTTONS.VENDOR, title: 'I am a vendor' },
       { id: FIRST_CONTACT_BUTTONS.HUMAN, title: 'Talk to a person' },
     ],
+    page: 0,
+    hasMore: false,
   };
 }
 

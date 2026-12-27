@@ -6,6 +6,7 @@ export type KeywordAction =
   | 'restart'
   | 'cancel'
   | 'human'
+  | 'account'
   | null;
 
 /** Whole-message keywords only (case-insensitive, trimmed). */
@@ -22,6 +23,9 @@ export function detectCommandKeyword(text: string | undefined): KeywordAction {
   }
   if (normalized === 'MENU') {
     return 'menu';
+  }
+  if (normalized === 'LINK' || normalized === 'ACCOUNT' || normalized === 'MY ACCOUNT' || normalized === 'CREATE MY ACCOUNT') {
+    return 'account';
   }
   if (normalized === 'HELP') {
     return 'help';

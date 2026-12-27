@@ -398,6 +398,15 @@ async function waitingBody(store: WhatsAppStore, config: WhatsAppInboundConfig, 
   return url ? `${saved}\n\nCreate your account: ${url}` : `${saved}\n\nReply LINK for your account link.`;
 }
 
+async function accountBody(store: WhatsAppStore, config: WhatsAppInboundConfig, identity: IdentityRecord): Promise<string> {
+  const site = config.siteUrl.replace(/\/$/, '');
+  if (identity.userId) {
+    return `Your number is already linked to your AskAlert account. See your requests: ${site}/app/requests/`;
+  }
+  const url = await claimUrlFor(store, config, identity);
+  return url ? `Create your AskAlert account: ${url}` : 'I could not make your account link just now. Reply LINK to try again.';
+}
+
 async function claimUrlFor(store: WhatsAppStore, config: WhatsAppInboundConfig, identity: IdentityRecord): Promise<string | null> {
   const claim = await store.createClaimToken?.({ identityId: identity.id, purpose: 'buyer_claim' });
   return claim ? `${config.siteUrl.replace(/\/$/, '')}/auth/claim/?token=${encodeURIComponent(claim.token)}` : null;
@@ -1942,6 +1951,12 @@ async function processInboundEventInner(
       ? ((await store.loadFirstContactConfig?.()) ?? DEFAULT_FIRST_CONTACT_CONFIG)
       : null;
 
+    // "LINK", "account" or the welcome's Create my account: a fresh link. MENU sends one too, after the menu.
+    if (keyword === 'account' || event.replyId === FIRST_CONTACT_BUTTONS.ACCOUNT) {
+      if (await writeOutbox(store, config, identity, thread.id, `account:${event.wamid}`, await accountBody(store, config, identity))) outbox += 1;
+      return { outbox };
+    }
+
     if (keyword === 'menu') {
       if (fcConfig) {
         const menuOut = identity.userId
@@ -1955,6 +1970,9 @@ async function processInboundEventInner(
           event.wamid,
           [menuOut],
         );
+        if (!identity.userId && (await writeOutbox(store, config, identity, thread.id, `account:${event.wamid}`, await accountBody(store, config, identity)))) {
+          outbox += 1;
+        }
         return { outbox };
       }
       const inserted = await writeOutbox(

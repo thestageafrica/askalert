@@ -4383,6 +4383,9 @@ function detectCommandKeyword(text3) {
   if (normalized === "MENU") {
     return "menu";
   }
+  if (normalized === "LINK" || normalized === "ACCOUNT" || normalized === "MY ACCOUNT" || normalized === "CREATE MY ACCOUNT") {
+    return "account";
+  }
   if (normalized === "HELP") {
     return "help";
   }
@@ -12315,7 +12318,8 @@ var FIRST_CONTACT_BUTTONS = {
   MAKE_REQUEST: "fc:make_request",
   VENDOR: "fc:vendor",
   HUMAN: "fc:human",
-  MY_REQUESTS: "fc:my_requests"
+  MY_REQUESTS: "fc:my_requests",
+  ACCOUNT: "fc:account"
 };
 function buildWelcomeOutbound(config, siteUrl) {
   const cleanSite = siteUrl.replace(/\/$/, "");
@@ -12323,15 +12327,19 @@ function buildWelcomeOutbound(config, siteUrl) {
   const footer = interpolateTemplate(config.texts.welcome_footer, { site_url: cleanSite });
   return {
     channel: "whatsapp",
-    kind: "buttons",
+    kind: "list",
     body: `${body}
 
 ${footer}`,
-    buttons: [
+    buttonLabel: "Choose",
+    rows: [
       { id: FIRST_CONTACT_BUTTONS.MAKE_REQUEST, title: "Make a request" },
+      { id: FIRST_CONTACT_BUTTONS.ACCOUNT, title: "Create my account" },
       { id: FIRST_CONTACT_BUTTONS.VENDOR, title: "I am a vendor" },
       { id: FIRST_CONTACT_BUTTONS.HUMAN, title: "Talk to a person" }
-    ]
+    ],
+    page: 0,
+    hasMore: false
   };
 }
 function buildReturningMenuOutbound(config, siteUrl) {
@@ -13132,6 +13140,14 @@ async function waitingBody(store, config, identity, requestRef) {
 Create your account: ${url}` : `${saved}
 
 Reply LINK for your account link.`;
+}
+async function accountBody(store, config, identity) {
+  const site = config.siteUrl.replace(/\/$/, "");
+  if (identity.userId) {
+    return `Your number is already linked to your AskAlert account. See your requests: ${site}/app/requests/`;
+  }
+  const url = await claimUrlFor(store, config, identity);
+  return url ? `Create your AskAlert account: ${url}` : "I could not make your account link just now. Reply LINK to try again.";
 }
 async function claimUrlFor(store, config, identity) {
   const claim = await store.createClaimToken?.({ identityId: identity.id, purpose: "buyer_claim" });
@@ -14345,6 +14361,10 @@ Open: ${link}`,
       }
     }
     const fcConfig = config.firstContactEnabled ? await store.loadFirstContactConfig?.() ?? DEFAULT_FIRST_CONTACT_CONFIG : null;
+    if (keyword === "account" || event.replyId === FIRST_CONTACT_BUTTONS.ACCOUNT) {
+      if (await writeOutbox(store, config, identity, thread.id, `account:${event.wamid}`, await accountBody(store, config, identity))) outbox += 1;
+      return { outbox };
+    }
     if (keyword === "menu") {
       if (fcConfig) {
         const menuOut = identity.userId ? buildReturningMenuOutbound(fcConfig, config.siteUrl) : buildWelcomeOutbound(fcConfig, config.siteUrl);
@@ -14356,6 +14376,9 @@ Open: ${link}`,
           event.wamid,
           [menuOut]
         );
+        if (!identity.userId && await writeOutbox(store, config, identity, thread.id, `account:${event.wamid}`, await accountBody(store, config, identity))) {
+          outbox += 1;
+        }
         return { outbox };
       }
       const inserted = await writeOutbox(
