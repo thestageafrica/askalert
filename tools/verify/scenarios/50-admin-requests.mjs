@@ -488,6 +488,23 @@ export const tests = [
     },
   },
   {
+    name: 'queue search: ASK-, WA- and older AA- codes are all found, and the request opened shows its code',
+    async run({ admin, as, ops }) {
+      const category = `cat-${randomUUID().slice(0, 8)}`;
+      const buyer = await createBuyer(admin);
+      for (const prefix of ['ASK', 'WA', 'AA']) {
+        const code = `${prefix}-${randomUUID().slice(0, 8).toUpperCase()}`;
+        const seed = await seedRequest(admin, buyer, { category, ref: code });
+        for (const search of [code, code.toLowerCase()]) {
+          const rows = await list(as, ops, { category, search });
+          sameRequests(rows, seed);
+          assert.equal(rows[0].reference, code);
+        }
+        assert.equal((await detail(as, ops, seed.requestId)).reference, code);
+      }
+    },
+  },
+  {
     name: 'queue sorting and pages: order, limit, offset and the total',
     async run({ admin, as, ops, v1, v2 }) {
       const category = `cat-${randomUUID().slice(0, 8)}`;
