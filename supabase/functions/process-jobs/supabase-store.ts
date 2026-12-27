@@ -102,13 +102,34 @@ export function createSupabaseWhatsAppStore(
   client: AnyClient,
   log: (fields: Record<string, unknown>) => void,
 ) {
+  const leases = new Map<string, string>();
   return {
+    /**
+     * Holds the number while its message is processed. A lease, not a session lock, so it works behind a connection pool.
+     * A second message from the same number waits for the first; if it cannot get the lease the job is retried.
+     */
     async lockIdentity(identityId: string) {
-      await client.rpc('lock_whatsapp_identity', { p_identity_id: identityId });
+      const token = crypto.randomUUID();
+      for (let attempt = 0; attempt < 80; attempt += 1) {
+        const { data, error } = await client.rpc('lock_whatsapp_identity', { p_identity_id: identityId, p_token: token });
+        if (error) {
+          log({ event: 'identity_lock_unavailable', code: error.code ?? 'unknown' });
+          return;
+        }
+        if (data !== false) {
+          leases.set(identityId, token);
+          return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 250));
+      }
+      throw new Error('identity_busy');
     },
 
     async unlockIdentity(identityId: string) {
-      await client.rpc('unlock_whatsapp_identity', { p_identity_id: identityId });
+      const token = leases.get(identityId);
+      if (!token) return;
+      leases.delete(identityId);
+      await client.rpc('unlock_whatsapp_identity', { p_identity_id: identityId, p_token: token });
     },
 
     async completePhoneVerification(input: {
@@ -794,61 +815,25 @@ export function createSupabaseWhatsAppStore(
       waProfileName?: string;
       inboundAt: string;
     }) {
-      const existing = await client
-        .from('whatsapp_identities')
-        .select('*')
-        .eq('phone_e164', input.phoneE164)
-        .maybeSingle();
-
-      if (existing.data) {
-        const updated = await client
-          .from('whatsapp_identities')
-          .update({
-            wa_profile_name: input.waProfileName ?? existing.data.wa_profile_name,
-            last_inbound_at: input.inboundAt,
-            phone_hash: input.phoneHash,
-          })
-          .eq('id', existing.data.id)
-          .select('*')
-          .single();
-        if (updated.error) throw new Error(updated.error.message);
-        return { identity: asIdentity(updated.data), created: false };
-      }
-
-      const inserted = await client
-        .from('whatsapp_identities')
-        .insert({
-          phone_e164: input.phoneE164,
-          phone_hash: input.phoneHash,
-          wa_profile_name: input.waProfileName ?? null,
-          last_inbound_at: input.inboundAt,
-          opted_in_at: input.inboundAt,
-          consent_version: OPTIN_VERSION,
-        })
-        .select('*')
-        .single();
-      if (inserted.error) throw new Error(inserted.error.message);
-      return { identity: asIdentity(inserted.data), created: true };
+      const { data, error } = await client.rpc('whatsapp_identity_ensure', {
+        p_phone_e164: input.phoneE164,
+        p_phone_hash: input.phoneHash,
+        p_profile_name: input.waProfileName ?? null,
+        p_inbound_at: input.inboundAt,
+        p_consent_version: OPTIN_VERSION,
+      });
+      const row = (data ?? null) as { identity?: Record<string, unknown>; created?: boolean } | null;
+      if (error || !row?.identity) throw new Error(error?.message ?? 'identity_ensure_failed');
+      return { identity: asIdentity(row.identity), created: row.created === true };
     },
 
     async ensureBuyer(identityId: string, displayName: string) {
-      const existing = await client
-        .from('whatsapp_buyers')
-        .select('id')
-        .eq('whatsapp_identity_id', identityId)
-        .maybeSingle();
-      if (existing.data?.id) return String(existing.data.id);
-
-      const inserted = await client
-        .from('whatsapp_buyers')
-        .insert({
-          whatsapp_identity_id: identityId,
-          display_name: displayName || '',
-        })
-        .select('id')
-        .single();
-      if (inserted.error) throw new Error(inserted.error.message);
-      return String(inserted.data.id);
+      const { data, error } = await client.rpc('whatsapp_buyer_ensure', {
+        p_identity_id: identityId,
+        p_display_name: displayName || '',
+      });
+      if (error || typeof data !== 'string') throw new Error(error?.message ?? 'buyer_ensure_failed');
+      return data;
     },
 
     async recordConsent(identityId: string) {
