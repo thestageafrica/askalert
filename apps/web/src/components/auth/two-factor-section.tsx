@@ -5,6 +5,7 @@ import { Button } from '@askalert/ui';
 import { accountSecurity, securityMessage } from '../../lib/auth/account-security';
 import { startEnrolment, turnOffTwoFactor, twoFactorState, verifyCode, type Enrolment } from '../../lib/auth/account-mfa';
 import { CodeField } from './code-field';
+import { RecoveryCodes } from './recovery-codes';
 import { PasswordField } from './password-field';
 
 export function TwoFactorSection() {
@@ -12,6 +13,8 @@ export function TwoFactorSection() {
   const [hasPassword, setHasPassword] = useState(true);
   const [enrolment, setEnrolment] = useState<Enrolment | null>(null);
   const [turningOff, setTurningOff] = useState(false);
+  const [codes, setCodes] = useState<string[] | null>(null);
+  const [renewing, setRenewing] = useState(false);
   const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
   const [emailCode, setEmailCode] = useState('');
@@ -46,6 +49,7 @@ export function TwoFactorSection() {
         return;
       }
       setEnrolment(null);
+      setCodes(reply.recovery_codes ?? null);
       setOn(true);
       setNotice('Two-factor authentication is on.');
     });
@@ -63,6 +67,18 @@ export function TwoFactorSection() {
       setTurningOff(false);
       setOn(false);
       setNotice('Two-factor authentication is off.');
+    });
+
+  const renew = () =>
+    run(async () => {
+      const reply = await verifyCode(code, 'recovery_new');
+      setCode('');
+      if (!reply.ok) {
+        setNotice(securityMessage(reply.code));
+        return;
+      }
+      setRenewing(false);
+      setCodes(reply.recovery_codes ?? null);
     });
 
   return (
@@ -88,7 +104,22 @@ export function TwoFactorSection() {
           </Button>
         </div>
       ) : null}
-      {on && !turningOff ? (
+      {codes ? <RecoveryCodes codes={codes} onSaved={() => setCodes(null)} /> : null}
+      {on && !codes && !turningOff && !renewing ? (
+        <Button type="button" variant="secondary" className="min-h-11" onClick={() => setRenewing(true)}>
+          Create new codes
+        </Button>
+      ) : null}
+      {on && renewing ? (
+        <div className="space-y-3">
+          <p className="text-sm text-foreground">Your old codes will stop working.</p>
+          <CodeField label="Code from your app" value={code} onChange={setCode} />
+          <Button type="button" className="min-h-11" loading={busy} onClick={() => void renew()}>
+            Create new codes
+          </Button>
+        </div>
+      ) : null}
+      {on && !codes && !turningOff && !renewing ? (
         <Button type="button" variant="secondary" className="min-h-11" onClick={() => setTurningOff(true)}>
           Turn off
         </Button>
@@ -108,7 +139,7 @@ export function TwoFactorSection() {
               <CodeField label="Code from the email" value={emailCode} onChange={setEmailCode} />
             </>
           )}
-          <CodeField label="Code from your app" value={code} onChange={setCode} />
+          <CodeField label="Code from your app, or a recovery code" value={code} onChange={setCode} recovery />
           <Button type="button" className="min-h-11" loading={busy} onClick={() => void turnOff()}>
             Turn off two-factor
           </Button>

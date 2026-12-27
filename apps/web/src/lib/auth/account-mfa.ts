@@ -2,7 +2,7 @@
 import { accountSecurity, securityMessage, type SecurityReply } from './account-security';
 import { authClient } from './supabase-auth';
 
-type Verified = SecurityReply & { session?: { access_token: string; refresh_token: string } };
+type Verified = SecurityReply & { session?: { access_token: string; refresh_token: string }; recovery_codes?: string[] };
 
 export type Enrolment = { qr: string; secret: string };
 
@@ -29,9 +29,18 @@ export async function startEnrolment(): Promise<Enrolment | null> {
   return error || !data ? null : { qr: data.totp.qr_code, secret: data.totp.secret };
 }
 
-export async function verifyCode(code: string): Promise<SecurityReply> {
-  const reply = (await accountSecurity('mfa_verify', { code: code.trim() })) as Verified;
+export async function verifyCode(code: string, action: 'mfa_verify' | 'recovery_new' = 'mfa_verify'): Promise<Verified> {
+  const reply = (await accountSecurity(action, { code: code.trim() })) as Verified;
   if (reply.ok && reply.session) await authClient()?.auth.setSession(reply.session);
+  return reply;
+}
+
+/** The downloaded file holds the codes and nothing about whose they are. */
+export const recoveryFileText = (codes: string[]): string => `AskAlert recovery codes. Each works once.\n\n${codes.join('\n')}\n`;
+
+export async function useRecoveryCode(code: string): Promise<SecurityReply> {
+  const reply = await accountSecurity('recovery_verify', { code: code.trim() });
+  if (reply.ok) await authClient()?.auth.refreshSession();
   return reply;
 }
 

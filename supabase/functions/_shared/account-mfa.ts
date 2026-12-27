@@ -1,8 +1,9 @@
 /** Two-factor: the second step, and turning it off. No platform imports, so the rules can be tested. */
 import type { AccountUser, Reply } from './account-security.ts';
 import type { Session } from './account-signin.ts';
+import { normaliseRecoveryCode } from './recovery-codes.ts';
 
-export type MfaNotice = 'two_factor_on' | 'two_factor_off';
+export type MfaNotice = 'two_factor_on' | 'two_factor_off' | 'recovery_used';
 
 export type MfaDeps = {
   /** Five wrong codes lock for a quarter of an hour. */
@@ -14,11 +15,15 @@ export type MfaDeps = {
   checkPassword: (email: string, password: string) => Promise<boolean>;
   consumeEmailCode: (userId: string, code: string) => Promise<boolean>;
   removeFactors: (userId: string) => Promise<boolean>;
+  /** A new set of codes; only their hashes are kept. */
+  newRecoveryCodes: (userId: string) => Promise<string[]>;
+  /** Spends a code and lets this session through the second step. */
+  useRecoveryCode: (userId: string, code: string) => Promise<boolean>;
   mail: (to: string, kind: MfaNotice) => Promise<boolean>;
   whatsappNotice: (userId: string, on: boolean) => Promise<void>;
 };
 
-export type MfaReply = Reply & { session?: Session };
+export type MfaReply = Reply & { session?: Session; recovery_codes?: string[] };
 
 export type Factors = { verified: string | null; pending: string | null };
 
@@ -39,11 +44,29 @@ export async function verifySecondStep(deps: MfaDeps, user: AccountUser, factors
   if (!factorId) return { ok: false, code: 'no_authenticator' };
   const result = await checkTotp(deps, user.id, factorId, code);
   if ('refused' in result) return { ok: false, code: result.refused };
-  if (!factors.verified) {
-    await deps.mail(user.email, 'two_factor_on');
-    await deps.whatsappNotice(user.id, true);
-  }
-  return { ok: true, session: result.session };
+  if (factors.verified) return { ok: true, session: result.session };
+  const recovery_codes = await deps.newRecoveryCodes(user.id);
+  await deps.mail(user.email, 'two_factor_on');
+  await deps.whatsappNotice(user.id, true);
+  return { ok: true, session: result.session, recovery_codes };
+}
+
+/** A recovery code in place of the app. Five wrong ones lock for a quarter of an hour. */
+export async function useRecovery(deps: MfaDeps, user: AccountUser, code: string): Promise<MfaReply> {
+  const key = `recovery:${user.id}`;
+  if (!(await deps.throttleBegin(key))) return { ok: false, code: 'locked' };
+  if (!(await deps.useRecoveryCode(user.id, normaliseRecoveryCode(code)))) return { ok: false, code: 'wrong_recovery_code' };
+  await deps.throttleSuccess(key);
+  await deps.mail(user.email, 'recovery_used');
+  return { ok: true };
+}
+
+/** New codes need a current code from the app; the old codes stop working. */
+export async function replaceRecoveryCodes(deps: MfaDeps, user: AccountUser, factorId: string | null, totp: string): Promise<MfaReply> {
+  if (!factorId) return { ok: false, code: 'no_authenticator' };
+  const result = await checkTotp(deps, user.id, factorId, totp);
+  if ('refused' in result) return { ok: false, code: result.refused };
+  return { ok: true, session: result.session, recovery_codes: await deps.newRecoveryCodes(user.id) };
 }
 
 /**
@@ -65,6 +88,8 @@ export async function freshCheck(
   }
   await deps.throttleSuccess(key);
   if (!factorId) return { ok: true };
+  // Someone who lost the app proves it with a recovery code instead.
+  if (given.totp && !CODE.test(given.totp)) return useRecovery(deps, user, given.totp);
   const result = await checkTotp(deps, user.id, factorId, given.totp);
   return 'refused' in result ? { ok: false, code: result.refused } : { ok: true, session: result.session };
 }

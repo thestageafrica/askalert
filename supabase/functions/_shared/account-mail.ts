@@ -1,7 +1,7 @@
 /** The three account emails, in the shared branded layout. Says nothing about who on failure. */
 import { renderEmail, type RenderEmailInput } from './auth-email/email.ts';
 
-export type AccountMailKind = 'number_removed' | 'email_code' | 'password_changed' | 'password_reset' | 'two_factor_on' | 'two_factor_off';
+export type AccountMailKind = 'number_removed' | 'email_code' | 'password_changed' | 'password_reset' | 'two_factor_on' | 'two_factor_off' | 'recovery_used';
 
 export type AccountMailData = { code?: string; link?: string };
 
@@ -42,6 +42,13 @@ const COPY: Record<AccountMailKind, (data: AccountMailData) => Omit<RenderEmailI
     intro: 'Two-factor authentication was turned off for your AskAlert account. If this was not you, reset your password now.',
     button: { label: 'Reset password', absoluteUrl: `${SITE}/auth/forgot-password/` },
     footnote: 'You can turn it on again from your account.',
+  }),
+  recovery_used: () => ({
+    subject: 'A recovery code was used on your account',
+    heading: 'A recovery code was used',
+    intro: 'One of your AskAlert recovery codes was used. It cannot be used again. If this was not you, reset your password now.',
+    button: { label: 'Reset password', absoluteUrl: `${SITE}/auth/forgot-password/` },
+    footnote: 'You can create new codes on your Security page.',
   }),
   password_reset: (data) => ({
     subject: 'Set a new AskAlert password',

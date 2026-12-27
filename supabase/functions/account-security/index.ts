@@ -6,12 +6,14 @@
  *   { action: "change_password" } → current and new password; ends every other session
  *   { action: "mfa_verify" }     → the authenticator code, at sign-in or to turn two-factor on
  *   { action: "mfa_off" }        → password and code, then the authenticator is removed
+ *   { action: "recovery_verify" } → a recovery code at sign-in
+ *   { action: "recovery_new" }   → new recovery codes, with a code from the app
  * An account with two-factor may only call "status" and "mfa_verify" before it has passed the second step.
  * The account comes from the token, never from the body. Logs hold the function name, outcome and duration only.
  */
 import { preflight, jsonCors } from '../_shared/cors.ts';
 import { sessionPassed, verifyUser } from '../_shared/auth.ts';
-import { turnOff, verifySecondStep } from '../_shared/account-mfa.ts';
+import { replaceRecoveryCodes, turnOff, useRecovery, verifySecondStep } from '../_shared/account-mfa.ts';
 import { mfaDeps } from '../_shared/account-mfa-env.ts';
 import { secondStepOk, verifiedFactor } from '../_shared/second-step.ts';
 import { sendAccountMail } from '../_shared/account-mail-send.ts';
@@ -56,8 +58,10 @@ Deno.serve(async (req: Request) => {
     const pending = auth.user.factors?.find((f) => f.status !== 'verified')?.id ?? null;
     const given = { password: text(body.password), emailCode: text(body.email_code).trim(), totp: text(body.totp).trim() };
     let reply: Reply;
-    if (action !== 'status' && action !== 'mfa_verify' && !(await secondStepOk(auth.user, auth.token, sessionPassed))) reply = { ok: false, code: 'second_step_required' };
+    if (action !== 'status' && action !== 'mfa_verify' && action !== 'recovery_verify' && !(await secondStepOk(auth.user, auth.token, sessionPassed))) reply = { ok: false, code: 'second_step_required' };
     else if (action === 'mfa_verify') reply = await verifySecondStep(mfaDeps(admin, auth.token), user, { verified: factor, pending }, text(body.code).trim());
+    else if (action === 'recovery_verify') reply = await useRecovery(mfaDeps(admin, auth.token), user, text(body.code));
+    else if (action === 'recovery_new') reply = await replaceRecoveryCodes(mfaDeps(admin, auth.token), user, factor, text(body.code).trim());
     else if (action === 'mfa_off') reply = await turnOff(mfaDeps(admin, auth.token), user, factor, given);
     else if (action === 'status') reply = { ok: true, has_password: await deps.hasPassword(user.id) };
     else if (action === 'email_code') reply = await emailCode(deps, user);

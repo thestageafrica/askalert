@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { turnOff, verifySecondStep, type MfaDeps } from '../../../../../supabase/functions/_shared/account-mfa';
+import { replaceRecoveryCodes, turnOff, useRecovery, verifySecondStep, type MfaDeps } from '../../../../../supabase/functions/_shared/account-mfa';
+import { makeRecoveryCodes, normaliseRecoveryCode } from '../../../../../supabase/functions/_shared/recovery-codes';
 import { secondStepOk } from '../../../../../supabase/functions/_shared/second-step';
 
 const user = { id: 'u1', email: 'a@example.com' };
@@ -17,10 +18,21 @@ function make(overrides: Partial<MfaDeps> = {}): MfaDeps {
     checkPassword: async (_email, password) => password === 'right-password',
     consumeEmailCode: async () => false,
     removeFactors: vi.fn(async () => true),
+    newRecoveryCodes: vi.fn(async () => ['aaaaa-bbbbb']),
+    useRecoveryCode: spendOnce('aaaaabbbbb'),
     mail: vi.fn(async () => true),
     whatsappNotice: vi.fn(async () => {}),
     ...overrides,
   };
+}
+
+function spendOnce(code: string) {
+  let spent = false;
+  return vi.fn(async (_user: string, typed: string) => {
+    if (spent || typed !== code) return false;
+    spent = true;
+    return true;
+  });
 }
 
 const given = (password: string, totp: string) => ({ password, totp, emailCode: '' });
@@ -36,7 +48,7 @@ describe('two-factor', () => {
 
   it('turns on with the first code and says so once', async () => {
     const deps = make();
-    expect(await verifySecondStep(deps, user, { verified: null, pending: 'f' }, '123456')).toEqual({ ok: true, session });
+    expect(await verifySecondStep(deps, user, { verified: null, pending: 'f' }, '123456')).toEqual({ ok: true, session, recovery_codes: ['aaaaa-bbbbb'] });
     expect(deps.mail).toHaveBeenCalledWith(user.email, 'two_factor_on');
     expect(deps.whatsappNotice).toHaveBeenCalledWith('u1', true);
     const again = make();
@@ -51,6 +63,29 @@ describe('two-factor', () => {
     expect(deps.removeFactors).not.toHaveBeenCalled();
     expect(await turnOff(deps, user, 'f', given('right-password', '123456'))).toEqual({ ok: true });
     expect(deps.mail).toHaveBeenCalledWith(user.email, 'two_factor_off');
+  });
+
+  it('takes a recovery code once, emails, and locks after five wrong ones', async () => {
+    const deps = make();
+    expect(await useRecovery(deps, user, 'AAAAA BBBBB')).toEqual({ ok: true });
+    expect(deps.mail).toHaveBeenCalledWith(user.email, 'recovery_used');
+    expect(await useRecovery(deps, user, 'aaaaa-bbbbb')).toEqual({ ok: false, code: 'wrong_recovery_code' });
+    for (let i = 0; i < 4; i += 1) await useRecovery(deps, user, 'nope');
+    expect(await useRecovery(deps, user, 'aaaaa-bbbbb')).toEqual({ ok: false, code: 'locked' });
+  });
+
+  it('needs a current code for new codes, and lets a recovery code stand in when turning off', async () => {
+    const deps = make();
+    expect(await replaceRecoveryCodes(deps, user, 'f', '000000')).toEqual({ ok: false, code: 'wrong_code' });
+    expect(deps.newRecoveryCodes).not.toHaveBeenCalled();
+    expect(await turnOff(deps, user, 'f', given('right-password', 'aaaaa-bbbbb'))).toEqual({ ok: true });
+  });
+
+  it('makes ten different codes with no look-alike letters', () => {
+    const codes = makeRecoveryCodes();
+    expect(new Set(codes).size).toBe(10);
+    for (const code of codes) expect(code).toMatch(/^[2-9a-hjkmnp-z]{5}-[2-9a-hjkmnp-z]{5}$/);
+    expect(normaliseRecoveryCode(' AB2CD-ef3gh ')).toBe('ab2cdef3gh');
   });
 
   it('asks for the second step only of an account that has an authenticator', async () => {

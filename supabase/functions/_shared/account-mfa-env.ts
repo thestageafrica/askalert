@@ -1,6 +1,8 @@
 /** The platform calls behind two-factor. Nothing here logs a value: codes and tokens pass straight through. */
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 import type { MfaDeps } from './account-mfa.ts';
+import { makeRecoveryCodes, normaliseRecoveryCode } from './recovery-codes.ts';
+import { tokenClaims } from './second-step.ts';
 import { sendAccountMail } from './account-mail-send.ts';
 import { checkPassword, hashValue, rpc, throttleSuccess } from './account-env.ts';
 
@@ -14,7 +16,20 @@ export function mfaDeps(admin: SupabaseClient, token: string): MfaDeps {
     });
     return res.ok ? ((await res.json()) as Record<string, unknown>) : null;
   };
+  const codeHash = (salt: string, code: string) => hashValue(`recovery:${salt}:${code}`);
   return {
+    newRecoveryCodes: async (id) => {
+      const codes = makeRecoveryCodes();
+      const salt = crypto.randomUUID();
+      const hashes = await Promise.all(codes.map((code) => codeHash(salt, normaliseRecoveryCode(code))));
+      await rpc<null>(admin, 'mfa_recovery_replace', { p_user_id: id, p_salt: salt, p_hashes: hashes });
+      return codes;
+    },
+    useRecoveryCode: async (id, code) => {
+      const salt = await rpc<string | null>(admin, 'mfa_recovery_salt', { p_user_id: id });
+      if (!salt) return false;
+      return rpc<boolean>(admin, 'mfa_recovery_use', { p_user_id: id, p_code_hash: await codeHash(salt, code), p_session_id: tokenClaims(token).session_id ?? null });
+    },
     throttleBegin: async (key) => rpc<boolean>(admin, 'mfa_throttle_begin', { p_key_hash: await hashValue(key) }),
     throttleSuccess: async (key) => {
       await throttleSuccess(admin, [key]);
@@ -36,6 +51,7 @@ export function mfaDeps(admin: SupabaseClient, token: string): MfaDeps {
       for (const factor of listed.data.factors) {
         if ((await admin.auth.admin.mfa.deleteFactor({ id: factor.id, userId: id })).error) return false;
       }
+      await rpc<null>(admin, 'mfa_clear', { p_user_id: id });
       return true;
     },
     mail: sendAccountMail,

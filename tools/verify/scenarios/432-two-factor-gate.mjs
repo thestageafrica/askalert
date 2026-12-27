@@ -45,6 +45,28 @@ export const tests = [
     },
   },
   {
+    name: 'a recovery code works once, lets only that session through, and new codes void the old',
+    async run(ctx) {
+      const user = await newBuyer(ctx.admin);
+      await enrol(ctx, user);
+      const session = randomUUID();
+      const use = (hash) => service(ctx, 'select public.mfa_recovery_use($1, $2, $3) r', [user, hash, session]);
+      await service(ctx, "select public.mfa_recovery_replace($1, 'salt', array['h1','h2']) r", [user]);
+      assert.equal(await service(ctx, 'select public.mfa_recovery_salt($1) r', [user]), 'salt');
+      await assert.rejects(check(ctx, caller(user, 'aal1', session)), /second_step_required/);
+      assert.equal(await use('h1'), true);
+      await check(ctx, caller(user, 'aal1', session));
+      assert.equal(await use('h1'), false, 'once only');
+      await service(ctx, "select public.mfa_recovery_replace($1, 'salt2', array['h3']) r", [user]);
+      assert.equal(await use('h2'), false, 'the old set is gone');
+      await service(ctx, 'select public.mfa_clear($1) r', [user]);
+      await assert.rejects(check(ctx, caller(user, 'aal1', session)), /second_step_required/, 'passes go with the codes');
+      await assert.rejects(ctx.as(caller(user, 'aal2'), (c) => c.query('select public.mfa_recovery_use($1, $2, null)', [user, 'h3'])), /permission denied/);
+      await ctx.admin.query(sql('20261211000323_two_factor_recovery_codes', 'rollbacks', '.down.sql'));
+      await ctx.admin.query(sql('20261211000323_two_factor_recovery_codes', 'migrations', '.sql'));
+    },
+  },
+  {
     name: 'no linked chat, no WhatsApp notice; 322 rolls back and on again',
     async run(ctx) {
       const user = await newBuyer(ctx.admin);
