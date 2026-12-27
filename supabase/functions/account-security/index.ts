@@ -10,6 +10,7 @@
  *   { action: "recovery_new" }   → new recovery codes, with a code from the app
  *   { action: "reset_request" | "reset_skip" } → super admin only: a lost authenticator, after a day's wait
  *   { action: "code_send" | "code_verify" } → the emailed second-step code, for an account with no authenticator
+ *   { action: "devices" | "forget_device" } → remembered devices
  * Before the second step is passed only status and the actions that pass it are allowed.
  * The account comes from the token, never from the body. Logs hold the function name, outcome and duration only.
  */
@@ -19,7 +20,7 @@ import { freshCheck, replaceRecoveryCodes, turnOff, useRecovery, verifySecondSte
 import { codeDeps, mfaDeps, resetDeps, sixDigits } from '../_shared/account-mfa-env.ts';
 import { applyDueReset, requestReset, skipDelay } from '../_shared/account-mfa-reset.ts';
 import { verifiedFactor } from '../_shared/second-step.ts';
-import { checkLoginCode, sendLoginCode } from '../_shared/account-second-code.ts';
+import { checkLoginCode, deviceLabels, sendLoginCode, tellOfNewDevice, type Visit } from '../_shared/account-second-code.ts';
 import { sendAccountMail } from '../_shared/account-mail-send.ts';
 import { emailCode, removeNumber, type RemoveNumberDeps, type Reply } from '../_shared/account-security.ts';
 import { changePassword } from '../_shared/account-password.ts';
@@ -57,6 +58,18 @@ Deno.serve(async (req: Request) => {
     const state = await sessionState(auth.user, auth.token);
     const mfa = () => mfaDeps(admin, auth.token, async () => state.ok);
     const codes = codeDeps(admin, auth.sessionId);
+    const labels = deviceLabels(req.headers.get('user-agent') ?? '');
+    const device = text(body.device).slice(0, 64);
+    /** Remembers the device when asked, and emails about one not seen before. */
+    const visit = async (secondStep: boolean, remember: boolean): Promise<Visit | null> => {
+      if (!device) return null;
+      const seen = await rpc<Visit>(admin, 'device_visit', {
+        p_user_id: user.id, p_hash: await hashValue(`device:${device}`), p_browser: labels.browser, p_os: labels.os,
+        p_session_id: auth.sessionId, p_remember: remember,
+      });
+      await tellOfNewDevice(codes, user, seen, `${labels.browser} on ${labels.os}`, secondStep);
+      return seen;
+    };
     const PASSING = ['status', 'mfa_verify', 'recovery_verify', 'code_send', 'code_verify'];
     let reply: Reply;
     if (!PASSING.includes(action) && !state.ok) reply = { ok: false, code: 'second_step_required' };
@@ -66,10 +79,17 @@ Deno.serve(async (req: Request) => {
         action === 'mfa_verify' ? await verifySecondStep(mfa(), user, { verified: factor, pending }, code)
         : action === 'recovery_verify' ? await useRecovery(mfa(), user, code)
         : await checkLoginCode(codes, user, code);
+      if (reply.ok) await visit(true, body.remember === true);
     } else if (action === 'code_send') reply = await sendLoginCode(codes, user);
+    else if (action === 'devices') reply = { ok: true, devices: await rpc(admin, 'device_list', { p_user_id: user.id }) };
+    else if (action === 'forget_device') {
+      await rpc(admin, 'device_remove', { p_user_id: user.id, p_device_id: text(body.id) || null });
+      reply = { ok: true };
     } else if (action === 'status') {
       // A reset whose day has passed takes effect now, as the person signs in.
       const reset = factor ? await applyDueReset(resetDeps(admin, mfa()), user.id) : false;
+      // A remembered device lets the session through here.
+      await visit(false, false);
       const after = await sessionState(auth.user, auth.token);
       const ok = reset || after.ok;
       if (ok) {
@@ -85,7 +105,11 @@ Deno.serve(async (req: Request) => {
     else if (action === 'mfa_off') reply = await turnOff(mfa(), user, factor, given);
     else if (action === 'email_code') reply = await emailCode(deps, user);
     else if (action === 'remove_number') reply = await removeNumber(deps, user, () => freshCheck(mfa(), user, factor, given));
-    else if (action === 'change_password') reply = await changePassword(passwordDeps(admin), user, text(body.current), text(body.password));
+    else if (action === 'change_password') {
+      // Asked again even on a remembered device: with two-factor on, a current code too.
+      const proof = factor ? await freshCheck(mfa(), user, factor, { password: text(body.current), emailCode: '', totp: given.totp }) : { ok: true };
+      reply = proof.ok ? await changePassword(passwordDeps(admin), user, text(body.current), text(body.password)) : proof;
+    }
     else reply = { ok: false, code: 'unknown_action' };
 
     logOutcome('account-security', reply.ok ? 'ok' : (reply.code ?? 'refused'), started);

@@ -1,5 +1,5 @@
 /** Two-factor in the browser. The server checks every code; the browser only holds the new session it gives back. */
-import { accountSecurity, securityMessage, type SecurityReply } from './account-security';
+import { accountSecurity, deviceId, securityMessage, type SecurityReply } from './account-security';
 import { authClient } from './supabase-auth';
 
 type Verified = SecurityReply & { session?: { access_token: string; refresh_token: string }; recovery_codes?: string[] };
@@ -39,8 +39,8 @@ export async function verifyCode(code: string, action: 'mfa_verify' | 'recovery_
 export const recoveryFileText = (codes: string[]): string => `AskAlert recovery codes. Each works once.\n\n${codes.join('\n')}\n`;
 
 /** The second step at sign-in: the app's code, a recovery code, or the emailed one. */
-export async function passSecondStep(action: 'mfa_verify' | 'recovery_verify' | 'code_verify', code: string): Promise<SecurityReply> {
-  const reply = (await accountSecurity(action, { code: code.trim() })) as Verified;
+export async function passSecondStep(action: 'mfa_verify' | 'recovery_verify' | 'code_verify', code: string, remember: boolean): Promise<SecurityReply> {
+  const reply = (await accountSecurity(action, { code: code.trim(), device: deviceId(), remember })) as Verified;
   if (reply.ok && reply.session) await authClient()?.auth.setSession(reply.session);
   return reply;
 }

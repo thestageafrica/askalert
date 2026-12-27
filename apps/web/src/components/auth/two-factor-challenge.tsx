@@ -6,12 +6,14 @@ import { Button } from '@askalert/ui';
 import { accountSecurity, deviceId, securityMessage } from '../../lib/auth/account-security';
 import { passSecondStep } from '../../lib/auth/account-mfa';
 import { CodeField } from './code-field';
+import { RememberDevice } from './remember-device';
 
 type Way = 'totp' | 'recovery' | 'email';
 
 export function TwoFactorChallenge({ need, onPassed, onSignOut }: { need: 'totp' | 'code'; onPassed: () => void; onSignOut: () => void }) {
   const [way, setWay] = useState<Way | null>(need === 'totp' ? 'totp' : null);
   const [code, setCode] = useState('');
+  const [remember, setRemember] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -27,7 +29,7 @@ export function TwoFactorChallenge({ need, onPassed, onSignOut }: { need: 'totp'
   const submit = async () => {
     setNotice(null);
     setBusy(true);
-    const reply = await passSecondStep(way === 'totp' ? 'mfa_verify' : way === 'recovery' ? 'recovery_verify' : 'code_verify', code);
+    const reply = await passSecondStep(way === 'totp' ? 'mfa_verify' : way === 'recovery' ? 'recovery_verify' : 'code_verify', code, remember);
     setBusy(false);
     setCode('');
     if (reply.ok) onPassed();
@@ -66,6 +68,7 @@ export function TwoFactorChallenge({ need, onPassed, onSignOut }: { need: 'totp'
           }}
         >
           <CodeField label={way === 'recovery' ? 'Recovery code' : 'Code'} value={code} onChange={setCode} recovery={way === 'recovery'} />
+          <RememberDevice checked={remember} onChange={setRemember} />
           <Button type="submit" className="min-h-11 w-full" loading={busy}>
             Continue
           </Button>

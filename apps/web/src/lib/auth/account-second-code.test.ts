@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { checkLoginCode, sendLoginCode, type CodeDeps } from '../../../../../supabase/functions/_shared/account-second-code';
+import { checkLoginCode, deviceLabels, sendLoginCode, tellOfNewDevice, type CodeDeps } from '../../../../../supabase/functions/_shared/account-second-code';
 
 const user = { id: 'u1', email: 'a@example.com' };
 
@@ -34,4 +34,15 @@ describe('emailed second-step code', () => {
     expect(await sendLoginCode(deps, user)).toEqual({ ok: false, code: 'too_many_sends' });
   });
 
+  it('emails about a new device after a second step, or once other devices are known', async () => {
+    const deps = make();
+    const fresh = { is_new: true, had_others: false, trusted: false };
+    await tellOfNewDevice(deps, user, fresh, 'Chrome on Windows', false);
+    await tellOfNewDevice(deps, user, { ...fresh, is_new: false, had_others: true }, 'x', true);
+    expect(deps.mail).not.toHaveBeenCalled();
+    await tellOfNewDevice(deps, user, fresh, 'Chrome on Windows', true);
+    await tellOfNewDevice(deps, user, { ...fresh, had_others: true }, 'Safari on iOS', false);
+    expect(deps.mail).toHaveBeenCalledTimes(2);
+    expect(deviceLabels('Mozilla/5.0 (Windows NT 10.0) AppleWebKit Chrome/120 Safari/537')).toEqual({ browser: 'Chrome', os: 'Windows' });
+  });
 });

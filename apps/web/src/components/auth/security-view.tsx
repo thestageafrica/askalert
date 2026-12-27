@@ -2,17 +2,9 @@
 
 import Link from 'next/link';
 import { ChangePasswordSection } from './change-password-section';
+import { DevicesSection } from './devices-section';
 import { TwoFactorSection } from './two-factor-section';
 import { WhatsAppNumberSection } from './whatsapp-number-section';
-
-function ComingNext({ title }: { title: string }) {
-  return (
-    <section className="rounded-[1.5rem] border border-border/60 bg-card p-4 shadow-sm">
-      <h2 className="text-sm font-bold text-foreground">{title}</h2>
-      <p className="mt-1 text-sm text-muted-foreground">Coming next.</p>
-    </section>
-  );
-}
 
 export function SecurityView() {
   return (
@@ -24,7 +16,7 @@ export function SecurityView() {
       <ChangePasswordSection />
       <WhatsAppNumberSection />
       <TwoFactorSection />
-      <ComingNext title="Devices" />
+      <DevicesSection />
     </div>
   );
 }
