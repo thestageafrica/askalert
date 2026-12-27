@@ -78,3 +78,12 @@ export async function signInByIdentifier(identifier: string, password: string, c
   const set = await client.auth.setSession(reply.session);
   return { error: set.error ? SIGN_IN_FAILED : null };
 }
+
+export const FORGOT_ANSWER = 'If an account matches, we sent instructions.';
+
+export async function recovery(action: 'forgot' | 'reset', fields: Record<string, string>): Promise<SecurityReply> {
+  const client = authClient();
+  if (!client) return { ok: false, code: 'failed' };
+  const { data, error } = await client.functions.invoke('auth-recovery', { body: { action, device: deviceId(), ...fields } });
+  return error || !data ? { ok: false, code: 'failed' } : (data as SecurityReply);
+}

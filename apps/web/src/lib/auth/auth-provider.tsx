@@ -65,8 +65,6 @@ type AuthContextValue = {
     next?: string;
     captchaToken?: string;
   }) => Promise<{ error: string | null; outcome?: SignUpOutcome | null; signedIn?: boolean }>;
-  resetPassword: (email: string, captchaToken?: string) => Promise<{ error: string | null }>;
-  updatePassword: (password: string) => Promise<{ error: string | null }>;
   /** Save WhatsApp phone on the profile (used after Google signup). */
   completePhone: (phone: string) => Promise<{ error: string | null }>;
   signOut: (everywhere?: boolean) => Promise<void>;
@@ -332,20 +330,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           });
         }
         return { error: null, outcome: result.outcome, signedIn: result.hasSession };
-      },
-      async resetPassword(email, captchaToken) {
-        if (!client) {
-          return fail('Supabase is not configured yet.');
-        }
-        const { error } = await passwordReset(calls(), email, authRedirectTo('/auth/reset-password/'), captchaToken);
-        return { error: error?.message ?? null };
-      },
-      async updatePassword(password) {
-        if (!client) {
-          return fail('Supabase is not configured yet.');
-        }
-        const { error } = await client.auth.updateUser({ password });
-        return { error: error?.message ?? null };
       },
       async completePhone(phone) {
         if (!client) {

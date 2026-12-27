@@ -1,105 +1,77 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { scorePassword } from '@askalert/db';
 import { Button } from '@askalert/ui';
 import { AuthShell } from '../../../components/auth/auth-shell';
 import { PasswordField } from '../../../components/auth/password-field';
+import { recovery, securityMessage } from '../../../lib/auth/account-security';
 import { useAuth } from '../../../lib/auth/auth-provider';
 
 export default function ResetPasswordPage() {
-  const { updatePassword, ready, session } = useAuth();
-  const router = useRouter();
+  const { session, signOut } = useAuth();
+  const [token, setToken] = useState<string | null>(null);
   const [password, setPassword] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [again, setAgain] = useState('');
+  const [notice, setNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [waited, setWaited] = useState(false);
+  const [done, setDone] = useState(false);
 
-  // AuthProvider exchanges ?code= on boot. Give it a moment, then show help if no session.
   useEffect(() => {
-    if (!ready) {
+    setToken(new URLSearchParams(window.location.search).get('token') ?? '');
+  }, []);
+
+  const save = async () => {
+    setNotice(null);
+    if (password !== again) {
+      setNotice('The two passwords do not match.');
       return;
     }
-    if (session) {
-      setWaited(true);
+    setLoading(true);
+    const reply = await recovery('reset', { token: token ?? '', password });
+    setLoading(false);
+    if (!reply.ok) {
+      setNotice(reply.code === 'bad_link' ? 'This link has been used or has expired. Ask for a new one.' : securityMessage(reply.code));
       return;
     }
-    const timer = window.setTimeout(() => setWaited(true), 800);
-    return () => window.clearTimeout(timer);
-  }, [ready, session]);
+    if (session) await signOut();
+    setDone(true);
+  };
 
-  if (!ready || !waited) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-navy-950 text-sm text-surface/80">
-        Opening reset link…
-      </div>
-    );
-  }
-
-  if (!session) {
-    return (
-      <AuthShell
-        title="Reset link needed"
-        subtitle="That reset link is invalid, expired, or was opened on the wrong site. Request a new one from askalert.com."
-        footer={
-          <Link href="/auth/forgot-password/" className="font-bold text-orange-700 dark:text-orange-400">
-            Request a new reset email
-          </Link>
-        }
-      >
-        <Button href="/auth/forgot-password/" className="w-full">
-          Forgot password
-        </Button>
-      </AuthShell>
-    );
-  }
+  if (token === null) return <div className="min-h-screen bg-navy-950" />;
 
   return (
     <AuthShell
-      title="Choose a new password"
-      subtitle="Make it strong. You will use this the next time you sign in."
+      title={done ? 'Password changed' : 'Set a new password'}
+      subtitle={done ? 'Every device has been signed out. Sign in with your new password.' : 'At least 10 characters.'}
       footer={
-        <Link href="/auth/sign-in/" className="font-bold text-orange-700 dark:text-orange-400">
-          Back to sign in
+        <Link href="/auth/forgot-password/" className="font-bold text-orange-700 dark:text-orange-400">
+          Ask for a new link
         </Link>
       }
     >
-      <div className="space-y-4">
-        <PasswordField
-          value={password}
-          onChange={setPassword}
-          showStrength
-          autoComplete="new-password"
-        />
-        {error ? (
-          <p className="rounded-2xl border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">
-            {error}
-          </p>
-        ) : null}
-        <Button
-          className="w-full"
-          loading={loading}
-          onClick={() => {
-            if (!scorePassword(password).ok) {
-              setError('Choose a stronger password.');
-              return;
-            }
-            setLoading(true);
-            void updatePassword(password).then((result) => {
-              setLoading(false);
-              if (result.error) {
-                setError(result.error);
-                return;
-              }
-              router.replace('/app/');
-            });
-          }}
-        >
-          Save password
+      {done ? (
+        <Button href="/auth/sign-in/" className="w-full">
+          Sign in
         </Button>
-      </div>
+      ) : !token ? (
+        <Button href="/auth/forgot-password/" className="w-full">
+          Forgot password
+        </Button>
+      ) : (
+        <div className="space-y-4">
+          <PasswordField label="New password" value={password} onChange={setPassword} showStrength autoComplete="new-password" />
+          <PasswordField label="Confirm new password" value={again} onChange={setAgain} autoComplete="new-password" />
+          {notice ? (
+            <p role="alert" className="rounded-2xl border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">
+              {notice}
+            </p>
+          ) : null}
+          <Button className="w-full" loading={loading} onClick={() => void save()}>
+            Save password
+          </Button>
+        </div>
+      )}
     </AuthShell>
   );
 }
