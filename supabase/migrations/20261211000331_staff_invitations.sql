@@ -341,4 +341,8 @@ grant execute on function public.staff_email_problem(text), public.staff_mask_em
   public.staff_invitation_claim(text), public.staff_invitation_accept(uuid, text)
   to service_role;
 
+-- An invitation saved with a malformed address can never be accepted.
+update public.admin_invitations set status = 'invalid', token_hash = null
+ where status = 'pending' and public.staff_email_problem(email) is not null;
+
 notify pgrst, 'reload schema';

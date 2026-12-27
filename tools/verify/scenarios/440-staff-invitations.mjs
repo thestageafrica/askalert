@@ -129,4 +129,22 @@ export const tests = [
       assert.equal((await create(ctx, await boss(ctx), address())).reason, 'too_many_open');
     },
   },
+  {
+    name: 'an older invitation with a bad address is marked invalid; 331 and 332 roll back and apply again',
+    async run(ctx) {
+      await clear(ctx);
+      await ctx.admin.query("insert into public.admin_invitations (email, role) values ('old@example.con', 'admin_super'), ('old@example.com.', 'admin_support'), ('good@example.com', 'admin_support')");
+      await ctx.admin.query(sql('1_staff_invitations'));
+      const { rows } = await ctx.admin.query('select email, status from public.admin_invitations order by email');
+      assert.deepEqual(rows, [
+        { email: 'good@example.com', status: 'pending' },
+        { email: 'old@example.com.', status: 'invalid' },
+        { email: 'old@example.con', status: 'invalid' },
+      ]);
+      await ctx.admin.query(sql('2_staff_management', 'rollbacks'));
+      await ctx.admin.query(sql('1_staff_invitations', 'rollbacks'));
+      await ctx.admin.query(sql('1_staff_invitations'));
+      await ctx.admin.query(sql('2_staff_management'));
+    },
+  },
 ];
