@@ -3,6 +3,15 @@ import { authClient } from './supabase-auth';
 
 export type SecurityReply = { ok: boolean; code?: string; has_password?: boolean };
 
+export async function changePassword(current: string, password: string): Promise<SecurityReply> {
+  const reply = (await accountSecurity('change_password', { current, password })) as SecurityReply & {
+    session?: { access_token: string; refresh_token: string };
+  };
+  // The old session ended with the others; this one replaces it on this device.
+  if (reply.ok && reply.session) await authClient()?.auth.setSession(reply.session);
+  return reply;
+}
+
 export async function accountSecurity(action: string, fields: Record<string, string> = {}): Promise<SecurityReply> {
   const client = authClient();
   if (!client) return { ok: false, code: 'failed' };
@@ -29,6 +38,11 @@ const MESSAGES: Record<string, string> = {
   no_number: 'There is no WhatsApp number on this account.',
   wait: 'We just sent a code. Wait a minute before asking for another.',
   email_failed: 'We could not send the email. Try again.',
+  no_password: 'This account has no password yet. Use "Forgot password?" on the sign-in screen to set one.',
+  too_short: 'Use at least 10 characters.',
+  too_long: 'Use 72 characters or fewer.',
+  too_common: 'That password is too common. Choose another.',
+  same: 'Choose a password different from your current one.',
 };
 
 export function securityMessage(code: string | undefined): string {
