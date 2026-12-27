@@ -34,3 +34,33 @@ const MESSAGES: Record<string, string> = {
 export function securityMessage(code: string | undefined): string {
   return MESSAGES[code ?? ''] ?? 'That did not work. Try again.';
 }
+
+export const SIGN_IN_FAILED = 'That did not work. Check your details and try again.';
+export const SIGN_IN_LOCKED = 'Too many tries. Wait 15 minutes, then try again.';
+
+const DEVICE_KEY = 'askalert.auth.device';
+
+/** A random id for this browser, only so that guessing from one device can be slowed. */
+export function deviceId(): string {
+  try {
+    const known = window.localStorage.getItem(DEVICE_KEY);
+    if (known) return known;
+    const made = crypto.randomUUID();
+    window.localStorage.setItem(DEVICE_KEY, made);
+    return made;
+  } catch {
+    return '';
+  }
+}
+
+export async function signInByIdentifier(identifier: string, password: string, captchaToken?: string): Promise<{ error: string | null }> {
+  const client = authClient();
+  if (!client) return { error: SIGN_IN_FAILED };
+  const { data, error } = await client.functions.invoke('auth-sign-in', {
+    body: { identifier, password, captcha_token: captchaToken ?? '', device: deviceId() },
+  });
+  const reply = data as { ok?: boolean; code?: string; session?: { access_token: string; refresh_token: string } } | null;
+  if (error || !reply?.ok || !reply.session) return { error: reply?.code === 'locked' ? SIGN_IN_LOCKED : SIGN_IN_FAILED };
+  const set = await client.auth.setSession(reply.session);
+  return { error: set.error ? SIGN_IN_FAILED : null };
+}

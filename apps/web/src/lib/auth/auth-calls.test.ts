@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { emailLinkSignIn, passwordReset, passwordSignIn, resendSignUp, type AuthCallsClient } from './auth-calls';
+import { emailLinkSignIn, passwordReset, resendSignUp, type AuthCallsClient } from './auth-calls';
 import { submitSignUp, type SignUpClient } from './sign-up';
 
 function stub() {
@@ -8,16 +8,11 @@ function stub() {
     sent.push(args);
     return { error: null };
   };
-  const auth: AuthCallsClient = { signInWithPassword: record, signInWithOtp: record, resetPasswordForEmail: record, resend: record };
+  const auth: AuthCallsClient = { signInWithOtp: record, resetPasswordForEmail: record, resend: record };
   return { auth, sent };
 }
 
 describe('the captcha token reaches Supabase', () => {
-  it('password sign-in', async () => {
-    const { auth, sent } = stub();
-    await passwordSignIn(auth, 'a@example.test', 'x', 'tok');
-    expect(JSON.stringify(sent)).toContain('"captchaToken":"tok"');
-  });
   it('email link sign-in', async () => {
     const { auth, sent } = stub();
     await emailLinkSignIn(auth, 'a@example.test', 'http://localhost/c/', 'tok');

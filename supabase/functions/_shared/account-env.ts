@@ -47,3 +47,22 @@ export async function checkPassword(email: string, password: string): Promise<bo
 export function logOutcome(fn: string, outcome: string, started: number): void {
   console.log(JSON.stringify({ fn, outcome, ms: Date.now() - started }));
 }
+
+/** False when the secret is not set, so three failures then lock the person out until the quiet quarter hour. */
+export async function verifyTurnstile(token: string, ip: string): Promise<boolean> {
+  const secret = env('TURNSTILE_SECRET_KEY');
+  if (!secret) return false;
+  try {
+    const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+      method: 'POST',
+      body: new URLSearchParams({ secret, response: token, remoteip: ip }),
+      signal: AbortSignal.timeout(5000),
+    });
+    return ((await res.json()) as { success?: boolean }).success === true;
+  } catch {
+    return false;
+  }
+}
+
+export const clientIp = (req: Request): string =>
+  req.headers.get('cf-connecting-ip') ?? req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? '';

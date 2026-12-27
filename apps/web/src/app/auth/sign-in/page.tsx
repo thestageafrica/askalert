@@ -3,10 +3,6 @@
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
-import {
-  isSignInRateLimited,
-  nextSignInAttempts,
-} from '@askalert/db';
 import { Button, Input, useTurnstile } from '@askalert/ui';
 import { AuthShell } from '../../../components/auth/auth-shell';
 import { GoogleGlyph, MailGlyph } from '../../../components/auth/auth-icons';
@@ -15,20 +11,7 @@ import { useAuth } from '../../../lib/auth/auth-provider';
 import { checkEmailRoute, clearHandedOffEmail, handedOffEmail } from '../../../lib/auth/email-handoff';
 import { safeNextPath, withNext } from '../../../lib/auth/safe-next';
 
-const ATTEMPTS_KEY = 'askalert.auth.signin.attempts';
-
 type Busy = 'password' | 'magic' | 'google' | null;
-
-function readAttempts(): number[] {
-  if (typeof window === 'undefined') {
-    return [];
-  }
-  try {
-    return JSON.parse(window.localStorage.getItem(ATTEMPTS_KEY) || '[]') as number[];
-  } catch {
-    return [];
-  }
-}
 
 function SignInForm() {
   const { signInWithPassword, signInWithMagicLink, signInWithGoogle } = useAuth();
@@ -43,22 +26,10 @@ function SignInForm() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<Busy>(null);
 
-  const recordAttempt = () => {
-    const nextAttempts = nextSignInAttempts(readAttempts());
-    window.localStorage.setItem(ATTEMPTS_KEY, JSON.stringify(nextAttempts));
-  };
-
   const onPasswordSignIn = async () => {
     setError(null);
-    if (isSignInRateLimited(readAttempts())) {
-      setError('Too many tries. Wait a few minutes, then try again.');
-      return;
-    }
     const result = await captcha.run(
-      (token) => {
-        recordAttempt();
-        return signInWithPassword(email.trim(), password, token);
-      },
+      (token) => signInWithPassword(email.trim(), password, token),
       () => setBusy('password'),
     );
     setBusy(null);
@@ -72,7 +43,7 @@ function SignInForm() {
 
   const onMagicLink = async () => {
     setError(null);
-    if (!email.trim()) {
+    if (!email.includes('@')) {
       setError('Enter your email for a magic link.');
       return;
     }
@@ -115,9 +86,9 @@ function SignInForm() {
     >
       <div className="space-y-4">
         <Input
-          label="Email"
-          type="email"
-          autoComplete="email"
+          label="Email or WhatsApp number"
+          type="text"
+          autoComplete="username"
           value={email}
           onChange={(event) => setEmail(event.target.value)}
         />

@@ -1,0 +1,49 @@
+/**
+ * auth-sign-in: email or WhatsApp number plus password. The browser never learns the email behind a number.
+ * Open to signed-out visitors; limits are kept per identifier, device and address, on hashes.
+ * Logs hold the function name, outcome and duration only.
+ */
+import { preflight, jsonCors } from '../_shared/cors.ts';
+import { signIn } from '../_shared/account-signin.ts';
+import { clientIp, logOutcome, rpc, serviceClient, sleep, throttleBegin, throttleSuccess, verifyTurnstile } from '../_shared/account-env.ts';
+
+const text = (value: unknown, max: number) => (typeof value === 'string' ? value.slice(0, max) : '');
+
+Deno.serve(async (req: Request) => {
+  if (req.method === 'OPTIONS') return preflight(req);
+  if (req.method !== 'POST') return jsonCors({ code: 'method_not_allowed' }, 405, req);
+  const started = Date.now();
+  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const ip = clientIp(req);
+  try {
+    const admin = serviceClient();
+    const reply = await signIn(
+      {
+        verifyCaptcha: (token) => verifyTurnstile(token, ip),
+        throttleBegin: (keys, captchaOk) => throttleBegin(admin, keys, captchaOk),
+        throttleSuccess: async (clear, refund) => {
+          await throttleSuccess(admin, clear, refund);
+        },
+        emailForPhone: (phone) => rpc<string | null>(admin, 'account_email_for_phone', { p_phone: phone }),
+        passwordSession: async (email, password) => {
+          const { data, error } = await serviceClient().auth.signInWithPassword({ email, password });
+          return error || !data.session ? null : { access_token: data.session.access_token, refresh_token: data.session.refresh_token };
+        },
+        now: Date.now,
+        sleep,
+      },
+      {
+        identifier: text(body.identifier, 320),
+        password: text(body.password, 200),
+        captchaToken: text(body.captcha_token, 4096),
+        device: text(body.device, 64),
+        ip,
+      },
+    );
+    logOutcome('auth-sign-in', reply.ok ? 'ok' : reply.code, started);
+    return jsonCors(reply, 200, req);
+  } catch {
+    logOutcome('auth-sign-in', 'error', started);
+    return jsonCors({ ok: false, code: 'failed' }, 500, req);
+  }
+});

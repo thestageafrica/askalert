@@ -21,7 +21,8 @@ import { Button } from '@askalert/ui';
 import { detachPushSubscription, ensurePushRegistered, listenForPushResync } from '../app/push-client';
 import { authClient, authRedirectTo } from './supabase-auth';
 import { CROSS_TAB_MESSAGE, crossTabChange, type CrossTabChange } from './cross-tab';
-import { emailLinkSignIn, passwordReset, passwordSignIn, resendSignUp, type AuthCallsClient } from './auth-calls';
+import { emailLinkSignIn, passwordReset, resendSignUp, type AuthCallsClient } from './auth-calls';
+import { signInByIdentifier } from './account-security';
 import { clearAccountData } from './clear-account-data';
 import { purgeStoredResendKeys } from './resend-cooldown';
 import { withNext } from './safe-next';
@@ -46,7 +47,7 @@ type AuthContextValue = {
   lastMode: AppMode;
   supabaseConfigured: boolean;
   refreshAccount: () => Promise<void>;
-  signInWithPassword: (email: string, password: string, captchaToken?: string) => Promise<{ error: string | null }>;
+  signInWithPassword: (identifier: string, password: string, captchaToken?: string) => Promise<{ error: string | null }>;
   signInWithMagicLink: (email: string, next?: string, captchaToken?: string) => Promise<{ error: string | null }>;
   signInWithGoogle: (next?: string) => Promise<{ error: string | null }>;
   resendAuthEmail: (input: {
@@ -237,12 +238,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       lastMode,
       supabaseConfigured: Boolean(client),
       refreshAccount,
-      async signInWithPassword(email, password, captchaToken) {
+      async signInWithPassword(identifier, password, captchaToken) {
         if (!client) {
           return fail('Supabase is not configured yet.');
         }
-        const { error } = await runLocalAuth(() => passwordSignIn(calls(), email, password, captchaToken));
-        return { error: error?.message ?? null };
+        return runLocalAuth(() => signInByIdentifier(identifier, password, captchaToken));
       },
       async signInWithMagicLink(email, next, captchaToken) {
         if (!client) {
