@@ -122,7 +122,9 @@ export const tests = [
         )
       ).rows[0].res;
       assert.match(wa.request_ref, /^WA-[A-F0-9]{8}$/);
-      assert.equal(wa.lifecycle, 'MATCHING');
+      // A number with no account: the request is saved and held, on the version it was made on (migration 312).
+      assert.equal(wa.lifecycle, 'DRAFT');
+      assert.equal(wa.waiting, true);
 
       const waRow = await admin.query(
         `select r.request_source, r.catalog_version_id, r.need_payload->>'catalogVersion' as cv,

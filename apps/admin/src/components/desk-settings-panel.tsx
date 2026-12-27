@@ -58,7 +58,7 @@ function TakeoverHoldingReply({ locked }: { locked: boolean }) {
     <div>
       <label className="flex min-h-11 items-center gap-3 text-sm text-foreground">
         <input type="checkbox" className="h-5 w-5" checked={enabled} disabled={locked} onChange={(event) => void change(event.target.checked)} />
-        Send a holding reply during takeover
+        While staff have a chat, tell the buyer their message arrived
       </label>
       {notice ? <p className="text-sm text-muted-foreground">{notice}</p> : null}
     </div>
