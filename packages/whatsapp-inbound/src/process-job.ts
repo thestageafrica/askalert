@@ -87,6 +87,8 @@ export type IdentityRecord = {
 export type ThreadRecord = {
   id: string;
   humanControlled?: boolean;
+  /** A member of staff took this chat over (not only asked for). The bot says nothing. */
+  staffHeld?: boolean;
   requestId?: string | null;
 };
 
@@ -584,6 +586,8 @@ const sentLine = (to: string, title: string | null | undefined, filtered: boolea
 
 const HUMAN_WAIT_COPY =
   'A member of the AskAlert team is handling your support chat, so the assistant is paused. Send menu to go back to the assistant.';
+/** The one line a buyer may get while staff hold the chat, and only if the owner has switched it on. */
+const STAFF_HOLDING_COPY = 'Thanks. A member of the AskAlert team has your message and will reply here.';
 const DRAFT_OPEN_COPY = 'You have an unfinished request. Reply Continue, Cancel or Menu.';
 const BLOCKED_COPY = 'This number cannot use AskAlert chat right now. Please contact support from the AskAlert app.';
 const FALLBACK_COPY = 'Sorry, I could not handle that message. Send menu to start again.';
@@ -1022,7 +1026,8 @@ async function processInboundEventInner(
     }
     if (keyword === 'start') {
       await store.setOptIn(identity.id, inboundAt);
-      if (store.setHumanControlled) {
+      // START lifts the opt-out. It does not take a chat away from staff.
+      if (store.setHumanControlled && !thread.staffHeld) {
         await store.setHumanControlled(thread.id, false);
       }
       const inserted = await writeOutbox(
@@ -1092,6 +1097,19 @@ async function processInboundEventInner(
         if (inserted) outbox += 1;
       }
       return { outbox };
+    }
+
+    // Staff hold this chat. The message is stored for the desk; it is not forwarded, routed or answered by the bot.
+    if (thread.staffHeld) {
+      if (store.expireHumanHold && (await store.expireHumanHold(thread.id, HUMAN_HOLD_HOURS))) {
+        thread.staffHeld = false;
+        thread.humanControlled = false;
+        if (await writeOutbox(store, config, identity, thread.id, `hold-ended:${event.wamid}`, HOLD_ENDED_COPY)) outbox += 1;
+      } else {
+        // Queued only as far as the owner's setting allows: the database drops it otherwise.
+        await writeOutbox(store, config, identity, thread.id, `human-wait:${event.wamid}`, STAFF_HOLDING_COPY);
+        return { outbox, quiet: 'human_handoff' };
+      }
     }
 
     if (keyword === 'help') {

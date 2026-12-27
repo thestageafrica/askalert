@@ -13251,6 +13251,7 @@ var relayResultReply = (result, party) => {
 };
 var sentLine = (to, title, filtered) => `Sent to ${to}${title ? ` for ${title}` : ""} \u2713${filtered ? " We hid contact details." : ""}`;
 var HUMAN_WAIT_COPY = "A member of the AskAlert team is handling your support chat, so the assistant is paused. Send menu to go back to the assistant.";
+var STAFF_HOLDING_COPY = "Thanks. A member of the AskAlert team has your message and will reply here.";
 var DRAFT_OPEN_COPY = "You have an unfinished request. Reply Continue, Cancel or Menu.";
 var BLOCKED_COPY = "This number cannot use AskAlert chat right now. Please contact support from the AskAlert app.";
 var FALLBACK_COPY = "Sorry, I could not handle that message. Send menu to start again.";
@@ -13579,7 +13580,7 @@ async function processInboundEventInner(event, config, baseStore, ctx, claude, m
     }
     if (keyword === "start") {
       await store.setOptIn(identity.id, inboundAt);
-      if (store.setHumanControlled) {
+      if (store.setHumanControlled && !thread.staffHeld) {
         await store.setHumanControlled(thread.id, false);
       }
       const inserted = await writeOutbox(
@@ -13638,6 +13639,16 @@ async function processInboundEventInner(event, config, baseStore, ctx, claude, m
         if (inserted) outbox += 1;
       }
       return { outbox };
+    }
+    if (thread.staffHeld) {
+      if (store.expireHumanHold && await store.expireHumanHold(thread.id, HUMAN_HOLD_HOURS)) {
+        thread.staffHeld = false;
+        thread.humanControlled = false;
+        if (await writeOutbox(store, config, identity, thread.id, `hold-ended:${event.wamid}`, HOLD_ENDED_COPY)) outbox += 1;
+      } else {
+        await writeOutbox(store, config, identity, thread.id, `human-wait:${event.wamid}`, STAFF_HOLDING_COPY);
+        return { outbox, quiet: "human_handoff" };
+      }
     }
     if (keyword === "help") {
       const inserted = await writeOutbox(

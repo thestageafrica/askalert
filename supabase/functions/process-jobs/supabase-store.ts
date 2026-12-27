@@ -873,7 +873,7 @@ export function createSupabaseWhatsAppStore(
     async findOrCreateThread(identityId: string) {
       const existing = await client
         .from('threads')
-        .select('id, human_controlled, request_id')
+        .select('id, human_controlled, human_controlled_by, party_role, request_id')
         .eq('whatsapp_identity_id', identityId)
         .eq('channel', 'whatsapp')
         .eq('status', 'open')
@@ -882,6 +882,7 @@ export function createSupabaseWhatsAppStore(
         return {
           id: String(existing.data.id),
           humanControlled: Boolean(existing.data.human_controlled),
+          staffHeld: Boolean(existing.data.human_controlled && existing.data.human_controlled_by && existing.data.party_role !== 'vendor'),
           requestId: requestUuid(existing.data.request_id),
         };
       }
@@ -900,7 +901,7 @@ export function createSupabaseWhatsAppStore(
       if (inserted.error) {
         const again = await client
           .from('threads')
-          .select('id, human_controlled, request_id')
+          .select('id, human_controlled, human_controlled_by, party_role, request_id')
           .eq('whatsapp_identity_id', identityId)
           .eq('channel', 'whatsapp')
           .eq('status', 'open')
@@ -909,6 +910,7 @@ export function createSupabaseWhatsAppStore(
           return {
             id: String(again.data.id),
             humanControlled: Boolean(again.data.human_controlled),
+            staffHeld: Boolean(again.data.human_controlled && again.data.human_controlled_by && again.data.party_role !== 'vendor'),
             requestId: requestUuid(again.data.request_id),
           };
         }

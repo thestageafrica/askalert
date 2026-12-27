@@ -20,6 +20,7 @@ import {
   unlockAdminSounds,
   type SoundPrefs,
 } from '../lib/admin-sounds';
+import { adminBrowserClient } from '../lib/supabase-browser';
 import { useAdminNotifications } from './admin-notifications';
 
 const DAY_LABEL: Record<(typeof WEEKDAYS)[number], string> = {
@@ -30,6 +31,42 @@ const DAY_LABEL: Record<(typeof WEEKDAYS)[number], string> = {
   fri: 'Friday',
   sat: 'Saturday',
   sun: 'Sunday',
+};
+
+/** Off unless the owner turns it on: one short line to the buyer while staff hold their WhatsApp chat. */
+function TakeoverHoldingReply({ locked }: { locked: boolean }) {
+  const [enabled, setEnabled] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    const client = adminBrowserClient() as unknown as HoldingClient | null;
+    void client?.rpc('whatsapp_takeover_holding_reply').then(({ data }) => setEnabled(data === true));
+  }, []);
+
+  async function change(next: boolean) {
+    const client = adminBrowserClient() as unknown as HoldingClient | null;
+    if (!client) return;
+    const { error } = await client.rpc('set_whatsapp_takeover_holding_reply', { p_enabled: next });
+    if (error) setNotice('Only the owner can change this.');
+    else {
+      setEnabled(next);
+      setNotice(null);
+    }
+  }
+
+  return (
+    <div>
+      <label className="flex min-h-11 items-center gap-3 text-sm text-foreground">
+        <input type="checkbox" className="h-5 w-5" checked={enabled} disabled={locked} onChange={(event) => void change(event.target.checked)} />
+        Send a holding reply during takeover
+      </label>
+      {notice ? <p className="text-sm text-muted-foreground">{notice}</p> : null}
+    </div>
+  );
+}
+
+type HoldingClient = {
+  rpc: (name: string, args?: Record<string, unknown>) => PromiseLike<{ data: unknown; error: { message: string } | null }>;
 };
 
 export function DeskSettingsPanel({ locked }: { locked: boolean }) {
@@ -58,6 +95,7 @@ export function DeskSettingsPanel({ locked }: { locked: boolean }) {
     <section className="space-y-4 rounded-[1.5rem] border border-border bg-card p-5 shadow-sm">
       <div>
         <h2 className="text-sm font-extrabold text-foreground">Desk hours and escalation</h2>
+        <TakeoverHoldingReply locked={locked} />
         <p className="mt-1 text-sm text-muted-foreground">
           During these hours, an unanswered human request warns the team, then emails operations.
           Outside these hours, the buyer gets one away message per day.
