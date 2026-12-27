@@ -5,7 +5,7 @@
 
 export type Throttle = { status: 'ok'; delay_ms?: number } | { status: 'locked' } | { status: 'captcha' };
 
-export type Reply = { ok: boolean; code?: string; has_password?: boolean };
+export type Reply = { ok: boolean; code?: string; has_password?: boolean; second_step_ok?: boolean };
 
 export type AccountUser = { id: string; email: string };
 

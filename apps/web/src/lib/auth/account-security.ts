@@ -1,7 +1,7 @@
 /** Calls to the account-security function. The function checks who is calling; nothing here is trusted. */
 import { authClient } from './supabase-auth';
 
-export type SecurityReply = { ok: boolean; code?: string; has_password?: boolean };
+export type SecurityReply = { ok: boolean; code?: string; has_password?: boolean; second_step_ok?: boolean };
 
 export async function changePassword(current: string, password: string): Promise<SecurityReply> {
   const reply = (await accountSecurity('change_password', { current, password })) as SecurityReply & {

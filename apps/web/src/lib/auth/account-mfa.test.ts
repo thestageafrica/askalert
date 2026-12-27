@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { replaceRecoveryCodes, turnOff, useRecovery, verifySecondStep, type MfaDeps } from '../../../../../supabase/functions/_shared/account-mfa';
 import { makeRecoveryCodes, normaliseRecoveryCode } from '../../../../../supabase/functions/_shared/recovery-codes';
+import { secondStepOwed } from './second-step-owed';
 import { secondStepOk } from '../../../../../supabase/functions/_shared/second-step';
 
 const user = { id: 'u1', email: 'a@example.com' };
@@ -86,6 +87,15 @@ describe('two-factor', () => {
     expect(new Set(codes).size).toBe(10);
     for (const code of codes) expect(code).toMatch(/^[2-9a-hjkmnp-z]{5}-[2-9a-hjkmnp-z]{5}$/);
     expect(normaliseRecoveryCode(' AB2CD-ef3gh ')).toBe('ab2cdef3gh');
+  });
+
+  it('shows the challenge only to an enrolled account that has not passed', () => {
+    const access_token = (aal: string) => `x.${Buffer.from(JSON.stringify({ aal })).toString('base64url')}.y`;
+    const enrolled = { factors: [{ status: 'verified' }] };
+    expect(secondStepOwed(null)).toBe(false);
+    expect(secondStepOwed({ access_token: access_token('aal1'), user: {} })).toBe(false);
+    expect(secondStepOwed({ access_token: access_token('aal1'), user: enrolled })).toBe(true);
+    expect(secondStepOwed({ access_token: access_token('aal2'), user: enrolled })).toBe(false);
   });
 
   it('asks for the second step only of an account that has an authenticator', async () => {

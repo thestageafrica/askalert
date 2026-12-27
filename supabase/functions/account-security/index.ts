@@ -63,7 +63,7 @@ Deno.serve(async (req: Request) => {
     else if (action === 'recovery_verify') reply = await useRecovery(mfaDeps(admin, auth.token), user, text(body.code));
     else if (action === 'recovery_new') reply = await replaceRecoveryCodes(mfaDeps(admin, auth.token), user, factor, text(body.code).trim());
     else if (action === 'mfa_off') reply = await turnOff(mfaDeps(admin, auth.token), user, factor, given);
-    else if (action === 'status') reply = { ok: true, has_password: await deps.hasPassword(user.id) };
+    else if (action === 'status') reply = { ok: true, has_password: await deps.hasPassword(user.id), second_step_ok: await secondStepOk(auth.user, auth.token, sessionPassed) };
     else if (action === 'email_code') reply = await emailCode(deps, user);
     else if (action === 'remove_number') reply = await removeNumber(deps, user, text(body.password), text(body.code).trim());
     else if (action === 'change_password') reply = await changePassword(passwordDeps(admin), user, text(body.current), text(body.password));
