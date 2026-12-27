@@ -555,3 +555,106 @@ alter table public.requests
   drop column if exists waiting_expires_at,
   drop column if exists waiting_asked_at,
   drop column if exists waiting_confirmed_at;
+
+CREATE OR REPLACE FUNCTION public.admin_autopilot_takeover(p_request_id uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_run public.autopilot_runs%rowtype;
+  v_conv uuid;
+  v_req public.requests%rowtype;
+  v_team_line text := 'A team member from AskAlert joined this chat';
+begin
+  -- takeover_role_check
+  if public.is_admin() and not public.has_admin_role(array['admin_super', 'admin_operations', 'admin_support']) then
+    raise exception 'read_only' using errcode = '42501';
+  end if;
+  if not public.is_admin() then
+    raise exception 'not_admin' using errcode = '42501';
+  end if;
+
+  select * into v_req from public.requests where id = p_request_id;
+  if not found then
+    raise exception 'request_not_found' using errcode = 'P0002';
+  end if;
+
+  select * into v_run from public.autopilot_runs where request_id = p_request_id for update;
+  if found then
+    update public.autopilot_runs
+       set control_state = 'ADMIN_CONTROLLED',
+           stop_reason = 'admin_takeover',
+           saved_state = coalesce(saved_state, '{}'::jsonb) || jsonb_build_object(
+             'admin_id', auth.uid(),
+             'taken_at', timezone('utc', now())
+           )
+     where id = v_run.id;
+  else
+    insert into public.autopilot_runs (
+      request_id, buyer_user_id, control_state, stop_reason, estimated_credits
+    ) values (
+      p_request_id, v_req.buyer_user_id, 'ADMIN_CONTROLLED', 'admin_takeover', 0
+    );
+  end if;
+
+  update public.agent_suggestions
+     set status = 'cancelled', updated_at = timezone('utc', now())
+   where request_id = p_request_id and status = 'pending';
+
+  for v_conv in
+    select c.id from public.conversations c where c.request_id = p_request_id
+  loop
+    update public.conversations
+       set status = 'taken_over',
+           taken_over_by = auth.uid(),
+           taken_over_at = timezone('utc', now())
+     where id = v_conv;
+    insert into public.messages (
+      conversation_id, sender_role, channel, direction, kind, body, status, flags
+    ) values (
+      v_conv, 'admin', 'app', 'out', 'system',
+      'AskAlert team' || E'\n\n' || v_team_line,
+      'sent',
+      jsonb_build_object('hub_channel', 'in_app', 'system', 'admin_takeover', 'display_name', 'AskAlert team')
+    );
+    update public.conversations set updated_at = timezone('utc', now()) where id = v_conv;
+  end loop;
+
+  -- autopilot_holds_thread
+  update public.threads
+     set human_controlled = true, human_controlled_at = timezone('utc', now()), human_controlled_by = auth.uid(),
+         desk_status = 'human_active', updated_at = timezone('utc', now())
+   where id in (select public.chat_hold_threads(c.id) from public.conversations c
+                 where c.request_id = p_request_id and c.kind = 'buyer_concierge');
+
+  -- Notify buyer via fanout when available.
+  begin
+    perform public.buyer_fanout_milestone(
+      p_request_id,
+      'admin_joined',
+      jsonb_build_object('message', 'AskAlert team joined your chats and paused Autopilot.'),
+      false
+    );
+  exception when others then
+    perform public.ops_alert('admin_autopilot_takeover', sqlstate);
+  end;
+
+  insert into public.agent_decisions (
+    request_id, user_id, role, mode, outcome, flags, summary, metadata
+  ) values (
+    p_request_id, auth.uid(), 'orchestrator', 'autopilot', 'handoff',
+    '["admin_takeover"]'::jsonb, 'Admin took over Autopilot',
+    jsonb_build_object('label', 'AskAlert team')
+  );
+
+  return jsonb_build_object(
+    'ok', true,
+    'control_state', 'ADMIN_CONTROLLED',
+    'label', 'AskAlert team',
+    'message', 'Agent stopped on all channels. Buyer notified.'
+  );
+end;
+$function$
+;

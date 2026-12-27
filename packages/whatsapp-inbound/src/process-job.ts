@@ -732,6 +732,11 @@ async function processInboundEventInner(
         }
       : undefined,
   };
+  /** Autopilot belongs to an account, so a number with none is not offered it. */
+  const modesFor = async (who: { userId: string | null }) => {
+    const modes = await store.agentModes?.();
+    return modes && !who.userId ? { ...modes, autopilot: false } : modes;
+  };
   const phoneE164 = normalizeWaIdToE164(event.waId);
   if (!phoneE164) {
     store.log(assertLogSafe({ event: 'skip_bad_wa_id', wamid: event.wamid }));
@@ -2266,7 +2271,7 @@ async function processInboundEventInner(
       const resumed = advanceCapture(
         sessionBase,
         { kind: 'tap', id: encodeReplyId(sessionBase.replyVersion, 'session:resume') },
-        { modes: await store.agentModes?.() },
+        { modes: await modesFor(identity) },
       );
       await store.saveConversationState({
         threadId: thread.id,
@@ -2286,7 +2291,7 @@ async function processInboundEventInner(
         const resumed = advanceCapture(
           resume.session,
           { kind: 'tap', id: encodeReplyId(resume.session.replyVersion, 'session:resume') },
-          { modes: await store.agentModes?.() },
+          { modes: await modesFor(identity) },
         );
         await store.saveConversationState({
           threadId: thread.id,
@@ -2345,14 +2350,14 @@ async function processInboundEventInner(
       session = started.session;
       outbound = started.outbound;
       if (captureInbound) {
-        const advanced = advanceCapture(session, captureInbound, { modes: await store.agentModes?.() });
+        const advanced = advanceCapture(session, captureInbound, { modes: await modesFor(identity) });
         session = advanced.session;
         outbound = [...outbound, ...advanced.outbound];
         draft = advanced.extracted ?? advanced.session.draft;
         completed = advanced.completed;
       }
     } else if (captureInbound) {
-      const advanced = advanceCapture(sessionBase, captureInbound, { modes: await store.agentModes?.() });
+      const advanced = advanceCapture(sessionBase, captureInbound, { modes: await modesFor(identity) });
       session = advanced.session;
       outbound = advanced.outbound;
       draft = advanced.extracted ?? advanced.session.draft;

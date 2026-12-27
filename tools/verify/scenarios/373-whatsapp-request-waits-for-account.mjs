@@ -162,6 +162,27 @@ export const tests = [
     },
   },
   {
+    name: 'Autopilot needs an account: asked for without one it is saved as Match, and staff takeover is refused plainly',
+    async run(ctx) {
+      const phone = await waPhone(ctx.admin);
+      await send(phone);
+      const [held] = await requestsOf(ctx, phone);
+      const items = (await ctx.admin.query('select service_slug "serviceSlug", quantity, attributes from public.request_items where request_id = $1', [held.id])).rows
+        .map((item) => ({ ...item, quantity: Number(item.quantity) }));
+      const need = { ...held.need_payload, categorySlug: held.category_slug, locationSlug: held.area_slug, items, involvement: 'autopilot' };
+      const made = (await service(ctx, "select public.request_create('whatsapp', null, $1, $2, $3::jsonb, null) r",
+        [held.whatsapp_buyer_id, held.whatsapp_identity_id, JSON.stringify({ ...need, waitingRequestId: held.id })])).rows[0].r;
+      const after = (await requestsOf(ctx, phone)).find((r) => r.id === made.request_id);
+      assert.equal(after.need_payload.involvement, 'match');
+      assert.equal(await count(ctx, 'select count(*) n from public.autopilot_runs where request_id = $1', [after.id]), 0);
+      const boss = await createAdmin(ctx.admin, 'admin_super');
+      const taken = (await ctx.as(signedIn(boss.userId), (c) => c.query('select public.admin_autopilot_takeover($1) r', [after.id]))).rows[0].r;
+      assert.equal(taken.ok, false);
+      assert.equal(taken.error, 'account_required');
+      await phone.close();
+    },
+  },
+  {
     name: 'migration 312 rolls back (a waiting request is closed off, not sent) and applies again',
     async run(ctx) {
       const phone = await waPhone(ctx.admin);
