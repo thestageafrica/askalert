@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { replaceRecoveryCodes, turnOff, useRecovery, verifySecondStep, type MfaDeps } from '../../../../../supabase/functions/_shared/account-mfa';
+import { freshCheck, replaceRecoveryCodes, turnOff, useRecovery, verifySecondStep, type MfaDeps } from '../../../../../supabase/functions/_shared/account-mfa';
 import { makeRecoveryCodes, normaliseRecoveryCode } from '../../../../../supabase/functions/_shared/recovery-codes';
 import { secondStepOwed } from './second-step-owed';
 import { secondStepOk } from '../../../../../supabase/functions/_shared/second-step';
@@ -106,5 +108,18 @@ describe('two-factor', () => {
     expect(await secondStepOk(enrolled, token({ aal: 'aal1', session_id: 's' }), passed)).toBe(false);
     expect(await secondStepOk(enrolled, token({ aal: 'aal2' }), passed)).toBe(true);
     expect(await secondStepOk(enrolled, token({ aal: 'aal1', session_id: 's-recovered' }), passed)).toBe(true);
+  });
+});
+
+describe('payout account change', () => {
+  it('is saved only after the fresh check, which asks for a code where two-factor is on', async () => {
+    const deps = make();
+    expect(await freshCheck(deps, user, 'f', given('right-password', ''))).toEqual({ ok: false, code: 'wrong_code' });
+    const source = readFileSync(join(__dirname, '../../../../../supabase/functions/vendor-bank/index.ts'), 'utf8');
+    const check = source.indexOf('await freshCheck(');
+    expect(check).toBeGreaterThan(-1);
+    for (const change of ["'service_vendor_bank_queue_review'", "flw('/subaccounts'", "'service_vendor_bank_confirm'"]) {
+      expect(source.indexOf(change)).toBeGreaterThan(check);
+    }
   });
 });
