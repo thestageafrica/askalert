@@ -815,7 +815,7 @@ export function UserDetailPage({ userId }: { userId: string }) {
             <Select
               label="Role"
               value={targetRole}
-              options={['buyer', 'vendor', 'admin_support', 'admin_operations'].map((value) => ({ value, label: value }))}
+              options={['buyer', 'vendor'].map((value) => ({ value, label: value }))}
               onChange={(event) => setTargetRole(event.target.value)}
             />
             <Select

@@ -59,6 +59,7 @@ const operations: NavItem[] = [
   { href: '/agent', label: 'Agent', icon: <ChatIcon /> },
   { href: '/agent-modes', label: 'Agent modes', icon: <GearIcon /> },
   { href: '/service-switches', label: 'Service switches', icon: <GearIcon /> },
+  { href: '/staff', label: 'Staff', icon: <UsersIcon /> },
   { href: '/settings', label: 'Settings', icon: <GearIcon /> },
 ];
 
@@ -91,9 +92,9 @@ function AdminShellFrame({ children }: { children: ReactNode }) {
   const whatsappNav = whatsapp.map((item) =>
     item.href === '/whatsapp' ? { ...item, badge: attention } : item,
   );
-  const operationsNav = operations.map((item) =>
-    item.href === '/avatars' ? { ...item, badge: avatarNeedsReview } : item,
-  );
+  const operationsNav = operations
+    .filter((item) => item.href !== '/staff' || role === 'super_admin')
+    .map((item) => (item.href === '/avatars' ? { ...item, badge: avatarNeedsReview } : item));
 
   useEffect(() => {
     let cancelled = false;
