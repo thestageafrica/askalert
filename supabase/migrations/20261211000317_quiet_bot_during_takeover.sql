@@ -153,9 +153,8 @@ as $$
 begin
   if exists (
     select 1 from public.messages m
-     where m.thread_id = new.id and m.direction = 'in' and m.created_at >= coalesce(old.human_controlled_at, old.updated_at)
-       and not exists (select 1 from public.messages a where a.thread_id = new.id and a.direction = 'out'
-                        and a.sender_role = 'admin' and a.seq > m.seq)) then
+     where m.thread_id = new.id and m.direction = 'in' and m.sender_role not in ('admin', 'system') and m.created_at >= coalesce(old.human_controlled_at, old.updated_at)
+       and not exists (select 1 from public.messages a where a.thread_id = new.id and a.sender_role = 'admin' and a.seq > m.seq)) then
     new.needs_reply := true;
     new.desk_status := 'needs_human';
   end if;
