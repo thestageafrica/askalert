@@ -22,6 +22,7 @@ import { FeeLimitsPanel } from '../../components/fee-limits-panel';
 import { VisitPhotoSettingsPanel } from '../../components/visit-photo-panels';
 import { StaffPhotoPanel } from '../../components/staff-photo-panel';
 import { ReminderWhatsAppPanel } from '../../components/reminder-whatsapp-panel';
+import { TwoFactorResetPanel } from '../../components/two-factor-reset-panel';
 import { UnlinkTestNumberPanel } from '../../components/unlink-test-number-panel';
 import { canEditDeskSettings, canInviteAdmins, canManageSettings, roleLabels, type AdminRole } from '../../lib/roles';
 
@@ -120,12 +121,13 @@ export default function SettingsPage() {
       <VisitPhotoSettingsPanel locked={locked} />
       <ReminderWhatsAppPanel locked={locked} />
       <UnlinkTestNumberPanel locked={locked} />
+      <TwoFactorResetPanel locked={!canInvite} />
 
       <section className="rounded-[1.5rem] border border-border bg-card p-5 shadow-sm">
         <h2 className="text-sm font-extrabold text-foreground">Admin security checklist</h2>
         <ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-muted-foreground">
           <li>Admin hostname is admin.askalert.com (not the buyer site).</li>
-          <li>Staff sign in with email/password + TOTP when MFA is enabled in Supabase.</li>
+          <li>Staff sign in with email, password and an authenticator code. Two-factor is required.</li>
           <li>Only invited admin roles can enter; buyer accounts are rejected.</li>
           <li>30-minute idle timeout; use “Sign out everywhere” on shared devices.</li>
           <li>Optional but recommended: Cloudflare Access on admin.askalert.com.</li>

@@ -1,6 +1,6 @@
 /**
- * auth-recovery: { action: "forgot", identifier } and { action: "reset", token, password }. Open to signed-out
- * visitors. Logs hold the function name, outcome and duration only.
+ * auth-recovery: { action: "forgot", identifier }, { action: "reset", token, password } and
+ * { action: "cancel_reset", token } (the link in a two-factor reset email). Open to signed-out visitors. Logs hold the function name, outcome and duration only.
  */
 import { preflight, jsonCors } from '../_shared/cors.ts';
 import { forgotPassword, resetPassword, type RecoveryDeps } from '../_shared/account-recovery.ts';
@@ -42,7 +42,9 @@ Deno.serve(async (req: Request) => {
         ? await forgotPassword(deps, { identifier: text(body.identifier, 320), captchaToken: text(body.captcha_token, 4096), device: text(body.device, 64), ip })
         : action === 'reset'
           ? await resetPassword(deps, text(body.token, 128), text(body.password, 200))
-          : { ok: false, code: 'unknown_action' };
+          : action === 'cancel_reset'
+            ? { ok: await rpc<boolean>(admin, 'mfa_reset_cancel', { p_cancel_hash: await hashValue(text(body.token, 128)) }) }
+            : { ok: false, code: 'unknown_action' };
     logOutcome('auth-recovery', reply.ok ? 'ok' : (reply.code ?? 'refused'), started);
     return jsonCors(reply, 200, req);
   } catch {
