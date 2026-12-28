@@ -11,6 +11,9 @@ const feesLink = (paymentId?: string | null) => ({
 });
 
 const RULES: ReadonlyArray<[RegExp, string, { href: string; label: string }?]> = [
+  [/second_approval_required/, 'This payout needs a second approver. A super admin or finance requests the release, and a different one approves it.'],
+  [/own_request/, 'You asked for this release, so someone else has to approve it.'],
+  [/fresh_code_required/, 'Enter a current authenticator code and approve again.'],
   [/super_admin_required/, 'Only a super admin can do this.'],
   [/permission_denied/, 'Your admin role cannot do this. Ask an operations or super admin.'],
   [/payout_not_eligible|not_eligible/, 'The booking is not finished, so this payout cannot be released yet.'],

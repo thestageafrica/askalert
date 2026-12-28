@@ -15,6 +15,8 @@ import { moneyProblem, type MoneyProblem } from '../../lib/money-errors';
 import { MoneyProblemNotice } from '../money-problem';
 import { useAdminStore } from '../../lib/admin-store';
 import { PayoutMethod } from './payout-method';
+import { ApprovalBox, ApprovalSettings, ApprovalTrail, fetchApprovals } from './payout-approval';
+import { needsApproval, openRequest, type Approvals } from '../../lib/payout-approval';
 import { feeChangeText, handlingText, type HandlingMap } from '../../lib/payout-handling';
 import { fetchPayoutHandling } from '../../lib/fetch-payout-handling';
 import {
@@ -29,7 +31,7 @@ import {
   StatusBadge,
 } from '../admin-ui';
 
-type Filter = 'all' | 'ready' | 'frozen' | 'failed';
+type Filter = 'all' | 'ready' | 'frozen' | 'failed' | 'approval';
 type ReleaseFn = 'admin_release_payout' | 'admin_retry_payout';
 
 const FILTER_OPTIONS: ReadonlyArray<{ value: Filter; label: string }> = [
@@ -37,13 +39,14 @@ const FILTER_OPTIONS: ReadonlyArray<{ value: Filter; label: string }> = [
   { value: 'ready', label: 'Ready' },
   { value: 'frozen', label: 'Stopped by an issue' },
   { value: 'failed', label: 'Failed' },
+  { value: 'approval', label: 'Needs approval' },
 ];
 
 const day = (iso: string) => new Date(iso).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Africa/Lagos' });
 
 type Route = 'transfer' | 'manual';
 
-function Row({ row, lockedUntil, handled, mode, transfersAllowed, defaultRoute, onDone }: { row: QueueRow; lockedUntil?: string; handled: HandlingMap; mode: string; transfersAllowed: boolean; defaultRoute: Route; onDone: (message: string) => void }) {
+function Row({ row, approvals, lockedUntil, handled, mode, transfersAllowed, defaultRoute, onDone }: { row: QueueRow; approvals: Approvals | null; lockedUntil?: string; handled: HandlingMap; mode: string; transfersAllowed: boolean; defaultRoute: Route; onDone: (message: string) => void }) {
   const [route, setRoute] = useState<Route>('manual');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<MoneyProblem | null>(null);
@@ -78,7 +81,9 @@ function Row({ row, lockedUntil, handled, mode, transfersAllowed, defaultRoute, 
       onDone('Not sent: it is below the minimum payout and goes out with the next one. The vendor has been told.');
       return;
     }
-    if (fn === 'admin_retry_payout') onDone('Payout is ready to release again.');
+    if ((data as { status?: string } | null)?.status === 'waiting_approval') {
+      onDone('Release requested. A different super admin or finance has to approve it. Nothing has been paid.');
+    } else if (fn === 'admin_retry_payout') onDone('Payout is ready to release again.');
     else if ((data as { idempotent?: boolean } | null)?.idempotent) onDone('This payout was already released. Nothing changed.');
     else if ((data as { route?: string } | null)?.route === 'manual') {
       onDone('Released to pay by hand. Send the net amount from your bank, then use “Mark paid manually” on the card.');
@@ -102,6 +107,8 @@ function Row({ row, lockedUntil, handled, mode, transfersAllowed, defaultRoute, 
     onDone((data as { reason?: string } | null)?.reason === 'below_minimum' ? 'Not paid: it is below the minimum payout.' : done);
   };
   const canPayByHand = row.state === 'processing' && !row.transfer_sent;
+  const waiting = openRequest(approvals, row.id);
+  const twoPeople = needsApproval(approvals, row.net_minor);
   const blocked = transferBlockText(row.transfer_block);
   const ask = (chosen: Route) => {
     setRoute(chosen);
@@ -123,7 +130,7 @@ function Row({ row, lockedUntil, handled, mode, transfersAllowed, defaultRoute, 
               <Link href={paymentHref(row.payment_id)} className="inline-flex min-h-11 items-center underline">{formatNairaFromKobo(row.net_minor)}</Link>
             ) : formatNairaFromKobo(row.net_minor)}
           </p>
-          <StatusBadge status={row.state}>{stateLabel(row)}</StatusBadge>
+          <StatusBadge status={row.state}>{waiting ? 'Waiting for second approval' : stateLabel(row)}</StatusBadge>
           {row.state === 'processing' ? <p className="text-xs text-muted-foreground">{sinceText(row.released_at)}</p> : null}
         </div>
       </div>
@@ -197,7 +204,7 @@ function Row({ row, lockedUntil, handled, mode, transfersAllowed, defaultRoute, 
             Open the booking
           </Link>
         ) : null}
-        {row.state === 'ready' ? (
+        {row.state === 'ready' && !waiting ? (
           <>
             <input
               value={note}
@@ -207,10 +214,10 @@ function Row({ row, lockedUntil, handled, mode, transfersAllowed, defaultRoute, 
               className={`${FILTER_FIELD_CLASS} min-w-40 flex-1 text-sm`}
             />
             <Gate rpc="admin_release_payout"><Button type="button" variant={defaultRoute === 'transfer' ? 'primary' : 'secondary'} disabled={!balanced || blocked !== null} onClick={() => ask('transfer')}>
-              Release and pay by bank transfer
+              {twoPeople ? 'Request release: bank transfer' : 'Release and pay by bank transfer'}
             </Button></Gate>
             <Gate rpc="admin_release_payout"><Button type="button" variant={defaultRoute === 'manual' ? 'primary' : 'secondary'} disabled={!balanced || row.transfer_unconfirmed === true} onClick={() => ask('manual')}>
-              Release and pay by hand
+              {twoPeople ? 'Request release: by hand' : 'Release and pay by hand'}
             </Button></Gate>
           </>
         ) : null}
@@ -220,6 +227,8 @@ function Row({ row, lockedUntil, handled, mode, transfersAllowed, defaultRoute, 
           </Button></Gate>
         ) : null}
       </div>
+      {waiting ? <ApprovalBox request={waiting} onDone={onDone} /> : null}
+      <ApprovalTrail requests={approvals?.requests.filter((r) => r.payout_id === row.id && r.status !== 'waiting') ?? []} />
       {row.state === 'ready' && blocked ? <p className="mt-2 text-xs text-muted-foreground">{blocked}</p> : null}
       {row.state === 'ready' && row.transfer_unconfirmed ? (
         <p className="mt-2 text-xs font-semibold text-danger">A transfer may already have gone, so this cannot be paid by hand yet.</p>
@@ -280,13 +289,13 @@ function Row({ row, lockedUntil, handled, mode, transfersAllowed, defaultRoute, 
       <ConfirmDialog
         open={asking !== null}
         busy={busy}
-        title={asking === 'admin_release_payout' ? 'Release this payout?' : 'Make this payout ready again?'}
+        title={asking === 'admin_release_payout' ? (twoPeople ? 'Request this release?' : 'Release this payout?') : 'Make this payout ready again?'}
         description={
           asking === 'admin_release_payout'
-            ? `${route === 'transfer' ? 'AskAlert sends this by bank transfer.' : 'You send this yourself, then mark it paid.'} ${formatNairaFromKobo(row.net_minor)} goes to ${row.vendor_name ?? 'the vendor'} (${formatNairaFromKobo(row.gross_minor)} less a ${formatNairaFromKobo(row.payout_fee_minor)} payout fee). The vendor is told straight away.`
+            ? `${route === 'transfer' ? 'AskAlert sends this by bank transfer.' : 'You send this yourself, then mark it paid.'} ${formatNairaFromKobo(row.net_minor)} goes to ${row.vendor_name ?? 'the vendor'} (${formatNairaFromKobo(row.gross_minor)} less a ${formatNairaFromKobo(row.payout_fee_minor)} payout fee). ${twoPeople ? 'Nothing is released until a different person approves.' : 'The vendor is told straight away.'}`
             : 'It keeps the same reference, so it cannot pay twice.'
         }
-        confirmLabel={asking === 'admin_release_payout' ? (route === 'transfer' ? 'Release and send' : 'Release') : 'Make ready'}
+        confirmLabel={asking === 'admin_release_payout' ? (twoPeople ? 'Request release' : route === 'transfer' ? 'Release and send' : 'Release') : 'Make ready'}
         onCancel={() => setAsking(null)}
         onConfirm={() => asking && void act(asking)}
       />
@@ -318,6 +327,7 @@ export function ReleaseQueue({ onCounts }: { onCounts?: (counts: { ready: number
   const [handled, setHandled] = useState<HandlingMap>({});
   const [locked, setLocked] = useState<ReadonlyMap<string, string>>(new Map());
   const [days, setDays] = useState('2');
+  const [approvals, setApprovals] = useState<Approvals | null>(null);
   const loaded = rows !== null;
   // A link to one card: the cards arrive after the page, so scroll once they are here.
   useEffect(() => {
@@ -349,7 +359,7 @@ export function ReleaseQueue({ onCounts }: { onCounts?: (counts: { ready: number
       setTodo(counts.data);
       setDays(String(counts.data.business_days));
     });
-    const { data, error } = await adminRpc(sb, 'admin_list_release_queue', { p_state: filter });
+    const { data, error } = await adminRpc(sb, 'admin_list_release_queue', { p_state: filter === 'approval' ? 'all' : filter });
     const parsed = queueSchema.safeParse(data);
     if (error || !parsed.success) {
       setFailed(true);
@@ -359,6 +369,7 @@ export function ReleaseQueue({ onCounts }: { onCounts?: (counts: { ready: number
     setFailed(false);
     setMode(parsed.data.release_mode ?? 'manual');
     setRows(parsed.data.rows);
+    void fetchApprovals(parsed.data.rows.map((r) => r.id)).then(setApprovals);
     void fetchPayoutHandling(parsed.data.rows.map((r) => r.id)).then(setHandled);
     void adminRpc(sb, 'admin_payout_locks', {}).then((r) => {
       const locks = z.array(z.object({ vendor_profile_id: z.string(), until: z.string() })).safeParse(r.data);
@@ -376,6 +387,8 @@ export function ReleaseQueue({ onCounts }: { onCounts?: (counts: { ready: number
   useEffect(() => {
     void reload();
   }, [reload]);
+
+  const shown = filter === 'approval' ? (rows ?? []).filter((r) => openRequest(approvals, r.id)) : (rows ?? []);
 
   return (
     <Panel
@@ -407,6 +420,7 @@ export function ReleaseQueue({ onCounts }: { onCounts?: (counts: { ready: number
           </dl>
         ) : null}
         <PayoutMethod version={version} onSaved={() => void reload()} />
+        <ApprovalSettings onSaved={() => void reload()} />
         <FilterChips label="Show payouts" value={filter} options={FILTER_OPTIONS} onChange={setFilter} />
         <div className="flex flex-wrap items-end gap-2">
           <label className="text-xs font-medium text-muted-foreground">
@@ -426,14 +440,15 @@ export function ReleaseQueue({ onCounts }: { onCounts?: (counts: { ready: number
           <ErrorState message="Could not load the payouts." onRetry={() => void reload()} />
         ) : rows === null ? (
           <LoadingRows rows={2} label="Loading payouts" />
-        ) : rows.length === 0 ? (
+        ) : shown.length === 0 ? (
           <EmptyState title="Nothing to release" description="Payouts that need a decision show up here." />
         ) : (
           <ul className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 2xl:grid-cols-2">
-            {rows.map((r) => (
+            {shown.map((r) => (
               <Row
                 key={r.id}
                 row={r}
+                approvals={approvals}
                 handled={handled}
                 lockedUntil={locked.get(r.vendor_profile_id ?? '')}
                 mode={mode}

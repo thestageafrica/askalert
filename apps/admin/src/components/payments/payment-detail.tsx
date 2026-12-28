@@ -7,6 +7,7 @@ import { Button, Input } from '@askalert/ui';
 import { adminBrowserClient } from '../../lib/supabase-browser';
 import { adminRpc } from '../../lib/admin-rpc';
 import { useAdminStore } from '../../lib/admin-store';
+import { PaymentApprovalTrail } from './payout-approval';
 import { canMoveMoney } from '../../lib/roles';
 import { formatNairaFromKobo } from '../../lib/format-naira';
 import { statusLabel } from '../../lib/status-tone';
@@ -305,6 +306,7 @@ export function PaymentDetail() {
       <Panel id="payout" title="Payout">
         <Section state={payouts} retry={retry('payouts')}>
         {({ payouts: list }) => list.length === 0 ? <None text="No payout for this payment." /> : (
+          <>
           <ul className="space-y-3">
             {list.map((o) => (
               <li key={o.id} className="rounded-2xl border border-border p-3">
@@ -325,6 +327,8 @@ export function PaymentDetail() {
               </li>
             ))}
           </ul>
+          <PaymentApprovalTrail payoutIds={list.map((o) => o.id)} />
+          </>
         )}
         </Section>
       </Panel>
