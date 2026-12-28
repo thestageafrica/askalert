@@ -24,7 +24,7 @@ export const tests = [
       await assert.rejects(() => publish(ctx, sup, 'plan_buyer_starter', v.version - 1, 400000, {}), /version_conflict/);
       for (const bad of [0, 50, 400050, 100000100]) await assert.rejects(() => publish(ctx, sup, 'plan_buyer_starter', v.version, bad, {}), /out_of_bounds/);
       await assert.rejects(() => publish(ctx, sup, 'plan_buyer_free', v.version, 100000, {}), /out_of_bounds|version_conflict/);
-      for (const bad of [{ requestsPerMonth: 0 }, { requestsPerMonth: 2.5 }, { requestsPerMonth: '9' }, { bookingFeeWaived: true }]) {
+      for (const bad of [{ requestsPerMonth: 0 }, { requestsPerMonth: 2.5 }, { requestsPerMonth: '9' }, { allowStatewide: true }]) {
         await assert.rejects(() => publish(ctx, sup, 'plan_buyer_starter', v.version, 300000, bad), /out_of_bounds/);
       }
       assert.equal((await latest(ctx, 'plan_buyer_starter')).version, v.version);

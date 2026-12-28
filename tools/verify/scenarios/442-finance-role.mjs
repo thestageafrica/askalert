@@ -18,7 +18,7 @@ const MONEY = [
   'admin_mark_payment_settled', 'admin_record_chargeback', 'admin_record_provider_fee_returned', 'admin_release_payout',
   'admin_retry_payout', 'admin_request_payout_status_check', 'admin_mark_payout_paid_manually', 'admin_claim_refund_send',
   'admin_refund_attempt', 'admin_mark_refunded_manually', 'admin_refund_queue', 'admin_list_payments', 'admin_search_payments',
-  'admin_payment_links', 'admin_payment_summary', 'admin_payment_money', 'admin_payment_page', 'admin_payment_history',
+  'admin_get_plan_catalog', 'admin_payment_links', 'admin_payment_summary', 'admin_payment_money', 'admin_payment_page', 'admin_payment_history',
   'admin_payment_payouts', 'admin_payment_refunds', 'admin_list_payouts', 'admin_payout_todo', 'admin_list_release_queue',
   'admin_payout_locks', 'admin_payout_route_counts', 'admin_payout_handling', 'admin_payout_staff', 'admin_provider_settlements',
   'admin_payout_reconciliation', 'admin_get_payout_method', 'admin_fees_report',
