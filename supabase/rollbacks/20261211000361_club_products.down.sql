@@ -1,0 +1,14 @@
+drop function if exists public.admin_list_club_batches();
+drop function if exists public.admin_move_club_batch(uuid, text, text);
+drop function if exists public.admin_save_club_batch(uuid, jsonb);
+drop function if exists public.admin_save_club_product(uuid, jsonb);
+drop function if exists public.admin_save_club_supplier(uuid, text, text);
+drop function if exists public.club_move_allowed(text, text);
+drop function if exists public.club_set_state(uuid, text, text);
+drop function if exists public.club_price(jsonb, integer, numeric);
+drop table if exists public.club_batch_events;
+drop table if exists public.club_batches;
+drop table if exists public.club_products;
+drop table if exists public.club_restricted_items;
+drop table if exists public.club_suppliers;
+notify pgrst, 'reload schema';
