@@ -1,8 +1,8 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { PlanHub } from '../../lib/app/plan-hub';
-import { PlanHubBody } from './plan-hub';
+import type { PlanHub, PlanQuote } from '../../lib/app/plan-hub';
+import { PlanHubBody, QuoteBreakdown } from './plan-hub';
 
 const day = (n: number) => new Date(Date.parse('2026-12-10T12:00:00Z') + n * 86_400_000).toISOString();
 const plan = (id: string, name: string, rank: number, price: number, badge = ''): PlanHub['plans'][number] => ({
@@ -60,5 +60,21 @@ describe('Plans and credits screen', () => {
     expect(html).toContain('Active');
     expect(html).toContain('No end date set');
     expect(html).not.toContain('days left');
+  });
+});
+
+describe('what an upgrade costs', () => {
+  const quote: PlanQuote = {
+    kind: 'upgrade', months: 1, list_minor: 400_000, discount_minor: 0, credit_minor: 400_000, extra_days: 46, vat_minor: 0, vat_inclusive: false,
+    total_minor: 0, payable_minor: 0, starts_at: '2026-12-10T12:00:00Z', ends_at: '2027-02-25T12:00:00Z',
+  };
+  it('shows the extra days and the later end date when the old plan was worth more', () => {
+    const html = renderToStaticMarkup(<QuoteBreakdown quote={quote} />);
+    expect(html).toMatch(/Extra days from your old plan<\/dt><dd[^>]*>46</);
+    expect(html).toContain('25 Feb 2027');
+    expect(html).toContain('Nothing to pay');
+  });
+  it('says nothing about extra days when there are none', () => {
+    expect(renderToStaticMarkup(<QuoteBreakdown quote={{ ...quote, extra_days: 0, payable_minor: 5000 }} />)).not.toContain('Extra days');
   });
 });

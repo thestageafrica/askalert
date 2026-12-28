@@ -127,8 +127,9 @@ Not published. The screens say only what the software does today.
 - [May a person cancel a plan early after 48 hours? Today only as goodwill, decided by staff.]
 - [Do credits expire? The screens say nothing either way until this is decided.]
 - [Upgrade credit. Draft: "The unused days of your old plan are taken off the price. This is a discount on this
-  purchase. It is not cash and is not added to your credit." When the unused days are worth more than the new plan, the
-  extra is lost today: is that acceptable, and must the person be told the amount before they agree?]
+  purchase. It is not cash and is not added to your credit." When the unused days are worth more than the new plan,
+  the rest is added as extra days on the new plan, rounded down. Draft: "Your old plan was worth more than this one, so we add N
+  days." May a value of less than one day be dropped without saying so?]
 - [Downgrade. Draft: "Your new plan starts when the current one ends. There is no refund for the current plan."]
 - [No automatic renewal. Draft: "Your plan does not renew automatically. We will remind you before it ends."]
 - [Paying for 2 to 6 months: what happens if the price or the allowance changes during the term. Today the person keeps

@@ -108,6 +108,13 @@ Still fixed in the code on those pages: headings and the questions and answers (
 order and labels of the allowance rows. The purchase names "Starter pass" and "Vendor Pro plan" on old invoices are also
 fixed.
 
+## Extra days on an upgrade
+
+When the unused part of the old plan is worth more than the new plan's price, there is nothing to pay and the rest becomes
+extra days: rest × days in the new term ÷ price of the new term, rounded down to whole days, in Lagos time. The upgrade screen
+shows "Extra days from your old plan", and so do the emailed receipt and the plan history. A later upgrade counts these days as
+well. Less than one day's worth adds nothing.
+
 ## Plan refunds
 
 Started by a super admin or finance only, on the payment's page or on the user's page (finance cannot open user pages). The

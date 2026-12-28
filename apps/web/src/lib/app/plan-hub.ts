@@ -63,6 +63,8 @@ const quoteSchema = z.object({
   list_minor: z.number().int(),
   discount_minor: z.number().int(),
   credit_minor: z.number().int(),
+  /** Days added when the old plan was worth more than the new one costs. */
+  extra_days: z.number().int().default(0),
   vat_minor: z.number().int(),
   vat_inclusive: z.boolean(),
   total_minor: z.number().int(),

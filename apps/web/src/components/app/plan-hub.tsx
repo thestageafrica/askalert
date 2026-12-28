@@ -284,17 +284,7 @@ export function PlanHubBody({ hub, extraPriceMinor: extraPrice, extraChatPriceMi
                 {hub.discounts.map((d) => <option key={d.months} value={d.months}>{d.months}{d.pct > 0 ? ` (save ${d.pct}%)` : ''}</option>)}
               </select>
             </label>
-            <dl className="mt-3 space-y-1 text-sm">
-              <div className="flex justify-between"><dt className="text-muted-foreground">Price for {quote.months} {quote.months === 1 ? 'month' : 'months'}</dt><dd className="text-foreground">{naira(quote.list_minor)}</dd></div>
-              {quote.discount_minor > 0 ? <div className="flex justify-between"><dt className="text-muted-foreground">Discount</dt><dd className="text-foreground">−{naira(quote.discount_minor)}</dd></div> : null}
-              {quote.credit_minor > 0 ? <div className="flex justify-between"><dt className="text-muted-foreground">Unused days of your old plan</dt><dd className="text-foreground">−{naira(quote.credit_minor)}</dd></div> : null}
-              {quote.vat_minor > 0 ? <div className="flex justify-between"><dt className="text-muted-foreground">VAT{quote.vat_inclusive ? ' (included)' : ''}</dt><dd className="text-foreground">{naira(quote.vat_minor)}</dd></div> : null}
-              <div className="flex justify-between border-t border-border pt-2 font-extrabold text-foreground"><dt>Total</dt><dd>{naira(quote.total_minor)}</dd></div>
-            </dl>
-            <p className="mt-2 text-xs text-muted-foreground">
-              {quote.kind === 'upgrade' || quote.kind === 'new' ? 'Starts now' : `Starts ${lagosDate(quote.starts_at)}`} and ends {lagosDate(quote.ends_at)}.
-              {quote.payable_minor > 0 ? ' A payment processing fee is shown on the next screen before you pay.' : ' Nothing to pay: your unused days cover it.'}
-            </p>
+            <QuoteBreakdown quote={quote} />
             {error ? <p className="mt-3 rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-foreground">{error}</p> : null}
             <Button type="button" className="mt-4 min-h-12 w-full" loading={busy} onClick={() => void confirm()}>
               {quote.payable_minor > 0 ? 'Continue to payment' : 'Upgrade now'}
@@ -302,6 +292,26 @@ export function PlanHubBody({ hub, extraPriceMinor: extraPrice, extraChatPriceMi
           </>
         )}
       </Sheet>
+    </>
+  );
+}
+
+/** What the plan costs and when it runs, before anyone agrees. */
+export function QuoteBreakdown({ quote }: { quote: PlanQuote }) {
+  return (
+    <>
+      <dl className="mt-3 space-y-1 text-sm">
+        <div className="flex justify-between"><dt className="text-muted-foreground">Price for {quote.months} {quote.months === 1 ? 'month' : 'months'}</dt><dd className="text-foreground">{naira(quote.list_minor)}</dd></div>
+        {quote.discount_minor > 0 ? <div className="flex justify-between"><dt className="text-muted-foreground">Discount</dt><dd className="text-foreground">−{naira(quote.discount_minor)}</dd></div> : null}
+        {quote.credit_minor > 0 ? <div className="flex justify-between"><dt className="text-muted-foreground">Unused days of your old plan</dt><dd className="text-foreground">−{naira(quote.credit_minor)}</dd></div> : null}
+        {quote.extra_days > 0 ? <div className="flex justify-between"><dt className="text-muted-foreground">Extra days from your old plan</dt><dd className="text-foreground">{quote.extra_days}</dd></div> : null}
+        {quote.vat_minor > 0 ? <div className="flex justify-between"><dt className="text-muted-foreground">VAT{quote.vat_inclusive ? ' (included)' : ''}</dt><dd className="text-foreground">{naira(quote.vat_minor)}</dd></div> : null}
+        <div className="flex justify-between border-t border-border pt-2 font-extrabold text-foreground"><dt>Total</dt><dd>{naira(quote.total_minor)}</dd></div>
+      </dl>
+      <p className="mt-2 text-xs text-muted-foreground">
+        {quote.kind === 'upgrade' || quote.kind === 'new' ? 'Starts now' : `Starts ${lagosDate(quote.starts_at)}`} and ends {lagosDate(quote.ends_at)}.
+        {quote.payable_minor > 0 ? ' A payment processing fee is shown on the next screen before you pay.' : ' Nothing to pay: your unused days cover it.'}
+      </p>
     </>
   );
 }
