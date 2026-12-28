@@ -42,6 +42,7 @@ import { BUILD_COMMIT } from './build-info.ts';
 import { raiseJobAlert } from './job-alert.ts';
 import { HANDLED_JOB_TYPES } from './job-types.ts';
 import { drainBookingWhatsApp } from './booking-deliveries.ts';
+import { drainPlanEmails } from './plan-emails.ts';
 import { drainVendorAlerts } from './vendor-alert-deliveries.ts';
 import { runPayoutStatusChecks, runPayoutTransfers } from './payout-transfers.ts';
 import { createBankDeps, drainBankDecisions } from './bank-whatsapp.ts';
@@ -1410,6 +1411,17 @@ Deno.serve(async (request) => {
     bookingWhatsApp = { ok: false, error: code.slice(0, 120) };
   }
 
+  // Plan reminders and purchase receipts by email.
+  let planEmails: unknown = null;
+  try {
+    planEmails = await drainPlanEmails(client, SITE_URL);
+  } catch (err) {
+    const code = err instanceof Error ? err.message : 'plan_email_error';
+    safeLog({ event: 'plan_email_drain_error', code: code.slice(0, 80) });
+    await raiseJobAlert(client, 'plan_emails', 'drain_error');
+    planEmails = { ok: false, error: code.slice(0, 120) };
+  }
+
   // Safety alerts to vendors (payout account changed).
   let vendorAlerts: unknown = null;
   try {
@@ -1459,6 +1471,7 @@ Deno.serve(async (request) => {
     buyerDeliveries,
     pushEvents,
     bookingWhatsApp,
+    planEmails,
     vendorAlerts,
     payoutTransfers,
     bankDecisions,

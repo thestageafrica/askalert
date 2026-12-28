@@ -65,8 +65,14 @@ export const PUSH_EVENTS: readonly PushEvent[] = [
   ev({ key: 'vendor_account_status', mode: 'vendor', eventTypes: ['vendor_status', 'vendor.approved', 'vendor.needs_info', 'vendor.rejected', 'vendor_bank_approved', 'vendor_bank_rejected', 'vendor_bank_changed', 'vendor_bank_not_me'], group: 'locked', quietExempt: true, throttleMinutes: 10,
     title: 'Account update', body: 'Your account status changed. Open AskAlert to see it.',
     writer: 'vendor_status_notify trigger (vendor_status); admin_review_vendor via notify (vendor.*); bank review via notify (vendor_bank_*)' }),
+  ev({ key: 'vendor_plan_notice', mode: 'vendor', eventTypes: ['plan.notice'], group: 'reminders', quietExempt: false, throttleMinutes: 0,
+    title: 'About your plan', body: 'There is something new about your plan. Open AskAlert to see it.',
+    writer: 'plan_run_reminders (migration 374) -> notify plan.notice, once per stage' }),
 
   // ---- Buyer (added; the drain's own milestones are not listed here) --------------------------------------------------
+  ev({ key: 'buyer_plan_notice', mode: 'buyer', eventTypes: ['plan.notice'], group: 'reminders', quietExempt: false, throttleMinutes: 0,
+    title: 'About your plan', body: 'There is something new about your plan. Open AskAlert to see it.',
+    writer: 'plan_run_reminders (migration 374) -> notify plan.notice, once per stage' }),
   ev({ key: 'buyer_payment_confirmed', mode: 'buyer', eventTypes: ['payment.receipt', 'payment.confirmed'], group: 'booking', quietExempt: true, throttleMinutes: 0,
     title: 'Payment confirmed', body: 'Your payment went through. Open AskAlert to see your receipt.',
     writer: 'service_confirm_payment_verified (webhook, sweeper and return page all end in it) -> notify payment.receipt or payment.confirmed, deduped by payment id' }),
