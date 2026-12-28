@@ -126,6 +126,7 @@ export async function createPaymentInvoice(
   });
   if (error) {
     if (error.message?.includes('invalid_purpose')) return { ok: false, error: 'This payment type is not available.' };
+    if (error.message?.includes('pack_unavailable')) return { ok: false, error: 'That pack is no longer offered. Choose another.' };
     if (error.message?.includes('invalid_amount'))  return { ok: false, error: 'Could not compute payment amount.' };
     if (error.message?.includes('booking_not_found')) return { ok: false, error: 'Booking not found.' };
     if (error.message?.includes('inspection_not_found')) return { ok: false, error: 'Inspection not found.' };

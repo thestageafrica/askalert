@@ -64,6 +64,7 @@ describe('every place a payment starts goes through the pull-up', () => {
     expect(hits).toEqual([
       'app/checkout/page.tsx', // the invoice page itself
       'components/app/checkout-sheet.tsx', // the Book pull-up itself leads to the invoice
+      'components/app/credits-view.tsx', // a credit top-up keeps its own flow, as plans do
       'components/app/invoice-pull-up.tsx', // the pull-up for an existing payment (named in its comment)
       'components/app/invoices-view.tsx', // opens an existing invoice to read it
       'components/app/plan-view.tsx', // plans and credits keep their own flow

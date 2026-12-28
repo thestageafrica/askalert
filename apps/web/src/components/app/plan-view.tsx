@@ -15,6 +15,7 @@ import { createPaymentInvoice } from '../../lib/checkout-remote';
 import { authClient } from '../../lib/auth/supabase-auth';
 import { webSupabaseEnabled } from '../../lib/supabase-browser';
 import { navigateStatic } from '../../lib/app/static-nav';
+import { useFeatureSwitches } from '../../lib/app/feature-switches';
 import { AGENT_MODES_OFF, withoutOffModes } from '../../lib/app/agent-modes';
 import { useAgentModes } from '../../lib/app/use-agent-modes';
 
@@ -102,6 +103,7 @@ function AllowanceBar({
 
 export function PlanView({ mode = 'buyer' }: { mode?: 'buyer' | 'vendor' }) {
   const modes = useAgentModes() ?? AGENT_MODES_OFF;
+  const switches = useFeatureSwitches();
   const {
     state,
     planName,
@@ -149,6 +151,11 @@ export function PlanView({ mode = 'buyer' }: { mode?: 'buyer' | 'vendor' }) {
   const [purchaseError, setPurchaseError] = useState<string | null>(null);
 
   const openPurchase = (kind: PurchaseKind) => {
+    // With packs on, the amount is chosen on the Credits screen.
+    if (kind === 'credit_pack' && switches?.credit_packs) {
+      navigateStatic(mode === 'vendor' ? '/vendor/credits/' : '/app/credits/');
+      return;
+    }
     setPurchaseDone(null);
     setPurchaseError(null);
     setPurchaseKind(kind);
@@ -321,6 +328,11 @@ export function PlanView({ mode = 'buyer' }: { mode?: 'buyer' | 'vendor' }) {
           <Button href={isVendor ? '/vendor/credits/' : '/app/credits/'} variant="secondary" className="min-h-11">
             Credits
           </Button>
+          {switches?.usage_history ? (
+            <Button href={isVendor ? '/vendor/usage/' : '/app/usage/'} variant="secondary" className="col-span-2 min-h-11">
+              Usage history
+            </Button>
+          ) : null}
           <Button href="/plans/" variant="ghost" className="min-h-11">
             Compare plans
           </Button>

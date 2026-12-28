@@ -47,3 +47,21 @@ was kept with no end date.
 - Files a number sent (photos, voice notes) in storage: this change removes their database rows with the chat.
   [Confirm the stored files are removed on their own schedule.]
 - [Retention for database backups.]
+
+---
+
+# Phase 14: plans, wallets and credit packs
+
+Not published. Credit packs are switched off until this wording is agreed.
+
+- [Whether bought credit expires. Today it does not.]
+- [Whether bought credit can be refunded. Today there is no refund in the app.]
+- [What bought credit may be spent on, and that it is not money that can be withdrawn or sent to anyone.]
+- [VAT shown "+ VAT" on the pack, charged at checkout.]
+
+## Chat photos (Phase 14)
+
+- [How long chat photos are kept: 30 days, longer while a claim is open. Clearing is switched off until the Privacy
+  notice says this.]
+- Assistant photo reading is **not built**. Before it can be: [the consent text a person accepts before the first
+  reading, and the name and location of the AI provider the photo is sent to].
