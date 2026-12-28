@@ -88,6 +88,8 @@ export const ACTIONS = {
   admin_set_refund_settings: SUPER,
   admin_set_reminder_wa_policy: SUPER,
   admin_set_service_switch: SUPER,
+  admin_set_feature_switch: SUPER,
+  admin_save_credit_pack: SUPER,
   admin_set_ticket_status: STAFF,
   admin_set_unit_costs: OPS,
   admin_set_vendor_check: OPS,

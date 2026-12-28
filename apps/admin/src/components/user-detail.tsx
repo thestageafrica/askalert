@@ -12,6 +12,7 @@ import { useOpsStore } from '../lib/ops-store';
 import { canSuspendUsers } from '../lib/roles';
 import { adminBrowserClient } from '../lib/supabase-browser';
 import { statusLabel } from '../lib/status-tone';
+import { WalletLedgerList } from './wallet-ledger';
 import { ConfirmDialog, DetailLayout, EmptyState, KeyFacts, Notice, PageHeader, Panel, StatusBadge, Timeline } from './admin-ui';
 
 type PhoneHistoryItem = {
@@ -791,6 +792,7 @@ export function UserDetailPage({ userId }: { userId: string }) {
             <Input label="Credits" hint="Whole number." type="number" min={1} value={creditAmount} onChange={(event) => setCreditAmount(event.target.value)} />
             <Input label="Reason (required)" hint="At least 5 characters. Audited." value={creditReason} onChange={(event) => setCreditReason(event.target.value)} maxLength={500} />
             {planNoticeView(creditNotice, creditNotifId)}
+            {user ? <WalletLedgerList userId={id} mode={creditMode} /> : null}
             <Gate rpc="admin_grant_credits"><Button
               disabled={creditBusy || creditReason.trim().length < 5 || !creditAmount || parseInt(creditAmount, 10) < 1}
               onClick={() =>

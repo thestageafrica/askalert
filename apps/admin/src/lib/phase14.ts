@@ -1,0 +1,33 @@
+import { z } from 'zod';
+
+export const featureSwitchesSchema = z.array(z.object({ key: z.string(), enabled: z.boolean(), reason: z.string().nullable(), updated_at: z.string() }));
+export type FeatureSwitch = z.infer<typeof featureSwitchesSchema>[number];
+
+const SWITCH_NAMES: Record<string, string> = {
+  sandbox_purchases: 'Test purchases with no payment (sandbox only)',
+  credit_packs: 'Credit packs',
+  usage_history: 'Usage screens',
+  chat_photos_buyer: 'Chat photos: buyers',
+  chat_photos_vendor: 'Chat photos: vendors',
+  chat_photo_retention: 'Delete chat photos after 30 days (not while a claim is open)',
+};
+export const featureName = (key: string): string => SWITCH_NAMES[key] ?? key.replaceAll('_', ' ');
+
+export const creditPacksSchema = z.array(z.object({
+  id: z.string(),
+  mode: z.enum(['buyer', 'vendor']),
+  price_minor: z.number().int(),
+  bonus_minor: z.number().int(),
+  label: z.string(),
+  sort_order: z.number().int(),
+  enabled: z.boolean(),
+  popular: z.boolean(),
+  version: z.number().int(),
+}));
+export type AdminCreditPack = z.infer<typeof creditPacksSchema>[number];
+
+export const walletLedgerSchema = z.object({
+  balance_minor: z.number().int(),
+  rows: z.array(z.object({ id: z.string(), entry_type: z.string(), amount_credits: z.number().int(), balance_after: z.number().int(), reason: z.string(), created_at: z.string() })),
+});
+export type WalletLedger = z.infer<typeof walletLedgerSchema>;
