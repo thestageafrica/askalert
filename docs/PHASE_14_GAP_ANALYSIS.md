@@ -96,9 +96,9 @@ The sender text must be "Being checked". Server re-encoding, thumbnails and HEIC
 (a new dependency, which needs the owner's yes). The OCR leakage check can only run when reading is allowed.
 
 **Decisions:** photo attach is already live, so its switches default **on**; reading defaults **off**. Retention 30
-days after upload, not while a dispute or claim is open. The server checks the file's first bytes and strips
-metadata from JPEG without a new library; no HEIC conversion, no server re-encode. Photo reading is built off,
-Match and Relay only (Assist and Autopilot stay parked). WhatsApp media download stays off until it has a real
+days after upload, not while a claim is open, behind a switch that starts off (it deletes files). The server checks the file's first bytes and strips
+metadata from JPEG without a new library; no HEIC conversion, no server re-encode. Photo reading is **not built** (changed during
+Part B): it needs consent and provider wording from a lawyer first, so no switch pretends to offer it. WhatsApp media download stays off until it has a real
 scanner.
 
 ## Prompt 150: usage screens
@@ -130,7 +130,6 @@ Autopilot meter; chart drawn with plain elements, no library.
 | 351 | `credit_packs`, pack purchase, processor fee for purchases | 381 |
 | 352 | `get_usage_history`, `get_usage_summary`, `admin_wallet_mismatches` | 382 |
 | 353 | chat photo switches, retention, delete | 383 |
-| 354 | photo reading settings, consent, rows | 384 |
 
 Screens: web plan and credits (pack picker), account (two balances), usage (buyer and vendor), chat composer and
 photo states; admin packs, switches, wallet ledger.

@@ -5,6 +5,7 @@
  * Never log names, paths or file contents here.
  */
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
+import { photoKind, stripJpegMetadata } from './chat-photo-bytes.ts';
 import { callVendorScanner, ScannerError, scanWithColdStart } from './vendor-scan-bundle.js';
 
 type JobClient = ReturnType<typeof createClient>;
@@ -31,6 +32,24 @@ async function scannerEndpoint(client: JobClient): Promise<{ url: string; token:
   return url ? { url, token } : null;
 }
 
+/** False when the file is not the picture it claims to be. Location and camera data are taken out in place. */
+async function cleanChatPhoto(client: JobClient, path: string): Promise<boolean> {
+  const bucket = client.storage.from(CHAT.bucket);
+  const { data, error } = await bucket.download(path);
+  if (error || !data) throw new Error('chat_photo_download_failed');
+  const bytes = new Uint8Array(await data.arrayBuffer());
+  const kind = photoKind(bytes);
+  if (!kind || !path.endsWith(kind === 'jpeg' ? '.jpg' : '.' + kind)) return false;
+  if (kind !== 'jpeg') return true;
+  const stripped = stripJpegMetadata(bytes);
+  if (!stripped) return false;
+  if (stripped !== bytes) {
+    const saved = await bucket.upload(path, stripped, { contentType: 'image/jpeg', upsert: true });
+    if (saved.error) throw new Error('chat_photo_save_failed');
+  }
+  return true;
+}
+
 export async function runScanCasePhotoJob(
   client: JobClient,
   photoId: string,
@@ -50,6 +69,10 @@ export async function runScanCasePhotoJob(
   }
   const photo = row as { status: string; storage_path: string } | null;
   if (!photo || photo.status !== 'scanning') return { state: 'skipped' };
+  if (source === CHAT && !(await cleanChatPhoto(client, photo.storage_path))) {
+    await record(client, source, photoId, 'rejected');
+    return { state: 'rejected' };
+  }
 
   try {
     const endpoint = await scannerEndpoint(client);

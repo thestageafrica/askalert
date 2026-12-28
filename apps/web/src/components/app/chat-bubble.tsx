@@ -153,7 +153,7 @@ export function ChatBubble({
         ) : null}
         {hasPhotos ? (
           <div className={cn(text ? 'mb-2' : 'mb-0.5')}>
-            <ChatPhotoGrid photos={message.photos ?? []} />
+            <ChatPhotoGrid photos={message.photos ?? []} mine={mine} />
           </div>
         ) : null}
         {addressCard ? (

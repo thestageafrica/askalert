@@ -30,6 +30,7 @@ export function parseChatPhotos(value: unknown): ChatPhoto[] {
 export const PHOTO_ONLY_TEXT = 'Photo';
 
 function sendError(message: string): string {
+  if (/photos_off/i.test(message)) return 'Photos are switched off for now.';
   if (/photo_rate_limited/i.test(message)) return 'You have sent a lot of photos. Try again in a little while.';
   if (/photo_limit/i.test(message)) return 'This chat already has the most photos you can send.';
   if (/chat_closed|chat_locked/i.test(message)) return 'This chat is closed, so photos cannot be sent.';
@@ -92,4 +93,13 @@ export async function chatPhotoUrl(path: string): Promise<string | null> {
   }
   urlCache.set(path, { url: data.signedUrl, until: Date.now() + 8 * 60 * 1000 });
   return data.signedUrl;
+}
+
+/** Deletes a photo you sent. It goes from the chat at once and from storage shortly after. */
+export async function deleteChatPhoto(photoId: string): Promise<{ ok: boolean; message: string }> {
+  const client = authClient() as unknown as SupabaseClient | null;
+  if (!client) return { ok: false, message: 'Connect your account to continue.' };
+  const { error } = await client.rpc('chat_delete_photo', { p_photo_id: photoId });
+  if (!error) return { ok: true, message: 'You deleted this photo.' };
+  return { ok: false, message: /photo_claim_open/i.test(error.message) ? 'This photo is part of an open claim, so it cannot be deleted yet.' : 'That did not work. Try again.' };
 }

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { cn } from '@askalert/ui';
-import { chatPhotoUrl, sendChatPhoto } from '../../lib/app/chat-photo';
+import { chatPhotoUrl, sendChatPhoto, deleteChatPhoto } from '../../lib/app/chat-photo';
 import type { ChatPhoto } from '../../lib/app/types';
 
 const ACCEPT = ['image/jpeg', 'image/png', 'image/webp'];
@@ -144,13 +144,13 @@ export function PhotoPickButton({ onPick, disabled }: { onPick: (file: File | un
 }
 
 /** Photos inside a chat bubble. Each opens full size. */
-export function ChatPhotoGrid({ photos }: { photos: ChatPhoto[] }) {
+export function ChatPhotoGrid({ photos, mine = false }: { photos: ChatPhoto[]; mine?: boolean }) {
   const [open, setOpen] = useState<string | null>(null);
   return (
     <>
       <div className={cn('grid gap-1.5', photos.length > 1 ? 'grid-cols-2' : 'grid-cols-1')}>
         {photos.map((photo) => (
-          <ChatPhotoTile key={photo.id} photo={photo} onOpen={setOpen} />
+          mine ? <OwnPhoto key={photo.id} photo={photo} onOpen={setOpen} /> : <ChatPhotoTile key={photo.id} photo={photo} onOpen={setOpen} />
         ))}
       </div>
       {open ? <Lightbox url={open} onClose={() => setOpen(null)} /> : null}
@@ -203,6 +203,28 @@ function ChatPhotoTile({ photo, onOpen }: { photo: ChatPhoto; onOpen: (url: stri
       <img src={url} alt="Chat photo" loading="lazy" className="aspect-[4/3] w-full object-cover" />
       {photo.status === 'scanning' ? <span className="block bg-black/40 px-2 py-0.5 text-[10px] font-semibold text-white">Being checked</span> : null}
     </button>
+  );
+}
+
+function OwnPhoto({ photo, onOpen }: { photo: ChatPhoto; onOpen: (url: string) => void }) {
+  const [asking, setAsking] = useState(false);
+  const [done, setDone] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  if (done) return <p className="rounded-xl bg-black/10 px-3 py-4 text-center text-xs font-semibold">{note}</p>;
+  const remove = async () => {
+    const result = await deleteChatPhoto(photo.id);
+    setNote(result.message);
+    setDone(result.ok);
+    setAsking(false);
+  };
+  return (
+    <div>
+      <ChatPhotoTile photo={photo} onOpen={onOpen} />
+      <button type="button" className="min-h-11 w-full text-xs font-semibold underline" onClick={() => (asking ? void remove() : setAsking(true))}>
+        {asking ? 'Tap again to delete' : 'Delete photo'}
+      </button>
+      {note ? <p role="alert" className="text-xs font-semibold">{note}</p> : null}
+    </div>
   );
 }
 
