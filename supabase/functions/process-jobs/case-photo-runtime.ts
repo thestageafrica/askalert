@@ -1,6 +1,6 @@
 /**
  * The scan_case_photo job: a photo sent with a dispute or support message, a photo or voice note in a buyer and vendor
- * chat, or a photo sent with a request. It can be opened only after the scanner says it is clean. If the scanner cannot
+ * chat, a photo sent with a request, or an Ivy Club picture. It can be opened only after the scanner says it is clean. If the scanner cannot
  * answer, it is "not scanned" and stays with AskAlert staff and its sender. This says what was found; the database
  * decides who may see it.
  * Never log names, paths or file contents here.
@@ -17,6 +17,7 @@ type Endpoint = { url: string; token: string };
 type Status = 'clean' | 'rejected' | 'not_scanned';
 const CASE_BUCKET = 'case-evidence';
 const CHAT_BUCKET = 'chat-media';
+const CLUB_BUCKET = 'club-media';
 
 async function recordCase(client: JobClient, photoId: string, status: Status): Promise<void> {
   const { error } = await client.rpc('record_case_photo_scan', { p_photo_id: photoId, p_status: status });
@@ -201,6 +202,22 @@ async function runRequestPhoto(client: JobClient, id: string, last: boolean): Pr
   return found.status as Status;
 }
 
+/** A picture on an Ivy Club product, shipment, request, review or claim. Null when the ID is not one. */
+async function runClubImage(client: JobClient, id: string, last: boolean): Promise<Status | 'skipped' | null> {
+  const { data, error } = await client.from('club_images').select('status, storage_path, removed_at').eq('id', id).maybeSingle();
+  if (error) throw new Error('club_image_lookup_failed');
+  const row = data as { status: string; storage_path: string; removed_at: string | null } | null;
+  if (!row) return null;
+  if (row.status !== 'scanning' || row.removed_at) return 'skipped';
+  const mimeType = row.storage_path.endsWith('.png') ? 'image/png' : row.storage_path.endsWith('.webp') ? 'image/webp' : 'image/jpeg';
+  const found = await check(client, id, { bucket: CLUB_BUCKET, kind: 'image', path: row.storage_path, mimeType, identityId: null, userId: null, thumbPath: null }, last);
+  const { error: recordError } = await client.rpc('record_club_image_check', {
+    p_id: id, p_status: found.status, p_qr: found.hasQr ?? null, p_text_flagged: found.textFlagged ?? null,
+  });
+  if (recordError) throw new Error('record_club_image_failed');
+  return found.status as Status;
+}
+
 export async function runScanCasePhotoJob(
   client: JobClient,
   photoId: string,
@@ -209,7 +226,7 @@ export async function runScanCasePhotoJob(
   const last = attempt.number >= attempt.max;
   const { data: row, error: lookupError } = await client.from('case_attachments').select('status, storage_path').eq('id', photoId).maybeSingle();
   if (lookupError) throw new Error('case_photo_lookup_failed');
-  if (!row) return { state: (await runChat(client, photoId, last)) ?? (await runRequestPhoto(client, photoId, last)) };
+  if (!row) return { state: (await runChat(client, photoId, last)) ?? (await runClubImage(client, photoId, last)) ?? (await runRequestPhoto(client, photoId, last)) };
   if (row.status !== 'scanning') return { state: 'skipped' };
   try {
     const endpoint = await scannerEndpoint(client);

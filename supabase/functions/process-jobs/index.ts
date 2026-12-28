@@ -31,7 +31,7 @@ import {
   processWhatsAppOutboxBatch,
 } from './whatsapp-outbound-bundle.js';
 import { createWhatsAppMediaRuntime, loadMediaConfig, purgeExpiredMessageMedia } from './media-runtime.ts';
-import { purgeRemovedChatPhotos } from './chat-photo-runtime.ts';
+import { purgeRemovedChatPhotos, purgeRemovedClubImages } from './chat-photo-runtime.ts';
 import { deleteOldIdentityFiles } from './identity-file-runtime.ts';
 import { reportRetiredSecrets } from './retired-secrets.ts';
 import { runScanVendorDocumentJob } from './vendor-scan-runtime.ts';
@@ -434,6 +434,7 @@ async function runDeskMaintenance(client: JobClient): Promise<Record<string, unk
   }
   try {
     summary.chatPhotoRetention = await purgeRemovedChatPhotos(client as never);
+    summary.clubImageRetention = await purgeRemovedClubImages(client as never);
   } catch {
     summary.chatPhotoRetention = { ok: false };
   }

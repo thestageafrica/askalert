@@ -54,3 +54,29 @@ export async function openBatch(ctx, options = {}, people = []) {
 }
 
 export { call, one };
+
+/** Upload one picture as `who` and let the photo job answer. `answer` null leaves it waiting. */
+export async function picture(ctx, who, kind, ownerId, { status = 'clean', qr = false, type = 'image/jpeg', size = 20000 } = {}) {
+  const slot = await one(ctx, who, 'select public.club_image_start($1, $2, $3) as r', [kind, ownerId, type]);
+  await ctx.as({ role: 'authenticated', sub: who.userId }, (x) => x.query("insert into storage.objects (bucket_id, name, metadata) values ('club-media', $1, $2)", [slot.path, JSON.stringify({ mimetype: type, size })]));
+  await one(ctx, who, 'select public.club_image_submit($1) as r', [slot.image_id]);
+  if (status) {
+    await ctx.admin.query('select public.record_photo_thumb($1, $2)', [slot.image_id, slot.path.replace(/\.[a-z]+$/, '_small.jpg')]);
+    await ctx.admin.query('select public.record_club_image_check($1, $2, $3, null)', [slot.image_id, status, qr]);
+  }
+  return { id: slot.image_id, path: slot.path };
+}
+export const scannerOn = (ctx) =>
+  ctx.admin.query("insert into public.app_runtime_config (key, value) values ('vendor_scanner_url', 'https://scanner.test') on conflict (key) do update set value = excluded.value");
+/** Can this person open the file through the storage rules? */
+export const opens = async (ctx, who, path) =>
+  (await ctx.as({ role: 'authenticated', sub: who.userId }, (x) => x.query("select 1 from storage.objects where bucket_id = 'club-media' and name = $1", [path]))).rowCount === 1;
+export const STAFF_ROLES = ['admin_super', 'admin_operations', 'admin_support', 'admin_readonly', 'admin_finance'];
+export const refusedFor = async (ctx, who, sql, params = []) => {
+  try {
+    await one(ctx, who, sql, params);
+    return null;
+  } catch (error) {
+    return error.message;
+  }
+};
