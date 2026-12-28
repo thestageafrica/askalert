@@ -68,12 +68,14 @@ function sendError(message: string): string {
   return 'The photo did not send. Check your connection and try again.';
 }
 
+const refusal = (message: string) => ({ ok: false as const, error: sendError(message), planBlocked: /^(?!.*photo_).*(plan_limit|entitlement)/is.test(message) });
+
 /** Compress, upload and send one photo as a chat message. */
 export async function sendChatPhoto(input: {
   conversationId: string;
   file: File;
   caption?: string;
-}): Promise<{ ok: true } | { ok: false; error: string }> {
+}): Promise<{ ok: true } | { ok: false; error: string; planBlocked?: boolean }> {
   const client = authClient();
   if (!client) {
     return { ok: false, error: 'Sign in again to send photos.' };
@@ -89,7 +91,7 @@ export async function sendChatPhoto(input: {
   });
   const slot = started.data as { photo_id?: string; path?: string; thumb_path?: string } | null;
   if (started.error || !slot?.photo_id || !slot.path) {
-    return { ok: false, error: sendError(started.error?.message ?? '') };
+    return refusal(started.error?.message ?? '');
   }
   const uploaded = await db.storage.from(BUCKET).upload(slot.path, compressed.blob, { contentType: compressed.mime });
   if (uploaded.error) {
@@ -103,7 +105,7 @@ export async function sendChatPhoto(input: {
     p_photo_id: slot.photo_id,
     p_caption: input.caption?.trim() || null,
   });
-  return submitted.error ? { ok: false, error: sendError(submitted.error.message) } : { ok: true };
+  return submitted.error ? refusal(submitted.error.message) : { ok: true };
 }
 
 const urlCache = new Map<string, { url: string; until: number }>();

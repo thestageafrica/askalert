@@ -94,14 +94,12 @@ type MockStore = {
   setRequestStatus: (id: string, status: RequestStatus) => void;
   cancelRequest: (id: string, reason?: string) => Promise<void>;
   markBooked: (requestId: string, quote: Quote) => void;
-  toggleAgentControl: (chatId: string) => void;
   sendChatMessage: (
     chatId: string,
     text: string,
     options?: { from?: ChatThread['messages'][number]['from']; media?: ChatMedia[] },
   ) => SendChatResult | null;
   markChatRead: (chatId: string) => void;
-  addSavedReply: (text: string) => void;
   removeSavedReply: (text: string) => void;
   updateAccount: (patch: Partial<AccountSettings>) => void;
   addNotifyInterest: (slug: string) => void;
@@ -179,7 +177,7 @@ export function MockStoreProvider({
       demoChatIdRef.current = demo.DEMO_CHAT_SEED.id;
       const seed = demo.DEMO_CHAT_SEED;
       if (saved) {
-        setChats(saved.chats?.length ? saved.chats : [seed]);
+        setChats([seed]);
         setAccount(saved.account ?? defaultAccount);
         setNotifyInterest(saved.notifyInterest ?? []);
       } else {
@@ -192,7 +190,7 @@ export function MockStoreProvider({
             const parsed = JSON.parse(raw) as { requests?: unknown };
             if (Array.isArray(parsed.requests)) {
               writePersisted(storageKey, {
-                chats: saved?.chats?.length ? saved.chats : [seed],
+                chats: [],
                 account: saved?.account ?? defaultAccount,
                 notifyInterest: saved?.notifyInterest ?? [],
               });
@@ -243,8 +241,9 @@ export function MockStoreProvider({
     if (!ready) {
       return;
     }
-    writePersisted(storageKey, { chats, account, notifyInterest });
-  }, [ready, chats, account, notifyInterest, storageKey]);
+    // Messages stay in memory.
+    writePersisted(storageKey, { chats: [], account, notifyInterest });
+  }, [ready, account, notifyInterest, storageKey]);
 
   const getRequest = useCallback(
     (id: string) => requests.find((request) => request.id === id),
@@ -409,14 +408,6 @@ export function MockStoreProvider({
     );
   }, []);
 
-  const toggleAgentControl = useCallback((chatId: string) => {
-    setChats((current) =>
-      current.map((chat) =>
-        chat.id === chatId ? { ...chat, agentInControl: !chat.agentInControl } : chat,
-      ),
-    );
-  }, []);
-
   const sendChatMessage: MockStore['sendChatMessage'] = useCallback(
     (chatId, text, options = {}) => {
       const from = options.from ?? 'buyer';
@@ -488,18 +479,6 @@ export function MockStoreProvider({
     );
   }, []);
 
-  const addSavedReply = useCallback((text: string) => {
-    const trimmed = text.trim();
-    if (!trimmed) {
-      return;
-    }
-    setAccount((current) =>
-      current.savedReplies.includes(trimmed)
-        ? current
-        : { ...current, savedReplies: [...current.savedReplies, trimmed].slice(0, 12) },
-    );
-  }, []);
-
   const removeSavedReply = useCallback((text: string) => {
     setAccount((current) => ({
       ...current,
@@ -538,10 +517,8 @@ export function MockStoreProvider({
       setRequestStatus,
       cancelRequest,
       markBooked,
-      toggleAgentControl,
       sendChatMessage,
       markChatRead,
-      addSavedReply,
       removeSavedReply,
       updateAccount,
       addNotifyInterest,
@@ -560,10 +537,8 @@ export function MockStoreProvider({
       setRequestStatus,
       cancelRequest,
       markBooked,
-      toggleAgentControl,
       sendChatMessage,
       markChatRead,
-      addSavedReply,
       removeSavedReply,
       updateAccount,
       addNotifyInterest,

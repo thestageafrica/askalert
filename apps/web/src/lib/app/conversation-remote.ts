@@ -32,48 +32,16 @@ export function isUuid(value: string): boolean {
   return UUID_RE.test(value);
 }
 
-export async function ensureBuyerVendorConversation(
-  requestId: string,
-  vendorProfileId: string,
-): Promise<{ conversationId: string } | { error: string }> {
-  if (!webSupabaseEnabled() || !isUuid(requestId) || !isUuid(vendorProfileId)) {
-    return { error: 'unavailable' };
-  }
+/** One page of messages, oldest first. beforeSeq null means the newest page. */
+export async function fetchChatPage(conversationId: string, beforeSeq: number | null): Promise<{ messages: HubMessage[]; more: boolean } | { error: string }> {
   const client = signedInClient();
-  if (!client) {
-    return { error: 'no_client' };
-  }
-  const { data, error } = await remote(client).rpc('conversation_ensure_buyer_vendor', {
-    p_request_id: requestId,
-    p_vendor_profile_id: vendorProfileId,
-  });
-  if (error) {
-    return { error: error.message };
-  }
-  const payload = data as { conversation_id?: string } | null;
-  if (!payload?.conversation_id) {
-    return { error: 'no_conversation' };
-  }
-  return { conversationId: String(payload.conversation_id) };
-}
-
-export async function fetchConversationMessages(
-  conversationId: string,
-  afterSeq = 0,
-): Promise<{ messages: HubMessage[] } | { error: string }> {
-  const client = signedInClient();
-  if (!client) {
-    return { error: 'no_client' };
-  }
-  const { data, error } = await remote(client).rpc('conversation_get_messages', {
-    p_conversation_id: conversationId,
-    p_after_seq: afterSeq,
-  });
-  if (error) {
-    return { error: error.message };
-  }
-  const rows = Array.isArray(data) ? data : [];
+  if (!client) return { error: 'no_client' };
+  const { data, error } = await remote(client).rpc('conversation_get_page', { p_conversation_id: conversationId, p_before_seq: beforeSeq });
+  if (error) return { error: error.message };
+  const page = data as { messages?: unknown; more?: unknown } | null;
+  const rows = Array.isArray(page?.messages) ? page.messages : [];
   return {
+    more: page?.more === true,
     messages: rows.map((row) => {
       const item = row as Record<string, unknown>;
       return {
@@ -89,6 +57,16 @@ export async function fetchConversationMessages(
       };
     }),
   };
+}
+
+/** Pins, archives or brings back one chat in this person's own list. */
+export async function markChatInList(conversationId: string, mode: 'buyer' | 'vendor', mark: { pinned?: boolean; archived?: boolean }): Promise<boolean> {
+  const client = signedInClient();
+  if (!client) return false;
+  const { error } = await remote(client).rpc('conversation_list_mark', {
+    p_conversation_id: conversationId, p_mode: mode, p_pinned: mark.pinned ?? null, p_archived: mark.archived ?? null,
+  });
+  return !error;
 }
 
 /** What the sender reads when the chat refuses a message (payment outside AskAlert, contact details, instructions to the assistant). */
@@ -114,11 +92,11 @@ export async function sendConversationMessage(
   });
   if (error) {
     const message = error.message ?? 'send_failed';
-    const planBlocked = /plan_limit|entitlement|rate_limited/i.test(message);
+    const planBlocked = /plan_limit|entitlement/i.test(message);
     const closedMessage = closedChatMessage(message);
     return {
       ok: false,
-      error: closedMessage ?? (planBlocked ? planBlockedMessage(message) : message),
+      error: closedMessage ?? (planBlocked || /rate_limited/i.test(message) ? planBlockedMessage(message) : 'It did not send. Try again.'),
       planBlocked,
     };
   }
@@ -261,6 +239,11 @@ export type HubConversationItem = {
   lastAt: string | null;
   unreadCount: number;
   myRole: 'buyer' | 'vendor';
+  lastKind: 'image' | 'voice' | null;
+  serviceSlug: string | null;
+  stateChip: string | null;
+  pinned: boolean;
+  archived: boolean;
 };
 
 export type AssistSuggestionRow = {
@@ -574,6 +557,11 @@ export async function hubListConversations(
         lastAt: item.last_at ? String(item.last_at) : null,
         unreadCount: Number(item.unread_count ?? 0),
         myRole: (item.my_role === 'vendor' ? 'vendor' : 'buyer') as 'buyer' | 'vendor',
+        lastKind: item.last_kind === 'image' || item.last_kind === 'voice' ? item.last_kind : null,
+        serviceSlug: item.service_slug ? String(item.service_slug) : null,
+        stateChip: item.state_chip ? String(item.state_chip) : null,
+        pinned: item.pinned === true,
+        archived: item.archived === true,
       };
     }),
   };

@@ -2,16 +2,6 @@ import { appLimit, overMb } from './app-limits';
 
 const ALLOWED = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
-export type PreparedChatImage = {
-  mime: 'image/jpeg' | 'image/png' | 'image/webp';
-  url: string;
-  bytes: number;
-};
-
-export function countThreadImages(mediaCounts: number[]): number {
-  return mediaCounts.reduce((sum, n) => sum + n, 0);
-}
-
 export const PHOTO_EDGE = 1600;
 export const THUMB_EDGE = 400;
 
@@ -44,7 +34,7 @@ function redraw(bitmap: ImageBitmap, edge: number, mime: 'image/jpeg' | 'image/p
 export async function compressChatImage(
   file: File,
   existingCount: number,
-): Promise<{ ok: true; blob: Blob; mime: PreparedChatImage['mime']; thumb: Blob | null } | { ok: false; error: string }> {
+): Promise<{ ok: true; blob: Blob; mime: 'image/jpeg' | 'image/png'; thumb: Blob | null } | { ok: false; error: string }> {
   if (existingCount >= (appLimit('chat_photos_per_chat') ?? Infinity)) {
     return { ok: false, error: 'This chat already has the most photos it can hold.' };
   }
@@ -80,18 +70,4 @@ export async function compressChatImage(
   } finally {
     bitmap.close();
   }
-}
-
-export async function prepareChatImage(
-  file: File,
-  existingCount: number,
-): Promise<{ ok: true; image: PreparedChatImage } | { ok: false; error: string }> {
-  const compressed = await compressChatImage(file, existingCount);
-  if (!compressed.ok) {
-    return compressed;
-  }
-  return {
-    ok: true,
-    image: { mime: compressed.mime, url: URL.createObjectURL(compressed.blob), bytes: compressed.blob.size },
-  };
 }

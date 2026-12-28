@@ -9,10 +9,13 @@ export type { HubConversationItem };
 export function useConversations(mode: 'buyer' | 'vendor'): {
   conversations: HubConversationItem[];
   loading: boolean;
+  /** The last try did not work. Rows from before are kept. */
+  failed: boolean;
   refresh: () => void;
 } {
   const [conversations, setConversations] = useState<HubConversationItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [tick, setTick] = useState(0);
   const cancelRef = useRef(false);
 
@@ -22,12 +25,12 @@ export function useConversations(mode: 'buyer' | 'vendor'): {
       return;
     }
     cancelRef.current = false;
-    setLoading(true);
     void hubListConversations(mode).then((result) => {
       if (cancelRef.current) return;
       if ('conversations' in result) {
         setConversations(result.conversations);
       }
+      setFailed('error' in result);
       setLoading(false);
     });
     return () => {
@@ -38,5 +41,5 @@ export function useConversations(mode: 'buyer' | 'vendor'): {
   // Stable reference — safe to include in useEffect dependency arrays.
   const refresh = useCallback(() => setTick((n) => n + 1), []);
 
-  return { conversations, loading, refresh };
+  return { conversations, loading, failed, refresh };
 }

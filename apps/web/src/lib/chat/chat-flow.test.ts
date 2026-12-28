@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mediaCostLine } from './chat-media-cost';
+import { mediaCostLine } from './chat-flow';
 
 const cost = { units: 3, extra_cost_minor: 0, affordable: true };
 

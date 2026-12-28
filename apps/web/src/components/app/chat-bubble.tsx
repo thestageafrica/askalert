@@ -38,6 +38,7 @@ export function ChatBubble({
   selfFrom = 'buyer',
   requestHref,
   onReportMistake,
+  onOpenPhoto,
 }: {
   message: TimelineMessage;
   group: 'single' | 'start' | 'middle' | 'end';
@@ -51,6 +52,7 @@ export function ChatBubble({
   requestHref?: string | null;
   /** Set in Relay chats: opens "Report a problem" for this message. hidden: it is your own, and was hidden or held. */
   onReportMistake?: (messageId: string, hidden: boolean) => void;
+  onOpenPhoto: (photoId: string) => void;
 }) {
   const mine = message.from === selfFrom;
   const ownHidden = ownMessageWasHidden(message, selfFrom);
@@ -61,7 +63,10 @@ export function ChatBubble({
   const requestRef = refMatch ? (refMatch[1] ?? '').trim() : null;
   const rawText = refMatch ? message.text.slice(refMatch[0].length) : message.text;
   const hasPhotos = Boolean(message.photos?.length);
-  const text = hasPhotos && isMediaOnlyText(rawText) ? '' : rawText;
+  const words = hasPhotos && isMediaOnlyText(rawText) ? '' : rawText;
+  // What was said in a voice note opens inside its player.
+  const voice = Boolean(message.photos?.some((photo) => photo.kind === 'voice'));
+  const text = voice ? '' : words;
   const structured = chatBodyIsStructured(text);
   const addressCard = system ? parseAddressCard(text) : null;
 
@@ -153,7 +158,7 @@ export function ChatBubble({
         ) : null}
         {hasPhotos ? (
           <div className={cn(text ? 'mb-2' : 'mb-0.5')}>
-            <ChatPhotoGrid photos={message.photos ?? []} mine={mine} />
+            <ChatPhotoGrid photos={message.photos ?? []} mine={mine} transcript={voice ? words : ''} onOpen={onOpenPhoto} />
           </div>
         ) : null}
         {addressCard ? (
@@ -188,19 +193,12 @@ export function ChatBubble({
         {!system ? (
           <p
             className={cn(
-              'mt-1 flex items-center gap-1 text-[10px] opacity-70',
+              'mt-1 flex items-center gap-1.5 text-[11px] font-medium opacity-80',
               mine ? 'justify-end' : 'justify-start',
             )}
           >
             <span>{message.at}</span>
-            {mine && !message.notice ? (
-              <span
-                aria-label={message.readAt ? 'Read' : message.deliveredAt ? 'Delivered' : 'Sent'}
-                className={cn(message.readAt ? 'text-orange-400' : 'opacity-60')}
-              >
-                {message.readAt ? '✓✓' : message.deliveredAt ? '✓✓' : '✓'}
-              </span>
-            ) : null}
+            {mine && !message.notice && !hasPhotos ? <span>{message.readAt ? 'Read' : message.deliveredAt ? 'Delivered' : 'Sent'}</span> : null}
           </p>
         ) : null}
       </div>
