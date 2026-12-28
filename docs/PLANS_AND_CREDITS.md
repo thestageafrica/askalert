@@ -108,6 +108,25 @@ Still fixed in the code on those pages: headings and the questions and answers (
 order and labels of the allowance rows. The purchase names "Starter pass" and "Vendor Pro plan" on old invoices are also
 fixed.
 
-## Not built
+## Plan refunds
 
-- Plan refunds. The policy questions are in `docs/LEGAL_WORDING_NEEDED.md`.
+Started by a super admin or finance only, on the payment's page or on the user's page (finance cannot open user pages). The
+buyer or vendor has no button. The rules are under Admin → Pricing and plans → Plan rules, set by a super admin:
+
+| Rule | Default |
+|---|---|
+| Hours after purchase | 48 |
+| Only while no request, lead or chat message was used from the plan | on |
+| Not for a plan bought as an upgrade | on |
+| Return the processing fee | off |
+
+- Outside these rules only a goodwill refund is possible. Every refund needs a reason of at least 10 characters.
+- The person gets the plan price with VAT, for the whole term. The processing fee is not returned. If the provider's charge
+  was more than the fee the person paid, the difference is taken off the refund, so AskAlert never pays for it. With "return
+  processing fee" on, the fee goes back too and the screen shows what AskAlert loses.
+- The general refund setting for processing fees does not apply to plans.
+- When second approval is on for payouts, a plan refund of the same threshold or more waits for a different super admin or
+  finance person with a fresh authenticator code. The rules are checked again then. The plan runs until it is approved.
+- On approval the plan ends at once, reminders stop, and the person falls to the next paid plan or the free one and is told
+  in the app and by email. The money is then sent from Payments, under Refunds, like any other refund. Bought credit is not touched.
+- A plan with a later one waiting behind it is refused: refund the later one first. A plan already over is refused.

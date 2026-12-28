@@ -24,6 +24,7 @@ export type PayoutReview = z.infer<typeof payoutReviewSchema>;
 
 const refundRequestSchema = z.object({
   id: z.string(),
+  payment_id: z.string().optional(),
   booking_id: z.string().nullable(),
   amount_minor: z.number().int(),
   reason_code: z.string(),

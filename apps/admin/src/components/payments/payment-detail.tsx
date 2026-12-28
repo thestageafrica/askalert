@@ -8,6 +8,8 @@ import { adminBrowserClient } from '../../lib/supabase-browser';
 import { adminRpc } from '../../lib/admin-rpc';
 import { useAdminStore } from '../../lib/admin-store';
 import { PaymentApprovalTrail } from './payout-approval';
+import { can } from '../../lib/permissions';
+import { isPlanPurpose } from '../../lib/plan-refund';
 import { canMoveMoney } from '../../lib/roles';
 import { formatNairaFromKobo } from '../../lib/format-naira';
 import { statusLabel } from '../../lib/status-tone';
@@ -27,6 +29,7 @@ import {
 import { paymentSections, type PaymentPage, type SectionName } from '../../lib/payment-page';
 import { loadSection, loadingSections, type SectionStates } from '../../lib/payment-load';
 import { MoneyProblemNotice } from '../money-problem';
+import { PlanRefundPanel } from '../plan-refund-panel';
 import { EmptyState, ErrorState, LoadingRows, Notice, PageHeader, Panel, StatusBadge } from '../admin-ui';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -347,6 +350,12 @@ export function PaymentDetail() {
         </Section>
         <div className="text-sm"><Go href={REFUNDS_HREF}>Refunds to send</Go></div>
       </Panel>
+
+      {isPlanPurpose(h?.purpose) && can(role, 'admin_refund_plan') ? (
+        <Panel id="refund-plan" title="Refund plan" description="Ends the plan at once and puts the money in Refunds to send. Needs a reason and is written to the audit log.">
+          <PlanRefundPanel paymentId={id} onChanged={() => void loadAll()} />
+        </Panel>
+      ) : null}
 
       <Panel id="provider" title="Provider">
         <Section state={history} retry={retry('history')}>

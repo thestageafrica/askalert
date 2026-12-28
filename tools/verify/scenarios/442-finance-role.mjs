@@ -29,6 +29,8 @@ const MONEY = [
   'admin_add_club_cost', 'admin_club_order_evidence', 'admin_club_rates', 'admin_club_metrics',
   // Prices are money: finance reads them and changes nothing.
   'admin_get_pricing', 'admin_list_price_groups', 'admin_plan_versions', 'admin_request_cost_report',
+  // Plan refunds.
+  'admin_plan_refund_check', 'admin_refund_plan', 'admin_decide_plan_refund',
 ];
 
 /** What this caller gets: 'ran', or the error. Whatever the call changes is rolled back. */

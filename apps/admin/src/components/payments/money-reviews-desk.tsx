@@ -161,13 +161,22 @@ export function MoneyReviewsDesk() {
                 bookingId={q.booking_id}
                 flags={q.flags}
                 onDone={() => void reload()}
-                choices={[
+                choices={q.reason_code === 'plan_refund' ? [] : [
                   { label: 'Approve refund', primary: true, fn: 'admin_decide_refund_request', args: { p_request_id: q.id, p_outcome: 'approve' }, confirm: `Refund ${formatNairaFromKobo(q.amount_minor)} to the buyer's original payment?` },
                   { label: 'Reject', fn: 'admin_decide_refund_request', args: { p_request_id: q.id, p_outcome: 'reject' }, confirm: 'Reject this refund?' },
                 ]}
               >
-                <p>Vendor: {q.vendor_name ?? 'Unknown'}</p>
-                <p>Checked in: {when(q.checked_in_at)}{q.checked_in_at ? (q.code_confirmed ? ' (buyer code matched)' : ' (no code)') : ''}</p>
+                {q.reason_code === 'plan_refund' ? (
+                  <p>
+                    A super admin or finance decides this on{' '}
+                    {q.payment_id ? <Link className="font-bold underline" href={`/payments/detail/?id=${q.payment_id}`}>the payment’s page</Link> : 'the payment’s page'}.
+                  </p>
+                ) : (
+                  <>
+                    <p>Vendor: {q.vendor_name ?? 'Unknown'}</p>
+                    <p>Checked in: {when(q.checked_in_at)}{q.checked_in_at ? (q.code_confirmed ? ' (buyer code matched)' : ' (no code)') : ''}</p>
+                  </>
+                )}
               </ReviewItem>
             ))}
           </Section>

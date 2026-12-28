@@ -33,7 +33,9 @@ export const tests = [
       for (const role of ['admin_finance', 'admin_readonly']) {
         const c = await club.one(ctx, await club.staff(ctx, role), 'select public.admin_get_plan_catalog() as r', []);
         assert.deepEqual(c.discounts.map((d) => d.pct), [0, 5, 10, 10, 10, 10]);
-        assert.deepEqual(Object.fromEntries(c.settings.map((s) => [s.key, s.value])), { grace_days: 0, low_credit_requests: 3, renew_window_days: 7, rollover: 0 });
+        assert.deepEqual(Object.fromEntries(c.settings.map((s) => [s.key, s.value])), {
+          grace_days: 0, low_credit_requests: 3, refund_not_upgrades: 1, refund_only_unused: 1, refund_return_fee: 0, refund_window_hours: 48, renew_window_days: 7, rollover: 0,
+        });
         assert.equal(c.plans.length, 4);
       }
       await assert.rejects(() => save(ctx, sup, 'plan_buyer_starter', { name: 'Starter', ladder_rank: 1 }, 'short'), /reason_required/);

@@ -78,6 +78,8 @@ const invoiceSchema = z.object({
   service_label:        z.string().nullable().optional(),
   /** Why the invoice can no longer be paid: refunded, partly_refunded or booking_closed. */
   lock_reason:          z.string().nullable().optional(),
+  /** A plan that was refunded: how much, and whether the money has gone back yet. */
+  plan_refund:          z.object({ amount_minor: z.number().int(), sent: z.boolean(), at: z.string() }).optional(),
   job_quote:            jobQuoteSchema.nullable().optional(),
   /** Set once paid, for the payer: the processing fee and what was actually charged. */
   processing_fee_minor: z.number().int().nonnegative().optional(),

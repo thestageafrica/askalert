@@ -39,6 +39,8 @@ export const ACTIONS = {
   admin_override_visit_photo: OPS,
   admin_reassign_inspection: OPS,
   admin_record_chargeback: SUPER_FINANCE,
+  admin_refund_plan: SUPER_FINANCE,
+  admin_decide_plan_refund: SUPER_FINANCE,
   admin_record_payout_settlement: OPS,
   admin_record_provider_fee_returned: SUPER_FINANCE,
   admin_record_provider_settlement: OPS,

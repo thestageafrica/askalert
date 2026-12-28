@@ -25,6 +25,7 @@ import { ProcessingFee } from '../../components/app/processing-fee';
 import { cancelHeldPayment, fetchDifferencePayment, useProcessing, type MethodGroup } from '../../lib/app/processing-fee';
 import { legacyBreakdown } from '../../lib/app/invoice-fallback';
 import { pollRemotePaymentStatus } from '../../lib/app/buyer-remote';
+import { PlanRefundNote } from '../../components/app/plan-refund-note';
 import { PurchaseReturn } from '../../components/app/purchase-return';
 import { isPurchase } from '../../lib/app/purchase-return';
 
@@ -710,7 +711,7 @@ function CheckoutBody() {
                   ) : null}
                 </p>
               ) : null}
-              {invoice.lock_reason ? (
+              {invoice.plan_refund ? <PlanRefundNote refund={invoice.plan_refund} /> : invoice.lock_reason ? (
                 <p className="mt-2 rounded-xl border border-border bg-muted/30 p-3 text-sm text-foreground" role="status">
                   {invoice.lock_reason === 'booking_closed'
                     ? 'This booking was cancelled, so this invoice can no longer be paid.'

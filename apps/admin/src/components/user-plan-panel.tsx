@@ -5,9 +5,12 @@ import { Button, Input } from '@askalert/ui';
 import { adminRpc } from '../lib/admin-rpc';
 import { formatNairaFromKobo } from '../lib/format-naira';
 import { PLAN_STATUS, planProblem, userPlanSchema, type UserPlan } from '../lib/plan-catalog';
+import { can } from '../lib/permissions';
+import { useAdminStore } from '../lib/admin-store';
 import { adminBrowserClient } from '../lib/supabase-browser';
 import { ConfirmDialog, LoadingRows, Notice, Panel, StatusBadge } from './admin-ui';
 import { Gate } from './gate';
+import { PlanRefundPanel } from './plan-refund-panel';
 import { WalletLedgerList } from './wallet-ledger';
 
 const day = (iso: string) => new Date(iso).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Africa/Lagos' });
@@ -15,6 +18,7 @@ type Ask = { title: string; description: string; label: string; danger?: boolean
 
 /** One person's plan and credit on one side: what they have, what they had, and the super admin's changes. */
 export function UserPlanPanel({ userId, mode, onChanged }: { userId: string; mode: 'buyer' | 'vendor'; onChanged: () => void }) {
+  const { role } = useAdminStore();
   const [data, setData] = useState<UserPlan | null>(null);
   const [failed, setFailed] = useState(false);
   const [reason, setReason] = useState('');
@@ -81,6 +85,7 @@ export function UserPlanPanel({ userId, mode, onChanged }: { userId: string; mod
                       {r.term_months ? ` · ${r.term_months} month${r.term_months === 1 ? '' : 's'}` : ''}
                       {r.price_paid_minor === null ? '' : ` · paid ${formatNairaFromKobo(r.price_paid_minor)}`}
                     </span>
+                    {r.payment_id && can(role, 'admin_refund_plan') ? <RefundPlan paymentId={r.payment_id} onChanged={() => { void load(); onChanged(); }} /> : null}
                     {r.ended_reason ? <span className="block text-xs">Reason: {r.ended_reason}{r.ended_by ? ` (staff ${r.ended_by.slice(0, 8)})` : ''}</span> : null}
                   </li>
                 ))}
@@ -116,5 +121,16 @@ export function UserPlanPanel({ userId, mode, onChanged }: { userId: string; mod
       <ConfirmDialog open={ask !== null} title={ask?.title ?? ''} description={ask?.description ?? ''} confirmLabel={ask?.label ?? ''} danger={ask?.danger} busy={busy}
         onConfirm={() => { if (ask) void run(ask); }} onCancel={() => setAsk(null)} />
     </Panel>
+  );
+}
+
+/** The check runs, and is recorded, only when someone opens it. */
+function RefundPlan({ paymentId, onChanged }: { paymentId: string; onChanged: () => void }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <details className="mt-1 rounded-xl border border-border px-3" onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary className="flex min-h-11 cursor-pointer items-center font-semibold">Refund plan</summary>
+      {open ? <div className="pb-3"><PlanRefundPanel paymentId={paymentId} onChanged={onChanged} /></div> : null}
+    </details>
   );
 }

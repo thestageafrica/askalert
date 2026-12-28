@@ -68,6 +68,7 @@ applied, those gaps are still open: give the admin only to people you would trus
 | Start a refund | `refund_booking_payment` | Super admin, Operations | **no** |
 | Send an approved refund | `admin_claim_refund_send` | Super admin | yes |
 | Check a refund that is sending | `admin_refund_attempt` | Super admin, Operations | yes |
+| Refund a plan, or decide one that needs a second person | `admin_refund_plan`, `admin_decide_plan_refund` | Nobody (new, migration 396) | yes |
 | Mark a refund sent by hand | `admin_mark_refunded_manually` | Super admin | yes |
 | Return an unsent refund to Approved | `admin_release_unsent_refund` | Super admin | **no** |
 | Record what a provider settled | `admin_record_provider_settlement`, `admin_record_payout_settlement` | Super admin, Operations | **no** (can see them) |

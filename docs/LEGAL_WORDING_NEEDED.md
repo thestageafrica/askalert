@@ -116,8 +116,15 @@ Not published.
 
 Not published. The screens say only what the software does today.
 
-- [Plan refunds: none are built. May a person cancel a plan early, within how many days, and what is returned? Is the
-  answer different when they paid for 3 to 6 months, or when AskAlert staff end the plan?]
+- [Plan refunds. Staff can now refund a plan; there is no public promise and no button for the buyer. Draft: "You can ask for
+  a refund within 48 hours of buying a plan if you have not used a request, lead or chat message from it. We return the plan
+  price, including VAT. The payment processing fee is not returned. A plan bought as an upgrade is not refundable. If you paid
+  for several months, the whole amount is returned and the plan ends. Credit you bought is separate." Questions: is 48 hours
+  enough under Nigerian consumer law, may the processing fee be kept, may the refund be lowered when the provider's charge was
+  more than the fee paid, and must the VAT be handled with a credit note?]
+- [The message a person gets, live as soon as a refund is approved: "We are sending ₦X back to the way you paid. The plan has
+  ended. You are now on the free allowance. Credit you bought is not changed."]
+- [May a person cancel a plan early after 48 hours? Today only as goodwill, decided by staff.]
 - [Do credits expire? The screens say nothing either way until this is decided.]
 - [Upgrade credit. Draft: "The unused days of your old plan are taken off the price. This is a discount on this
   purchase. It is not cash and is not added to your credit." When the unused days are worth more than the new plan, the

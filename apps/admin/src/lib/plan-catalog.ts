@@ -28,6 +28,10 @@ export const PLAN_SETTINGS: Record<string, { name: string; help: string }> = {
   grace_days: { name: 'Grace days after the end', help: '0 means the plan stops on its end date.' },
   rollover: { name: 'Carry unused allowance into the next month', help: '1 is on, 0 is off. Only inside a longer term.' },
   low_credit_requests: { name: 'Low credit notice: requests left', help: 'People are told when their credit covers fewer than this many requests.' },
+  refund_window_hours: { name: 'Plan refund: hours after purchase', help: 'Outside this window only a goodwill refund is possible.' },
+  refund_only_unused: { name: 'Plan refund: only while nothing was used', help: '1 is on, 0 is off. A request, lead or chat message counts as used.' },
+  refund_not_upgrades: { name: 'Plan refund: not for an upgrade', help: '1 is on, 0 is off.' },
+  refund_return_fee: { name: 'Return processing fee on refunds', help: '1 is on, 0 is off. When on, AskAlert pays the provider’s charge.' },
 };
 
 type LimitField = { key: string; label: string; type: 'number' | 'switch' };
@@ -131,7 +135,7 @@ export const userPlanSchema = z.object({
 });
 export type UserPlan = z.infer<typeof userPlanSchema>;
 
-export const PLAN_STATUS: Record<string, string> = { active: 'Active', expired: 'Ended', cancelled: 'Replaced or cancelled', upgraded: 'Upgraded', ended_by_staff: 'Ended by staff', scheduled: 'Starts later' };
+export const PLAN_STATUS: Record<string, string> = { active: 'Active', expired: 'Ended', cancelled: 'Replaced or cancelled', upgraded: 'Upgraded', ended_by_staff: 'Ended by staff', refunded: 'Refunded', scheduled: 'Starts later' };
 
 export const planSummarySchema = z.object({
   active: z.array(z.object({ plan: z.string(), mode: z.string(), count: z.number().int() })),

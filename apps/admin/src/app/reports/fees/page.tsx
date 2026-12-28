@@ -35,6 +35,12 @@ interface FeesReport {
     total_minor: number;
     count: number;
   };
+  plan_refunds?: {
+    count: number;
+    price_minor: number;
+    fee_minor: number;
+    rows: { id: string; payment_id: string; covers: string; amount_minor: number; status: string; created_at: string }[];
+  };
 }
 
 function fmt(minor: number): string {
@@ -69,6 +75,9 @@ function toCSV(report: FeesReport, handling: HandlingMap): string {
       csvCell(methodLabel(h)),
       csvCell(handlerLabel(h)),
     ].join(','));
+  }
+  for (const r of report.plan_refunds?.rows ?? []) {
+    lines.push([r.covers === 'price' ? 'Plan refund' : 'Plan refund, processing fee', r.payment_id, (r.amount_minor / 100).toFixed(2), 'platform', r.status, new Date(r.created_at).toISOString(), '', ''].join(','));
   }
   return lines.join('\n');
 }
@@ -203,6 +212,37 @@ export default function FeesReportPage() {
               </table>
             </div>
           )}
+
+          {report.plan_refunds && report.plan_refunds.rows.length > 0 ? (
+            <div className="rounded-[1.5rem] border border-border bg-card p-5 shadow-sm overflow-x-auto">
+              <h2 className="text-sm font-extrabold">Plan refunds</h2>
+              <p className="mb-3 text-xs text-muted-foreground">
+                {report.plan_refunds.count} approved: {fmt(report.plan_refunds.price_minor)} for plans and {fmt(report.plan_refunds.fee_minor)} in processing fees returned.
+              </p>
+              <table className="w-full text-xs">
+                <thead>
+                  <tr className="text-left text-muted-foreground">
+                    <th className="pb-2 pr-3">Payment</th>
+                    <th className="pb-2 pr-3 text-right">Amount</th>
+                    <th className="pb-2 pr-3">For</th>
+                    <th className="pb-2 pr-3">Status</th>
+                    <th className="pb-2">Date</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {report.plan_refunds.rows.map((r) => (
+                    <tr key={r.id} className="border-t border-border">
+                      <td className="py-1 pr-3 font-mono text-muted-foreground">{r.payment_id.slice(0, 8)}…</td>
+                      <td className="py-1 pr-3 text-right font-mono">{fmt(r.amount_minor)}</td>
+                      <td className="py-1 pr-3">{r.covers === 'price' ? 'Plan' : 'Processing fee'}</td>
+                      <td className="py-1 pr-3">{r.status === 'succeeded' ? 'Sent' : 'Not sent yet'}</td>
+                      <td className="py-1 text-muted-foreground">{new Date(r.created_at).toLocaleDateString('en-NG')}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
 
           {/* Payout fees table */}
           {(report.payout_fees.rows?.length ?? 0) > 0 && (
