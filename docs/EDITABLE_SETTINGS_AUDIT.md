@@ -168,3 +168,16 @@ Already editable. Not changed: neither the values nor how they work.
 
 - If `WHATSAPP_STT_DAILY_CAP` or any `WHATSAPP_MEDIA_*` size, count or retention secret is set on the live project, copy its value into the Admin page first. The setting now wins and those secrets are no longer read.
 - The scanner service must be redeployed for photos between 2 MB and 5 MB to be scanned.
+
+## Added with chat photos and voice notes (migration 403)
+
+| What | Setting | Value | Bounds |
+|---|---|---|---|
+| A text counts as this many messages | `text_weight` | 1 | 1 to 50 |
+| A photo counts as this many messages | `photo_weight` | 3 | 1 to 50 |
+| A voice note counts as this many messages | `voice_weight` | 5 | 1 to 50 |
+| Photos a month on a free plan | `free_photos_per_month` | 5 | 0 to 1000 |
+| Chat photos one person can send in a day | `chat_photos_per_day` | 30 | 1 to 1000 |
+| Longest voice note, in seconds | `voice_note_seconds` | 60 | 5 to 300 |
+
+`whatsapp_photos_per_request` goes from 4 to 3, unless somebody has already changed it.

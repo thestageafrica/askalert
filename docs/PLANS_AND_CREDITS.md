@@ -58,6 +58,14 @@ allowance** in Admin → Usage costs and limits, and a super admin can change it
 applies to messages sent after it. Every other limit and retention period is on the same page; see
 [EDITABLE_SETTINGS_AUDIT.md](EDITABLE_SETTINGS_AUDIT.md).
 
+## Photos and voice notes
+
+A text counts as 1 message, a photo as 3 and a voice note as 5. Only the sender is charged. Past the allowance, credit pays for each
+message over it at the extra-message price. The three weights, the photos a month on a free plan (5), the photos a day (30) and the
+longest voice note (60 seconds) are in Admin, Usage costs and limits. A plan can carry its own photo allowance and weights, and says
+whether voice notes are allowed: only Buyer Starter and Vendor Pro. A vendor's text typed on WhatsApp is still free; a photo or voice
+note from there is charged. A voice note that describes a request also needs a paid plan.
+
 ## Restoring a plan version
 
 Admin → Pricing and plans → Plan versions lists the last 20 versions of each plan. **Restore this version** publishes the old

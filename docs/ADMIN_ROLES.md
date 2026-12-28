@@ -40,6 +40,7 @@ For the other four, every screen is open except **Staff**, which only a super ad
 | Providers | Save | Save | View | View |
 | Plans, Pricing | Publish plans and change prices | Grant and revoke plans and credits (under Users) | View | View |
 | Usage costs and limits | Change and undo a value, with a reason | View | View | View |
+| Media being checked | Approve, refuse, check again, open the original with a reason | Same | Same | No access |
 | Live WhatsApp | Reply, take over, assign, switches | Reply, take over, assign, first-contact settings | Reply, take over, assign | View |
 | WA templates, WA rollout | Edit | Edit where offered | Sync templates | View |
 | Profile photos | Decide | Decide | Decide | View queue counts |

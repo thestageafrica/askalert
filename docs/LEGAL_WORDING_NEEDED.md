@@ -61,8 +61,8 @@ Not published. Credit packs are switched off until this wording is agreed.
 
 ## Chat photos (Phase 14)
 
-- [Chat photos are made smaller on the person's phone before they are sent, which also removes location data from JPEG and PNG
-  photos. WebP photos are sent as they are and may still contain it. A small copy of each photo is kept with it and deleted with
+- [Chat photos are made smaller on the person's phone before they are sent, and location and camera data is taken out of
+  every photo, WebP included. A small copy of each photo is kept with it and deleted with
   it. The Privacy Policy should say so.]
 - [How long chat photos are kept: 30 days, longer while a claim is open. Clearing is switched off until the Privacy
   notice says this.]
@@ -139,3 +139,27 @@ Not published. The screens say only what the software does today.
   the price and allowance they bought until the end.]
 - [What the receipt must show for tax purposes, and whether it may be called an invoice.]
 - [Reminders by email, app notice and WhatsApp before a plan ends: whether they are service messages or marketing.]
+
+---
+
+# Photos and voice notes in the chat
+
+Built. The three parts marked OFF stay off until the wording is approved.
+
+- [Photos and voice notes sent on WhatsApp are downloaded from Meta, checked for viruses and QR codes, and kept in the AskAlert
+  chat. The other person gets a link, not the file. The Privacy Policy should say so.]
+- [Voice notes are turned into text by a speech service. The Privacy Policy must name the provider and where the recording is sent.
+  Before payment the other person reads the text and cannot play the recording; after payment they can. Draft for the sender:
+  "We write down what you say. The other person reads it now and can play your voice note after payment."]
+- [Voice recordings are deleted after 30 days. The text stays as long as the chat does.]
+- [AskAlert staff can look at a photo or listen to a voice note that is waiting for a check. Opening the full file needs a reason,
+  which is recorded.]
+- **OFF: `chat_image_text_check`** (reading text in photos to find phone numbers, bank details and links). Draft: "Before a booking
+  is paid we read the text in photos automatically, to find contact and payment details. We do not keep what we read."
+  [Name the provider and the country, or say it runs on AskAlert's own servers.]
+- **OFF: `chat_media_into_whatsapp`** (the picture itself goes to the other person's WhatsApp). [Once there it cannot be taken back or
+  deleted by AskAlert. The sender should be told.]
+- **OFF and not built: `assist_reads_images` and `assist_reads_voice`.** Consent, asked once before the first reading and refusable
+  without losing the chat. Draft: "May the AskAlert assistant look at the photos [listen to the voice notes] in this chat to help
+  you? They are sent to [AI provider] in [country]. You can change this in Settings." [Does the other person in the chat have to
+  agree too, when the photo or voice is theirs?]
