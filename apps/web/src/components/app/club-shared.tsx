@@ -3,9 +3,10 @@
 import { useState } from 'react';
 import { Button } from '@askalert/ui';
 import { clubCall, type Club } from '../../lib/app/club';
+import { panel } from '../club/parts';
 import { money } from '../../lib/app/usage';
 
-export const card = 'space-y-3 rounded-2xl border border-border/60 bg-card p-4';
+export const card = `space-y-3 ${panel}`;
 
 /** The headline, the joining step and the member level of one side. */
 export function ClubIntro({ club, onChange }: { club: Club; onChange: () => void }) {

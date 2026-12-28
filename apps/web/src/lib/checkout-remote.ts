@@ -84,6 +84,8 @@ const invoiceSchema = z.object({
   /** Set once paid, for the payer: the processing fee and what was actually charged. */
   processing_fee_minor: z.number().int().nonnegative().optional(),
   paid_total_minor:     z.number().int().nonnegative().optional(),
+  /** An Ivy Club order that is, or was, charged in dollars. The invoice itself stays in naira. */
+  dollar:               z.object({ usd_cents: z.number().int(), naira_minor: z.number().int(), rate_minor: z.number().int(), rate_date: z.string() }).optional(),
   job_price_minor:      z.number().int().nullable().optional(),
   credited_fee_minor:   z.number().int().nullable().optional(),
   extra_total_minor:    z.number().int().nullable().optional(),

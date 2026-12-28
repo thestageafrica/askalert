@@ -20,6 +20,8 @@ import {
 } from '../../lib/checkout-remote';
 import { RENT_NOTICE, fetchBookingPlan } from '../../lib/app/booking-plan';
 import { InvoiceLineItems } from '../../components/app/invoice-line-items';
+import { DollarNote } from '../../components/club/dollar';
+import { dollars } from '../../lib/app/club';
 import { RefundRules } from '../../components/app/refund-rules';
 import { ProcessingFee } from '../../components/app/processing-fee';
 import { cancelHeldPayment, fetchDifferencePayment, useProcessing, type MethodGroup } from '../../lib/app/processing-fee';
@@ -836,6 +838,7 @@ function CheckoutBody() {
             {(isUnpaid || isFailed || isStaleProcessing) && (
               <>
                 <ProcessingFee processing={processing} group={methodGroup} onChange={setMethodGroup} />
+                {invoice.dollar ? <DollarNote dollar={invoice.dollar} /> : null}
                 <RefundRules target={{ paymentId: invoice.id }} />
                 <Button
                   size="lg"
@@ -844,7 +847,7 @@ function CheckoutBody() {
                   onClick={() => void handlePay()}
                   className="w-full"
                 >
-                  {paying ? 'Opening checkout…' : bd ? `Pay ${naira(chargeMinor ?? bd.total_minor)} securely` : 'Pay securely'}
+                  {paying ? 'Opening checkout…' : invoice.dollar ? `Pay ${dollars(invoice.dollar.usd_cents)} securely` : bd ? `Pay ${naira(chargeMinor ?? bd.total_minor)} securely` : 'Pay securely'}
                 </Button>
                 <p className="text-center text-xs text-muted-foreground">Secured by Flutterwave</p>
               </>

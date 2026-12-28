@@ -34,6 +34,8 @@ function redraw(bitmap: ImageBitmap, edge: number, mime: 'image/jpeg' | 'image/p
 export async function compressChatImage(
   file: File,
   existingCount: number,
+  /** Which size limit applies: chat photos and Ivy Club pictures have their own. */
+  mbKey: 'chat_photo_mb' | 'club_image_mb' = 'chat_photo_mb',
 ): Promise<{ ok: true; blob: Blob; mime: 'image/jpeg' | 'image/png'; thumb: Blob | null } | { ok: false; error: string }> {
   if (existingCount >= (appLimit('chat_photos_per_chat') ?? Infinity)) {
     return { ok: false, error: 'This chat already has the most photos it can hold.' };
@@ -53,15 +55,15 @@ export async function compressChatImage(
     let mime: 'image/jpeg' | 'image/png' = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
     blob = await redraw(bitmap, PHOTO_EDGE, mime, mime === 'image/jpeg' ? 0.82 : undefined);
     // A camera picture saved as PNG stays large at any size; as a JPEG it fits.
-    if (mime === 'image/png' && blob && overMb(blob.size, 'chat_photo_mb')) {
+    if (mime === 'image/png' && blob && overMb(blob.size, mbKey)) {
       mime = 'image/jpeg';
       blob = await redraw(bitmap, PHOTO_EDGE, mime, 0.82);
     }
     if (!blob) {
       return { ok: false, error: 'Could not make that photo smaller.' };
     }
-    if (overMb(blob.size, 'chat_photo_mb')) {
-      return { ok: false, error: `That photo is still over ${appLimit('chat_photo_mb')} MB. Pick a smaller one.` };
+    if (overMb(blob.size, mbKey)) {
+      return { ok: false, error: `That photo is still over ${appLimit(mbKey)} MB. Pick a smaller one.` };
     }
     const thumb = await redraw(bitmap, THUMB_EDGE, 'image/jpeg', 0.7).catch(() => null);
     return { ok: true, blob, mime, thumb };

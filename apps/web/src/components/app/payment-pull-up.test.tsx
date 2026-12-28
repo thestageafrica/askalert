@@ -64,7 +64,6 @@ describe('every place a payment starts goes through the pull-up', () => {
     expect(hits).toEqual([
       'app/checkout/page.tsx', // the invoice page itself
       'components/app/checkout-sheet.tsx', // the Book pull-up itself leads to the invoice
-      'components/app/club-import-view.tsx', // a club order is paid at the invoice page
       'components/app/club-orders.tsx', // the same, for an order still to pay
       'components/app/credits-view.tsx', // a credit top-up keeps its own flow, as plans do
       'components/app/invoice-pull-up.tsx', // the pull-up for an existing payment (named in its comment)
@@ -73,6 +72,7 @@ describe('every place a payment starts goes through the pull-up', () => {
       'components/app/plan-hub.tsx', // plans and credits keep their own flow
       'components/app/purchase-return.tsx', // back from paying for a plan or credit: links the receipt
       'components/booking/closed-booking-card.tsx', // opens an existing invoice to read it
+      'components/club/item-view.tsx', // an Ivy Club order goes to its invoice
       'lib/app/pull-up.ts', // where the pull-up leads
       'lib/auth/safe-next.ts', // a pay link survives sign-in (named in its comment); it starts no payment
     ]);
