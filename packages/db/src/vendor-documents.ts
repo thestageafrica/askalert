@@ -332,6 +332,8 @@ export function documentScanLabel(status: string): string {
       return 'Rejected';
     case 'expired':
       return 'Expired';
+    case 'file_deleted':
+      return 'Deleted, time was up';
     default:
       return 'Unknown';
   }

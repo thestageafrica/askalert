@@ -89,7 +89,7 @@ export function FilesSection({ files, error }: { files: VendorFileRow[] | null; 
                     {file.capture_purpose === 'inspection' ? ' (taken at inspection)' : ''}
                   </p>
                   <p className="truncate text-muted-foreground">
-                    {file.file_name} · {fileSizeText(file.bytes)}
+                    {file.status === 'file_deleted' ? 'The file is gone. The record of the check stays.' : `${file.file_name} · ${fileSizeText(file.bytes)}`}
                     {file.service_ref ? ` · ${file.service_ref}` : ''}
                   </p>
                   <p className="flex flex-wrap items-center gap-2">
@@ -105,13 +105,13 @@ export function FilesSection({ files, error }: { files: VendorFileRow[] | null; 
                   </p>
                   {scan.reason ? <p className="text-xs text-muted-foreground">{scan.reason}</p> : null}
                 </div>
-                <Gate rpc="admin_open_vendor_document"><Button
+                {file.status === 'file_deleted' ? null : <Gate rpc="admin_open_vendor_document"><Button
                   variant="secondary"
                   disabled={openingId === file.id}
                   onClick={() => void open(file)}
                 >
                   Open
-                </Button></Gate>
+                </Button></Gate>}
               </li>
             );
           })}

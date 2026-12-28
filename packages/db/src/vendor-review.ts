@@ -382,6 +382,7 @@ export function describeReviewError(message: string): string {
     ['invalid_action', 'That action is not supported.'],
     ['no_profile', 'We could not find that vendor.'],
     ['no_document', 'We could not find that file.'],
+    ['file_deleted', 'This file was deleted because its time was up.'],
   ];
   for (const [code, text] of known) {
     if (message.includes(code)) {

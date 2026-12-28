@@ -89,6 +89,7 @@ All were "no" before this work, including the ones that sat in app_settings with
 | --- | --- | --- | --- | --- |
 | Chat photos are kept for | `chat_photo_days` | `service_chat_photos_to_purge()` | 30 days | 7 days to 365 days |
 | Media links on messages are kept for | `message_media_days` | `run_message_retention()` | 30 days | 7 days to 365 days |
+| Vendor identity files are kept after the review for | `identity_file_days` | `service_identity_files_to_delete()`, run by `process-jobs` | 30 days | 1 day to 365 days |
 | Full message text is kept for | `message_text_days` | `run_message_retention()` | 90 days | 30 days to 730 days |
 | WhatsApp photos and voice notes are kept for | `whatsapp_media_days` | job runner `media-runtime.ts` (default or `WHATSAPP_*` secret) | 30 days | 7 days to 365 days |
 | A WhatsApp number with no account is kept for | `unlinked_number_days` | `whatsapp_purge_unregistered()` | 90 days | 30 days to 365 days |
@@ -153,7 +154,6 @@ Already editable. Not changed: neither the values nor how they work.
 
 | What | Where it lives | Why |
 | --- | --- | --- |
-| Identity check file retention (30 days) | app_settings `verification.identity_retention_days` | **The setting exists but no code reads it, and it has no screen.** Showing it would promise a deletion that does not happen. It needs its own work: build the deletion, then show the setting. |
 | Login code life and tries, WhatsApp code times, links in emails | SQL and Supabase Auth | Security design, not usage. A longer life weakens sign-in. |
 | WhatsApp 24-hour window and template rules | `packages/channels` | Meta's rule. We cannot change it. |
 | 7-day read-only chat, appeal window, 24-hour job-report window | SQL | Stated in the Terms. Change with the lawyer, wording and number together. |
