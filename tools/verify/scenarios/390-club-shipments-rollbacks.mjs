@@ -6,7 +6,8 @@ export const title = 'Ivy Club shipments, pickup, claims, rate, metrics, and eve
 const CHAIN = ['20261211000360_club_shell', '20261211000361_club_products', '20261211000362_club_interest', '20261211000363_club_orders',
   '20261211000364_club_money', '20261211000365_club_shipments', '20261211000366_club_rates', '20261211000367_club_metrics',
   '20261211000418_club_privacy_fixes', '20261211000419_club_images_requests',
-  '20261211000420_club_product_pages'];
+  '20261211000420_club_product_pages', '20261211000421_club_reviews',
+  '20261211000422_club_savings_claims', '20261211000423_club_staff_tools'];
 
 export const tests = [
   {
