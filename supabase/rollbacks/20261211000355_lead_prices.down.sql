@@ -1,0 +1,11 @@
+drop function if exists public.admin_save_category_group(text, text, text);
+drop function if exists public.admin_list_price_groups();
+drop function if exists public.my_lead_price(uuid);
+drop trigger if exists quotes_charge_lead on public.quotes;
+drop function if exists public.charge_lead_on_quote();
+drop function if exists public.lead_price_group(text);
+drop trigger if exists categories_price_group on public.categories;
+drop function if exists public.category_default_price_group();
+drop table if exists public.category_price_groups;
+delete from public.feature_switches where key = 'lead_pricing';
+notify pgrst, 'reload schema';

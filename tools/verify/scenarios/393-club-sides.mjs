@@ -29,7 +29,10 @@ export const tests = [
       await fee(ctx, sup, 'import', 20000);
       await fee(ctx, sup, 'export', 30000);
       await club.flip(ctx, 'usage_history', true);
+      // No welcome credit here, so each balance shows only what this test does.
+      await club.one(ctx, sup, "select public.admin_save_price('welcome_credit', 0, 'scenario balances') as r", []);
       const both = await club.vendor(ctx);
+      await club.one(ctx, sup, "select public.admin_save_price('welcome_credit', 100000, 'scenario balances') as r", []);
       await top(ctx, both, 'vendor', 100000);
       await assert.rejects(() => join(ctx, both, 'import'), /insufficient_credits/);
       await top(ctx, both, 'buyer', 50000);
