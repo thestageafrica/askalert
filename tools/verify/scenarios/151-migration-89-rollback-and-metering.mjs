@@ -77,7 +77,11 @@ export const tests = [
   {
     name: 'existing metered actions are still metered; only a vendor WhatsApp relay from the service role is exempt',
     async run({ admin, as }) {
-      const w = await world(admin, as);
+      // Without the welcome credit (migration 356), which would pay for a message past the allowance.
+      const welcome = (await admin.query("select value_minor from public.price_settings where key = 'welcome_credit'")).rows[0].value_minor;
+      const setWelcome = (value) => admin.query("update public.price_settings set value_minor = $1 where key = 'welcome_credit'", [value]);
+      await setWelcome(0);
+      const w = await world(admin, as).finally(() => setWelcome(welcome));
       const vendor = w.vendor.userId;
       const service = { role: 'service_role' };
       const saved = { vendor: await limits(admin, 'plan_vendor_free'), buyer: await limits(admin, 'plan_buyer_free') };
