@@ -534,3 +534,30 @@ threshold makes more payouts need two people, not fewer.
 reads as it did before.
 
 Payouts released before the rule was switched on are not asked again. Refunds are not covered.
+
+## Changing a price
+
+Admin → **Pricing**. Only a super admin can change a figure; finance and the other roles can read it. Write a reason of
+at least 10 characters, type the new figure and press Save. Each field refuses a figure outside its limits.
+
+| Figure | Starts at | Limits | What a change affects |
+|---|---|---|---|
+| Buyer Free requests a month | 2 | 0 to 100 | New 30-day periods. A period already running keeps its number |
+| Buyer Starter requests a month | 6 | 1 to 500 | The same. New Starter purchases get the new number |
+| Extra buyer request after the allowance | ₦200 | ₦0 to ₦10,000 | Requests made from then on. ₦0 means no extra requests can be bought |
+| Vendor lead: everyday / home trades / larger jobs | ₦200 / ₦500 / ₦1,000 | ₦0 to ₦10,000 | Quotes first sent from then on, only while **Lead pricing** is on |
+| Welcome credit | ₦1,000 | ₦0 to ₦20,000 | Vendors approved from then on. ₦0 turns it off |
+
+- Past charges and wallet balances never change. Each credit history row keeps the amount it was charged.
+- Every change is listed on the page and in the audit log, and all super admins get a notice that shows no amounts.
+- **Lead pricing is off.** Turn it on under Service switches. A vendor then pays once per lead, when they first send a
+  quote on it; a vendor without enough credit cannot send that quote. Quotes the system sends for them are not charged.
+- Which category is in which lead price group is set on the same page. A new category starts under Home trades.
+- A signed-in buyer on WhatsApp is still stopped at the allowance; the extra request price applies in the app.
+
+### Cost per request against price: not reported yet
+
+There is no report of AI calls and WhatsApp messages per request. AI calls carry a request number only when the
+signed-in buyer is known (`usage_events`, type `ai_call`), and WhatsApp sends are not tied to a request at all
+(`wa_service` and `wa_template` rows usually have none). A report built on this would undercount, so it was left out.
+It needs the request number recorded on every metered send first.

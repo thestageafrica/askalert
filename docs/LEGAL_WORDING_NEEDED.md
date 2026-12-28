@@ -98,3 +98,14 @@ mode (`club_payments`). The drafts below are for the lawyer to change; none of t
 
 - Paying or pricing in dollars. It needs a legal and foreign-exchange decision first.
 - Any prize, draw, cash reward or referral money.
+
+---
+
+# Pricing settings
+
+Not published.
+
+- [The price of an extra request and of a vendor lead: how the person is told before paying, and how a price change is announced.]
+- [A lead price buys the chance to quote, not a job. No refund is given automatically if the buyer picks nobody.]
+- [Welcome credit: not money, cannot be withdrawn, whether it expires (today it does not), and whether AskAlert may remove it.]
+- [Refunds of credit spent on a request or a lead.]
