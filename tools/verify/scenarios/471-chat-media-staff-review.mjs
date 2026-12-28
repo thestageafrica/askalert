@@ -33,7 +33,9 @@ export const tests = [
   {
     name: 'approve delivers it; refuse tells the sender a plain reason; a second decision is turned away',
     async run(c) {
-      const [first, second] = (await queue(c)).map((q) => q.id);
+      // Other scenarios leave photos in the same list, so only this chat's count.
+      const mine = new Set((await c.rows()).map((r) => r.id));
+      const [first, second] = (await queue(c)).map((q) => q.id).filter((id) => mine.has(id));
       await decide(c, first, 'approve');
       assert.match((await c.inbox('buyer')).at(-1).payload.body, NOTICE);
       assert.equal(await c.canOpen('buyer', (await c.row(first)).storage_path), true);
