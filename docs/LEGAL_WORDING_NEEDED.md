@@ -97,9 +97,28 @@ mode (`club_payments`). The drafts below are for the lawyer to change; none of t
 - [Holding members' money for goods not yet delivered: whether this needs a licence or a separate account. This must
   be answered before `club_payments` is used outside test mode.]
 
+## Paying in dollars (built, switched off, test mode only: `club_dollar_payments`)
+
+- [Whether AskAlert may charge a member in Nigeria in dollars, and what approval that needs. This comes before anything else here.]
+- [Draft shown before paying: "You will be charged $X. That is ₦Y at ₦Z to the dollar, the rate of DATE. Your bank may add its
+  own charge." Who sets the rate, and how old it may be. Today: typed by a super admin, no older than 7 days.]
+- [A refund of a dollar payment: whether the member gets the same dollars back or the same naira.]
+- [The invoice and VAT are in naira. Whether the invoice must also state the dollar amount and rate.]
+
+## Price comparisons (built, switched off: `club_savings_claims`)
+
+- [Draft shown on a product: "₦X less than SOURCE, checked on DATE." Whether this wording and the evidence kept (source, price,
+  note, date) are enough under the consumer protection and advertising rules, and how old a comparison may be. Today: 60 days.]
+- [The words "insider price", "cheaper than" and "% off" are refused in every product text. Whether any may be used, and when.]
+
+## Reviews, requests and pictures
+
+- [Member reviews are shown without a name, as "From members who received this shipment". Staff can hide one, with a reason kept.
+  When staff may hide a review, and what the writer is told. Today the writer sees "being checked".]
+- [Pictures on requests, reviews and claims are checked for viruses and drawn again. How long they are kept. Today: until removed.]
+
 ## Not built
 
-- Paying or pricing in dollars. It needs a legal and foreign-exchange decision first.
 - Any prize, draw, cash reward or referral money.
 
 ---

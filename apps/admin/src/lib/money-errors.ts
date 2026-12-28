@@ -32,6 +32,7 @@ const RULES: ReadonlyArray<[RegExp, string, { href: string; label: string }?]> =
   [/not_split/, 'This payout is paid by AskAlert. Record the statement amount as money in, and pay the vendor from the release queue.'],
   [/split_payout/, 'Flutterwave pays this one by split, so it is not paid by hand.'],
   [/fee_reason_required/, 'Write why the fee is being changed (at least 5 characters).'],
+  [/dollar_refund_by_hand/, 'This payment was charged in dollars. Refund it in the Flutterwave dashboard in dollars, then mark the refund as sent.'],
   [/nothing_to_check/, 'There is no sent transfer to check.'],
   [/bad_bank_reference/, 'Enter the bank’s transfer reference (3 to 60 characters). Never an account number.'],
   [/reason_required/, 'Write the reason first (at least 5 characters).'],

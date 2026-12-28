@@ -173,6 +173,8 @@ Deno.serve(async (request: Request) => {
   const a = attempt as Record<string, unknown>;
   const attemptId = a.attempt_id as string;
   const chargeMinor = Number(a.charge_minor);
+  // An Ivy Club order paid in dollars (switch club_dollar_payments, test mode only): whole cents from the database.
+  const usdCents = a.currency === 'USD' ? Number(a.charge_usd_cents) : 0;
   const paymentOptions = Array.isArray(a.payment_options) ? (a.payment_options as string[]) : [];
   if (a.idempotent && a.checkout_url) {
     return json({ ok: true, checkout_url: a.checkout_url, payment_id: paymentId,
@@ -220,8 +222,8 @@ Deno.serve(async (request: Request) => {
 
   const flwPayload = {
     tx_ref: txRef,
-    amount: koboToNaira(chargeMinor),
-    currency: pay.currency,
+    amount: usdCents ? usdCents / 100 : koboToNaira(chargeMinor),
+    currency: usdCents ? 'USD' : pay.currency,
     ...(paymentOptions.length ? { payment_options: paymentOptions.join(',') } : {}),
     redirect_url: redirectUrl,
     customer: {

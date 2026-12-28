@@ -1,0 +1,49 @@
+import assert from 'node:assert/strict';
+import * as club from '../p38-fixtures.mjs';
+import { cleanup } from '../p35-fixtures.mjs';
+export const title = 'Ivy Club: every switch starts off, and off means nothing happens';
+
+export const tests = [
+  {
+    name: 'with the club off, no member function answers and no picture opens',
+    async run(ctx) {
+      const rows = (await ctx.admin.query("select key, enabled from public.feature_switches where key like 'club%' order by key")).rows;
+      assert.deepEqual(rows.map((r) => r.key), ['club_dollar_payments', 'club_enabled', 'club_payments', 'club_savings_claims']);
+      assert.ok(rows.every((r) => !r.enabled), JSON.stringify(rows));
+      await club.scannerOn(ctx);
+      const made = await club.makeBatch(ctx);
+      const pic = await club.picture(ctx, made.sup, 'product', made.productId);
+      const me = await club.buyer(ctx);
+      const id = '00000000-0000-4000-8000-000000000000';
+      for (const [sql, params] of [
+        ['select public.club_item($1) as r', [made.batchId]], ['select public.club_list_open() as r', []], ['select public.club_my_orders() as r', []],
+        ['select public.club_my_requests() as r', []], ["select public.club_request_product('Fan', '', 1) as r", []], ['select public.club_wish($1, true) as r', [made.productId]],
+        ['select public.club_product_reviews($1) as r', [made.productId]], ["select public.club_save_review($1, 5, '') as r", [id]], ['select public.club_dollar_quote($1) as r', [id]],
+        ['select public.club_choose_dollars($1, true) as r', [id]], ["select public.club_checkout($1, 1, 'preorder-v1') as r", [made.batchId]],
+      ]) assert.match((await club.refusedFor(ctx, me, sql, params)) ?? 'allowed', /club_off/, sql);
+      assert.equal(await club.opens(ctx, me, pic.path), false);
+      assert.deepEqual(await club.one(ctx, me, 'select public.my_club_access() as r', []), { import: false, export: false });
+    },
+  },
+  {
+    name: 'with payments off, a member can look and show interest but not order',
+    async run(ctx) {
+      await club.flip(ctx, 'club_enabled', true);
+      const made = await club.makeBatch(ctx);
+      const me = await club.buyer(ctx);
+      await club.interest(ctx, me, made.batchId);
+      await ctx.admin.query("update public.club_batches set state = 'PAYMENT_OPEN', window_opened_at = now(), window_ends_at = now() + interval '1 day' where id = $1", [made.batchId]);
+      await assert.rejects(() => club.checkout(ctx, me, made.batchId), /payments_closed/);
+      await club.clubOff(ctx);
+    },
+  },
+  {
+    name: 'nobody signed out can run any club function',
+    async run(ctx) {
+      const open = await ctx.admin.query(`select p.oid::regprocedure::text as f from pg_proc p where p.pronamespace = 'public'::regnamespace
+        and p.proname ~ 'club' and has_function_privilege('anon', p.oid, 'execute')`);
+      assert.deepEqual(open.rows, []);
+    },
+  },
+  cleanup,
+];
