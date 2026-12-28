@@ -80,6 +80,15 @@ export default function AcceptInvitePage() {
         {invited.existing ? null : <Input label="Password again" type="password" autoComplete="new-password" value={again} onChange={(event) => setAgain(event.target.value)} />}
         {error ? <p role="alert" className="text-sm font-semibold text-danger">{error}</p> : null}
         <Button type="submit" loading={busy}>Continue</Button>
+        {invited.existing ? (
+          <p className="text-sm text-navy-900">
+            Never set a password, or forgot it?{' '}
+            <a className="inline-flex min-h-11 items-center font-semibold underline" href="https://www.askalert.com/auth/forgot-password/" target="_blank" rel="noreferrer">
+              Reset it on askalert.com
+            </a>
+            , then open the invitation email again.
+          </p>
+        ) : null}
       </form>
     </AdminAuthShell>
   );
