@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useMemo, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { cn } from '@askalert/ui';
 import { useAuth } from '../../lib/auth/auth-provider';
 import { useMode } from '../../lib/auth/mode-provider';
@@ -10,6 +10,8 @@ import { useNotificationsStore } from '../../lib/app/notifications-store';
 import { SupportFab } from '../support/support-fab';
 import { useFeatureSwitches } from '../../lib/app/feature-switches';
 import { WalletBalances } from './wallet-balances';
+// One side per mode: the server says which the person may open.
+import { accessSchema, clubRead } from '../../lib/app/club';
 
 type MenuItem = {
   href: string;
@@ -22,6 +24,11 @@ export function MenuView() {
   const { mode, switchTo, vendorCta } = useMode();
   const switches = useFeatureSwitches();
   const usageItem = (href: string, label: string): MenuItem[] => (switches?.usage_history ? [{ href, label }] : []);
+  const [club, setClub] = useState({ import: false, export: false });
+  useEffect(() => {
+    void clubRead(accessSchema, 'my_club_access').then((found) => found && setClub(found));
+  }, []);
+  const clubItem = (on: boolean, href: string): MenuItem[] => (on ? [{ href, label: 'Ivy Club' }] : []);
   const { chats, account } = useMockStore();
   const { unreadCount } = useNotificationsStore();
 
@@ -48,6 +55,7 @@ export function MenuView() {
       items: [
         { href: '/app/plan/', label: 'Plans and credits' },
         ...usageItem('/app/usage/', 'Buyer usage'),
+        ...clubItem(club.import, '/app/club/'),
         { href: '/app/saved/', label: 'Saved vendors' },
         { href: '/app/help/', label: 'Help and support' },
         { href: '/app/account/', label: 'Settings' },
@@ -76,6 +84,7 @@ export function MenuView() {
       items: [
         { href: '/vendor/plan/', label: 'Plans and credits' },
         ...usageItem('/vendor/usage/', 'Vendor usage'),
+        ...clubItem(club.export, '/vendor/club/'),
         { href: '/app/help/', label: 'Help' },
         { href: '/app/account/', label: 'Settings' },
       ],
