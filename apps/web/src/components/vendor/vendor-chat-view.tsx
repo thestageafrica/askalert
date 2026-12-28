@@ -321,7 +321,7 @@ export function VendorChatView({ conversationId }: { conversationId: string }) {
               </button>
             ))}
           </div>
-          <PendingPhotoStrip items={photoDraft.pending} onRemove={photoDraft.remove} sending={photoDraft.sending} />
+          <PendingPhotoStrip items={photoDraft.pending} onRemove={photoDraft.remove} sending={photoDraft.sending} mode="vendor" />
           {photoDraft.error ? <p className="mb-2 text-xs font-medium text-warning" role="alert">{photoDraft.error}</p> : null}
           <div className="flex items-end gap-1.5 rounded-[1.75rem] border border-border/70 bg-surface-subtle/80 p-1.5 shadow-sm transition focus-within:border-orange-500/50 focus-within:ring-2 focus-within:ring-orange-500/25">
             <PhotoPickButton onPick={photoDraft.add} disabled={photoDraft.sending || photoDraft.full || busy || !hub.ready} />

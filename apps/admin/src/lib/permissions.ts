@@ -95,6 +95,8 @@ export const ACTIONS = {
   admin_save_price: SUPER,
   admin_save_usage_setting: SUPER,
   admin_undo_usage_setting: SUPER,
+  admin_media_decide: STAFF,
+  admin_open_media_original: STAFF,
   admin_publish_plan: SUPER,
   admin_restore_plan_version: SUPER,
   admin_save_plan: SUPER,

@@ -4,7 +4,7 @@ import { compressChatImage } from './chat-media';
 import type { ChatPhoto } from './types';
 
 const BUCKET = 'chat-media';
-const STATUSES = new Set(['scanning', 'clean', 'rejected', 'not_scanned']);
+const STATUSES = new Set(['scanning', 'clean', 'rejected', 'not_scanned', 'review']);
 
 /** The photos on a message, as the chat function returns them. Anything odd is dropped. */
 export function parseChatPhotos(value: unknown): ChatPhoto[] {
@@ -19,6 +19,10 @@ export function parseChatPhotos(value: unknown): ChatPhoto[] {
     }
     photos.push({
       id: item.id,
+      kind: item.kind === 'voice' ? 'voice' : 'image',
+      seconds: typeof item.seconds === 'number' ? item.seconds : null,
+      mime: typeof item.mime === 'string' ? item.mime : null,
+      reason: typeof item.reason === 'string' ? item.reason : null,
       status: item.status as ChatPhoto['status'],
       path: typeof item.path === 'string' && item.path ? item.path : null,
       thumb: typeof item.thumb === 'string' && item.thumb ? item.thumb : null,
@@ -27,16 +31,38 @@ export function parseChatPhotos(value: unknown): ChatPhoto[] {
   return photos;
 }
 
-/** A message that is only a photo carries this placeholder text, which the chat does not show. */
-export const PHOTO_ONLY_TEXT = 'Photo';
+/** A message that is only a photo or a voice note carries one of these, which the chat does not show. */
+const MEDIA_ONLY_TEXT = new Set(['Photo', 'Voice note']);
+export const isMediaOnlyText = (text: string): boolean => MEDIA_ONLY_TEXT.has(text.trim());
+
+const REFUSED: Record<string, string> = {
+  wrong_type: 'that kind of file cannot be sent here',
+  too_large: 'the file is too large',
+  too_long: 'it is too long',
+  unsafe_file: 'the file did not pass the safety check',
+  contact_details: 'it shows contact or payment details',
+  not_clear: 'it is not clear enough',
+};
+
+/** One honest line about a photo or voice note. "Delivered" only once the other person can see it. */
+export function mediaStateLine(item: Pick<ChatPhoto, 'kind' | 'status' | 'reason' | 'path'>, mine: boolean): string | null {
+  const what = item.kind === 'voice' ? 'voice note' : 'photo';
+  if (item.status === 'rejected') {
+    return mine ? `Not accepted: ${REFUSED[item.reason ?? ''] ?? 'it does not follow the chat rules'}.` : `This ${what} was not accepted.`;
+  }
+  if (item.status !== 'clean') return mine ? `Received. Your ${what} is being checked.` : `This ${what} is being checked.`;
+  if (mine) return 'Delivered';
+  return item.kind === 'voice' && !item.path ? 'You can play it after payment.' : null;
+}
 
 function sendError(message: string): string {
   if (/photos_off/i.test(message)) return 'Photos are switched off for now.';
+  if (/photo_day_limit/i.test(message)) return 'You have sent the most photos allowed today. Try again tomorrow.';
   if (/photo_rate_limited/i.test(message)) return 'You have sent a lot of photos. Try again in a little while.';
   if (/photo_limit/i.test(message)) return 'This chat already has the most photos you can send.';
   if (/chat_closed|chat_locked/i.test(message)) return 'This chat is closed, so photos cannot be sent.';
   if (/chat_restricted/i.test(message)) return 'Only ready-made replies can be sent in this chat now.';
-  if (/rate_limited|plan_limit|entitlement/i.test(message)) return 'You have used your messages for now. Check your plan.';
+  if (/rate_limited|plan_limit|entitlement/i.test(message)) return 'The photo was not sent: you do not have enough messages left. Upgrade your plan or add credit, then send it again.';
   if (/photo_type/i.test(message)) return 'Use a JPEG, PNG or WebP photo.';
   if (/not_authori[sz]ed/i.test(message)) return 'You cannot send photos in this chat.';
   return 'The photo did not send. Check your connection and try again.';

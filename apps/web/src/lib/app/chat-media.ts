@@ -39,8 +39,7 @@ function redraw(bitmap: ImageBitmap, edge: number, mime: 'image/jpeg' | 'image/p
 }
 
 /**
- * Makes a photo ready to send: a JPEG or PNG is scaled to at most 1600 px and encoded again, anything else goes as
- * it is. Also makes the small picture for the chat list; the photo still sends if that fails.
+ * Makes a photo ready to send: it is scaled to at most 1600 px and encoded again, a WebP as a JPEG. Also makes the small picture for the chat list; the photo still sends if that fails.
  */
 export async function compressChatImage(
   file: File,
@@ -59,15 +58,14 @@ export async function compressChatImage(
     return { ok: false, error: 'Could not read that photo.' };
   }
   try {
-    let blob: Blob | null = file;
-    let mime = file.type as PreparedChatImage['mime'];
-    if (mime !== 'image/webp') {
-      blob = await redraw(bitmap, PHOTO_EDGE, mime, mime === 'image/jpeg' ? 0.82 : undefined);
-      // A camera picture saved as PNG stays large at any size; as a JPEG it fits.
-      if (mime === 'image/png' && blob && overMb(blob.size, 'chat_photo_mb')) {
-        mime = 'image/jpeg';
-        blob = await redraw(bitmap, PHOTO_EDGE, mime, 0.82);
-      }
+    let blob: Blob | null;
+    // Every photo is drawn again, WebP too, so no location or camera data leaves the phone.
+    let mime: 'image/jpeg' | 'image/png' = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
+    blob = await redraw(bitmap, PHOTO_EDGE, mime, mime === 'image/jpeg' ? 0.82 : undefined);
+    // A camera picture saved as PNG stays large at any size; as a JPEG it fits.
+    if (mime === 'image/png' && blob && overMb(blob.size, 'chat_photo_mb')) {
+      mime = 'image/jpeg';
+      blob = await redraw(bitmap, PHOTO_EDGE, mime, 0.82);
     }
     if (!blob) {
       return { ok: false, error: 'Could not make that photo smaller.' };

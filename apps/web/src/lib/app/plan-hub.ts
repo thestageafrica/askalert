@@ -149,17 +149,23 @@ export function termPrice(monthlyMinor: number, months: number, pct: number): nu
   return Math.round((monthlyMinor * months * (100 - pct)) / 10_000) * 100;
 }
 
+const MEDIA_ROWS: [key: string, label: string][] = [
+  ['photosPerMonth', 'Chat photos each month'],
+  ['voiceNotes', 'Voice notes on WhatsApp'],
+];
 const ROWS: Record<'buyer' | 'vendor', [key: string, label: string][]> = {
   buyer: [
     ['requestsPerMonth', 'Requests each month'],
     ['vendorsPerRequest', 'Vendors asked per request'],
     ['relayedMessages', 'Chat messages'],
+    ...MEDIA_ROWS,
     ['whatsappEnabled', 'WhatsApp chat'],
     ['bookingFeeWaived', 'Booking fee waived'],
   ],
   vendor: [
     ['leadAlertsPerMonth', 'Lead alerts each month'],
     ['chatMessages', 'Chat messages'],
+    ...MEDIA_ROWS,
     ['whatsappEnabled', 'WhatsApp alerts'],
     ['maxServiceAreas', 'Service areas'],
     ['maxStates', 'States covered'],
@@ -173,7 +179,10 @@ export function featureValue(value: unknown): string {
 }
 
 export function featureRows(mode: 'buyer' | 'vendor', plan: Pick<HubPlan, 'limits'>): { label: string; value: string }[] {
-  return ROWS[mode].map(([key, label]) => ({ label, value: featureValue(plan.limits[key]) }));
+  return ROWS[mode].map(([key, label]) => ({
+    label,
+    value: key === 'photosPerMonth' && plan.limits[key] === undefined ? 'Within your messages' : featureValue(plan.limits[key]),
+  }));
 }
 
 /** The allowance meters on the current plan card. */

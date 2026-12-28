@@ -4,7 +4,7 @@ import { cn } from '@askalert/ui';
 import { Avatar } from './avatar';
 import { ChatMessageBody, chatBodyIsStructured } from './chat-message-body';
 import { ChatPhotoGrid } from './chat-photos';
-import { PHOTO_ONLY_TEXT } from '../../lib/app/chat-photo';
+import { isMediaOnlyText } from '../../lib/app/chat-photo';
 import { parseAddressCard } from '../../lib/app/address-card';
 import { ownMessageWasHidden } from '../../lib/app/hidden-message';
 import { REPORT_PROBLEM, WRONGLY_HIDDEN } from '../../lib/app/report-problem';
@@ -61,7 +61,7 @@ export function ChatBubble({
   const requestRef = refMatch ? (refMatch[1] ?? '').trim() : null;
   const rawText = refMatch ? message.text.slice(refMatch[0].length) : message.text;
   const hasPhotos = Boolean(message.photos?.length);
-  const text = hasPhotos && rawText.trim() === PHOTO_ONLY_TEXT ? '' : rawText;
+  const text = hasPhotos && isMediaOnlyText(rawText) ? '' : rawText;
   const structured = chatBodyIsStructured(text);
   const addressCard = system ? parseAddressCard(text) : null;
 

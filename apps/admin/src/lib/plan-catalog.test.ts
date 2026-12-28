@@ -26,7 +26,7 @@ describe('plan catalogue editor', () => {
   it('sends what the form shows, in kobo, and only the allowances it edits', () => {
     const form = planForm(starter);
     expect(planDetails(form)).toEqual({ mode: 'buyer', name: 'Buyer Starter', description: 'For regular asking.', badge: 'Most popular', sort_order: 10, ladder_rank: 1, bullets: ['One', 'Two'], active: true });
-    expect(planFigures(form)).toEqual({ price_minor: 300000, limits: { requestsPerMonth: 6, whatsappEnabled: true, bookingFeeWaived: false } });
+    expect(planFigures(form)).toEqual({ price_minor: 300000, limits: { requestsPerMonth: 6, whatsappEnabled: true, voiceNotes: false, bookingFeeWaived: false } });
   });
   it('refuses a missing name, half a naira and too many lines', () => {
     expect(planDetails(emptyPlanForm('vendor'))).toBeNull();

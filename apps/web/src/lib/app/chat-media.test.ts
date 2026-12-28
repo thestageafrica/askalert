@@ -64,13 +64,13 @@ describe('chat photos before upload', () => {
     expect(large.ok && large.mime).toBe('image/jpeg');
   });
 
-  it('sends a WebP exactly as it is, with a small picture for the list', async () => {
+  it('draws a WebP again as a JPEG, which leaves its location behind, with a small picture for the list', async () => {
     browser(1000, 1000);
     const original = file('image/webp', 5000);
     const out = await compressChatImage(original, 0);
-    expect(out.ok && out.blob).toBe(original);
-    expect(encoded).toEqual([{ width: 400, height: 400, mime: 'image/jpeg', quality: 0.7 }]);
-    expect((await compressChatImage(file('image/webp', 4_000_000), 0)).ok).toBe(false);
+    expect(out.ok && out.mime).toBe('image/jpeg');
+    expect(out.ok && out.blob).not.toBe(original);
+    expect(encoded.at(-1)).toEqual({ width: 400, height: 400, mime: 'image/jpeg', quality: 0.7 });
   });
 
   it('refuses other files, and one the browser cannot read', async () => {

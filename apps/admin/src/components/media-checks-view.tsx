@@ -1,0 +1,105 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import { Button } from '@askalert/ui';
+import { adminRpc } from '../lib/admin-rpc';
+import { useAdminStore } from '../lib/admin-store';
+import { REFUSE_REASONS, WAITING_FOR, mediaProblem, mediaQueueSchema, waitingAge, type MediaCheck } from '../lib/chat-photos';
+import { can } from '../lib/permissions';
+import { adminBrowserClient } from '../lib/supabase-browser';
+import { LoadingRows, Notice, PageHeader, Panel } from './admin-ui';
+import { MediaThumb, OpenOriginal } from './support/admin-chat-photos';
+
+type Decide = (item: MediaCheck, decision: 'approve' | 'refuse' | 'rescan', extra?: { reason?: string; transcript?: string }) => void;
+
+export function MediaCheckRow({ item, editable, decide }: { item: MediaCheck; editable: boolean; decide: Decide }) {
+  const [reason, setReason] = useState('');
+  const [transcript, setTranscript] = useState('');
+  const what = item.kind === 'voice' ? 'Voice note' : 'Photo';
+  return (
+    <li className="flex flex-wrap gap-4 rounded-xl border border-border p-3">
+      <MediaThumb kind={item.kind} thumb={item.thumb} />
+      <div className="min-w-0 flex-1 space-y-2">
+        <p className="text-sm font-semibold">
+          {what} from a {item.from ?? 'user'}, {item.place === 'request' ? 'sent with a request' : 'in a chat'}
+          {item.seconds ? `, ${item.seconds} seconds` : ''}
+        </p>
+        <p className="text-xs text-muted-foreground">
+          {WAITING_FOR[item.reason ?? ''] ?? 'Waiting for a check'}. Waiting {waitingAge(item.at)}. Sent from {item.source === 'whatsapp' ? 'WhatsApp' : 'the app'}.
+        </p>
+        <OpenOriginal id={item.id} kind={item.kind} />
+        {editable ? (
+          <>
+            {item.kind === 'voice' && item.status === 'review' ? (
+              <label className="block text-sm font-semibold">
+                What was said
+                <textarea className="mt-1 min-h-20 w-full rounded-xl border border-border bg-card p-3 text-sm font-normal" maxLength={3500} value={transcript} onChange={(e) => setTranscript(e.target.value)} />
+                <span className="text-xs font-normal text-muted-foreground">The other person reads this before payment. Contact details are hidden automatically.</span>
+              </label>
+            ) : null}
+            <div className="flex flex-wrap items-end gap-2">
+              {item.status === 'review' ? (
+                <Button type="button" className="min-h-11" disabled={item.reason === 'no_transcript' && !transcript.trim()}
+                  onClick={() => decide(item, 'approve', transcript.trim() ? { transcript: transcript.trim() } : {})}>Approve</Button>
+              ) : null}
+              <Button type="button" variant="secondary" className="min-h-11" onClick={() => decide(item, 'rescan')}>Check again</Button>
+              <label className="text-sm font-semibold">
+                Reason to refuse
+                <select className="mt-1 block min-h-11 rounded-xl border border-border bg-card px-3 font-normal" value={reason} onChange={(e) => setReason(e.target.value)}>
+                  <option value="">Choose a reason</option>
+                  {REFUSE_REASONS.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
+                </select>
+              </label>
+              <Button type="button" variant="secondary" className="min-h-11" disabled={!reason} onClick={() => decide(item, 'refuse', { reason })}>Refuse</Button>
+            </div>
+          </>
+        ) : null}
+      </div>
+    </li>
+  );
+}
+
+export function MediaChecksView() {
+  const { role } = useAdminStore();
+  const [items, setItems] = useState<MediaCheck[] | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    const client = adminBrowserClient();
+    if (!client) return setNotice('Sign in required.');
+    const res = await adminRpc(client, 'admin_media_queue');
+    const parsed = mediaQueueSchema.safeParse(res.data);
+    if (res.error || !parsed.success) return setNotice(res.error ? mediaProblem(res.error.message) : 'Could not read the list.');
+    setItems(parsed.data);
+  }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const decide: Decide = (item, decision, extra = {}) => {
+    const client = adminBrowserClient();
+    if (!client || busy) return;
+    setBusy(true);
+    void adminRpc(client, 'admin_media_decide', { p_id: item.id, p_decision: decision, p_reason: extra.reason ?? null, p_transcript: extra.transcript ?? null }).then(async ({ error }) => {
+      setNotice(error ? mediaProblem(error.message)
+        : decision === 'approve' ? 'Approved. The other person can see it now.' : decision === 'refuse' ? 'Refused. The sender has been told.' : 'Sent for another check.');
+      await load();
+      setBusy(false);
+    });
+  };
+
+  return (
+    <div className="space-y-5">
+      <PageHeader title="Media being checked" description="Photos and voice notes that wait for a person before the other side can see them." />
+      {notice ? <Notice>{notice}</Notice> : null}
+      <Panel title={items ? `Waiting: ${items.length}` : 'Waiting'}>
+        {items === null ? <LoadingRows /> : items.length === 0 ? <p className="text-sm text-muted-foreground">Nothing is waiting.</p> : (
+          <ul className="space-y-3">
+            {items.map((item) => <MediaCheckRow key={item.id} item={item} editable={can(role, 'admin_media_decide') && !busy} decide={decide} />)}
+          </ul>
+        )}
+      </Panel>
+    </div>
+  );
+}

@@ -1,56 +1,79 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { adminBrowserClient } from '../../lib/supabase-browser';
-import type { ChatPhoto } from '../../lib/chat-photos';
+import { Button, Input } from '@askalert/ui';
+import { can } from '../../lib/permissions';
+import { useAdminStore } from '../../lib/admin-store';
+import { mediaUrl, openOriginal, type ChatPhoto } from '../../lib/chat-photos';
 
-/** Photos from a chat. Staff can open a clean photo, or one that could not be scanned. */
+/** Photos and voice notes from a chat. Staff see the small copy; the full file needs a reason, which is recorded. */
 export function AdminChatPhotos({ photos }: { photos: ChatPhoto[] }) {
   if (photos.length === 0) return null;
   return (
     <div className="mt-2 flex flex-wrap gap-2">
       {photos.map((photo) => (
-        <Tile key={photo.id} photo={photo} />
+        <div key={photo.id} className="space-y-1">
+          <MediaThumb kind={photo.kind} thumb={photo.thumb} refused={photo.status === 'rejected'} />
+          {photo.status === 'not_scanned' ? <p className="text-[11px] font-bold text-warning">Not virus-checked</p> : null}
+          {photo.status === 'review' ? <p className="text-[11px] font-bold text-warning">Being checked</p> : null}
+          {photo.status !== 'rejected' && photo.status !== 'scanning' ? <OpenOriginal id={photo.id} kind={photo.kind} /> : null}
+        </div>
       ))}
     </div>
   );
 }
 
-function Tile({ photo }: { photo: ChatPhoto }) {
+const BOX = 'flex size-24 items-center justify-center rounded-xl border border-border/60 bg-card-muted px-2 text-center text-[11px] font-semibold text-muted-foreground';
+
+export function MediaThumb({ kind, thumb, refused = false }: { kind: 'image' | 'voice'; thumb: string | null; refused?: boolean }) {
   const [url, setUrl] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
-
   useEffect(() => {
-    let cancelled = false;
-    const db = adminBrowserClient();
-    if (!photo.path || !db) return;
-    void (
-      db as unknown as {
-        storage: { from: (b: string) => { createSignedUrl: (p: string, s: number) => Promise<{ data: { signedUrl: string } | null; error: unknown }> } };
-      }
-    ).storage
-      .from('chat-media')
-      .createSignedUrl(photo.path, 300)
-      .then(({ data, error }) => {
-        if (cancelled) return;
-        setUrl(error ? null : (data?.signedUrl ?? null));
-        setFailed(Boolean(error) || !data);
+    let live = true;
+    if (thumb) {
+      void mediaUrl(thumb).then((next) => {
+        if (!live) return;
+        setUrl(next);
+        setFailed(next === null);
       });
+    }
     return () => {
-      cancelled = true;
+      live = false;
     };
-  }, [photo.path]);
+  }, [thumb]);
+  if (refused) return <div className={BOX}>Not accepted</div>;
+  if (kind === 'voice') return <div className={BOX}>Voice note</div>;
+  if (!thumb) return <div className={BOX}>No small copy</div>;
+  if (failed) return <div className={BOX}>Could not load</div>;
+  if (!url) return <div className={`${BOX} animate-pulse`} aria-busy="true" />;
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={url} alt="Chat photo, small copy" className="size-24 rounded-xl border border-border/60 object-cover" />;
+}
 
-  const box = 'flex size-24 items-center justify-center rounded-xl border border-border/60 bg-card-muted px-2 text-center text-[11px] font-semibold text-muted-foreground';
-  if (photo.status === 'rejected') return <div className={box}>Refused by the virus check</div>;
-  if (!photo.path) return <div className={box}>Being checked</div>;
-  if (failed) return <div className={box}>Could not load</div>;
-  if (!url) return <div className={`${box} animate-pulse`} aria-busy="true" />;
+export function OpenOriginal({ id, kind }: { id: string; kind: 'image' | 'voice' }) {
+  const { role } = useAdminStore();
+  const [asking, setAsking] = useState(false);
+  const [reason, setReason] = useState('');
+  const [url, setUrl] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  if (!can(role, 'admin_open_media_original')) return null;
+  if (url && kind === 'voice') return <audio controls src={url} aria-label="Voice note" className="h-11 max-w-full" />;
+  if (url) {
+    return <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-xs font-semibold text-orange-text underline">View full photo</a>;
+  }
+  if (!asking) {
+    return <Button type="button" variant="ghost" className="min-h-11 text-xs" onClick={() => setAsking(true)}>{kind === 'voice' ? 'Listen' : 'Open original'}</Button>;
+  }
+  const open = async () => {
+    const result = await openOriginal(id, reason.trim());
+    if ('url' in result) setUrl(result.url);
+    else setProblem(result.problem);
+  };
   return (
-    <a href={url} target="_blank" rel="noopener noreferrer" className="relative block overflow-hidden rounded-xl border border-border/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={url} alt="Chat photo" className="size-24 object-cover" />
-      {photo.status === 'not_scanned' ? <span className="absolute inset-x-0 bottom-0 bg-warning/90 px-1 text-center text-[10px] font-bold text-navy-900">Not virus-checked</span> : null}
-    </a>
+    <div className="space-y-2">
+      <Input label="Why do you need it?" hint="At least 10 characters. This is recorded." value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} />
+      <Button type="button" variant="secondary" className="min-h-11" disabled={reason.trim().length < 10} onClick={() => void open()}>Open</Button>
+      {problem ? <p role="alert" className="text-xs font-semibold text-warning">{problem}</p> : null}
+    </div>
   );
 }

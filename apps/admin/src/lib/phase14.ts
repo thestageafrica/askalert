@@ -12,6 +12,10 @@ const SWITCH_NAMES: Record<string, string> = {
   chat_photo_retention: 'Delete old chat photos (not while a claim is open). The number of days is under Usage costs and limits',
   lead_pricing: 'Charge vendors a lead price when they quote',
   club_enabled: 'Ivy Business Club (Import in buyer mode, Export in vendor mode)',
+  chat_media_into_whatsapp: 'Send the checked photo itself into the other person’s WhatsApp (senders on a paid plan)',
+  chat_image_text_check: 'Read words in chat photos to find numbers and links (needs approved privacy wording and a connected reader)',
+  assist_reads_images: 'Assist and Autopilot read photos (needs approved consent wording; not built)',
+  assist_reads_voice: 'Assist and Autopilot read voice notes (needs approved consent wording; not built)',
   club_payments: 'Ivy Business Club payments (sandbox only)',
 };
 export const featureName = (key: string): string => SWITCH_NAMES[key] ?? key.replaceAll('_', ' ');

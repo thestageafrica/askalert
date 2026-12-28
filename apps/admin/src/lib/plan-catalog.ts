@@ -35,6 +35,14 @@ export const PLAN_SETTINGS: Record<string, { name: string; help: string }> = {
 };
 
 type LimitField = { key: string; label: string; type: 'number' | 'switch' };
+/** The same for both sides. A number left empty follows Usage costs and limits. */
+const MEDIA: readonly LimitField[] = [
+  { key: 'voiceNotes', label: 'Voice notes from WhatsApp', type: 'switch' },
+  { key: 'photosPerMonth', label: 'Chat photos each month (empty: within the messages)', type: 'number' },
+  { key: 'textWeight', label: 'A text counts as this many messages', type: 'number' },
+  { key: 'photoWeight', label: 'A photo counts as this many messages', type: 'number' },
+  { key: 'voiceWeight', label: 'A voice note counts as this many messages', type: 'number' },
+];
 const LIMITS: Record<Mode, readonly LimitField[]> = {
   buyer: [
     { key: 'requestsPerMonth', label: 'Requests each month', type: 'number' },
@@ -43,6 +51,7 @@ const LIMITS: Record<Mode, readonly LimitField[]> = {
     { key: 'aiSuggestions', label: 'AI suggestions each month', type: 'number' },
     { key: 'whatsappEnabled', label: 'WhatsApp chat', type: 'switch' },
     { key: 'bookingFeeWaived', label: 'No booking fee', type: 'switch' },
+    ...MEDIA,
   ],
   vendor: [
     { key: 'leadAlertsPerMonth', label: 'Leads each month', type: 'number' },
@@ -51,6 +60,7 @@ const LIMITS: Record<Mode, readonly LimitField[]> = {
     { key: 'maxStates', label: 'States', type: 'number' },
     { key: 'allowStatewide', label: 'Statewide cover', type: 'switch' },
     { key: 'whatsappEnabled', label: 'WhatsApp chat', type: 'switch' },
+    ...MEDIA,
   ],
 };
 export const limitFields = (mode: Mode) => LIMITS[mode];

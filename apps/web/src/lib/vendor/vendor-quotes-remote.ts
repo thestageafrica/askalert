@@ -260,6 +260,18 @@ export async function listRemoteVendorLeads(
   return { ok: true, leads: parsed.data.map(remoteLeadToVendorLead) };
 }
 
+/** Photos the buyer sent with the request, once each has been checked. Links work for ten minutes. */
+async function requestPhotos(client: AskAlertSupabase, requestId: string): Promise<VendorLeadPhoto[]> {
+  const { data } = await remote(client).rpc('request_photos', { p_request_id: requestId });
+  const rows = z.array(z.object({ path: z.string().nullable() })).safeParse(data);
+  const photos: VendorLeadPhoto[] = [];
+  for (const { path } of rows.success ? rows.data : []) {
+    const signed = path ? await client.storage.from('message-media').createSignedUrl(path, 600) : null;
+    if (signed?.data?.signedUrl) photos.push({ url: signed.data.signedUrl, label: `Photo ${photos.length + 1}` });
+  }
+  return photos;
+}
+
 export async function getRemoteVendorLead(
   client: AskAlertSupabase,
   leadId: string,
@@ -319,6 +331,7 @@ export async function getRemoteVendorLead(
             jobTime: row.buyer_brief.job_time,
           }
         : undefined,
+      ...(row.request_id ? { photos: await requestPhotos(client, row.request_id) } : {}),
       quotes,
       unread: false,
     },

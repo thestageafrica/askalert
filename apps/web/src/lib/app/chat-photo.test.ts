@@ -13,7 +13,7 @@ const thumb = new Blob(['t']);
 const prepared = { ok: true as const, blob: new Blob(['p']), mime: 'image/jpeg' as const, thumb: thumb as Blob | null };
 vi.mock('./chat-media', () => ({ compressChatImage: async () => prepared }));
 
-import { parseChatPhotos, sendChatPhoto } from './chat-photo';
+import { mediaStateLine, parseChatPhotos, sendChatPhoto } from './chat-photo';
 
 describe('parseChatPhotos', () => {
   it('keeps well-formed photos and drops anything odd', () => {
@@ -26,14 +26,27 @@ describe('parseChatPhotos', () => {
         null,
       ]),
     ).toEqual([
-      { id: 'a', status: 'clean', path: 'c/a.jpg', thumb: 'c/a_small.jpg' },
-      { id: 'b', status: 'scanning', path: null, thumb: null },
+      { id: 'a', kind: 'image', status: 'clean', path: 'c/a.jpg', thumb: 'c/a_small.jpg', seconds: null, mime: null, reason: null },
+      { id: 'b', kind: 'image', status: 'scanning', path: null, thumb: null, seconds: null, mime: null, reason: null },
     ]);
   });
 
   it('returns nothing when the server sent no list', () => {
     expect(parseChatPhotos(undefined)).toEqual([]);
     expect(parseChatPhotos('x')).toEqual([]);
+  });
+});
+
+describe('what the sender and the other side read', () => {
+  const photo = { kind: 'image' as const, status: 'scanning' as const, reason: null, path: 'p' };
+  it('never says delivered before it is', () => {
+    for (const status of ['scanning', 'not_scanned', 'review'] as const) expect(mediaStateLine({ ...photo, status }, true)).toBe('Received. Your photo is being checked.');
+    expect(mediaStateLine({ ...photo, status: 'clean' }, true)).toBe('Delivered');
+  });
+  it('gives the sender the reason, and the other side only the fact', () => {
+    const refused = { ...photo, status: 'rejected' as const, reason: 'contact_details' };
+    expect(mediaStateLine(refused, true)).toBe('Not accepted: it shows contact or payment details.');
+    expect(mediaStateLine(refused, false)).toBe('This photo was not accepted.');
   });
 });
 

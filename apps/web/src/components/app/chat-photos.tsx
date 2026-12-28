@@ -1,9 +1,12 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { cn } from '@askalert/ui';
-import { chatPhotoUrl, sendChatPhoto, deleteChatPhoto } from '../../lib/app/chat-photo';
+import { loadMediaCost, mediaCostLine, type MediaCost } from '../../lib/app/chat-media-cost';
+import { chatPhotoUrl, sendChatPhoto, deleteChatPhoto, mediaStateLine } from '../../lib/app/chat-photo';
 import type { ChatPhoto } from '../../lib/app/types';
+import { VoiceNote } from './voice-note';
 
 const ACCEPT = ['image/jpeg', 'image/png', 'image/webp'];
 const MAX_PENDING = 4;
@@ -83,13 +86,16 @@ export function PendingPhotoStrip({
   items,
   onRemove,
   sending,
+  mode,
 }: {
   items: PendingPhoto[];
   onRemove: (id: string) => void;
   sending: boolean;
+  mode: 'buyer' | 'vendor';
 }) {
   if (items.length === 0) return null;
   return (
+    <>
     <ul className="flex gap-2 overflow-x-auto pb-1" aria-label="Photos to send">
       {items.map((item) => (
         <li key={item.id} className="relative shrink-0">
@@ -108,6 +114,34 @@ export function PendingPhotoStrip({
         </li>
       ))}
     </ul>
+    <PhotoCost mode={mode} photos={items.length} />
+    </>
+  );
+}
+
+/** What the waiting photos will use, read from the server when the first one is picked. */
+function PhotoCost({ mode, photos }: { mode: 'buyer' | 'vendor'; photos: number }) {
+  const [cost, setCost] = useState<MediaCost | null>(null);
+  useEffect(() => {
+    let live = true;
+    void loadMediaCost(mode).then((next) => live && setCost(next));
+    return () => {
+      live = false;
+    };
+  }, [mode]);
+  return cost ? <PhotoCostLine cost={cost} photos={photos} mode={mode} /> : null;
+}
+
+export function PhotoCostLine({ cost, photos, mode }: { cost: MediaCost; photos: number; mode: 'buyer' | 'vendor' }) {
+  return (
+    <p role="status" className="pb-1 text-xs font-medium text-muted-foreground">
+      {mediaCostLine(cost, photos)}
+      {!cost.affordable ? (
+        <Link href={mode === 'vendor' ? '/vendor/plan/' : '/app/plan/'} className="ml-1 inline-flex min-h-11 items-center font-semibold text-orange-text underline">
+          Upgrade or add credit
+        </Link>
+      ) : null}
+    </p>
   );
 }
 
@@ -150,7 +184,8 @@ export function ChatPhotoGrid({ photos, mine = false }: { photos: ChatPhoto[]; m
     <>
       <div className={cn('grid gap-1.5', photos.length > 1 ? 'grid-cols-2' : 'grid-cols-1')}>
         {photos.map((photo) => (
-          mine ? <OwnPhoto key={photo.id} photo={photo} onOpen={setOpen} /> : <ChatPhotoTile key={photo.id} photo={photo} onOpen={setOpen} />
+          photo.kind === 'voice' ? <VoiceNote key={photo.id} note={photo} mine={mine} />
+            : mine ? <OwnPhoto key={photo.id} photo={photo} onOpen={setOpen} /> : <ChatPhotoTile key={photo.id} photo={photo} onOpen={setOpen} />
         ))}
       </div>
       {open ? <Lightbox url={open} onClose={() => setOpen(null)} /> : null}
@@ -163,7 +198,7 @@ async function showUrl(photo: ChatPhoto): Promise<string | null> {
   return small ?? (photo.path ? chatPhotoUrl(photo.path) : null);
 }
 
-function ChatPhotoTile({ photo, onOpen }: { photo: ChatPhoto; onOpen: (url: string) => void }) {
+function ChatPhotoTile({ photo, onOpen, mine = false }: { photo: ChatPhoto; onOpen: (url: string) => void; mine?: boolean }) {
   const [url, setUrl] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -192,11 +227,8 @@ function ChatPhotoTile({ photo, onOpen }: { photo: ChatPhoto; onOpen: (url: stri
 
   const frame = 'flex aspect-[4/3] w-full items-center justify-center rounded-xl bg-black/10 px-3 text-center text-xs font-semibold';
 
-  if (photo.status === 'rejected') {
-    return <div className={frame}>This photo was removed.</div>;
-  }
-  if (!photo.path) {
-    return <div className={frame}>Photo is being checked…</div>;
+  if (photo.status === 'rejected' || !photo.path) {
+    return <div className={frame}>{mediaStateLine(photo, mine)}</div>;
   }
   if (failed) {
     return <div className={frame}>The photo could not load.</div>;
@@ -213,7 +245,7 @@ function ChatPhotoTile({ photo, onOpen }: { photo: ChatPhoto; onOpen: (url: stri
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={url} alt="Chat photo" loading="lazy" className="aspect-[4/3] w-full object-cover" />
-      {photo.status === 'scanning' ? <span className="block bg-black/40 px-2 py-0.5 text-[10px] font-semibold text-white">Being checked</span> : null}
+      {mine ? <span className="block bg-black/40 px-2 py-0.5 text-[10px] font-semibold text-white">{mediaStateLine(photo, true)}</span> : null}
     </button>
   );
 }
@@ -231,7 +263,7 @@ function OwnPhoto({ photo, onOpen }: { photo: ChatPhoto; onOpen: (url: string) =
   };
   return (
     <div>
-      <ChatPhotoTile photo={photo} onOpen={onOpen} />
+      <ChatPhotoTile photo={photo} onOpen={onOpen} mine />
       <button type="button" className="min-h-11 w-full text-xs font-semibold underline" onClick={() => (asking ? void remove() : setAsking(true))}>
         {asking ? 'Tap again to delete' : 'Delete photo'}
       </button>

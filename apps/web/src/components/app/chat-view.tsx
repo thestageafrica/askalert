@@ -626,7 +626,7 @@ export function ChatView({ chatId }: { chatId: string }) {
       ) : null}
 
       <div className="shrink-0 space-y-2 border-t border-border/70 bg-card/95 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2.5 backdrop-blur lg:bg-card lg:px-4 lg:pb-3">
-        <PendingPhotoStrip items={photoDraft.pending} onRemove={photoDraft.remove} sending={photoDraft.sending} />
+        <PendingPhotoStrip items={photoDraft.pending} onRemove={photoDraft.remove} sending={photoDraft.sending} mode="buyer" />
         {photoDraft.error ? <p className="text-xs font-medium text-warning" role="alert">{photoDraft.error}</p> : null}
         {pendingMedia.length ? (
           <div className="flex gap-2 overflow-x-auto">

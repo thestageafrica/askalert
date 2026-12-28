@@ -75,10 +75,17 @@ export type ChatMessage = {
   notice?: string | null;
 };
 
+/** A photo or a voice note in a chat. */
 export type ChatPhoto = {
   id: string;
-  status: 'scanning' | 'clean' | 'rejected' | 'not_scanned';
+  kind: 'image' | 'voice';
+  status: 'scanning' | 'clean' | 'rejected' | 'not_scanned' | 'review';
   path: string | null;
+  /** Voice notes: length and file type. */
+  seconds: number | null;
+  mime: string | null;
+  /** Why it was not accepted. Only its sender gets this. */
+  reason: string | null;
   /** The small picture for the chat list. Null for photos sent without one. */
   thumb: string | null;
 };
