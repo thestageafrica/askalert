@@ -91,6 +91,7 @@ export const ACTIONS = {
   admin_set_feature_switch: SUPER,
   admin_save_category_group: SUPER,
   admin_save_price: SUPER,
+  admin_publish_plan: SUPER,
   admin_add_club_cost: SUPER_FINANCE,
   admin_add_club_milestone: OPS,
   admin_close_club_window: SUPER,

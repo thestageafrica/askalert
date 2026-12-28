@@ -51,8 +51,18 @@ export function typedValue(key: string, text: string): number | null {
 }
 
 export function historyValue(key: string, raw: string): string {
+  if (key.startsWith('plan_limits:')) return raw;
+  if (key.startsWith('plan_price:')) return formatNairaFromKobo(Number(raw));
   if (key.startsWith('category:')) return GROUP_NAMES[raw] ?? raw;
   return showPrice(key, Number(raw));
 }
 
-export const historyName = (key: string) => (key.startsWith('category:') ? `Category ${key.slice(9)}` : PRICE_NAMES[key] ?? key);
+const PLAN_NAMES: Record<string, string> = { plan_buyer_free: 'Buyer Free', plan_buyer_starter: 'Buyer Starter', plan_vendor_free: 'Vendor Free', plan_vendor_pro: 'Vendor Pro' };
+
+export function historyName(key: string): string {
+  const [kind = '', id = ''] = key.split(':');
+  if (kind === 'category') return `Category ${id}`;
+  if (kind === 'plan_price') return `${PLAN_NAMES[id] ?? id} price`;
+  if (kind === 'plan_limits') return `${PLAN_NAMES[id] ?? id} limits`;
+  return PRICE_NAMES[key] ?? key;
+}

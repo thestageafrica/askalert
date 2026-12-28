@@ -39,7 +39,7 @@ export function canEditDeskSettings(role: AdminUiRole): boolean {
 }
 
 export function canEditPlans(role: AdminUiRole): boolean {
-  return role === 'super_admin' || role === 'operations';
+  return role === 'super_admin';
 }
 
 export function canEditUnitCosts(role: AdminUiRole): boolean {

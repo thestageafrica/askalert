@@ -15,8 +15,9 @@ import { canEditPlans } from '../lib/roles';
 
 export function PlansAdminView() {
   const { role } = useAdminStore();
-  const { plans, publishPlan, rollbackPlan } = useBillingAdmin();
-  const canEdit = canEditPlans(role);
+  const { plans, publishPlan, rollbackPlan, plansLoaded, liveFromServer } = useBillingAdmin();
+  const waiting = liveFromServer && !plansLoaded;
+  const canEdit = canEditPlans(role) && !waiting;
   const [selectedId, setSelectedId] = useState(plans[0]?.id ?? '');
   const selected = plans.find((plan) => plan.id === selectedId) ?? plans[0];
   const live = selected ? getLiveVersion(selected) : null;
@@ -59,13 +60,13 @@ export function PlansAdminView() {
     return <p className="text-sm text-muted-foreground">No plans seeded.</p>;
   }
 
-  const onPublish = () => {
+  const onPublish = async () => {
     if (!canEdit) {
-      setMessage('Only Super admin or Operations can edit plans.');
+      setMessage('Only a Super admin can edit plans.');
       return;
     }
-    if (note.trim().length < 3) {
-      setMessage('Add a short change note before publishing.');
+    if (note.trim().length < 10) {
+      setMessage('Write a change note of at least 10 characters before publishing.');
       return;
     }
     const parsedPrice = parseNairaInput(priceNaira);
@@ -83,7 +84,7 @@ export function PlansAdminView() {
       limits: {
         ...live.limits,
         ...(selected.audience === 'buyer'
-          ? { requestsPerMonth: requests || live.limits.requestsPerMonth }
+          ? { requestsPerMonth: requests }
           : {
               maxServiceAreas: maxServiceAreas || live.limits.maxServiceAreas,
               maxCoverageLocations: maxServiceAreas || live.limits.maxCoverageLocations,
@@ -96,7 +97,7 @@ export function PlansAdminView() {
       disabled: selected.disabled,
       changeNote: note,
     };
-    const result = publishPlan(selected.id, draft);
+    const result = await publishPlan(selected.id, draft);
     if (!result.ok) {
       setMessage(result.error);
       return;
@@ -111,9 +112,12 @@ export function PlansAdminView() {
         title="Plans"
         subtitle="Versioned catalogue. Publishing never rewrites active subscriber periods."
       />
-      {!canEdit ? (
+      {waiting ? (
+        <p className="text-sm font-semibold text-orange-700" role="status">Loading the saved plans. Nothing can be changed until they load.</p>
+      ) : null}
+      {!canEditPlans(role) ? (
         <p className="text-sm font-semibold text-orange-700">
-          View only for your role. Switch to Super admin or Operations to edit.
+          View only for your role. A Super admin changes plans.
         </p>
       ) : null}
       {message ? (
@@ -234,7 +238,7 @@ export function PlansAdminView() {
               type="button"
               className="mt-4 min-h-11"
               disabled={!canEdit}
-              onClick={onPublish}
+              onClick={() => void onPublish()}
             >
               Publish new version
             </Button>
@@ -244,12 +248,18 @@ export function PlansAdminView() {
             plan={selected}
             canEdit={canEdit}
             onRollback={(version) => {
-              const result = rollbackPlan(selected.id, version);
-              setMessage(
-                result.ok
-                  ? `Catalogue rolled back to v${version}. Subscribers stay on their active period.`
-                  : result.error,
-              );
+              if (note.trim().length < 10) {
+                setMessage('To roll back, write a change note of at least 10 characters first.');
+                return;
+              }
+              void rollbackPlan(selected.id, version, note.trim()).then((result) => {
+                if (result.ok) setNote('');
+                setMessage(
+                  result.ok
+                    ? `Rolled back to the figures of v${version}. Subscribers stay on their active period.`
+                    : result.error,
+                );
+              });
             }}
           />
         </div>

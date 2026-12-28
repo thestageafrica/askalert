@@ -561,3 +561,9 @@ There is no report of AI calls and WhatsApp messages per request. AI calls carry
 signed-in buyer is known (`usage_events`, type `ai_call`), and WhatsApp sends are not tied to a request at all
 (`wa_service` and `wa_template` rows usually have none). A report built on this would undercount, so it was left out.
 It needs the request number recorded on every metered send first.
+
+### Plan prices and coverage limits
+
+Admin → **Plans** publishes a new version of a plan: the Starter and Vendor Pro checkout price, buyer requests a month,
+and vendor coverage and lead alerts. Super admin only, with a note of at least 10 characters. Rolling back publishes the
+older figures again. Running periods keep their version. Changes are listed in the history on Admin → Pricing.
