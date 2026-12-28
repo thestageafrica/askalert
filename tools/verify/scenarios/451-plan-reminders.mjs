@@ -88,6 +88,37 @@ export const tests = [
     },
   },
   {
+    name: "a vendor's reminder uses the vendor link and plan name, and says what the vendor really has afterwards",
+    async run(ctx) {
+      const PRO = "select public.plan_apply($1, 'plan_vendor_pro', 1, '{\"term_minor\":500000,\"paid_minor\":500000}'::jsonb, null) as r";
+      for (const [hours, name, ended] of [[47, 'askalert_plan_ending', false], [-1, 'askalert_plan_ended', true]]) {
+        const who = await club.buyer(ctx);
+        const { subscription_id: id } = (await ctx.admin.query(PRO, [who.userId])).rows[0].r;
+        const at = noon(1);
+        await ctx.admin.query("update public.subscriptions set starts_at = $2::timestamptz - interval '30 days', ends_at = $2 where id = $1", [id, new Date(ended ? Date.now() - 3600000 : at.getTime() + hours * 3600000)]);
+        await linkWhatsApp(ctx, who.userId, 0);
+        await run(ctx, at);
+        const [{ payload }] = await waRows(ctx, who.userId);
+        assert.equal(payload.templateName, name);
+        assert.equal(payload.templateValues.plan_url, 'https://www.askalert.com/vendor/plan/');
+        assert.equal(payload.templateValues.plan_name, 'Vendor Pro');
+        assert.match(payload.body, /www\.askalert\.com\/vendor\/plan\//);
+        const row = (await ctx.admin.query("select mode, path, body from public.plan_notices where user_id = $1 and dedupe_key like 'plan-end:%'", [who.userId])).rows[0];
+        assert.deepEqual([row.mode, row.path], ['vendor', '/vendor/plan/']);
+        assert.doesNotMatch(row.body, /free allowance/);
+        assert.match(row.body, ended ? /now on the Vendor Free plan: 20 lead alerts and 60 chat messages a month/ : /Renew to keep Vendor Pro\./);
+        if (ended) assert.equal((await club.one(ctx, who, "select public.my_plan_hub('vendor') as r", [])).current.plan_id, 'plan_vendor_free');
+      }
+      const buyer = await holder(ctx, 3);
+      await linkWhatsApp(ctx, buyer.userId, 1);
+      await run(ctx, noon(0));
+      const [{ payload }] = await waRows(ctx, buyer.userId);
+      assert.deepEqual([payload.templateValues.plan_url, payload.templateValues.plan_name], ['https://www.askalert.com/app/plan/', 'Starter']);
+      const drafts = (await ctx.admin.query("select body, audience from public.whatsapp_templates where name = 'askalert_plan_ended'")).rows[0];
+      assert.deepEqual(drafts, { audience: 'both', body: 'Hi {{name}}, your AskAlert {{plan_name}} plan ended on {{end_date}}. To renew, open {{plan_url}}. Reply STOP to stop messages.' });
+    },
+  },
+  {
     name: 'nudges at 80% and 100% of the allowance and when credit runs low, once a month, with no email',
     async run(ctx) {
       const who = await holder(ctx, 25);
@@ -136,9 +167,15 @@ export const tests = [
   {
     name: 'the migration rolls back and goes on again',
     async run(ctx) {
+      await ctx.admin.query(club.migration('20261211000377_plan_reminder_words', true));
+      const body = async () => (await ctx.admin.query("select body from public.whatsapp_templates where name = 'askalert_plan_ended'")).rows[0].body;
+      assert.match(await body(), /free allowance/);
+      assert.equal((await ctx.admin.query("select to_regprocedure('public.plan_fallback_words(text)') as f")).rows[0].f, null);
       await ctx.admin.query(club.migration('20261211000374_plan_reminders', true));
       assert.equal((await ctx.admin.query("select public.notification_group_for('lead_reminder') as g")).rows[0].g, 'reminders');
       await ctx.admin.query(club.migration('20261211000374_plan_reminders'));
+      await ctx.admin.query(club.migration('20261211000377_plan_reminder_words'));
+      assert.doesNotMatch(await body(), /free allowance/);
       assert.equal((await ctx.admin.query("select public.notification_group_for('plan.notice') as g")).rows[0].g, 'reminders');
     },
   },

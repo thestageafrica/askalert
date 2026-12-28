@@ -39,12 +39,16 @@ Emails need `RESEND_API_KEY` and `UNSUBSCRIBE_SECRET` on `process-jobs`; without
 ### WhatsApp templates to submit (drafts, not sent to Meta)
 
 Both: category Utility, language English. Variables with samples: `name` Ada, `plan_name` Starter, `end_date`
-12 Jan 2027, `plan_url` https://www.askalert.com/app/plan/
+12 Jan 2027, `plan_url` https://www.askalert.com/app/plan/. A vendor gets their own plan name (such as Vendor Pro) and
+https://www.askalert.com/vendor/plan/ instead.
 
 - `askalert_plan_ending`: Hi {{name}}, your AskAlert {{plan_name}} plan ends on {{end_date}}. It does not renew
   automatically. To renew, open {{plan_url}}. Reply STOP to stop messages.
-- `askalert_plan_ended`: Hi {{name}}, your AskAlert {{plan_name}} plan ended on {{end_date}}. You are now on the free
-  allowance. To renew, open {{plan_url}}. Reply STOP to stop messages.
+- `askalert_plan_ended`: Hi {{name}}, your AskAlert {{plan_name}} plan ended on {{end_date}}. To renew, open
+  {{plan_url}}. Reply STOP to stop messages.
+
+When Vendor Pro ends, the vendor moves to the Vendor Free plan with its own monthly lead alerts and chat messages. The app
+notice and the email name that plan and its current figures.
 
 ## Existing plans
 

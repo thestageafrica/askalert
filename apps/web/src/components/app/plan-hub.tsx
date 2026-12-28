@@ -179,7 +179,7 @@ export function PlanHubBody({ hub, extraPriceMinor: extraPrice, usageHref, onCha
             {current.free ? null : <p className="text-right text-lg font-extrabold text-orange-text">{countdownLabel(current.ends_at)}</p>}
           </div>
 
-          {hub.ended ? <p className={cn(muted, 'mt-2')}>Your plan ended on {lagosDate(hub.ended.ended_at)}. You are now on the free allowance below.</p> : null}
+          {hub.ended ? <p className={cn(muted, 'mt-2')}>Your plan ended on {lagosDate(hub.ended.ended_at)}. You are now on the {current.name} plan, with the allowance below.</p> : null}
           {current.free ? null : (
             <>
               {pctGone === null ? null : <div className="mt-3 h-2 overflow-hidden rounded-full bg-border/60" role="progressbar" aria-label="Time used on this plan" aria-valuenow={pctGone} aria-valuemin={0} aria-valuemax={100}>
