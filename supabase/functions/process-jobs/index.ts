@@ -33,6 +33,7 @@ import {
 import { createWhatsAppMediaRuntime, loadMediaConfig, purgeExpiredMessageMedia } from './media-runtime.ts';
 import { purgeRemovedChatPhotos } from './chat-photo-runtime.ts';
 import { deleteOldIdentityFiles } from './identity-file-runtime.ts';
+import { reportRetiredSecrets } from './retired-secrets.ts';
 import { runScanVendorDocumentJob } from './vendor-scan-runtime.ts';
 import { runProcessAvatarJob } from './process-avatar-runtime.ts';
 import { runDeleteVisitPhotoJob, runScanVisitPhotoJob } from './visit-photo-runtime.ts';
@@ -440,6 +441,11 @@ async function runDeskMaintenance(client: JobClient): Promise<Record<string, unk
     summary.identityFiles = await deleteOldIdentityFiles(client as never);
   } catch {
     summary.identityFiles = { ok: false };
+  }
+  try {
+    summary.retiredSecrets = await reportRetiredSecrets(client as never, (name) => Deno.env.get(name));
+  } catch {
+    summary.retiredSecrets = { ok: false };
   }
   try {
     const gate = loadSendGateAndGraph();

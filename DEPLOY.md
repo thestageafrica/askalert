@@ -397,7 +397,7 @@ npx supabase secrets set WHATSAPP_LIVE_ENABLED=true WHATSAPP_REPLY_MODE=allowlis
 Keep `WHATSAPP_MEDIA_DOWNLOAD=false` until you want inbound photos and voice notes saved. Allowlist tests can turn it on without leaving allowlist mode:
 
 ```powershell
-npx supabase secrets set WHATSAPP_MEDIA_DOWNLOAD=true WHATSAPP_MEDIA_RETENTION_DAYS=30 --yes
+npx supabase secrets set WHATSAPP_MEDIA_DOWNLOAD=true --yes
 node scripts/bundle-whatsapp-process.mjs
 node scripts/bundle-whatsapp-outbound.mjs
 npx supabase functions deploy process-jobs
@@ -406,18 +406,29 @@ npx supabase functions deploy process-jobs
 | Secret | Default | Notes |
 | --- | --- | --- |
 | `WHATSAPP_MEDIA_DOWNLOAD` | `false` | Download inbound image, audio, document, and video |
-| `WHATSAPP_MEDIA_RETENTION_DAYS` | `30` | `process-jobs` deletes older files unless `claim_hold` is set |
-| `WHATSAPP_MEDIA_MAX_IMAGE_BYTES` | `5242880` | 5 MB |
-| `WHATSAPP_MEDIA_MAX_AUDIO_BYTES` | `16777216` | 16 MB |
-| `WHATSAPP_MEDIA_MAX_DOCUMENT_BYTES` | `16777216` | 16 MB |
-| `WHATSAPP_MEDIA_MAX_VIDEO_BYTES` | `16777216` | 16 MB |
-| `WHATSAPP_MEDIA_MAX_PHOTOS` | `4` | Photos linked to one request |
-| `WHATSAPP_MEDIA_PER_HOUR` | `30` | Per WhatsApp identity |
 | `WHATSAPP_STT_ENABLED` | `true` | Voice notes. No transcript unless a provider URL is set |
-| `WHATSAPP_STT_DAILY_CAP` | `20` | Per identity, per UTC day. Records a `usage_events` row of type `stt` (150 kobo each, from unit-cost settings) plus duration and provider in `meta` |
 | `WHATSAPP_STT_URL` | empty | POST raw audio to `apps/stt-proxy`. Success JSON `{ version, text, quality, confidence: null, language, duration_seconds, provider }` |
 | `WHATSAPP_STT_API_KEY` | empty | Bearer token. Must match the Worker secret `ASKALERT_STT_KEY`. Never commit it |
 | `STT_PROVIDER` | `workers-ai` | Set on the Worker, not on this function. `workers-ai` (default), `openai`, or `deepgram` |
+
+**Retired secrets.** These are no longer read. Each is a setting in Admin, Usage costs and limits. Before the deploy, look up the value you set (Supabase shows only that a secret exists, so use your own record), put it in the setting, then remove the secret.
+
+| Secret, retired | Setting in Admin | Note |
+| --- | --- | --- |
+| `WHATSAPP_STT_DAILY_CAP` | Voice notes turned into text for one person in a day | same number |
+| `WHATSAPP_MEDIA_RETENTION_DAYS` | WhatsApp photos and voice notes are kept for | days |
+| `WHATSAPP_MEDIA_MAX_IMAGE_BYTES` | Largest WhatsApp image taken in | MB: bytes divided by 1048576 |
+| `WHATSAPP_MEDIA_MAX_AUDIO_BYTES` | Largest WhatsApp voice note taken in | MB |
+| `WHATSAPP_MEDIA_MAX_DOCUMENT_BYTES` | Largest WhatsApp document taken in | MB |
+| `WHATSAPP_MEDIA_MAX_VIDEO_BYTES` | Largest WhatsApp video taken in | MB |
+| `WHATSAPP_MEDIA_MAX_PHOTOS` | WhatsApp photos kept on one request | same number |
+| `WHATSAPP_MEDIA_PER_HOUR` | WhatsApp files one number can send in an hour | same number |
+
+```powershell
+npx supabase secrets unset WHATSAPP_STT_DAILY_CAP WHATSAPP_MEDIA_RETENTION_DAYS WHATSAPP_MEDIA_MAX_IMAGE_BYTES WHATSAPP_MEDIA_MAX_AUDIO_BYTES WHATSAPP_MEDIA_MAX_DOCUMENT_BYTES WHATSAPP_MEDIA_MAX_VIDEO_BYTES WHATSAPP_MEDIA_MAX_PHOTOS WHATSAPP_MEDIA_PER_HOUR
+```
+
+While one is still set, a super admin sees a warning at the top of Admin.
 
 Apply migration `20260354000001_stt_transcripts.sql` before redeploying `process-jobs`. It stores one transcript per media id so the same voice note is not transcribed twice.
 

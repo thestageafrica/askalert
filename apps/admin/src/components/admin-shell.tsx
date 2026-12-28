@@ -10,6 +10,7 @@ import { mayOpenPage, roleLabels } from '../lib/roles';
 import { AdminNotificationProvider, NotificationBell, useAdminNotifications } from './admin-notifications';
 import { adminBrowserClient } from '../lib/supabase-browser';
 import { fetchAvatarQueueCounts } from '../lib/avatar-admin';
+import { RetiredSecretsNotice } from './retired-secrets-notice';
 
 type NavItem = {
   href: string;
@@ -349,6 +350,7 @@ function AdminShellFrame({ children }: { children: ReactNode }) {
                 'flex min-h-0 flex-1 flex-col overflow-hidden',
             )}
           >
+            <RetiredSecretsNotice />
             {children}
           </div>
         </main>
