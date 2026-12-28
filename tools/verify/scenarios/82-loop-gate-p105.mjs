@@ -128,7 +128,7 @@ export const tests = [
         harness: 'tools/verify (DB + Edge stubs; fake Graph; Flutterwave sandbox RPCs)',
         scenarios: {},
       };
-      const ops = await createAdmin(admin, 'admin_operations');
+      const ops = await createAdmin(admin, 'admin_super');
       const slug = `p105-${randomUUID().slice(0, 6)}`;
       await publishCategory(admin, as, ops, slug);
 

@@ -54,7 +54,7 @@ export function UsageAdminView() {
       return;
     }
     if (!canGrant) {
-      setMessage('Only Super admin or Operations can grant credit.');
+      setMessage('Only a Super admin can grant credit.');
       return;
     }
     const amountMinor = parseNairaInput(creditNaira);
@@ -84,7 +84,7 @@ export function UsageAdminView() {
       return;
     }
     if (!canGrant) {
-      setMessage('Only Super admin or Operations can void credit.');
+      setMessage('Only a Super admin can void credit.');
       return;
     }
     const amountMinor = parseNairaInput(creditNaira);
@@ -226,6 +226,7 @@ export function UsageAdminView() {
               />
               <Input
                 label="Reason (required)"
+                hint="At least 10 characters."
                 value={creditReason}
                 disabled={!canGrant}
                 onChange={(event) => setCreditReason(event.target.value)}

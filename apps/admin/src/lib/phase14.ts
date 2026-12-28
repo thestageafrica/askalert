@@ -31,6 +31,6 @@ export type AdminCreditPack = z.infer<typeof creditPacksSchema>[number];
 
 export const walletLedgerSchema = z.object({
   balance_minor: z.number().int(),
-  rows: z.array(z.object({ id: z.string(), entry_type: z.string(), amount_credits: z.number().int(), balance_after: z.number().int(), reason: z.string(), created_at: z.string() })),
+  rows: z.array(z.object({ id: z.string(), entry_type: z.string(), amount_credits: z.number().int(), balance_after: z.number().int(), reason: z.string(), created_at: z.string(), staff_id: z.string().nullish() })),
 });
 export type WalletLedger = z.infer<typeof walletLedgerSchema>;

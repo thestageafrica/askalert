@@ -1,0 +1,68 @@
+# Plans and credits
+
+How paid plans work, what staff can change, and what is not built. Migrations 369 to 375. Nothing here is applied until
+the owner applies it.
+
+## How a plan works
+
+- A plan is bought for 1 to 6 months at the same checkout as everything else. It never renews by itself.
+- The monthly allowance starts again every month inside a longer term. Unused allowance is lost unless rollover is on.
+- Buying the same plan again adds the months after the current end date. Buying after it ended starts now.
+- Upgrading starts the higher plan now. The unused days of the old plan are taken off the price: days left times the
+  price before VAT, divided by the days in the term, rounded down to a whole naira and never more than the new price.
+- A lower plan starts when the current one ends. There is no refund.
+- The price, discount and allowance are stored on each purchase, so later changes never touch it.
+- Dates are Lagos dates.
+
+## Settings (Admin → Pricing and plans, super admin only, reason of 10 characters or more)
+
+| Setting | Default | What it does |
+|---|---|---|
+| Discount for 1, 2, 3, 4, 5, 6 months | 0, 5, 10, 10, 10, 10 % | Taken off before VAT |
+| `renew_window_days` | 7 | The Renew link shows this many days before the end |
+| `grace_days` | 0 | Days the plan keeps working after its end |
+| `rollover` | 0 (off) | Unused allowance goes into the next month of the same term |
+| `low_credit_requests` | 3 | Notice when credit covers fewer requests than this |
+
+Finance and read-only staff can look. Operations and support cannot open the catalogue.
+
+On a person's page a super admin can extend a plan by days, end it now, or change the credit. The older ways to give,
+take or void credit and to end a plan now need a super admin too. Operations can still give a plan.
+
+## Reminders
+
+An hourly job, silent between 21:00 and 07:00 Lagos. 7, 3 and 1 days before the end and on the end date: an app notice,
+a push and an email, each once. Notices at 80% and 100% of a monthly allowance, and for low credit, go to the app and
+push only. WhatsApp is used for the end-date messages only: inside the 24-hour window, or through an approved template.
+Emails need `RESEND_API_KEY` and `UNSUBSCRIBE_SECRET` on `process-jobs`; without them nothing is sent by email.
+
+### WhatsApp templates to submit (drafts, not sent to Meta)
+
+Both: category Utility, language English. Variables with samples: `name` Ada, `plan_name` Starter, `end_date`
+12 Jan 2027, `plan_url` https://www.askalert.com/app/plan/
+
+- `askalert_plan_ending`: Hi {{name}}, your AskAlert {{plan_name}} plan ends on {{end_date}}. It does not renew
+  automatically. To renew, open {{plan_url}}. Reply STOP to stop messages.
+- `askalert_plan_ended`: Hi {{name}}, your AskAlert {{plan_name}} plan ended on {{end_date}}. You are now on the free
+  allowance. To renew, open {{plan_url}}. Reply STOP to stop messages.
+
+## Existing plans
+
+The migration adds the new details to existing subscriptions and changes no balance, allowance or date. A plan with no
+end date cannot exist in the table today, so none becomes "legacy, no end date". Paid plans from before the change have
+no price on record, so they carry no upgrade credit. To count them on the live project (read only):
+
+```sql
+select s.mode, p.name, s.status, count(*) as plans,
+       count(*) filter (where s.price_paid_minor is null) as no_price_on_record,
+       count(*) filter (where s.ends_at is null) as no_end_date
+  from public.subscriptions s join public.plans p on p.id = s.plan_id
+ group by 1, 2, 3 order by 1, 2, 3;
+```
+
+## Not built
+
+- Plan refunds. The policy questions are in `docs/LEGAL_WORDING_NEEDED.md`.
+- The public Plans page and landing page still list the plans written in the code. Buyer prices and request numbers come
+  from the settings; new plans, names, badges and feature lines do not show there.
+- "Roll back" to an earlier plan version. The old figures are in the change history; type them in again.

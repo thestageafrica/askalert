@@ -109,3 +109,22 @@ Not published.
 - [A lead price buys the chance to quote, not a job. No refund is given automatically if the buyer picks nobody.]
 - [Welcome credit: not money, cannot be withdrawn, whether it expires (today it does not), and whether AskAlert may remove it.]
 - [Refunds of credit spent on a request or a lead.]
+
+---
+
+# Plans and credits
+
+Not published. The screens say only what the software does today.
+
+- [Plan refunds: none are built. May a person cancel a plan early, within how many days, and what is returned? Is the
+  answer different when they paid for 3 to 6 months, or when AskAlert staff end the plan?]
+- [Do credits expire? The screens say nothing either way until this is decided.]
+- [Upgrade credit. Draft: "The unused days of your old plan are taken off the price. This is a discount on this
+  purchase. It is not cash and is not added to your credit." When the unused days are worth more than the new plan, the
+  extra is lost today: is that acceptable, and must the person be told the amount before they agree?]
+- [Downgrade. Draft: "Your new plan starts when the current one ends. There is no refund for the current plan."]
+- [No automatic renewal. Draft: "Your plan does not renew automatically. We will remind you before it ends."]
+- [Paying for 2 to 6 months: what happens if the price or the allowance changes during the term. Today the person keeps
+  the price and allowance they bought until the end.]
+- [What the receipt must show for tax purposes, and whether it may be called an invoice.]
+- [Reminders by email, app notice and WhatsApp before a plan ends: whether they are service messages or marketing.]

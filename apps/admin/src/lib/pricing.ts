@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { formatNairaFromKobo } from './format-naira';
+import { PLAN_SETTINGS } from './plan-catalog';
 
 export const pricingSchema = z.object({
   fields: z.array(z.object({
@@ -51,8 +52,9 @@ export function typedValue(key: string, text: string): number | null {
 }
 
 export function historyValue(key: string, raw: string): string {
-  if (key.startsWith('plan_limits:')) return raw;
-  if (key.startsWith('plan_price:')) return formatNairaFromKobo(Number(raw));
+  if (/^plan_(limits|details|setting):/.test(key)) return raw;
+  if (key.startsWith('term_discount:')) return `${raw}%`;
+  if (/^plan_(price|new):/.test(key)) return formatNairaFromKobo(Number(raw));
   if (key.startsWith('category:')) return GROUP_NAMES[raw] ?? raw;
   return showPrice(key, Number(raw));
 }
@@ -64,5 +66,9 @@ export function historyName(key: string): string {
   if (kind === 'category') return `Category ${id}`;
   if (kind === 'plan_price') return `${PLAN_NAMES[id] ?? id} price`;
   if (kind === 'plan_limits') return `${PLAN_NAMES[id] ?? id} limits`;
+  if (kind === 'plan_new') return `New plan ${id}`;
+  if (kind === 'plan_details') return `${PLAN_NAMES[id] ?? id} wording and order`;
+  if (kind === 'term_discount') return `Discount for ${id} months`;
+  if (kind === 'plan_setting') return PLAN_SETTINGS[id]?.name ?? id;
   return PRICE_NAMES[key] ?? key;
 }

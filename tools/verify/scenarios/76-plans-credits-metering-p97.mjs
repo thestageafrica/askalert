@@ -63,7 +63,7 @@ export const tests = [
     name: 'allowance then credits; idempotency; per-mode isolation; race on last credit',
     async run({ admin, as }) {
       const buyer = await newUser(admin, 'P97 Buyer');
-      const ops = await createAdmin(admin, 'admin_operations');
+      const ops = await createAdmin(admin, 'admin_super');
 
       // Seed free plan assignment + tiny relay limit via subscription.
       await admin.query(

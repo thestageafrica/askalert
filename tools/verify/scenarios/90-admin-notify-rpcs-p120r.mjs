@@ -85,7 +85,7 @@ async function auditRows(admin, userId, action) {
 // ---------------------------------------------------------------------------
 export async function setup({ admin, as }) {
   const superAdmin = await createAdmin(admin, 'admin_super');
-  const ops = await createAdmin(admin, 'admin_operations');
+  const ops = await createAdmin(admin, 'admin_super');
   const support = await createAdmin(admin, 'admin_support');
 
   const buyer = await newBuyer(admin, 'P90 Buyer');

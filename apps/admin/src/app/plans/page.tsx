@@ -1,13 +1,13 @@
 'use client';
 
-import { CreditPacksPanel } from '../../components/credit-packs-panel';
-import { PlansAdminView } from '../../components/plans-admin-view';
+import { useRouter } from 'next/navigation';
+import { useEffect } from 'react';
 
+/** Plans moved to "Pricing and plans". Old links and bookmarks still land there. */
 export default function PlansPage() {
-  return (
-    <div className="space-y-6">
-      <PlansAdminView />
-      <CreditPacksPanel />
-    </div>
-  );
+  const router = useRouter();
+  useEffect(() => {
+    router.replace('/pricing/');
+  }, [router]);
+  return <p className="text-sm text-muted-foreground">Opening Pricing and plans…</p>;
 }

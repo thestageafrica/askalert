@@ -32,7 +32,7 @@ export function WalletLedgerList({ userId, mode }: { userId: string; mode: 'buye
         <ul className="space-y-1 text-xs">
           {ledger.rows.map((row) => (
             <li key={row.id} className="flex flex-wrap justify-between gap-2 border-t border-border py-1">
-              <span>{new Date(row.created_at).toLocaleString('en-NG', { timeZone: 'Africa/Lagos' })} · {row.entry_type} · {row.reason}</span>
+              <span>{new Date(row.created_at).toLocaleString('en-NG', { timeZone: 'Africa/Lagos' })} · {row.entry_type} · {row.reason}{row.staff_id ? ` · staff ${row.staff_id.slice(0, 8)}` : ''}</span>
               <span className="tabular-nums font-semibold">{formatNairaFromKobo(row.amount_credits)} → {formatNairaFromKobo(row.balance_after)}</span>
             </li>
           ))}

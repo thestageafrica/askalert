@@ -12,7 +12,8 @@ import { useOpsStore } from '../lib/ops-store';
 import { canSuspendUsers } from '../lib/roles';
 import { adminBrowserClient } from '../lib/supabase-browser';
 import { statusLabel } from '../lib/status-tone';
-import { WalletLedgerList } from './wallet-ledger';
+import { offeredPlansSchema } from '../lib/plan-catalog';
+import { UserPlanPanel } from './user-plan-panel';
 import { ConfirmDialog, DetailLayout, EmptyState, KeyFacts, Notice, PageHeader, Panel, StatusBadge, Timeline } from './admin-ui';
 
 type PhoneHistoryItem = {
@@ -217,6 +218,7 @@ export function UserDetailPage({ userId }: { userId: string }) {
   const [grantDays, setGrantDays] = useState('30');
   const [grantReason, setGrantReason] = useState('');
   const [planNotice, setPlanNotice] = useState<string | null>(null);
+  const [givenPlans, setGivenPlans] = useState([{ value: 'buyer_starter', label: 'Buyer Starter', mode: 'buyer' }, { value: 'vendor_pro', label: 'Vendor Pro', mode: 'vendor' }]);
   const [planBusy, setPlanBusy] = useState(false);
   const [planNotifId, setPlanNotifId] = useState<string | null>(null);
 
@@ -229,15 +231,6 @@ export function UserDetailPage({ userId }: { userId: string }) {
   const [resetNotifId, setResetNotifId] = useState<string | null>(null);
   const [skipNotify, setSkipNotify] = useState(false);
 
-  // Credits
-  const [creditMode, setCreditMode] = useState<'buyer' | 'vendor'>('buyer');
-  const [creditAction, setCreditAction] = useState<'grant' | 'revoke'>('grant');
-  const [creditAmount, setCreditAmount] = useState('');
-  const [creditReason, setCreditReason] = useState('');
-  const [creditNotice, setCreditNotice] = useState<string | null>(null);
-  const [creditBusy, setCreditBusy] = useState(false);
-  const [creditNotifId, setCreditNotifId] = useState<string | null>(null);
-
   const [confirm, setConfirm] = useState<{ title: string; description: string; label: string; danger?: boolean; run: () => Promise<void> } | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
 
@@ -245,6 +238,15 @@ export function UserDetailPage({ userId }: { userId: string }) {
   const canRelease = role === 'super_admin' || role === 'operations';
   const canManagePlans = role === 'super_admin' || role === 'operations';
   const canResetUsage = role === 'super_admin' || role === 'operations' || role === 'support';
+
+  // The paid plans on offer, as kept in the catalogue.
+  useEffect(() => {
+    if (!canManagePlans) return;
+    void adminBrowserClient()?.from('plans').select('slug, name, audience').eq('disabled', false).gt('ladder_rank', 0).order('sort_order').then(({ data }) => {
+      const plans = offeredPlansSchema.safeParse(data);
+      if (plans.success && plans.data.length) setGivenPlans(plans.data.map((p) => ({ value: p.slug, label: p.name, mode: p.audience })));
+    });
+  }, [canManagePlans]);
 
   // Sync grant slug when planMode changes.
   useEffect(() => {
@@ -264,7 +266,6 @@ export function UserDetailPage({ userId }: { userId: string }) {
     if (!hasActiveVendor) {
       setPlanMode('buyer');
       setResetMode('buyer');
-      setCreditMode('buyer');
     }
   }, [hasActiveVendor]);
 
@@ -381,33 +382,6 @@ export function UserDetailPage({ userId }: { userId: string }) {
     await loadPlans();
   }
 
-  async function revokePlan() {
-    const client = adminBrowserClient();
-    if (!client || !UUID_RE.test(id)) return;
-    setPlanBusy(true);
-    setPlanNotice(null);
-    const { data: revokeData, error } = await adminRpc<{ notification_id?: string }>(client, 'admin_revoke_plan', {
-      p_user_id: id,
-      p_mode: planMode,
-      p_reason: grantReason.trim(),
-    });
-    setPlanBusy(false);
-    if (error) {
-      setPlanNotice(
-        error.message.includes('reason_required')
-          ? 'Add a reason of at least 5 characters.'
-          : error.message.includes('forbidden')
-            ? 'Your role cannot do this.'
-            : `Error: ${error.message}`,
-      );
-      return;
-    }
-    setGrantReason('');
-    setPlanNotifId(revokeData?.notification_id ?? null);
-    setPlanNotice(`${planMode} plan revoked (downgraded to free). Reloading…`);
-    await loadPlans();
-  }
-
   async function resetUsage() {
     const client = adminBrowserClient();
     if (!client || !UUID_RE.test(id)) return;
@@ -434,43 +408,6 @@ export function UserDetailPage({ userId }: { userId: string }) {
       `Reset done: ${data?.deleted ?? 0} usage event(s) deleted` +
         (data?.whatsapp_free_reset ? `, WhatsApp free-ask counter cleared` : '') +
         '.',
-    );
-    await loadPlans();
-  }
-
-  async function applyCredits() {
-    const client = adminBrowserClient();
-    if (!client || !UUID_RE.test(id)) return;
-    const amount = parseInt(creditAmount, 10);
-    if (isNaN(amount) || amount < 1) {
-      setCreditNotice('Enter a whole number of credits (minimum 1).');
-      return;
-    }
-    setCreditBusy(true);
-    setCreditNotice(null);
-    const fn = creditAction === 'grant' ? 'admin_grant_credits' : 'admin_revoke_credits';
-    const { data, error } = await adminRpc<{ balance_after?: number; ok?: boolean; notification_id?: string }>(client, fn, {
-      p_user_id: id,
-      p_mode: creditMode,
-      p_amount_credits: amount,
-      p_reason: creditReason.trim(),
-    });
-    setCreditBusy(false);
-    if (error) {
-      setCreditNotice(
-        error.message.includes('insufficient_credits')
-          ? 'Not enough credits to revoke that amount.'
-          : error.message.includes('reason_required')
-            ? 'Add a reason of at least 5 characters.'
-            : `Error: ${error.message}`,
-      );
-      return;
-    }
-    setCreditAmount('');
-    setCreditReason('');
-    setCreditNotifId(data?.notification_id ?? null);
-    setCreditNotice(
-      `Credits ${creditAction === 'grant' ? 'granted' : 'revoked'}. New balance: ${data?.balance_after ?? '?'}.`,
     );
     await loadPlans();
   }
@@ -659,8 +596,9 @@ export function UserDetailPage({ userId }: { userId: string }) {
 
   const aside = (
     <>
+      {UUID_RE.test(id) ? availableModes.map((m) => <UserPlanPanel key={m} userId={id} mode={m} onChanged={() => void loadPlans()} />) : null}
       {canManagePlans ? (
-        <Panel id="grant" title="Grant or revoke plan" description="Grant sets an expiry and cancels the current paid plan. Revoke returns to free immediately. Every action is audited.">
+        <Panel id="grant" title="Give a plan" description="Sets an end date and replaces the current paid plan. Every action is audited.">
           <div className="space-y-3">
             <Select
               label="Mode"
@@ -671,7 +609,7 @@ export function UserDetailPage({ userId }: { userId: string }) {
             <Select
               label="Plan"
               value={grantSlug}
-              options={planMode === 'buyer' ? [{ value: 'buyer_starter', label: 'Buyer Starter' }] : [{ value: 'vendor_pro', label: 'Vendor Pro' }]}
+              options={givenPlans.filter((p) => p.mode === planMode)}
               onChange={(event) => setGrantSlug(event.target.value)}
             />
             <Input label="Days (for grant)" hint="1 to 3650." type="number" min={1} max={3650} value={grantDays} onChange={(event) => setGrantDays(event.target.value)} />
@@ -690,21 +628,6 @@ export function UserDetailPage({ userId }: { userId: string }) {
                 }
               >
                 Grant plan
-              </Button>
-              <Button
-                variant="secondary"
-                disabled={planBusy || grantReason.trim().length < 5}
-                onClick={() =>
-                  setConfirm({
-                    title: 'Revoke to the free plan?',
-                    description: 'The paid plan ends immediately.',
-                    label: 'Revoke plan',
-                    danger: true,
-                    run: revokePlan,
-                  })
-                }
-              >
-                Revoke to free
               </Button>
             </div>
           </div>
@@ -767,46 +690,6 @@ export function UserDetailPage({ userId }: { userId: string }) {
             >
               Reset selected meters
             </Button>
-          </div>
-        </Panel>
-      ) : null}
-
-      {canManagePlans ? (
-        <Panel id="credits" title="Credits" description="Grant adds credits to the wallet via a ledger entry. Revoke removes them. Never edit balances directly. Every action is audited.">
-          <div className="space-y-3">
-            <Select
-              label="Mode"
-              value={creditMode}
-              options={availableModes.map((m) => ({ value: m, label: m === 'buyer' ? 'Buyer' : 'Vendor' }))}
-              onChange={(event) => setCreditMode(event.target.value as 'buyer' | 'vendor')}
-            />
-            <Select
-              label="Action"
-              value={creditAction}
-              options={[
-                { value: 'grant', label: 'Grant' },
-                { value: 'revoke', label: 'Revoke' },
-              ]}
-              onChange={(event) => setCreditAction(event.target.value as 'grant' | 'revoke')}
-            />
-            <Input label="Credits" hint="Whole number." type="number" min={1} value={creditAmount} onChange={(event) => setCreditAmount(event.target.value)} />
-            <Input label="Reason (required)" hint="At least 5 characters. Audited." value={creditReason} onChange={(event) => setCreditReason(event.target.value)} maxLength={500} />
-            {planNoticeView(creditNotice, creditNotifId)}
-            {user ? <WalletLedgerList userId={id} mode={creditMode} /> : null}
-            <Gate rpc="admin_grant_credits"><Button
-              disabled={creditBusy || creditReason.trim().length < 5 || !creditAmount || parseInt(creditAmount, 10) < 1}
-              onClick={() =>
-                setConfirm({
-                  title: creditAction === 'grant' ? 'Grant these credits?' : 'Revoke these credits?',
-                  description: `${creditAmount} credits ${creditAction === 'grant' ? 'added to' : 'removed from'} the ${creditMode} wallet.`,
-                  label: creditAction === 'grant' ? 'Grant credits' : 'Revoke credits',
-                  danger: creditAction === 'revoke',
-                  run: applyCredits,
-                })
-              }
-            >
-              {creditAction === 'grant' ? 'Grant credits' : 'Revoke credits'}
-            </Button></Gate>
           </div>
         </Panel>
       ) : null}

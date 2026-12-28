@@ -2,8 +2,7 @@
 import { z } from 'zod';
 import { listPlans, planDefinitionSchema } from '@askalert/core';
 import type { AskAlertSupabase } from '@askalert/db';
-import { adminRpc } from './admin-rpc';
-import type { AdminPlanRecord, PlanDraftInput } from './plan-admin';
+import type { AdminPlanRecord } from './plan-admin';
 
 const PRICE_KEYS: Record<string, string> = { plan_buyer_starter: 'buyer_starter_price_minor', plan_vendor_pro: 'vendor_pro_price_minor' };
 const CHECKOUT_DEFAULTS: Record<string, number> = { plan_buyer_starter: 300_000, plan_vendor_pro: 500_000 };
@@ -60,30 +59,4 @@ export async function fetchPlans(client: AskAlertSupabase): Promise<AdminPlanRec
   ]);
   if (versions.error || settings.error) return null;
   return toPlanRecords(versions.data, settings.data);
-}
-
-/** Only the limits the Plans page edits; the database keeps the rest. */
-export function editableLimits(audience: AdminPlanRecord['audience'], limits: PlanDraftInput['limits']) {
-  const keys = audience === 'buyer' ? (['requestsPerMonth'] as const) : (['maxServiceAreas', 'maxStates', 'allowStatewide', 'leadAlertsPerMonth'] as const);
-  return Object.fromEntries(keys.flatMap((key) => (limits[key] === undefined || limits[key] === null ? [] : [[key, limits[key]]])));
-}
-
-const PUBLISH_ERRORS: [string, string][] = [
-  ['permission_denied', 'Only a Super admin can change plans.'],
-  ['reason_required', 'Write a change note of at least 10 characters.'],
-  ['version_conflict', 'This plan changed since you opened it. Reload the page and try again.'],
-  ['out_of_bounds', 'A figure is outside its limits. A free plan has no price; a paid one is ₦100 to ₦1,000,000.'],
-];
-
-export async function publishPlanRemote(client: AskAlertSupabase, planId: string, baseVersion: number, draft: PlanDraftInput): Promise<{ ok: true } | { ok: false; error: string }> {
-  const res = await adminRpc(client, 'admin_publish_plan', {
-    p_plan_id: planId,
-    p_base_version: baseVersion,
-    p_price_minor: draft.priceMinor,
-    p_limits: editableLimits(draft.audience, draft.limits),
-    p_reason: draft.changeNote,
-  });
-  if (!res.error) return { ok: true };
-  const message = res.error.message;
-  return { ok: false, error: PUBLISH_ERRORS.find(([code]) => message.includes(code))?.[1] ?? 'The plan was not saved.' };
 }

@@ -61,8 +61,6 @@ const REASONS: [string, string][] = [
 ];
 const METHODS = ['card', 'banktransfer', 'ussd', 'account', 'applepay', 'googlepay'];
 const PRICES: [string, string][] = [
-  ['buyer_starter_price_minor', 'Buyer Starter price (₦)'],
-  ['vendor_pro_price_minor', 'Vendor Pro price (₦)'],
   ['credit_pack_minor', 'Credit pack price (₦)'],
 ];
 
@@ -261,6 +259,7 @@ export function ProcessingFeeSettings({ locked }: { locked: boolean }) {
           <Input label="Reason for change" value={reason} onChange={(e) => setReason(e.target.value)} />
           <Gate rpc="admin_update_rate_settings"><Button size="md" disabled={!ready || Object.keys(patch).length === 0} onClick={() => void save()}>Save processing fee settings</Button></Gate>
           <div className="space-y-2">
+            <p className="text-xs text-muted-foreground">Plan prices are set in Pricing and plans.</p>
             {PRICES.map(([key, label]) => (
               <div key={key} className="flex items-end gap-2">
                 <Input label={label} inputMode="decimal" placeholder={prices[key] == null ? 'Not set' : String(prices[key] / 100)}

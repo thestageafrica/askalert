@@ -18,12 +18,9 @@ import {
 import {
   getLiveVersion,
   planFromCatalogue,
-  publishPlanVersion,
-  rollbackPlanVersion,
   type AdminPlanRecord,
-  type PlanDraftInput,
 } from './plan-admin';
-import { fetchPlans, publishPlanRemote } from './plans-remote';
+import { fetchPlans } from './plans-remote';
 import { useAdminAuth } from './admin-auth';
 import {
   fetchUnitCosts,
@@ -82,10 +79,6 @@ type BillingAdminStore = {
   unitCosts: UnitCostSettings;
   thresholds: CostAlertThresholds;
   auditLog: AuditEntry[];
-  publishPlan: (planId: string, draft: PlanDraftInput) => Promise<{ ok: true } | { ok: false; error: string }>;
-  rollbackPlan: (planId: string, version: number, reason: string) => Promise<{ ok: true } | { ok: false; error: string }>;
-  /** False when the saved plans could not be read: what is shown is then only the starting catalogue. */
-  plansLoaded: boolean;
   grantCredit: (input: {
     userId: string;
     amountMinor: number;
@@ -215,7 +208,6 @@ export function BillingAdminProvider({ children }: { children: ReactNode }) {
   const [plans, setPlans] = useState<AdminPlanRecord[]>(() =>
     listPlans(true).map(planFromCatalogue),
   );
-  const [plansLoaded, setPlansLoaded] = useState(false);
   const [users, setUsers] = useState(seedUsers);
   const [events, setEvents] = useState(seedEvents);
   const [unitCosts, setUnitCostsState] = useState<UnitCostSettings>(DEFAULT_UNIT_COSTS);
@@ -236,7 +228,6 @@ export function BillingAdminProvider({ children }: { children: ReactNode }) {
     const saved = await fetchPlans(client);
     if (saved) {
       setPlans(saved);
-      setPlansLoaded(true);
     }
     const [nextUsers, nextEvents, nextCosts] = await Promise.all([
       fetchUsageUsers(client),
@@ -269,54 +260,6 @@ export function BillingAdminProvider({ children }: { children: ReactNode }) {
     void refreshBilling();
   }, [authReady, liveFromServer, refreshBilling]);
 
-  const publishPlan = useCallback(async (planId: string, draft: PlanDraftInput) => {
-    const target = plans.find((plan) => plan.id === planId);
-    if (!target) {
-      return { ok: false as const, error: 'Plan not found' };
-    }
-    const result = publishPlanVersion(target, draft);
-    if (!result.ok) {
-      return { ok: false as const, error: result.error };
-    }
-    if (liveFromServer) {
-      const client = adminBrowserClient();
-      if (!client || !plansLoaded) return { ok: false as const, error: 'The saved plans are not loaded. Reload the page.' };
-      const saved = await publishPlanRemote(client, planId, target.currentVersion, draft);
-      if (saved.ok) await refreshBilling();
-      return saved;
-    }
-    setPlans((current) =>
-      current.map((item) => (item.id === planId ? result.plan : item)),
-    );
-    return { ok: true as const };
-  }, [plans, plansLoaded, liveFromServer, refreshBilling]);
-
-  const rollbackPlan = useCallback(async (planId: string, version: number, reason: string) => {
-    // Saved plans keep every version: going back publishes the old figures again as the newest one.
-    if (liveFromServer) {
-      const target = plans.find((plan) => plan.id === planId);
-      const old = target?.versions.find((item) => item.version === version);
-      if (!target || !old) return { ok: false as const, error: 'Version not found' };
-      return publishPlan(planId, {
-        slug: target.slug, audience: target.audience, name: target.name, disabled: target.disabled, currency: 'NGN',
-        priceMinor: old.priceMinor, periodDays: old.periodDays, limits: old.limits, features: old.features, changeNote: reason,
-      });
-    }
-    try {
-      setPlans((current) =>
-        current.map((plan) =>
-          plan.id === planId ? rollbackPlanVersion(plan, version) : plan,
-        ),
-      );
-      return { ok: true as const };
-    } catch (error) {
-      return {
-        ok: false as const,
-        error: error instanceof Error ? error.message : 'Could not roll back',
-      };
-    }
-  }, [liveFromServer, plans, publishPlan]);
-
   const grantCredit = useCallback(
     async (input: {
       userId: string;
@@ -325,8 +268,8 @@ export function BillingAdminProvider({ children }: { children: ReactNode }) {
       actorRole: string;
     }) => {
       const reason = input.reason.trim();
-      if (reason.length < 3) {
-        return { ok: false as const, error: 'A reason is required.' };
+      if (reason.length < 10) {
+        return { ok: false as const, error: 'Write a reason of at least 10 characters.' };
       }
       if (!Number.isInteger(input.amountMinor) || input.amountMinor <= 0) {
         return { ok: false as const, error: 'Credit must be a positive Naira amount.' };
@@ -401,8 +344,8 @@ export function BillingAdminProvider({ children }: { children: ReactNode }) {
       actorRole: string;
     }) => {
       const reason = input.reason.trim();
-      if (reason.length < 3) {
-        return { ok: false as const, error: 'A reason is required.' };
+      if (reason.length < 10) {
+        return { ok: false as const, error: 'Write a reason of at least 10 characters.' };
       }
       if (!Number.isInteger(input.amountMinor) || input.amountMinor <= 0) {
         return { ok: false as const, error: 'Amount must be a positive Naira amount.' };
@@ -462,9 +405,6 @@ export function BillingAdminProvider({ children }: { children: ReactNode }) {
       unitCosts,
       thresholds,
       auditLog,
-      publishPlan,
-      rollbackPlan,
-      plansLoaded,
       grantCredit,
       voidCredit,
       refreshBilling,
@@ -479,9 +419,6 @@ export function BillingAdminProvider({ children }: { children: ReactNode }) {
       unitCosts,
       thresholds,
       auditLog,
-      publishPlan,
-      rollbackPlan,
-      plansLoaded,
       grantCredit,
       voidCredit,
       refreshBilling,

@@ -38,16 +38,12 @@ export function canEditDeskSettings(role: AdminUiRole): boolean {
   return role === 'super_admin' || role === 'operations' || role === 'support';
 }
 
-export function canEditPlans(role: AdminUiRole): boolean {
-  return role === 'super_admin';
-}
-
 export function canEditUnitCosts(role: AdminUiRole): boolean {
   return role === 'super_admin' || role === 'operations';
 }
 
 export function canGrantCredits(role: AdminUiRole): boolean {
-  return role === 'super_admin' || role === 'operations';
+  return role === 'super_admin';
 }
 
 export function canEditPublicPages(role: AdminUiRole): boolean {

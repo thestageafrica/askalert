@@ -564,6 +564,6 @@ It needs the request number recorded on every metered send first.
 
 ### Plan prices and coverage limits
 
-Admin → **Plans** publishes a new version of a plan: the Starter and Vendor Pro checkout price, buyer requests a month,
-and vendor coverage and lead alerts. Super admin only, with a note of at least 10 characters. Rolling back publishes the
-older figures again. Running periods keep their version. Changes are listed in the history on Admin → Pricing.
+Admin → **Pricing and plans** holds every plan: name, wording, badge, order, price, allowances, the discount for paying
+longer, the plan rules and the change history. It replaced the separate Plans page. Super admin only, with a reason of at
+least 10 characters. People keep what they bought until it ends. See `docs/PLANS_AND_CREDITS.md`.

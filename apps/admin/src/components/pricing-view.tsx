@@ -3,12 +3,15 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Button, Input } from '@askalert/ui';
 import { GROUP_NAMES, PRICE_NAMES, groupsSchema, historyName, historyValue, isCount, pricingSchema, showPrice, typedValue, type PriceField, type PriceGroups, type Pricing } from '../lib/pricing';
+import { catalogSchema, planProblem, type PlanCatalog } from '../lib/plan-catalog';
 import { can } from '../lib/permissions';
 import { useAdminStore } from '../lib/admin-store';
 import { adminRpc } from '../lib/admin-rpc';
 import { adminBrowserClient } from '../lib/supabase-browser';
 import { LoadingRows, Notice, PageHeader, Panel } from './admin-ui';
+import { CreditPacksPanel } from './credit-packs-panel';
 import { Gate } from './gate';
+import { PlanCatalogEditor } from './plan-catalog-editor';
 
 const when = (iso: string) => new Date(iso).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Africa/Lagos' });
 
@@ -40,6 +43,7 @@ function Field({ field, reason, editable, onSave }: { field: PriceField; reason:
 export function PricingView() {
   const { role } = useAdminStore();
   const [pricing, setPricing] = useState<Pricing | null>(null);
+  const [catalog, setCatalog] = useState<PlanCatalog | null>(null);
   const [groups, setGroups] = useState<PriceGroups>([]);
   const [reason, setReason] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
@@ -48,10 +52,13 @@ export function PricingView() {
   const load = useCallback(async () => {
     const client = adminBrowserClient();
     if (!client) return setNotice('Sign in required.');
-    const [p, g] = await Promise.all([adminRpc(client, 'admin_get_pricing'), adminRpc(client, 'admin_list_price_groups')]);
+    const [p, g, c] = await Promise.all([adminRpc(client, 'admin_get_pricing'), adminRpc(client, 'admin_list_price_groups'), adminRpc(client, 'admin_get_plan_catalog')]);
     const parsed = pricingSchema.safeParse(p.data);
     if (p.error || !parsed.success) return setNotice('Could not read the prices.');
     setPricing(parsed.data);
+    const plans = catalogSchema.safeParse(c.data);
+    if (plans.success) setCatalog(plans.data);
+    else setNotice('Could not read the plans.');
     const list = groupsSchema.safeParse(g.data);
     if (list.success) setGroups(list.data);
   }, []);
@@ -63,7 +70,7 @@ export function PricingView() {
     const client = adminBrowserClient();
     if (!client) return setNotice('Sign in required.');
     const res = await adminRpc(client, fn, { ...args, p_reason: reason.trim() });
-    setNotice(res.error ? `Not saved: ${res.error.message}` : 'Saved. New charges use it from now.');
+    setNotice(res.error ? planProblem(res.error.message) : 'Saved. New purchases and charges use it from now.');
     if (!res.error) {
       setReason('');
       await load();
@@ -80,14 +87,15 @@ export function PricingView() {
 
   return (
     <div className="space-y-6">
-      <PageHeader eyebrow="Money" title="Pricing" description="A change applies to new charges only. Past charges and balances stay as they are." />
+      <PageHeader eyebrow="Money" title="Pricing and plans" description="A change applies to new purchases and charges only. Past charges, balances and plans people already have stay as they are." />
       {notice ? <Notice tone={notice.startsWith('Saved') ? 'success' : 'warning'}>{notice}</Notice> : null}
       {editable ? <Input label="Reason for the change" hint="At least 10 characters. Write it, then press Save." value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} /> : <Notice tone="warning">Only a super admin can change prices.</Notice>}
       {pricing === null ? <LoadingRows rows={4} label="Loading prices" /> : (
         <>
-          <Panel title="Buyers">
+          {catalog ? <PlanCatalogEditor catalog={catalog} editable={editable} ready={reason.trim().length >= 10} change={(fn, args) => void change(fn, args)} /> : null}
+          <Panel title="Extra buyer request">
             <div className="space-y-2">
-              {section(['buyer_free_requests', 'buyer_starter_requests', 'buyer_extra_request'])}
+              {section(['buyer_extra_request'])}
               <p className="text-sm text-muted-foreground">What a buyer sees: {of('buyer_free_requests')?.value} requests a month free, then {money('buyer_extra_request')} each from their credit.</p>
             </div>
           </Panel>
@@ -109,12 +117,13 @@ export function PricingView() {
               </ul>
             </div>
           </Panel>
-          <Panel title="Welcome credit" description="Given once when a vendor is first approved. 0 turns it off. Credit packs are set under Plans.">
+          <Panel title="Welcome credit" description="Given once when a vendor is first approved. 0 turns it off.">
             <div className="space-y-2">
               {section(['welcome_credit'])}
               <p className="text-sm text-muted-foreground">What a vendor sees in their history: Welcome credit, {money('welcome_credit')}.</p>
             </div>
           </Panel>
+          {can(role, 'admin_save_credit_pack') ? <CreditPacksPanel /> : null}
           <Panel title="Change history">
             {pricing.history.length === 0 ? <p className="text-sm text-muted-foreground">No change yet.</p> : (
               <ul className="space-y-2">
