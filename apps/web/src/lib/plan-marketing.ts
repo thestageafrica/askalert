@@ -17,12 +17,15 @@ export function planPriceLabel(plan: PlanDefinition): string {
 }
 
 /** Plain-English bullets from plan limits for marketing. */
-export function planFeatureLines(plan: PlanDefinition, options: { assist?: boolean } = {}): string[] {
+export function planFeatureLines(plan: PlanDefinition, options: { assist?: boolean; extraRequestMinor?: number } = {}): string[] {
   const lines: string[] = [];
   const { limits } = plan;
 
   if (limits.requestsPerMonth != null) {
     lines.push(`${limits.requestsPerMonth} requests per month`);
+    if (options.extraRequestMinor) {
+      lines.push(`Then ${formatNaira({ amountKobo: options.extraRequestMinor, currency: 'NGN' })} for each extra request, from your credit`);
+    }
   }
   if (limits.vendorsPerRequest != null) {
     lines.push(`Up to ${limits.vendorsPerRequest} vendors per request`);

@@ -18,6 +18,7 @@ import { navigateStatic } from '../../lib/app/static-nav';
 import { useFeatureSwitches } from '../../lib/app/feature-switches';
 import { AGENT_MODES_OFF, withoutOffModes } from '../../lib/app/agent-modes';
 import { useAgentModes } from '../../lib/app/use-agent-modes';
+import { usePublicPrices } from '../../lib/app/public-prices';
 
 const DEV_SANDBOX = process.env.NEXT_PUBLIC_DEV_SANDBOX_CHECKOUT === 'true';
 
@@ -103,6 +104,7 @@ function AllowanceBar({
 
 export function PlanView({ mode = 'buyer' }: { mode?: 'buyer' | 'vendor' }) {
   const modes = useAgentModes() ?? AGENT_MODES_OFF;
+  const prices = usePublicPrices();
   const switches = useFeatureSwitches();
   const {
     state,
@@ -295,6 +297,9 @@ export function PlanView({ mode = 'buyer' }: { mode?: 'buyer' | 'vendor' }) {
             ) : (
               <>
                 <AllowanceBar label="Requests this month" used={reqInfo.used} limit={limits?.requestsPerMonth} />
+                {prices?.buyer_extra_request_minor ? (
+                  <p className="text-sm text-muted-foreground">After your allowance, each extra request costs {formatNaira({ amountKobo: prices.buyer_extra_request_minor, currency: 'NGN' })} from your credit.</p>
+                ) : null}
                 <AllowanceBar label="Chat messages" used={relayInfo.used} limit={limits?.relayedMessages} />
                 {modes.assist ? (
                   <AllowanceBar label="Assist suggestions" used={aiInfo.used} limit={limits?.aiSuggestions} />
@@ -405,7 +410,7 @@ export function PlanView({ mode = 'buyer' }: { mode?: 'buyer' | 'vendor' }) {
             <p className="text-sm text-muted-foreground">
               {isVendor
                 ? 'Unlimited alerts, priority matching, and more jobs per month.'
-                : `${starter ? formatNaira({ amountKobo: starter.priceMinor, currency: 'NGN' }) : '₦3,000'} for 30 days — 6× more asks${modes.autopilot ? ', WhatsApp chat, and Autopilot credits.' : ' and WhatsApp chat.'}`}
+                : `${formatNaira({ amountKobo: prices?.buyer_starter_price_minor ?? starter?.priceMinor ?? 0, currency: 'NGN' })} for 30 days — ${prices?.buyer_starter_requests ?? starter?.limits.requestsPerMonth} requests a month${modes.autopilot ? ', WhatsApp chat, and Autopilot credits.' : ' and WhatsApp chat.'}`}
             </p>
             <div className="mt-3 flex flex-col gap-2">
               {!isVendor ? (
@@ -430,12 +435,12 @@ export function PlanView({ mode = 'buyer' }: { mode?: 'buyer' | 'vendor' }) {
       >
         <p className="text-sm text-muted-foreground">
           {purchaseKind === 'starter_pass'
-            ? `30 days of Starter — 6× more asks${modes.autopilot ? ', WhatsApp chat, and Autopilot credits.' : ' and WhatsApp chat.'}`
+            ? `30 days of Starter — ${prices?.buyer_starter_requests ?? starter?.limits.requestsPerMonth} requests a month${modes.autopilot ? ', WhatsApp chat, and Autopilot credits.' : ' and WhatsApp chat.'}`
             : 'Add credits to your wallet. Spend on requests, boosts, and future features.'}
         </p>
         <p className="mt-3 text-2xl font-extrabold text-foreground">
           {purchaseKind === 'starter_pass'
-            ? formatNaira({ amountKobo: starter?.priceMinor ?? 300_000, currency: 'NGN' })
+            ? formatNaira({ amountKobo: prices?.buyer_starter_price_minor ?? starter?.priceMinor ?? 0, currency: 'NGN' })
             : formatNaira({ amountKobo: creditPackMinor, currency: 'NGN' })}
         </p>
         {purchaseError ? (

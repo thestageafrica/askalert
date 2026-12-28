@@ -11,11 +11,13 @@ import {
   planFeatureLines,
   planPriceLabel,
 } from '../../lib/plan-marketing';
+import { usePublicPrices, withPrices } from '../../lib/app/public-prices';
 import { getWhatsAppUrl } from '../../lib/site';
 import { useAgentModes } from '../../lib/app/use-agent-modes';
 
 export function Plans() {
-  const buyers = marketingBuyerPlans();
+  const prices = usePublicPrices();
+  const buyers = marketingBuyerPlans().map((plan) => withPrices(plan, prices));
   const vendor = marketingVendorPlan();
   const starterUrl = getWhatsAppUrl('Hi AskAlert, I want Starter.');
   const vendorUrl = getWhatsAppUrl('Hi AskAlert, I want to join as a vendor.');
@@ -96,7 +98,8 @@ function PlanCard({
   cta: ReactNode;
   className?: string;
 }) {
-  const lines = planFeatureLines(plan, { assist: useAgentModes()?.assist === true });
+  const extraRequestMinor = usePublicPrices()?.buyer_extra_request_minor;
+  const lines = planFeatureLines(plan, { assist: useAgentModes()?.assist === true, extraRequestMinor });
 
   return (
     <article

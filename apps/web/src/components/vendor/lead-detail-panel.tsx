@@ -35,6 +35,7 @@ import { LEAD_STEPS, leadStep } from '../../lib/app/list-cards';
 import { LeadBookingCard } from './lead-booking-card';
 import { SupportId } from '../app/support-id';
 import { openLeadChat } from '../../lib/app/booking-links-remote';
+import { LeadPriceNote } from './lead-price-note';
 
 type QuoteMode = 'send' | 'rate_card' | 'inspection_offer' | null;
 
@@ -471,6 +472,8 @@ export function LeadDetailPanel({
           {message}
         </p>
       ) : null}
+
+      <LeadPriceNote key={detail.id} leadId={detail.id} />
 
       {mode === 'send' || mode === 'rate_card' ? (
         <div className="mt-4 rounded-2xl border border-border/60 p-3">

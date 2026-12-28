@@ -10,6 +10,7 @@ const SWITCH_NAMES: Record<string, string> = {
   chat_photos_buyer: 'Chat photos: buyers',
   chat_photos_vendor: 'Chat photos: vendors',
   chat_photo_retention: 'Delete chat photos after 30 days (not while a claim is open)',
+  lead_pricing: 'Charge vendors a lead price when they quote',
   club_enabled: 'Ivy Business Club (Import in buyer mode, Export in vendor mode)',
   club_payments: 'Ivy Business Club payments (sandbox only)',
 };

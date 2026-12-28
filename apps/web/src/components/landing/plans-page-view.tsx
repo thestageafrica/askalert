@@ -13,6 +13,7 @@ import {
   planPriceLabel,
   plansFaqItems,
 } from '../../lib/plan-marketing';
+import { usePublicPrices, withPrices } from '../../lib/app/public-prices';
 import { getWhatsAppUrl } from '../../lib/site';
 import { useAgentModes } from '../../lib/app/use-agent-modes';
 import { loadPublicSitePage } from '../../lib/site-pages';
@@ -22,7 +23,8 @@ import { SiteHeader } from './site-header';
 
 export function PlansPageView() {
   const assist = useAgentModes()?.assist === true;
-  const buyers = marketingBuyerPlans();
+  const prices = usePublicPrices();
+  const buyers = marketingBuyerPlans().map((plan) => withPrices(plan, prices));
   const vendor = marketingVendorPlan();
   const starterUrl = getWhatsAppUrl('Hi AskAlert, I want Starter.');
   const vendorUrl = getWhatsAppUrl('Hi AskAlert, I want to join as a vendor.');
@@ -229,6 +231,7 @@ function FullPlanCard({
   featured: boolean;
   cta: ReactNode;
 }) {
+  const extraRequestMinor = usePublicPrices()?.buyer_extra_request_minor;
   return (
     <article
       className={cn(
@@ -260,7 +263,7 @@ function FullPlanCard({
           {plan.features.summary}
         </p>
         <ul className={cn('mt-6 space-y-2.5 text-sm', featured ? 'text-surface/85' : 'text-muted-foreground')}>
-          {planFeatureLines(plan, { assist: useAgentModes()?.assist === true }).map((line) => (
+          {planFeatureLines(plan, { assist: useAgentModes()?.assist === true, extraRequestMinor }).map((line) => (
             <li key={line} className="flex gap-2">
               <span
                 className={cn('mt-1.5 size-1.5 shrink-0 rounded-full', featured ? 'bg-orange-400' : 'bg-orange-500')}

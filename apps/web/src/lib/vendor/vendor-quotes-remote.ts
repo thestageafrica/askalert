@@ -357,6 +357,9 @@ export async function sendRemoteVendorQuote(
     if (error.message.includes('lead_not_open')) {
       return { ok: false, error: 'This lead is no longer open for quotes.' };
     }
+    if (error.message.includes('insufficient_credits')) {
+      return { ok: false, error: 'Your vendor credit does not cover the price of this lead. Top up under Plans and credits.' };
+    }
     return { ok: false, error: 'Could not send your quote. Please try again.' };
   }
   const parsed = vendorSendQuoteResultSchema.safeParse(data);
