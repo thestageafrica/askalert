@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 /**
  * Scenario 124: notifications stay in their own mode, links open real pages, and buyer mode
  * lists only the buyer's own payments with the request on each one.
@@ -95,6 +96,41 @@ export const tests = [
       const inv = (await call(ctx.as, w.buyer, 'select public.get_payment_invoice($1) as r', [paid.payment_id])).rows[0].r;
       assert.equal(inv.request_ref, mine[0].request_ref);
       assert.equal(inv.request_id, mine[0].request_id);
+    },
+  },
+  {
+    name: 'credit, plan and fee-difference invoices carry the side they were bought on, both ways, for one person with both modes',
+    async run(ctx) {
+      const w = await makeWorld(ctx);
+      const q1 = await addQuote(ctx, w, { type: 'inspection', amount: FEE });
+      const who = q1.vendor; // a vendor who also buys
+      const make = async (purpose, mode) => (await call(ctx.as, who, 'select public.create_payment_invoice($1, $2::jsonb, $3) as r', [purpose, '{}', mode])).rows[0].r.payment_id;
+      const want = {
+        [await make('credit_topup', 'vendor')]: 'vendor',
+        [await make('credit_topup', 'buyer')]: 'buyer',
+        [await make('vendor_pro', 'vendor')]: 'vendor',
+        [await make('buyer_starter', 'buyer')]: 'buyer',
+      };
+      for (const [parent, side] of Object.entries(want)) {
+        const { rows } = await ctx.admin.query(`insert into public.payments (buyer_user_id, provider, purpose, amount_minor, currency, status, description, parent_payment_id)
+          values ($1, 'flutterwave', 'fee_topup', 5000, 'NGN', 'pending', 'Processing fee difference', $2) returning id`, [who.userId, parent]);
+        want[rows[0].id] = side;
+      }
+      // A plan added in Admin is bought with the general purpose.
+      for (const mode of ['buyer', 'vendor']) {
+        const { rows } = await ctx.admin.query(`insert into public.payments (buyer_user_id, provider, purpose, amount_minor, currency, status, description, meta)
+          values ($1, 'flutterwave', 'plan', 900000, 'NGN', 'paid', 'Plan', jsonb_build_object('mode', $2::text)) returning id`, [who.userId, mode]);
+        want[rows[0].id] = mode;
+      }
+      const list = (await call(ctx.as, who, 'select public.buyer_list_payments() as r')).rows[0].r;
+      assert.deepEqual(Object.fromEntries(list.map((p) => [p.id, p.side]).sort()), Object.fromEntries(Object.entries(want).sort()));
+      for (const [id, side] of Object.entries(want)) assert.equal((await call(ctx.as, who, 'select public.get_payment_invoice($1) as r', [id])).rows[0].r.side, side);
+      await assert.rejects(call(ctx.as, who, 'select public.payment_side($1)', [list[0].id]), /permission denied/);
+      const sql = (dir, end) => readFileSync(new URL(`../../../supabase/${dir}/20261211000378_invoice_side${end}`, import.meta.url), 'utf8');
+      await ctx.admin.query(sql('rollbacks', '.down.sql'));
+      assert.equal('side' in (await call(ctx.as, who, 'select public.buyer_list_payments() as r')).rows[0].r[0], false);
+      await ctx.admin.query(sql('migrations', '.sql'));
+      assert.ok((await call(ctx.as, who, 'select public.buyer_list_payments() as r')).rows[0].r[0].side);
     },
   },
   {

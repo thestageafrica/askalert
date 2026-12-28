@@ -145,6 +145,8 @@ export const buyerPaymentRowSchema = z.object({
   booking_id: z.string().nullable().optional(),
   /** Set when the invoice can no longer be paid: refunded, partly_refunded or booking_closed. */
   lock_reason: z.string().nullable().optional(),
+  /** Whether it was bought as a buyer or as a vendor. Missing until migration 378 is applied. */
+  side: z.enum(['buyer', 'vendor']).optional(),
 });
 export type BuyerPaymentRow = z.infer<typeof buyerPaymentRowSchema>;
 
@@ -815,8 +817,14 @@ export async function removeSavedVendor(
   return { ok: true };
 }
 
+/** One person can buy as a buyer and as a vendor. Each invoice belongs to one side only. */
+export function paymentsForSide(items: BuyerPaymentRow[], side: 'buyer' | 'vendor'): BuyerPaymentRow[] {
+  return items.filter((p) => (p.side ?? (p.purpose === 'vendor_pro' ? 'vendor' : 'buyer')) === side);
+}
+
 export async function listBuyerPayments(
   client: AskAlertSupabase,
+  side: 'buyer' | 'vendor',
 ): Promise<{ ok: true; items: BuyerPaymentRow[] } | { ok: false; error: string }> {
   // A function that filters on the signed-in buyer, so a vendor never sees buyers' payments here.
   const { data, error } = await remote(client).rpc('buyer_list_payments');
@@ -827,7 +835,7 @@ export async function listBuyerPayments(
   if (!parsed.success) {
     return { ok: false, error: 'Receipts could not be read.' };
   }
-  return { ok: true, items: parsed.data };
+  return { ok: true, items: paymentsForSide(parsed.data, side) };
 }
 
 export async function confirmRemoteBuyerJobDone(

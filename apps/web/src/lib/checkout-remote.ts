@@ -65,6 +65,8 @@ const invoiceSchema = z.object({
   paid_at:              z.string().nullable().optional(),
   created_at:           z.string().optional(),
   audience:             z.string().optional(),
+  /** The side it was bought on, for the way back. Missing until migration 378 is applied. */
+  side:                 z.enum(['buyer', 'vendor']).optional(),
   breakdown:            breakdownSchema.nullable().optional(),
   attempt_status:       z.string().nullable().optional(),
   attempt_created_at:   z.string().nullable().optional(),

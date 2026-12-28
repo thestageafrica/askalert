@@ -24,7 +24,7 @@ const PURPOSE_LABELS: Record<string, string> = {
   staged_fee: 'Staged payment fee',
   job_balance: 'Job balance',
   milestone: 'Milestone payment',
-  plan: 'Plan or credits',
+  plan: 'Plan',
 };
 
 // ── Status config ──────────────────────────────────────────────────────────
@@ -175,14 +175,14 @@ export function InvoicesView({ mode = 'buyer' }: { mode?: 'buyer' | 'vendor' }) 
     }
     setLoading(true);
     setError(null);
-    const result = await listBuyerPayments(client);
+    const result = await listBuyerPayments(client, mode);
     if (result.ok) {
       setItems(result.items);
     } else {
       setError(result.error);
     }
     setLoading(false);
-  }, [supabaseConfigured, user]);
+  }, [supabaseConfigured, user, mode]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -197,7 +197,7 @@ export function InvoicesView({ mode = 'buyer' }: { mode?: 'buyer' | 'vendor' }) 
           Invoices &amp; receipts
         </h1>
         <p className="mt-1.5 text-sm text-muted-foreground">
-          Every Naira payment you&apos;ve made on AskAlert, with its invoice and receipt.
+          Every Naira payment you&apos;ve made {mode === 'vendor' ? 'for your business' : 'as a buyer'} on AskAlert, with its invoice and receipt.
           Tap any row to view details or pay.
         </p>
       </div>

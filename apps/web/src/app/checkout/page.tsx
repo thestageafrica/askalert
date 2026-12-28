@@ -207,6 +207,9 @@ function BookingNotes({ invoice }: { invoice: PaymentInvoice }) {
 
 // â"€â"€ Success animation â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
 
+/** The home of the side this invoice was bought on. */
+const homeOf = (invoice: Pick<PaymentInvoice, 'side'>) => (invoice.side === 'vendor' ? '/vendor/' : '/app/');
+
 function PaidState({
   invoice,
   onViewInvoice,
@@ -245,8 +248,8 @@ function PaidState({
         <Button size="lg" variant="primary" onClick={onViewInvoice}>
           View invoice
         </Button>
-        <Button size="md" variant="secondary" onClick={() => navigateStatic('/app/')}>
-          Back to my requests
+        <Button size="md" variant="secondary" onClick={() => navigateStatic(homeOf(invoice))}>
+          {invoice.side === 'vendor' ? 'Back to my business' : 'Back to my requests'}
         </Button>
       </div>
     </div>
@@ -806,7 +809,7 @@ function CheckoutBody() {
             <button
               type="button"
               className="text-sm text-muted-foreground underline underline-offset-2 hover:text-foreground"
-              onClick={() => navigateStatic(isPaid ? '/app/invoices/' : '/app/')}
+              onClick={() => navigateStatic(isPaid ? `${homeOf(invoice)}invoices/` : homeOf(invoice))}
             >
               Back
             </button>
@@ -859,8 +862,8 @@ function CheckoutBody() {
             {isPaid && (
               <div className="space-y-3 text-center">
                 <p className="text-sm text-muted-foreground">{cfg.receipt}</p>
-                <Button size="md" variant="secondary" className="w-full" onClick={() => navigateStatic('/app/')}>
-                  Back to my requests
+                <Button size="md" variant="secondary" className="w-full" onClick={() => navigateStatic(homeOf(invoice))}>
+                  {invoice.side === 'vendor' ? 'Back to my business' : 'Back to my requests'}
                 </Button>
               </div>
             )}
@@ -874,7 +877,7 @@ function CheckoutBody() {
                     {renewing ? 'Making a new invoice…' : 'Get a fresh invoice'}
                   </Button>
                 ) : (
-                  <Button size="md" variant="secondary" className="w-full" onClick={() => navigateStatic('/app/')}>
+                  <Button size="md" variant="secondary" className="w-full" onClick={() => navigateStatic(homeOf(invoice))}>
                     Go back and try again
                   </Button>
                 )}
