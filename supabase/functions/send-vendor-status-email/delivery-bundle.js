@@ -4278,6 +4278,9 @@ function isSubscriptionActive(state, now = /* @__PURE__ */ new Date()) {
   if (state.status !== "active") {
     return false;
   }
+  if (!state.endsAt) {
+    return true;
+  }
   const ends = Date.parse(state.endsAt);
   if (Number.isNaN(ends)) {
     return false;
