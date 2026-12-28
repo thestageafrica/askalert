@@ -82,4 +82,113 @@ $$;
 revoke all on function public.admin_restore_plan_version(text, integer, integer, text) from public, anon;
 grant execute on function public.admin_restore_plan_version(text, integer, integer, text) to authenticated, service_role;
 
+-- 2. Cost per request. AI calls already carry their request in ai_call_log. Sent WhatsApp messages do not, and old rows are
+-- cleared, so a count per request and day is kept from now on: a number only, no text, phone number or name.
+create table public.whatsapp_sent_counts (
+  day date not null,
+  request_id uuid references public.requests (id) on delete cascade,
+  sent integer not null default 0 check (sent >= 0)
+);
+create unique index whatsapp_sent_counts_key on public.whatsapp_sent_counts (day, coalesce(request_id, '00000000-0000-0000-0000-000000000000'::uuid));
+create index whatsapp_sent_counts_request_idx on public.whatsapp_sent_counts (request_id);
+alter table public.whatsapp_sent_counts enable row level security;
+revoke all on public.whatsapp_sent_counts from anon, authenticated;
+grant select, insert, update, delete on public.whatsapp_sent_counts to service_role;
+create policy whatsapp_sent_counts_service on public.whatsapp_sent_counts to service_role using (true) with check (true);
+-- The first day of counting.
+insert into public.whatsapp_sent_counts (day, request_id, sent) values ((now() at time zone 'Africa/Lagos')::date, null, 0);
+
+create or replace function public.whatsapp_message_request(p_payload jsonb, p_thread_id uuid)
+returns uuid language plpgsql stable security definer set search_path = public as $$
+declare
+  c_uuid constant text := '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
+  v_key text; v_id uuid; v_found uuid;
+begin
+  foreach v_key in array array['requestId', 'conversationId', 'leadId', 'bookingId', 'paymentId'] loop
+    continue when coalesce(p_payload ->> v_key, '') !~* c_uuid;
+    v_id := (p_payload ->> v_key)::uuid;
+    v_found := case v_key
+      when 'requestId' then v_id
+      when 'conversationId' then (select c.request_id from public.conversations c where c.id = v_id)
+      when 'leadId' then (select l.request_id from public.vendor_leads l where l.id = v_id)
+      when 'bookingId' then (select m.request_id from public.bookings b join public.missions m on m.id = b.mission_id where b.id = v_id)
+      else (public.payment_request_context(v_id) ->> 'request_id')::uuid end;
+    select r.id into v_found from public.requests r where r.id = v_found;
+    if v_found is not null then return v_found; end if;
+  end loop;
+  select r.id into v_found from public.requests r where r.request_ref = p_payload -> 'templateValues' ->> 'request_ref';
+  if v_found is null and p_thread_id is not null then
+    select r.id into v_found from public.threads t join public.requests r on r.id = case when t.request_id ~* c_uuid then t.request_id::uuid end
+     where t.id = p_thread_id;
+  end if;
+  return v_found;
+end;
+$$;
+revoke all on function public.whatsapp_message_request(jsonb, uuid) from public, anon, authenticated;
+
+create or replace function public.whatsapp_count_sent()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  -- Counting must never stop a message being marked as sent.
+  begin
+    insert into public.whatsapp_sent_counts as t (day, request_id, sent)
+    values ((now() at time zone 'Africa/Lagos')::date, public.whatsapp_message_request(new.payload, new.thread_id), 1)
+    on conflict (day, coalesce(request_id, '00000000-0000-0000-0000-000000000000'::uuid)) do update set sent = t.sent + 1;
+  exception when others then
+    perform public.ops_alert('whatsapp_count_sent', sqlstate);
+  end;
+  return new;
+end;
+$$;
+revoke all on function public.whatsapp_count_sent() from public, anon, authenticated;
+create trigger whatsapp_outbox_count_sent after update of status on public.whatsapp_outbox
+  for each row when (new.status = 'sent' and old.status is distinct from 'sent') execute function public.whatsapp_count_sent();
+
+create or replace function public.admin_request_cost_report(p_period text)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare
+  v_first date; v_start date;
+begin
+  if auth.uid() is null or not public.has_admin_role(array['admin_super', 'admin_finance']) then
+    raise exception 'permission_denied' using errcode = '42501';
+  end if;
+  if p_period is null or p_period not in ('day', 'month') then
+    raise exception 'period_unknown' using errcode = '22023';
+  end if;
+  v_first := case p_period when 'day' then (now() at time zone 'Africa/Lagos')::date - 30
+    else (date_trunc('month', now() at time zone 'Africa/Lagos') - interval '11 months')::date end;
+  select min(day) into v_start from public.whatsapp_sent_counts;
+  return jsonb_build_object(
+    'extra_request_minor', public.price_of('buyer_extra_request'),
+    'whatsapp_counted_from', v_start,
+    'rows', coalesce((
+      with req as (
+        select r.id, (r.created_at at time zone 'Africa/Lagos')::date as day
+          from public.requests r
+         where r.status <> 'draft' and r.created_at >= v_first::timestamp at time zone 'Africa/Lagos'),
+      ai as (
+        select l.request_id, count(*) as calls, sum(l.cost_kobo) as cost from public.ai_call_log l
+         where l.request_id is not null and l.created_at >= v_first::timestamp at time zone 'Africa/Lagos' group by l.request_id),
+      wa as (
+        select c.request_id, sum(c.sent) as sent from public.whatsapp_sent_counts c where c.request_id is not null group by c.request_id),
+      per as (
+        select date_trunc(p_period, req.day::timestamp)::date as period, count(*) as requests,
+               coalesce(sum(ai.calls), 0) as ai_calls, coalesce(sum(ai.cost), 0) as ai_cost,
+               count(*) filter (where req.day >= v_start) as wa_requests,
+               coalesce(sum(wa.sent) filter (where req.day >= v_start), 0) as wa_sent
+          from req left join ai on ai.request_id = req.id::text left join wa on wa.request_id = req.id
+         group by 1)
+      select jsonb_agg(jsonb_build_object('period', period, 'requests', requests, 'ai_calls', ai_calls,
+               'ai_per_request', round(ai_calls::numeric / requests, 1), 'ai_cost_minor_per_request', round(ai_cost::numeric / requests),
+               'whatsapp_requests', wa_requests, 'whatsapp_sent', case when wa_requests > 0 then wa_sent end,
+               'whatsapp_per_request', round(wa_sent::numeric / nullif(wa_requests, 0), 1)) order by period desc)
+        from per), '[]'::jsonb),
+    'unlinked_ai_calls', (select count(*) from public.ai_call_log l
+       where l.created_at >= v_first::timestamp at time zone 'Africa/Lagos' and l.request_id is null),
+    'unlinked_whatsapp', (select coalesce(sum(sent), 0) from public.whatsapp_sent_counts where request_id is null and day >= v_first));
+end;
+$$;
+revoke all on function public.admin_request_cost_report(text) from public, anon;
+grant execute on function public.admin_request_cost_report(text) to authenticated, service_role;
+
 notify pgrst, 'reload schema';
