@@ -7,7 +7,7 @@ function naira(minor: number): string {
 
 /** The invoice table every invoice shares: line items, the VAT line, the total. */
 export function InvoiceLineItems({ breakdown, processingFeeMinor = 0 }: { breakdown: BreakdownSnapshot; processingFeeMinor?: number }) {
-  const { line_items, vat_enabled, vat_pct, vat_inclusive, vat_minor, vat_label, staged_fee_minor, total_minor } = breakdown;
+  const { line_items, discount_minor, upgrade_credit_minor = 0, vat_enabled, vat_pct, vat_inclusive, vat_minor, vat_label, staged_fee_minor, total_minor } = breakdown;
   return (
     <div className="rounded-xl border border-border overflow-hidden">
       <table className="w-full text-sm">
@@ -33,6 +33,18 @@ export function InvoiceLineItems({ breakdown, processingFeeMinor = 0 }: { breakd
           )}
         </tbody>
         <tfoot className="border-t border-border bg-muted/20">
+          {discount_minor > 0 && (
+            <tr>
+              <td className="px-4 py-2 text-muted-foreground">Discount for paying several months</td>
+              <td className="px-4 py-2 text-right tabular-nums text-muted-foreground">−{naira(discount_minor)}</td>
+            </tr>
+          )}
+          {upgrade_credit_minor > 0 && (
+            <tr>
+              <td className="px-4 py-2 text-muted-foreground">Unused days of your old plan</td>
+              <td className="px-4 py-2 text-right tabular-nums text-muted-foreground">−{naira(upgrade_credit_minor)}</td>
+            </tr>
+          )}
           {/* VAT line */}
           {vat_enabled && vat_minor > 0 && (
             <tr>
