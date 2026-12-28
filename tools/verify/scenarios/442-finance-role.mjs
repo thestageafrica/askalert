@@ -23,6 +23,7 @@ const MONEY = [
   'admin_payout_locks', 'admin_payout_route_counts', 'admin_payout_handling', 'admin_payout_staff', 'admin_provider_settlements',
   'admin_payout_reconciliation', 'admin_get_payout_method', 'admin_fees_report',
   'admin_list_notifications', 'admin_mark_notification_read', 'admin_mark_all_notifications_read', 'admin_list_my_roles',
+  'admin_approve_payout', 'admin_reject_payout_approval', 'admin_cancel_payout_approval', 'admin_payout_approvals',
 ];
 
 /** What this caller gets: 'ran', or the error. Whatever the call changes is rolled back. */
@@ -157,6 +158,20 @@ export const tests = [
       await assert.rejects(() => call(ctx.as, finance, 'select public.admin_get_payment_provider_settings()'), /permission_denied|not_authori/);
       const direct = await ctx.as({ role: 'authenticated', sub: finance.userId }, (db) => db.query('select count(*)::int as n from public.payments'));
       assert.equal(direct.rows[0].n, 0, 'no direct table reads');
+    },
+  },
+  {
+    name: 'every read finance is given really runs for it',
+    async run(ctx) {
+      const finance = await staffUser(ctx, 'admin_finance');
+      const { rows } = await ctx.admin.query(
+        "select proname, pronargs - pronargdefaults as needed from pg_proc where pronamespace = 'public'::regnamespace and proname = any ($1)", [MONEY]);
+      const refused = [];
+      for (const f of rows) {
+        const got = await answer(ctx, finance, `select public.${f.proname}(${Array(f.needed).fill('null').join(', ')})`);
+        if (/42501|not_admin|permission_denied|not_authori/.test(got)) refused.push(`${f.proname}: ${got}`);
+      }
+      assert.deepEqual(refused, []);
     },
   },
   {

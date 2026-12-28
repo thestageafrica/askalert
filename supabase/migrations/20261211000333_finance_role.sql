@@ -1353,7 +1353,7 @@ begin
     and (n.expires_at is null or n.expires_at > timezone('utc', now()))
     and r.read_at is null;
 
-  v_attention := public.admin_desk_attention_count();
+  v_attention := case when public.is_admin() then public.admin_desk_attention_count() else 0 end;
 
   select coalesce(jsonb_agg(row_to_json(x)::jsonb), '[]'::jsonb)
   into v_items
