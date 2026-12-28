@@ -7,13 +7,13 @@ const siteUrl = getSiteUrl();
 export const metadata: Metadata = {
   title: 'Plans',
   description:
-    'AskAlert plans for buyers and vendors in Lagos. Free to ask. Starter adds WhatsApp chat. Vendors join free.',
+    'AskAlert plans for buyers and vendors in Lagos: monthly prices, allowances and what you save on longer terms.',
   alternates: { canonical: `${siteUrl}/plans` },
   openGraph: {
     url: `${siteUrl}/plans`,
     title: `Plans | ${SITE_NAME}`,
     description:
-      'Free and Starter for buyers. Free for vendors with lead alerts. Plain English limits.',
+      'Monthly prices and allowances for buyers and vendors, in plain English.',
   },
 };
 

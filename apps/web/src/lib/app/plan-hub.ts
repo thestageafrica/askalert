@@ -5,6 +5,20 @@ import type { AskAlertSupabase } from '@askalert/db';
 const when = z.string().nullable();
 const limits = z.record(z.string(), z.unknown());
 
+export const hubPlanSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  description: z.string(),
+  badge: z.string(),
+  bullets: z.array(z.string()),
+  rank: z.number().int(),
+  free: z.boolean(),
+  price_minor: z.number().int(),
+  limits,
+});
+export const planDiscountSchema = z.object({ months: z.number().int(), pct: z.number().int() });
+export type PlanDiscount = z.infer<typeof planDiscountSchema>;
+
 export const planHubSchema = z.object({
   mode: z.enum(['buyer', 'vendor']),
   current: z.object({
@@ -27,20 +41,8 @@ export const planHubSchema = z.object({
   limits,
   bonus_lead_alerts: z.number().int().nullable(),
   balance_minor: z.number().int(),
-  plans: z.array(
-    z.object({
-      id: z.string(),
-      name: z.string(),
-      description: z.string(),
-      badge: z.string(),
-      bullets: z.array(z.string()),
-      rank: z.number().int(),
-      free: z.boolean(),
-      price_minor: z.number().int(),
-      limits,
-    }),
-  ),
-  discounts: z.array(z.object({ months: z.number().int(), pct: z.number().int() })),
+  plans: z.array(hubPlanSchema),
+  discounts: z.array(planDiscountSchema),
   history: z.array(
     z.object({
       id: z.string().nullable(),

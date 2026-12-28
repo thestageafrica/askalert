@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { formatNaira } from '@askalert/payments/browser';
 import { Button, Sheet, cn } from '@askalert/ui';
 import { AppHeader } from './app-header';
+import { PlanCompare } from './plan-compare';
 import { authClient } from '../../lib/auth/supabase-auth';
 import { createPaymentInvoice } from '../../lib/checkout-remote';
 import { useFeatureSwitches } from '../../lib/app/feature-switches';
@@ -16,13 +17,11 @@ import {
   applyCoveredUpgrade,
   canRenew,
   countdownLabel,
-  featureRows,
   lagosDate,
   loadPlanHub,
   loadPlanQuote,
   planPurpose,
   statusBadge,
-  termPrice,
   termProgress,
   type HubPlan,
   type PlanHub,
@@ -167,7 +166,6 @@ export function PlanHubBody({ hub, extraPriceMinor: extraPrice, usageHref, onCha
   const creditsHref = mode === 'vendor' ? '/vendor/credits/' : '/app/credits/';
   const usedUp = notice.kind === 'empty';
   const pctGone = !current.free && current.starts_at && current.ends_at ? termProgress(current.starts_at, current.ends_at) : null;
-  const pctOf = (term: number) => hub.discounts.find((d) => d.months === term)?.pct ?? 0;
 
   return (
     <>
@@ -223,51 +221,21 @@ export function PlanHubBody({ hub, extraPriceMinor: extraPrice, usageHref, onCha
 
         <section id="compare" className="space-y-3" aria-labelledby="compare-title">
           <h2 id="compare-title" className={heading}>Compare plans</h2>
-          <div role="group" aria-label="Months to pay for" className="flex flex-wrap gap-2">
-            {hub.discounts.map((d) => (
-              <button
-                key={d.months}
-                type="button"
-                aria-pressed={months === d.months}
-                onClick={() => setMonths(d.months)}
-                className={cn('min-h-11 rounded-full border px-3 text-sm font-bold', months === d.months ? 'border-orange-500 bg-orange-500/10 text-foreground' : 'border-border text-muted-foreground')}
-              >
-                {d.months} {d.months === 1 ? 'month' : 'months'}
-                {d.pct > 0 ? <span className="ml-1 text-xs text-orange-text">Save {d.pct}%</span> : null}
-              </button>
-            ))}
-          </div>
-          <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
-            {hub.plans.map((plan) => {
-              const isCurrent = plan.id === current.plan_id;
-              const total = termPrice(plan.price_minor, months, pctOf(months));
-              return (
-                <article key={plan.id} className={cn(card, 'flex flex-col', isCurrent && 'border-orange-500')}>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="text-lg font-extrabold text-foreground">{plan.name}</h3>
-                    {isCurrent ? <span className="rounded-full border border-border px-2 py-0.5 text-xs font-bold text-foreground">Current</span> : null}
-                    {plan.badge ? <span className="rounded-full bg-orange-500/10 px-2 py-0.5 text-xs font-bold text-orange-text">{plan.badge}</span> : null}
-                  </div>
-                  <p className={muted}>{plan.description}</p>
-                  <p className="mt-2 text-2xl font-extrabold text-foreground">{plan.free ? 'Free' : naira(Math.round(total / months / 100) * 100)}<span className="text-sm font-normal text-muted-foreground">{plan.free ? '' : ' a month'}</span></p>
-                  {plan.free || months === 1 ? null : <p className="text-xs text-muted-foreground">{naira(total)} for {months} months</p>}
-                  <dl className="mt-3 divide-y divide-border/50 text-sm">
-                    {featureRows(mode, plan).map((row) => (
-                      <div key={row.label} className="flex justify-between gap-3 py-1.5"><dt className="text-muted-foreground">{row.label}</dt><dd className="font-bold text-foreground">{row.value}</dd></div>
-                    ))}
-                  </dl>
-                  <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-muted-foreground">
-                    {plan.bullets.map((b) => <li key={b}>{b}</li>)}
-                  </ul>
-                  {plan.free ? null : (
-                    <Button type="button" className="mt-4 min-h-11 w-full" variant={isCurrent ? 'secondary' : 'primary'} onClick={() => void choose(plan)}>
-                      {isCurrent ? 'Add more time' : plan.rank > current.rank ? `Upgrade to ${plan.name}` : `Choose ${plan.name}`}
-                    </Button>
-                  )}
-                </article>
-              );
-            })}
-          </div>
+          <PlanCompare
+            mode={mode}
+            plans={hub.plans}
+            discounts={hub.discounts}
+            months={months}
+            onMonths={setMonths}
+            currentId={current.plan_id}
+            action={(plan) =>
+              plan.free ? null : (
+                <Button type="button" className="mt-4 min-h-11 w-full" variant={plan.id === current.plan_id ? 'secondary' : 'primary'} onClick={() => void choose(plan)}>
+                  {plan.id === current.plan_id ? 'Add more time' : plan.rank > current.rank ? `Upgrade to ${plan.name}` : `Choose ${plan.name}`}
+                </Button>
+              )
+            }
+          />
         </section>
 
         <section className={card} aria-labelledby="credits-title">

@@ -60,9 +60,18 @@ select s.mode, p.name, s.status, count(*) as plans,
  group by 1, 2, 3 order by 1, 2, 3;
 ```
 
+## Public plans page and landing page
+
+Both read `public_plan_catalog` (signed-out visitors may call it) and show the same cards as the in-app compare page:
+name, badge, description, feature lines, allowances, monthly price and the 1 to 6 month discounts, for buyers and vendors.
+The price is the one checkout charges. Nothing is cached: the page reads the plans when it opens, when it comes back to the
+front and every two minutes. If they cannot be read the page says so; it has no built-in price.
+
+Still fixed in the code on those pages: headings and the questions and answers (no plan name or price in them), and the
+order and labels of the allowance rows. The purchase names "Starter pass" and "Vendor Pro plan" on old invoices are also
+fixed.
+
 ## Not built
 
 - Plan refunds. The policy questions are in `docs/LEGAL_WORDING_NEEDED.md`.
-- The public Plans page and landing page still list the plans written in the code. Buyer prices and request numbers come
-  from the settings; new plans, names, badges and feature lines do not show there.
 - "Roll back" to an earlier plan version. The old figures are in the change history; type them in again.

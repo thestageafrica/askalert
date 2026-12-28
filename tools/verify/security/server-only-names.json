@@ -1,3 +1,4 @@
 {
- "visit_photo_required": "an error code the apps match on, not a call"
+  "visit_photo_required": "an error code the apps match on, not a call",
+  "plan_setting": "kind of a price history row in the admin pricing screen; not a call"
 }

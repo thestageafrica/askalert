@@ -1,6 +1,4 @@
-import { listPlans } from '@askalert/core';
 import { describe, expect, it } from 'vitest';
-import { planFeatureLines } from '../plan-marketing';
 import { AGENT_MODES_OFF, effectiveInvolvement, modeAvailable, withoutOffModes } from './agent-modes';
 import { emptyBuyerRequestDraft } from './buyer-request';
 import { involvementOptions } from './involvement';
@@ -28,11 +26,5 @@ describe('agent modes', () => {
     expect(withoutOffModes(free, AGENT_MODES_OFF)).toBe('About 2 requests a month, 30 relayed messages. No WhatsApp chat.');
     expect(withoutOffModes(starter, AGENT_MODES_OFF)).toBe('6 requests, WhatsApp on.');
     expect(withoutOffModes(free, ON)).toBe(free);
-  });
-
-  it('lists AI suggestions on a plan only while Assist is on', () => {
-    const plan = listPlans().find((item) => item.limits.aiSuggestions != null)!;
-    expect(planFeatureLines(plan).join(' ')).not.toMatch(/AI suggestions/);
-    expect(planFeatureLines(plan, { assist: true }).join(' ')).toMatch(/AI suggestions/);
   });
 });

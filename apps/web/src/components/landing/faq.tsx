@@ -20,7 +20,7 @@ const buildItems = (copy: StagedCopy) => [
     id: 'whatsapp',
     title: 'Can I use WhatsApp?',
     content:
-      'Message us on WhatsApp and we will send you a link to continue in the app. WhatsApp chat is part of Starter.',
+      'Message us on WhatsApp and we will send you a link to continue in the app. The plans list shows which plans include WhatsApp chat.',
   },
   {
     id: 'negotiate',

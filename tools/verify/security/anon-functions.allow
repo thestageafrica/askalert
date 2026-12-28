@@ -12,5 +12,6 @@ public_agent_modes - two public on/off flags, so signed-out pages hide wording a
 public_service_switches - on/off flag per category or service id only, so signed-out pages hide services that are off
 request_second_step - the API runs it before every request, as the request role; it lets anonymous calls through and reads nothing
 public_prices - the public plans page shows the request allowances, the extra request price and the Starter price; reads nothing about a person
+public_plan_catalog - the landing page and the public plans page show every plan on sale, its price, allowances and term discounts; reads nothing about a person
 # Tables a signed-out visitor may read. Scenario 362 fails when anon holds any other table, column or sequence privilege.
 table:site_pages - public legal, contact and header text shown before sign-in (select only; columns slug, content, created_at, updated_at)
