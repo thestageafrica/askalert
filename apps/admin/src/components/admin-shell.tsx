@@ -54,6 +54,7 @@ const operations: NavItem[] = [
   { href: '/reports/vat', label: 'VAT Report', icon: <CostIcon /> },
   { href: '/reports/fees', label: 'Fees Report', icon: <CostIcon /> },
   { href: '/reports/request-cost', label: 'Cost per request', icon: <CostIcon /> },
+  { href: '/reports/wallets', label: 'Wallet check', icon: <CashIcon /> },
   { href: '/pricing', label: 'Pricing and plans', icon: <PlansIcon /> },
   { href: '/club', label: 'Ivy Club', icon: <UsersIcon /> },
   { href: '/usage', label: 'Usage', icon: <UsageIcon /> },

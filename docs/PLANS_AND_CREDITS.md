@@ -65,12 +65,15 @@ purchases only. A figure outside today's limits is refused, and an allowance the
 Wording, badge and order are not part of a version. For Buyer Starter and Vendor Pro, a version replaced before migration 379
 has no known price (the price was a separate setting), so restoring it brings back the allowances and keeps today's price.
 
-## Cost per request
+## Cost per request and wallet check
 
 **Reports → Cost per request** (super admin and finance) shows requests, AI calls and WhatsApp messages by day and month, the
 averages and the extra-request price. AI calls come from the call log, back to when it began. WhatsApp messages were not kept
 against a request before migration 379, so they are counted from the day it is applied, as a number per request and day.
 WhatsApp charges are not part of the cost shown.
+
+**Wallet check** (super admin and finance) lists wallets whose balance is not the sum of their movements. It changes nothing.
+Each look is recorded in the audit log, once every 10 minutes for each person.
 
 ## Existing plans
 

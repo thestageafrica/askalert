@@ -30,3 +30,8 @@ export function costAverages(rows: CostReport['rows']) {
     whatsapp: counted ? sum((r) => r.whatsapp_sent ?? 0) / counted : null,
   };
 }
+
+export const walletMismatchSchema = z.array(z.object({
+  user_id: z.string(), mode: z.enum(['buyer', 'vendor']), balance_minor: z.number().int(), ledger_minor: z.number().int(),
+}));
+export type WalletMismatches = z.infer<typeof walletMismatchSchema>;

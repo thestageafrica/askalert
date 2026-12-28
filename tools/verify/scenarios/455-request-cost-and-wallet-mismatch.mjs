@@ -3,10 +3,11 @@ import * as club from '../p38-fixtures.mjs';
 import { makeWorld } from '../p13x-fixtures.mjs';
 import { cleanup } from '../p35-fixtures.mjs';
 
-export const title = 'Cost per request counts AI calls and sent WhatsApp messages';
+export const title = 'Cost per request counts AI calls and sent WhatsApp messages; wallets that do not add up are listed for super admin and finance';
 
 const NAME = '20261211000379_plan_restore_and_cost_report';
 const report = (ctx, who, period = 'day') => club.one(ctx, who, 'select public.admin_request_cost_report($1) as r', [period]);
+const mismatches = (ctx, who) => club.one(ctx, who, 'select public.admin_wallet_mismatches() as r', []);
 const phone = () => '+23480' + String(Math.floor(Math.random() * 1e8)).padStart(8, '0');
 let n = 0;
 async function identity(ctx) {
@@ -81,12 +82,32 @@ export const tests = [
     },
   },
   {
+    name: 'a wallet that does not add up is listed by record id, each look is recorded, and nobody else may look',
+    async run(ctx) {
+      const finance = await club.staff(ctx, 'admin_finance');
+      const good = await club.buyer(ctx);
+      const bad = await club.buyer(ctx);
+      for (const who of [good, bad]) {
+        await ctx.admin.query("select public.credit_ledger_apply($1, 'vendor', 'grant', 5000, 'scenario', $2, null, '{}'::jsonb)", [who.userId, `scn455:${who.userId}`]);
+      }
+      await ctx.admin.query("update public.credit_wallets set balance_minor = 4000 where user_id = $1 and mode = 'vendor'", [bad.userId]);
+      const list = await mismatches(ctx, finance);
+      assert.deepEqual(list.filter((w) => [good.userId, bad.userId].includes(w.user_id)), [{ user_id: bad.userId, mode: 'vendor', balance_minor: 4000, ledger_minor: 5000 }]);
+      const looks = await ctx.admin.query("select count(*)::int as n from public.audit_log where actor = $1 and action = 'staff_read' and table_name = 'wallet_mismatches'", [finance.userId]);
+      assert.equal(looks.rows[0].n, 1);
+      assert.equal((await ctx.admin.query("select balance_minor from public.credit_wallets where user_id = $1 and mode = 'vendor'", [bad.userId])).rows[0].balance_minor, 4000);
+      await refusedFor(ctx, (who) => mismatches(ctx, who));
+      await assert.rejects(() => ctx.as({ role: 'anon' }, (c) => c.query('select public.admin_wallet_mismatches()')), /permission denied/);
+    },
+  },
+  {
     name: 'the migration rolls back and goes on again',
     async run(ctx) {
       await ctx.admin.query(club.migration(NAME, true));
       const left = await ctx.admin.query("select proname from pg_proc where proname in ('admin_restore_plan_version', 'admin_plan_versions', 'admin_request_cost_report', 'whatsapp_count_sent', 'whatsapp_message_request')");
       assert.equal(left.rowCount, 0);
       await send(ctx, await identity(ctx), {});
+      assert.deepEqual(typeof (await mismatches(ctx, await club.staff(ctx, 'admin_operations'))), 'object');
       await ctx.admin.query(club.migration(NAME, false));
       assert.ok((await report(ctx, await club.staff(ctx, 'admin_finance'))).whatsapp_counted_from);
     },

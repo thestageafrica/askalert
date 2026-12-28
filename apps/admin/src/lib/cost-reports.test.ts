@@ -2,7 +2,9 @@ import React, { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { RequestCostReport } from '../components/request-cost-view';
+import { WalletMismatchList } from '../components/wallet-mismatch-view';
 import { costAverages, costReportSchema } from './cost-reports';
+import { mayOpenPage } from './roles';
 
 vi.mock('./admin-store', () => ({ useAdminStore: () => ({ role: 'super_admin' }) }));
 vi.stubGlobal('React', React);
@@ -23,5 +25,18 @@ describe('cost per request', () => {
   it('shows the price next to the cost, and says what was not counted', () => {
     const html = renderToStaticMarkup(createElement(RequestCostReport, { report, period: 'day' }));
     for (const text of ['₦500', '₦3', '20 Dec 2026', 'Not counted', '7 AI calls', '3 WhatsApp messages']) expect(html).toContain(text);
+  });
+});
+
+describe('wallet check', () => {
+  const rows = [{ user_id: '00000000-0000-4000-8000-000000000001', mode: 'vendor' as const, balance_minor: 400000, ledger_minor: 500000 }];
+  it('lists the record id, both figures and a link to the user page', () => {
+    const html = renderToStaticMarkup(createElement(WalletMismatchList, { rows, linked: true }));
+    for (const text of [rows[0]!.user_id, 'Vendor wallet', '₦4,000', '₦5,000', `?id=${rows[0]!.user_id}`]) expect(html).toContain(text);
+    expect(renderToStaticMarkup(createElement(WalletMismatchList, { rows: [], linked: true }))).toContain('Every wallet adds up');
+  });
+  it('finance opens both reports but gets no link to a page it may not open', () => {
+    expect([mayOpenPage('finance', '/reports/wallets'), mayOpenPage('finance', '/reports/request-cost'), mayOpenPage('finance', '/users/detail')]).toEqual([true, true, false]);
+    expect(renderToStaticMarkup(createElement(WalletMismatchList, { rows, linked: false }))).not.toContain('href');
   });
 });

@@ -191,4 +191,25 @@ $$;
 revoke all on function public.admin_request_cost_report(text) from public, anon;
 grant execute on function public.admin_request_cost_report(text) to authenticated, service_role;
 
+-- 3. Wallets whose balance is not the sum of their movements. Super admin and finance only, and each look is recorded.
+drop function public.admin_wallet_mismatches();
+create function public.admin_wallet_mismatches()
+returns jsonb language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null or not public.has_admin_role(array['admin_super', 'admin_finance']) then
+    raise exception 'permission_denied' using errcode = '42501';
+  end if;
+  perform public.staff_read_record('wallet_mismatches');
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('user_id', user_id, 'mode', mode, 'balance_minor', coalesce(w.balance_minor, 0), 'ledger_minor', coalesce(l.total, 0))
+             order by abs(coalesce(w.balance_minor, 0) - coalesce(l.total, 0)) desc, user_id, mode)
+      from public.credit_wallets w
+      full join (select user_id, mode, sum(case when entry_type in ('spend', 'expire', 'void') then -amount_credits else amount_credits end) as total
+                   from public.credit_ledger group by user_id, mode) l using (user_id, mode)
+     where coalesce(w.balance_minor, 0) <> coalesce(l.total, 0)), '[]'::jsonb);
+end;
+$$;
+revoke all on function public.admin_wallet_mismatches() from public, anon;
+grant execute on function public.admin_wallet_mismatches() to authenticated, service_role;
+
 notify pgrst, 'reload schema';
