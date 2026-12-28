@@ -310,6 +310,7 @@ function descriptionForPurpose(purpose: string): string {
     case 'buyer_starter':      return 'Starter pass — 30 days';
     case 'vendor_pro':         return 'Vendor Pro — 30 days';
     case 'credit_topup':       return 'Credit top-up';
+    case 'club_order':         return 'Ivy Club order';
     case 'plan':               return 'Plan purchase';
     default:                   return 'AskAlert payment';
   }
