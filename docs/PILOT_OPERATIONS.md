@@ -512,3 +512,25 @@ get the email with the cancel link, and a WhatsApp note if their chat is linked 
 
 **Before the first deploy:** every current staff member will be asked to set two-factor up. Do this yourself first.
 
+## Second approver for large payouts
+
+Off when installed. While it is on, a payout that would pay the vendor the threshold or more is released only by two
+different people, each a super admin or finance.
+
+**Turn it on:** Payouts → Second approver → tick the box, set the amount (starts at ₦100,000, per payout, not per day)
+and how long a request waits (48 hours), write a reason, Save. Only a super admin can. Each change is in the audit log
+and every super admin gets a notification.
+
+**How it goes:** the first person presses Request release. The card says Waiting for second approval. A different
+person opens Payouts → Needs approval, checks the card, enters a current authenticator code and presses Approve. Reject
+needs a reason. If the amount, the way of paying, the vendor's bank account, the settlement or the payout itself changes
+first, the request is void and you start again. An unanswered request expires.
+
+**If only one person is eligible** (one super admin and no finance), the payout waits. Add a second person, or a super
+admin raises the threshold or switches the rule off in the same place; that is logged and notified. Lowering the
+threshold makes more payouts need two people, not fewer.
+
+**Vendors see nothing new:** their screens, messages and emails are the same, and a payout waiting for approval still
+reads as it did before.
+
+Payouts released before the rule was switched on are not asked again. Refunds are not covered.

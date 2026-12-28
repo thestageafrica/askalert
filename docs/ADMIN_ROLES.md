@@ -72,7 +72,26 @@ applied, those gaps are still open: give the admin only to people you would trus
 | Payment provider settings, staged strategies | `admin_save_payment_provider_settings` | Super admin, Operations | **no** |
 | Fee tier of an area | `admin_set_fee_tier` | Super admin, Operations | **no** |
 
-A second approver for large payout releases: not built in migration 333.
+## Second approver for large payouts (migration 336, off by default)
+
+| Step | Super admin | Finance | Operations, Support, Read-only |
+|---|---|---|---|
+| Change the settings | yes | no | no |
+| Request a release at or above the threshold | yes | yes | no |
+| Approve or reject (never your own request) | yes | yes | no |
+| Cancel a request | any | their own | no |
+| See the request and its trail | yes | yes | yes |
+
+Below the threshold, or with the rule off, releasing works as in the table above (Operations included).
+
+Paths that can release a payout, all checked by one database guard on the payouts table:
+the two release buttons (`admin_release_payout`); the scheduled release (`release_due_payouts`, which skips a payout that
+needs two people); Mark paid manually on a payout not yet released (refused); Try again (the payout goes back to ready,
+so the next release is checked); a small payout carried inside a larger one (checked with the total); any direct write.
+One exception on purpose: when Flutterwave reports a transfer already succeeded, it is recorded, because the money has
+moved.
+
+Not built: the same rule for Send refund and Mark refunded manually.
 
 ## Server functions
 
