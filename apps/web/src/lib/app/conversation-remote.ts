@@ -142,7 +142,7 @@ function planBlockedMessage(raw: string): string {
   if (/rate_limited/i.test(raw)) {
     return 'You are sending too quickly. Wait a moment, then try again.';
   }
-  return 'You have used your chat allowance. Upgrade your plan or wait for the next reset.';
+  return 'You have used your chat messages and your credit does not cover another. Top up or upgrade to carry on.';
 }
 
 export async function vendorAskQuestion(

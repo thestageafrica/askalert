@@ -15,7 +15,7 @@ export function VendorMenuView() {
   const { draft } = useVendorStore();
   const { switchTo } = useMode();
   const { planName, fetchError, ready } = usePlanStore();
-  const { chatRemaining, chatLimit, chatLabel, leadRemaining, leadLimit, leadLabel } =
+  const { chatRemaining, chatLimit, chatLabel, chatCovered, leadRemaining, leadLimit, leadLabel } =
     useVendorPlanAllowances();
 
   const name =
@@ -90,7 +90,7 @@ export function VendorMenuView() {
           <p className="border-t border-border/40 px-4 pb-3 pt-2 text-xs text-warning">{fetchError}</p>
         ) : ready ? (
           <div className="grid grid-cols-2 divide-x divide-border/40 border-t border-border/40">
-            <AllowancePill label="Chat messages" remaining={chatRemaining} limit={chatLimit} label2={chatLabel} />
+            <AllowancePill label="Chat messages" remaining={chatRemaining} limit={chatLimit} label2={chatLabel} covered={chatCovered} />
             <AllowancePill label="Lead alerts" remaining={leadRemaining} limit={leadLimit} label2={leadLabel} />
           </div>
         ) : (
@@ -144,13 +144,15 @@ function AllowancePill({
   remaining,
   limit,
   label2,
+  covered = false,
 }: {
   label: string;
   remaining: number;
   limit: number;
   label2: string;
+  covered?: boolean;
 }) {
-  const pct = limit > 0 ? Math.round(((limit - remaining) / limit) * 100) : 0;
+  const pct = !covered && limit > 0 ? Math.round(((limit - remaining) / limit) * 100) : 0;
   const isWarn = pct >= 80;
   return (
     <div className="px-4 py-2.5">

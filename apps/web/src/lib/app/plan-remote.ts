@@ -7,7 +7,7 @@ import type {
   PurchaseKind,
   UserPlanState,
 } from '@askalert/core';
-import { emptyUsage } from '@askalert/core';
+import { emptyUsage, planLimitsSchema } from '@askalert/core';
 
 const planStateSchema = z.object({
   userId: z.string().uuid(),
@@ -70,6 +70,7 @@ export function snapshotToUserPlanState(snapshot: RemotePlanSnapshot): UserPlanS
   usage.whatsappMessages = snapshot.usage.whatsappMessages ?? 0;
   usage.leadAlerts = snapshot.usage.leadAlerts;
   usage.chatMessages = snapshot.usage.chatMessages;
+  const limits = planLimitsSchema.strip().safeParse(snapshot.limits);
   return {
     userId: snapshot.userId,
     audience: snapshot.mode,
@@ -80,6 +81,7 @@ export function snapshotToUserPlanState(snapshot: RemotePlanSnapshot): UserPlanS
     endsAt: snapshot.endsAt,
     usage,
     bonusLeadAlerts: snapshot.bonusLeadAlerts,
+    ...(snapshot.limits && limits.success ? { limits: limits.data } : {}),
   };
 }
 

@@ -48,7 +48,7 @@ export function VendorChatView({ conversationId }: { conversationId: string }) {
     revision: liveRevision,
   });
   const { refresh: refreshPlan } = usePlanStore();
-  const { chatLimit, chatLabel } = useVendorPlanAllowances();
+  const { chatLine: remainingHint } = useVendorPlanAllowances();
   const { conversations: inbox, refresh: refreshInbox } = useConversations('vendor');
   const meta = inbox.find((row) => row.id === conversationId) ?? null;
   const [draft, setDraft] = useState('');
@@ -125,9 +125,6 @@ export function VendorChatView({ conversationId }: { conversationId: string }) {
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [timeline.length]);
-
-  // Use the shared hook so the footer counter matches the header pill and menu card.
-  const remainingHint = chatLimit > 0 ? `Chat messages: ${chatLabel}` : null;
 
   const send = () => {
     const trimmed = draft.trim();

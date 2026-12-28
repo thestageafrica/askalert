@@ -57,7 +57,7 @@ import { notifyFirstRequestCreated } from './push-prompt';
 
 export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
   const { createRequest } = useMockStore();
-  const { check, refresh: refreshPlan } = usePlanStore();
+  const { check, refresh: refreshPlan, usingMockFallback } = usePlanStore();
   const { category: engineCategory, loading: engineLoading } = useCategory(categorySlug);
 
   // A new published catalog or geography re-reads everything below. The draft stays as it is.
@@ -269,7 +269,8 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
 
     const vendorsToAsk = Math.max(3, matchPreview?.vendorsCovering ?? 3);
     const startGate = check('start_request');
-    if (startGate.outcome === 'block') {
+    // Signed in, the server decides: past the allowance it takes the extra request from credit.
+    if (startGate.outcome === 'block' && usingMockFallback) {
       setError(`${startGate.reason} ${startGate.nextStep}`);
       return;
     }

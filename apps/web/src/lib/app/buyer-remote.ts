@@ -522,7 +522,7 @@ export async function createRemoteBuyerRequest(
   });
   if (error) {
     if (error.message.includes('plan_limit_reached')) {
-      return { ok: false, error: 'You have used all requests for this month. Top up or get Starter.' };
+      return { ok: false, error: 'You have used your requests. Top up or upgrade to carry on.' };
     }
     if (error.message.includes('too_many_requests')) {
       return { ok: false, error: 'Too many asks just now. Please wait a bit and try again.' };

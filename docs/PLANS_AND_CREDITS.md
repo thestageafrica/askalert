@@ -50,6 +50,13 @@ https://www.askalert.com/vendor/plan/ instead.
 When Vendor Pro ends, the vendor moves to the Vendor Free plan with its own monthly lead alerts and chat messages. The app
 notice and the email name that plan and its current figures.
 
+## Chat messages after the allowance
+
+Chat messages work like requests and leads: past the monthly allowance each one is taken from the credit of that side, and
+sending stops only when credit does not cover the next one. The price is `relay_message` in the app setting
+`entitlement_credit_costs`. It is 5, and credit is kept in kobo, so an extra chat message costs ₦0.05. That figure dates from
+before credit was kept in kobo and has not been reviewed.
+
 ## Existing plans
 
 The migration adds the new details to existing subscriptions and changes no balance, allowance or date. A plan with no

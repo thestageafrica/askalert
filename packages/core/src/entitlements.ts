@@ -1,4 +1,4 @@
-import { getPlanById } from './plans';
+import { defaultPlanForAudience, getPlanById } from './plans';
 import type {
   EntitlementAction,
   EntitlementDecision,
@@ -73,10 +73,16 @@ export function isSubscriptionActive(state: UserPlanState, now = new Date()): bo
 }
 
 export function getActivePlan(state: UserPlanState, now = new Date()): PlanDefinition | null {
-  if (!isSubscriptionActive(state, now)) {
+  // The server only returns the plan in force, days of grace included.
+  if (!isSubscriptionActive(state, now) && !(state.limits && state.status === 'active')) {
     return null;
   }
-  return getPlanById(state.planId) ?? null;
+  const known = getPlanById(state.planId);
+  if (!state.limits) {
+    return known ?? null;
+  }
+  // A plan added or edited in Admin is not in the code: the server's limits are the truth.
+  return { ...(known ?? { ...defaultPlanForAudience(state.audience), id: state.planId }), limits: state.limits };
 }
 
 /**

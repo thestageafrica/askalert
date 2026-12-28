@@ -18,7 +18,7 @@ const hub = (over: Partial<PlanHub> = {}): PlanHub => ({
   history: [{ id: 'p1', date: day(-9), item: 'Starter plan, 1 month', status: 'paid', receipt_number: 'R1', amount_minor: 306_000 }],
   ...over,
 });
-const show = (h: PlanHub) => renderToStaticMarkup(<PlanHubBody hub={h} extraPriceMinor={20_000} usageHref="/app/usage/" onChanged={async () => {}} />);
+const show = (h: PlanHub) => renderToStaticMarkup(<PlanHubBody hub={h} extraPriceMinor={20_000} extraChatPriceMinor={5} usageHref="/app/usage/" onChanged={async () => {}} />);
 const button = (html: string, words: string) => new RegExp(`<button[^>]*>(?:<[^>]*>)*${words}<`).test(html);
 
 describe('Plans and credits screen', () => {
@@ -43,6 +43,16 @@ describe('Plans and credits screen', () => {
     const html = show(hub({ current: { ...h.current, plan_id: 'plan_buyer_free', name: 'Free', rank: 0, free: true }, ended: { plan_id: 'plan_buyer_starter', name: 'Starter', ended_at: '2026-12-08T10:00:00Z' } }));
     expect(html).toContain('Your plan ended on 8 Dec 2026');
     expect(button(html, 'Renew')).toBe(true);
+  });
+  it('says credit covers extra chat messages, and warns only when it does not', () => {
+    const used = { requests: 2, relayedMessages: 150 };
+    expect(show(hub({ usage: used }))).toContain('each extra chat message uses credit');
+    expect(show(hub({ usage: used, balance_minor: 0 }))).toContain('You have used your chat messages. Top up or upgrade');
+  });
+  it('names the plan a vendor falls back to', () => {
+    const h = hub();
+    const html = show(hub({ mode: 'vendor', current: { ...h.current, plan_id: 'plan_vendor_free', name: 'Vendor Free', rank: 0, free: true }, ended: { plan_id: 'plan_vendor_pro', name: 'Vendor Pro', ended_at: '2026-12-08T10:00:00Z' } }));
+    expect(html).toContain('You are now on the Vendor Free plan');
   });
   it('shows a plan with no end date as active, without a countdown', () => {
     const h = hub();

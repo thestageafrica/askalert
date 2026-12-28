@@ -3,12 +3,15 @@
 import { humanize } from '../../lib/app/humanize';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { getActivePlan } from '@askalert/core';
 import { createMoney, formatNaira } from '@askalert/payments/browser';
 import { Button, cn } from '@askalert/ui';
 import { AppHeader } from './app-header';
 import { countThreadImages, prepareChatImage } from '../../lib/app/chat-media';
 import { useMockStore } from '../../lib/app/mock-store';
+import { chatNotice } from '../../lib/app/plan-notices';
 import { usePlanStore } from '../../lib/app/plan-store';
+import { usePublicPrices } from '../../lib/app/public-prices';
 import { requestHref } from '../../lib/app/static-nav';
 import { useChatLive } from '../../lib/app/use-chat-live';
 import { useConversationHub } from '../../lib/app/use-conversation-hub';
@@ -48,7 +51,8 @@ export function ChatView({ chatId }: { chatId: string }) {
     account,
     addSavedReply,
   } = useMockStore();
-  const { consume, check, refresh: refreshPlan, state: planState } = usePlanStore();
+  const { consume, refresh: refreshPlan, state: planState, walletBalanceMinor } = usePlanStore();
+  const prices = usePublicPrices();
   const mockChat = getChat(chatId);
   const hubConversationId = isUuid(chatId) ? chatId : null;
   const [problem, setProblem] = useState<{ messageId: string | null; hidden?: boolean } | null>(null);
@@ -214,17 +218,13 @@ export function ChatView({ chatId }: { chatId: string }) {
     return countThreadImages(chat.messages.map((message) => message.media?.length ?? 0));
   }, [chat]);
 
-  const allowancePreview = check('relay_message');
-  const relayLimit = allowancePreview.limit ?? 0;
-  const relayRemaining = allowancePreview.remaining ?? Math.max(0, relayLimit - (planState.usage.relayedMessages ?? 0));
-  const remainingHint =
-    allowancePreview.outcome === 'warn_at_80'
-      ? `${allowancePreview.reason} ${allowancePreview.nextStep}`
-      : allowancePreview.outcome === 'block'
-        ? `${allowancePreview.reason} ${allowancePreview.nextStep}`
-        : relayLimit > 0
-          ? `${relayRemaining} of ${relayLimit} messages left`
-          : null;
+  const chatLimit = getActivePlan(planState)?.limits.relayedMessages ?? 0;
+  const { line: remainingHint } = chatNotice({
+    used: planState.usage.relayedMessages,
+    limit: chatLimit,
+    balanceMinor: walletBalanceMinor,
+    extraPriceMinor: prices?.extra_chat_message_minor ?? null,
+  });
 
   if (!chat) {
     return (

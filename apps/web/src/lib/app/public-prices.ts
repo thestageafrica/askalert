@@ -10,6 +10,8 @@ const publicPricesSchema = z.object({
   buyer_free_requests: z.number().int(),
   buyer_starter_requests: z.number().int(),
   buyer_starter_price_minor: z.number().int(),
+  /** What one more chat message costs from credit, either side. Missing until migration 376 is applied. */
+  extra_chat_message_minor: z.number().int().nullish(),
 });
 type PublicPrices = z.infer<typeof publicPricesSchema>;
 

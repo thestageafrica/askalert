@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkEntitlement } from './entitlements';
+import { checkEntitlement, getActivePlan } from './entitlements';
 import { createFreeSubscription, withUsageAt } from './subscription';
 
 const now = new Date('2026-11-24T12:00:00.000Z');
@@ -144,5 +144,17 @@ describe('checkEntitlement', () => {
     });
     expect(blocked.outcome).toBe('block');
     expect(blocked.limit).toBe(3);
+  });
+});
+
+describe('limits set in Admin', () => {
+  const state = { ...createFreeSubscription({ userId: 'u', audience: 'buyer' }), planId: 'plan_buyer_new', limits: { requestsPerMonth: 9, relayedMessages: 40 } };
+  it('win over the ones in the code, for a plan the code does not know too', () => {
+    expect(getActivePlan(state)?.limits.requestsPerMonth).toBe(9);
+    expect(checkEntitlement({ ...state, usage: { ...state.usage, requests: 5 } }, 'start_request').outcome).toBe('allow');
+  });
+  it('keep a plan working through its days of grace, not once it is over', () => {
+    expect(getActivePlan({ ...state, endsAt: '2020-01-01T00:00:00Z' })).not.toBeNull();
+    expect(getActivePlan({ ...state, status: 'expired' })).toBeNull();
   });
 });

@@ -34,7 +34,7 @@ const card = 'rounded-3xl border border-border/60 bg-card p-4';
 const heading = 'text-sm font-extrabold text-foreground';
 const muted = 'text-sm text-muted-foreground';
 
-function Meter({ label, used, limit }: { label: string; used: number; limit: number }) {
+function Meter({ label, used, limit, covered }: { label: string; used: number; limit: number; covered: boolean }) {
   const unlimited = limit >= 100_000;
   const pct = limit > 0 ? Math.min(100, Math.round((used * 100) / limit)) : 100;
   return (
@@ -45,7 +45,7 @@ function Meter({ label, used, limit }: { label: string; used: number; limit: num
       </div>
       {unlimited ? null : (
         <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-border/60" role="progressbar" aria-label={`${label} used`} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-          <div className={cn('h-full rounded-full', pct >= 80 ? 'bg-warning' : 'bg-orange-500')} style={{ width: `${pct}%` }} />
+          <div className={cn('h-full rounded-full', pct >= 80 && !covered ? 'bg-warning' : 'bg-orange-500')} style={{ width: `${pct}%` }} />
         </div>
       )}
     </li>
@@ -107,6 +107,7 @@ export function PlanHubView({ mode = 'buyer' }: { mode?: Mode }) {
       <PlanHubBody
         hub={hub}
         extraPriceMinor={mode === 'vendor' ? leadPrice : (prices?.buyer_extra_request_minor ?? null)}
+        extraChatPriceMinor={prices?.extra_chat_message_minor ?? null}
         usageHref={usageLink(mode, switches)}
         onChanged={load}
       />
@@ -114,7 +115,7 @@ export function PlanHubView({ mode = 'buyer' }: { mode?: Mode }) {
   );
 }
 
-export function PlanHubBody({ hub, extraPriceMinor: extraPrice, usageHref, onChanged }: { hub: PlanHub; extraPriceMinor: number | null; usageHref: string | null; onChanged: () => Promise<void> }) {
+export function PlanHubBody({ hub, extraPriceMinor: extraPrice, extraChatPriceMinor, usageHref, onChanged }: { hub: PlanHub; extraPriceMinor: number | null; extraChatPriceMinor: number | null; usageHref: string | null; onChanged: () => Promise<void> }) {
   const mode = hub.mode;
   const [months, setMonths] = useState(1);
   const [chosen, setChosen] = useState<HubPlan | null>(null);
@@ -160,6 +161,7 @@ export function PlanHubBody({ hub, extraPriceMinor: extraPrice, usageHref, onCha
   const covers = extraPrice && extraPrice > 0 ? Math.floor(hub.balance_minor / extraPrice) : 0;
   const word = mode === 'vendor' ? 'lead' : 'request';
   const notice = limitNotice({ mode, used: main?.used ?? 0, limit: main?.limit, balanceMinor: hub.balance_minor, extraPriceMinor: extraPrice });
+  const chat = limitNotice({ mode: 'chat', used: meters[1]?.used ?? 0, limit: meters[1]?.limit, balanceMinor: hub.balance_minor, extraPriceMinor: extraChatPriceMinor });
   const paidPlans = hub.plans.filter((p) => !p.free);
   const higher = paidPlans.find((p) => p.rank > current.rank);
   const renewPlan = paidPlans.find((p) => (current.free ? p.id === hub.ended?.plan_id : p.id === current.plan_id));
@@ -196,7 +198,7 @@ export function PlanHubBody({ hub, extraPriceMinor: extraPrice, usageHref, onCha
           ))}
 
           <ul className="mt-4 space-y-3">
-            {meters.map((m) => <Meter key={m.label} {...m} />)}
+            {meters.map((m, i) => <Meter key={m.label} {...m} covered={(i === 0 ? notice : chat).kind === 'covered'} />)}
           </ul>
           <p className="mt-2 text-xs text-muted-foreground">Allowances reset on {lagosDate(hub.next_reset_at)}.</p>
 
@@ -205,7 +207,7 @@ export function PlanHubBody({ hub, extraPriceMinor: extraPrice, usageHref, onCha
             <span className="font-extrabold text-foreground">{naira(hub.balance_minor)}</span>
           </div>
           {covers > 0 ? <p className="text-xs text-muted-foreground">Covers {covers} extra {covers === 1 ? word : `${word}s`}.</p> : null}
-          {notice.kind === 'none' ? null : <p className="mt-3 rounded-2xl border border-border/60 bg-card-muted px-3 py-2 text-sm text-foreground">{notice.line}</p>}
+          {[notice, chat].map((n) => (n.kind === 'none' ? null : <p key={n.line} className="mt-3 rounded-2xl border border-border/60 bg-card-muted px-3 py-2 text-sm text-foreground">{n.line}</p>))}
 
           <div className="mt-4 flex flex-col gap-2 sm:flex-row">
             {canRenew(hub) && renewPlan ? (
@@ -240,7 +242,7 @@ export function PlanHubBody({ hub, extraPriceMinor: extraPrice, usageHref, onCha
 
         <section className={card} aria-labelledby="credits-title">
           <h2 id="credits-title" className={heading}>Credits</h2>
-          <p className={muted}>Credit pays for extra {word}s after your allowance.</p>
+          <p className={muted}>Credit pays for extra {word}s and chat messages after your allowance.</p>
           <div className="mt-3 flex flex-col gap-2 sm:flex-row">
             <Button href={creditsHref} variant="secondary" className="min-h-11 sm:flex-1">Get credits</Button>
             {usageHref ? <Button href={usageHref} variant="ghost" className="min-h-11 sm:flex-1">Usage and credit history</Button> : null}

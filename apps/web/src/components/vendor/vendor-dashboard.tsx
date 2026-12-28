@@ -55,7 +55,7 @@ export function VendorDashboard() {
     usingMockFallback,
   } = useVendorStore();
   const { planName, ready: planReady } = usePlanStore();
-  const { chatRemaining, chatLimit, chatLabel, leadRemaining, leadLimit, leadLabel } =
+  const { chatRemaining, chatLimit, chatLabel, chatCovered, leadRemaining, leadLimit, leadLabel } =
     useVendorPlanAllowances();
   const unlocked = leadsUnlocked(draft.status);
   const [availability, setAvailability] = useState<AvailabilityStatus>('available');
@@ -434,7 +434,7 @@ export function VendorDashboard() {
             <span className="text-xs font-bold text-orange-text">Upgrade</span>
           </Link>
           <div className="grid grid-cols-2 divide-x divide-border/40 border-t border-border/40">
-            <PlanAllowanceTile label="Chat messages" remaining={chatRemaining} limit={chatLimit} label2={chatLabel} />
+            <PlanAllowanceTile label="Chat messages" remaining={chatRemaining} limit={chatLimit} label2={chatLabel} covered={chatCovered} />
             <PlanAllowanceTile label="Lead alerts" remaining={leadRemaining} limit={leadLimit} label2={leadLabel} />
           </div>
         </section>
@@ -561,13 +561,15 @@ function PlanAllowanceTile({
   remaining,
   limit,
   label2,
+  covered = false,
 }: {
   label: string;
   remaining: number;
   limit: number;
   label2: string;
+  covered?: boolean;
 }) {
-  const pct = limit > 0 ? Math.round(((limit - remaining) / limit) * 100) : 0;
+  const pct = !covered && limit > 0 ? Math.round(((limit - remaining) / limit) * 100) : 0;
   return (
     <div className="px-5 py-3">
       <p className="text-[10px] text-muted-foreground">{label}</p>

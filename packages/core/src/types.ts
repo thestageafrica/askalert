@@ -115,6 +115,8 @@ export type UserPlanState = {
   usage: UsageCounters;
   /** Extra credits (e.g. earned lead alerts). */
   bonusLeadAlerts: number;
+  /** The limits the server applies to this person. They win over the ones written in the code. */
+  limits?: PlanLimits;
 };
 
 export type EntitlementDecision =

@@ -7,7 +7,7 @@ import { useVendorPlanAllowances } from '../../lib/vendor/use-vendor-plan-allowa
 
 export function VendorPlanMenuCard() {
   const { planName, fetchError, ready } = usePlanStore();
-  const { chatRemaining, chatLimit, chatLabel, leadRemaining, leadLimit, leadLabel } =
+  const { chatRemaining, chatLimit, chatLabel, chatCovered, leadRemaining, leadLimit, leadLabel } =
     useVendorPlanAllowances();
 
   return (
@@ -23,7 +23,7 @@ export function VendorPlanMenuCard() {
         <p className="px-3 pb-2 text-[11px] text-warning">{fetchError}</p>
       ) : ready ? (
         <div className="grid grid-cols-2 divide-x divide-border/40 border-t border-border/30">
-          <AllowanceMini label="Chat" remaining={chatRemaining} limit={chatLimit} label2={chatLabel} />
+          <AllowanceMini label="Chat" remaining={chatRemaining} limit={chatLimit} label2={chatLabel} covered={chatCovered} />
           <AllowanceMini label="Leads" remaining={leadRemaining} limit={leadLimit} label2={leadLabel} />
         </div>
       ) : (
@@ -40,13 +40,15 @@ function AllowanceMini({
   remaining,
   limit,
   label2,
+  covered = false,
 }: {
   label: string;
   remaining: number;
   limit: number;
   label2: string;
+  covered?: boolean;
 }) {
-  const pct = limit > 0 ? Math.round(((limit - remaining) / limit) * 100) : 0;
+  const pct = !covered && limit > 0 ? Math.round(((limit - remaining) / limit) * 100) : 0;
   return (
     <div className="px-3 py-2">
       <p className="text-[9px] text-muted-foreground">{label}</p>
