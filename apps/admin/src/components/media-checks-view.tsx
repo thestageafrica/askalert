@@ -18,7 +18,7 @@ export function MediaCheckRow({ item, editable, decide }: { item: MediaCheck; ed
   const what = item.kind === 'voice' ? 'Voice note' : 'Photo';
   return (
     <li className="flex flex-wrap gap-4 rounded-xl border border-border p-3">
-      <MediaThumb kind={item.kind} thumb={item.thumb} />
+      <MediaThumb kind={item.kind} thumb={item.thumb} bucket={item.place === 'request' ? 'message-media' : 'chat-media'} />
       <div className="min-w-0 flex-1 space-y-2">
         <p className="text-sm font-semibold">
           {what} from a {item.from ?? 'user'}, {item.place === 'request' ? 'sent with a request' : 'in a chat'}

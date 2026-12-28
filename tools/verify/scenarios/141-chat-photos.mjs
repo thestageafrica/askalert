@@ -9,6 +9,8 @@ const one = async (as, who, sql, params) => (await call(as, who, sql, params)).r
 
 export async function setup(ctx) {
   const { admin, as } = ctx;
+  // A clean photo goes straight on here. Scenario 497 covers "Photos before payment", which starts at every photo.
+  await admin.query("update public.price_settings set value_minor = case key when 'photos_before_payment' then 2 else 0 end where key in ('photos_before_payment', 'photo_sample_percent')");
   const ops = await createAdmin(admin, 'admin_operations');
   const buyerId = randomUUID();
   await admin.query('insert into auth.users (id, email) values ($1, $2)', [buyerId, `${buyerId}@buyer.test`]);

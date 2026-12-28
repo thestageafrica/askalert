@@ -1,0 +1,10 @@
+{
+  "name": "askalert-scanner-image",
+  "private": true,
+  "type": "module",
+  "description": "What the scanner image installs. Keep the versions the same as in ../package.json.",
+  "dependencies": {
+    "jsqr": "1.4.0",
+    "sharp": "0.35.5"
+  }
+}

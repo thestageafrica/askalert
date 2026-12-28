@@ -67,6 +67,8 @@ All were "no" before this work, including the ones that sat in app_settings with
 | Largest chat photo after it is made smaller | `chat_photo_mb` | web `chat-media.ts` (3 MB) and the chat-media bucket (5 MB) | 5 MB | 1 MB to 5 MB |
 | Chat photos one person can send in an hour | `chat_photos_per_hour` | `chat_start_photo_pre353()` | 10 | 1 to 200 |
 | Photos one person can have in one chat | `chat_photos_per_chat` | `chat_start_photo_pre353()` | 20 | 1 to 500 |
+| Photos before payment | `photos_before_payment` | `photo_review_reason()` | Every photo goes to staff | Every photo, or only flagged photos and a random sample |
+| Photos before payment: random sample that staff also check | `photo_sample_percent` | `photo_review_reason()` | 20% | 0% to 100% |
 | Largest photo on a support case | `case_photo_mb` | web `support-remote.ts` and the case-evidence bucket | 5 MB | 1 MB to 5 MB |
 | Largest vendor document | `vendor_document_mb` | `complete_vendor_document_upload()` | 2 MB | 1 MB to 5 MB |
 | Largest profile photo after it is made smaller | `profile_photo_kb` | `complete_avatar_upload()` | 512 KB | 100 KB to 2048 KB |

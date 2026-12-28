@@ -1,6 +1,8 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { ClamdError, pingClamd, scanWithClamd, type ClamdTarget } from './clamd.js';
+import { PhotoError, type PhotoResult } from './photo.js';
+import { runPhoto } from './run-photo.js';
 
 /** The most any app setting allows for one photo or document: 5 MB. The app keeps its own, lower, limits. */
 export const MAX_SCAN_BYTES = 5 * 1024 * 1024;
@@ -11,6 +13,8 @@ export type ScannerConfig = {
   clamd: ClamdTarget;
   maxBytes: number;
   maxConcurrent: number;
+  /** Redraws one photo and looks for a QR code. Tests pass their own. */
+  photo?: (bytes: Uint8Array) => Promise<PhotoResult>;
   /** Log lines. Never pass file names or file contents. */
   log: (fields: Record<string, string | number | boolean>) => void;
 };
@@ -56,6 +60,26 @@ function readBody(req: IncomingMessage, maxBytes: number): Promise<Buffer> {
 
 export function createScannerServer(config: ScannerConfig): Server {
   let active = 0;
+  let drawing = false;
+  const photo = config.photo ?? ((bytes: Uint8Array) => runPhoto(bytes));
+
+  async function sendPhoto(res: ServerResponse, body: Buffer, started: number): Promise<void> {
+    try {
+      const made = await photo(body);
+      config.log({ event: 'photo', bytes: body.length, qr: made.hasQr, ms: Date.now() - started });
+      send(res, 200, {
+        mime: made.mimeType,
+        image: Buffer.from(made.image).toString('base64'),
+        thumb: Buffer.from(made.thumb).toString('base64'),
+        qr: made.hasQr,
+      });
+    } catch (error) {
+      const code = error instanceof PhotoError ? error.code : 'photo_error';
+      config.log({ event: 'photo_failed', code, bytes: body.length, ms: Date.now() - started });
+      // 422: trying the same file again gives the same answer. Staff look at it.
+      send(res, 422, { error: code });
+    }
+  }
 
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const path = (req.url ?? '').split('?')[0];
@@ -66,7 +90,7 @@ export function createScannerServer(config: ScannerConfig): Server {
       return;
     }
 
-    if (req.method !== 'POST' || path !== '/scan') {
+    if (req.method !== 'POST' || (path !== '/scan' && path !== '/photo')) {
       send(res, 404, { error: 'not_found' });
       return;
     }
@@ -82,13 +106,14 @@ export function createScannerServer(config: ScannerConfig): Server {
       return;
     }
 
-    if (active >= config.maxConcurrent) {
+    if (path === '/photo' ? drawing : active >= config.maxConcurrent) {
       res.setHeader('retry-after', '5');
       send(res, 503, { error: 'busy' });
       return;
     }
 
-    active += 1;
+    if (path === '/photo') drawing = true;
+    else active += 1;
     const started = Date.now();
     try {
       let body: Buffer;
@@ -103,6 +128,11 @@ export function createScannerServer(config: ScannerConfig): Server {
       }
       if (body.length === 0) {
         send(res, 400, { error: 'empty_file' });
+        return;
+      }
+
+      if (path === '/photo') {
+        await sendPhoto(res, body, started);
         return;
       }
 
@@ -125,7 +155,8 @@ export function createScannerServer(config: ScannerConfig): Server {
         send(res, 503, { error: code });
       }
     } finally {
-      active -= 1;
+      if (path === '/photo') drawing = false;
+      else active -= 1;
     }
   }
 

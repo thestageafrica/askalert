@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   ScannerError,
   callVendorScanner,
+  drawPhoto,
   runVendorDocumentScan,
   type ScanDeps,
   type ScanDocumentRow,
@@ -237,5 +238,24 @@ describe('documentScanDetail', () => {
 
   it('has no reason for a clean file', () => {
     expect(documentScanDetail('clean', { engine: 'clamav' }).reason).toBeNull();
+  });
+});
+
+describe('drawPhoto', () => {
+  const ask = (status: number, body: unknown) =>
+    drawPhoto({ endpoint: ENDPOINT, bytes: new Uint8Array([1]), timeoutMs: 1000, fetchFn: vi.fn(async () => Response.json(body, { status })) as unknown as typeof fetch });
+
+  it('gives the picture, its small copy and whether a QR code was found', async () => {
+    expect(await ask(200, { mime: 'image/png', image: 'Bw==', thumb: 'CA==', qr: false }))
+      .toEqual({ mimeType: 'image/png', image: new Uint8Array([7]), thumb: new Uint8Array([8]), hasQr: false });
+  });
+
+  it('never turns a problem into "no QR code"', async () => {
+    expect(await ask(422, { error: 'photo_error' })).toBeNull();
+    await expect(ask(503, { error: 'busy' })).rejects.toMatchObject({ retryable: true });
+    // A scanner from before the photo step, and an answer with a part missing.
+    for (const [status, body] of [[404, {}], [200, { mime: 'image/png', image: 'Bw==', thumb: 'CA==' }]] as const) {
+      await expect(ask(status, body)).rejects.toBeInstanceOf(ScannerError);
+    }
   });
 });

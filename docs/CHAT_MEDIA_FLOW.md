@@ -37,8 +37,9 @@ One copy of every photo and voice note, in `chat_attachments`, whichever way it 
    database whether this person may send it. A voice note from a free plan stops here: nothing is downloaded.
 2. **Stored.** The file goes into the private `chat-media` bucket, the message is written, and the sender's plan or credit is
    charged. Only now does WhatsApp answer, and it says "being checked", not "sent".
-3. **Checked** by the `scan_case_photo` job: real file type, location and camera data removed, virus scan, QR check, and for
-   a voice note the transcript with contact details masked.
+3. **Checked** by the `scan_case_photo` job: real file type, virus scan, then the scanner service (`apps/scanner`)
+   draws the photo again (at most 1600 px, first frame only, no location or camera data), makes the 400 px copy and looks for a
+   QR code; for a voice note the transcript with contact details masked.
 4. **Delivered, sent to staff, or not accepted.** The sender is told which. On delivery the other side gets an app notice and,
    on WhatsApp, a text with a link to the chat.
 
@@ -57,5 +58,10 @@ After payment the audio plays in the app. If there is no transcript, staff write
 
 ### Where a photo waits for staff
 
-Admin, Media being checked. A photo sent before payment waits there when it has a QR code, when the QR check could not run, or
-when the text check (switch `chat_image_text_check`, off) finds a number, an account or a link.
+Admin, Media being checked. Before payment, the setting **Photos before payment** (Usage costs and limits) decides: every photo
+(where it starts), or only flagged photos and a random sample (20 in 100 to start). A photo that could not be drawn again or
+looked at always waits, after payment too. A flagged photo has a QR code, or the text check (switch `chat_image_text_check`, off)
+found a number, an account or a link.
+
+**What this does not catch.** QR detection is not certain: a small, blurred or decorated code can be missed. And while the text
+check is off, a phone number written on a photo is not caught automatically. Only a person looking at the photo catches it.

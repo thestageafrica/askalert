@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { Button, Input } from '@askalert/ui';
-import { USAGE_GROUPS, inputValue, readSetting, settingAllowed, showSetting, usageProblem, usageSettingsSchema, type UsageSetting, type UsageSettings } from '../lib/usage-settings';
+import { CHOICES, USAGE_GROUPS, inputValue, readSetting, settingAllowed, showSetting, usageProblem, usageSettingsSchema, type UsageSetting, type UsageSettings } from '../lib/usage-settings';
 import { can } from '../lib/permissions';
 import { useAdminStore } from '../lib/admin-store';
 import { adminRpc } from '../lib/admin-rpc';
@@ -12,7 +12,7 @@ import { LoadingRows, Notice, PageHeader, Panel } from './admin-ui';
 const when = (iso: string) => new Date(iso).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Africa/Lagos' });
 const UNIT_LABEL: Record<UsageSetting['unit'], string> = {
   naira: 'New amount in naira', count: 'New number', percent: 'New percent', mb: 'New size in megabytes', kb: 'New size in kilobytes',
-  seconds: 'New time in seconds', minutes: 'New time in minutes', hours: 'New time in hours', days: 'New time in days',
+  seconds: 'New time in seconds', minutes: 'New time in minutes', hours: 'New time in hours', days: 'New time in days', choice: 'New choice',
 };
 
 export function UsageSettingRow({ setting: s, editable, ready, onSave, onUndo }: {
@@ -22,18 +22,27 @@ export function UsageSettingRow({ setting: s, editable, ready, onSave, onUndo }:
   const value = readSetting(s.unit, text);
   return (
     <div className="space-y-2 rounded-xl border border-border p-3">
-      <p className="text-sm font-semibold">{s.label}: {showSetting(s.unit, s.value)}</p>
+      <p className="text-sm font-semibold">{s.label}: {showSetting(s.unit, s.value, s.key)}</p>
       <p className="text-xs text-muted-foreground">
         {s.changed_at ? `Last changed by ${s.changed_by ?? 'staff'} on ${when(s.changed_at)}` : 'Not changed yet'}
       </p>
       {editable ? (
         <div className="flex flex-wrap items-end gap-2">
-          <Input label={UNIT_LABEL[s.unit]} inputMode={s.unit === 'naira' ? 'decimal' : 'numeric'} value={text} onChange={(e) => setText(e.target.value)}
-            hint={`Between ${showSetting(s.unit, s.min)} and ${showSetting(s.unit, s.max)}.`} />
+          {s.unit === 'choice' ? (
+            <label className="text-sm font-semibold">
+              {UNIT_LABEL.choice}
+              <select className="mt-1 block min-h-11 max-w-full rounded-xl border border-border bg-card px-3 font-normal" value={text} onChange={(e) => setText(e.target.value)}>
+                {(CHOICES[s.key] ?? []).map((words, at) => <option key={words} value={at + 1}>{words}</option>)}
+              </select>
+            </label>
+          ) : (
+            <Input label={UNIT_LABEL[s.unit]} inputMode={s.unit === 'naira' ? 'decimal' : 'numeric'} value={text} onChange={(e) => setText(e.target.value)}
+              hint={`Between ${showSetting(s.unit, s.min)} and ${showSetting(s.unit, s.max)}.`} />
+          )}
           <Button type="button" variant="secondary" className="min-h-11" disabled={!ready || !settingAllowed(s, value)}
             onClick={() => value !== null && onSave(value)}>Save</Button>
           {s.previous !== null ? (
-            <Button type="button" variant="ghost" className="min-h-11" disabled={!ready} onClick={onUndo}>Undo to {showSetting(s.unit, Number(s.previous))}</Button>
+            <Button type="button" variant="ghost" className="min-h-11" disabled={!ready} onClick={onUndo}>Undo to {showSetting(s.unit, Number(s.previous), s.key)}</Button>
           ) : null}
         </div>
       ) : null}
@@ -97,7 +106,7 @@ export function UsageCostsView() {
               <ul className="space-y-2">
                 {data.history.map((h) => {
                   const s = named(h.key);
-                  const show = (raw: string) => (s ? showSetting(s.unit, Number(raw)) : raw);
+                  const show = (raw: string) => (s ? showSetting(s.unit, Number(raw), s.key) : raw);
                   return (
                     <li key={h.id} className="rounded-xl border border-border p-3 text-sm">
                       <span className="font-semibold">{s?.label ?? h.key}</span>: {h.old === null ? '' : `${show(h.old)} to `}{show(h.new)}

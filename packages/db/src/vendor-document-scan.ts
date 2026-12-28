@@ -50,18 +50,19 @@ function toScannerError(reason: NotScannedReason): ScannerError {
   return new ScannerError(reason);
 }
 
-/** Send one file to the scanner service (apps/scanner) and read the answer. */
-export async function callVendorScanner(input: {
+type ScannerCall = {
   endpoint: ScannerEndpoint;
   bytes: Uint8Array;
   fetchFn: typeof fetch;
   timeoutMs: number;
-}): Promise<ScannerReply> {
+};
+
+async function post(path: '/scan' | '/photo', input: ScannerCall): Promise<Response> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), input.timeoutMs);
   let response: Response;
   try {
-    response = await input.fetchFn(`${input.endpoint.url.replace(/\/+$/, '')}/scan`, {
+    response = await input.fetchFn(`${input.endpoint.url.replace(/\/+$/, '')}${path}`, {
       method: 'POST',
       headers: {
         authorization: `Bearer ${input.endpoint.token}`,
@@ -91,10 +92,15 @@ export async function callVendorScanner(input: {
   if (response.status >= 500) {
     throw new ScannerError('scanner_error', false, true);
   }
-  if (!response.ok) {
+  if (!response.ok && !(path === '/photo' && response.status === 422)) {
     throw toScannerError('scanner_error');
   }
+  return response;
+}
 
+/** Send one file to the scanner service (apps/scanner) and read the answer. */
+export async function callVendorScanner(input: ScannerCall): Promise<ScannerReply> {
+  const response = await post('/scan', input);
   let body: unknown;
   try {
     body = await response.json();
@@ -112,6 +118,29 @@ export async function callVendorScanner(input: {
   };
 }
 
+const photoReplySchema = z.object({
+  mime: z.enum(['image/jpeg', 'image/png', 'image/webp']),
+  image: z.string().min(1),
+  thumb: z.string().min(1),
+  qr: z.boolean(),
+});
+export type DrawnPhoto = { mimeType: 'image/jpeg' | 'image/png' | 'image/webp'; image: Uint8Array; thumb: Uint8Array; hasQr: boolean };
+
+const fromBase64 = (text: string) => Uint8Array.from(atob(text), (char) => char.charCodeAt(0));
+
+/**
+ * One photo drawn again by the scanner service, with a small copy and whether a QR code was found. Null when the service
+ * could not work with this file, which means nobody looked: never "no QR code".
+ */
+export async function drawPhoto(input: ScannerCall): Promise<DrawnPhoto | null> {
+  const response = await post('/photo', input);
+  if (!response.ok) return null;
+  const parsed = photoReplySchema.safeParse(await response.json().catch(() => null));
+  if (!parsed.success) throw toScannerError('scanner_error');
+  const { mime, image, thumb, qr } = parsed.data;
+  return { mimeType: mime, image: fromBase64(image), thumb: fromBase64(thumb), hasQr: qr };
+}
+
 /** How long one scan job waits for a stopped scanner to start and load its definitions. */
 export const COLD_START_BUDGET_MS = 115_000;
 const COLD_START_WAITS_MS = [5_000, 10_000, 15_000, 20_000];
@@ -121,12 +150,12 @@ const SCAN_ATTEMPT_MS = 30_000;
  * Calls the scanner, waiting longer between tries, while it times out or answers 5xx.
  * Anything else (bad token, file too large, bad answer) is thrown at once.
  */
-export async function scanWithColdStart(input: {
-  scan: (timeoutMs: number) => Promise<ScannerReply>;
+export async function scanWithColdStart<T = ScannerReply>(input: {
+  scan: (timeoutMs: number) => Promise<T>;
   sleep: (ms: number) => Promise<void>;
   now: () => number;
   budgetMs?: number;
-}): Promise<ScannerReply> {
+}): Promise<T> {
   const deadline = input.now() + (input.budgetMs ?? COLD_START_BUDGET_MS);
   for (let tries = 0; ; tries += 1) {
     const left = deadline - input.now();

@@ -7,15 +7,17 @@ import { setup as chatSetup } from './141-chat-photos.mjs';
 export const title = 'Chat photo thumbnails: checked, scanned, shown and removed with their photo; older photos keep working';
 
 export const setup = chatSetup;
+const photoRule = (admin) => admin.query("update public.price_settings set value_minor = case key when 'photos_before_payment' then 2 else 0 end where key in ('photos_before_payment', 'photo_sample_percent')");
 
 const call = (as, who, sql, params = []) => as(signedIn(who.userId), (c) => c.query(sql, params));
 const one = async (as, who, sql, params) => (await call(as, who, sql, params)).rows[0].r;
 // The chat media migrations build on this one, so they come off first and go on again last.
-const CHAIN = ['398_chat_photo_thumbnails', '404_chat_media_store', '405_chat_media_whatsapp', '406_request_photos_checked'];
+const CHAIN = ['398_chat_photo_thumbnails', '404_chat_media_store', '405_chat_media_whatsapp', '406_request_photos_checked', '407_photos_before_payment'];
 const apply = async (admin, down) => {
   for (const name of down ? [...CHAIN].reverse() : CHAIN) {
     await admin.query(readFileSync(new URL(`../../../supabase/${down ? 'rollbacks' : 'migrations'}/20261211000${name}${down ? '.down' : ''}.sql`, import.meta.url), 'utf8'));
   }
+  if (!down) await photoRule(admin);
 };
 const SMALL = { mimetype: 'image/jpeg', size: 20000 };
 const put = async ({ as, admin }, who, path, meta) => {

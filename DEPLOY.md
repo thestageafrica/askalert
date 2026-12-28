@@ -300,6 +300,26 @@ Run all of this in **one PowerShell window**, so `$token` is kept. Never paste t
 An admin can switch the scanner off under Settings (Visit photo). Visit photos then wait on the Visit photos page for approval, and vendor documents are marked not scanned.
 5. Files marked "not scanned" before this step can be scanned again with `request_vendor_document_rescan(document_id)` (admin only).
 
+**Redeploy after a change in `apps/scanner`.** The scanner also draws each chat photo again, makes its small copy and looks for a QR code. Until the new version runs, every photo waits for staff.
+
+1. First deploy only: decide on the libvips licence. The build stops until `apps/scanner/licences.json` has the approval described in `docs/SCANNER_LICENCES.md`.
+2. From `apps/scanner`:
+   ```powershell
+   fly auth login
+   fly deploy --ha=false --app askalert-scanner
+   ```
+   The build must print `Licences OK` and `photo step starts`. The token, the address and the volume stay as they are.
+3. Set the token in this window, then test. Read the token from your password manager; Fly does not show it again.
+   ```powershell
+   $token = Read-Host 'Scanner token'
+   powershell -ExecutionPolicy Bypass -File smoke-test.ps1 -Url https://askalert-scanner.fly.dev -Token $token
+   ```
+   It must end with `PASS`, including step 4, the photo.
+4. Apply the database migrations, then deploy `process-jobs`. In that order: the function calls `record_photo_thumb` from migration 407.
+5. In Admin, Usage costs and limits, check that **Photos before payment** says "Every photo goes to staff".
+
+If something is wrong, go back with `fly releases --image --app askalert-scanner` and `fly deploy --ha=false --app askalert-scanner --image <the earlier image>`. Photos then wait for staff; none is let through unchecked.
+
 Test it with the harmless EICAR test string in a `.pdf` named file. It must come back "rejected".
 
 **Vendor face check (Bytid).** Off until the switch is on under Settings → Verification. Each check is billed by Bytid, so keep it off until you are ready.

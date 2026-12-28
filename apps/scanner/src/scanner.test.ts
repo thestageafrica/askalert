@@ -4,6 +4,7 @@ import type { Server as HttpServer } from 'node:http';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ClamdError, parseClamdReply, pingClamd, scanWithClamd, type ClamdTarget } from './clamd.js';
 import { loadConfig } from './config.js';
+import { PhotoError, type PhotoResult } from './photo.js';
 import { MAX_SCAN_BYTES, createScannerServer } from './server.js';
 
 const EICAR = 'X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*';
@@ -153,13 +154,14 @@ describe('scanner http server', () => {
   let base = '';
   const logs: Array<Record<string, string | number | boolean>> = [];
 
-  async function start(clamd: ClamdTarget, maxConcurrent = 2): Promise<void> {
+  async function start(clamd: ClamdTarget, maxConcurrent = 2, photo?: () => Promise<PhotoResult>): Promise<void> {
     http = createScannerServer({
       token: TOKEN,
       clamd,
       maxBytes: MAX_SCAN_BYTES,
       maxConcurrent,
       log: (fields) => logs.push(fields),
+      ...(photo ? { photo } : {}),
     });
     await new Promise<void>((resolve) => http.listen(0, '127.0.0.1', resolve));
     base = `http://127.0.0.1:${(http.address() as AddressInfo).port}`;
@@ -213,7 +215,7 @@ describe('scanner http server', () => {
     expect(JSON.stringify(logs)).not.toContain('EICAR-STANDARD');
   });
 
-  it('refuses a file over 2 MB', async () => {
+  it('refuses a file over the limit', async () => {
     const res = await fetch(`${base}/scan`, {
       method: 'POST',
       headers: auth,
@@ -225,6 +227,18 @@ describe('scanner http server', () => {
   it('refuses an empty file', async () => {
     const res = await fetch(`${base}/scan`, { method: 'POST', headers: auth, body: new Uint8Array() });
     expect(res.status).toBe(400);
+  });
+
+  it('returns a photo drawn again, and an error instead of "no QR code" when that fails', async () => {
+    const post = () => fetch(`${base}/photo`, { method: 'POST', headers: auth, body: new Uint8Array([1, 2]) });
+    await closeHttp(http);
+    await start(fake.target, 2, async () => ({ mimeType: 'image/png', image: new Uint8Array([7]), thumb: new Uint8Array([8]), hasQr: true }));
+    expect(await (await post()).json()).toEqual({ mime: 'image/png', image: 'Bw==', thumb: 'CA==', qr: true });
+    expect((await fetch(`${base}/photo`, { method: 'POST', body: new Uint8Array([1]) })).status).toBe(401);
+    await closeHttp(http);
+    await start(fake.target, 2, async () => { throw new PhotoError('photo_timeout'); });
+    const failed = await post();
+    expect([failed.status, await failed.json()]).toEqual([422, { error: 'photo_timeout' }]);
   });
 
   it('answers 503 when the engine is down, not "clean"', async () => {

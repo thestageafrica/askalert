@@ -8,8 +8,8 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 import { cleanThumb } from './chat-photo-bytes.ts';
 import { createWhatsAppMediaRuntime, loadMediaConfig } from './media-runtime.ts';
-import { callVendorScanner, ScannerError, scanWithColdStart } from './vendor-scan-bundle.js';
-import { checkChatMedia, createNullImageInspector } from './whatsapp-bundle.js';
+import { callVendorScanner, drawPhoto, ScannerError, scanWithColdStart } from './vendor-scan-bundle.js';
+import { checkChatMedia } from './whatsapp-bundle.js';
 
 type JobClient = ReturnType<typeof createClient>;
 
@@ -36,12 +36,27 @@ async function scannerEndpoint(client: JobClient): Promise<Endpoint | null> {
   return url ? { url, token } : null;
 }
 
+const waiting = {
+  sleep: (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
+  now: () => Date.now(),
+};
 const viaScanner = (endpoint: Endpoint, bytes: Uint8Array) =>
-  scanWithColdStart({
-    scan: (timeoutMs: number) => callVendorScanner({ endpoint, bytes, fetchFn: fetch, timeoutMs }),
-    sleep: (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
-    now: () => Date.now(),
-  });
+  scanWithColdStart({ ...waiting, scan: (timeoutMs: number) => callVendorScanner({ endpoint, bytes, fetchFn: fetch, timeoutMs }) });
+
+/** The scanner service draws the photo again, makes the small copy and looks for a QR code. Null finding: it could not. */
+async function look(client: JobClient, bytes: Uint8Array) {
+  const unknown = { hasQr: null, textFlagged: null };
+  try {
+    const endpoint = await scannerEndpoint(client);
+    if (!endpoint) return unknown;
+    const drawn = await scanWithColdStart({ ...waiting, budgetMs: 60_000, scan: (timeoutMs: number) => drawPhoto({ endpoint, bytes, fetchFn: fetch, timeoutMs }) });
+    // Nothing reads the words in a photo yet (switch chat_image_text_check, off).
+    return drawn ? { hasQr: drawn.hasQr, textFlagged: null, redrawn: { bytes: drawn.image, mimeType: drawn.mimeType }, thumb: drawn.thumb } : unknown;
+  } catch (error) {
+    if (!(error instanceof ScannerError)) throw error;
+    return unknown;
+  }
+}
 
 async function recordThumb(client: JobClient, photoId: string, status: 'clean' | 'not_scanned' | 'refused'): Promise<void> {
   const { error } = await client.rpc('record_chat_thumb_scan', { p_photo_id: photoId, p_status: status });
@@ -110,7 +125,14 @@ async function check(client: JobClient, id: string, file: ChatFile, last: boolea
         return null;
       }
     },
-    inspector: createNullImageInspector(),
+    async saveThumb(bytes: Uint8Array) {
+      const path = file.path.replace(/\.[a-z0-9]+$/i, '_small.jpg');
+      const { error } = await bucket.upload(path, bytes, { contentType: 'image/jpeg', upsert: true });
+      if (error) throw new Error('photo_thumb_save_failed');
+      const saved = await client.rpc('record_photo_thumb', { p_id: id, p_path: path });
+      if (saved.error) throw new Error('record_photo_thumb_failed');
+    },
+    inspector: { inspect: ({ bytes }: { bytes: Uint8Array }) => look(client, bytes) },
     async transcribe(bytes: Uint8Array, mimeType: string) {
       const runtime = createWhatsAppMediaRuntime(
         client as never,

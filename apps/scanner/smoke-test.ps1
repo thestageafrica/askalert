@@ -47,7 +47,13 @@ $eicar = 'X5O!P%@AP[4\PZX54(P^)7CC)7}$' + 'EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H
 $bad = Send-File ([Text.Encoding]::ASCII.GetBytes($eicar))
 Write-Host ("  " + ($bad | ConvertTo-Json -Compress))
 
-if ($clean.clean -eq $true -and $health.ok -eq $true -and $bad.clean -eq $false) {
+Write-Host '4. A photo (a plain 1 by 1 square)'
+$pixel = [Convert]::FromBase64String('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==')
+$photo = Invoke-RestMethod -Uri "$Url/photo" -Method Post -Body $pixel -ContentType 'application/octet-stream' `
+  -Headers @{ Authorization = "Bearer $Token" } -TimeoutSec 40
+Write-Host ("  type {0}, QR code found: {1}" -f $photo.mime, $photo.qr)
+
+if ($clean.clean -eq $true -and $health.ok -eq $true -and $bad.clean -eq $false -and $photo.mime -eq 'image/png' -and $photo.qr -eq $false) {
   Write-Host 'PASS'
 } else {
   Write-Host 'FAIL'

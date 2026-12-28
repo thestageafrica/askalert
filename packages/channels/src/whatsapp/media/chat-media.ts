@@ -110,18 +110,15 @@ export async function receiveChatMedia(runtime: ReceiveChatMediaRuntime, input: 
 export type ImageFindings = {
   hasQr: boolean | null;
   textFlagged: boolean | null;
-  /** The picture drawn again from its pixels, and its small copy, when the service can do that. */
-  redrawn?: { bytes: Uint8Array; mimeType: 'image/jpeg' };
+  /** The picture drawn again from its pixels, and its small copy, when the service did that. */
+  redrawn?: { bytes: Uint8Array; mimeType: string };
   thumb?: Uint8Array;
 };
 export interface ImageInspector {
   inspect(input: { bytes: Uint8Array; mimeType: string; readText: boolean }): Promise<ImageFindings>;
 }
 
-/**
- * ADAPTER, NOT CONNECTED: no service in this project can draw a picture or read a QR code yet. Until one is connected here,
- * a photo sent before payment waits for staff.
- */
+/** For when no service is set up: nobody looked, so the photo waits for staff. */
 export function createNullImageInspector(): ImageInspector {
   return { inspect: async () => ({ hasQr: null, textFlagged: null }) };
 }
@@ -164,7 +161,9 @@ export async function checkChatMedia(
   if (!safe) return { status: 'rejected', reason: 'unsafe_file' };
   if (item.kind === 'image') {
     const found = await deps.inspector.inspect({ bytes, mimeType: real.mimeType, readText: item.readText });
-    if (found.redrawn && real.mimeType === found.redrawn.mimeType) await deps.save(found.redrawn.bytes, found.redrawn.mimeType);
+    // Drawn as another type: not the file that was checked, so nobody has looked at this one.
+    if (found.redrawn && real.mimeType !== found.redrawn.mimeType) return { status: 'clean', hasQr: null, textFlagged: found.textFlagged };
+    if (found.redrawn) await deps.save(found.redrawn.bytes, found.redrawn.mimeType);
     if (found.thumb) await deps.saveThumb?.(found.thumb);
     return { status: 'clean', hasQr: found.hasQr, textFlagged: found.textFlagged };
   }

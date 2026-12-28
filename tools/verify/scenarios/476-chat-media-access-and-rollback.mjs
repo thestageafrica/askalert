@@ -10,9 +10,9 @@ export const teardown = (c) => c.close();
 const SERVER = ['record_chat_media_check', 'record_request_photo_check', 'whatsapp_media_check', 'whatsapp_media_store'];
 const INTERNAL = ['chat_media_deliver', 'chat_media_refuse', 'chat_media_set_transcript', 'chat_media_tell_sender', 'chat_media_template', 'chat_media_quote',
   'chat_message_units', 'chat_photo_allowance', 'chat_photos_this_month', 'chat_photos_today', 'chat_side_user', 'plan_shown_limits',
-  'request_photo_decide', 'request_photo_open', 'request_photo_queue_check', 'request_photo_tell_buyer', 'request_photo_viewer'];
-const APPS = ['admin_media_decide', 'admin_media_queue', 'admin_open_media_original', 'can_view_request_photo', 'chat_media_mine', 'my_chat_media_cost', 'request_photos'];
-const FILES_IN_ORDER = ['403_chat_media_weights', '404_chat_media_store', '405_chat_media_whatsapp', '406_request_photos_checked'];
+  'request_photo_decide', 'request_photo_open', 'request_photo_queue_check', 'request_photo_tell_buyer', 'request_photo_viewer', 'photo_review_reason', 'chat_media_mine'];
+const APPS = ['admin_media_decide', 'admin_media_queue', 'admin_open_media_original', 'can_view_request_photo', 'my_chat_media_cost', 'request_photos'];
+const FILES_IN_ORDER = ['403_chat_media_weights', '404_chat_media_store', '405_chat_media_whatsapp', '406_request_photos_checked', '407_photos_before_payment'];
 
 export const tests = [
   {
@@ -49,6 +49,7 @@ export const tests = [
       const left = (await c.admin.query("select proname from pg_proc where pronamespace = 'public'::regnamespace and proname = any($1)", [[...SERVER, ...INTERNAL, ...APPS]])).rows;
       assert.deepEqual(left, []);
       for (const name of FILES_IN_ORDER) await c.admin.query(file(name, false));
+      await c.photoRule(2, 0);
       const { row } = await c.fromPhone('vendor', FILES.jpg());
       assert.equal(await c.check(row.id), 'clean');
     },

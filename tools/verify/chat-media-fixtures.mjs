@@ -41,6 +41,11 @@ export async function mediaChat(ctx, { buyerPlan = 'plan_buyer_starter', vendorP
   await admin.query("delete from public.app_runtime_config where key = 'vendor_scanner_url'");
   if (scanner) await admin.query("insert into public.app_runtime_config (key, value) values ('vendor_scanner_url', 'https://scanner.test')");
 
+  // Only flagged photos wait for staff here. Scenario 497 covers the setting itself, which starts at every photo.
+  const photoRule = (mode, percent) => admin.query("update public.price_settings set value_minor = case key when 'photos_before_payment' then $1::int else $2::int end where key in ('photos_before_payment', 'photo_sample_percent')", [mode, percent]);
+  const ruleBefore = (await admin.query("select value_minor as v from public.price_settings where key in ('photos_before_payment', 'photo_sample_percent') order by key desc")).rows.map((r) => r.v);
+  await photoRule(2, 0);
+
   const files = new Map();
   const meta = new Map();
   let downloads = 0;
@@ -85,7 +90,8 @@ export async function mediaChat(ctx, { buyerPlan = 'plan_buyer_starter', vendorP
   const chat = {
     ...c, admin, as, files, phones, user, one, conversationId: c.conversationId,
     downloads: () => downloads,
-    close: () => db.end(),
+    photoRule,
+    close: () => photoRule(...ruleBefore).then(() => db.end()),
     /** Opens the chat on this phone, as a person who has written in it before. */
     async open(side) {
       await db.query("select public.whatsapp_set_active_chat($1, $2, 'swipe')", [phones[side].id, c.conversationId]);
@@ -110,13 +116,19 @@ export async function mediaChat(ctx, { buyerPlan = 'plan_buyer_starter', vendorP
     rows: async () => (await admin.query('select * from public.chat_attachments where conversation_id = $1 and message_id is not null order by created_at', [c.conversationId])).rows,
     row: async (id) => (await admin.query('select * from public.chat_attachments where id = $1', [id])).rows[0],
     /** The check job, with what the scanner, the QR reader and the speech service say. */
-    async check(id, { safe = true, qr = false, text = null, heard = null, readText = false } = {}) {
+    async check(id, { safe = true, qr = false, text = null, heard = null, readText = false, thumb = null } = {}) {
       const row = await chat.row(id);
       const found = await bundle.checkChatMedia({
         load: async () => files.get(row.storage_path),
         save: async (bytes) => { files.set(row.storage_path, bytes); },
         scan: async () => safe,
-        inspector: { inspect: async () => ({ hasQr: qr, textFlagged: text }) },
+        saveThumb: async (bytes) => {
+          const path = row.storage_path.replace(/\.[a-z0-9]+$/, '_small.jpg');
+          files.set(path, bytes);
+          await admin.query("insert into storage.objects (bucket_id, name) values ('chat-media', $1) on conflict do nothing", [path]);
+          await db.query('select public.record_photo_thumb($1, $2)', [id, path]);
+        },
+        inspector: { inspect: async () => ({ hasQr: qr, textFlagged: text, ...(thumb ? { thumb } : {}) }) },
         transcribe: async () => ({ text: heard, seconds: null }),
       }, { kind: row.kind, mimeType: row.mime_type, maxSeconds: 60, readText });
       return (await db.query('select public.record_chat_media_check($1,$2,$3,$4,$5,$6,$7) as r',

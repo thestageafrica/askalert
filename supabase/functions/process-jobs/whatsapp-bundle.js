@@ -11914,7 +11914,9 @@ async function checkChatMedia(deps, item) {
     return { status: "rejected", reason: "unsafe_file" };
   if (item.kind === "image") {
     const found = await deps.inspector.inspect({ bytes, mimeType: real.mimeType, readText: item.readText });
-    if (found.redrawn && real.mimeType === found.redrawn.mimeType)
+    if (found.redrawn && real.mimeType !== found.redrawn.mimeType)
+      return { status: "clean", hasQr: null, textFlagged: found.textFlagged };
+    if (found.redrawn)
       await deps.save(found.redrawn.bytes, found.redrawn.mimeType);
     if (found.thumb)
       await deps.saveThumb?.(found.thumb);

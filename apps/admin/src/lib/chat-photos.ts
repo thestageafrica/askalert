@@ -26,6 +26,8 @@ export const WAITING_FOR: Record<string, string> = {
   qr: 'It shows a QR code',
   qr_not_checked: 'It was not checked for a QR code',
   text: 'It may show contact details',
+  every_photo: 'Every photo sent before payment is checked by staff',
+  sample: 'Picked at random for a check',
   no_transcript: 'It could not be written down',
   rules: 'What was said may break the chat rules',
 };

@@ -25,13 +25,13 @@ export function AdminChatPhotos({ photos }: { photos: ChatPhoto[] }) {
 
 const BOX = 'flex size-24 items-center justify-center rounded-xl border border-border/60 bg-card-muted px-2 text-center text-[11px] font-semibold text-muted-foreground';
 
-export function MediaThumb({ kind, thumb, refused = false }: { kind: 'image' | 'voice'; thumb: string | null; refused?: boolean }) {
+export function MediaThumb({ kind, thumb, refused = false, bucket }: { kind: 'image' | 'voice'; thumb: string | null; refused?: boolean; bucket?: string }) {
   const [url, setUrl] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     let live = true;
     if (thumb) {
-      void mediaUrl(thumb).then((next) => {
+      void mediaUrl(thumb, bucket).then((next) => {
         if (!live) return;
         setUrl(next);
         setFailed(next === null);
@@ -40,7 +40,7 @@ export function MediaThumb({ kind, thumb, refused = false }: { kind: 'image' | '
     return () => {
       live = false;
     };
-  }, [thumb]);
+  }, [thumb, bucket]);
   if (refused) return <div className={BOX}>Not accepted</div>;
   if (kind === 'voice') return <div className={BOX}>Voice note</div>;
   if (!thumb) return <div className={BOX}>No small copy</div>;

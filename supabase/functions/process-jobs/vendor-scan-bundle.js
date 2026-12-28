@@ -4075,12 +4075,12 @@ var ScannerError = class extends Error {
 function toScannerError(reason) {
   return new ScannerError(reason);
 }
-async function callVendorScanner(input) {
+async function post(path, input) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), input.timeoutMs);
   let response;
   try {
-    response = await input.fetchFn(`${input.endpoint.url.replace(/\/+$/, "")}/scan`, {
+    response = await input.fetchFn(`${input.endpoint.url.replace(/\/+$/, "")}${path}`, {
       method: "POST",
       headers: {
         authorization: `Bearer ${input.endpoint.token}`,
@@ -4109,9 +4109,13 @@ async function callVendorScanner(input) {
   if (response.status >= 500) {
     throw new ScannerError("scanner_error", false, true);
   }
-  if (!response.ok) {
+  if (!response.ok && !(path === "/photo" && response.status === 422)) {
     throw toScannerError("scanner_error");
   }
+  return response;
+}
+async function callVendorScanner(input) {
+  const response = await post("/scan", input);
   let body;
   try {
     body = await response.json();
@@ -4127,6 +4131,21 @@ async function callVendorScanner(input) {
     engine: parsed.data.engine,
     signature: parsed.data.signature ?? null
   };
+}
+var photoReplySchema = external_exports.object({
+  mime: external_exports.enum(["image/jpeg", "image/png", "image/webp"]),
+  image: external_exports.string().min(1),
+  thumb: external_exports.string().min(1),
+  qr: external_exports.boolean()
+});
+var fromBase64 = (text) => Uint8Array.from(atob(text), (char) => char.charCodeAt(0));
+async function drawPhoto(input) {
+  const response = await post("/photo", input);
+  if (!response.ok) return null;
+  const parsed = photoReplySchema.safeParse(await response.json().catch(() => null));
+  if (!parsed.success) throw toScannerError("scanner_error");
+  const { mime, image, thumb, qr } = parsed.data;
+  return { mimeType: mime, image: fromBase64(image), thumb: fromBase64(thumb), hasQr: qr };
 }
 var COLD_START_BUDGET_MS = 115e3;
 var COLD_START_WAITS_MS = [5e3, 1e4, 15e3, 2e4];
@@ -4206,6 +4225,7 @@ export {
   COLD_START_BUDGET_MS,
   ScannerError,
   callVendorScanner,
+  drawPhoto,
   runVendorDocumentScan,
   scanWithColdStart
 };

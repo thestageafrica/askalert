@@ -36,6 +36,14 @@ describe('usage costs and limits', () => {
     expect(row(true, null)).not.toContain('Undo');
     expect(row(false, '700')).not.toMatch(/<button|<input/);
   });
+  it('shows a choice in words, in a list', async () => {
+    const { UsageSettingRow } = await import('../components/usage-costs-view');
+    const photos: UsageSetting = { ...chat, key: 'photos_before_payment', group: 'media', unit: 'choice', label: 'Photos before payment', value: 1, min: 1, max: 2, previous: '2' };
+    const html = renderToStaticMarkup(<UsageSettingRow setting={photos} editable ready onSave={() => {}} onUndo={() => {}} />);
+    expect(html).toContain('Photos before payment: Every photo goes to staff');
+    expect(html).toContain('Undo to Only flagged photos go to staff, plus the random sample');
+    expect(html).toContain('<select');
+  });
   it('only a super admin changes a setting; finance can open the page', () => {
     expect(mayOpenPage('finance', '/usage-costs')).toBe(true);
     expect(can('super_admin', 'admin_save_usage_setting')).toBe(true);

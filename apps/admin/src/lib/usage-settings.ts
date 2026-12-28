@@ -4,7 +4,7 @@ export const usageSettingsSchema = z.object({
   settings: z.array(z.object({
     key: z.string(),
     group: z.string(),
-    unit: z.enum(['naira', 'count', 'percent', 'mb', 'kb', 'seconds', 'minutes', 'hours', 'days']),
+    unit: z.enum(['naira', 'count', 'percent', 'mb', 'kb', 'seconds', 'minutes', 'hours', 'days', 'choice']),
     label: z.string(),
     /** Money is in kobo; everything else is in its own unit. */
     value: z.number().int(),
@@ -25,12 +25,18 @@ export const USAGE_GROUPS: readonly [string, string][] = [
   ['chat', 'Chat'], ['leads', 'Requests and leads'], ['credit', 'Credit and plans'], ['media', 'Media'], ['retention', 'Retention'], ['safety', 'Safety limits'],
 ];
 
-const UNIT_WORDS: Record<Exclude<UsageSetting['unit'], 'naira'>, string> = {
+/** Settings that are a choice, not a number. The stored value is the position, from 1. */
+export const CHOICES: Record<string, readonly string[]> = {
+  photos_before_payment: ['Every photo goes to staff', 'Only flagged photos go to staff, plus the random sample'],
+};
+
+const UNIT_WORDS: Record<Exclude<UsageSetting['unit'], 'naira' | 'choice'>, string> = {
   count: '', percent: '%', mb: ' MB', kb: ' KB', seconds: ' seconds', minutes: ' minutes', hours: ' hours', days: ' days',
 };
 
 /** The stored value as people read it. Kobo show, because some costs are below one naira. */
-export function showSetting(unit: UsageSetting['unit'], value: number): string {
+export function showSetting(unit: UsageSetting['unit'], value: number, key = ''): string {
+  if (unit === 'choice') return CHOICES[key]?.[value - 1] ?? `Choice ${value}`;
   if (unit === 'naira') return new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', minimumFractionDigits: value % 100 ? 2 : 0, maximumFractionDigits: 2 }).format(value / 100);
   return `${value.toLocaleString('en-NG')}${UNIT_WORDS[unit]}`;
 }
