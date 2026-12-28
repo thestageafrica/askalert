@@ -1,0 +1,16 @@
+drop function if exists public.admin_list_club_businesses();
+drop function if exists public.admin_verify_club_business(uuid, boolean, integer, text);
+drop function if exists public.admin_club_requests(uuid, text);
+drop function if exists public.admin_club_demand(uuid);
+drop function if exists public.club_save_business(text, text);
+drop function if exists public.club_request_product(text, text, integer, integer);
+drop function if exists public.club_watch(boolean);
+drop function if exists public.club_set_interest(uuid, integer, integer);
+drop function if exists public.club_list_open();
+drop function if exists public.club_batch_card(public.club_batches, uuid);
+drop function if exists public.club_unit_limit(uuid, uuid);
+drop table if exists public.club_business;
+drop table if exists public.club_product_requests;
+drop table if exists public.club_watchers;
+drop table if exists public.club_interest;
+notify pgrst, 'reload schema';
