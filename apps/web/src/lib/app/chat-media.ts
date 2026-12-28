@@ -12,51 +12,75 @@ export function countThreadImages(mediaCounts: number[]): number {
   return mediaCounts.reduce((sum, n) => sum + n, 0);
 }
 
-/** Shrinks a photo to a size that is quick to send. Returns the file itself, not a link to it. */
+export const PHOTO_EDGE = 1600;
+export const THUMB_EDGE = 400;
+
+/** The size that fits inside `edge` on its longest side. Never larger than the original. */
+export function fitWithin(width: number, height: number, edge: number): { width: number; height: number } {
+  const scale = Math.min(1, edge / Math.max(width, height));
+  return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
+}
+
+/** Drawing to a canvas and encoding again leaves out location and camera data. */
+function redraw(bitmap: ImageBitmap, edge: number, mime: 'image/jpeg' | 'image/png', quality?: number): Promise<Blob | null> {
+  const size = fitWithin(bitmap.width, bitmap.height, edge);
+  const canvas = document.createElement('canvas');
+  canvas.width = size.width;
+  canvas.height = size.height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return Promise.resolve(null);
+  if (mime === 'image/jpeg') {
+    // A JPEG has no see-through parts; without this they turn black.
+    ctx.fillStyle = 'white';
+    ctx.fillRect(0, 0, size.width, size.height);
+  }
+  ctx.drawImage(bitmap, 0, 0, size.width, size.height);
+  return new Promise((resolve) => canvas.toBlob(resolve, mime, quality));
+}
+
+/**
+ * Makes a photo ready to send: a JPEG or PNG is scaled to at most 1600 px and encoded again, anything else goes as
+ * it is. Also makes the small picture for the chat list; the photo still sends if that fails.
+ */
 export async function compressChatImage(
   file: File,
   existingCount: number,
-): Promise<{ ok: true; blob: Blob; mime: PreparedChatImage['mime'] } | { ok: false; error: string }> {
+): Promise<{ ok: true; blob: Blob; mime: PreparedChatImage['mime']; thumb: Blob | null } | { ok: false; error: string }> {
   if (existingCount >= MAX_PER_THREAD) {
     return { ok: false, error: 'This chat already has the most photos it can hold.' };
   }
   if (!ALLOWED.has(file.type)) {
     return { ok: false, error: 'Use JPEG, PNG or WebP only.' };
   }
-  if (file.size > MAX_BYTES * 2) {
-    return { ok: false, error: 'Photo is too large. Max 3 MB after compress.' };
-  }
-
+  let bitmap: ImageBitmap;
   try {
-    const bitmap = await createImageBitmap(file);
-    const maxEdge = 1280;
-    const scale = Math.min(1, maxEdge / Math.max(bitmap.width, bitmap.height));
-    const width = Math.max(1, Math.round(bitmap.width * scale));
-    const height = Math.max(1, Math.round(bitmap.height * scale));
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) {
-      return { ok: false, error: 'Could not compress that photo.' };
-    }
-    ctx.drawImage(bitmap, 0, 0, width, height);
-    bitmap.close();
-
-    const mime: PreparedChatImage['mime'] =
-      file.type === 'image/png' ? 'image/png' : file.type === 'image/webp' ? 'image/webp' : 'image/jpeg';
-    const blob = await new Promise<Blob | null>((resolve) =>
-      canvas.toBlob(resolve, mime, mime === 'image/jpeg' ? 0.82 : 0.92),
-    );
-    if (!blob) {
-      return { ok: false, error: 'Could not compress that photo.' };
-    }
-    if (blob.size > MAX_BYTES) {
-      return { ok: false, error: 'Photo is still over 3 MB after compress.' };
-    }
-    return { ok: true, blob, mime };
+    bitmap = await createImageBitmap(file);
   } catch {
     return { ok: false, error: 'Could not read that photo.' };
+  }
+  try {
+    let blob: Blob | null = file;
+    let mime = file.type as PreparedChatImage['mime'];
+    if (mime !== 'image/webp') {
+      blob = await redraw(bitmap, PHOTO_EDGE, mime, mime === 'image/jpeg' ? 0.82 : undefined);
+      // A camera picture saved as PNG stays large at any size; as a JPEG it fits.
+      if (mime === 'image/png' && blob && blob.size > MAX_BYTES) {
+        mime = 'image/jpeg';
+        blob = await redraw(bitmap, PHOTO_EDGE, mime, 0.82);
+      }
+    }
+    if (!blob) {
+      return { ok: false, error: 'Could not make that photo smaller.' };
+    }
+    if (blob.size > MAX_BYTES) {
+      return { ok: false, error: 'That photo is still over 3 MB. Pick a smaller one.' };
+    }
+    const thumb = await redraw(bitmap, THUMB_EDGE, 'image/jpeg', 0.7).catch(() => null);
+    return { ok: true, blob, mime, thumb };
+  } catch {
+    return { ok: false, error: 'Could not make that photo smaller.' };
+  } finally {
+    bitmap.close();
   }
 }
 

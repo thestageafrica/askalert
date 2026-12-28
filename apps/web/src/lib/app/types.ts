@@ -79,6 +79,8 @@ export type ChatPhoto = {
   id: string;
   status: 'scanning' | 'clean' | 'rejected' | 'not_scanned';
   path: string | null;
+  /** The small picture for the chat list. Null for photos sent without one. */
+  thumb: string | null;
 };
 
 export type AppRequestItem = {

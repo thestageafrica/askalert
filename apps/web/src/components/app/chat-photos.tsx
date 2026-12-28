@@ -158,6 +158,11 @@ export function ChatPhotoGrid({ photos, mine = false }: { photos: ChatPhoto[]; m
   );
 }
 
+async function showUrl(photo: ChatPhoto): Promise<string | null> {
+  const small = photo.thumb ? await chatPhotoUrl(photo.thumb) : null;
+  return small ?? (photo.path ? chatPhotoUrl(photo.path) : null);
+}
+
 function ChatPhotoTile({ photo, onOpen }: { photo: ChatPhoto; onOpen: (url: string) => void }) {
   const [url, setUrl] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
@@ -168,7 +173,8 @@ function ChatPhotoTile({ photo, onOpen }: { photo: ChatPhoto; onOpen: (url: stri
       setUrl(null);
       return;
     }
-    void chatPhotoUrl(photo.path).then((next) => {
+    // The small picture in the list; the photo itself when there is none or it does not load.
+    void showUrl(photo).then((next) => {
       if (cancelled) return;
       setUrl(next);
       setFailed(next === null);
@@ -176,7 +182,13 @@ function ChatPhotoTile({ photo, onOpen }: { photo: ChatPhoto; onOpen: (url: stri
     return () => {
       cancelled = true;
     };
-  }, [photo.path, photo.status]);
+  }, [photo]);
+
+  const openFull = async () => {
+    const full = photo.thumb && photo.path ? await chatPhotoUrl(photo.path) : url;
+    if (full) onOpen(full);
+    else setFailed(true);
+  };
 
   const frame = 'flex aspect-[4/3] w-full items-center justify-center rounded-xl bg-black/10 px-3 text-center text-xs font-semibold';
 
@@ -195,7 +207,7 @@ function ChatPhotoTile({ photo, onOpen }: { photo: ChatPhoto; onOpen: (url: stri
   return (
     <button
       type="button"
-      onClick={() => onOpen(url)}
+      onClick={() => void openFull()}
       className="block overflow-hidden rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
       aria-label="Open photo"
     >

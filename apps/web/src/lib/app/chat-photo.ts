@@ -21,6 +21,7 @@ export function parseChatPhotos(value: unknown): ChatPhoto[] {
       id: item.id,
       status: item.status as ChatPhoto['status'],
       path: typeof item.path === 'string' && item.path ? item.path : null,
+      thumb: typeof item.thumb === 'string' && item.thumb ? item.thumb : null,
     });
   }
   return photos;
@@ -60,13 +61,17 @@ export async function sendChatPhoto(input: {
     p_conversation_id: input.conversationId,
     p_content_type: compressed.mime,
   });
-  const slot = started.data as { photo_id?: string; path?: string } | null;
+  const slot = started.data as { photo_id?: string; path?: string; thumb_path?: string } | null;
   if (started.error || !slot?.photo_id || !slot.path) {
     return { ok: false, error: sendError(started.error?.message ?? '') };
   }
   const uploaded = await db.storage.from(BUCKET).upload(slot.path, compressed.blob, { contentType: compressed.mime });
   if (uploaded.error) {
     return { ok: false, error: 'The photo did not upload. Check your connection and try again.' };
+  }
+  if (compressed.thumb && slot.thumb_path) {
+    // The photo sends without it too.
+    await db.storage.from(BUCKET).upload(slot.thumb_path, compressed.thumb, { contentType: 'image/jpeg' });
   }
   const submitted = await db.rpc('chat_submit_photo', {
     p_photo_id: slot.photo_id,

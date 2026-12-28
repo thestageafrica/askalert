@@ -42,3 +42,29 @@ export function stripJpegMetadata(bytes: Uint8Array): Uint8Array | null {
   }
   return null;
 }
+
+/** Width and height from a JPEG's frame header, or null when there is none to read. */
+export function jpegSize(bytes: Uint8Array): { width: number; height: number } | null {
+  if (photoKind(bytes) !== 'jpeg') return null;
+  let at = 2;
+  while (at + 9 <= bytes.length && bytes[at] === 0xff) {
+    const marker = bytes[at + 1]!;
+    if (marker === 0xda) return null;
+    // Every start-of-frame marker; C4, C8 and CC are other tables in the same range.
+    if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) {
+      return { height: (bytes[at + 5]! << 8) | bytes[at + 6]!, width: (bytes[at + 7]! << 8) | bytes[at + 8]! };
+    }
+    at += 2 + ((bytes[at + 2]! << 8) | bytes[at + 3]!);
+  }
+  return null;
+}
+
+export const THUMB_EDGE = 400;
+export const THUMB_BYTES = 150 * 1024;
+
+/** The small picture for the chat list, without metadata; null when it is not a small JPEG. */
+export function cleanThumb(bytes: Uint8Array): Uint8Array | null {
+  const size = jpegSize(bytes);
+  if (!size || size.width < 1 || size.height < 1 || Math.max(size.width, size.height) > THUMB_EDGE || bytes.length > THUMB_BYTES) return null;
+  return stripJpegMetadata(bytes);
+}

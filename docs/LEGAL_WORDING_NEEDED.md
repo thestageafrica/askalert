@@ -61,6 +61,9 @@ Not published. Credit packs are switched off until this wording is agreed.
 
 ## Chat photos (Phase 14)
 
+- [Chat photos are made smaller on the person's phone before they are sent, which also removes location data from JPEG and PNG
+  photos. WebP photos are sent as they are and may still contain it. A small copy of each photo is kept with it and deleted with
+  it. The Privacy Policy should say so.]
 - [How long chat photos are kept: 30 days, longer while a claim is open. Clearing is switched off until the Privacy
   notice says this.]
 - Assistant photo reading is **not built**. Before it can be: [the consent text a person accepts before the first

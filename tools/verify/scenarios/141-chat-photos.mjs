@@ -36,6 +36,9 @@ async function sendPhoto(as, who, conversationId, caption = null) {
   return { ...started, sent };
 }
 
+/** Staff can open a chat's photos for 15 minutes after opening the chat on the record (migration 299). */
+const staffOpens = async (ctx) => call(ctx.as, ctx.ops, 'select public.admin_request_chat((select request_id from public.conversations where id = $1))', [ctx.conversationId]);
+
 export const tests = [
   {
     name: 'only a person in the chat can ask to send a photo, and only a real image type',
@@ -79,7 +82,8 @@ export const tests = [
   },
   {
     name: 'once the check says clean the other side can open it; a stranger never can; a refused photo is shown to nobody',
-    async run({ admin, as, buyer, vendor, stranger, ops, conversationId }) {
+    async run(ctx) {
+      const { admin, as, buyer, vendor, stranger, ops, conversationId } = ctx;
       const clean = await sendPhoto(as, buyer, conversationId);
       await admin.query("update public.chat_attachments set status = 'scanning' where id = $1", [clean.photo_id]);
       await admin.query("select public.record_chat_photo_scan($1, 'clean')", [clean.photo_id]);
@@ -87,8 +91,10 @@ export const tests = [
       assert.equal(seen.rows.length, 1);
       const theirs = await one(as, vendor, 'select public.conversation_get_messages($1) as r', [conversationId]);
       assert.equal(theirs.find((m) => m.id === clean.sent.message_id).photos[0].path, clean.path);
-      const staff = await call(as, ops, "select name from storage.objects where bucket_id = 'chat-media' and name = $1", [clean.path]);
-      assert.equal(staff.rows.length, 1, 'staff can open a clean photo');
+      const staff = () => call(as, ops, "select name from storage.objects where bucket_id = 'chat-media' and name = $1", [clean.path]);
+      assert.equal((await staff()).rows.length, 0, 'not before staff open the chat on the record');
+      await staffOpens(ctx);
+      assert.equal((await staff()).rows.length, 1, 'staff can open a clean photo');
       const outsider = await call(as, stranger, "select name from storage.objects where bucket_id = 'chat-media' and name = $1", [clean.path]);
       assert.equal(outsider.rows.length, 0);
       await assert.rejects(call(as, stranger, 'select public.conversation_get_messages($1)', [conversationId]), /forbidden/);
@@ -104,7 +110,9 @@ export const tests = [
   },
   {
     name: 'a phone number in the caption is hidden, and a photo that could not be scanned is for staff and its sender only',
-    async run({ admin, as, buyer, vendor, ops, conversationId }) {
+    async run(ctx) {
+      const { admin, as, buyer, vendor, ops, conversationId } = ctx;
+      await staffOpens(ctx);
       const sent = await sendPhoto(as, buyer, conversationId, 'Call me on 0803 123 4567');
       const msg = await admin.query('select body from public.messages where id = $1', [sent.sent.message_id]);
       assert.ok(!/0803/.test(msg.rows[0].body), 'the number is hidden');
@@ -114,7 +122,7 @@ export const tests = [
       const peer = await call(as, vendor, "select name from storage.objects where bucket_id = 'chat-media' and name = $1", [sent.path]);
       assert.equal(peer.rows.length, 0);
       // Staff screens get photos through definer functions; only service_role may call this one directly (migration 192).
-      const adminView = (await as({ role: 'service_role', sub: ops.userId ?? ops }, (c) => c.query('select public.chat_message_photos($1) as r', [sent.sent.message_id]))).rows[0].r;
+      const adminView = (await as({ role: 'service_role', sub: ops.userId ?? ops, aal: 'aal2' }, (c) => c.query('select public.chat_message_photos($1) as r', [sent.sent.message_id]))).rows[0].r;
       assert.equal(adminView[0].path, sent.path);
     },
   },
