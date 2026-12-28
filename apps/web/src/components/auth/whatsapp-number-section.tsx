@@ -1,68 +1,78 @@
 'use client';
 
+import Link from 'next/link';
 import { useState } from 'react';
 import { Button } from '@askalert/ui';
 import { accountSecurity, lastFour, securityMessage } from '../../lib/auth/account-security';
 import { useAuth } from '../../lib/auth/auth-provider';
 import { FreshCheckFields, NO_PROOF } from './fresh-check';
+import { SecurityCard } from './security-card';
+import { StepUpDialog } from './step-up-dialog';
 
-/** The number, last four digits only, and the way to take it off the account. */
-export function WhatsAppNumberSection() {
-  const { profile, refreshAccount } = useAuth();
-  const [open, setOpen] = useState(false);
+const LINK = 'inline-flex min-h-11 items-center text-sm font-semibold text-foreground underline underline-offset-2';
+
+/** The number, last four digits only, and the way to take it off the account. `changeHref` is where it is changed. */
+export function WhatsAppNumberSection({ changeHref }: { changeHref?: string }) {
+  const { profile, ready, refreshAccount } = useAuth();
+  const [asking, setAsking] = useState(false);
   const [proof, setProof] = useState(NO_PROOF);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const verified = Boolean(profile?.phoneVerifiedAt);
 
   const remove = async () => {
     setBusy(true);
-    setNotice(null);
+    setError(null);
     const reply = await accountSecurity('remove_number', proof);
     setBusy(false);
     if (!reply.ok) {
-      setNotice(securityMessage(reply.code));
+      setError(securityMessage(reply.code));
       return;
     }
-    setOpen(false);
+    setAsking(false);
     setProof(NO_PROOF);
     setNotice('Your WhatsApp number was removed.');
     await refreshAccount();
   };
 
   return (
-    <section className="space-y-3 rounded-[1.5rem] border border-border/60 bg-card p-4 shadow-sm">
-      <h2 className="text-sm font-bold text-foreground">WhatsApp number</h2>
-      {profile?.phoneVerifiedAt ? (
-        <p className="text-sm font-extrabold text-foreground">{lastFour(profile.phoneE164)}</p>
-      ) : (
-        <p className="text-sm text-muted-foreground">No verified WhatsApp number on this account.</p>
-      )}
-      {profile?.phoneVerifiedAt && !open ? (
-        <Button type="button" variant="secondary" className="min-h-11" onClick={() => setOpen(true)}>
-          Remove WhatsApp number
-        </Button>
-      ) : null}
-      {open ? (
-        <div className="space-y-3">
-          <p className="text-sm text-muted-foreground">
-            You will stop getting AskAlert messages on this number. Your requests stay on your account.
-          </p>
-          <FreshCheckFields value={proof} onChange={setProof} />
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" className="min-h-11" loading={busy} onClick={() => void remove()}>
-              Remove number
+    <SecurityCard
+      title="WhatsApp number"
+      description={verified ? 'AskAlert messages you on this number.' : 'No verified WhatsApp number on this account.'}
+      status={verified ? { text: 'Verified', tone: 'done' } : { text: 'Not added', tone: 'neutral' }}
+      loading={!ready}
+      notice={notice}
+      actions={
+        verified ? (
+          <>
+            {changeHref ? <Link href={changeHref} className={LINK}>Change</Link> : null}
+            <Button type="button" variant="ghost" className="min-h-11" onClick={() => setAsking(true)}>
+              Remove
             </Button>
-            <Button type="button" variant="ghost" className="min-h-11" onClick={() => setOpen(false)}>
-              Cancel
-            </Button>
-          </div>
-        </div>
-      ) : null}
-      {notice ? (
-        <p role="status" className="text-sm text-foreground">
-          {notice}
-        </p>
-      ) : null}
-    </section>
+          </>
+        ) : changeHref ? (
+          <Link href={changeHref} className={LINK}>Add a number</Link>
+        ) : null
+      }
+    >
+      {verified ? <p className="text-base font-extrabold text-foreground">{lastFour(profile?.phoneE164)}</p> : null}
+      <StepUpDialog
+        open={asking}
+        onClose={() => {
+          setAsking(false);
+          setProof(NO_PROOF);
+          setError(null);
+        }}
+        intro="You will stop getting AskAlert messages on this number. Your requests stay on your account."
+        confirmLabel="Remove number"
+        danger
+        busy={busy}
+        notice={error}
+        onConfirm={() => void remove()}
+      >
+        <FreshCheckFields value={proof} onChange={setProof} heading={false} />
+      </StepUpDialog>
+    </SecurityCard>
   );
 }

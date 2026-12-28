@@ -1,155 +1,163 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Button } from '@askalert/ui';
-import { accountSecurity, securityMessage } from '../../lib/auth/account-security';
-import { startEnrolment, turnOffTwoFactor, twoFactorState, verifyCode, type Enrolment } from '../../lib/auth/account-mfa';
-import { CodeField } from './code-field';
+import { securityMessage } from '../../lib/auth/account-security';
+import { startEnrolment, turnOffTwoFactor, verifyCode, type Enrolment } from '../../lib/auth/account-mfa';
+import { AuthenticatorCode, FreshCheckFields, NO_PROOF } from './fresh-check';
 import { RecoveryCodes } from './recovery-codes';
-import { PasswordField } from './password-field';
+import { SecurityCard } from './security-card';
+import { StepUpDialog } from './step-up-dialog';
+import { TwoFactorSetup } from './two-factor-setup';
 
-export function TwoFactorSection() {
-  const [on, setOn] = useState<boolean | null>(null);
-  const [hasPassword, setHasPassword] = useState(true);
+export function TwoFactorSection({ on, onChange, onUnsavedCodes }: { on: boolean | null; onChange: (on: boolean) => void; onUnsavedCodes: (unsaved: boolean) => void }) {
   const [enrolment, setEnrolment] = useState<Enrolment | null>(null);
-  const [turningOff, setTurningOff] = useState(false);
+  const [step, setStep] = useState<1 | 2 | 3>(1);
   const [codes, setCodes] = useState<string[] | null>(null);
-  const [renewing, setRenewing] = useState(false);
+  const [asking, setAsking] = useState<'off' | 'renew' | null>(null);
   const [code, setCode] = useState('');
-  const [password, setPassword] = useState('');
-  const [emailCode, setEmailCode] = useState('');
+  const [proof, setProof] = useState(NO_PROOF);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  useEffect(() => {
-    void twoFactorState().then((state) => setOn(state?.on ?? null));
-    void accountSecurity('status').then((reply) => setHasPassword(reply.has_password !== false));
-  }, []);
-
-  const run = async (work: () => Promise<void>) => {
-    setNotice(null);
-    setBusy(true);
-    await work();
-    setBusy(false);
+  const showCodes = (next: string[] | null) => {
+    setCodes(next);
+    onUnsavedCodes(next !== null);
   };
 
-  const start = () =>
-    run(async () => {
-      const made = await startEnrolment();
-      if (made) setEnrolment(made);
-      else setNotice(securityMessage(undefined));
-    });
+  const close = () => {
+    setAsking(null);
+    setProof(NO_PROOF);
+    setError(null);
+  };
 
-  const confirm = () =>
-    run(async () => {
-      const reply = await verifyCode(code);
-      setCode('');
-      if (!reply.ok) {
-        setNotice(securityMessage(reply.code));
-        return;
-      }
-      setEnrolment(null);
-      setCodes(reply.recovery_codes ?? null);
-      setOn(true);
-      setNotice('Two-factor authentication is on.');
-    });
+  const start = async () => {
+    setNotice(null);
+    setBusy(true);
+    const made = await startEnrolment();
+    setBusy(false);
+    if (!made) {
+      setNotice(securityMessage(undefined));
+      return;
+    }
+    setEnrolment(made);
+    setStep(1);
+    setCode('');
+  };
 
-  const turnOff = () =>
-    run(async () => {
-      const reply = await turnOffTwoFactor({ password, email_code: emailCode, totp: code });
-      setCode('');
-      if (!reply.ok) {
-        setNotice(securityMessage(reply.code));
-        return;
-      }
-      setPassword('');
-      setEmailCode('');
-      setTurningOff(false);
-      setOn(false);
-      setNotice('Two-factor authentication is off.');
-    });
+  const confirm = async (entered: string) => {
+    if (busy) return;
+    setError(null);
+    setBusy(true);
+    const reply = await verifyCode(entered);
+    setBusy(false);
+    setCode('');
+    if (!reply.ok) {
+      setError(securityMessage(reply.code));
+      return;
+    }
+    setEnrolment(null);
+    showCodes(reply.recovery_codes ?? null);
+    setStep(3);
+    onChange(true);
+    setNotice('Two-factor authentication is on.');
+  };
 
-  const renew = () =>
-    run(async () => {
-      const reply = await verifyCode(code, 'recovery_new');
-      setCode('');
-      if (!reply.ok) {
-        setNotice(securityMessage(reply.code));
-        return;
-      }
-      setRenewing(false);
-      setCodes(reply.recovery_codes ?? null);
-    });
+  const turnOff = async () => {
+    setBusy(true);
+    setError(null);
+    const reply = await turnOffTwoFactor(proof);
+    setBusy(false);
+    setProof((given) => ({ ...given, totp: '' }));
+    if (!reply.ok) {
+      setError(securityMessage(reply.code));
+      return;
+    }
+    close();
+    showCodes(null);
+    onChange(false);
+    setNotice('Two-factor authentication is off.');
+  };
+
+  const renew = async () => {
+    setBusy(true);
+    setError(null);
+    const reply = await verifyCode(proof.totp, 'recovery_new');
+    setBusy(false);
+    setProof(NO_PROOF);
+    if (!reply.ok) {
+      setError(securityMessage(reply.code));
+      return;
+    }
+    close();
+    showCodes(reply.recovery_codes ?? null);
+  };
 
   return (
-    <section id="two-factor" className="space-y-3 rounded-[1.5rem] border border-border/60 bg-card p-4 shadow-sm">
-      <h2 className="text-sm font-bold text-foreground">Two-factor</h2>
-      <p className="text-sm text-muted-foreground">
-        {on ? 'On. You are asked for a code from your authenticator app when you sign in.' : 'Ask for a code from an authenticator app when you sign in.'}
-      </p>
-      {on === false && !enrolment ? (
-        <Button type="button" className="min-h-11" loading={busy} onClick={() => void start()}>
-          Turn on
-        </Button>
-      ) : null}
+    <SecurityCard
+      id="two-factor"
+      title="Two-factor"
+      description={on ? 'You are asked for a code from your authenticator app when you sign in.' : 'Ask for a code from an authenticator app when you sign in.'}
+      status={on === null ? undefined : on ? { text: 'On', tone: 'done' } : { text: 'Off', tone: 'todo' }}
+      loading={on === null}
+      notice={notice}
+      actions={
+        on === false && !enrolment ? (
+          <Button type="button" className="min-h-11" loading={busy} onClick={() => void start()}>
+            Turn on
+          </Button>
+        ) : on && !codes ? (
+          <>
+            <Button type="button" variant="secondary" className="min-h-11" onClick={() => setAsking('renew')}>
+              Create new recovery codes
+            </Button>
+            <Button type="button" variant="ghost" className="min-h-11" onClick={() => setAsking('off')}>
+              Turn off
+            </Button>
+          </>
+        ) : null
+      }
+    >
       {enrolment ? (
-        <div className="space-y-3">
-          <p className="text-sm text-foreground">Scan this with your authenticator app, or type the setup key.</p>
-          {/* eslint-disable-next-line @next/next/no-img-element -- a data URL, never fetched */}
-          <img src={enrolment.qr} alt="QR code for your authenticator app" width={192} height={192} className="rounded-lg bg-white p-2" />
-          <p className="break-all font-mono text-sm text-foreground">{enrolment.secret}</p>
-          <CodeField label="Code from your app" value={code} onChange={setCode} />
-          <Button type="button" className="min-h-11" loading={busy} onClick={() => void confirm()}>
-            Confirm code
-          </Button>
-        </div>
+        <TwoFactorSetup
+          step={step}
+          enrolment={enrolment}
+          codes={null}
+          code={code}
+          error={error}
+          busy={busy}
+          onStep={(next) => {
+            setError(null);
+            setStep(next);
+          }}
+          onCode={(value) => {
+            setError(null);
+            setCode(value);
+          }}
+          onConfirm={(value) => void confirm(value)}
+          onCancel={() => setEnrolment(null)}
+          onFinish={() => showCodes(null)}
+        />
       ) : null}
-      {codes ? <RecoveryCodes codes={codes} onSaved={() => setCodes(null)} /> : null}
-      {on && !codes && !turningOff && !renewing ? (
-        <Button type="button" variant="secondary" className="min-h-11" onClick={() => setRenewing(true)}>
-          Create new codes
-        </Button>
-      ) : null}
-      {on && renewing ? (
-        <div className="space-y-3">
-          <p className="text-sm text-foreground">Your old codes will stop working.</p>
-          <CodeField label="Code from your app" value={code} onChange={setCode} />
-          <Button type="button" className="min-h-11" loading={busy} onClick={() => void renew()}>
-            Create new codes
-          </Button>
-        </div>
-      ) : null}
-      {on && !codes && !turningOff && !renewing ? (
-        <Button type="button" variant="secondary" className="min-h-11" onClick={() => setTurningOff(true)}>
-          Turn off
-        </Button>
-      ) : null}
-      {on && turningOff ? (
-        <div className="space-y-3">
-          {hasPassword ? (
-            <PasswordField label="Password" value={password} onChange={setPassword} />
-          ) : (
-            <>
-              <Button type="button" variant="secondary" className="min-h-11" onClick={() => void run(async () => {
-                const reply = await accountSecurity('email_code');
-                setNotice(reply.ok ? 'We emailed you a 6-digit code.' : securityMessage(reply.code));
-              })}>
-                Email me a code
-              </Button>
-              <CodeField label="Code from the email" value={emailCode} onChange={setEmailCode} />
-            </>
-          )}
-          <CodeField label="Code from your app, or a recovery code" value={code} onChange={setCode} recovery />
-          <Button type="button" className="min-h-11" loading={busy} onClick={() => void turnOff()}>
-            Turn off two-factor
-          </Button>
-        </div>
-      ) : null}
-      {notice ? (
-        <p role="status" className="text-sm text-foreground">
-          {notice}
-        </p>
-      ) : null}
-    </section>
+      {codes && step === 3 ? <TwoFactorSetup step={3} enrolment={null} codes={codes} code="" error={null} busy={false} onStep={setStep} onCode={setCode} onConfirm={() => undefined} onCancel={() => undefined} onFinish={() => { showCodes(null); setStep(1); }} /> : null}
+      {codes && step !== 3 ? <RecoveryCodes codes={codes} onSaved={() => showCodes(null)} /> : null}
+
+      <StepUpDialog
+        open={asking === 'off'}
+        onClose={close}
+        intro="Turning off two-factor removes the extra step when you sign in."
+        confirmLabel="Turn off two-factor"
+        danger
+        busy={busy}
+        notice={error}
+        onConfirm={() => void turnOff()}
+      >
+        <FreshCheckFields value={proof} onChange={setProof} heading={false} />
+      </StepUpDialog>
+      <StepUpDialog open={asking === 'renew'} onClose={close} intro="Your old codes will stop working." confirmLabel="Create new codes" busy={busy} notice={error} onConfirm={() => void renew()}>
+        <AuthenticatorCode value={proof.totp} onChange={(totp) => setProof({ ...proof, totp })} recovery={false} autoFocus />
+      </StepUpDialog>
+    </SecurityCard>
   );
 }

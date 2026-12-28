@@ -1,29 +1,30 @@
 'use client';
 
+import Link from 'next/link';
 import { useState } from 'react';
 import { Button } from '@askalert/ui';
 import { changePassword, securityMessage } from '../../lib/auth/account-security';
-import { CodeField } from './code-field';
-import { PasswordField } from './password-field';
 import { useAuth } from '../../lib/auth/auth-provider';
+import { AuthenticatorCode } from './fresh-check';
+import { PasswordField } from './password-field';
+import { SecurityCard } from './security-card';
+import { StepUpDialog } from './step-up-dialog';
 
-export function ChangePasswordSection() {
+export function ChangePasswordSection({ hasPassword }: { hasPassword: boolean | null }) {
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [again, setAgain] = useState('');
   const [totp, setTotp] = useState('');
   const { user } = useAuth();
   const twoFactor = user?.factors?.some((factor) => factor.status === 'verified') ?? false;
+  const [open, setOpen] = useState(false);
+  const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
   const save = async () => {
-    setNotice(null);
-    if (next !== again) {
-      setNotice('The two new passwords do not match.');
-      return;
-    }
     setBusy(true);
+    setNotice(null);
     const reply = await changePassword(current, next, totp);
     setTotp('');
     setBusy(false);
@@ -31,28 +32,76 @@ export function ChangePasswordSection() {
       setNotice(securityMessage(reply.code));
       return;
     }
+    setAsking(false);
+    setOpen(false);
     setCurrent('');
     setNext('');
     setAgain('');
     setNotice('Password changed. Your other devices have been signed out.');
   };
 
+  const submit = () => {
+    setNotice(null);
+    if (next !== again) setNotice('The two new passwords do not match.');
+    else if (twoFactor) setAsking(true);
+    else void save();
+  };
+
   return (
-    <section className="space-y-3 rounded-[1.5rem] border border-border/60 bg-card p-4 shadow-sm">
-      <h2 className="text-sm font-bold text-foreground">Password</h2>
-      <PasswordField label="Current password" value={current} onChange={setCurrent} />
-      <PasswordField label="New password" value={next} onChange={setNext} showStrength autoComplete="new-password" />
-      <PasswordField label="Confirm new password" value={again} onChange={setAgain} autoComplete="new-password" />
-      <p className="text-xs text-muted-foreground">At least 10 characters.</p>
-      {twoFactor ? <CodeField label="Code from your app, or a recovery code" value={totp} onChange={setTotp} recovery /> : null}
-      {notice ? (
-        <p role="status" className="text-sm text-foreground">
-          {notice}
-        </p>
+    <SecurityCard
+      title="Password"
+      description={hasPassword === false ? 'No password yet. Use "Forgot password?" on the sign-in screen to set one.' : 'Sign in with a password of at least 10 characters.'}
+      status={hasPassword === null ? undefined : hasPassword ? { text: 'Set', tone: 'done' } : { text: 'Not set', tone: 'todo' }}
+      loading={hasPassword === null}
+      notice={asking ? null : notice}
+      actions={
+        hasPassword && !open ? (
+          <Button type="button" variant="secondary" className="min-h-11" onClick={() => setOpen(true)}>
+            Change password
+          </Button>
+        ) : hasPassword === false ? (
+          <Link href="/auth/forgot-password/" className="inline-flex min-h-11 items-center text-sm font-semibold text-foreground underline underline-offset-2">
+            Set a password
+          </Link>
+        ) : null
+      }
+    >
+      {open ? (
+        <form
+          className="space-y-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            submit();
+          }}
+        >
+          <PasswordField label="Current password" value={current} onChange={setCurrent} />
+          <PasswordField label="New password" value={next} onChange={setNext} showStrength autoComplete="new-password" />
+          <PasswordField label="Confirm new password" value={again} onChange={setAgain} autoComplete="new-password" />
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" className="min-h-11" loading={busy && !asking}>
+              Change password
+            </Button>
+            <Button type="button" variant="ghost" className="min-h-11" onClick={() => setOpen(false)}>
+              Cancel
+            </Button>
+          </div>
+        </form>
       ) : null}
-      <Button type="button" className="min-h-11" loading={busy} onClick={() => void save()}>
-        Change password
-      </Button>
-    </section>
+      <StepUpDialog
+        open={asking}
+        onClose={() => {
+          setAsking(false);
+          setTotp('');
+          setNotice(null);
+        }}
+        intro="Changing your password signs your other devices out."
+        confirmLabel="Change password"
+        busy={busy}
+        notice={notice}
+        onConfirm={() => void save()}
+      >
+        <AuthenticatorCode value={totp} onChange={setTotp} autoFocus />
+      </StepUpDialog>
+    </SecurityCard>
   );
 }
