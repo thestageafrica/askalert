@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { Button } from '@askalert/ui';
 import { formatNaira } from '@askalert/payments/browser';
 import { authClient } from '../../lib/auth/supabase-auth';
-import { fetchMyPlanState } from '../../lib/app/plan-remote';
+import { loadPlanHub } from '../../lib/app/plan-hub';
 import { pollRemotePaymentStatus } from '../../lib/app/buyer-remote';
 import { getPaymentInvoice, invoiceTotals, reconcilePayment, type PaymentInvoice } from '../../lib/checkout-remote';
 import { checkPurchase, purchaseBack, purchaseMode, type PurchaseState } from '../../lib/app/purchase-return';
@@ -56,9 +56,11 @@ export function PurchaseReturn({ invoice: first, txRef, urlStatus }: { invoice: 
     const client = authClient();
     if (state !== 'received' || !client) return;
     void getPaymentInvoice(client, first.id).then((r) => r.ok && setInvoice(r.invoice));
-    void fetchMyPlanState(client, mode).then((plan) => {
-      if (!plan) return;
-      setAfter(first.purpose === 'credit_topup' ? `Your credit balance is now ${naira(plan.walletBalanceMinor)}.` : `Your plan runs until ${day(plan.endsAt)}.`);
+    void loadPlanHub(client, mode).then((hub) => {
+      if (!hub) return;
+      // A renewal waits behind the plan running now, so show the end of everything paid for.
+      if (first.purpose === 'credit_topup') setAfter(`Your credit balance is now ${naira(hub.balance_minor)}.`);
+      else if (hub.current.paid_until) setAfter(`Your plan runs until ${day(hub.current.paid_until)}.`);
     });
   }, [state, first.id, first.purpose, mode]);
 

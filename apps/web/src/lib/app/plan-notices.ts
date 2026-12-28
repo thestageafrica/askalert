@@ -1,4 +1,4 @@
-/** What the plan screen says about allowance and credit, and which plan button it offers. */
+/** What the plan screen says about allowance and credit, and where its usage link goes. */
 
 export type LimitNotice =
   | { kind: 'none' }
@@ -21,21 +21,6 @@ export function limitNotice(input: { mode: 'buyer' | 'vendor'; used: number; lim
   return pct >= 100
     ? { kind: 'empty', label: 'Used up', line: `You have used your ${word.many}. Top up or upgrade to carry on.` }
     : { kind: 'warn', label: 'Almost there', line: `You are almost at your ${word.one} limit for this month.` };
-}
-
-export const RENEW_WINDOW_DAYS = 7;
-
-export function daysLeft(endsAt: string | null | undefined, now = new Date()): number | null {
-  const ends = endsAt ? Date.parse(endsAt) : Number.NaN;
-  return Number.isNaN(ends) ? null : Math.ceil((ends - now.getTime()) / 86_400_000);
-}
-
-/** `renew` or nothing for a plan already held: nothing sits above Starter or Vendor Pro, so there is no upgrade to offer. */
-export function planOffer(input: { mode: 'buyer' | 'vendor'; planSlug: string; endsAt: string | null | undefined; now?: Date }): 'get' | 'renew' | 'none' {
-  const paid = input.mode === 'vendor' ? 'vendor_pro' : 'buyer_starter';
-  if (input.planSlug !== paid) return 'get';
-  const left = daysLeft(input.endsAt, input.now);
-  return left !== null && left <= RENEW_WINDOW_DAYS ? 'renew' : 'none';
 }
 
 /** The usage screen's address for this side, or null while the Usage screens switch is off. */

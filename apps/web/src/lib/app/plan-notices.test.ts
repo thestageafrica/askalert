@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { limitNotice, planOffer, usageLink } from './plan-notices';
+import { limitNotice, usageLink } from './plan-notices';
 
 const at = (mode: 'buyer' | 'vendor', used: number, balanceMinor: number, extraPriceMinor: number | null = 20000) =>
   limitNotice({ mode, used, limit: 10, balanceMinor, extraPriceMinor });
@@ -17,18 +17,6 @@ describe('limit messages', () => {
       expect(at(mode, 10, 0, null).kind).toBe('none');
     });
   }
-});
-
-describe('plan offer', () => {
-  const now = new Date('2026-12-01T12:00:00Z');
-  const offer = (mode: 'buyer' | 'vendor', planSlug: string, endsAt: string | null) => planOffer({ mode, planSlug, endsAt, now });
-  it('does not offer a plan already held, offers renewal near the end, and handles no end date', () => {
-    expect(offer('buyer', 'buyer_free', '2026-12-20T00:00:00Z')).toBe('get');
-    expect(offer('buyer', 'buyer_starter', '2026-12-20T00:00:00Z')).toBe('none');
-    expect(offer('buyer', 'buyer_starter', '2026-12-05T00:00:00Z')).toBe('renew');
-    expect(offer('vendor', 'vendor_pro', '2026-11-30T00:00:00Z')).toBe('renew');
-    expect(offer('vendor', 'vendor_pro', null)).toBe('none');
-  });
 });
 
 describe('usage link', () => {

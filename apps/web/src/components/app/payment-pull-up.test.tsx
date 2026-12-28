@@ -60,14 +60,18 @@ describe('every place a payment starts goes through the pull-up', () => {
     .map((f) => relative(root, f).replace(/\\/g, '/'))
     .sort();
 
-  it('only the invoice page, the pull-up components, plans and credits, and two read-only invoice links name /checkout/?id=', () => {
+  it('only the invoice page, the pull-up components, plans and credits, club orders, the return screens and read-only invoice links name /checkout/?id=', () => {
     expect(hits).toEqual([
       'app/checkout/page.tsx', // the invoice page itself
       'components/app/checkout-sheet.tsx', // the Book pull-up itself leads to the invoice
+      'components/app/club-import-view.tsx', // a club order is paid at the invoice page
+      'components/app/club-orders.tsx', // the same, for an order still to pay
       'components/app/credits-view.tsx', // a credit top-up keeps its own flow, as plans do
       'components/app/invoice-pull-up.tsx', // the pull-up for an existing payment (named in its comment)
       'components/app/invoices-view.tsx', // opens an existing invoice to read it
-      'components/app/plan-view.tsx', // plans and credits keep their own flow
+      'components/app/payment-return-view.tsx', // back from paying: reads the invoice
+      'components/app/plan-hub.tsx', // plans and credits keep their own flow
+      'components/app/purchase-return.tsx', // back from paying for a plan or credit: links the receipt
       'components/booking/closed-booking-card.tsx', // opens an existing invoice to read it
       'lib/app/pull-up.ts', // where the pull-up leads
       'lib/auth/safe-next.ts', // a pay link survives sign-in (named in its comment); it starts no payment

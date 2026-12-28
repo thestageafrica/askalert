@@ -760,6 +760,11 @@ function CheckoutBody() {
               <p className="text-xs text-muted-foreground">Tax invoice #{invoice.invoice_number}</p>
             )}
           </div>
+          {isPaid && invoice.receipt_number ? (
+            <Button type="button" variant="secondary" className="min-h-11 w-full print:hidden" onClick={() => window.print()}>
+              Print receipt
+            </Button>
+          ) : null}
 
           {/* Stale-processing banner */}
           {isStaleProcessing && (
