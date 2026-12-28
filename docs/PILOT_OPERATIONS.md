@@ -82,12 +82,17 @@ Where a payment is mentioned (money reviews, disputes, visit cases, support, **A
 6. **Requests** (`/requests`): tick **Only stuck requests**. Stuck means no vendor has answered for the hours in **Stuck after (hours)** (24 by default). Open each and add a vendor, or tell the buyer.
 7. **Vendors** (`/vendors`): review new vendors waiting for approval.
 8. **Visit photos**: only if the visit photo is switched on.
+9. **Media being checked** (`/media-checks`): photos and voice notes that wait for a person. Clear it morning and evening, and look at least every two hours while the desk is open: the other person sees nothing until you decide.
+   - Look at the small copy. Open the full one only if you need it; it asks for a reason and is recorded.
+   - **Refuse** a photo that shows a phone number, an email, an account number, a QR code or a social media name. Nothing catches a number written on a photo for you, and the QR check can miss one.
+   - **Approve** the rest. For a voice note with no transcript, listen, write down what was said, then approve.
+   - "The virus scanner could not check it": press **Check again**. If it happens to every photo, the scanner is down: see **Health**.
 
 ### Evening (about 10 minutes)
 
 1. **Health** again. Anything newly red?
 2. **Dispute/Support** → **Inbox** → **Needs reply**. Answer everyone, or tell them when you will.
-3. **Messages under review**: clear **Needs a person**.
+3. **Messages under review**: clear **Needs a person**. Then clear **Media being checked**.
 4. **Payouts**: every payout you sent today is marked paid with its reference.
 5. **Live WhatsApp** (`/whatsapp`): no conversation left waiting for a person.
 6. Write down, for the next shift, what is open. Use booking or case references, not names or phone numbers.
@@ -398,6 +403,9 @@ One device belongs to one account at a time.
 | Use the virus scanner | Settings → Visit photo | On | Super |
 | Desk hours and escalation | Settings | Mon–Sat 08:00–20:00, Sun 10:00–16:00; warn 5, breach 15 minutes | Super, Ops, Support |
 | WhatsApp first-contact & free allowance | Settings | 1 free request | Super, Ops |
+| Photos before payment | Usage costs and limits | Every photo goes to staff | Super |
+| Photos before payment: random sample | Usage costs and limits | 20% (used only with "Only flagged photos") | Super |
+| Vendor identity files are kept after the review for | Usage costs and limits | 30 days | Super |
 | Request abuse limits | Settings | 10 per hour, 30 per day | Super, Ops |
 | Vendor lead WhatsApp live | Settings | Off | Super, Ops |
 | Vendor identity checks (Bytid face check, kill switch) | Settings | Off; a person checks the face | Super |
@@ -415,6 +423,27 @@ One device belongs to one account at a time.
 | Vendor WhatsApp template switches | WA templates | Off | Super |
 | Stuck after (hours) | Requests (a view filter) | 24 | Anyone viewing |
 | `WHATSAPP_LIVE_ENABLED`, `WHATSAPP_REPLY_MODE`, `WHATSAPP_ALLOWLIST` | Supabase secrets, no screen | false, shadow, empty | Owner or developer |
+
+### Photos before payment
+
+Start with **Every photo goes to staff**. After the first week, look at how many you refused:
+
+- If you refused some, keep it.
+- If you refused almost none and the list is a burden, choose **Only flagged photos go to staff, plus the random sample**. Keep the sample at 20% or more.
+
+Either way, a photo that could not be checked always waits for a person. A phone number written on a photo is not found automatically while the text check is off, so with the second choice most of those pass before payment.
+
+### Turning on WhatsApp photos and voice notes
+
+They are not downloaded until `WHATSAPP_MEDIA_DOWNLOAD` is on. Do these in order:
+
+1. The new scanner version is running and `smoke-test.ps1` ends with PASS (`DEPLOY.md`, Document scanner).
+2. Migrations up to 409 are applied and `process-jobs` is deployed.
+3. **Photos before payment** says "Every photo goes to staff", and someone is named to clear **Media being checked** each day.
+4. Keep `WHATSAPP_REPLY_MODE` on `allowlist`. The developer runs `npx supabase secrets set WHATSAPP_MEDIA_DOWNLOAD=true`.
+5. From an allowlisted phone, send a photo in a chat. It must say "being checked", show in **Media being checked** within a few minutes, and reach the other side only after **Approve**.
+6. Send a photo of a QR code. It must wait with "It shows a QR code".
+7. To stop, set it to `false`. Files already received stay and are deleted on time.
 
 ---
 
