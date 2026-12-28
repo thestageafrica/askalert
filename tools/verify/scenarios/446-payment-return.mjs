@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { newBuyer as newBuyerId } from '../p13x-fixtures.mjs';
 import { cleanup, one } from '../p35-fixtures.mjs';
 import { createVendor } from '../helpers.mjs';
 
-export const title = 'Payment return: a top-up or plan purchase loads for its payer and for nobody else';
+export const title = 'Payment return and plan messages: a purchase loads for its payer only; the price of one more lead is the caller’s own';
 
 const newBuyer = async (admin) => ({ userId: await newBuyerId(admin) });
 const invoice = (ctx, who, purpose, mode = 'buyer') =>
@@ -35,6 +36,24 @@ export const tests = [
       }
       // A lost session is a signed-out caller: this refusal is what the page showed as 'Could not load invoice.'
       await assert.rejects(() => ctx.as({ role: 'anon' }, (c) => c.query('select public.get_payment_invoice(gen_random_uuid())')), /permission denied/);
+    },
+  },
+  {
+    name: 'the price of one more lead follows the switch and is for signed-in vendors; its migration rolls back',
+    async run(ctx) {
+      const price = (who) => one(ctx, who, 'select public.my_extra_lead_price() as r', []);
+      const vendor = await createVendor(ctx.admin, ctx.as, { status: 'approved' });
+      assert.equal(await price(vendor), 10);
+      assert.equal(await price(await newBuyer(ctx.admin)), null);
+      await assert.rejects(() => ctx.as({ role: 'anon' }, (c) => c.query('select public.my_extra_lead_price()')), /permission denied/);
+      const flip = (on) => ctx.admin.query("update public.feature_switches set enabled = $1 where key = 'lead_pricing'", [on]);
+      await flip(true);
+      assert.ok([20000, 50000, 100000].includes(await price(vendor)));
+      await flip(false);
+      const sql = (dir, suffix) => readFileSync(new URL(`../../../supabase/${dir}/20261211000337_extra_lead_price${suffix}.sql`, import.meta.url), 'utf8');
+      await ctx.admin.query(sql('rollbacks', '.down'));
+      assert.equal((await ctx.admin.query("select to_regprocedure('public.my_extra_lead_price()') as f")).rows[0].f, null);
+      await ctx.admin.query(sql('migrations', ''));
     },
   },
   cleanup,

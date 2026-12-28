@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { formatNaira } from '@askalert/payments/browser';
 import {
   getActivePlan,
+  getPlanById,
   getPlanBySlug,
   listPlans,
   type PurchaseKind,
@@ -19,6 +20,7 @@ import { useFeatureSwitches } from '../../lib/app/feature-switches';
 import { AGENT_MODES_OFF, withoutOffModes } from '../../lib/app/agent-modes';
 import { useAgentModes } from '../../lib/app/use-agent-modes';
 import { usePublicPrices } from '../../lib/app/public-prices';
+import { daysLeft, limitNotice, planOffer, usageLink } from '../../lib/app/plan-notices';
 
 const DEV_SANDBOX = process.env.NEXT_PUBLIC_DEV_SANDBOX_CHECKOUT === 'true';
 
@@ -143,8 +145,31 @@ export function PlanView({ mode = 'buyer' }: { mode?: 'buyer' | 'vendor' }) {
   const chatInfo = remainingOf(state.usage.chatMessages, limits?.chatMessages);
 
   const primaryPct = isVendor ? leadInfo.pct : reqInfo.pct;
-  const atWarn = primaryPct >= 80 && primaryPct < 100;
-  const atBlock = primaryPct >= 100;
+  const side = isVendor ? 'vendor' : 'buyer';
+  // What one more lead costs this vendor; a buyer's price is public.
+  const [leadPriceMinor, setLeadPriceMinor] = useState<number | null>(null);
+  useEffect(() => {
+    const client = authClient();
+    if (!isVendor || !client) return;
+    void (client as unknown as { rpc: (n: string) => PromiseLike<{ data: unknown }> }).rpc('my_extra_lead_price')
+      .then((res) => setLeadPriceMinor(typeof res.data === 'number' ? res.data : null));
+  }, [isVendor]);
+  const notice = limitNotice({
+    mode: side,
+    used: isVendor ? state.usage.leadAlerts : state.usage.requests,
+    limit: isVendor ? (limits ? (limits.leadAlertsPerMonth ?? 0) + state.bonusLeadAlerts : undefined) : limits?.requestsPerMonth,
+    balanceMinor: walletBalanceMinor,
+    extraPriceMinor: isVendor ? leadPriceMinor : (prices?.buyer_extra_request_minor ?? null),
+  });
+  const offer = planOffer({ mode: side, planSlug: getPlanById(state.planId)?.slug ?? '', endsAt: state.endsAt });
+  const paidPlan = offer !== 'get';
+  const remainingDays = daysLeft(state.endsAt);
+  const endLine = !state.endsAt
+    ? 'No end date set'
+    : paidPlan && remainingDays !== null
+      ? `${remainingDays > 0 ? 'Ends' : 'Ended'} ${new Date(state.endsAt).toLocaleDateString('en-NG', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Africa/Lagos' })}${remainingDays > 0 ? ` · ${remainingDays} days left` : ''}`
+      : null;
+  const usageHref = usageLink(side, switches);
   const starter = listPlans().find((item) => item.slug === 'buyer_starter');
   const [purchaseKind, setPurchaseKind] = useState<PurchaseKind | null>(null);
   const [purchaseDone, setPurchaseDone] = useState<string | null>(null);
@@ -188,7 +213,7 @@ export function PlanView({ mode = 'buyer' }: { mode?: 'buyer' | 'vendor' }) {
       return;
     }
     // Map PurchaseKind to SQL purpose; mode stamps the wallet that receives credits.
-    const purpose = purchaseKind === 'starter_pass' ? 'buyer_starter' : 'credit_topup';
+    const purpose = purchaseKind === 'starter_pass' ? (isVendor ? 'vendor_pro' : 'buyer_starter') : 'credit_topup';
     const invoiceResult = await createPaymentInvoice(client, purpose, {}, mode);
     setPaying(false);
     if (!invoiceResult.ok) {
@@ -254,7 +279,7 @@ export function PlanView({ mode = 'buyer' }: { mode?: 'buyer' | 'vendor' }) {
           <div className="relative overflow-hidden bg-gradient-to-br from-navy-950 via-navy-900 to-[#1a2168] px-4 py-5">
             <div className="absolute right-0 top-0 size-32 translate-x-8 -translate-y-8 rounded-full bg-orange-500/10 blur-2xl" aria-hidden />
             <p className="relative text-[10px] font-black uppercase tracking-[0.18em] text-orange-400">
-              {atBlock ? '⚡ Maxed out' : atWarn ? '⚠️ Almost there' : '✓ Active plan'}
+              {notice.kind === 'warn' || notice.kind === 'empty' ? notice.label : '✓ Active plan'}
             </p>
             <p className="relative mt-1 text-2xl font-extrabold tracking-tight text-surface">{planName}</p>
             <p className="relative mt-1 text-sm text-surface/60">
@@ -262,6 +287,7 @@ export function PlanView({ mode = 'buyer' }: { mode?: 'buyer' | 'vendor' }) {
                 ? withoutOffModes(plan.features.summary, modes)
                 : 'Monthly allowance — resets each cycle.'}
             </p>
+            {endLine ? <p className="relative mt-1 text-xs text-surface/60">{endLine}</p> : null}
             {primaryPct > 0 ? (
               <div className="relative mt-3">
                 <div className="mb-1 flex items-center justify-between text-[11px] text-surface/50">
@@ -333,9 +359,9 @@ export function PlanView({ mode = 'buyer' }: { mode?: 'buyer' | 'vendor' }) {
           <Button href={isVendor ? '/vendor/credits/' : '/app/credits/'} variant="secondary" className="min-h-11">
             Credits
           </Button>
-          {switches?.usage_history ? (
-            <Button href={isVendor ? '/vendor/usage/' : '/app/usage/'} variant="secondary" className="col-span-2 min-h-11">
-              Usage history
+          {usageHref ? (
+            <Button href={usageHref} variant="secondary" className="col-span-2 min-h-11">
+              View usage
             </Button>
           ) : null}
           <Button href="/plans/" variant="ghost" className="min-h-11">
@@ -343,49 +369,23 @@ export function PlanView({ mode = 'buyer' }: { mode?: 'buyer' | 'vendor' }) {
           </Button>
         </div>
 
-        {/* Warn / block banner */}
-        {atWarn || atBlock ? (
-          <section
-            className={cn(
-              'rounded-[1.5rem] border p-4',
-              atBlock
-                ? 'border-warning/40 bg-gradient-to-br from-warning/10 to-warning/5'
-                : 'border-orange-500/30 bg-gradient-to-br from-orange-500/12 to-orange-500/5',
-            )}
-          >
-            <p className="text-sm font-bold text-foreground">
-              {atBlock
-                ? isVendor
-                  ? "You've hit your lead alert limit for this month."
-                  : "You've used all your requests for this month."
-                : isVendor
-                  ? "You're almost at your lead alert limit."
-                  : "You're almost at your monthly request limit."}
-            </p>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {atBlock ? 'Top up or upgrade to keep the momentum going.' : 'Consider a top-up before you run out.'}
-            </p>
-            {atBlock ? (
+        {notice.kind === 'covered' ? (
+          <p className="rounded-2xl border border-border/60 bg-card px-4 py-3 text-sm text-muted-foreground">{notice.line}</p>
+        ) : null}
+
+        {notice.kind === 'warn' || notice.kind === 'empty' ? (
+          <section className="rounded-[1.5rem] border border-warning/40 bg-warning/10 p-4">
+            <p className="text-sm font-bold text-foreground">{notice.line}</p>
               <div className="mt-4 flex flex-col gap-2 sm:flex-row">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  className="min-h-11 w-full sm:flex-1"
-                  onClick={() => openPurchase('credit_pack')}
-                >
+                <Button type="button" variant="secondary" className="min-h-11 w-full sm:flex-1" onClick={() => openPurchase('credit_pack')}>
                   Top up
                 </Button>
-                {!isVendor ? (
-                  <Button
-                    type="button"
-                    className="min-h-11 w-full sm:flex-1"
-                    onClick={() => openPurchase('starter_pass')}
-                  >
+                {!isVendor && offer === 'get' ? (
+                  <Button type="button" className="min-h-11 w-full sm:flex-1" onClick={() => openPurchase('starter_pass')}>
                     Get Starter
                   </Button>
                 ) : null}
               </div>
-            ) : null}
           </section>
         ) : null}
 
@@ -400,7 +400,7 @@ export function PlanView({ mode = 'buyer' }: { mode?: 'buyer' | 'vendor' }) {
         <section className="overflow-hidden rounded-[1.5rem] border border-border/60 bg-card">
           <div className="border-b border-border/60 px-4 py-3">
             <p className="text-xs font-bold uppercase tracking-wide text-orange-text">
-              {isVendor ? 'Go Pro' : 'Level up'}
+              {paidPlan ? 'Your plan' : isVendor ? 'Go Pro' : 'Level up'}
             </p>
             <p className="mt-0.5 text-sm font-extrabold text-foreground">
               {isVendor ? 'Vendor Pro' : 'Starter pass'}
@@ -408,12 +408,18 @@ export function PlanView({ mode = 'buyer' }: { mode?: 'buyer' | 'vendor' }) {
           </div>
           <div className="px-4 py-3">
             <p className="text-sm text-muted-foreground">
-              {isVendor
+              {paidPlan
+                ? (endLine ?? 'This plan is active.')
+                : isVendor
                 ? 'Unlimited alerts, priority matching, and more jobs per month.'
                 : `${formatNaira({ amountKobo: prices?.buyer_starter_price_minor ?? starter?.priceMinor ?? 0, currency: 'NGN' })} for 30 days — ${prices?.buyer_starter_requests ?? starter?.limits.requestsPerMonth} requests a month${modes.autopilot ? ', WhatsApp chat, and Autopilot credits.' : ' and WhatsApp chat.'}`}
             </p>
             <div className="mt-3 flex flex-col gap-2">
-              {!isVendor ? (
+              {offer === 'renew' ? (
+                <Button type="button" onClick={() => openPurchase('starter_pass')} className="w-full min-h-11">
+                  Renew
+                </Button>
+              ) : offer === 'get' && !isVendor ? (
                 <Button type="button" onClick={() => openPurchase('starter_pass')} className="w-full min-h-11">
                   Get Starter
                 </Button>
@@ -431,15 +437,19 @@ export function PlanView({ mode = 'buyer' }: { mode?: 'buyer' | 'vendor' }) {
         onOpenChange={(open) => {
           if (!open) setPurchaseKind(null);
         }}
-        title={purchaseKind === 'starter_pass' ? 'Get Starter' : 'Top up credits'}
+        title={purchaseKind !== 'starter_pass' ? 'Top up credits' : isVendor ? 'Renew Vendor Pro' : offer === 'renew' ? 'Renew Starter' : 'Get Starter'}
       >
         <p className="text-sm text-muted-foreground">
-          {purchaseKind === 'starter_pass'
+          {purchaseKind === 'starter_pass' && isVendor
+            ? '30 more days of Vendor Pro.'
+            : purchaseKind === 'starter_pass'
             ? `30 days of Starter — ${prices?.buyer_starter_requests ?? starter?.limits.requestsPerMonth} requests a month${modes.autopilot ? ', WhatsApp chat, and Autopilot credits.' : ' and WhatsApp chat.'}`
             : 'Add credits to your wallet. Spend on requests, boosts, and future features.'}
         </p>
         <p className="mt-3 text-2xl font-extrabold text-foreground">
-          {purchaseKind === 'starter_pass'
+          {purchaseKind === 'starter_pass' && isVendor
+            ? 'The price is on the next screen'
+            : purchaseKind === 'starter_pass'
             ? formatNaira({ amountKobo: prices?.buyer_starter_price_minor ?? starter?.priceMinor ?? 0, currency: 'NGN' })
             : formatNaira({ amountKobo: creditPackMinor, currency: 'NGN' })}
         </p>

@@ -61,6 +61,10 @@ export function isSubscriptionActive(state: UserPlanState, now = new Date()): bo
   if (state.status !== 'active') {
     return false;
   }
+  // A plan with no end date set does not run out.
+  if (!state.endsAt) {
+    return true;
+  }
   const ends = Date.parse(state.endsAt);
   if (Number.isNaN(ends)) {
     return false;

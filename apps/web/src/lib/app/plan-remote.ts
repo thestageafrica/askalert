@@ -18,7 +18,7 @@ const planStateSchema = z.object({
   planVersion: z.coerce.number().int(),
   status: z.enum(['active', 'expired', 'cancelled']),
   startsAt: z.string(),
-  endsAt: z.string(),
+  endsAt: z.string().nullish().transform((value) => value ?? ''),
   limits: z.record(z.unknown()).optional(),
   features: z.record(z.unknown()).optional(),
   usage: z
