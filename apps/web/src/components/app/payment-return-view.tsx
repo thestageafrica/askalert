@@ -9,6 +9,7 @@ import { reconcilePayment } from '../../lib/checkout-remote';
 import { authClient } from '../../lib/auth/supabase-auth';
 import { webSupabaseEnabled } from '../../lib/supabase-browser';
 import { AppHeader } from './app-header';
+import { isPurchase } from '../../lib/app/purchase-return';
 
 /**
  * Where Flutterwave sends a buyer whose payment has no invoice page (older payments).
@@ -65,7 +66,13 @@ export function PaymentReturnView({
         },
         { paymentId, txRefHint: txRef },
       );
-      if (runId.current === mine) setState(final);
+      if (runId.current !== mine) return;
+      // Credit and plan purchases have their own return screen.
+      if (isPurchase(final.purpose)) {
+        window.location.replace(`/checkout/?id=${encodeURIComponent(paymentId)}&status=completed`);
+        return;
+      }
+      setState(final);
     },
     [paymentId, bookingId, txRef],
   );

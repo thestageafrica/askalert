@@ -42,10 +42,11 @@ export function paidMessage(purpose: string | null): string {
 
 export async function checkPaymentReturn(
   deps: ReturnDeps,
-  input: { paymentId: string; txRefHint?: string | null },
+  input: { paymentId: string; txRefHint?: string | null; maxPolls?: number },
 ): Promise<ReturnState> {
   const hint = input.txRefHint?.trim() || undefined;
-  for (let look = 0; look < MAX_POLLS; look += 1) {
+  const polls = input.maxPolls ?? MAX_POLLS;
+  for (let look = 0; look < polls; look += 1) {
     if (look % RECONCILE_EVERY === 0) {
       // A failed reconcile call is not an answer; the row below still is.
       await deps.reconcile(input.paymentId, hint).catch(() => ({ ok: false }));

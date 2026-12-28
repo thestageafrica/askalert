@@ -25,6 +25,8 @@ import { ProcessingFee } from '../../components/app/processing-fee';
 import { cancelHeldPayment, fetchDifferencePayment, useProcessing, type MethodGroup } from '../../lib/app/processing-fee';
 import { legacyBreakdown } from '../../lib/app/invoice-fallback';
 import { pollRemotePaymentStatus } from '../../lib/app/buyer-remote';
+import { PurchaseReturn } from '../../components/app/purchase-return';
+import { isPurchase } from '../../lib/app/purchase-return';
 
 // â"€â"€ Helpers â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
 
@@ -286,6 +288,8 @@ function CheckoutBody() {
   const [celebratePaid, setCelebratePaid] = useState(
     () => urlStatus === 'successful' || urlStatus === 'completed',
   );
+  // What the provider put in the address, kept after the address is tidied.
+  const [returned] = useState(() => ({ status: urlStatus, txRef: urlTxRef }));
   const pollRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const slowRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -309,6 +313,12 @@ function CheckoutBody() {
     if (!webSupabaseEnabled() || !client) {
       setLoadError('Please sign in to view this invoice.');
       setLoading(false);
+      return null;
+    }
+    // A full page load after the provider can find no session (another browser or an installed app). Sign in, then back here.
+    const { data: auth } = await client.auth.getSession();
+    if (!auth.session) {
+      navigateStatic(signInHref());
       return null;
     }
     const result = await getPaymentInvoice(client, paymentId);
@@ -353,7 +363,7 @@ function CheckoutBody() {
   // Never trust the URL status parameter — always confirm from the server.
   useEffect(() => {
     if (!urlStatus || !invoice) return;
-    if (invoice.status === 'paid') return;
+    if (invoice.status === 'paid' || isPurchase(invoice.purpose)) return;
     if (urlStatus !== 'successful' && urlStatus !== 'completed' && urlStatus !== 'cancelled') return;
 
     if (urlStatus === 'cancelled') {
@@ -431,6 +441,7 @@ function CheckoutBody() {
   useEffect(() => {
     if (invoice?.status !== 'processing') return;
     if (urlStatus) return; // redirect effect handles this
+    if (returned.status && isPurchase(invoice.purpose)) return;
 
     if (staleProcessing) {
       // Don't start polling — the stale UI lets buyer pay again
@@ -549,6 +560,10 @@ function CheckoutBody() {
         </div>
       </main>
     );
+  }
+
+  if ((returned.status || returned.txRef) && isPurchase(invoice.purpose)) {
+    return <PurchaseReturn invoice={invoice} txRef={returned.txRef} urlStatus={returned.status} />;
   }
 
   const bd  = invoice.breakdown ?? fallbackBd;
