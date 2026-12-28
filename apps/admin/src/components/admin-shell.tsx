@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Logo, cn } from '@askalert/ui';
 import { useAdminAuth } from '../lib/admin-auth';
 import { useAdminStore } from '../lib/admin-store';
-import { roleLabels } from '../lib/roles';
+import { mayOpenPage, roleLabels } from '../lib/roles';
 import { AdminNotificationProvider, NotificationBell, useAdminNotifications } from './admin-notifications';
 import { adminBrowserClient } from '../lib/supabase-browser';
 import { fetchAvatarQueueCounts } from '../lib/avatar-admin';
@@ -92,8 +92,9 @@ function AdminShellFrame({ children }: { children: ReactNode }) {
   const whatsappNav = whatsapp.map((item) =>
     item.href === '/whatsapp' ? { ...item, badge: attention } : item,
   );
+  const allowed = (item: NavItem) => mayOpenPage(role, item.href);
   const operationsNav = operations
-    .filter((item) => item.href !== '/staff' || role === 'super_admin')
+    .filter((item) => allowed(item) && (item.href !== '/staff' || role === 'super_admin'))
     .map((item) => (item.href === '/avatars' ? { ...item, badge: avatarNeedsReview } : item));
 
   useEffect(() => {
@@ -167,8 +168,8 @@ function AdminShellFrame({ children }: { children: ReactNode }) {
           </span>
         </div>
         <nav aria-label="Admin" className="relative space-y-4 px-3 pb-4">
-          <NavGroup title="Marketplace" items={marketplace} pathname={pathname} />
-          <NavGroup title="WhatsApp" items={whatsappNav} pathname={pathname} />
+          <NavGroup title="Marketplace" items={marketplace.filter(allowed)} pathname={pathname} />
+          <NavGroup title="WhatsApp" items={whatsappNav.filter(allowed)} pathname={pathname} />
           <NavGroup title="Operations" items={operationsNav} pathname={pathname} />
         </nav>
       </aside>
@@ -208,9 +209,9 @@ function AdminShellFrame({ children }: { children: ReactNode }) {
               </button>
             </div>
             <nav aria-label="Admin mobile" className="relative flex-1 overflow-y-auto px-3 py-4 aa-scroll">
-              <NavGroup title="Marketplace" items={marketplace} pathname={pathname} stacked />
+              <NavGroup title="Marketplace" items={marketplace.filter(allowed)} pathname={pathname} stacked />
               <hr className="my-4 border-surface/10" />
-              <NavGroup title="WhatsApp" items={whatsappNav} pathname={pathname} stacked />
+              <NavGroup title="WhatsApp" items={whatsappNav.filter(allowed)} pathname={pathname} stacked />
               <hr className="my-4 border-surface/10" />
               <NavGroup title="Operations" items={operationsNav} pathname={pathname} stacked />
             </nav>

@@ -8,6 +8,8 @@ const SUPER: readonly AdminRole[] = ['super_admin'];
 const OPS: readonly AdminRole[] = ['super_admin', 'operations'];
 const STAFF: readonly AdminRole[] = ['super_admin', 'operations', 'support'];
 const SUPPORT: readonly AdminRole[] = ['super_admin', 'support'];
+const SUPER_FINANCE: readonly AdminRole[] = ['super_admin', 'finance'];
+const OPS_FINANCE: readonly AdminRole[] = ['super_admin', 'operations', 'finance'];
 
 export const ACTIONS = {
   admin_accept_visit_recommendation: OPS,
@@ -23,9 +25,9 @@ export const ACTIONS = {
   admin_decide_visit_photo: OPS,
   admin_grant_credits: OPS,
   admin_grant_plan: OPS,
-  admin_mark_payment_settled: SUPER,
-  admin_mark_payout_paid_manually: SUPER,
-  admin_mark_refunded_manually: SUPER,
+  admin_mark_payment_settled: SUPER_FINANCE,
+  admin_mark_payout_paid_manually: SUPER_FINANCE,
+  admin_mark_refunded_manually: SUPER_FINANCE,
   admin_message_request_buyer: STAFF,
   admin_moderation_decide: STAFF,
   admin_moderation_mark: SUPPORT,
@@ -36,14 +38,14 @@ export const ACTIONS = {
   admin_open_vendor_document: STAFF,
   admin_override_visit_photo: OPS,
   admin_reassign_inspection: OPS,
-  admin_record_chargeback: SUPER,
+  admin_record_chargeback: SUPER_FINANCE,
   admin_record_payout_settlement: OPS,
-  admin_record_provider_fee_returned: SUPER,
+  admin_record_provider_fee_returned: SUPER_FINANCE,
   admin_record_provider_settlement: OPS,
-  admin_release_payout: OPS,
+  admin_release_payout: OPS_FINANCE,
   admin_release_unsent_refund: SUPER,
   admin_release_verified_phone: OPS,
-  admin_request_payout_status_check: OPS,
+  admin_request_payout_status_check: OPS_FINANCE,
   admin_rescan_visit_photo: OPS,
   admin_reset_usage: STAFF,
   admin_resize_request_search: OPS,
@@ -53,7 +55,7 @@ export const ACTIONS = {
   admin_resolve_mistake_report: STAFF,
   admin_resolve_price_case: OPS,
   admin_resolve_visit_case: OPS,
-  admin_retry_payout: OPS,
+  admin_retry_payout: OPS_FINANCE,
   admin_reveal_guarantor_phone: STAFF,
   admin_reveal_report_contact: STAFF,
   admin_review_noshow: OPS,
@@ -117,7 +119,7 @@ export const ACTIONS = {
   set_whatsapp_first_contact_settings: OPS,
   support_case_reply: STAFF,
   // Edge functions with a rule of their own.
-  'refund-payment:check': OPS,
+  'refund-payment:check': OPS_FINANCE,
   'publish-avatar': STAFF,
 } satisfies Record<string, readonly AdminRole[]>;
 
@@ -126,8 +128,8 @@ export type AdminAction = keyof typeof ACTIONS;
 export const can = (role: AdminRole, action: AdminAction): boolean => ACTIONS[action].includes(role);
 
 /** The line beside a button this person cannot use. */
-export function askWho(action: AdminAction): string {
+export function askWho(action: AdminAction, role?: AdminRole): string {
   const roles = ACTIONS[action];
-  if (roles.length === 1) return 'Ask a super admin';
+  if (role === 'finance' || roles.length === 1 || !roles.some((r) => r === 'operations' || r === 'support')) return 'Ask a super admin';
   return roles.includes('operations') ? 'Ask an operations admin' : 'Ask a support admin';
 }

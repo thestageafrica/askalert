@@ -9,6 +9,7 @@ import { paymentHref } from '../../lib/payment-links';
 import { adminRpc } from '../../lib/admin-rpc';
 import { formatNairaFromKobo } from '../../lib/format-naira';
 import { useAdminStore } from '../../lib/admin-store';
+import { canMoveMoney } from '../../lib/roles';
 import { ageWords, failureWords, refundErrorText, refundQueueSchema, resultWords, type RefundQueue } from '../../lib/refunds';
 import { ConfirmDialog, EmptyState, ErrorState, LoadingRows, Notice, Panel, StatGrid, StatTile, StatusBadge } from '../admin-ui';
 
@@ -18,6 +19,7 @@ type Row = RefundQueue['open'][number];
 export function RefundsPanel() {
   const { role } = useAdminStore();
   const isSuper = role === 'super_admin';
+  const canSend = canMoveMoney(role);
   const [queue, setQueue] = useState<RefundQueue | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -102,7 +104,7 @@ export function RefundsPanel() {
                   {row.state === 'approved' && row.last_failure ? <Notice tone="warning">Failed: {failureWords(row.last_failure)}</Notice> : null}
 
                   <div className="flex flex-wrap gap-2">
-                    {row.state === 'approved' && isSuper ? (
+                    {row.state === 'approved' && canSend ? (
                       <Button type="button" disabled={busy} onClick={() => setAsking(row)}>Send refund</Button>
                     ) : null}
                     {row.state === 'sending' && row.attempt_id ? (
@@ -111,7 +113,7 @@ export function RefundsPanel() {
                     {isSuper && row.can_release && row.attempt_id ? (
                       <Button type="button" variant="ghost" disabled={busy} onClick={() => setRelease({ attemptId: row.attempt_id!, reason: '' })}>Not at Flutterwave: return to Approved</Button>
                     ) : null}
-                    {isSuper && (row.state === 'approved' || row.can_release) ? (
+                    {canSend && (row.state === 'approved' || row.can_release) ? (
                       <Button type="button" variant="ghost" disabled={busy} onClick={() => setManual({ paymentId: row.payment_id, reason: '', reference: '' })}>Mark refunded manually</Button>
                     ) : null}
                   </div>

@@ -8,8 +8,8 @@ import { ACTIONS } from '../../../apps/admin/src/lib/permissions.ts';
 export const title = 'Admin follow-ups: every hidden button matches the server, readable IDs, payment links and refund wording';
 
 const one = async (ctx, who, sql, params) => (await call(ctx.as, who, sql, params)).rows[0].r;
-const ROLES = { super_admin: 'admin_super', operations: 'admin_operations', support: 'admin_support', read_only: 'admin_readonly' };
-const REFUSAL = /permission_denied|not_authori[sz]ed|forbidden|admin_only|only super admins|read_only/i;
+const ROLES = { super_admin: 'admin_super', operations: 'admin_operations', finance: 'admin_finance', support: 'admin_support', read_only: 'admin_readonly' };
+const REFUSAL = /permission_denied|not_authori[sz]ed|forbidden|admin_only|not_admin|only super admins|read_only/i;
 
 // Arguments for the few functions that look at their input before they look at the caller.
 const ARGS = {

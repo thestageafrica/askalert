@@ -37,6 +37,19 @@ Limits: one open invitation for each email, 10 open at most, and 3 sent (resends
 
 ---
 
+### Who should hold which role
+
+| Role | Give it to |
+|---|---|
+| Super admin | The owner, and one other trusted person so that neither can be locked out alone. Nobody else. |
+| Finance | Whoever pays vendors, matches the bank statement and sends refunds. It cannot see chats, photos or settings. |
+| Operations | Day-to-day running: requests, vendors, visits, disputes. |
+| Support | Answering people: WhatsApp, reports, reviews. |
+| Read-only | Anyone who needs to look and must not act. |
+
+Do not give one person Finance and the right to approve refunds unless you mean them to do both: today only a super
+admin or operations can approve a refund.
+
 ## IDs you can read out
 
 Every record has a short ID that never changes: **BY-000123** (buyer), **VN-000045** (vendor), **BK-000310** (booking), **VS-000021** (inspection visit). It shows beside the name on admin screens. In **Payments** search you can type any of the four; **Bookings** search takes a BK number, **Users** search a BY number.

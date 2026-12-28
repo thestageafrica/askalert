@@ -7,6 +7,7 @@ import { Button, Input } from '@askalert/ui';
 import { adminBrowserClient } from '../../lib/supabase-browser';
 import { adminRpc } from '../../lib/admin-rpc';
 import { useAdminStore } from '../../lib/admin-store';
+import { canMoveMoney } from '../../lib/roles';
 import { formatNairaFromKobo } from '../../lib/format-naira';
 import { statusLabel } from '../../lib/status-tone';
 import { moneyProblem, type MoneyProblem } from '../../lib/money-errors';
@@ -95,7 +96,7 @@ function People({ people: p }: { people: PaymentPage['people'] }) {
 }
 
 /** Super admin only. Each button calls the function the Fees report already uses. */
-function Actions({ paymentId, onDone }: { paymentId: string; onDone: () => Promise<void> }) {
+function Actions({ paymentId, onDone, isSuper }: { paymentId: string; onDone: () => Promise<void>; isSuper: boolean }) {
   const [form, setForm] = useState({ reason: '', amount: '', fee: '', ref: '' });
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -134,7 +135,7 @@ function Actions({ paymentId, onDone }: { paymentId: string; onDone: () => Promi
   }
 
   return (
-    <Panel id="actions" title="Actions (super admin)" description="Each one needs a reason and is written to the audit log.">
+    <Panel id="actions" title="Actions" description="Each one needs a reason and is written to the audit log.">
       <div className="space-y-3">
         <Input label="Reason" value={form.reason} maxLength={500} onChange={set('reason')} />
         <div className="flex flex-wrap gap-2">
@@ -144,9 +145,11 @@ function Actions({ paymentId, onDone }: { paymentId: string; onDone: () => Promi
           <Button type="button" variant="secondary" disabled={!ready} onClick={() => void run('admin_record_provider_fee_returned', { p_payment_id: paymentId, p_reason: reason })}>
             Provider returned its fee
           </Button>
-          <Button type="button" variant="secondary" disabled={!ready} onClick={() => void checkProvider()}>
-            Check with the provider
-          </Button>
+          {isSuper ? (
+            <Button type="button" variant="secondary" disabled={!ready} onClick={() => void checkProvider()}>
+              Check with the provider
+            </Button>
+          ) : null}
         </div>
         <div className="grid gap-2 sm:grid-cols-3">
           <Input label="Chargeback amount (₦)" inputMode="decimal" value={form.amount} onChange={set('amount')} />
@@ -408,10 +411,10 @@ export function PaymentDetail() {
             <ul className="space-y-1 text-xs">{audit.map((a, i) => <li key={i}>{statusLabel(a.action)} · {a.by ?? 'System'} · {when(a.at)}</li>)}</ul>
           )}
         </Section>
-        <div className="text-sm"><Go href={auditHref(id)}>Open the audit log</Go></div>
+        {role === 'finance' ? null : <div className="text-sm"><Go href={auditHref(id)}>Open the audit log</Go></div>}
       </Panel>
 
-      {role === 'super_admin' ? <Actions paymentId={id} onDone={loadAll} /> : null}
+      {canMoveMoney(role) ? <Actions paymentId={id} onDone={loadAll} isSuper={role === 'super_admin'} /> : null}
     </div>
   );
 }

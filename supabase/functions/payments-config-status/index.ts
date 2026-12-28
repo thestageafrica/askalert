@@ -15,7 +15,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 import { preflight, jsonCors } from '../_shared/cors.ts';
 import { staffPassed, verifyUser } from '../_shared/auth.ts';
 
-const ADMIN_ROLES = new Set(['admin_super', 'admin_operations', 'admin_support', 'admin_readonly']);
+const ADMIN_ROLES = new Set(['admin_super', 'admin_operations', 'admin_support', 'admin_readonly', 'admin_finance']);
 
 function keyMode(key: string): 'test' | 'live' | 'unknown' {
   if (key.startsWith('FLWSECK_TEST-')) return 'test';

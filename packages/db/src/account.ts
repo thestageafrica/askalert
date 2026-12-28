@@ -10,6 +10,7 @@ export const accountRoleSchema = z.enum([
   'admin_operations',
   'admin_support',
   'admin_readonly',
+  'admin_finance',
 ]);
 export type AccountRole = z.infer<typeof accountRoleSchema>;
 

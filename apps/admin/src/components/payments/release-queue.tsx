@@ -13,6 +13,7 @@ import { paymentHref } from '../../lib/payment-links';
 import { accountLabel, ledgerBalanced, queueSchema, releasedNote, sinceText, stateLabel, transferBlockText, type QueueRow } from '../../lib/release-queue';
 import { moneyProblem, type MoneyProblem } from '../../lib/money-errors';
 import { MoneyProblemNotice } from '../money-problem';
+import { useAdminStore } from '../../lib/admin-store';
 import { PayoutMethod } from './payout-method';
 import { feeChangeText, handlingText, type HandlingMap } from '../../lib/payout-handling';
 import { fetchPayoutHandling } from '../../lib/fetch-payout-handling';
@@ -50,6 +51,8 @@ function Row({ row, lockedUntil, handled, mode, transfersAllowed, defaultRoute, 
   const [why, setWhy] = useState('');
   const [bankRef, setBankRef] = useState('');
   const [newFee, setNewFee] = useState('');
+  // Changing the payout fee stays with a super admin.
+  const mayChangeFee = useAdminStore().role === 'super_admin';
   const [feeWhy, setFeeWhy] = useState('');
   const [feeMessage, setFeeMessage] = useState('');
   const [asking, setAsking] = useState<ReleaseFn | null>(null);
@@ -237,13 +240,15 @@ function Row({ row, lockedUntil, handled, mode, transfersAllowed, defaultRoute, 
       ) : null}
       {canPayByHand ? (
         <details className="mt-3 border-t border-border/60 pt-2">
-          <summary className="flex min-h-11 cursor-pointer items-center text-sm font-bold">Mark paid manually (super admin)</summary>
+          <summary className="flex min-h-11 cursor-pointer items-center text-sm font-bold">Mark paid manually</summary>
           <p className="mb-2 text-xs tabular-nums">
             Gross {formatNairaFromKobo(row.gross_minor)} · Payout fee {formatNairaFromKobo(row.payout_fee_minor)} · Net to vendor{' '}
             <span className="font-bold">{formatNairaFromKobo(row.net_minor)}</span>. Send the net amount.
           </p>
           <div className="flex flex-wrap items-end gap-2">
-            <input value={newFee} onChange={(e) => setNewFee(e.target.value)} type="number" min="0" step="0.01" inputMode="decimal" placeholder="Change fee (₦, optional)" aria-label="Changed payout fee in naira" className={`${FILTER_FIELD_CLASS} min-w-32 text-sm`} />
+            {mayChangeFee ? (
+              <input value={newFee} onChange={(e) => setNewFee(e.target.value)} type="number" min="0" step="0.01" inputMode="decimal" placeholder="Change fee (₦, optional)" aria-label="Changed payout fee in naira" className={`${FILTER_FIELD_CLASS} min-w-32 text-sm`} />
+            ) : null}
             {newFee !== '' ? (
               <input value={feeWhy} onChange={(e) => setFeeWhy(e.target.value)} placeholder="Why the fee changes" aria-label="Why the fee changes" className={`${FILTER_FIELD_CLASS} min-w-40 flex-1 text-sm`} />
             ) : null}

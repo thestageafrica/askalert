@@ -1,6 +1,7 @@
 'use client';
 
 import { Gate } from '../gate';
+import { useAdminStore } from '../../lib/admin-store';
 import { useEffect, useMemo, useState } from 'react';
 import type { AdminRpcClient } from '@askalert/db';
 import {
@@ -107,6 +108,8 @@ function Switch({ on, label, busy, onToggle }: { on: boolean; label: string; bus
 }
 
 export function PaymentsConsole() {
+  const { role } = useAdminStore();
+  const finance = role === 'finance';
   const [state, setState] = useState<PaymentsAdminState | null>(null);
   const [rows, setRows] = useState<PaymentRow[] | null>(null);
   const [total, setTotal] = useState(0);
@@ -126,7 +129,9 @@ export function PaymentsConsole() {
       return;
     }
     setRows(null);
-    void fetchPaymentProviderSettings(client).then(setState);
+    // Provider settings are not finance's: it is shown none of them.
+    if (finance) setState(defaultPaymentsAdminState());
+    else void fetchPaymentProviderSettings(client).then(setState);
     const sb = adminBrowserClient();
     if (!sb) return;
     // Typing waits a moment before it asks, and an older answer is dropped.
@@ -144,7 +149,7 @@ export function PaymentsConsole() {
       current = false;
       clearTimeout(timer);
     };
-  }, [filter, q, attempt]);
+  }, [filter, q, attempt, finance]);
 
   const shown = rows ?? [];
 
@@ -193,9 +198,9 @@ export function PaymentsConsole() {
         eyebrow="Money"
         title="Payments"
         description="Live list from Supabase. AskAlert collects each payment and pays vendors itself. Bookings move to paid only after server verification."
-        badges={
+        badges={finance ? undefined : (
           <StatusBadge tone={state.sandbox ? 'accent' : 'success'}>{state.sandbox ? 'Sandbox: test money only' : 'Live payments'}</StatusBadge>
-        }
+        )}
       />
 
       <StatGrid>
@@ -247,7 +252,7 @@ export function PaymentsConsole() {
         </div>
       </Panel>
 
-      <Panel id="provider-settings" title="Provider settings" description="Each change asks you to confirm. Saved in Supabase. Secrets stay in server env, never in the browser.">
+      {finance ? null : <Panel id="provider-settings" title="Provider settings" description="Each change asks you to confirm. Saved in Supabase. Secrets stay in server env, never in the browser.">
         {notice ? <Notice tone="info" className="mb-3">{notice}</Notice> : null}
         <ul className="divide-y divide-border/60">
           {SETTINGS.map((s) => (
@@ -263,7 +268,7 @@ export function PaymentsConsole() {
             </li>
           ))}
         </ul>
-      </Panel>
+      </Panel>}
 
       <ConfirmDialog
         open={asking !== null}

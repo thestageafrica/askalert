@@ -14,6 +14,7 @@ import {
   pickPrimaryAdminRole,
   type AdminUiRole,
 } from '@askalert/db';
+import type { AccountRole } from '@askalert/db';
 import { adminRpc } from './admin-rpc';
 import { adminBrowserClient } from './supabase-browser';
 import {
@@ -118,7 +119,7 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
         .eq('user_id', (await client.auth.getUser()).data.user?.id ?? '');
       const picked = pickPrimaryAdminRole(
         (rows ?? []).map((row) => ({
-          role: row.role as 'admin_super' | 'admin_operations' | 'admin_support' | 'admin_readonly',
+          role: row.role as AccountRole,
           status: row.status as string,
         })),
       );
@@ -127,7 +128,7 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
     }
     const picked = pickPrimaryAdminRole(
       data.map((row) => ({
-        role: row.role as 'admin_super' | 'admin_operations' | 'admin_support' | 'admin_readonly',
+        role: row.role as AccountRole,
         status: row.status,
       })),
     );

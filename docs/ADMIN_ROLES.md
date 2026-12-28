@@ -1,19 +1,24 @@
 # Admin roles
 
-There are exactly **four** admin roles. The database allows no others (`user_roles.role`), and this work added none.
+There are **five** admin roles. The database allows no others (`user_roles.role`). Finance came with migration 333.
 
 | On screen | In the database |
 |---|---|
 | Super admin | `admin_super` |
 | Operations | `admin_operations` |
+| Finance | `admin_finance` |
 | Support | `admin_support` |
 | Read-only | `admin_readonly` |
 
-"Staff" below means any of the four. `buyer` and `vendor` are not admin roles.
+"Staff" below means any of the five. All five need two-factor. `buyer` and `vendor` are not admin roles.
 
 ## Screens
 
-Every role can open every screen except **Staff**, which only a super admin sees. What differs is what they can see and do on it. This table summarises the permission rules in the code; the screens were not clicked through for it, and the function table below is the exact list.
+**Finance** sees only Payments (with each payment's page), Payouts, the Fees report and its own notifications. Any other
+address says "Ask a super admin". On a payment it sees staff names but not the buyer's name (shown as "Hidden"), and
+no provider settings, bank account checks, audit log link or check with the provider.
+
+For the other four, every screen is open except **Staff**, which only a super admin sees. What differs is what they can see and do on it. This table summarises the permission rules in the code; the screens were not clicked through for it, and the function table below is the exact list.
 
 | Screen | Super admin | Operations | Support | Read-only |
 |---|---|---|---|---|
@@ -41,7 +46,38 @@ account any admin role (`admin_set_user_role_status`) and could write invitation
 admin invitation for a second address of their own. Both are closed. On a system where 330 to 332 are not yet
 applied, those gaps are still open: give the admin only to people you would trust as super admins.
 
+## Money actions
+
+"Before" is who could do it before Finance was added. Operations, Support and Read-only kept exactly what they had.
+
+| Action | Server function | Before | Finance now |
+|---|---|---|---|
+| Mark a payment settled | `admin_mark_payment_settled` | Super admin | yes |
+| Record a chargeback | `admin_record_chargeback` | Super admin | yes |
+| Record a returned provider fee | `admin_record_provider_fee_returned` | Super admin | yes |
+| Release a payout, by hand or by bank transfer | `admin_release_payout` | Super admin, Operations | yes |
+| Try a failed payout again, check a transfer | `admin_retry_payout`, `admin_request_payout_status_check` | Super admin, Operations | yes |
+| Mark a payout paid by hand | `admin_mark_payout_paid_manually` | Super admin | yes, without changing the fee |
+| Change the payout fee while doing so | same function | Super admin | **no** |
+| Approve or refuse a refund request | `admin_decide_refund_request` | Super admin, Operations | **no** |
+| Start a refund | `refund_booking_payment` | Super admin, Operations | **no** |
+| Send an approved refund | `admin_claim_refund_send` | Super admin | yes |
+| Check a refund that is sending | `admin_refund_attempt` | Super admin, Operations | yes |
+| Mark a refund sent by hand | `admin_mark_refunded_manually` | Super admin | yes |
+| Return an unsent refund to Approved | `admin_release_unsent_refund` | Super admin | **no** |
+| Record what a provider settled | `admin_record_provider_settlement`, `admin_record_payout_settlement` | Super admin, Operations | **no** (can see them) |
+| Check a vendor's new bank account | `admin_decide_bank_review` | Super admin, Operations | **no** (payouts show it masked) |
+| Payout method (the transfer switch), payout fee, business days, status check time | `admin_set_payout_*` | Super admin | **no** |
+| Rates, payment prices, fee limits, refund settings | `admin_update_rate_settings`, `admin_set_payment_price`, `admin_set_fee_limit`, `admin_set_refund_settings` | Super admin | **no** |
+| Payment provider settings, staged strategies | `admin_save_payment_provider_settings` | Super admin, Operations | **no** |
+| Fee tier of an area | `admin_set_fee_tier` | Super admin, Operations | **no** |
+
+A second approver for large payout releases: not built in migration 333.
+
 ## Server functions
+
+Finance is not in the table below. It may call only the functions marked "yes" above, the money reads behind the
+screens listed for it, and its own notifications (scenario 442 checks that everything else refuses it).
 
 Each function checks the caller itself, so a hidden or greyed-out button is never the only guard. Every staff role
 counts only in a session that passed two-factor. Listed from the database on 27 December 2026 by calling each one as
@@ -67,6 +103,6 @@ each role; where a function looks at its input first, the roles named in the fun
 | `refund-payment` checking or recording one | Super admin, Operations |
 | `reconcile-payment` asking the provider, with a reason | Super admin |
 | `publish-avatar` | Super admin, Operations, Support |
-| `payments-config-status` | All four |
+| `payments-config-status` | All five |
 
 `admin_write_audit` can be called by any of the four: it adds an audit row in the caller's name and changes nothing else.

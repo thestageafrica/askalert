@@ -13,9 +13,21 @@ import type { AdminUiRole } from '@askalert/db';
 export const roleLabels: Record<AdminUiRole, string> = {
   super_admin: 'Super admin',
   operations: 'Operations',
+  finance: 'Finance',
   support: 'Support',
   read_only: 'Read-only',
 };
+
+/** Finance is given the money screens and nothing else. The server refuses the rest whatever is shown. */
+const FINANCE_PAGES = ['/payments', '/payouts', '/reports/fees', '/notifications'];
+export function mayOpenPage(role: AdminUiRole, path: string): boolean {
+  return role !== 'finance' || FINANCE_PAGES.some((page) => path === page || path.startsWith(`${page}/`));
+}
+
+/** Who records money by hand and sends an approved refund. */
+export function canMoveMoney(role: AdminUiRole): boolean {
+  return role === 'super_admin' || role === 'finance';
+}
 
 export function canManageSettings(role: AdminUiRole): boolean {
   return role === 'super_admin';

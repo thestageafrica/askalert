@@ -13,7 +13,7 @@ export function Gate({ rpc, children }: { rpc: AdminAction; children: ReactNode 
       <fieldset disabled className="contents">
         {children}
       </fieldset>
-      <span className="text-xs font-semibold text-muted-foreground">{askWho(rpc)}</span>
+      <span className="text-xs font-semibold text-muted-foreground">{askWho(rpc, role)}</span>
     </>
   );
 }
