@@ -8,7 +8,7 @@ const CHAIN = ['20261211000360_club_shell', '20261211000361_club_products', '202
   '20261211000418_club_privacy_fixes', '20261211000419_club_images_requests',
   '20261211000420_club_product_pages', '20261211000421_club_reviews',
   '20261211000422_club_savings_claims', '20261211000423_club_staff_tools',
-  '20261211000424_club_dollar_payments'];
+  '20261211000424_club_dollar_payments', '20261211000425_club_staff_reads'];
 
 export const tests = [
   {

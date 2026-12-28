@@ -1,0 +1,42 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { createElement } from 'react';
+import { describe, expect, it, vi } from 'vitest';
+import * as React from 'react';
+
+vi.stubGlobal('React', React);
+vi.mock('../lib/admin-store', () => ({ useAdminStore: () => ({ role: 'operations' }) }));
+const { clubParts } = await import('./club-admin-view');
+const { ImageManager } = await import('./club-images');
+const { productErrors } = await import('./club-products');
+const { shipmentErrors } = await import('./club-shipment-form');
+
+const image = (id: string, cover = false, status = 'clean') => ({ id, path: `product/${id}.jpg`, thumb: `product/${id}_small.jpg`, alt: cover ? 'Front' : '', cover, status, reason: null });
+const product = { name: 'Fan', description: '', category: 'Home', unit_label: 'unit', carton: '1', min: '1', max: '5', supplier: '', published: false, side: 'import' as const, about: '', country: '', hub: '', hours: '', unfilled: '', damaged: '', specs: [], checks: [], faq: [], variants: [] as { size: string; colour: string; max: string }[] };
+const shipment = { product: 'p', target: '100', gate: '2.5', closes: '', window: '72', priority: '12', confirmed: false, count: false, from: '', to: '', goods: '10.50', shipping: '1', duty: '0', handling: '0', local: '500', fee: '1000', rate: '1600', source: 'CBN', buffer: '5', hub: '', hours: '', unfilled: '', damaged: '', faq: [], expected: {} };
+
+describe('club admin screens', () => {
+  it('gives each role its own parts', () => {
+    expect(clubParts('finance', 'import')).toEqual(['shipments', 'orders', 'settings']);
+    expect(clubParts('finance', 'export')).toEqual([]);
+    expect(clubParts('support', 'import')).not.toContain('settings');
+    expect(clubParts('super_admin', 'export')).toEqual(['products', 'interest', 'members', 'settings']);
+  });
+  it('the uploader lists pictures in order with cover, words, moves, replace and delete', () => {
+    const html = renderToStaticMarkup(createElement(ImageManager, { kind: 'product', owner: 'p', images: [image('a', true), image('b', false, 'review')], onChange: async () => undefined }));
+    expect(html).toMatch(/Move picture 1 up"[^>]*><span/);
+    expect(html.match(/type="radio"/g)).toHaveLength(2);
+    expect(html.match(/checked=""/g)).toHaveLength(1);
+    for (const text of ['Replace', 'Delete', 'Needs a description', 'Needs a decision', 'Approve']) expect(html).toContain(text);
+    expect(html).toContain('accept="image/jpeg,image/png,image/webp"');
+  });
+  it('says what is wrong with a product', () => {
+    expect(productErrors(product)).toEqual([]);
+    expect(productErrors({ ...product, name: 'x', min: '9', variants: [{ size: 'M', colour: '', max: '' }, { size: 'm', colour: '', max: '0' }] })).toHaveLength(4);
+  });
+  it('says what is wrong with a shipment, and checks costs only when they are sent', () => {
+    expect(shipmentErrors(shipment, true)).toEqual([]);
+    expect(shipmentErrors({ ...shipment, goods: 'ten', rate: '' }, true)).toHaveLength(2);
+    expect(shipmentErrors({ ...shipment, goods: '', rate: '' }, false)).toEqual([]);
+    expect(shipmentErrors({ ...shipment, from: '2027-02-01', to: '2027-01-01', priority: '99' }, false)).toHaveLength(2);
+  });
+});

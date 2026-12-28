@@ -59,7 +59,8 @@ export const tests = [
       const wrong = [];
       for (const [name, allowed] of Object.entries(ACTIONS)) {
         if (!name.startsWith('admin_') && !name.startsWith('support_') && !name.startsWith('whatsapp_')) continue;
-        const sql = await statementFor(ctx, name);
+        // Changing a shipment is for operations too; making a new one (no id) needs its costs, so it stays with super admin.
+        const sql = name === 'admin_save_club_batch' ? "select public.admin_save_club_batch(gen_random_uuid(), '{}')" : await statementFor(ctx, name);
         for (const role of Object.keys(ROLES)) {
           const no = await refused(ctx, staff[role], sql);
           if (no === allowed.includes(role)) wrong.push(`${name}: ${role} is ${no ? 'refused' : 'allowed'} by the server`);
