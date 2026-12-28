@@ -39,7 +39,7 @@ const MESSAGES: Record<string, string> = {
   bad_link: 'That request has expired. Start again.',
   too_many_sends: 'You have had three codes. Wait 10 minutes, then try again.',
   wrong_recovery_code: 'That recovery code is not right, or it has been used.',
-  locked: 'Too many tries. Wait 15 minutes, then try again.',
+  locked: 'Too many tries. Wait a while, then try again.',
   active_booking: 'You have a paid booking that is not finished. You can remove the number after it is done.',
   no_number: 'There is no WhatsApp number on this account.',
   wait: 'We just sent a code. Wait a minute before asking for another.',
@@ -57,7 +57,7 @@ export function securityMessage(code: string | undefined): string {
 }
 
 export const SIGN_IN_FAILED = 'That did not work. Check your details and try again.';
-export const SIGN_IN_LOCKED = 'Too many tries. Wait 15 minutes, then try again. On a shared network it can take up to an hour.';
+export const SIGN_IN_LOCKED = 'Too many tries. Wait a while, then try again. On a shared network it can take up to an hour.';
 
 const DEVICE_KEY = 'askalert.auth.device';
 

@@ -269,7 +269,7 @@ describe('loadConfig', () => {
     if (result.ok) {
       expect(result.port).toBe(8080);
       expect(result.scanner.clamd).toMatchObject({ host: '127.0.0.1', port: 3310 });
-      expect(result.scanner.maxBytes).toBe(2 * 1024 * 1024);
+      expect(result.scanner.maxBytes).toBe(5 * 1024 * 1024);
     }
   });
 

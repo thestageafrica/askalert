@@ -24,6 +24,7 @@ import {
   type UserPlanState,
 } from '@askalert/core';
 import { useAuth } from '../auth/auth-provider';
+import { loadAppLimits } from './app-limits';
 import { webBrowserClient, webSupabaseEnabled } from '../supabase-browser';
 import {
   consumeEntitlementRemote,
@@ -136,6 +137,10 @@ export function PlanStoreProvider({
   const [planNameOverride, setPlanNameOverride] = useState<string | null>(null);
   const [ready, setReady] = useState(!supabaseOn);
   const [fetchError, setFetchError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (supabaseOn && user?.id) void loadAppLimits();
+  }, [supabaseOn, user?.id]);
 
   const plan = getActivePlan(state) ?? getPlanById(state.planId);
   const planName = planNameOverride ?? plan?.name ?? 'Free';

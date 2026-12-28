@@ -1,6 +1,7 @@
 import { Logo, cn } from '@askalert/ui';
 import type { ReactNode } from 'react';
 import { StagedText } from '../staged-text';
+import { useExamplePrices } from './example-prices';
 
 function MiniPhone({
   children,
@@ -46,6 +47,7 @@ function MiniPhone({
 }
 
 function RequestMini() {
+  const example = useExamplePrices();
   return (
     <>
       <p className="text-[9px] font-semibold uppercase tracking-wide text-orange-400">New ask</p>
@@ -53,7 +55,7 @@ function RequestMini() {
       <div className="mt-2 rounded-xl border border-surface/10 bg-navy-900 p-2.5">
         <p className="text-[10px] font-bold">2-bedroom shortlet</p>
         <p className="mt-0.5 text-[9px] text-surface/60">Lagos · Fri–Sun</p>
-        <p className="mt-2 text-sm font-extrabold text-orange-400">₦150,000</p>
+        <p className="mt-2 text-sm font-extrabold text-orange-400">{example.budget}</p>
       </div>
       <div className="mt-2 rounded-xl bg-orange-500/10 p-2.5">
         <p className="text-[9px] font-semibold text-surface">Asking verified hosts…</p>
@@ -69,15 +71,16 @@ function RequestMini() {
 }
 
 function QuotesMini() {
+  const example = useExamplePrices();
   return (
     <>
       <p className="text-[9px] font-semibold uppercase tracking-wide text-orange-700">Compare</p>
       <p className="text-xs font-extrabold text-navy-900">3 offers</p>
       <div className="mt-2 space-y-1.5">
         {[
-          { name: 'Oceanview', price: '₦145k' },
-          { name: 'Palm Court', price: '₦132k' },
-          { name: 'Lagos Nest', price: '₦128.5k', best: true },
+          { name: 'Oceanview', price: example.oceanview },
+          { name: 'Palm Court', price: example.palm },
+          { name: 'Lagos Nest', price: example.lagos, best: true },
         ].map((offer) => (
           <div
             key={offer.name}

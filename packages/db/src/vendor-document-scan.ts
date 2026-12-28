@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { VENDOR_DOCUMENT_MAX_BYTES, type NotScannedReason } from './vendor-documents';
+import { SCANNER_MAX_BYTES, type NotScannedReason } from './vendor-documents';
 
 /**
  * Virus scan for vendor documents. The Edge Function process-jobs runs this for the
@@ -197,7 +197,7 @@ export async function runVendorDocumentScan(
     return { state: 'not_scanned', reason };
   };
 
-  if (doc.bytes > VENDOR_DOCUMENT_MAX_BYTES) {
+  if (doc.bytes > SCANNER_MAX_BYTES) {
     return giveUp('file_too_large');
   }
 
@@ -214,7 +214,7 @@ export async function runVendorDocumentScan(
     if (!bytes) {
       return giveUp('file_missing');
     }
-    if (bytes.length > VENDOR_DOCUMENT_MAX_BYTES) {
+    if (bytes.length > SCANNER_MAX_BYTES) {
       return giveUp('file_too_large');
     }
 

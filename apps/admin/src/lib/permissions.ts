@@ -93,6 +93,8 @@ export const ACTIONS = {
   admin_set_feature_switch: SUPER,
   admin_save_category_group: SUPER,
   admin_save_price: SUPER,
+  admin_save_usage_setting: SUPER,
+  admin_undo_usage_setting: SUPER,
   admin_publish_plan: SUPER,
   admin_restore_plan_version: SUPER,
   admin_save_plan: SUPER,

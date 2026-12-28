@@ -5,6 +5,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { AskAlertSupabase } from '@askalert/db';
 import { z } from 'zod';
+import { appLimit, overMb } from './app-limits';
 
 function remote(client: AskAlertSupabase): SupabaseClient {
   return client as unknown as SupabaseClient;
@@ -122,11 +123,10 @@ export async function replyToCase(client: AskAlertSupabase, item: Pick<SupportCa
 }
 
 export const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
-const PHOTO_MAX_BYTES = 5 * 1024 * 1024;
 
 export async function addCasePhoto(client: AskAlertSupabase, item: Pick<SupportCase, 'kind' | 'id'>, file: File): Promise<Result> {
   if (!PHOTO_TYPES.includes(file.type)) return { ok: false, error: ERROR_TEXT.photo_type! };
-  if (file.size > PHOTO_MAX_BYTES) return { ok: false, error: 'That photo is larger than 5 MB.' };
+  if (overMb(file.size, 'case_photo_mb')) return { ok: false, error: `That photo is larger than ${appLimit('case_photo_mb')} MB.` };
   const started = await remote(client).rpc('support_start_photo', { p_kind: item.kind, p_id: item.id, p_content_type: file.type });
   if (started.error) return { ok: false, error: supportError(started.error.message) };
   const row = z.object({ photo_id: z.string(), path: z.string() }).safeParse(started.data);

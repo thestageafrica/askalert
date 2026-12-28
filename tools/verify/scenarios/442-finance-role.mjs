@@ -28,7 +28,7 @@ const MONEY = [
   'admin_wallet_mismatches', 'admin_club_overview', 'admin_list_club_batches', 'admin_list_club_orders', 'admin_club_batch_money',
   'admin_add_club_cost', 'admin_club_order_evidence', 'admin_club_rates', 'admin_club_metrics',
   // Prices are money: finance reads them and changes nothing.
-  'admin_get_pricing', 'admin_list_price_groups', 'admin_plan_versions', 'admin_request_cost_report',
+  'admin_get_pricing', 'admin_get_usage_settings', 'admin_list_price_groups', 'admin_plan_versions', 'admin_request_cost_report',
   // Plan refunds.
   'admin_plan_refund_check', 'admin_refund_plan', 'admin_decide_plan_refund',
 ];

@@ -4047,6 +4047,7 @@ var NEVER = INVALID;
 
 // packages/db/src/vendor-documents.ts
 var VENDOR_DOCUMENT_MAX_BYTES = 2 * 1024 * 1024;
+var SCANNER_MAX_BYTES = 5 * 1024 * 1024;
 var UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 var STORAGE_PATH = new RegExp(`^(${UUID})/([a-z_]+)/(${UUID})\\.(jpg|png|webp|pdf)$`);
 var DAY_MS = 24 * 60 * 60 * 1e3;
@@ -4160,7 +4161,7 @@ async function runVendorDocumentScan(deps, documentId, attempt) {
     await deps.recordNotScanned(doc.id, reason);
     return { state: "not_scanned", reason };
   };
-  if (doc.bytes > VENDOR_DOCUMENT_MAX_BYTES) {
+  if (doc.bytes > SCANNER_MAX_BYTES) {
     return giveUp("file_too_large");
   }
   const endpoint = await deps.loadEndpoint();
@@ -4175,7 +4176,7 @@ async function runVendorDocumentScan(deps, documentId, attempt) {
     if (!bytes) {
       return giveUp("file_missing");
     }
-    if (bytes.length > VENDOR_DOCUMENT_MAX_BYTES) {
+    if (bytes.length > SCANNER_MAX_BYTES) {
       return giveUp("file_too_large");
     }
     const reply = await deps.scan(endpoint, bytes);

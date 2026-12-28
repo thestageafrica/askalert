@@ -2,6 +2,7 @@
 import { z } from 'zod';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { authClient } from '../auth/supabase-auth';
+import { appLimit } from './app-limits';
 
 const packsSchema = z.object({
   on: z.boolean(),
@@ -25,9 +26,9 @@ export function parsePacks(value: unknown): CreditPacks {
   return parsed.success ? parsed.data : NO_PACKS;
 }
 
-/** The ₦1,000 pack is chosen to begin with; failing that the popular one, then the first. */
+/** The pack an admin prefers is chosen to begin with; failing that the popular one, then the first. */
 export const startingPack = (packs: CreditPack[]): string | null =>
-  (packs.find((p) => p.price_minor === 100_000) ?? packs.find((p) => p.popular) ?? packs[0])?.id ?? null;
+  (packs.find((p) => p.price_minor === appLimit('credit_pack_preferred')) ?? packs.find((p) => p.popular) ?? packs[0])?.id ?? null;
 
 export async function fetchPacks(mode: 'buyer' | 'vendor'): Promise<CreditPacks> {
   const client = authClient() as unknown as SupabaseClient | null;

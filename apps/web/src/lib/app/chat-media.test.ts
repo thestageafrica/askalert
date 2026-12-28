@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setAppLimits } from './app-limits';
 import { compressChatImage, fitWithin } from './chat-media';
+
+setAppLimits({ chat_photo_mb: 3, chat_photos_per_chat: 20 });
 
 type Encoded = { width: number; height: number; mime: string; quality: number | undefined };
 let encoded: Encoded[];
@@ -52,7 +55,7 @@ describe('chat photos before upload', () => {
     expect(close).toHaveBeenCalledOnce();
   });
 
-  it('keeps a PNG a PNG, unless it is still over 3 MB', async () => {
+  it('keeps a PNG a PNG, unless it is still over the limit', async () => {
     browser(2000, 1000);
     const small = await compressChatImage(file('image/png'), 0);
     expect(small.ok && small.mime).toBe('image/png');

@@ -6,7 +6,7 @@ import {
   type ScanDeps,
   type ScanDocumentRow,
 } from './vendor-document-scan';
-import { VENDOR_DOCUMENT_MAX_BYTES, documentScanDetail } from './vendor-documents';
+import { SCANNER_MAX_BYTES, documentScanDetail } from './vendor-documents';
 
 const ENDPOINT = { url: 'https://scanner.example.test/', token: 'test-token' };
 const NOW = new Date('2026-12-02T10:00:00.000Z');
@@ -104,7 +104,7 @@ describe('runVendorDocumentScan', () => {
 
   it('does not retry a file that is too big for the scanner', async () => {
     const deps = makeDeps({
-      loadDocument: vi.fn(async () => makeDoc({ bytes: VENDOR_DOCUMENT_MAX_BYTES + 1 })),
+      loadDocument: vi.fn(async () => makeDoc({ bytes: SCANNER_MAX_BYTES + 1 })),
     });
     const outcome = await runVendorDocumentScan(deps, 'doc-1', FIRST);
     expect(outcome).toEqual({ state: 'not_scanned', reason: 'file_too_large' });

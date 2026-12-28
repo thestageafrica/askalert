@@ -14,7 +14,7 @@ There are **five** admin roles. The database allows no others (`user_roles.role`
 
 ## Screens
 
-**Finance** sees only Payments (with each payment's page), Payouts, the Fees report, Cost per request, Wallet check, Pricing and plans (read), Ivy Club and its own notifications. Any other
+**Finance** sees only Payments (with each payment's page), Payouts, the Fees report, Cost per request, Wallet check, Pricing and plans (read), Usage costs and limits (read), Ivy Club and its own notifications. Any other
 address says "Ask a super admin".
 
 On **Ivy Club**, super admin and Finance see money (costs, margin, batch money, order evidence) and record money paid
@@ -39,6 +39,7 @@ For the other four, every screen is open except **Staff**, which only a super ad
 | Payments, Payouts | Mark settled or paid, send refunds, chargebacks, payout method and fee settings | Release and retry payouts, decide refunds, bank reviews, settlements | View; flags and claims | View |
 | Providers | Save | Save | View | View |
 | Plans, Pricing | Publish plans and change prices | Grant and revoke plans and credits (under Users) | View | View |
+| Usage costs and limits | Change and undo a value, with a reason | View | View | View |
 | Live WhatsApp | Reply, take over, assign, switches | Reply, take over, assign, first-contact settings | Reply, take over, assign | View |
 | WA templates, WA rollout | Edit | Edit where offered | Sync templates | View |
 | Profile photos | Decide | Decide | Decide | View queue counts |

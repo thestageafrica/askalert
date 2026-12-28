@@ -12,6 +12,8 @@ const publicPricesSchema = z.object({
   buyer_starter_price_minor: z.number().int(),
   /** What one more chat message costs from credit, either side. Missing until migration 376 is applied. */
   extra_chat_message_minor: z.number().int().nullish(),
+  /** The example budget in the landing page's phone pictures. Missing until migration 401 is applied. */
+  landing_example_minor: z.number().int().positive().nullish(),
 });
 type PublicPrices = z.infer<typeof publicPricesSchema>;
 

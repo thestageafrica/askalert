@@ -3,6 +3,7 @@ import {
   sniffDocumentMime,
   type VendorDocumentMime,
 } from '@askalert/db';
+import { appLimit } from '../app/app-limits';
 
 /** A file that passed every check on the device and is ready to upload. */
 export type PreparedDocument = {
@@ -14,10 +15,11 @@ export type PreparedDocument = {
 };
 
 const TYPE_ERROR = 'Use a JPEG, PNG, WebP or PDF file.';
-const SIZE_ERROR = 'That file is over 2 MB. Choose a smaller file, or take a photo of the page.';
+/** Used when the limit cannot be read; the server checks it again. */
+const maxMb = () => appLimit('vendor_document_mb') ?? VENDOR_DOCUMENT_MAX_BYTES / 1024 / 1024;
+const maxBytes = () => maxMb() * 1024 * 1024;
 const PHOTO_INPUT_ERROR = 'That photo is too large to read. Take a new photo.';
-const PHOTO_STILL_BIG_ERROR = 'That photo is still over 2 MB after shrinking. Try another photo.';
-/** Phone photos are often 5 to 12 MB. We shrink them to 2 MB or less, so allow a bigger starting file. */
+/** Phone photos are often 5 to 12 MB. We shrink them, so allow a bigger starting file. */
 const MAX_IMAGE_INPUT_BYTES = 15 * 1024 * 1024;
 const MAX_FILE_NAME_LENGTH = 120;
 
@@ -46,8 +48,8 @@ export async function prepareVendorDocument(
   let mime: VendorDocumentMime = detected;
 
   if (detected === 'application/pdf') {
-    if (file.size > VENDOR_DOCUMENT_MAX_BYTES) {
-      return { ok: false, error: SIZE_ERROR };
+    if (file.size > maxBytes()) {
+      return { ok: false, error: `That file is over ${maxMb()} MB. Choose a smaller file, or take a photo of the page.` };
     }
   } else {
     if (file.size > MAX_IMAGE_INPUT_BYTES) {
@@ -60,8 +62,10 @@ export async function prepareVendorDocument(
     blob = compressed.blob;
   }
 
-  if (blob.size < 1 || blob.size > VENDOR_DOCUMENT_MAX_BYTES) {
-    return { ok: false, error: detected === 'application/pdf' ? SIZE_ERROR : PHOTO_STILL_BIG_ERROR };
+  if (blob.size < 1 || blob.size > maxBytes()) {
+    return { ok: false, error: detected === 'application/pdf'
+      ? `That file is over ${maxMb()} MB. Choose a smaller file, or take a photo of the page.`
+      : `That photo is still over ${maxMb()} MB after shrinking. Try another photo.` };
   }
 
   // Some browsers cannot write WebP and fall back to PNG, so read the type again.
@@ -126,7 +130,7 @@ async function compressImage(
         return failed;
       }
       last = blob;
-      if (blob.size <= VENDOR_DOCUMENT_MAX_BYTES) {
+      if (blob.size <= maxBytes()) {
         break;
       }
     }

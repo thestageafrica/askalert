@@ -105,18 +105,23 @@ function intEnv(name: string, fallback: number): number {
   return Math.floor(value);
 }
 
-export function mediaConfigFromEnv(): MediaConfig {
+/** The numbers a super admin sets in Admin → Usage costs and limits, read once for each run (every minute). */
+export async function loadMediaConfig(client: MediaClient): Promise<MediaConfig> {
   const base = DEFAULT_MEDIA_CONFIG;
+  const { data } = await client.rpc('service_media_settings');
+  const set = (data ?? {}) as Record<string, unknown>;
+  const of = (key: string, fallback: number) => (typeof set[key] === 'number' ? (set[key] as number) : fallback);
+  const mb = (key: string, fallback: number) => (typeof set[key] === 'number' ? (set[key] as number) * 1024 * 1024 : fallback);
   return {
     ...base,
-    retentionDays: intEnv('WHATSAPP_MEDIA_RETENTION_DAYS', base.retentionDays),
-    maxImageBytes: intEnv('WHATSAPP_MEDIA_MAX_IMAGE_BYTES', base.maxImageBytes),
-    maxAudioBytes: intEnv('WHATSAPP_MEDIA_MAX_AUDIO_BYTES', base.maxAudioBytes),
-    maxDocumentBytes: intEnv('WHATSAPP_MEDIA_MAX_DOCUMENT_BYTES', base.maxDocumentBytes),
-    maxVideoBytes: intEnv('WHATSAPP_MEDIA_MAX_VIDEO_BYTES', base.maxVideoBytes),
-    maxPhotosPerRequest: intEnv('WHATSAPP_MEDIA_MAX_PHOTOS', base.maxPhotosPerRequest),
-    dailySttCap: intEnv('WHATSAPP_STT_DAILY_CAP', base.dailySttCap),
-    mediaPerHour: intEnv('WHATSAPP_MEDIA_PER_HOUR', base.mediaPerHour),
+    retentionDays: of('whatsapp_media_days', base.retentionDays),
+    maxImageBytes: mb('whatsapp_image_mb', base.maxImageBytes),
+    maxAudioBytes: mb('whatsapp_audio_mb', base.maxAudioBytes),
+    maxDocumentBytes: mb('whatsapp_document_mb', base.maxDocumentBytes),
+    maxVideoBytes: mb('whatsapp_video_mb', base.maxVideoBytes),
+    maxPhotosPerRequest: of('whatsapp_photos_per_request', base.maxPhotosPerRequest),
+    dailySttCap: of('voice_notes_per_day', base.dailySttCap),
+    mediaPerHour: of('whatsapp_media_per_hour', base.mediaPerHour),
     signedUrlSeconds: intEnv('WHATSAPP_MEDIA_SIGNED_URL_SECONDS', base.signedUrlSeconds),
     downloadTimeoutMs: intEnv('WHATSAPP_MEDIA_DOWNLOAD_TIMEOUT_MS', base.downloadTimeoutMs),
   };
@@ -134,8 +139,8 @@ export function createWhatsAppMediaRuntime(
   client: MediaClient,
   graph: GraphOptions,
   loadPlanState: (userId: string) => Promise<unknown>,
+  config: MediaConfig,
 ) {
-  const config = mediaConfigFromEnv();
   const runtime = {
     graph,
     config,

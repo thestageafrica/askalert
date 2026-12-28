@@ -58,6 +58,8 @@ const server = new EmbeddedPostgres({
   persistent: false,
   // Supabase databases are UTF-8. The Windows default is not.
   initdbFlags: ['--encoding=UTF8', '--locale=C'],
+  // This database is deleted after the run, so nothing is worth waiting for the disk for.
+  postgresFlags: ['-c', 'fsync=off', '-c', 'synchronous_commit=off', '-c', 'full_page_writes=off'],
   onLog: (m) => {
     if (process.env.VERIFY_DEBUG) process.stdout.write(`[pg] ${String(m).trim()}\n`);
   },
@@ -161,12 +163,24 @@ try {
   const scenarioDir = join(here, 'scenarios');
   const scenarioFiles = readdirSync(scenarioDir)
     .filter((name) => name.endsWith('.mjs'))
-    // VERIFY_ONLY=30 runs only the scenario files whose name contains "30". For quick debugging.
+    // VERIFY_ONLY=30 runs only the scenario files whose name contains "30"; VERIFY_ONLY=^30-,^31- those that start with
+    // either, on one database. For quick debugging.
     // A full run (no filter) is what counts before a deploy.
-    .filter((name) => !process.env.VERIFY_ONLY || name.includes(process.env.VERIFY_ONLY))
+    .filter((name) => !process.env.VERIFY_ONLY
+      || process.env.VERIFY_ONLY.split(',').some((part) => (part.startsWith('^') ? name.startsWith(part.slice(1)) : name.includes(part))))
     .sort();
   let passed = 0;
   let failed = 0;
+  // A scenario that rolls an old migration back and on again leaves that migration's version of a function a later one
+  // changed. Every function is put back as the full set of migrations made it, so the next scenario tests today's code.
+  const definitions = async () => new Map((await admin.query(`select p.oid::regprocedure::text as name, pg_get_functiondef(p.oid) as def
+    from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prokind = 'f'`)).rows.map((row) => [row.name, row.def]));
+  const migrated = await definitions();
+  const restoreFunctions = async () => {
+    for (const [name, def] of await definitions()) {
+      if (migrated.has(name) && migrated.get(name) !== def) await admin.query(migrated.get(name));
+    }
+  };
   for (const file of scenarioFiles) {
     const mod = await import(pathToFileURL(join(scenarioDir, file)).href);
     say(`# ${mod.title ?? file}`);
@@ -192,6 +206,7 @@ try {
       }
     }
     await mod.teardown?.(extra);
+    if (/rollbacks/.test(readFileSync(join(scenarioDir, file), 'utf8'))) await restoreFunctions();
   }
   say(`\n${passed} passed, ${failed} failed.`);
   if (failed > 0) {

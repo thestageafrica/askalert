@@ -27,6 +27,7 @@ import {
   readBreakdownLines,
   type QuoteSubmission,
 } from '../../lib/app/quote-lines';
+import { appLimit } from '../../lib/app/app-limits';
 import { placeName } from '../../lib/app/list-cards';
 import { LeadSummaryCard } from './lead-summary-card';
 import { LeadBriefCard } from './lead-brief-card';
@@ -182,8 +183,9 @@ export function LeadDetailPanel({
   /** Send quote and Rate-card quote: a new job price, or a revision of the one already open. */
   const submitJobPrice = async (kind: 'custom' | 'rate_card', submission: QuoteSubmission) => {
     const amountMinor = submission.items.reduce((sum, item) => sum + item.amount_minor, 0);
-    if (amountMinor < 100_00) {
-      setMessage('Enter a valid amount (at least ₦100).');
+    const lowest = appLimit('min_vendor_price') ?? 1;
+    if (amountMinor < lowest) {
+      setMessage(`Enter a valid amount (at least ${formatNaira(createMoney(lowest))}).`);
       return;
     }
     const revising = jobQuote !== null && editable(jobQuote);

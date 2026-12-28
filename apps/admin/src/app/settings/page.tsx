@@ -41,7 +41,7 @@ export default function SettingsPage() {
       <section className="space-y-2 rounded-[1.5rem] border border-border bg-card p-5 shadow-sm">
         <h2 className="text-sm font-extrabold">WhatsApp media</h2>
         <p className="text-sm text-muted-foreground">
-          Photos, voice notes, documents, and transcripts are kept for 30 days, then deleted,
+          Photos, voice notes, documents, and transcripts are deleted after the time set under Usage costs and limits,
           unless a file is held for an open claim. Only admins can open them. Links expire after
           about 5 minutes.
         </p>

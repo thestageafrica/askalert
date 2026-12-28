@@ -327,7 +327,7 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
       }
       const reply = await accountSecurity(client, { action, code: code.trim() });
       if (!reply.ok) {
-        return { error: reply.code === 'locked' ? 'Too many tries. Wait 15 minutes, then try again.' : 'That code is not right.' };
+        return { error: reply.code === 'locked' ? 'Too many tries. Wait a while, then try again.' : 'That code is not right.' };
       }
       if (reply.session) await client.auth.setSession(reply.session);
       if (reply.recovery_codes) setRecoveryCodes(reply.recovery_codes);
@@ -355,7 +355,7 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
     async (code: string) => {
       if (!client) return { error: 'Supabase is not configured.' };
       const reply = await accountSecurity(client, { action: 'code_verify', code: code.trim() });
-      if (!reply.ok) return { error: reply.code === 'locked' ? 'Too many tries. Wait 15 minutes, then try again.' : 'That code is not right.' };
+      if (!reply.ok) return { error: reply.code === 'locked' ? 'Too many tries. Wait a while, then try again.' : 'That code is not right.' };
       await evaluateMfa();
       return { error: null };
     },

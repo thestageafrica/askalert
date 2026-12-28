@@ -66,7 +66,7 @@ const MESSAGES: Record<string, string> = {
   wrong_email_code: 'That emailed code is not right, or it has expired.',
   wrong_code: 'That two-factor code is not right.',
   wrong_recovery_code: 'That recovery code is not right, or it has been used.',
-  locked: 'Too many tries. Wait 15 minutes, then try again.',
+  locked: 'Too many tries. Wait a while, then try again.',
   second_step_required: 'Enter your two-factor code first.',
 };
 

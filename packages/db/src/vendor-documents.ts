@@ -49,8 +49,10 @@ export const VENDOR_DOCUMENT_STATUSES = [
 export type VendorDocumentStatus = (typeof VENDOR_DOCUMENT_STATUSES)[number];
 
 export const VENDOR_DOCUMENT_BUCKET = 'vendor-documents';
-/** 2 MB. The scanner and the database use the same limit. */
+/** 2 MB, used while the setting cannot be read. The database checks the setting itself. */
 export const VENDOR_DOCUMENT_MAX_BYTES = 2 * 1024 * 1024;
+/** The most the scanner reads, and the most the setting allows. */
+export const SCANNER_MAX_BYTES = 5 * 1024 * 1024;
 /** Admin file links stop working after this many seconds. */
 export const ADMIN_SIGNED_URL_SECONDS = 300;
 

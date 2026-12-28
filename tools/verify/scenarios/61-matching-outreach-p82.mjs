@@ -684,12 +684,8 @@ export const tests = [
       await call(as, ops, "select public.admin_catalog_publish('p82 wave') as r");
 
       await admin.query(
-        `insert into public.app_settings (key, value)
-         values ('request.outreach', jsonb_build_object(
-           'wave1Size', 1, 'wave2Size', 1, 'wave2DelayMinutes', 1,
-           'dailyLeadCap', 20, 'secondWaveMinReplies', 1, 'widenNeighbourAreas', true
-         ))
-         on conflict (key) do update set value = excluded.value`,
+        `update public.price_settings p set value_minor = v.n
+           from (values ('outreach_wave_1', 1), ('outreach_wave_2', 1), ('outreach_wait_minutes', 1)) as v(key, n) where p.key = v.key`,
       );
 
       const v1 = await createVendor(admin, as, { status: 'approved' });
@@ -740,12 +736,8 @@ export const tests = [
       assert.ok(wave2contacted >= 1);
 
       await admin.query(
-        `insert into public.app_settings (key, value)
-         values ('request.outreach', jsonb_build_object(
-           'wave1Size', 3, 'wave2Size', 3, 'wave2DelayMinutes', 30,
-           'dailyLeadCap', 20, 'secondWaveMinReplies', 1, 'widenNeighbourAreas', true
-         ))
-         on conflict (key) do update set value = excluded.value`,
+        `update public.price_settings p set value_minor = v.n
+           from (values ('outreach_wave_1', 3), ('outreach_wave_2', 3), ('outreach_wait_minutes', 30)) as v(key, n) where p.key = v.key`,
       );
       await setLive(admin, false);
     },

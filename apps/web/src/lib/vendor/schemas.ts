@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { createMoney, formatNaira } from '@askalert/payments/browser';
 import type { PresenceRules } from '@askalert/db';
 import {
   computeQuote,
@@ -15,6 +16,7 @@ import {
   type ServiceRateCard,
   type VendorProfileDraft,
 } from './types';
+import { appLimit } from '../app/app-limits';
 import { findCatalogService } from './vendor-catalog';
 import { describeMissingForDraft, missingForDraft } from './verification';
 
@@ -260,6 +262,10 @@ export function serviceRateCardHasPricing(card: ServiceRateCard): boolean {
   return false;
 }
 
+/** The lowest price a vendor can set, ₦100 while the setting is not read yet. The server checks a quote again. */
+const lowestPrice = () => appLimit('min_vendor_price') ?? 100_00;
+const lowestText = () => formatNaira(createMoney(lowestPrice()));
+
 export function validateServiceRateCard(card: ServiceRateCard): string | null {
   const catalog = findCatalogService(card.categorySlug, card.serviceSlug);
   if (!catalog) {
@@ -291,14 +297,14 @@ export function validateServiceRateCard(card: ServiceRateCard): string | null {
     }
     case 'per_unit':
     case 'flat': {
-      if (!card.priceMinor || card.priceMinor < 100_00) {
-        return 'Enter a price of at least ₦100.';
+      if (!card.priceMinor || card.priceMinor < lowestPrice()) {
+        return `Enter a price of at least ${lowestText()}.`;
       }
       break;
     }
     case 'package': {
-      if (!card.packages.length || card.packages.some((pkg) => pkg.priceMinor < 100_00)) {
-        return 'Add at least one package priced at ₦100 or more.';
+      if (!card.packages.length || card.packages.some((pkg) => pkg.priceMinor < lowestPrice())) {
+        return `Add at least one package priced at ${lowestText()} or more.`;
       }
       break;
     }
@@ -428,9 +434,9 @@ export function validateCoverageRows(
 export const rateCardSchema = z
   .object({
     categorySlug: z.string().min(1),
-    startingPriceMinor: z.number().int().min(100_00, 'Starting price must be at least ₦100.'),
-    minPriceMinor: z.number().int().min(100_00),
-    maxPriceMinor: z.number().int().min(100_00),
+    startingPriceMinor: z.number().int().refine((n) => n >= lowestPrice(), () => ({ message: `Starting price must be at least ${lowestText()}.` })),
+    minPriceMinor: z.number().int().refine((n) => n >= lowestPrice()),
+    maxPriceMinor: z.number().int().refine((n) => n >= lowestPrice()),
     unit: z.string().trim().min(1).max(40),
     notes: z.string().trim().max(280).optional().or(z.literal('')),
   })

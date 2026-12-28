@@ -1,0 +1,60 @@
+import { z } from 'zod';
+
+export const usageSettingsSchema = z.object({
+  settings: z.array(z.object({
+    key: z.string(),
+    group: z.string(),
+    unit: z.enum(['naira', 'count', 'percent', 'mb', 'kb', 'seconds', 'minutes', 'hours', 'days']),
+    label: z.string(),
+    /** Money is in kobo; everything else is in its own unit. */
+    value: z.number().int(),
+    min: z.number().int(),
+    max: z.number().int(),
+    previous: z.string().nullable(),
+    changed_by: z.string().nullable(),
+    changed_at: z.string().nullable(),
+  })),
+  history: z.array(z.object({
+    id: z.number(), key: z.string(), old: z.string().nullable(), new: z.string(), reason: z.string(), by: z.string().nullable(), at: z.string(),
+  })),
+});
+export type UsageSettings = z.infer<typeof usageSettingsSchema>;
+export type UsageSetting = UsageSettings['settings'][number];
+
+export const USAGE_GROUPS: readonly [string, string][] = [
+  ['chat', 'Chat'], ['leads', 'Requests and leads'], ['credit', 'Credit and plans'], ['media', 'Media'], ['retention', 'Retention'], ['safety', 'Safety limits'],
+];
+
+const UNIT_WORDS: Record<Exclude<UsageSetting['unit'], 'naira'>, string> = {
+  count: '', percent: '%', mb: ' MB', kb: ' KB', seconds: ' seconds', minutes: ' minutes', hours: ' hours', days: ' days',
+};
+
+/** The stored value as people read it. Kobo show, because some costs are below one naira. */
+export function showSetting(unit: UsageSetting['unit'], value: number): string {
+  if (unit === 'naira') return new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', minimumFractionDigits: value % 100 ? 2 : 0, maximumFractionDigits: 2 }).format(value / 100);
+  return `${value.toLocaleString('en-NG')}${UNIT_WORDS[unit]}`;
+}
+
+/** The value as it stands in the input box: naira for money. */
+export const inputValue = (unit: UsageSetting['unit'], value: number): string =>
+  unit === 'naira' ? (value % 100 ? (value / 100).toFixed(2) : String(value / 100)) : String(value);
+
+/** What was typed, as the stored value. Null when it is not a number this unit can take. */
+export function readSetting(unit: UsageSetting['unit'], text: string): number | null {
+  const t = text.replaceAll(',', '').trim();
+  if (unit !== 'naira') return /^\d{1,9}$/.test(t) ? Number(t) : null;
+  const m = /^(\d{1,9})(?:\.(\d{1,2}))?$/.exec(t);
+  return m ? Number(m[1]) * 100 + Number((m[2] ?? '').padEnd(2, '0')) : null;
+}
+
+export const settingAllowed = (s: Pick<UsageSetting, 'min' | 'max' | 'value'>, value: number | null): value is number =>
+  value !== null && value >= s.min && value <= s.max && value !== s.value;
+
+const PROBLEMS: readonly [string, string][] = [
+  ['permission_denied', 'Only a super admin can change this.'],
+  ['reason_required', 'Write a reason of at least 10 characters.'],
+  ['out_of_bounds', 'That value is outside the limits. The five prices shared with Pricing and plans take whole naira only.'],
+  ['wrong_order', 'That does not fit with a related setting, for example a second reminder before the first. Change the other one first.'],
+  ['nothing_to_undo', 'This setting has not been changed, so there is nothing to undo.'],
+];
+export const usageProblem = (message: string) => PROBLEMS.find(([code]) => message.includes(code))?.[1] ?? 'Not saved. Try again.';

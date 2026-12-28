@@ -8,6 +8,7 @@ import {
   type VendorDocumentKind,
 } from '@askalert/db';
 import { z } from 'zod';
+import { appLimit } from '../app/app-limits';
 import type { PreparedDocument } from './document-prep';
 import type { VendorDocument } from './types';
 
@@ -69,7 +70,8 @@ export type UploadResult = { ok: true; document: VendorDocument } | { ok: false;
 /** Plain English for the errors the upload functions raise. */
 export function describeUploadError(message: string): string {
   if (message.includes('file_rejected')) {
-    return 'That file was not accepted. Use a JPEG, PNG, WebP or PDF under 2 MB.';
+    const mb = appLimit('vendor_document_mb');
+    return `That file was not accepted. Use a JPEG, PNG, WebP or PDF${mb === null ? '' : ` of up to ${mb} MB`}.`;
   }
   return UPLOAD_ERROR;
 }

@@ -2,8 +2,8 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { ClamdError, pingClamd, scanWithClamd, type ClamdTarget } from './clamd.js';
 
-/** Same limit as the app: 2 MB per vendor document. */
-export const MAX_SCAN_BYTES = 2 * 1024 * 1024;
+/** The most any app setting allows for one photo or document: 5 MB. The app keeps its own, lower, limits. */
+export const MAX_SCAN_BYTES = 5 * 1024 * 1024;
 
 export type ScannerConfig = {
   /** Shared secret. Callers send it as "Authorization: Bearer <token>". */

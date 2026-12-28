@@ -1,0 +1,115 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import { Button, Input } from '@askalert/ui';
+import { USAGE_GROUPS, inputValue, readSetting, settingAllowed, showSetting, usageProblem, usageSettingsSchema, type UsageSetting, type UsageSettings } from '../lib/usage-settings';
+import { can } from '../lib/permissions';
+import { useAdminStore } from '../lib/admin-store';
+import { adminRpc } from '../lib/admin-rpc';
+import { adminBrowserClient } from '../lib/supabase-browser';
+import { LoadingRows, Notice, PageHeader, Panel } from './admin-ui';
+
+const when = (iso: string) => new Date(iso).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Africa/Lagos' });
+const UNIT_LABEL: Record<UsageSetting['unit'], string> = {
+  naira: 'New amount in naira', count: 'New number', percent: 'New percent', mb: 'New size in megabytes', kb: 'New size in kilobytes',
+  seconds: 'New time in seconds', minutes: 'New time in minutes', hours: 'New time in hours', days: 'New time in days',
+};
+
+export function UsageSettingRow({ setting: s, editable, ready, onSave, onUndo }: {
+  setting: UsageSetting; editable: boolean; ready: boolean; onSave: (value: number) => void; onUndo: () => void;
+}) {
+  const [text, setText] = useState(inputValue(s.unit, s.value));
+  const value = readSetting(s.unit, text);
+  return (
+    <div className="space-y-2 rounded-xl border border-border p-3">
+      <p className="text-sm font-semibold">{s.label}: {showSetting(s.unit, s.value)}</p>
+      <p className="text-xs text-muted-foreground">
+        {s.changed_at ? `Last changed by ${s.changed_by ?? 'staff'} on ${when(s.changed_at)}` : 'Not changed yet'}
+      </p>
+      {editable ? (
+        <div className="flex flex-wrap items-end gap-2">
+          <Input label={UNIT_LABEL[s.unit]} inputMode={s.unit === 'naira' ? 'decimal' : 'numeric'} value={text} onChange={(e) => setText(e.target.value)}
+            hint={`Between ${showSetting(s.unit, s.min)} and ${showSetting(s.unit, s.max)}.`} />
+          <Button type="button" variant="secondary" className="min-h-11" disabled={!ready || !settingAllowed(s, value)}
+            onClick={() => value !== null && onSave(value)}>Save</Button>
+          {s.previous !== null ? (
+            <Button type="button" variant="ghost" className="min-h-11" disabled={!ready} onClick={onUndo}>Undo to {showSetting(s.unit, Number(s.previous))}</Button>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+export function UsageCostsView() {
+  const { role } = useAdminStore();
+  const [data, setData] = useState<UsageSettings | null>(null);
+  const [reason, setReason] = useState('');
+  const [notice, setNotice] = useState<string | null>(null);
+  const editable = can(role, 'admin_save_usage_setting');
+  const ready = reason.trim().length >= 10;
+
+  const load = useCallback(async () => {
+    const client = adminBrowserClient();
+    if (!client) return setNotice('Sign in required.');
+    const res = await adminRpc(client, 'admin_get_usage_settings');
+    const parsed = usageSettingsSchema.safeParse(res.data);
+    if (res.error || !parsed.success) return setNotice('Could not read the settings.');
+    setData(parsed.data);
+  }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function change(fn: string, args: Record<string, unknown>) {
+    const client = adminBrowserClient();
+    if (!client) return setNotice('Sign in required.');
+    const res = await adminRpc(client, fn, { ...args, p_reason: reason.trim() });
+    setNotice(res.error ? usageProblem(res.error.message) : 'Saved. New charges and checks use it from now.');
+    if (!res.error) {
+      setReason('');
+      await load();
+    }
+  }
+
+  const named = (key: string) => data?.settings.find((s) => s.key === key);
+  return (
+    <div className="space-y-6">
+      <PageHeader eyebrow="Money" title="Usage costs and limits" description="What extra use costs, how much people can send, and how long things are kept. A change applies to later charges and checks only. Past charges, receipts and running plans stay as they are." />
+      {notice ? <Notice tone={notice.startsWith('Saved') ? 'success' : 'warning'}>{notice}</Notice> : null}
+      {editable ? <Input label="Reason for the change" hint="At least 10 characters. Do not write a person's name or number. Then press Save." value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} />
+        : <Notice tone="warning">Only a super admin can change these. You can read them.</Notice>}
+      {data === null ? <LoadingRows rows={6} label="Loading settings" /> : (
+        <>
+          {USAGE_GROUPS.map(([group, name]) => (
+            <Panel key={group} title={name}>
+              <div className="space-y-2">
+                {data.settings.filter((s) => s.group === group).map((s) => (
+                  <UsageSettingRow key={`${s.key}:${s.value}`} setting={s} editable={editable} ready={ready}
+                    onSave={(value) => void change('admin_save_usage_setting', { p_key: s.key, p_value: value })}
+                    onUndo={() => void change('admin_undo_usage_setting', { p_key: s.key })} />
+                ))}
+              </div>
+            </Panel>
+          ))}
+          <Panel title="Change history">
+            {data.history.length === 0 ? <p className="text-sm text-muted-foreground">No change yet.</p> : (
+              <ul className="space-y-2">
+                {data.history.map((h) => {
+                  const s = named(h.key);
+                  const show = (raw: string) => (s ? showSetting(s.unit, Number(raw)) : raw);
+                  return (
+                    <li key={h.id} className="rounded-xl border border-border p-3 text-sm">
+                      <span className="font-semibold">{s?.label ?? h.key}</span>: {h.old === null ? '' : `${show(h.old)} to `}{show(h.new)}
+                      <span className="block text-xs text-muted-foreground">{h.by ?? 'staff'}, {when(h.at)}: {h.reason}</span>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </Panel>
+        </>
+      )}
+    </div>
+  );
+}

@@ -1,6 +1,7 @@
 import { Logo, Section, cn } from '@askalert/ui';
 import type { ReactNode } from 'react';
 import { StagedText } from '../staged-text';
+import { useExamplePrices } from './example-prices';
 
 function StatusBar({ light = false }: { light?: boolean }) {
   return (
@@ -84,6 +85,7 @@ function PhoneFrame({
 }
 
 function RequestScreen() {
+  const example = useExamplePrices();
   return (
     <>
       <div className="mb-3 flex items-center justify-between">
@@ -99,7 +101,7 @@ function RequestScreen() {
       <div className="rounded-2xl border border-surface/10 bg-navy-900 p-3 shadow-lg">
         <p className="text-[11px] font-bold text-surface">2-bedroom shortlet</p>
         <p className="mt-1 text-[10px] text-surface/65">Lagos · Fri–Sun</p>
-        <p className="mt-3 text-sm font-extrabold text-orange-400">Budget ₦150,000</p>
+        <p className="mt-3 text-sm font-extrabold text-orange-400">Budget {example.budget}</p>
         <div className="mt-3 flex flex-wrap gap-1.5">
           {['Wi‑Fi', 'Self check-in', 'Parking'].map((tag) => (
             <span
@@ -136,10 +138,11 @@ function RequestScreen() {
 }
 
 function QuotesScreen() {
+  const example = useExamplePrices();
   const offers = [
-    { name: 'Oceanview Stay', price: '₦145,000', note: 'Sea view · Verified', best: false },
-    { name: 'Palm Court', price: '₦132,000', note: 'Pool access', best: false },
-    { name: 'Lagos Nest', price: '₦128,500', note: 'Best match', best: true },
+    { name: 'Oceanview Stay', price: example.oceanview, note: 'Sea view · Verified', best: false },
+    { name: 'Palm Court', price: example.palm, note: 'Pool access', best: false },
+    { name: 'Lagos Nest', price: example.lagos, note: 'Best match', best: true },
   ];
 
   return (
@@ -190,6 +193,7 @@ function QuotesScreen() {
 }
 
 function CheckoutScreen() {
+  const example = useExamplePrices();
   return (
     <>
       <div className="mb-3 flex items-center justify-between">
@@ -207,7 +211,7 @@ function CheckoutScreen() {
         <p className="mt-1 text-[10px] text-surface/65">Fri–Sun · 2 guests</p>
         <div className="mt-3 flex items-end justify-between">
           <span className="text-[10px] text-surface/60">You pay</span>
-          <span className="text-base font-extrabold text-surface">₦128,500</span>
+          <span className="text-base font-extrabold text-surface">{example.lagos}</span>
         </div>
       </div>
 
@@ -220,8 +224,8 @@ function CheckoutScreen() {
           <div className="h-full w-[40%] rounded-full bg-gradient-to-r from-orange-500 to-orange-400" />
         </div>
         <div className="mt-2 space-y-1 text-[9px] text-surface/70">
-          <p>Vendor now · ₦66,888</p>
-          <p>After confirmation · ₦44,592</p>
+          <p>Vendor now · {example.now}</p>
+          <p>After confirmation · {example.later}</p>
         </div>
       </div>
 

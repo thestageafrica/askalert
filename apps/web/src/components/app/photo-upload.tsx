@@ -20,8 +20,8 @@ import {
   type AvatarStatus,
 } from '../../lib/app/avatar-remote';
 import { webSupabaseEnabled } from '../../lib/supabase-browser';
+import { appLimit, useAppLimit } from '../../lib/app/app-limits';
 
-const MAX_BYTES = 512 * 1024; // 512 KB after re-encode
 const OUTPUT_SIZE = 512;       // square output px
 const POLL_MS = 2500;
 const MAX_POLLS = 24;          // ~60 s before giving up
@@ -79,6 +79,7 @@ async function encodeSquareWebP(file: File): Promise<Blob | null> {
 }
 
 export function PhotoUpload({ mode, currentUrl, onApproved, className }: PhotoUploadProps) {
+  const maxKb = useAppLimit('profile_photo_kb');
   const fileRef = useRef<HTMLInputElement>(null);
   const pollRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [phase, setPhase] = useState<UploadPhase>('idle');
@@ -184,7 +185,7 @@ export function PhotoUpload({ mode, currentUrl, onApproved, className }: PhotoUp
       setNotice('Could not process that image. Please try another.');
       return;
     }
-    if (blob.size > MAX_BYTES) {
+    if (blob.size > (appLimit('profile_photo_kb') ?? Infinity) * 1024) {
       setPhase('error');
       setNotice('Photo is too large after compression. Please try a simpler image.');
       return;
@@ -304,7 +305,7 @@ export function PhotoUpload({ mode, currentUrl, onApproved, className }: PhotoUp
       ) : null}
 
       <p className="mt-1.5 text-[11px] text-muted-foreground">
-        Square image · max 512 KB · JPEG, PNG or WebP. No text, logos or contact details.
+        Square image{maxKb === null ? '' : ` · max ${maxKb} KB`} · JPEG, PNG or WebP. No text, logos or contact details.
       </p>
     </div>
   );

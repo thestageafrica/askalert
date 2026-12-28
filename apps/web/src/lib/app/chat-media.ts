@@ -1,6 +1,6 @@
+import { appLimit, overMb } from './app-limits';
+
 const ALLOWED = new Set(['image/jpeg', 'image/png', 'image/webp']);
-const MAX_BYTES = 3 * 1024 * 1024;
-const MAX_PER_THREAD = 20;
 
 export type PreparedChatImage = {
   mime: 'image/jpeg' | 'image/png' | 'image/webp';
@@ -46,7 +46,7 @@ export async function compressChatImage(
   file: File,
   existingCount: number,
 ): Promise<{ ok: true; blob: Blob; mime: PreparedChatImage['mime']; thumb: Blob | null } | { ok: false; error: string }> {
-  if (existingCount >= MAX_PER_THREAD) {
+  if (existingCount >= (appLimit('chat_photos_per_chat') ?? Infinity)) {
     return { ok: false, error: 'This chat already has the most photos it can hold.' };
   }
   if (!ALLOWED.has(file.type)) {
@@ -64,7 +64,7 @@ export async function compressChatImage(
     if (mime !== 'image/webp') {
       blob = await redraw(bitmap, PHOTO_EDGE, mime, mime === 'image/jpeg' ? 0.82 : undefined);
       // A camera picture saved as PNG stays large at any size; as a JPEG it fits.
-      if (mime === 'image/png' && blob && blob.size > MAX_BYTES) {
+      if (mime === 'image/png' && blob && overMb(blob.size, 'chat_photo_mb')) {
         mime = 'image/jpeg';
         blob = await redraw(bitmap, PHOTO_EDGE, mime, 0.82);
       }
@@ -72,8 +72,8 @@ export async function compressChatImage(
     if (!blob) {
       return { ok: false, error: 'Could not make that photo smaller.' };
     }
-    if (blob.size > MAX_BYTES) {
-      return { ok: false, error: 'That photo is still over 3 MB. Pick a smaller one.' };
+    if (overMb(blob.size, 'chat_photo_mb')) {
+      return { ok: false, error: `That photo is still over ${appLimit('chat_photo_mb')} MB. Pick a smaller one.` };
     }
     const thumb = await redraw(bitmap, THUMB_EDGE, 'image/jpeg', 0.7).catch(() => null);
     return { ok: true, blob, mime, thumb };

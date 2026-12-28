@@ -30,7 +30,7 @@ import {
   postWhatsAppGraph,
   processWhatsAppOutboxBatch,
 } from './whatsapp-outbound-bundle.js';
-import { createWhatsAppMediaRuntime, purgeExpiredMessageMedia } from './media-runtime.ts';
+import { createWhatsAppMediaRuntime, loadMediaConfig, purgeExpiredMessageMedia } from './media-runtime.ts';
 import { purgeRemovedChatPhotos } from './chat-photo-runtime.ts';
 import { runScanVendorDocumentJob } from './vendor-scan-runtime.ts';
 import { runProcessAvatarJob } from './process-avatar-runtime.ts';
@@ -1176,6 +1176,7 @@ Deno.serve(async (request) => {
       gateForMedia.graph.accessToken && gateForMedia.graph.phoneNumberId
         ? createWhatsAppMediaRuntime(client as never, gateForMedia.graph, (userId) =>
             store.loadPlanState(userId),
+            await loadMediaConfig(client as never),
           )
         : null;
 
@@ -1356,7 +1357,7 @@ Deno.serve(async (request) => {
     const outboxStore = createSupabaseOutboxStore(client as never, safeLog);
     const outboundMedia =
       gate.graph.accessToken && gate.graph.phoneNumberId
-        ? createWhatsAppMediaRuntime(client as never, gate.graph, async () => null)
+        ? createWhatsAppMediaRuntime(client as never, gate.graph, async () => null, await loadMediaConfig(client as never))
         : null;
     const sendingStore = outboundMedia
       ? { ...outboxStore, preparePayload: (row: { payload: Record<string, unknown> }) => outboundMedia.preparePayload(row) }

@@ -20,6 +20,7 @@ import {
   type PresenceRules,
 } from '@askalert/db';
 import { Button, Input, cn } from '@askalert/ui';
+import { useAppLimit } from '../../lib/app/app-limits';
 import { usePlanStore } from '../../lib/app/plan-store';
 import { useCatalogVersion } from '../../lib/catalog/catalog-sync';
 import { DOCUMENT_COPY, GUARANTOR_COPY } from '../../lib/vendor/document-copy';
@@ -1024,6 +1025,7 @@ function DocumentsStep({
     });
   };
 
+  const documentMb = useAppLimit('vendor_document_mb');
   const now = new Date();
   const liveFaceDone = !missing.has('doc:live_face');
   const liveCopy = DOCUMENT_COPY.live_face;
@@ -1042,7 +1044,7 @@ function DocumentsStep({
           : `We need your identity and a passport photo${identityCheckOn ? ', and a short face check' : ', and a live check of your face'}. Files stay private.`}
       </p>
       <p className="text-xs text-muted-foreground">
-        JPEG, PNG, WebP or PDF. Max 2 MB each. Photos are shrunk for you. A PDF over 2 MB is not accepted. Photo-only items cannot be a PDF.
+        JPEG, PNG, WebP or PDF.{documentMb === null ? '' : ` Max ${documentMb} MB each. A PDF over ${documentMb} MB is not accepted.`} Photos are shrunk for you. Photo-only items cannot be a PDF.
       </p>
       <p className="text-sm font-semibold text-foreground">
         The owner’s name must match the name on the ID{isBusiness ? ' and on the business registration' : ''}. A person checks this when they review you.

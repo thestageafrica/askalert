@@ -53,9 +53,10 @@ notice and the email name that plan and its current figures.
 ## Chat messages after the allowance
 
 Chat messages work like requests and leads: past the monthly allowance each one is taken from the credit of that side, and
-sending stops only when credit does not cover the next one. The price is `relay_message` in the app setting
-`entitlement_credit_costs`. It is 5, and credit is kept in kobo, so an extra chat message costs ₦0.05. That figure dates from
-before credit was kept in kobo and has not been reviewed.
+sending stops only when credit does not cover the next one. The price is **Extra chat message after the
+allowance** in Admin → Usage costs and limits, and a super admin can change it there. It is ₦0.05 (5 kobo) today. A change
+applies to messages sent after it. Every other limit and retention period is on the same page; see
+[EDITABLE_SETTINGS_AUDIT.md](EDITABLE_SETTINGS_AUDIT.md).
 
 ## Restoring a plan version
 

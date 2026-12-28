@@ -12,6 +12,7 @@ import {
   type SupportMode,
   type SupportOption,
 } from '../../lib/app/support-remote';
+import { overMb, useAppLimit } from '../../lib/app/app-limits';
 import { ChevronDownIcon, ImageIcon, LifebuoyIcon, ShieldAlertIcon, XIcon } from './icons';
 
 const TOPICS = [
@@ -58,6 +59,7 @@ export function NewCaseSheet({
   initialRequestId: string | null;
   onCreated: (result: { id: string; kind: 'claim' | 'ticket'; payoutFrozen: boolean; photosFailed: number }) => void;
 }) {
+  const photoMb = useAppLimit('case_photo_mb');
   const [type, setType] = useState<CaseType>('dispute');
   const [requestId, setRequestId] = useState('');
   const [category, setCategory] = useState('general');
@@ -271,7 +273,7 @@ export function NewCaseSheet({
                   accept={PHOTO_TYPES.join(',')}
                   className="sr-only"
                   onChange={(e) => {
-                    const picked = Array.from(e.target.files ?? []).filter((f) => PHOTO_TYPES.includes(f.type) && f.size <= 5 * 1024 * 1024);
+                    const picked = Array.from(e.target.files ?? []).filter((f) => PHOTO_TYPES.includes(f.type) && !overMb(f.size, 'case_photo_mb'));
                     e.target.value = '';
                     setFiles((prev) => [...prev, ...picked].slice(0, MAX_PHOTOS));
                   }}
@@ -279,7 +281,7 @@ export function NewCaseSheet({
               </label>
             ) : null}
           </div>
-          <p className="text-xs text-muted-foreground">JPG, PNG or WebP, up to 5 MB each. Only you and AskAlert can see them.</p>
+          <p className="text-xs text-muted-foreground">JPG, PNG or WebP{photoMb === null ? '' : `, up to ${photoMb} MB each`}. Only you and AskAlert can see them.</p>
         </div>
 
         {problem ? (

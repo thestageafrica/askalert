@@ -60,7 +60,7 @@ const MESSAGES: Record<string, string> = {
   proof_needed: 'Enter your password and the 6-digit code from your authenticator app.',
   wrong_password: 'That password is not right.',
   wrong_code: 'That authenticator code is not right.',
-  locked: 'Too many tries. Wait 15 minutes, then try again.',
+  locked: 'Too many tries. Wait a while, then try again.',
   no_authenticator: 'Set up two-factor on your own account first.',
   not_open: 'This invitation is no longer open.',
   not_yourself: 'You cannot change your own account here.',

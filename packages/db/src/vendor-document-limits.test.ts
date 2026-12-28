@@ -4,8 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { VENDOR_DOCUMENT_MAX_BYTES } from './vendor-documents';
 
 /**
- * The 2 MB limit lives in four places: the app, the table check, the upload check and the
- * bucket. These tests read the migration and fail if they drift apart.
+ * The limit started at 2 MB in the app, the table check, the upload check and the bucket. Since migration 401 it is the
+ * setting vendor_document_mb; the app figure below is used only while that cannot be read.
  */
 const migration = readFileSync(
   join(__dirname, '..', '..', '..', 'supabase', 'migrations', '20260360000001_vendor_document_scanner.sql'),
