@@ -8,6 +8,8 @@ import { useMode } from '../../lib/auth/mode-provider';
 import { useMockStore } from '../../lib/app/mock-store';
 import { useNotificationsStore } from '../../lib/app/notifications-store';
 import { SupportFab } from '../support/support-fab';
+import { useFeatureSwitches } from '../../lib/app/feature-switches';
+import { WalletBalances } from './wallet-balances';
 
 type MenuItem = {
   href: string;
@@ -18,6 +20,8 @@ type MenuItem = {
 export function MenuView() {
   const { profile, user, signOut } = useAuth();
   const { mode, switchTo, vendorCta } = useMode();
+  const switches = useFeatureSwitches();
+  const usageItem = (href: string, label: string): MenuItem[] => (switches?.usage_history ? [{ href, label }] : []);
   const { chats, account } = useMockStore();
   const { unreadCount } = useNotificationsStore();
 
@@ -43,6 +47,7 @@ export function MenuView() {
       title: 'Account',
       items: [
         { href: '/app/plan/', label: 'Plans and credits' },
+        ...usageItem('/app/usage/', 'Buyer usage'),
         { href: '/app/saved/', label: 'Saved vendors' },
         { href: '/app/help/', label: 'Help and support' },
         { href: '/app/account/', label: 'Settings' },
@@ -70,6 +75,7 @@ export function MenuView() {
       title: 'Account',
       items: [
         { href: '/vendor/plan/', label: 'Plans and credits' },
+        ...usageItem('/vendor/usage/', 'Vendor usage'),
         { href: '/app/help/', label: 'Help' },
         { href: '/app/account/', label: 'Settings' },
       ],
@@ -108,6 +114,8 @@ export function MenuView() {
           />
         </div>
       </section>
+
+      {switches?.credit_packs || switches?.usage_history ? <WalletBalances vendor={vendorCta.kind !== 'become'} /> : null}
 
       {(unreadMessages > 0 || pendingActions > 0) && mode === 'buyer' ? (
         <p className="mt-3 text-xs font-semibold text-muted-foreground">
