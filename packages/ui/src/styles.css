@@ -1,6 +1,8 @@
 /* AskAlert design tokens — hex values live here only, never in components. */
 
-:root {
+/* .aa-light keeps a card light inside a dark page, as on the sign-in screen. */
+:root,
+.aa-light {
   --orange-500: #ff7500;
   --orange-400: #ff9a3d;
   --orange-700: #b34700;

@@ -8,7 +8,7 @@ import { StorySlideshow } from './story-slideshow';
 const INTRO_KEY = 'askalert.auth.intro.seen';
 
 const formCardClassName = [
-  'w-full max-w-md rounded-[1.75rem] border border-surface/20 bg-surface p-6 shadow-[0_28px_80px_rgba(0,0,0,0.45)] sm:p-8',
+  'aa-light text-foreground w-full max-w-md rounded-[1.75rem] border border-surface/20 bg-surface p-6 shadow-[0_28px_80px_rgba(0,0,0,0.45)] sm:p-8',
   'lg:border-transparent lg:shadow-[0_32px_90px_rgba(0,0,0,0.5)]',
   // Keep the form card light even when the site theme is dark.
   '[&_input]:bg-surface [&_input]:text-navy-900 [&_input]:placeholder:text-navy-900/40',

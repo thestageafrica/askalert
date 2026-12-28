@@ -1,5 +1,6 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { accountSecurity, deviceId } from '../../lib/auth/account-security';
@@ -7,7 +8,9 @@ import { secondStepOwed } from '../../lib/auth/second-step-owed';
 import { useAuth } from '../../lib/auth/auth-provider';
 import { authClient } from '../../lib/auth/supabase-auth';
 import { tokenClaims } from '../../../../../supabase/functions/_shared/second-step';
-import { TwoFactorChallenge } from './two-factor-challenge';
+
+// Fetched only by someone who owes the step, so other pages do not carry it.
+const TwoFactorChallenge = dynamic(() => import('./two-factor-challenge').then((m) => m.TwoFactorChallenge));
 
 /** Pages that must work before the second step: getting in, and getting back in. */
 const OPEN = ['/auth/sign-in', '/auth/sign-up', '/auth/forgot-password', '/auth/reset-password', '/auth/cancel-reset', '/contact'];
