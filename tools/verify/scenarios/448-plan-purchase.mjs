@@ -66,6 +66,24 @@ export const tests = [
     },
   },
   {
+    name: "the provider's callback, twice, gives one plan; the payment page and the fees report show the purchase",
+    async run(ctx) {
+      const buyer = await club.buyer(ctx);
+      const sup = await club.staff(ctx, 'admin_super');
+      const inv = await invoice(ctx, buyer, 'buyer_starter', { months: 2 });
+      await ctx.admin.query('update public.payments set provider_app_fee_minor = 4200 where id = $1', [inv.payment_id]);
+      for (const event of ['a', 'a', 'b']) {
+        await ctx.admin.query('select public.service_confirm_payment_verified($1, $2, $3)', [inv.payment_id, 'ref-' + inv.payment_id, event + inv.payment_id]);
+      }
+      const rows = await paidPlans(ctx, buyer.userId);
+      assert.deepEqual(rows.map((r) => [r.payment_id, r.term_months, r.status]), [[inv.payment_id, 2, 'active']]);
+      const page = await club.one(ctx, sup, 'select public.admin_payment_page($1) as r', [inv.payment_id]);
+      assert.match(JSON.stringify(page), /buyer_starter/);
+      const report = await club.one(ctx, sup, 'select public.admin_fees_report() as r', []);
+      assert.deepEqual(report.collection_fees.rows.filter((r) => r.payment_id === inv.payment_id).map((r) => r.amount_minor), [4200]);
+    },
+  },
+  {
     name: 'credit top-ups still go the earlier way, and the migration rolls back and goes on again',
     async run(ctx) {
       const buyer = await club.buyer(ctx);
