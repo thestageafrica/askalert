@@ -13,6 +13,7 @@ import {
   type AdminRequestRow,
 } from '@askalert/db';
 import { DbSizeCard } from '../components/db-size-card';
+import { PlanSummaryCard } from '../components/plan-summary-card';
 import { StatusChip } from '../components/status-chip';
 import { useCatalogAdminStore } from '../lib/catalog-admin-store';
 import { labelForSlug, requestAdminClient, waitingText } from '../lib/request-admin';
@@ -153,6 +154,8 @@ export default function DashboardPage() {
             : null}
         <DbSizeCard />
       </div>
+
+      <PlanSummaryCard />
 
       <div className="grid gap-4 lg:grid-cols-[1.2fr_0.8fr]">
         <Card className="border border-border/70 p-5 shadow-sm">
