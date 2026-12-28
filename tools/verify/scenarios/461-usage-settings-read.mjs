@@ -51,7 +51,7 @@ const OLD = {
   whatsapp_document_mb: 16,
   whatsapp_video_mb: 16,
   whatsapp_media_per_hour: 30,
-  whatsapp_photos_per_request: 4,
+  whatsapp_photos_per_request: 3, // 4 until migration 403
   voice_notes_per_day: 20,
   chat_photo_days: 30,
   message_media_days: 30,

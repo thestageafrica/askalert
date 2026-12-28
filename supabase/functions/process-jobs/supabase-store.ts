@@ -427,6 +427,35 @@ export function createSupabaseWhatsAppStore(
       return { body: row?.body ?? input.body, kept: row?.kept ?? [] };
     },
 
+    async chatMediaCheck(input: { identityId: string; kind: 'image' | 'voice'; wamid: string; contextWamid: string | null; conversationId: string | null }) {
+      const { data, error } = await client.rpc('whatsapp_media_check', {
+        p_identity_id: input.identityId,
+        p_kind: input.kind,
+        p_ref: input.wamid,
+        p_context_wamid: input.contextWamid,
+        p_conversation_id: input.conversationId,
+      });
+      if (error) {
+        log({ event: 'chat_media_check_error', code: error.code ?? 'unknown' });
+        throw new Error('chat_media_check_failed');
+      }
+      const row = (data ?? {}) as {
+        status?: string; role?: 'buyer' | 'vendor'; conversation_id?: string; allowed?: boolean; reason?: string | null;
+        units?: number; max_seconds?: number; voice_allowed?: boolean; options?: { conversation_id?: string; title?: string }[];
+      };
+      return {
+        status: (row.status ?? 'none') as 'target' | 'ask' | 'lead' | 'closed' | 'none' | 'duplicate' | 'human_controlled',
+        role: row.role,
+        conversationId: row.conversation_id,
+        allowed: row.allowed,
+        reason: row.reason ?? undefined,
+        units: row.units,
+        maxSeconds: row.max_seconds,
+        voiceAllowed: row.voice_allowed,
+        options: row.options?.filter((o) => o.conversation_id).map((o) => ({ conversationId: String(o.conversation_id), title: String(o.title ?? '') })),
+      };
+    },
+
     async relayReply(input: { identityId: string; body: string; contextWamid?: string | null; conversationId?: string | null }) {
       const { data, error } = await client.rpc('whatsapp_relay_inbound', {
         p_identity_id: input.identityId,

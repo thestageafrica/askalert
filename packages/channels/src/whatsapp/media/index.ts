@@ -19,6 +19,14 @@ export {
 } from './policy';
 export { sha256Hex, checksumMatches } from './checksum';
 export { stripImageMetadata, stripJpegMetadata, stripPngMetadata } from './exif';
+export {
+  checkChatMedia,
+  createNullImageInspector,
+  receiveChatMedia,
+  type ChatMediaStored,
+  type ImageInspector,
+  type ReceiveChatMediaInput,
+} from './chat-media';
 export { downloadWhatsAppMedia, type MediaDownloadResult } from './download';
 export { uploadWhatsAppMedia } from './upload';
 export {
@@ -47,6 +55,7 @@ export {
 } from './virus-scan';
 export {
   ingestInboundMedia,
+  transcribeChatVoice,
   type IngestInboundMediaInput,
   type IngestInboundMediaResult,
   type MediaBlobStore,

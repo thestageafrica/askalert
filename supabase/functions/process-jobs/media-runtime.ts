@@ -8,6 +8,8 @@ import {
   createStubVirusScan,
   DEFAULT_MEDIA_CONFIG,
   ingestInboundMedia,
+  receiveChatMedia,
+  transcribeChatVoice,
   uploadWhatsAppMedia,
 } from './whatsapp-bundle.js';
 
@@ -345,6 +347,36 @@ export function createWhatsAppMediaRuntime(
 
   return {
     config,
+    /** A photo or voice note for a chat: taken from Meta, cleaned, kept in the private chat bucket, then written as a message. */
+    receiveChat(input: Parameters<typeof receiveChatMedia>[1]) {
+      return receiveChatMedia({
+        graph,
+        config,
+        allowed: async (identityId: string) => (await runtime.records.bumpRate(identityId, config.mediaPerHour)).allowed,
+        async put(path: string, bytes: Uint8Array, mimeType: string) {
+          const saved = await client.storage.from('chat-media').upload(path, bytes, { contentType: mimeType, upsert: false });
+          if (saved.error) throw new Error('chat_media_store_failed');
+        },
+        async remove(path: string) {
+          await client.storage.from('chat-media').remove([path]);
+        },
+        async store(row: {
+          identityId: string; conversationId: string; kind: string; wamid: string; id: string; path: string; mimeType: string;
+          caption: string | null; seconds: number | null;
+        }) {
+          const { data, error } = await client.rpc('whatsapp_media_store', {
+            p_identity_id: row.identityId, p_conversation_id: row.conversationId, p_kind: row.kind, p_ref: row.wamid, p_id: row.id,
+            p_path: row.path, p_mime: row.mimeType, p_caption: row.caption, p_seconds: row.seconds,
+          });
+          if (error) throw new Error('chat_media_write_failed');
+          return data as { status: 'stored' | 'refused' | 'duplicate'; reason?: string; units?: number; filtered?: boolean };
+        },
+      }, input);
+    },
+    /** A chat voice note in words, within the daily limit. */
+    transcribeChat(input: { identityId: string; userId: string | null; mediaKey: string; bytes: Uint8Array; mimeType: string }) {
+      return transcribeChatVoice(runtime, input);
+    },
     async ingest(input: {
       messageId: string;
       threadId: string;

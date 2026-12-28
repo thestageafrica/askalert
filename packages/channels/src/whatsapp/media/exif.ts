@@ -83,8 +83,30 @@ export function stripPngMetadata(bytes: Uint8Array): Uint8Array {
   return concat(parts);
 }
 
+/** Takes the EXIF and XMP chunks out of a WebP, clears their flags and corrects the file length. */
+export function stripWebpMetadata(bytes: Uint8Array): Uint8Array {
+  if (bytes.length < 12 || chunkType(bytes, 0) !== 'RIFF' || chunkType(bytes, 8) !== 'WEBP') return bytes;
+  const parts: Uint8Array[] = [bytes.slice(0, 12)];
+  let i = 12;
+  while (i + 8 <= bytes.length) {
+    const type = chunkType(bytes, i);
+    const size = ((bytes[i + 4] ?? 0) | ((bytes[i + 5] ?? 0) << 8) | ((bytes[i + 6] ?? 0) << 16)) + (bytes[i + 7] ?? 0) * 0x1000000;
+    const end = Math.min(i + 8 + size + (size % 2), bytes.length);
+    if (type !== 'EXIF' && type !== 'XMP ') {
+      const chunk = bytes.slice(i, end);
+      if (type === 'VP8X' && chunk.length > 8) chunk[8] = (chunk[8] ?? 0) & ~0x0c;
+      parts.push(chunk);
+    }
+    i = end;
+  }
+  const out = concat(parts);
+  new DataView(out.buffer).setUint32(4, out.length - 8, true);
+  return out;
+}
+
 export function stripImageMetadata(bytes: Uint8Array, mimeType: string): Uint8Array {
   if (mimeType === 'image/jpeg') return stripJpegMetadata(bytes);
   if (mimeType === 'image/png') return stripPngMetadata(bytes);
+  if (mimeType === 'image/webp') return stripWebpMetadata(bytes);
   return bytes;
 }

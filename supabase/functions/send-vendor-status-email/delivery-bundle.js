@@ -4064,7 +4064,15 @@ var planLimitsSchema = external_exports.object({
   /** Whether the vendor may select statewide cover (All of State). */
   allowStatewide: external_exports.boolean().optional(),
   /** Max distinct states in a vendor coverage set. */
-  maxStates: external_exports.number().int().positive().optional()
+  maxStates: external_exports.number().int().positive().optional(),
+  /** Voice notes from WhatsApp may go into a chat or a request. */
+  voiceNotes: external_exports.boolean().optional(),
+  /** Chat photos each month. Absent on a paid plan: only the message allowance counts. */
+  photosPerMonth: external_exports.number().int().nonnegative().optional(),
+  /** How many messages each counts as on this plan, instead of the general setting. */
+  textWeight: external_exports.number().int().positive().optional(),
+  photoWeight: external_exports.number().int().positive().optional(),
+  voiceWeight: external_exports.number().int().positive().optional()
 }).strict();
 var planFeaturesSchema = external_exports.object({
   label: external_exports.string(),

@@ -10,16 +10,23 @@ export const setup = chatSetup;
 
 const call = (as, who, sql, params = []) => as(signedIn(who.userId), (c) => c.query(sql, params));
 const one = async (as, who, sql, params) => (await call(as, who, sql, params)).rows[0].r;
-const file = (down) => readFileSync(new URL(`../../../supabase/${down ? 'rollbacks' : 'migrations'}/20261211000398_chat_photo_thumbnails${down ? '.down' : ''}.sql`, import.meta.url), 'utf8');
+// The chat media migrations build on this one, so they come off first and go on again last.
+const CHAIN = ['398_chat_photo_thumbnails', '404_chat_media_store', '405_chat_media_whatsapp', '406_request_photos_checked'];
+const apply = async (admin, down) => {
+  for (const name of down ? [...CHAIN].reverse() : CHAIN) {
+    await admin.query(readFileSync(new URL(`../../../supabase/${down ? 'rollbacks' : 'migrations'}/20261211000${name}${down ? '.down' : ''}.sql`, import.meta.url), 'utf8'));
+  }
+};
 const SMALL = { mimetype: 'image/jpeg', size: 20000 };
 const put = async ({ as, admin }, who, path, meta) => {
   await call(as, who, "insert into storage.objects (bucket_id, name) values ('chat-media', $1)", [path]);
   // Storage writes these after the upload.
   if (meta) await admin.query("update storage.objects set metadata = $2::jsonb where bucket_id = 'chat-media' and name = $1", [path, JSON.stringify(meta)]);
 };
-/** Sends a photo with a small picture described by `meta`; null sends none. The hourly limit is not what is tested here. */
+/** Sends a photo with a small picture described by `meta`; null sends none. The hourly limit and the photo allowance are not what is tested here. */
 async function send(ctx, who, meta = SMALL) {
   await ctx.admin.query("update public.chat_attachments set created_at = created_at - interval '2 hours'");
+  await ctx.admin.query('delete from public.usage_events where user_id = $1', [who.userId]);
   const slot = await one(ctx.as, who, "select public.chat_start_photo($1, 'image/png') as r", [ctx.conversationId]);
   await put(ctx, who, slot.path);
   if (meta) await put(ctx, who, slot.thumb_path, meta);
@@ -129,12 +136,12 @@ export const tests = [
       const p = await send(ctx, buyer);
       for (const who of [buyer, vendor]) await assert.rejects(() => call(as, who, "select public.record_chat_thumb_scan($1, 'clean')", [p.photo_id]), /permission denied/);
       await assert.rejects(() => admin.query("select public.record_chat_thumb_scan($1, 'fine')", [p.photo_id]), /invalid_status/);
-      await admin.query(file(true));
+      await apply(admin, true);
       const slot = await one(as, buyer, "select public.chat_start_photo($1, 'image/jpeg') as r", [ctx.conversationId]);
       assert.equal('thumb_path' in slot, false);
       await admin.query("update public.chat_attachments set status = 'clean' where id = $1", [p.photo_id]);
       assert.deepEqual([await opens(ctx, vendor, p.path), await opens(ctx, vendor, p.thumb_path)], [true, false]);
-      await admin.query(file(false));
+      await apply(admin, false);
       assert.equal((await shown(ctx, vendor, p)).path, p.path);
       assert.ok((await send(ctx, buyer)).thumb_path);
     },

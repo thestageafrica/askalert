@@ -1,25 +1,29 @@
 /**
- * The scan_case_photo job: a photo sent with a dispute or support message, or in a buyer or vendor chat.
- * It can be opened only after the scanner says it is clean. If the scanner cannot answer, it is
- * "not scanned" and stays with AskAlert staff and its sender.
+ * The scan_case_photo job: a photo sent with a dispute or support message, a photo or voice note in a buyer and vendor
+ * chat, or a photo sent with a request. It can be opened only after the scanner says it is clean. If the scanner cannot
+ * answer, it is "not scanned" and stays with AskAlert staff and its sender. This says what was found; the database
+ * decides who may see it.
  * Never log names, paths or file contents here.
  */
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
-import { cleanThumb, photoKind, stripJpegMetadata } from './chat-photo-bytes.ts';
+import { cleanThumb } from './chat-photo-bytes.ts';
+import { createWhatsAppMediaRuntime, loadMediaConfig } from './media-runtime.ts';
 import { callVendorScanner, ScannerError, scanWithColdStart } from './vendor-scan-bundle.js';
+import { checkChatMedia, createNullImageInspector } from './whatsapp-bundle.js';
 
 type JobClient = ReturnType<typeof createClient>;
 
-type Source = { table: 'case_attachments' | 'chat_attachments'; bucket: string; record: string };
-const CASE: Source = { table: 'case_attachments', bucket: 'case-evidence', record: 'record_case_photo_scan' };
-const CHAT: Source = { table: 'chat_attachments', bucket: 'chat-media', record: 'record_chat_photo_scan' };
+type Endpoint = { url: string; token: string };
+type Status = 'clean' | 'rejected' | 'not_scanned';
+const CASE_BUCKET = 'case-evidence';
+const CHAT_BUCKET = 'chat-media';
 
-async function record(client: JobClient, source: Source, photoId: string, status: 'clean' | 'rejected' | 'not_scanned'): Promise<void> {
-  const { error } = await client.rpc(source.record, { p_photo_id: photoId, p_status: status });
+async function recordCase(client: JobClient, photoId: string, status: Status): Promise<void> {
+  const { error } = await client.rpc('record_case_photo_scan', { p_photo_id: photoId, p_status: status });
   if (error) throw new Error('record_photo_scan_failed');
 }
 
-async function scannerEndpoint(client: JobClient): Promise<{ url: string; token: string } | null> {
+async function scannerEndpoint(client: JobClient): Promise<Endpoint | null> {
   const token = (Deno.env.get('VENDOR_SCANNER_TOKEN') ?? '').trim();
   if (!token) return null;
   const { data, error } = await client
@@ -32,25 +36,7 @@ async function scannerEndpoint(client: JobClient): Promise<{ url: string; token:
   return url ? { url, token } : null;
 }
 
-/** False when the file is not the picture it claims to be. Location and camera data are taken out in place. */
-async function cleanChatPhoto(client: JobClient, path: string): Promise<boolean> {
-  const bucket = client.storage.from(CHAT.bucket);
-  const { data, error } = await bucket.download(path);
-  if (error || !data) throw new Error('chat_photo_download_failed');
-  const bytes = new Uint8Array(await data.arrayBuffer());
-  const kind = photoKind(bytes);
-  if (!kind || !path.endsWith(kind === 'jpeg' ? '.jpg' : '.' + kind)) return false;
-  if (kind !== 'jpeg') return true;
-  const stripped = stripJpegMetadata(bytes);
-  if (!stripped) return false;
-  if (stripped !== bytes) {
-    const saved = await bucket.upload(path, stripped, { contentType: 'image/jpeg', upsert: true });
-    if (saved.error) throw new Error('chat_photo_save_failed');
-  }
-  return true;
-}
-
-const viaScanner = (endpoint: { url: string; token: string }, bytes: Uint8Array) =>
+const viaScanner = (endpoint: Endpoint, bytes: Uint8Array) =>
   scanWithColdStart({
     scan: (timeoutMs: number) => callVendorScanner({ endpoint, bytes, fetchFn: fetch, timeoutMs }),
     sleep: (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
@@ -66,8 +52,8 @@ async function recordThumb(client: JobClient, photoId: string, status: 'clean' |
  * The small picture kept next to a chat photo gets the same checks. One that is not a small JPEG is left out and the
  * photo is shown instead. False only when the scanner refuses it: then the photo goes too.
  */
-async function checkThumb(client: JobClient, photoId: string, path: string, endpoint: { url: string; token: string }): Promise<boolean> {
-  const bucket = client.storage.from(CHAT.bucket);
+async function checkThumb(client: JobClient, photoId: string, path: string, endpoint: Endpoint): Promise<boolean> {
+  const bucket = client.storage.from(CHAT_BUCKET);
   const { data, error } = await bucket.download(path);
   if (error || !data) throw new Error('chat_thumb_download_failed');
   const bytes = new Uint8Array(await data.arrayBuffer());
@@ -85,54 +71,140 @@ async function checkThumb(client: JobClient, photoId: string, path: string, endp
   return clean;
 }
 
+type ChatFile = {
+  bucket: string;
+  kind: 'image' | 'voice';
+  path: string;
+  mimeType: string | null;
+  identityId: string | null;
+  userId: string | null;
+  thumbPath: string | null;
+};
+
+/** The checks a chat file and a request photo share. A thrown error means: try again later. */
+async function check(client: JobClient, id: string, file: ChatFile, last: boolean) {
+  const bucket = client.storage.from(file.bucket);
+  const [{ data: settings }, { data: textSwitch }] = await Promise.all([
+    client.rpc('service_media_settings'),
+    client.from('feature_switches').select('enabled').eq('key', 'chat_image_text_check').maybeSingle(),
+  ]);
+  return checkChatMedia({
+    async load() {
+      const { data, error } = await bucket.download(file.path);
+      if (error || !data) throw new Error('chat_media_download_failed');
+      return new Uint8Array(await data.arrayBuffer());
+    },
+    async save(bytes: Uint8Array, mimeType: string) {
+      const { error } = await bucket.upload(file.path, bytes, { contentType: mimeType, upsert: true });
+      if (error) throw new Error('chat_media_save_failed');
+    },
+    async scan(bytes: Uint8Array) {
+      try {
+        const endpoint = await scannerEndpoint(client);
+        if (!endpoint) return null;
+        if (file.thumbPath && !(await checkThumb(client, id, file.thumbPath, endpoint))) return false;
+        return Boolean((await viaScanner(endpoint, bytes)).clean);
+      } catch (error) {
+        // The scanner was already retried; anything else is tried again by the queue.
+        if (!(error instanceof ScannerError) && !last) throw error;
+        return null;
+      }
+    },
+    inspector: createNullImageInspector(),
+    async transcribe(bytes: Uint8Array, mimeType: string) {
+      const runtime = createWhatsAppMediaRuntime(
+        client as never,
+        { accessToken: '', graphVersion: '', phoneNumberId: '' },
+        async () => null,
+        await loadMediaConfig(client as never),
+      );
+      try {
+        return await runtime.transcribeChat({ identityId: file.identityId ?? id, userId: file.userId, mediaKey: id, bytes, mimeType });
+      } catch (error) {
+        if (!last) throw error;
+        return { text: null, seconds: null };
+      }
+    },
+  }, {
+    kind: file.kind,
+    mimeType: file.mimeType,
+    maxSeconds: Number((settings as Record<string, unknown> | null)?.voice_note_seconds ?? 60),
+    readText: (textSwitch as { enabled?: unknown } | null)?.enabled === true,
+  });
+}
+
+type ChatRow = {
+  status: string; kind: 'image' | 'voice'; storage_path: string; mime_type: string | null; identity_id: string | null;
+  uploader_user_id: string | null; thumb_path: string | null; thumb_status: string | null;
+};
+type RequestPhotoRow = { check_status: string | null; storage_bucket: string | null; storage_path: string | null; mime_type: string | null };
+
+async function runChat(client: JobClient, id: string, last: boolean): Promise<Status | 'skipped' | null> {
+  const { data, error } = await client
+    .from('chat_attachments')
+    .select('status, kind, storage_path, mime_type, identity_id, uploader_user_id, thumb_path, thumb_status')
+    .eq('id', id)
+    .maybeSingle();
+  if (error) throw new Error('chat_photo_lookup_failed');
+  const row = data as ChatRow | null;
+  if (!row) return null;
+  if (row.status !== 'scanning') return 'skipped';
+  const hasThumb = row.thumb_status === 'scanning' && Boolean(row.thumb_path);
+  const found = await check(client, id, {
+    bucket: CHAT_BUCKET, kind: row.kind, path: row.storage_path, mimeType: row.mime_type,
+    identityId: row.identity_id, userId: row.uploader_user_id, thumbPath: hasThumb ? row.thumb_path : null,
+  }, last);
+  if (hasThumb && found.status === 'not_scanned') await recordThumb(client, id, 'not_scanned');
+  const { error: recordError } = await client.rpc('record_chat_media_check', {
+    p_id: id, p_status: found.status, p_reason: found.reason ?? null, p_qr: found.hasQr ?? null, p_text_flagged: found.textFlagged ?? null,
+    p_transcript: found.transcript ?? null, p_seconds: found.seconds ?? null,
+  });
+  if (recordError) throw new Error('record_chat_media_failed');
+  return found.status as Status;
+}
+
+async function runRequestPhoto(client: JobClient, id: string, last: boolean): Promise<Status | 'skipped'> {
+  const { data, error } = await client.from('message_media').select('check_status, storage_bucket, storage_path, mime_type').eq('id', id).maybeSingle();
+  if (error) throw new Error('request_photo_lookup_failed');
+  const row = data as RequestPhotoRow | null;
+  if (!row || row.check_status !== 'scanning' || !row.storage_path) return 'skipped';
+  const found = await check(client, id, {
+    bucket: row.storage_bucket ?? 'message-media', kind: 'image', path: row.storage_path, mimeType: row.mime_type,
+    identityId: null, userId: null, thumbPath: null,
+  }, last);
+  const { error: recordError } = await client.rpc('record_request_photo_check', {
+    p_id: id, p_status: found.status, p_qr: found.hasQr ?? null, p_text_flagged: found.textFlagged ?? null,
+  });
+  if (recordError) throw new Error('record_request_photo_failed');
+  return found.status as Status;
+}
+
 export async function runScanCasePhotoJob(
   client: JobClient,
   photoId: string,
   attempt: { number: number; max: number },
-): Promise<{ state: 'clean' | 'rejected' | 'not_scanned' | 'skipped' }> {
-  let source = CASE;
-  let { data: row, error: lookupError } = await client
-    .from(source.table)
-    .select('status, storage_path')
-    .eq('id', photoId)
-    .maybeSingle();
+): Promise<{ state: Status | 'skipped' }> {
+  const last = attempt.number >= attempt.max;
+  const { data: row, error: lookupError } = await client.from('case_attachments').select('status, storage_path').eq('id', photoId).maybeSingle();
   if (lookupError) throw new Error('case_photo_lookup_failed');
-  if (!row) {
-    source = CHAT;
-    ({ data: row, error: lookupError } = await client.from(source.table).select('status, storage_path, thumb_path, thumb_status').eq('id', photoId).maybeSingle());
-    if (lookupError) throw new Error('chat_photo_lookup_failed');
-  }
-  const photo = row as { status: string; storage_path: string; thumb_path?: string | null; thumb_status?: string } | null;
-  if (!photo || photo.status !== 'scanning') return { state: 'skipped' };
-  if (source === CHAT && !(await cleanChatPhoto(client, photo.storage_path))) {
-    await record(client, source, photoId, 'rejected');
-    return { state: 'rejected' };
-  }
-
-  const hasThumb = source === CHAT && photo.thumb_status === 'scanning' && Boolean(photo.thumb_path);
+  if (!row) return { state: (await runChat(client, photoId, last)) ?? (await runRequestPhoto(client, photoId, last)) };
+  if (row.status !== 'scanning') return { state: 'skipped' };
   try {
     const endpoint = await scannerEndpoint(client);
     if (!endpoint) {
-      if (hasThumb) await recordThumb(client, photoId, 'not_scanned');
-      await record(client, source, photoId, 'not_scanned');
+      await recordCase(client, photoId, 'not_scanned');
       return { state: 'not_scanned' };
     }
-    if (hasThumb && !(await checkThumb(client, photoId, photo.thumb_path!, endpoint))) {
-      await record(client, source, photoId, 'rejected');
-      return { state: 'rejected' };
-    }
-    const { data, error } = await client.storage.from(source.bucket).download(photo.storage_path);
+    const { data, error } = await client.storage.from(CASE_BUCKET).download(String(row.storage_path));
     if (error || !data) throw new Error('case_photo_download_failed');
-    const bytes = new Uint8Array(await data.arrayBuffer());
-    const reply = await viaScanner(endpoint, bytes);
+    const reply = await viaScanner(endpoint, new Uint8Array(await data.arrayBuffer()));
     const state = reply.clean ? 'clean' : 'rejected';
-    await record(client, source, photoId, state);
+    await recordCase(client, photoId, state);
     return { state };
   } catch (error) {
     // The scanner was already retried; anything else is tried again by the queue.
-    if (!(error instanceof ScannerError) && attempt.number < attempt.max) throw error;
-    if (hasThumb) await recordThumb(client, photoId, 'not_scanned');
-    await record(client, source, photoId, 'not_scanned');
+    if (!(error instanceof ScannerError) && !last) throw error;
+    await recordCase(client, photoId, 'not_scanned');
     return { state: 'not_scanned' };
   }
 }

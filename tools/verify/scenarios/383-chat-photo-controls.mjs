@@ -91,6 +91,8 @@ export const tests = [
   {
     name: 'the migration rolls back without bringing deleted photos back, and goes on again',
     async run(ctx) {
+      // A photo counts as several messages: the ones sent above have used most of the free allowance.
+      await ctx.admin.query('delete from public.usage_events where user_id = $1', [ctx.buyer.userId]);
       const photo = await sendPhoto(ctx, ctx.buyer);
       await call(ctx.as, ctx.buyer, 'select public.chat_delete_photo($1)', [photo.photo_id]);
       await ctx.admin.query(sql(true));

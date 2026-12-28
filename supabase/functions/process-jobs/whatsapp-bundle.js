@@ -10365,7 +10365,15 @@ var planLimitsSchema = external_exports.object({
   /** Whether the vendor may select statewide cover (All of State). */
   allowStatewide: external_exports.boolean().optional(),
   /** Max distinct states in a vendor coverage set. */
-  maxStates: external_exports.number().int().positive().optional()
+  maxStates: external_exports.number().int().positive().optional(),
+  /** Voice notes from WhatsApp may go into a chat or a request. */
+  voiceNotes: external_exports.boolean().optional(),
+  /** Chat photos each month. Absent on a paid plan: only the message allowance counts. */
+  photosPerMonth: external_exports.number().int().nonnegative().optional(),
+  /** How many messages each counts as on this plan, instead of the general setting. */
+  textWeight: external_exports.number().int().positive().optional(),
+  photoWeight: external_exports.number().int().positive().optional(),
+  voiceWeight: external_exports.number().int().positive().optional()
 }).strict();
 var planFeaturesSchema = external_exports.object({
   label: external_exports.string(),
@@ -10517,8 +10525,18 @@ var PLAN_CATALOGUE = [
     disabled: false
   })
 ];
+function listPlans(includeDisabled = false) {
+  return PLAN_CATALOGUE.filter((plan) => includeDisabled || !plan.disabled);
+}
 function getPlanById(planId) {
   return PLAN_CATALOGUE.find((plan) => plan.id === planId);
+}
+function defaultPlanForAudience(audience) {
+  const plan = listPlans().find((item) => item.audience === audience && item.priceMinor === 0);
+  if (!plan) {
+    throw new Error(`No free plan configured for ${audience}`);
+  }
+  return plan;
 }
 
 // packages/core/dist/entitlements.js
@@ -10560,6 +10578,9 @@ function isSubscriptionActive(state, now = /* @__PURE__ */ new Date()) {
   if (state.status !== "active") {
     return false;
   }
+  if (!state.endsAt) {
+    return true;
+  }
   const ends = Date.parse(state.endsAt);
   if (Number.isNaN(ends)) {
     return false;
@@ -10567,10 +10588,14 @@ function isSubscriptionActive(state, now = /* @__PURE__ */ new Date()) {
   return ends > now.getTime();
 }
 function getActivePlan(state, now = /* @__PURE__ */ new Date()) {
-  if (!isSubscriptionActive(state, now)) {
+  if (!isSubscriptionActive(state, now) && !(state.limits && state.status === "active")) {
     return null;
   }
-  return getPlanById(state.planId) ?? null;
+  const known = getPlanById(state.planId);
+  if (!state.limits) {
+    return known ?? null;
+  }
+  return { ...known ?? { ...defaultPlanForAudience(state.audience), id: state.planId }, limits: state.limits };
 }
 function checkEntitlement(state, action, context = {}) {
   const now = context.now ?? /* @__PURE__ */ new Date();
@@ -11645,11 +11670,34 @@ function stripPngMetadata(bytes) {
   }
   return concat(parts);
 }
+function stripWebpMetadata(bytes) {
+  if (bytes.length < 12 || chunkType(bytes, 0) !== "RIFF" || chunkType(bytes, 8) !== "WEBP")
+    return bytes;
+  const parts = [bytes.slice(0, 12)];
+  let i = 12;
+  while (i + 8 <= bytes.length) {
+    const type = chunkType(bytes, i);
+    const size = ((bytes[i + 4] ?? 0) | (bytes[i + 5] ?? 0) << 8 | (bytes[i + 6] ?? 0) << 16) + (bytes[i + 7] ?? 0) * 16777216;
+    const end = Math.min(i + 8 + size + size % 2, bytes.length);
+    if (type !== "EXIF" && type !== "XMP ") {
+      const chunk = bytes.slice(i, end);
+      if (type === "VP8X" && chunk.length > 8)
+        chunk[8] = (chunk[8] ?? 0) & ~12;
+      parts.push(chunk);
+    }
+    i = end;
+  }
+  const out = concat(parts);
+  new DataView(out.buffer).setUint32(4, out.length - 8, true);
+  return out;
+}
 function stripImageMetadata(bytes, mimeType) {
   if (mimeType === "image/jpeg")
     return stripJpegMetadata(bytes);
   if (mimeType === "image/png")
     return stripPngMetadata(bytes);
+  if (mimeType === "image/webp")
+    return stripWebpMetadata(bytes);
   return bytes;
 }
 
@@ -11750,6 +11798,136 @@ async function downloadWhatsAppMedia(options, input) {
     byteSize: bytes.bytes.byteLength,
     sha256: meta.meta.sha256
   };
+}
+
+// packages/channels/dist/whatsapp/media/chat-media.js
+var EXT = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+  "audio/ogg": "ogg",
+  "audio/mpeg": "mp3",
+  "audio/mp4": "m4a",
+  "audio/aac": "aac",
+  "audio/amr": "amr"
+};
+function sniffChatMedia(bytes) {
+  const at = (offset, text3) => [...text3].every((char, i) => bytes[offset + i] === char.charCodeAt(0));
+  const image = (mimeType) => ({ kind: "image", mimeType });
+  const voice = (mimeType) => ({ kind: "voice", mimeType });
+  if (bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255)
+    return image("image/jpeg");
+  if (bytes[0] === 137 && at(1, "PNG\r\n"))
+    return image("image/png");
+  if (at(0, "RIFF") && at(8, "WEBP"))
+    return image("image/webp");
+  if (at(0, "OggS"))
+    return voice("audio/ogg");
+  if (at(0, "#!AMR"))
+    return voice("audio/amr");
+  if (at(4, "ftypM4A") || at(4, "ftypmp42") || at(4, "ftypisom"))
+    return voice("audio/mp4");
+  if (bytes[0] === 255 && ((bytes[1] ?? 0) & 246) === 240)
+    return voice("audio/aac");
+  if (at(0, "ID3") || bytes[0] === 255 && ((bytes[1] ?? 0) & 224) === 224)
+    return voice("audio/mpeg");
+  return null;
+}
+function oggSeconds(bytes) {
+  for (let i = bytes.length - 14; i >= 0; i -= 1) {
+    if (bytes[i] === 79 && bytes[i + 1] === 103 && bytes[i + 2] === 103 && bytes[i + 3] === 83) {
+      const view = new DataView(bytes.buffer, bytes.byteOffset + i + 6, 8);
+      return Math.ceil((view.getUint32(4, true) * 4294967296 + view.getUint32(0, true)) / 48e3);
+    }
+  }
+  return null;
+}
+async function receiveChatMedia(runtime, input) {
+  const refused = (reason) => ({ status: "refused", reason });
+  if (!await runtime.allowed(input.identityId))
+    return refused("too_fast");
+  const maxBytes = input.kind === "image" ? runtime.config.maxImageBytes : runtime.config.maxAudioBytes;
+  const fetchOnce = () => downloadWhatsAppMedia(runtime.graph, {
+    mediaId: input.graphMediaId,
+    maxBytes,
+    timeoutMs: runtime.config.downloadTimeoutMs,
+    allowMime: (mime) => mime.startsWith(input.kind === "image" ? "image/" : "audio/")
+  });
+  let file = await fetchOnce();
+  if (!file.ok && file.retryable)
+    file = await fetchOnce();
+  if (!file.ok)
+    return refused(file.code === "oversize" ? "too_large" : file.code === "disallowed" ? "wrong_type" : "failed");
+  if (file.byteSize > maxBytes)
+    return refused("too_large");
+  const real = looksExecutable(file.bytes) ? null : sniffChatMedia(file.bytes);
+  if (!real || real.kind !== input.kind)
+    return refused("wrong_type");
+  if (!checksumMatches(await sha256Hex(file.bytes), input.sha256Hint || file.sha256))
+    return refused("failed");
+  const seconds = real.kind === "voice" ? oggSeconds(file.bytes) : null;
+  if (seconds !== null && seconds > input.maxSeconds)
+    return refused("too_long");
+  const id = crypto.randomUUID();
+  const path = `${input.conversationId}/${id}.${EXT[real.mimeType]}`;
+  await runtime.put(path, real.kind === "image" ? stripImageMetadata(file.bytes, real.mimeType) : file.bytes, real.mimeType);
+  let stored;
+  try {
+    stored = await runtime.store({
+      identityId: input.identityId,
+      conversationId: input.conversationId,
+      kind: input.kind,
+      wamid: input.wamid,
+      id,
+      path,
+      mimeType: real.mimeType,
+      caption: input.caption,
+      seconds
+    });
+  } catch (error) {
+    await runtime.remove(path);
+    throw error;
+  }
+  if (stored.status !== "stored")
+    await runtime.remove(path);
+  return stored;
+}
+function createNullImageInspector() {
+  return { inspect: async () => ({ hasQr: null, textFlagged: null }) };
+}
+async function checkChatMedia(deps, item) {
+  let bytes = await deps.load();
+  const real = looksExecutable(bytes) ? null : sniffChatMedia(bytes);
+  if (!real || real.kind !== item.kind || item.mimeType && item.mimeType !== real.mimeType)
+    return { status: "rejected", reason: "wrong_type" };
+  if (item.kind === "image") {
+    const clean = stripImageMetadata(bytes, real.mimeType);
+    if (clean.length !== bytes.length) {
+      await deps.save(clean, real.mimeType);
+      bytes = clean;
+    }
+  }
+  const safe = await deps.scan(bytes);
+  if (safe === null)
+    return { status: "not_scanned" };
+  if (!safe)
+    return { status: "rejected", reason: "unsafe_file" };
+  if (item.kind === "image") {
+    const found = await deps.inspector.inspect({ bytes, mimeType: real.mimeType, readText: item.readText });
+    if (found.redrawn && real.mimeType === found.redrawn.mimeType)
+      await deps.save(found.redrawn.bytes, found.redrawn.mimeType);
+    if (found.thumb)
+      await deps.saveThumb?.(found.thumb);
+    return { status: "clean", hasQr: found.hasQr, textFlagged: found.textFlagged };
+  }
+  const known = oggSeconds(bytes);
+  if (known !== null && known > item.maxSeconds)
+    return { status: "rejected", reason: "too_long", seconds: known };
+  const spoken = await deps.transcribe(bytes, real.mimeType);
+  const seconds = known ?? (spoken.seconds === null ? null : Math.ceil(spoken.seconds));
+  if (seconds !== null && seconds > item.maxSeconds)
+    return { status: "rejected", reason: "too_long", seconds };
+  return { status: "clean", transcript: spoken.text, seconds };
 }
 
 // packages/channels/dist/whatsapp/media/upload.js
@@ -12061,6 +12239,10 @@ async function ingestInboundMedia(runtime, input) {
     mediaId: id
   };
 }
+async function transcribeChatVoice(runtime, input) {
+  const spoken = await maybeTranscribe(runtime, { identityId: input.identityId, userId: input.userId, graphMediaId: input.mediaKey, planState: null, pilotOverride: false }, input.bytes, input.mimeType, /* @__PURE__ */ new Date());
+  return { text: spoken.text || null, seconds: spoken.seconds ?? null };
+}
 async function maybeTranscribe(runtime, input, bytes, mimeType, now) {
   const cached = await runtime.records.findTranscript?.(input.graphMediaId);
   if (cached && (cached.transcript || cached.errorCode)) {
@@ -12069,6 +12251,7 @@ async function maybeTranscribe(runtime, input, bytes, mimeType, now) {
       confidence: null,
       quality: cached.quality,
       blocked: false,
+      seconds: cached.durationSeconds,
       errorCode: cached.errorCode
     };
   }
@@ -12129,7 +12312,8 @@ async function maybeTranscribe(runtime, input, bytes, mimeType, now) {
     text: result.text.trim(),
     confidence: result.confidence,
     quality: result.quality ?? null,
-    blocked: false
+    blocked: false,
+    seconds: durationSeconds
   };
 }
 
@@ -13147,7 +13331,44 @@ async function sendQuote(deps, input, p, f) {
   return [text2(`That quote did not go through. You can send it in the app: ${bookingLatestUrl(deps.siteUrl)}`)];
 }
 
+// packages/whatsapp-inbound/src/chat-media-copy.ts
+var noun = (kind) => kind === "voice" ? "voice note" : "photo";
+var VOICE_PAID_COPY = "Voice notes are part of paid plans. Please type your message instead.";
+var CHAT_KINDS_COPY = "Only photos and voice notes can be sent in a chat. That file was not sent.";
+var TEXT_FIRST_COPY = "Send your message in words first. After that you can send photos in this chat.";
+var mediaOffCopy = (kind) => `Not sent: a ${noun(kind)} cannot be sent from WhatsApp right now. ${kind === "image" ? "Open the chat in the AskAlert app to send it." : "Please type your message instead."}`;
+function mediaStoredCopy(kind, party, units, hidden) {
+  const cost = units ? ` This uses ${units} of your messages.` : "";
+  return `We received your ${noun(kind)}. It is being checked, and we will tell you when it reaches ${party}.${cost}${hidden ? " We hid contact details in the caption." : ""}`;
+}
+function mediaRefusedCopy(kind, reason, of = {}, planUrl = "") {
+  if (reason === "voice_not_in_plan") return VOICE_PAID_COPY;
+  const why = {
+    no_allowance: `it uses ${of.units ?? 1} of your messages and you do not have enough left. Upgrade or add credit: ${planUrl}`,
+    photo_day_limit: "you have reached the number of photos for today. Try again tomorrow.",
+    photos_off: "photos are switched off in chats right now.",
+    chat_closed: "that chat is no longer open for messages.",
+    too_fast: "you are sending too fast. Wait a few minutes and try again.",
+    caption_refused: "the caption does not follow the chat rules. Please keep payments and contact details inside AskAlert.",
+    too_large: "the file is too large.",
+    wrong_type: "that kind of file cannot be sent here.",
+    too_long: `it is longer than ${of.maxSeconds ?? 60} seconds.`
+  };
+  return `Your ${noun(kind)} was not sent: ${why[reason ?? ""] ?? "we could not get the file. Please send it again."}`;
+}
+
 // packages/whatsapp-inbound/src/process-job.ts
+var heldMediaOf = (value) => {
+  const v = value ?? {};
+  if (v.kind !== "image" && v.kind !== "voice" || typeof v.wamid !== "string" || typeof v.graphMediaId !== "string") return null;
+  return {
+    kind: v.kind,
+    wamid: v.wamid,
+    graphMediaId: v.graphMediaId,
+    caption: typeof v.caption === "string" ? v.caption : null,
+    ...typeof v.sha256Hint === "string" ? { sha256Hint: v.sha256Hint } : {}
+  };
+};
 function outboundToPayload(outbound) {
   return { ...outbound };
 }
@@ -13461,6 +13682,82 @@ async function processInboundEventInner(event, config, baseStore, ctx, claude, m
       if (res.inserted) outbox += 1;
     };
     const sentId = (result) => result.status === "sent" ? result.messageId : void 0;
+    const askWhichChat = async (all, payload) => {
+      await store.setPendingAction?.(
+        identity.id,
+        "relay_chat_pick",
+        payload,
+        CHAT_PICK_HOLD_MINUTES
+      );
+      const options = all.slice(0, 10);
+      const parties = await Promise.all(
+        options.map(async (o) => {
+          try {
+            return await store.chatParty?.({ identityId: identity.id, conversationId: o.conversationId }) ?? null;
+          } catch {
+            return null;
+          }
+        })
+      );
+      const partyCounts = /* @__PURE__ */ new Map();
+      for (const name of parties) if (name) partyCounts.set(name, (partyCounts.get(name) ?? 0) + 1);
+      const labelFor = (i) => {
+        const name = parties[i];
+        return name && partyCounts.get(name) === 1 ? name : options[i].title;
+      };
+      const titles = pickTitles(options.map((_, i) => labelFor(i)), options.length <= 3 ? 20 : 24);
+      const askBody = [
+        CHAT_PICK_COPY,
+        ...options.map((o, i) => `${i + 1}. ${parties[i] ? `${parties[i]}, ` : ""}${o.title}`)
+      ].join("\n");
+      const asked = await store.enqueueOutbox({
+        identityId: identity.id,
+        threadId: thread.id,
+        idempotencyKey: `relay-ask:${event.wamid}`,
+        payload: options.length <= 3 ? {
+          channel: "whatsapp",
+          kind: "interactive_buttons",
+          body: askBody,
+          buttons: options.map((o, i) => ({ id: `relay:pick:${o.conversationId}`, title: titles[i] ?? `Chat ${i + 1}` }))
+        } : {
+          channel: "whatsapp",
+          kind: "list",
+          body: CHAT_PICK_COPY,
+          buttonLabel: "Choose chat",
+          rows: options.map((o, i) => ({
+            id: `relay:pick:${o.conversationId}`,
+            title: titles[i] ?? `Chat ${i + 1}`,
+            description: o.title.slice(0, 72)
+          }))
+        },
+        status: initialOutboxStatus(config, identity.phoneE164)
+      });
+      if (asked.inserted) outbox += 1;
+      ctx.outcome = "ambiguous";
+    };
+    const sendChatMedia = async (file, check, key) => {
+      const tell = async (body) => {
+        if (await writeOutbox(store, config, identity, thread.id, key, body)) outbox += 1;
+      };
+      const conversationId = check.conversationId;
+      const planUrl = `${config.siteUrl.replace(/\/$/, "")}${check.role === "vendor" ? "/vendor/plan/" : "/app/plan/"}`;
+      ctx.conversationId = conversationId;
+      if (check.role === "vendor") await enterVendorMode();
+      ctx.outcome = "refused";
+      if (!check.allowed) return tell(mediaRefusedCopy(file.kind, check.reason, check, planUrl));
+      if (!media?.receiveChat) return tell(mediaOffCopy(file.kind));
+      let stored;
+      try {
+        stored = await media.receiveChat({ ...file, identityId: identity.id, conversationId, maxSeconds: check.maxSeconds ?? 60 });
+      } catch {
+        store.log(assertLogSafe({ event: "chat_media_failed", wamid: event.wamid, code: "failed" }));
+        stored = { status: "refused", reason: "failed" };
+      }
+      if (stored.status === "duplicate") return;
+      if (stored.status !== "stored") return tell(mediaRefusedCopy(file.kind, stored.reason, check, planUrl));
+      ctx.outcome = "routed";
+      await tell(mediaStoredCopy(file.kind, await partyFor(conversationId, check.role === "vendor" ? "buyer" : "vendor"), stored.units, stored.filtered === true));
+    };
     if (!rate.allowed) {
       if (rate.noticeNeeded) {
         const inserted = await writeOutbox(
@@ -13546,6 +13843,69 @@ async function processInboundEventInner(event, config, baseStore, ctx, claude, m
         return { outbox };
       }
     }
+    const heard = /^voice:(yes|no)$/.exec(event.replyId ?? "")?.[1];
+    let fromVoice = false;
+    if (heard && !identity.blocked && store.getPendingAction && store.clearPendingAction) {
+      const kept = await store.getPendingAction(identity.id);
+      const words = kept?.kind === "voice_heard" && typeof kept.payload.body === "string" ? kept.payload.body : null;
+      if (words) await store.clearPendingAction(identity.id);
+      if (!words || heard === "no") {
+        const body = words ? "No problem. Send another voice note, or type what you need." : PICK_EXPIRED_COPY;
+        if (await writeOutbox(store, config, identity, thread.id, `voice-answer:${event.wamid}`, body)) outbox += 1;
+        return { outbox };
+      }
+      event = { ...event, kind: "text", text: words, replyId: void 0 };
+      fromVoice = true;
+    }
+    if (store.chatMediaCheck && event.mediaRef?.id && !identity.blocked && !detectCommandKeyword(event.text) && (event.kind === "image" || event.kind === "audio" || event.kind === "document" || event.kind === "video")) {
+      const kind = event.kind === "audio" ? "voice" : "image";
+      const waiting = await store.getPendingAction?.(identity.id) ?? null;
+      const say = async (body) => {
+        if (await writeOutbox(store, config, identity, thread.id, `chat-media:${event.wamid}`, body)) outbox += 1;
+        return { outbox };
+      };
+      const isFile = event.kind === "document" || event.kind === "video";
+      if (waiting?.kind === "buyer_ask_prompt" || waiting?.kind === "vendor_ask_prompt") return say(isFile ? CHAT_KINDS_COPY : TEXT_FIRST_COPY);
+      const replyTo2 = waiting?.kind === "relay_reply" ? String(waiting.payload.conversationId ?? "") || null : null;
+      const open = replyTo2 ? null : (await store.loadConversationState(thread.id)).session;
+      const elsewhere = !replyTo2 && (open !== null && open.step !== "done" && open.step !== "cancelled" || identity.identityState === "vendor_intake");
+      const swiped = Boolean(event.contextWamid && store.isVendorMessage && await store.isVendorMessage(identity.id, event.contextWamid));
+      const route = await store.chatMediaCheck({
+        identityId: identity.id,
+        kind,
+        wamid: event.wamid,
+        contextWamid: event.contextWamid ?? null,
+        conversationId: replyTo2
+      });
+      if (route.status === "duplicate") return { outbox, quiet: "duplicate" };
+      if (!elsewhere || swiped) {
+        const file = {
+          kind,
+          wamid: event.wamid,
+          graphMediaId: event.mediaRef.id,
+          ...event.mediaRef.sha256 ? { sha256Hint: event.mediaRef.sha256 } : {},
+          caption: event.text ? await textToHold(event.text) : null
+        };
+        if (isFile && (route.status === "target" || route.status === "ask")) return say(CHAT_KINDS_COPY);
+        if (route.status === "target") {
+          if (replyTo2) await store.clearPendingAction?.(identity.id);
+          if (!thread.staffHeld || await store.expireHumanHold?.(thread.id, HUMAN_HOLD_HOURS)) {
+            await sendChatMedia({ ...file, caption: event.text ?? null }, route, `chat-media:${event.wamid}`);
+            return { outbox };
+          }
+        } else if (route.status === "ask" && route.options?.length && !thread.staffHeld) {
+          if (route.role === "vendor") await enterVendorMode();
+          await askWhichChat(route.options, { media: file });
+          return { outbox };
+        } else if (route.status === "lead") {
+          await enterVendorMode();
+          return say(TEXT_FIRST_COPY);
+        } else if (route.status === "closed") {
+          return say(mediaRefusedCopy(kind, "chat_closed"));
+        }
+      }
+      if (event.kind === "audio" && route.voiceAllowed === false && !thread.staffHeld && !thread.humanControlled) return say(VOICE_PAID_COPY);
+    }
     let captureEvent = event;
     let skipCaptureForMedia = false;
     let voiceConfirm = null;
@@ -13587,6 +13947,26 @@ async function processInboundEventInner(event, config, baseStore, ctx, claude, m
               claude
             );
             spoken = maskContactDetails(normalised.text).text;
+          }
+          if (event.kind === "audio" && store.setPendingAction) {
+            if (store.updateMessageBody) await store.updateMessageBody(messageInsert.id, spoken);
+            await store.setPendingAction(identity.id, "voice_heard", { body: spoken.slice(0, 1500) }, DEFAULT_QUESTION_EXPIRY_MINUTES);
+            const asked = await store.enqueueOutbox({
+              identityId: identity.id,
+              threadId: thread.id,
+              idempotencyKey: `voice-heard:${event.wamid}`,
+              payload: {
+                channel: "whatsapp",
+                kind: "buttons",
+                body: `I heard: "${spoken.slice(0, 900)}"
+
+Is that right?`,
+                buttons: [{ id: "voice:yes", title: "Yes, that is right" }, { id: "voice:no", title: "No, try again" }]
+              },
+              status: initialOutboxStatus(config, identity.phoneE164)
+            });
+            if (asked.inserted) outbox += 1;
+            return { outbox };
           }
           captureEvent = { ...event, text: spoken };
           if (store.updateMessageBody) {
@@ -14036,6 +14416,15 @@ Open: ${link}`,
     const pickedChat = event.replyId ? RELAY_PICK.exec(event.replyId) : null;
     if (pickedChat?.[1] && store.relayReply && store.getPendingAction && store.clearPendingAction) {
       const held = await store.getPendingAction(identity.id);
+      const heldMedia = held?.kind === "relay_chat_pick" ? heldMediaOf(held.payload.media) : null;
+      if (heldMedia && store.chatMediaCheck) {
+        await store.clearPendingAction(identity.id);
+        const route = await store.chatMediaCheck({ identityId: identity.id, kind: heldMedia.kind, wamid: heldMedia.wamid, contextWamid: null, conversationId: pickedChat[1] });
+        if (route.status === "duplicate") return { outbox, quiet: "duplicate" };
+        if (route.status === "target") await sendChatMedia(heldMedia, route, `chat-media:${event.wamid}`);
+        else if (await writeOutbox(store, config, identity, thread.id, `chat-media:${event.wamid}`, mediaRefusedCopy(heldMedia.kind, "chat_closed"))) outbox += 1;
+        return { outbox };
+      }
       const heldBody = held?.kind === "relay_chat_pick" && typeof held.payload.body === "string" ? held.payload.body : null;
       if (!heldBody) {
         if (await writeOutbox(store, config, identity, thread.id, `relay-pick-expired:${event.wamid}`, PICK_EXPIRED_COPY)) outbox += 1;
@@ -14299,7 +14688,7 @@ Open: ${link}`,
     }
     let vendorText = false;
     const intakeYields = identity.identityState === "vendor_intake" && store.flowYields ? await store.flowYields(identity.id) : false;
-    if (store.relayReply && !draftClaims && inboundText && !event.replyId && !keyword && (identity.identityState !== "vendor_intake" || intakeYields)) {
+    if (store.relayReply && !fromVoice && !draftClaims && inboundText && !event.replyId && !keyword && (identity.identityState !== "vendor_intake" || intakeYields)) {
       const result = await store.relayReply({ identityId: identity.id, body: inboundText, contextWamid: event.contextWamid ?? null });
       ctx.conversationId = result.conversationId ?? null;
       if (result.status === "ask" && result.options?.length && store.setPendingAction) {
@@ -14309,57 +14698,7 @@ Open: ${link}`,
           if (await writeOutbox(store, config, identity, thread.id, `relay-ask-refused:${event.wamid}`, MESSAGE_REFUSED_COPY)) outbox += 1;
           return { outbox };
         }
-        await store.setPendingAction(
-          identity.id,
-          "relay_chat_pick",
-          { body: await textToHold(inboundText) },
-          CHAT_PICK_HOLD_MINUTES
-        );
-        const options = result.options.slice(0, 10);
-        const parties = await Promise.all(
-          options.map(async (o) => {
-            try {
-              return await store.chatParty?.({ identityId: identity.id, conversationId: o.conversationId }) ?? null;
-            } catch {
-              return null;
-            }
-          })
-        );
-        const partyCounts = /* @__PURE__ */ new Map();
-        for (const name of parties) if (name) partyCounts.set(name, (partyCounts.get(name) ?? 0) + 1);
-        const labelFor = (i) => {
-          const name = parties[i];
-          return name && partyCounts.get(name) === 1 ? name : options[i].title;
-        };
-        const titles = pickTitles(options.map((_, i) => labelFor(i)), options.length <= 3 ? 20 : 24);
-        const askBody = [
-          CHAT_PICK_COPY,
-          ...options.map((o, i) => `${i + 1}. ${parties[i] ? `${parties[i]}, ` : ""}${o.title}`)
-        ].join("\n");
-        const asked = await store.enqueueOutbox({
-          identityId: identity.id,
-          threadId: thread.id,
-          idempotencyKey: `relay-ask:${event.wamid}`,
-          payload: options.length <= 3 ? {
-            channel: "whatsapp",
-            kind: "interactive_buttons",
-            body: askBody,
-            buttons: options.map((o, i) => ({ id: `relay:pick:${o.conversationId}`, title: titles[i] ?? `Chat ${i + 1}` }))
-          } : {
-            channel: "whatsapp",
-            kind: "list",
-            body: CHAT_PICK_COPY,
-            buttonLabel: "Choose chat",
-            rows: options.map((o, i) => ({
-              id: `relay:pick:${o.conversationId}`,
-              title: titles[i] ?? `Chat ${i + 1}`,
-              description: o.title.slice(0, 72)
-            }))
-          },
-          status: initialOutboxStatus(config, identity.phoneE164)
-        });
-        if (asked.inserted) outbox += 1;
-        ctx.outcome = "ambiguous";
+        await askWhichChat(result.options, { body: await textToHold(inboundText) });
         return { outbox };
       }
       if (result.status === "lead" && result.leadId && store.resolveLeadContext && store.relayAskMessage) {
@@ -14976,8 +15315,10 @@ export {
   WHATSAPP_OPTIN_WORDING_VERSION,
   assertLogSafe,
   buildCreateRequestRow,
+  checkChatMedia,
   confirmationMessage,
   createHttpTranscriptionProvider,
+  createNullImageInspector,
   createStubTranscriptionProvider,
   createStubVirusScan,
   detectCommandKeyword,
@@ -14988,8 +15329,10 @@ export {
   parseReplyMode,
   processWhatsAppWebhookJob,
   quantityPhrase,
+  receiveChatMedia,
   safeOutboundFilename,
   syncPublishedCatalog,
   syncServiceSwitches,
+  transcribeChatVoice,
   uploadWhatsAppMedia
 };

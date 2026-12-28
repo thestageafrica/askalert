@@ -164,7 +164,7 @@ export const newNumber = () => `23481${String(Date.now()).slice(-5)}${String((co
  * One number talking to AskAlert. `say` sends a text (or a tap) through the deployed bundle and returns what was queued
  * in reply. `config` overrides the WhatsApp settings.
  */
-export async function waPhone(admin, { waId = newNumber(), config = {}, db = null } = {}) {
+export async function waPhone(admin, { waId = newNumber(), config = {}, db = null, media = null } = {}) {
   const { processWhatsAppWebhookJob } = await load('supabase/functions/process-jobs/whatsapp-bundle.js');
   const { createSupabaseWhatsAppStore } = await load('supabase/functions/process-jobs/supabase-store.ts');
   const connection = db ?? (await serviceConnection(admin));
@@ -176,7 +176,7 @@ export async function waPhone(admin, { waId = newNumber(), config = {}, db = nul
   const send = async (message, { wamid = `wamid.wa.${randomUUID()}` } = {}) => {
     const before = (await admin.query('select id from public.whatsapp_outbox')).rows.map((r) => r.id);
     const result = await processWhatsAppWebhookJob({
-      config: settings, store, eventIds: [`whatsapp:${wamid}`],
+      config: settings, store, ...(media ? { media } : {}), eventIds: [`whatsapp:${wamid}`],
       payload: { object: 'whatsapp_business_account', entry: [{ id: 'WABA', changes: [{ field: 'messages', value: { messaging_product: 'whatsapp', metadata: { phone_number_id: settings.phoneNumberId, display_phone_number: '2348000000000' }, contacts: [{ wa_id: waId, profile: { name: 'Test Buyer' } }], messages: [{ from: waId, id: wamid, timestamp: String(Math.floor(Date.now() / 1000)), ...message }] } }] }] },
     });
     const replies = (await admin.query('select payload, status from public.whatsapp_outbox where not (id = any($1::uuid[])) order by created_at, idempotency_key', [before])).rows;

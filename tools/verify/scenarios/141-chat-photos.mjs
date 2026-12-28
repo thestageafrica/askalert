@@ -17,9 +17,10 @@ export async function setup(ctx) {
   const vendor = await createVendor(admin, as, { status: 'approved' });
   const { rows } = await admin.query(
     `insert into public.requests (buyer_user_id, category_slug, area_slug, need_payload, status, request_source, request_ref)
-     values ($1, 'plumbing', 'lekki', '{"typeSlug":"repair","items":[{"serviceSlug":"leak-repair"}],"summary":"Fix a leak"}'::jsonb, 'active', 'web', 'ASK-PHOTO1')
+     values ($1, 'plumbing', 'lekki', '{"typeSlug":"repair","items":[{"serviceSlug":"leak-repair"}],"summary":"Fix a leak"}'::jsonb, 'active', 'web', $2)
      returning id`,
-    [buyerId],
+    // Other scenarios use this setup too, on the same database.
+    [buyerId, `ASK-${randomUUID().slice(0, 8).toUpperCase()}`],
   );
   const buyer = { userId: buyerId };
   const ensured = await one(as, buyer, 'select public.conversation_ensure_buyer_vendor($1, $2) as r', [rows[0].id, vendor.profileId]);
@@ -36,8 +37,9 @@ async function sendPhoto(as, who, conversationId, caption = null) {
   return { ...started, sent };
 }
 
-/** Staff can open a chat's photos for 15 minutes after opening the chat on the record (migration 299). */
+/** Opening a chat on the record lets staff see its small copies (migration 299); a full photo needs its own reason (404). */
 const staffOpens = async (ctx) => call(ctx.as, ctx.ops, 'select public.admin_request_chat((select request_id from public.conversations where id = $1))', [ctx.conversationId]);
+const staffOriginal = async (ctx, id) => call(ctx.as, ctx.ops, "select public.admin_open_media_original($1, 'checking a complaint')", [id]);
 
 export const tests = [
   {
@@ -94,6 +96,8 @@ export const tests = [
       const staff = () => call(as, ops, "select name from storage.objects where bucket_id = 'chat-media' and name = $1", [clean.path]);
       assert.equal((await staff()).rows.length, 0, 'not before staff open the chat on the record');
       await staffOpens(ctx);
+      assert.equal((await staff()).rows.length, 0, 'the full photo needs its own reason');
+      await staffOriginal(ctx, clean.photo_id);
       assert.equal((await staff()).rows.length, 1, 'staff can open a clean photo');
       const outsider = await call(as, stranger, "select name from storage.objects where bucket_id = 'chat-media' and name = $1", [clean.path]);
       assert.equal(outsider.rows.length, 0);
@@ -117,6 +121,7 @@ export const tests = [
       const msg = await admin.query('select body from public.messages where id = $1', [sent.sent.message_id]);
       assert.ok(!/0803/.test(msg.rows[0].body), 'the number is hidden');
       await admin.query("update public.chat_attachments set status = 'not_scanned' where id = $1", [sent.photo_id]);
+      await staffOriginal(ctx, sent.photo_id);
       const staff = await call(as, ops, "select name from storage.objects where bucket_id = 'chat-media' and name = $1", [sent.path]);
       assert.equal(staff.rows.length, 1);
       const peer = await call(as, vendor, "select name from storage.objects where bucket_id = 'chat-media' and name = $1", [sent.path]);

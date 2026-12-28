@@ -21,7 +21,11 @@ export {
   createHttpTranscriptionProvider,
   createStubTranscriptionProvider,
   createStubVirusScan,
+  checkChatMedia,
+  createNullImageInspector,
   ingestInboundMedia,
+  receiveChatMedia,
+  transcribeChatVoice,
   safeOutboundFilename,
   uploadWhatsAppMedia,
 } from '@askalert/channels';

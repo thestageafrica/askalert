@@ -4546,7 +4546,15 @@ var planLimitsSchema = external_exports.object({
   /** Whether the vendor may select statewide cover (All of State). */
   allowStatewide: external_exports.boolean().optional(),
   /** Max distinct states in a vendor coverage set. */
-  maxStates: external_exports.number().int().positive().optional()
+  maxStates: external_exports.number().int().positive().optional(),
+  /** Voice notes from WhatsApp may go into a chat or a request. */
+  voiceNotes: external_exports.boolean().optional(),
+  /** Chat photos each month. Absent on a paid plan: only the message allowance counts. */
+  photosPerMonth: external_exports.number().int().nonnegative().optional(),
+  /** How many messages each counts as on this plan, instead of the general setting. */
+  textWeight: external_exports.number().int().positive().optional(),
+  photoWeight: external_exports.number().int().positive().optional(),
+  voiceWeight: external_exports.number().int().positive().optional()
 }).strict();
 var planFeaturesSchema = external_exports.object({
   label: external_exports.string(),
@@ -4698,8 +4706,18 @@ var PLAN_CATALOGUE = [
     disabled: false
   })
 ];
+function listPlans(includeDisabled = false) {
+  return PLAN_CATALOGUE.filter((plan) => includeDisabled || !plan.disabled);
+}
 function getPlanById(planId) {
   return PLAN_CATALOGUE.find((plan) => plan.id === planId);
+}
+function defaultPlanForAudience(audience) {
+  const plan = listPlans().find((item) => item.audience === audience && item.priceMinor === 0);
+  if (!plan) {
+    throw new Error(`No free plan configured for ${audience}`);
+  }
+  return plan;
 }
 
 // packages/core/dist/entitlements.js
@@ -4741,6 +4759,9 @@ function isSubscriptionActive(state, now = /* @__PURE__ */ new Date()) {
   if (state.status !== "active") {
     return false;
   }
+  if (!state.endsAt) {
+    return true;
+  }
   const ends = Date.parse(state.endsAt);
   if (Number.isNaN(ends)) {
     return false;
@@ -4748,10 +4769,14 @@ function isSubscriptionActive(state, now = /* @__PURE__ */ new Date()) {
   return ends > now.getTime();
 }
 function getActivePlan(state, now = /* @__PURE__ */ new Date()) {
-  if (!isSubscriptionActive(state, now)) {
+  if (!isSubscriptionActive(state, now) && !(state.limits && state.status === "active")) {
     return null;
   }
-  return getPlanById(state.planId) ?? null;
+  const known = getPlanById(state.planId);
+  if (!state.limits) {
+    return known ?? null;
+  }
+  return { ...known ?? { ...defaultPlanForAudience(state.audience), id: state.planId }, limits: state.limits };
 }
 function checkEntitlement(state, action, context = {}) {
   const now = context.now ?? /* @__PURE__ */ new Date();
@@ -6888,9 +6913,29 @@ function stripPngMetadata(bytes) {
   }
   return concat(parts);
 }
+function stripWebpMetadata(bytes) {
+  if (bytes.length < 12 || chunkType(bytes, 0) !== "RIFF" || chunkType(bytes, 8) !== "WEBP") return bytes;
+  const parts = [bytes.slice(0, 12)];
+  let i = 12;
+  while (i + 8 <= bytes.length) {
+    const type = chunkType(bytes, i);
+    const size = ((bytes[i + 4] ?? 0) | (bytes[i + 5] ?? 0) << 8 | (bytes[i + 6] ?? 0) << 16) + (bytes[i + 7] ?? 0) * 16777216;
+    const end = Math.min(i + 8 + size + size % 2, bytes.length);
+    if (type !== "EXIF" && type !== "XMP ") {
+      const chunk = bytes.slice(i, end);
+      if (type === "VP8X" && chunk.length > 8) chunk[8] = (chunk[8] ?? 0) & ~12;
+      parts.push(chunk);
+    }
+    i = end;
+  }
+  const out = concat(parts);
+  new DataView(out.buffer).setUint32(4, out.length - 8, true);
+  return out;
+}
 function stripImageMetadata(bytes, mimeType) {
   if (mimeType === "image/jpeg") return stripJpegMetadata(bytes);
   if (mimeType === "image/png") return stripPngMetadata(bytes);
+  if (mimeType === "image/webp") return stripWebpMetadata(bytes);
   return bytes;
 }
 
@@ -7212,6 +7257,7 @@ async function maybeTranscribe(runtime, input, bytes, mimeType, now) {
       confidence: null,
       quality: cached.quality,
       blocked: false,
+      seconds: cached.durationSeconds,
       errorCode: cached.errorCode
     };
   }
@@ -7272,7 +7318,8 @@ async function maybeTranscribe(runtime, input, bytes, mimeType, now) {
     text: result.text.trim(),
     confidence: result.confidence,
     quality: result.quality ?? null,
-    blocked: false
+    blocked: false,
+    seconds: durationSeconds
   };
 }
 

@@ -22,6 +22,14 @@ export const planLimitsSchema = z
     allowStatewide: z.boolean().optional(),
     /** Max distinct states in a vendor coverage set. */
     maxStates: z.number().int().positive().optional(),
+    /** Voice notes from WhatsApp may go into a chat or a request. */
+    voiceNotes: z.boolean().optional(),
+    /** Chat photos each month. Absent on a paid plan: only the message allowance counts. */
+    photosPerMonth: z.number().int().nonnegative().optional(),
+    /** How many messages each counts as on this plan, instead of the general setting. */
+    textWeight: z.number().int().positive().optional(),
+    photoWeight: z.number().int().positive().optional(),
+    voiceWeight: z.number().int().positive().optional(),
   })
   .strict();
 

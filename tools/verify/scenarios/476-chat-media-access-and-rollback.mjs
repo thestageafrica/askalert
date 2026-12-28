@@ -1,0 +1,56 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { FILES, mediaChat } from '../chat-media-fixtures.mjs';
+
+export const title = 'Chat media: server functions are closed to apps, voice notes go after 30 days, and the four migrations roll back and go on again';
+
+export const setup = (ctx) => mediaChat(ctx);
+export const teardown = (c) => c.close();
+
+const SERVER = ['record_chat_media_check', 'record_request_photo_check', 'whatsapp_media_check', 'whatsapp_media_store'];
+const INTERNAL = ['chat_media_deliver', 'chat_media_refuse', 'chat_media_set_transcript', 'chat_media_tell_sender', 'chat_media_template', 'chat_media_quote',
+  'chat_message_units', 'chat_photo_allowance', 'chat_photos_this_month', 'chat_photos_today', 'chat_side_user', 'plan_shown_limits',
+  'request_photo_decide', 'request_photo_open', 'request_photo_queue_check', 'request_photo_tell_buyer', 'request_photo_viewer'];
+const APPS = ['admin_media_decide', 'admin_media_queue', 'admin_open_media_original', 'can_view_request_photo', 'chat_media_mine', 'my_chat_media_cost', 'request_photos'];
+const FILES_IN_ORDER = ['403_chat_media_weights', '404_chat_media_store', '405_chat_media_whatsapp', '406_request_photos_checked'];
+
+export const tests = [
+  {
+    name: 'who may call what',
+    async run({ admin }) {
+      const { rows } = await admin.query(
+        `select p.proname as name, has_function_privilege('anon', p.oid, 'execute') as anon, has_function_privilege('authenticated', p.oid, 'execute') as app
+           from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = any($1)`, [[...SERVER, ...INTERNAL, ...APPS]]);
+      assert.equal(rows.length, SERVER.length + INTERNAL.length + APPS.length);
+      for (const r of rows) assert.deepEqual([r.name, r.anon, r.app], [r.name, false, APPS.includes(r.name)]);
+      const table = (await admin.query("select relrowsecurity as rls from pg_class where oid = 'public.staff_media_opens'::regclass")).rows[0];
+      assert.equal(table.rls, true);
+      assert.equal((await admin.query("select has_table_privilege('authenticated', 'public.staff_media_opens', 'select') as r")).rows[0].r, false);
+    },
+  },
+  {
+    name: 'a voice note older than the file period is cleared, its words stay; a photo waits for its own switch',
+    async run(c) {
+      const voice = await c.fromPhone('vendor', FILES.ogg(3), { mime: 'audio/ogg' });
+      const photo = await c.fromPhone('vendor', FILES.jpg());
+      await c.check(voice.row.id, { heard: 'see you soon' });
+      await c.admin.query("update public.chat_attachments set created_at = now() - interval '31 days' where conversation_id = $1", [c.conversationId]);
+      const due = (await c.admin.query('select id from public.service_chat_photos_to_purge(200)')).rows.map((r) => r.id);
+      assert.deepEqual([due.includes(voice.row.id), due.includes(photo.row.id)], [true, false]);
+      const kept = (await c.admin.query('select body from public.messages where id = $1', [voice.row.message_id])).rows[0].body;
+      assert.match(kept, /see you soon/);
+    },
+  },
+  {
+    name: 'all four come off and go on again',
+    async run(c) {
+      const file = (name, down) => readFileSync(new URL(`../../../supabase/${down ? 'rollbacks' : 'migrations'}/20261211000${name}${down ? '.down' : ''}.sql`, import.meta.url), 'utf8');
+      for (const name of [...FILES_IN_ORDER].reverse()) await c.admin.query(file(name, true));
+      const left = (await c.admin.query("select proname from pg_proc where pronamespace = 'public'::regnamespace and proname = any($1)", [[...SERVER, ...INTERNAL, ...APPS]])).rows;
+      assert.deepEqual(left, []);
+      for (const name of FILES_IN_ORDER) await c.admin.query(file(name, false));
+      const { row } = await c.fromPhone('vendor', FILES.jpg());
+      assert.equal(await c.check(row.id), 'clean');
+    },
+  },
+];

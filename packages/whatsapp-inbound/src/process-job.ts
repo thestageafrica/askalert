@@ -7,6 +7,8 @@ import {
   parseLeadActionButtonReply,
   parseLeadAskButtonReply,
   parseLeadPickButtonReply,
+  type ChatMediaStored,
+  type ReceiveChatMediaInput,
 } from '@askalert/channels';
 import { parseAskQuestionButtonReply, parseChooseButtonReply, webLinks } from '@askalert/core';
 import {
@@ -65,6 +67,7 @@ import {
   parseFreeTextWithOptionalClaude,
   type ClaudeFreeTextClient,
 } from './claude-freetext';
+import { CHAT_KINDS_COPY, TEXT_FIRST_COPY, VOICE_PAID_COPY, mediaOffCopy, mediaRefusedCopy, mediaStoredCopy } from './chat-media-copy';
 import type { InboundEvent, StatusEvent, WhatsAppInboundConfig } from './types';
 
 export type IdentityRecord = {
@@ -113,7 +116,32 @@ export type InboundMediaIngestResult = {
   politeBody?: string;
 };
 
+/** A chat file kept while the sender picks a chat. The caption is masked. */
+type HeldMedia = { kind: 'image' | 'voice'; wamid: string; graphMediaId: string; sha256Hint?: string; caption: string | null };
+const heldMediaOf = (value: unknown): HeldMedia | null => {
+  const v = (value ?? {}) as Record<string, unknown>;
+  if ((v.kind !== 'image' && v.kind !== 'voice') || typeof v.wamid !== 'string' || typeof v.graphMediaId !== 'string') return null;
+  return {
+    kind: v.kind, wamid: v.wamid, graphMediaId: v.graphMediaId, caption: typeof v.caption === 'string' ? v.caption : null,
+    ...(typeof v.sha256Hint === 'string' ? { sha256Hint: v.sha256Hint } : {}),
+  };
+};
+
+/** Where a chat file would go, and whether this person may send it. */
+export type ChatMediaRoute = {
+  status: 'target' | 'ask' | 'lead' | 'closed' | 'none' | 'duplicate' | 'human_controlled';
+  role?: 'buyer' | 'vendor';
+  conversationId?: string;
+  allowed?: boolean;
+  reason?: string;
+  units?: number;
+  maxSeconds?: number;
+  voiceAllowed?: boolean;
+  options?: { conversationId: string; title: string }[];
+};
+
 export type InboundMediaHooks = {
+  receiveChat?: (input: ReceiveChatMediaInput) => Promise<ChatMediaStored>;
   ingest: (input: InboundMediaIngestInput) => Promise<InboundMediaIngestResult>;
   linkPhotos?: (threadId: string, requestId: string) => Promise<void>;
 };
@@ -373,6 +401,13 @@ export type WhatsAppStore = {
     identityId: string,
     limit: number,
   ) => Promise<{ allowed: boolean; noticeNeeded: boolean }>;
+  chatMediaCheck?: (input: {
+    identityId: string;
+    kind: 'image' | 'voice';
+    wamid: string;
+    contextWamid: string | null;
+    conversationId: string | null;
+  }) => Promise<ChatMediaRoute>;
   markLinkOutSent: (identityId: string, at: string) => Promise<void>;
   loadPlanState: (userId: string | null) => Promise<import('@askalert/core').UserPlanState | null>;
   markWebhookProcessed: (eventIds: string[], errorCode?: string) => Promise<void>;
@@ -865,6 +900,91 @@ async function processInboundEventInner(
     const sentId = (result: { status?: string; messageId?: string }): string | undefined =>
       result.status === 'sent' ? result.messageId : undefined;
 
+    /** Asks which chat a message is for, and keeps it for a few minutes. */
+    const askWhichChat = async (all: { conversationId: string; title: string }[], payload: Record<string, unknown>): Promise<void> => {
+      await store.setPendingAction?.(
+        identity.id,
+        'relay_chat_pick',
+        payload,
+        CHAT_PICK_HOLD_MINUTES,
+      );
+      const options = all.slice(0, 10);
+      // Tell the chats apart: the other side's name (a vendor's business, a buyer's first name) and the request title.
+      const parties = await Promise.all(
+        options.map(async (o) => {
+          try {
+            return (await store.chatParty?.({ identityId: identity.id, conversationId: o.conversationId })) ?? null;
+          } catch {
+            return null;
+          }
+        }),
+      );
+      const partyCounts = new Map<string, number>();
+      for (const name of parties) if (name) partyCounts.set(name, (partyCounts.get(name) ?? 0) + 1);
+      // Two chats with the same name (one vendor, two requests) are told apart by the request title.
+      const labelFor = (i: number): string => {
+        const name = parties[i];
+        return name && partyCounts.get(name) === 1 ? name : options[i]!.title;
+      };
+      const titles = pickTitles(options.map((_, i) => labelFor(i)), options.length <= 3 ? 20 : 24);
+      const askBody = [
+        CHAT_PICK_COPY,
+        ...options.map((o, i) => `${i + 1}. ${parties[i] ? `${parties[i]}, ` : ''}${o.title}`),
+      ].join('\n');
+      const asked = await store.enqueueOutbox({
+        identityId: identity.id,
+        threadId: thread.id,
+        idempotencyKey: `relay-ask:${event.wamid}`,
+        payload:
+          options.length <= 3
+            ? {
+                channel: 'whatsapp',
+                kind: 'interactive_buttons',
+                body: askBody,
+                buttons: options.map((o, i) => ({ id: `relay:pick:${o.conversationId}`, title: titles[i] ?? `Chat ${i + 1}` })),
+              }
+            : {
+                channel: 'whatsapp',
+                kind: 'list',
+                body: CHAT_PICK_COPY,
+                buttonLabel: 'Choose chat',
+                rows: options.map((o, i) => ({
+                  id: `relay:pick:${o.conversationId}`,
+                  title: titles[i] ?? `Chat ${i + 1}`,
+                  description: o.title.slice(0, 72),
+                })),
+              },
+        status: initialOutboxStatus(config, identity.phoneE164),
+      });
+      if (asked.inserted) outbox += 1;
+      ctx.outcome = 'ambiguous';
+    };
+
+    /** Takes in a photo or voice note for one chat and tells its sender what happened to it. */
+    const sendChatMedia = async (file: HeldMedia, check: ChatMediaRoute, key: string): Promise<void> => {
+      const tell = async (body: string): Promise<void> => {
+        if (await writeOutbox(store, config, identity, thread.id, key, body)) outbox += 1;
+      };
+      const conversationId = check.conversationId!;
+      const planUrl = `${config.siteUrl.replace(/\/$/, '')}${check.role === 'vendor' ? '/vendor/plan/' : '/app/plan/'}`;
+      ctx.conversationId = conversationId;
+      if (check.role === 'vendor') await enterVendorMode();
+      ctx.outcome = 'refused';
+      if (!check.allowed) return tell(mediaRefusedCopy(file.kind, check.reason, check, planUrl));
+      if (!media?.receiveChat) return tell(mediaOffCopy(file.kind));
+      let stored: ChatMediaStored;
+      try {
+        stored = await media.receiveChat({ ...file, identityId: identity.id, conversationId, maxSeconds: check.maxSeconds ?? 60 });
+      } catch {
+        store.log(assertLogSafe({ event: 'chat_media_failed', wamid: event.wamid, code: 'failed' }));
+        stored = { status: 'refused', reason: 'failed' };
+      }
+      if (stored.status === 'duplicate') return;
+      if (stored.status !== 'stored') return tell(mediaRefusedCopy(file.kind, stored.reason, check, planUrl));
+      ctx.outcome = 'routed';
+      await tell(mediaStoredCopy(file.kind, await partyFor(conversationId, check.role === 'vendor' ? 'buyer' : 'vendor'), stored.units, stored.filtered === true));
+    };
+
     if (!rate.allowed) {
       if (rate.noticeNeeded) {
         const inserted = await writeOutbox(
@@ -982,6 +1102,74 @@ async function processInboundEventInner(
       }
     }
 
+    // The answer to "I heard: ...". Yes makes it the typed request; no throws it away.
+    const heard = /^voice:(yes|no)$/.exec(event.replyId ?? '')?.[1];
+    let fromVoice = false;
+    if (heard && !identity.blocked && store.getPendingAction && store.clearPendingAction) {
+      const kept = await store.getPendingAction(identity.id);
+      const words = kept?.kind === 'voice_heard' && typeof kept.payload.body === 'string' ? kept.payload.body : null;
+      if (words) await store.clearPendingAction(identity.id);
+      if (!words || heard === 'no') {
+        const body = words ? 'No problem. Send another voice note, or type what you need.' : PICK_EXPIRED_COPY;
+        if (await writeOutbox(store, config, identity, thread.id, `voice-answer:${event.wamid}`, body)) outbox += 1;
+        return { outbox };
+      }
+      event = { ...event, kind: 'text', text: words, replyId: undefined };
+      fromVoice = true;
+    }
+
+    // A photo or voice note that belongs to a buyer and vendor chat goes there, before the request flow can take it and
+    // before anything reads a message without words as the end of a flow.
+    if (
+      store.chatMediaCheck && event.mediaRef?.id && !identity.blocked && !detectCommandKeyword(event.text)
+      && (event.kind === 'image' || event.kind === 'audio' || event.kind === 'document' || event.kind === 'video')
+    ) {
+      const kind = event.kind === 'audio' ? 'voice' : 'image';
+      const waiting = (await store.getPendingAction?.(identity.id)) ?? null;
+      const say = async (body: string): Promise<InboundResult> => {
+        if (await writeOutbox(store, config, identity, thread.id, `chat-media:${event.wamid}`, body)) outbox += 1;
+        return { outbox };
+      };
+      const isFile = event.kind === 'document' || event.kind === 'video';
+      if (waiting?.kind === 'buyer_ask_prompt' || waiting?.kind === 'vendor_ask_prompt') return say(isFile ? CHAT_KINDS_COPY : TEXT_FIRST_COPY);
+      const replyTo = waiting?.kind === 'relay_reply' ? String(waiting.payload.conversationId ?? '') || null : null;
+      // An open request, or a vendor's sign-up, takes the file unless it answers a chat message.
+      const open = replyTo ? null : (await store.loadConversationState(thread.id)).session;
+      const elsewhere = !replyTo && ((open !== null && open.step !== 'done' && open.step !== 'cancelled') || identity.identityState === 'vendor_intake');
+      const swiped = Boolean(event.contextWamid && store.isVendorMessage && (await store.isVendorMessage(identity.id, event.contextWamid)));
+      const route = await store.chatMediaCheck({
+        identityId: identity.id, kind, wamid: event.wamid, contextWamid: event.contextWamid ?? null, conversationId: replyTo,
+      });
+      if (route.status === 'duplicate') return { outbox, quiet: 'duplicate' };
+      if (!elsewhere || swiped) {
+        const file: HeldMedia = {
+          kind, wamid: event.wamid, graphMediaId: event.mediaRef.id,
+          ...(event.mediaRef.sha256 ? { sha256Hint: event.mediaRef.sha256 } : {}),
+          caption: event.text ? await textToHold(event.text) : null,
+        };
+        if (isFile && (route.status === 'target' || route.status === 'ask')) return say(CHAT_KINDS_COPY);
+        if (route.status === 'target') {
+          if (replyTo) await store.clearPendingAction?.(identity.id);
+          // The support chat with staff is over once the hold is past its time; the photo's own answer says enough.
+          if (!thread.staffHeld || (await store.expireHumanHold?.(thread.id, HUMAN_HOLD_HOURS))) {
+            await sendChatMedia({ ...file, caption: event.text ?? null }, route, `chat-media:${event.wamid}`);
+            return { outbox };
+          }
+        } else if (route.status === 'ask' && route.options?.length && !thread.staffHeld) {
+          if (route.role === 'vendor') await enterVendorMode();
+          await askWhichChat(route.options, { media: file });
+          return { outbox };
+        } else if (route.status === 'lead') {
+          await enterVendorMode();
+          return say(TEXT_FIRST_COPY);
+        } else if (route.status === 'closed') {
+          return say(mediaRefusedCopy(kind, 'chat_closed'));
+        }
+      }
+      // A voice note that describes a request is part of paid plans too: nothing is downloaded or written down.
+      if (event.kind === 'audio' && route.voiceAllowed === false && !thread.staffHeld && !thread.humanControlled) return say(VOICE_PAID_COPY);
+    }
+
     let captureEvent: InboundEvent = event;
     let skipCaptureForMedia = false;
     let voiceConfirm: string | null = null;
@@ -1029,6 +1217,23 @@ async function processInboundEventInner(
               claude,
             );
             spoken = maskContactDetails(normalised.text).text;
+          }
+          if (event.kind === 'audio' && store.setPendingAction) {
+            // Nothing is asked for until the person has read what we heard and said it is right.
+            if (store.updateMessageBody) await store.updateMessageBody(messageInsert.id, spoken);
+            await store.setPendingAction(identity.id, 'voice_heard', { body: spoken.slice(0, 1500) }, DEFAULT_QUESTION_EXPIRY_MINUTES);
+            const asked = await store.enqueueOutbox({
+              identityId: identity.id,
+              threadId: thread.id,
+              idempotencyKey: `voice-heard:${event.wamid}`,
+              payload: {
+                channel: 'whatsapp', kind: 'buttons', body: `I heard: "${spoken.slice(0, 900)}"\n\nIs that right?`,
+                buttons: [{ id: 'voice:yes', title: 'Yes, that is right' }, { id: 'voice:no', title: 'No, try again' }],
+              },
+              status: initialOutboxStatus(config, identity.phoneE164),
+            });
+            if (asked.inserted) outbox += 1;
+            return { outbox };
           }
           captureEvent = { ...event, text: spoken };
           if (store.updateMessageBody) {
@@ -1545,6 +1750,15 @@ async function processInboundEventInner(
     const pickedChat = event.replyId ? RELAY_PICK.exec(event.replyId) : null;
     if (pickedChat?.[1] && store.relayReply && store.getPendingAction && store.clearPendingAction) {
       const held = await store.getPendingAction(identity.id);
+      const heldMedia = held?.kind === 'relay_chat_pick' ? heldMediaOf(held.payload.media) : null;
+      if (heldMedia && store.chatMediaCheck) {
+        await store.clearPendingAction(identity.id);
+        const route = await store.chatMediaCheck({ identityId: identity.id, kind: heldMedia.kind, wamid: heldMedia.wamid, contextWamid: null, conversationId: pickedChat[1] });
+        if (route.status === 'duplicate') return { outbox, quiet: 'duplicate' };
+        if (route.status === 'target') await sendChatMedia(heldMedia, route, `chat-media:${event.wamid}`);
+        else if (await writeOutbox(store, config, identity, thread.id, `chat-media:${event.wamid}`, mediaRefusedCopy(heldMedia.kind, 'chat_closed'))) outbox += 1;
+        return { outbox };
+      }
       const heldBody = held?.kind === 'relay_chat_pick' && typeof held.payload.body === 'string' ? held.payload.body : null;
       if (!heldBody) {
         if (await writeOutbox(store, config, identity, thread.id, `relay-pick-expired:${event.wamid}`, PICK_EXPIRED_COPY)) outbox += 1;
@@ -1872,6 +2086,7 @@ async function processInboundEventInner(
       identity.identityState === 'vendor_intake' && store.flowYields ? await store.flowYields(identity.id) : false;
     if (
       store.relayReply &&
+      !fromVoice &&
       !draftClaims &&
       inboundText &&
       !event.replyId &&
@@ -1888,62 +2103,7 @@ async function processInboundEventInner(
           if (await writeOutbox(store, config, identity, thread.id, `relay-ask-refused:${event.wamid}`, MESSAGE_REFUSED_COPY)) outbox += 1;
           return { outbox };
         }
-        await store.setPendingAction(
-          identity.id,
-          'relay_chat_pick',
-          { body: await textToHold(inboundText) },
-          CHAT_PICK_HOLD_MINUTES,
-        );
-        const options = result.options.slice(0, 10);
-        // Tell the chats apart: the other side's name (a vendor's business, a buyer's first name) and the request title.
-        const parties = await Promise.all(
-          options.map(async (o) => {
-            try {
-              return (await store.chatParty?.({ identityId: identity.id, conversationId: o.conversationId })) ?? null;
-            } catch {
-              return null;
-            }
-          }),
-        );
-        const partyCounts = new Map<string, number>();
-        for (const name of parties) if (name) partyCounts.set(name, (partyCounts.get(name) ?? 0) + 1);
-        // Two chats with the same name (one vendor, two requests) are told apart by the request title.
-        const labelFor = (i: number): string => {
-          const name = parties[i];
-          return name && partyCounts.get(name) === 1 ? name : options[i]!.title;
-        };
-        const titles = pickTitles(options.map((_, i) => labelFor(i)), options.length <= 3 ? 20 : 24);
-        const askBody = [
-          CHAT_PICK_COPY,
-          ...options.map((o, i) => `${i + 1}. ${parties[i] ? `${parties[i]}, ` : ''}${o.title}`),
-        ].join('\n');
-        const asked = await store.enqueueOutbox({
-          identityId: identity.id,
-          threadId: thread.id,
-          idempotencyKey: `relay-ask:${event.wamid}`,
-          payload:
-            options.length <= 3
-              ? {
-                  channel: 'whatsapp',
-                  kind: 'interactive_buttons',
-                  body: askBody,
-                  buttons: options.map((o, i) => ({ id: `relay:pick:${o.conversationId}`, title: titles[i] ?? `Chat ${i + 1}` })),
-                }
-              : {
-                  channel: 'whatsapp',
-                  kind: 'list',
-                  body: CHAT_PICK_COPY,
-                  buttonLabel: 'Choose chat',
-                  rows: options.map((o, i) => ({
-                    id: `relay:pick:${o.conversationId}`,
-                    title: titles[i] ?? `Chat ${i + 1}`,
-                    description: o.title.slice(0, 72),
-                  })),
-                },
-          status: initialOutboxStatus(config, identity.phoneE164),
-        });
-        if (asked.inserted) outbox += 1;
-        ctx.outcome = 'ambiguous';
+        await askWhichChat(result.options, { body: await textToHold(inboundText) });
         return { outbox };
       }
       if (result.status === 'lead' && result.leadId && store.resolveLeadContext && store.relayAskMessage) {

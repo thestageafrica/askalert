@@ -296,9 +296,27 @@ export async function ingestInboundMedia(
   };
 }
 
+type TranscribeRuntime = Pick<MediaRuntime, 'config' | 'records' | 'transcription'>;
+type TranscribeInput = Pick<IngestInboundMediaInput, 'identityId' | 'userId' | 'graphMediaId' | 'planState' | 'pilotOverride'>;
+
+/** A chat voice note in words, or null when there are none to give: silence, no service, or today's limit reached. */
+export async function transcribeChatVoice(
+  runtime: TranscribeRuntime,
+  input: { identityId: string; userId: string | null; mediaKey: string; bytes: Uint8Array; mimeType: string },
+): Promise<{ text: string | null; seconds: number | null }> {
+  const spoken = await maybeTranscribe(
+    runtime,
+    { identityId: input.identityId, userId: input.userId, graphMediaId: input.mediaKey, planState: null, pilotOverride: false },
+    input.bytes,
+    input.mimeType,
+    new Date(),
+  );
+  return { text: spoken.text || null, seconds: spoken.seconds ?? null };
+}
+
 async function maybeTranscribe(
-  runtime: MediaRuntime,
-  input: IngestInboundMediaInput,
+  runtime: TranscribeRuntime,
+  input: TranscribeInput,
   bytes: Uint8Array,
   mimeType: string,
   now: Date,
@@ -309,6 +327,7 @@ async function maybeTranscribe(
   blocked: boolean;
   errorCode?: string | null;
   politeBody?: string;
+  seconds?: number | null;
 }> {
   const cached = await runtime.records.findTranscript?.(input.graphMediaId);
   if (cached && (cached.transcript || cached.errorCode)) {
@@ -317,6 +336,7 @@ async function maybeTranscribe(
       confidence: null,
       quality: cached.quality,
       blocked: false,
+      seconds: cached.durationSeconds,
       errorCode: cached.errorCode,
     };
   }
@@ -379,5 +399,6 @@ async function maybeTranscribe(
     confidence: result.confidence,
     quality: result.quality ?? null,
     blocked: false,
+    seconds: durationSeconds,
   };
 }
