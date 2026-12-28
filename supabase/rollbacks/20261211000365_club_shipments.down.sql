@@ -1,0 +1,13 @@
+drop function if exists public.admin_save_club_pickup(text, integer);
+drop function if exists public.admin_club_claims(uuid, text, integer);
+drop function if exists public.club_open_claim(uuid, text, text);
+drop function if exists public.club_confirm_received(uuid);
+drop function if exists public.admin_club_collect(uuid, text);
+drop function if exists public.club_tracking(uuid);
+drop function if exists public.admin_add_club_milestone(uuid, text, text, date, date);
+drop function if exists public.club_milestone_rank(text);
+drop table if exists public.club_claims;
+drop table if exists public.club_pickups;
+drop table if exists public.club_milestones;
+alter table public.club_settings drop column if exists pickup_info;
+notify pgrst, 'reload schema';
