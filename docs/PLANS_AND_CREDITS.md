@@ -59,17 +59,25 @@ before credit was kept in kobo and has not been reviewed.
 
 ## Existing plans
 
-The migration adds the new details to existing subscriptions and changes no balance, allowance or date. A plan with no
-end date cannot exist in the table today, so none becomes "legacy, no end date". Paid plans from before the change have
-no price on record, so they carry no upgrade credit. To count them on the live project (read only):
+The migration adds the new details to existing subscriptions and changes no balance, allowance or date. This read-only
+query counts them on the live project, before or after migration 370. It returns counts only:
 
 ```sql
-select s.mode, p.name, s.status, count(*) as plans,
-       count(*) filter (where s.price_paid_minor is null) as no_price_on_record,
-       count(*) filter (where s.ends_at is null) as no_end_date
-  from public.subscriptions s join public.plans p on p.id = s.plan_id
- group by 1, 2, 3 order by 1, 2, 3;
+select s.mode, count(*) as paid_plans,
+       count(*) filter (where s.ends_at is null) as no_end_date,
+       count(*) filter (where to_jsonb(s) ->> 'price_paid_minor' is null) as no_recorded_price,
+       count(*) filter (where s.status = 'active' and s.ends_at <= now()) as end_date_in_the_past
+  from public.subscriptions s
+ where s.status::text in ('active', 'scheduled') and s.plan_id not in ('plan_buyer_free', 'plan_vendor_free')
+ group by s.mode order by s.mode;
 ```
+
+- **No end date:** always 0, because the table does not allow it. Any other number is a fault to report.
+- **No recorded price:** a plan staff gave, or an old purchase that could not be matched to its payment. Before migration
+  370 every plan counts here. The plan works as normal until its end date and renews at today's price; it only carries no
+  value into an upgrade. Nothing to do unless that person upgrades and asks, when a super admin can add credit on their page.
+- **End date in the past:** the person falls to the next paid plan or the free plan the next time the plan is read, or
+  when the hourly job `askalert-plan-reminders` runs. Count again after an hour. If it is still above 0, the job is not running.
 
 ## Public plans page and landing page
 
