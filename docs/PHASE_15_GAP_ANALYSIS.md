@@ -94,3 +94,21 @@ accounts were designed for services, so club money is tracked in its own batch l
 | AskAlert's fee on a batch | typed per batch in the cost sheet |
 | VAT on goods | only on AskAlert's fee, until your accountant says otherwise |
 | Refund reserve percentage | 10 |
+
+## Built (Part B)
+
+| Prompt | Migration | Scenario that shows it | Not built |
+|---|---|---|---|
+| 151 | 360 | 385, 393 | nothing |
+| 152 | 361 | 386 | photo upload; changing a supplier, product or batch means typing its ID and all its fields again |
+| 153 | 362 | 386 | photo on a request |
+| 154 | 363 | 388 | real money (sandbox lock); a scheduled job that closes a window on its own |
+| 155 | 364 | 388 | daily Flutterwave reconciliation |
+| 156 | 365 | 390 | WhatsApp templates; photos |
+| 157 | 366 | 390 | dollar payment and conversion |
+| 158 | 367 | 390 | screenshots |
+
+Scenarios 387, 389, 391 and 392 in the table above were folded into 386, 388 and 390.
+
+**Pilot attestation:** what was run is the scenarios above against a local database. No browser walk-through, no
+screenshot, no live or sandbox payment call and no message send was made.

@@ -24,6 +24,9 @@ const MONEY = [
   'admin_payout_reconciliation', 'admin_get_payout_method', 'admin_fees_report',
   'admin_list_notifications', 'admin_mark_notification_read', 'admin_mark_all_notifications_read', 'admin_list_my_roles',
   'admin_approve_payout', 'admin_reject_payout_approval', 'admin_cancel_payout_approval', 'admin_payout_approvals',
+  // Money in wallets (Phase 14) and in Ivy Club (Phase 15).
+  'admin_wallet_mismatches', 'admin_club_overview', 'admin_list_club_batches', 'admin_list_club_orders', 'admin_club_batch_money',
+  'admin_add_club_cost', 'admin_club_order_evidence', 'admin_club_rates', 'admin_club_metrics',
 ];
 
 /** What this caller gets: 'ran', or the error. Whatever the call changes is rolled back. */

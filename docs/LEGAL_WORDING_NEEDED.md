@@ -65,3 +65,36 @@ Not published. Credit packs are switched off until this wording is agreed.
   notice says this.]
 - Assistant photo reading is **not built**. Before it can be: [the consent text a person accepts before the first
   reading, and the name and location of the AI provider the photo is sent to].
+
+---
+
+# Phase 15: Ivy Business Club
+
+Not published. The club is switched off (`club_enabled`), and its payments are off and locked to the provider's test
+mode (`club_payments`). The drafts below are for the lawyer to change; none of them is on the Terms or Privacy pages.
+
+## Pre-order terms (version `preorder-v1`, shown beside the Pay button)
+
+- Draft: "I am pre-ordering from AskAlert, delivery dates are estimates, and if the shipment is cancelled my payment
+  is returned."
+- [AskAlert is the seller of record. Who is responsible for import duty, standards approval and product safety.]
+- [What "estimate" means: how late a shipment may be before a member may cancel.]
+- [Cancelling: today a member may cancel while the payment window is open; after the lock only staff can.]
+- [Whether the processing fee is returned on each kind of refund. Today the existing fee refund rules apply.]
+- [Claims: 48 hours from pickup for damaged, missing or wrong goods, and what evidence is accepted.]
+- [Pickup: 14 days to collect, and what happens to goods not collected.]
+- [When the price of an unpaid shipment may change with the exchange rate.]
+
+## Other wording
+
+- [The joining fee, if a super admin ever sets one above zero: refundable or not. Today joining is free.]
+- [Export interest consent. Draft: "I agree that AskAlert may keep these details and contact me about Export." How
+  long they are kept and how a person asks for removal.]
+- [Business buyers: what AskAlert keeps about a business name and CAC number.]
+- [Holding members' money for goods not yet delivered: whether this needs a licence or a separate account. This must
+  be answered before `club_payments` is used outside test mode.]
+
+## Not built
+
+- Paying or pricing in dollars. It needs a legal and foreign-exchange decision first.
+- Any prize, draw, cash reward or referral money.

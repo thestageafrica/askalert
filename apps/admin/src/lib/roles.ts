@@ -19,7 +19,7 @@ export const roleLabels: Record<AdminUiRole, string> = {
 };
 
 /** Finance is given the money screens and nothing else. The server refuses the rest whatever is shown. */
-const FINANCE_PAGES = ['/payments', '/payouts', '/reports/fees', '/notifications'];
+const FINANCE_PAGES = ['/payments', '/payouts', '/reports/fees', '/notifications', '/club'];
 export function mayOpenPage(role: AdminUiRole, path: string): boolean {
   return role !== 'finance' || FINANCE_PAGES.some((page) => path === page || path.startsWith(`${page}/`));
 }

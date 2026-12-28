@@ -14,8 +14,13 @@ There are **five** admin roles. The database allows no others (`user_roles.role`
 
 ## Screens
 
-**Finance** sees only Payments (with each payment's page), Payouts, the Fees report and its own notifications. Any other
-address says "Ask a super admin". On a payment it sees staff names but not the buyer's name (shown as "Hidden"), and
+**Finance** sees only Payments (with each payment's page), Payouts, the Fees report, Ivy Club and its own notifications. Any other
+address says "Ask a super admin".
+
+On **Ivy Club**, super admin and Finance see money (costs, margin, batch money, order evidence) and record money paid
+out. Only a super admin changes prices, rates, settings, products and testers, cancels a batch or refunds a claim.
+Operations moves batches, adds shipment steps, confirms pickups and checks businesses, and sees no money. Support and
+Read-only see counts and lists only. On a payment it sees staff names but not the buyer's name (shown as "Hidden"), and
 no provider settings, bank account checks, audit log link or check with the provider.
 
 For the other four, every screen is open except **Staff**, which only a super admin sees. What differs is what they can see and do on it. This table summarises the permission rules in the code; the screens were not clicked through for it, and the function table below is the exact list.
