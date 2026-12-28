@@ -80,3 +80,26 @@ export const refusedFor = async (ctx, who, sql, params = []) => {
     return error.message;
   }
 };
+
+const STEPS = ['ordered', 'warehouse', 'consolidated', 'shipped', 'customs', 'arrived_hub', 'ready_for_pickup'];
+export const step = (ctx, who, batchId, milestone) => one(ctx, who, 'select public.admin_add_club_milestone($1, $2) as r', [batchId, milestone]);
+/** One paid order in a full shipment, taken as far as `upTo` (or collected). */
+export async function delivered(ctx, { collect = true, upTo = 'ready_for_pickup' } = {}) {
+  const me = await buyer(ctx);
+  const made = await openBatch(ctx, { target: 1 }, [me]);
+  const order = await checkout(ctx, me, made.batchId);
+  await pay(ctx, order.payment_id);
+  for (const s of STEPS.slice(0, STEPS.indexOf(upTo) + 1)) await step(ctx, made.sup, made.batchId, s);
+  if (collect) {
+    const { pickup } = await one(ctx, me, 'select public.club_tracking($1) as r', [order.order_id]);
+    await one(ctx, made.sup, 'select public.admin_club_collect($1, $2) as r', [order.order_id, pickup.code]);
+  }
+  return { ...made, me, order };
+}
+export const notices = async (ctx, who, title) =>
+  (await ctx.admin.query('select body, deep_link from public.notifications where user_id = $1 and ($2::text is null or title = $2) order by created_at', [who.userId, title ?? null]).catch(async () =>
+    ctx.admin.query('select * from public.notifications where user_id = $1 and ($2::text is null or title = $2) order by created_at', [who.userId, title ?? null]))).rows;
+/** Put the club switches back as they were found. */
+export async function clubOff(ctx) {
+  for (const key of ['club_savings_claims', 'club_payments', 'club_enabled']) await flip(ctx, key, false);
+}
