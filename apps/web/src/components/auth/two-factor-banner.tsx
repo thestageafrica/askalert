@@ -17,17 +17,17 @@ export function TwoFactorBanner() {
   const pathname = usePathname() || '/';
   if (!twoFactorBannerShows(user?.factors, Boolean(user), pathname)) return null;
   return (
-    <aside
-      aria-label="Security warning"
-      className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 bg-[color-mix(in_srgb,var(--danger)_78%,black)] px-4 py-2 text-center text-sm font-semibold text-white"
-    >
-      <p>Your account is not protected by two-factor authentication. Set it up now.</p>
-      <Link
-        href="/app/account/security/"
-        className="inline-flex min-h-11 items-center rounded-full bg-white px-4 text-sm font-bold text-navy-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-      >
-        Set up
-      </Link>
-    </aside>
+    <div role="status" className="border-b border-notice-danger-border bg-notice-danger px-4 py-2 text-center text-sm leading-5 text-notice-danger-text">
+      <p>
+        Your account is not protected by two-factor authentication.{' '}
+        {/* Padding on an inline link widens the tap area without making the notice taller. */}
+        <Link
+          href="/app/account/security/#two-factor"
+          className="rounded-sm py-3 font-semibold underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-notice-danger-text"
+        >
+          Set it up now.
+        </Link>
+      </p>
+    </div>
   );
 }

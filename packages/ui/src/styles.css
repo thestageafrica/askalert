@@ -19,6 +19,10 @@
   --success: #1fb86b;
   --warning: #f5b301;
   --danger: #e5484d;
+  /* A calm warning line: red text on a light red tint (6:1). */
+  --notice-danger: #fef3f2;
+  --notice-danger-text: #b42318;
+  --notice-danger-border: #fecdca;
 
   --background: var(--surface);
   --foreground: var(--navy-900);
@@ -34,6 +38,9 @@
 
 .dark {
   --orange-text: var(--orange-400);
+  --notice-danger: #2d1214;
+  --notice-danger-text: #fda29b;
+  --notice-danger-border: #7a271a;
   --background: var(--navy-950);
   --foreground: var(--surface);
   --card: var(--navy-900);
@@ -62,6 +69,9 @@
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-danger: var(--danger);
+  --color-notice-danger: var(--notice-danger);
+  --color-notice-danger-text: var(--notice-danger-text);
+  --color-notice-danger-border: var(--notice-danger-border);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
