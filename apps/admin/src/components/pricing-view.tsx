@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Button, Input } from '@askalert/ui';
 import { GROUP_NAMES, PRICE_NAMES, groupsSchema, historyName, historyValue, isCount, pricingSchema, showPrice, typedValue, type PriceField, type PriceGroups, type Pricing } from '../lib/pricing';
-import { catalogSchema, planProblem, type PlanCatalog } from '../lib/plan-catalog';
+import { catalogSchema, planProblem, planVersionsSchema, type PlanCatalog, type PlanVersion } from '../lib/plan-catalog';
 import { can } from '../lib/permissions';
 import { useAdminStore } from '../lib/admin-store';
 import { adminRpc } from '../lib/admin-rpc';
@@ -12,6 +12,7 @@ import { LoadingRows, Notice, PageHeader, Panel } from './admin-ui';
 import { CreditPacksPanel } from './credit-packs-panel';
 import { Gate } from './gate';
 import { PlanCatalogEditor } from './plan-catalog-editor';
+import { PlanVersionsPanel } from './plan-versions-panel';
 
 const when = (iso: string) => new Date(iso).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Africa/Lagos' });
 
@@ -44,6 +45,7 @@ export function PricingView() {
   const { role } = useAdminStore();
   const [pricing, setPricing] = useState<Pricing | null>(null);
   const [catalog, setCatalog] = useState<PlanCatalog | null>(null);
+  const [versions, setVersions] = useState<PlanVersion[]>([]);
   const [groups, setGroups] = useState<PriceGroups>([]);
   const [reason, setReason] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
@@ -52,13 +54,15 @@ export function PricingView() {
   const load = useCallback(async () => {
     const client = adminBrowserClient();
     if (!client) return setNotice('Sign in required.');
-    const [p, g, c] = await Promise.all([adminRpc(client, 'admin_get_pricing'), adminRpc(client, 'admin_list_price_groups'), adminRpc(client, 'admin_get_plan_catalog')]);
+    const [p, g, c, v] = await Promise.all([adminRpc(client, 'admin_get_pricing'), adminRpc(client, 'admin_list_price_groups'), adminRpc(client, 'admin_get_plan_catalog'), adminRpc(client, 'admin_plan_versions')]);
     const parsed = pricingSchema.safeParse(p.data);
     if (p.error || !parsed.success) return setNotice('Could not read the prices.');
     setPricing(parsed.data);
     const plans = catalogSchema.safeParse(c.data);
     if (plans.success) setCatalog(plans.data);
     else setNotice('Could not read the plans.');
+    const old = planVersionsSchema.safeParse(v.data);
+    if (old.success) setVersions(old.data);
     const list = groupsSchema.safeParse(g.data);
     if (list.success) setGroups(list.data);
   }, []);
@@ -124,6 +128,7 @@ export function PricingView() {
             </div>
           </Panel>
           {can(role, 'admin_save_credit_pack') ? <CreditPacksPanel /> : null}
+          {versions.length > 0 ? <PlanVersionsPanel versions={versions} editable={editable} ready={reason.trim().length >= 10} change={(fn, args) => void change(fn, args)} /> : null}
           <Panel title="Change history">
             {pricing.history.length === 0 ? <p className="text-sm text-muted-foreground">No change yet.</p> : (
               <ul className="space-y-2">

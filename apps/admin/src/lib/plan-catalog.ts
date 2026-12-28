@@ -113,6 +113,13 @@ const ERRORS: readonly [string, string][] = [
 ];
 export const planProblem = (message: string) => ERRORS.find(([code]) => message.includes(code))?.[1] ?? 'Not saved. Try again.';
 
+export const planVersionsSchema = z.array(z.object({
+  plan_id: z.string(), name: z.string(), mode: z.enum(['buyer', 'vendor']), version: z.number().int(), current: z.boolean(),
+  // Null: replaced before prices were kept with versions, so restoring it changes only the allowances.
+  price_minor: z.number().int().nullable(), limits: z.record(z.unknown()), note: z.string(), at: z.string(),
+}));
+export type PlanVersion = z.infer<typeof planVersionsSchema>[number];
+
 export const offeredPlansSchema = z.array(z.object({ slug: z.string(), name: z.string(), audience: z.string() }));
 
 export const userPlanSchema = z.object({

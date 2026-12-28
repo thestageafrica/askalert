@@ -92,6 +92,7 @@ export const ACTIONS = {
   admin_save_category_group: SUPER,
   admin_save_price: SUPER,
   admin_publish_plan: SUPER,
+  admin_restore_plan_version: SUPER,
   admin_save_plan: SUPER,
   admin_save_term_discount: SUPER,
   admin_save_plan_setting: SUPER,

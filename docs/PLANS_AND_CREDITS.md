@@ -57,6 +57,14 @@ sending stops only when credit does not cover the next one. The price is `relay_
 `entitlement_credit_costs`. It is 5, and credit is kept in kobo, so an extra chat message costs ₦0.05. That figure dates from
 before credit was kept in kobo and has not been reviewed.
 
+## Restoring a plan version
+
+Admin → Pricing and plans → Plan versions lists the last 20 versions of each plan. **Restore this version** publishes the old
+price and allowances as a new version (super admin, a reason of at least 10 characters, recorded in the audit log). It is for new
+purchases only. A figure outside today's limits is refused, and an allowance the old version did not have keeps today's figure.
+Wording, badge and order are not part of a version. For Buyer Starter and Vendor Pro, a version replaced before migration 379
+has no known price (the price was a separate setting), so restoring it brings back the allowances and keeps today's price.
+
 ## Existing plans
 
 The migration adds the new details to existing subscriptions and changes no balance, allowance or date. This read-only
@@ -93,4 +101,3 @@ fixed.
 ## Not built
 
 - Plan refunds. The policy questions are in `docs/LEGAL_WORDING_NEEDED.md`.
-- "Roll back" to an earlier plan version. The old figures are in the change history; type them in again.
