@@ -4288,10 +4288,14 @@ function isSubscriptionActive(state, now = /* @__PURE__ */ new Date()) {
   return ends > now.getTime();
 }
 function getActivePlan(state, now = /* @__PURE__ */ new Date()) {
-  if (!isSubscriptionActive(state, now)) {
+  if (!isSubscriptionActive(state, now) && !(state.limits && state.status === "active")) {
     return null;
   }
-  return getPlanById(state.planId) ?? null;
+  const known = getPlanById(state.planId);
+  if (!state.limits) {
+    return known ?? null;
+  }
+  return { ...known ?? { ...defaultPlanForAudience(state.audience), id: state.planId }, limits: state.limits };
 }
 function checkEntitlement(state, action, context = {}) {
   const now = context.now ?? /* @__PURE__ */ new Date();
