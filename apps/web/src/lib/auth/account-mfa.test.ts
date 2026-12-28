@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { freshCheck, replaceRecoveryCodes, turnOff, useRecovery, verifySecondStep, type MfaDeps } from '../../../../../supabase/functions/_shared/account-mfa';
+import { freshCheck, replaceRecoveryCodes, turnOff, useRecovery as spendRecovery, verifySecondStep, type MfaDeps } from '../../../../../supabase/functions/_shared/account-mfa';
 import { makeRecoveryCodes, normaliseRecoveryCode } from '../../../../../supabase/functions/_shared/recovery-codes';
 import { secondStepOwed } from './second-step-owed';
 import { secondStepState, usedPassword, tokenClaims } from '../../../../../supabase/functions/_shared/second-step';
@@ -72,11 +72,11 @@ describe('two-factor', () => {
 
   it('takes a recovery code once, emails, and locks after five wrong ones', async () => {
     const deps = make();
-    expect(await useRecovery(deps, user, 'AAAAA BBBBB')).toEqual({ ok: true });
+    expect(await spendRecovery(deps, user, 'AAAAA BBBBB')).toEqual({ ok: true });
     expect(deps.mail).toHaveBeenCalledWith(user.email, 'recovery_used');
-    expect(await useRecovery(deps, user, 'aaaaa-bbbbb')).toEqual({ ok: false, code: 'wrong_recovery_code' });
-    for (let i = 0; i < 4; i += 1) await useRecovery(deps, user, 'nope');
-    expect(await useRecovery(deps, user, 'aaaaa-bbbbb')).toEqual({ ok: false, code: 'locked' });
+    expect(await spendRecovery(deps, user, 'aaaaa-bbbbb')).toEqual({ ok: false, code: 'wrong_recovery_code' });
+    for (let i = 0; i < 4; i += 1) await spendRecovery(deps, user, 'nope');
+    expect(await spendRecovery(deps, user, 'aaaaa-bbbbb')).toEqual({ ok: false, code: 'locked' });
   });
 
   it('needs a current code for new codes, and lets a recovery code stand in when turning off', async () => {
