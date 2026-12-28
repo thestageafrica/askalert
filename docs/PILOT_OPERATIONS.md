@@ -163,6 +163,7 @@ Super admin or operations. Every decision needs a reason.
 | **Dispute/Support → Booking issues** (or the case in **Inbox**) | Full refund, part refund, or release to the vendor |
 | **Dispute/Support → Visit cases** | Phone both sides first, then decide |
 | **Bookings** (missed visit) | **Refund the buyer** or **Confirm outcome** |
+| **Payments → the plan payment → Refund plan** (or the user's page) | **Refund plan**: super admin or finance only. Read the figures and the policy result first. The plan ends at once |
 
 ### After you approve: send the money
 
