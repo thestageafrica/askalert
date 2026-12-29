@@ -6,22 +6,26 @@ import { authClient } from '../../lib/auth/supabase-auth';
 import {
   PHOTO_TYPES,
   addCasePhoto,
+  listSupportMoney,
+  moneyLabel,
   optionLabel,
   submitSupportCase,
-  type CaseType,
+  submitSupportTicket,
   type SupportMode,
+  type SupportMoney,
   type SupportOption,
 } from '../../lib/app/support-remote';
 import { overMb, useAppLimit } from '../../lib/app/app-limits';
-import { ChevronDownIcon, ImageIcon, LifebuoyIcon, ShieldAlertIcon, XIcon } from './icons';
+import { ChevronDownIcon, ImageIcon, XIcon } from './icons';
 
 const TOPICS = [
-  { value: 'general', label: 'General question' },
-  { value: 'request', label: 'A request or job' },
-  { value: 'payment', label: 'Payments' },
-  { value: 'vendor', label: 'Vendors' },
-  { value: 'account', label: 'My account' },
-];
+  { value: 'payment', label: 'Payment', text: 'A charge, refund or payout.' },
+  { value: 'booking', label: 'Request or booking', text: 'A question about a job.' },
+  { value: 'dispute', label: 'Dispute', text: 'Something went wrong with a job.' },
+  { value: 'account', label: 'My account', text: 'Sign-in, plan or details.' },
+  { value: 'other', label: 'Something else', text: 'Anything you need.' },
+] as const;
+type Topic = (typeof TOPICS)[number]['value'];
 const MAX_PHOTOS = 5;
 const fieldClass =
   'min-h-11 w-full rounded-2xl border border-border bg-card-muted px-3.5 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500';
@@ -60,9 +64,11 @@ export function NewCaseSheet({
   onCreated: (result: { id: string; kind: 'claim' | 'ticket'; payoutFrozen: boolean; photosFailed: number }) => void;
 }) {
   const photoMb = useAppLimit('case_photo_mb');
-  const [type, setType] = useState<CaseType>('dispute');
+  const [topic, setTopic] = useState<Topic>('payment');
+  const [money, setMoney] = useState<SupportMoney[]>([]);
+  const [moneyId, setMoneyId] = useState('');
+  const type = topic === 'dispute' ? 'dispute' : 'support';
   const [requestId, setRequestId] = useState('');
-  const [category, setCategory] = useState('general');
   const [subject, setSubject] = useState('');
   const [message, setMessage] = useState('');
   const [files, setFiles] = useState<File[]>([]);
@@ -71,8 +77,14 @@ export function NewCaseSheet({
   const [touched, setTouched] = useState(false);
 
   useEffect(() => {
-    if (open && initialRequestId) setRequestId(initialRequestId);
+    if (!open || !initialRequestId) return;
+    setRequestId(initialRequestId);
+    setTopic('dispute');
   }, [open, initialRequestId]);
+  useEffect(() => {
+    const client = authClient();
+    if (open && client) void listSupportMoney(client, mode).then(setMoney);
+  }, [open, mode]);
 
   const previews = useMemo(() => files.map((file) => URL.createObjectURL(file)), [files]);
   useEffect(() => () => previews.forEach((url) => URL.revokeObjectURL(url)), [previews]);
@@ -94,14 +106,11 @@ export function NewCaseSheet({
     if (invalid) return;
     setBusy(true);
     setProblem(null);
-    const result = await submitSupportCase(client, {
-      mode,
-      type,
-      requestId: requestId || null,
-      category,
-      subject: subject.trim(),
-      message: message.trim(),
-    });
+    const words = { mode, requestId: topic === 'account' || topic === 'other' ? null : requestId || null, subject: subject.trim(), message: message.trim() };
+    const result =
+      type === 'dispute'
+        ? await submitSupportCase(client, { ...words, type, category: 'general' })
+        : await submitSupportTicket(client, { ...words, category: topic, money: topic === 'payment' ? (money.find((m) => m.id === moneyId) ?? null) : null });
     if (!result.ok) {
       setBusy(false);
       return setProblem(result.error);
@@ -116,61 +125,43 @@ export function NewCaseSheet({
     setMessage('');
     setFiles([]);
     setRequestId('');
+    setMoneyId('');
     setTouched(false);
     onCreated({ id: result.id, kind: result.kind, payoutFrozen: result.payoutFrozen, photosFailed });
   };
 
-  const choices: { value: CaseType; title: string; text: string; icon: React.ReactNode }[] = [
-    {
-      value: 'dispute',
-      title: 'Dispute',
-      text: mode === 'vendor' ? 'A problem with a lead, a job or a payment.' : 'Something went wrong with a job or a payment.',
-      icon: <ShieldAlertIcon size={22} />,
-    },
-    { value: 'support', title: 'General support', text: 'Questions about your account, plan or how AskAlert works.', icon: <LifebuoyIcon size={22} /> },
-  ];
-
   return (
-    <Sheet open={open} onOpenChange={onOpenChange} title="New request" className="sm:max-w-xl">
+    <Sheet open={open} onOpenChange={onOpenChange} title="Get help" className="sm:max-w-xl">
       <form onSubmit={(e) => void submit(e)} noValidate className="space-y-5">
         <fieldset>
-          <legend className="text-sm font-bold text-foreground">What do you need?</legend>
-          <div className="mt-2 grid gap-2 sm:grid-cols-2">
-            {choices.map((choice) => (
+          <legend className="text-sm font-bold text-foreground">What is it about?</legend>
+          <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {TOPICS.map((choice) => (
               <button
                 key={choice.value}
                 type="button"
-                aria-pressed={type === choice.value}
-                onClick={() => setType(choice.value)}
+                aria-pressed={topic === choice.value}
+                onClick={() => setTopic(choice.value)}
                 className={cn(
-                  'flex min-h-11 items-start gap-3 rounded-2xl border p-3.5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500',
-                  type === choice.value ? 'border-orange-500 bg-orange-500/10' : 'border-border bg-card hover:border-orange-500/40',
+                  'min-h-16 rounded-2xl border p-3 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500',
+                  topic === choice.value ? 'border-orange-500 bg-orange-500/10' : 'border-border bg-card hover:border-orange-500/40',
                 )}
               >
-                <span
-                  className={cn(
-                    'flex size-9 shrink-0 items-center justify-center rounded-xl',
-                    type === choice.value ? 'bg-orange-500 text-navy-900' : 'bg-card-muted text-foreground',
-                  )}
-                >
-                  {choice.icon}
-                </span>
-                <span>
-                  <span className="block text-sm font-extrabold text-foreground">{choice.title}</span>
-                  <span className="mt-0.5 block text-xs text-muted-foreground">{choice.text}</span>
-                </span>
+                <span className="block text-sm font-extrabold text-foreground">{choice.label}</span>
+                <span className="mt-0.5 block text-xs text-muted-foreground">{choice.text}</span>
               </button>
             ))}
           </div>
         </fieldset>
 
-        {type === 'support' ? (
-          <Field id="case-topic" label="Topic">
+        {topic === 'payment' && money.length > 0 ? (
+          <Field id="case-money" label="Which payment? (optional)">
             <div className="relative">
-              <select id="case-topic" value={category} onChange={(e) => setCategory(e.target.value)} className={cn(fieldClass, 'appearance-none pr-10')}>
-                {TOPICS.map((t) => (
-                  <option key={t.value} value={t.value}>
-                    {t.label}
+              <select id="case-money" value={moneyId} onChange={(e) => setMoneyId(e.target.value)} className={cn(fieldClass, 'appearance-none pr-10')}>
+                <option value="">Not about a particular one</option>
+                {money.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {moneyLabel(m)}
                   </option>
                 ))}
               </select>
@@ -179,6 +170,7 @@ export function NewCaseSheet({
           </Field>
         ) : null}
 
+        {topic === 'account' || topic === 'other' ? null : (
         <Field
           id="case-request"
           label={type === 'dispute' ? `Which ${about} is it about?` : `Which ${about}? (optional)`}
@@ -204,6 +196,7 @@ export function NewCaseSheet({
             <ChevronDownIcon size={18} className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
           </div>
         </Field>
+        )}
 
         {type === 'dispute' && chosen?.booked ? (
           <p role="status" className="rounded-2xl border border-warning/50 bg-warning/10 p-3 text-xs text-foreground">

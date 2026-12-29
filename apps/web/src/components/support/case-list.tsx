@@ -1,7 +1,7 @@
 'use client';
 
 import { cn } from '@askalert/ui';
-import { caseNote, caseRef, filterCases, lastActivityAt, relativeTime, tabCounts, type CaseTab } from '../../lib/app/support-view';
+import { caseChip, caseNote, caseRef, filterCases, lastActivityAt, relativeTime, tabCounts, type CaseTab } from '../../lib/app/support-view';
 import type { SupportCase } from '../../lib/app/support-remote';
 import { LifebuoyIcon, SearchIcon, ShieldAlertIcon } from './icons';
 import { StatusBadge } from './status-badge';
@@ -111,7 +111,7 @@ export function CaseList({
                         {item.kind === 'claim' ? 'Dispute' : 'Support'} · {caseRef(item)}
                       </span>
                       <span className="flex shrink-0 items-center gap-1.5 normal-case tracking-normal">
-                        {note.tone === 'action' ? <span className="size-2 rounded-full bg-orange-500" aria-hidden /> : null}
+                        {item.unread ? <span className="rounded-full bg-orange-500 px-1.5 py-0.5 text-[10px] font-extrabold text-navy-900">New</span> : null}
                         {relativeTime(lastActivityAt(item), now)}
                       </span>
                     </span>
@@ -127,7 +127,7 @@ export function CaseList({
                       <span className={cn('truncate text-xs', note.tone === 'action' ? 'font-extrabold text-orange-text' : 'text-muted-foreground')}>
                         {note.text}
                       </span>
-                      <StatusBadge status={item.status} />
+                      <StatusBadge status={caseChip(item)} />
                     </span>
                   </span>
                 </button>

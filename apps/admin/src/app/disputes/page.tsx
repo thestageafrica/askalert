@@ -12,6 +12,7 @@ import { SupportInboxDesk } from '../../components/support/support-inbox-desk';
 import { LoadingRows } from '../../components/admin-ui';
 import { cn } from '@askalert/ui';
 import { useUrlFilter } from '../../components/url-filters';
+import { useAdminStore } from '../../lib/admin-store';
 
 const TABS = [
   { value: 'inbox', label: 'Inbox' },
@@ -27,11 +28,13 @@ type Tab = (typeof TABS)[number]['value'];
 
 function Desks() {
   const [raw, setTab] = useUrlFilter('tab');
-  const tab: Tab = TABS.some((t) => t.value === raw) ? (raw as Tab) : 'inbox';
+  // Finance reads support messages about money. The other desks refuse that role.
+  const inboxOnly = useAdminStore().role === 'finance';
+  const tab: Tab = !inboxOnly && TABS.some((t) => t.value === raw) ? (raw as Tab) : 'inbox';
   return (
     <div className="space-y-5">
       <div role="tablist" aria-label="Desks" className="-mx-1 flex gap-1.5 overflow-x-auto px-1 aa-scroll">
-        {TABS.map((t) => (
+        {(inboxOnly ? [] : TABS).map((t) => (
           <button
             key={t.value}
             type="button"

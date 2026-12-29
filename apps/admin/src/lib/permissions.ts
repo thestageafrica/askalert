@@ -9,6 +9,7 @@ const OPS: readonly AdminRole[] = ['super_admin', 'operations'];
 const STAFF: readonly AdminRole[] = ['super_admin', 'operations', 'support'];
 const SUPPORT: readonly AdminRole[] = ['super_admin', 'support'];
 const SUPER_FINANCE: readonly AdminRole[] = ['super_admin', 'finance'];
+const STAFF_FINANCE: readonly AdminRole[] = ['super_admin', 'operations', 'support', 'finance'];
 const OPS_FINANCE: readonly AdminRole[] = ['super_admin', 'operations', 'finance'];
 
 export const ACTIONS = {
@@ -141,6 +142,11 @@ export const ACTIONS = {
   admin_verify_club_business: OPS,
   admin_save_credit_pack: SUPER,
   admin_set_ticket_status: STAFF,
+  admin_support_assign: STAFF,
+  admin_support_join: STAFF,
+  admin_support_link: STAFF,
+  admin_support_note: STAFF_FINANCE,
+  admin_save_ready_reply: OPS,
   admin_set_unit_costs: OPS,
   admin_set_vendor_check: OPS,
   admin_set_viewing_rules: SUPER,

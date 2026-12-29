@@ -6,6 +6,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { AskAlertSupabase } from '@askalert/db';
 import { z } from 'zod';
 import { appLimit, overMb } from './app-limits';
+import { compressChatImage } from './chat-media';
 
 function remote(client: AskAlertSupabase): SupabaseClient {
   return client as unknown as SupabaseClient;
@@ -36,6 +37,16 @@ const disputeSchema = z.object({
   refund_waiting: z.boolean(),
 });
 
+const moneySchema = z.object({
+  kind: z.enum(['payment', 'payout']),
+  id: z.string(),
+  purpose: z.string(),
+  status: z.string(),
+  amount_minor: z.number().int(),
+  at: z.string(),
+});
+export type SupportMoney = z.infer<typeof moneySchema>;
+
 const caseSchema = z.object({
   kind: z.enum(['claim', 'ticket']),
   id: z.string(),
@@ -56,6 +67,15 @@ const caseSchema = z.object({
   photos: z.array(z.object({ id: z.string(), path: z.string(), status: z.enum(['scanning', 'clean', 'rejected', 'not_scanned']) })),
   /** Only on a dispute. */
   dispute: disputeSchema.optional(),
+  category: z.string().nullable().optional(),
+  unread: z.boolean().optional(),
+  money: moneySchema.nullable().optional(),
+  /** A finished support message can be opened again until then. */
+  reopen_until: z.string().nullable().optional(),
+  can_rate: z.boolean().optional(),
+  rating: z.number().int().nullable().optional(),
+  /** This message was joined with another one. */
+  joined_ref: z.string().nullable().optional(),
 });
 export type SupportCase = z.infer<typeof caseSchema>;
 
@@ -67,9 +87,14 @@ export const CASE_STATUS_LABEL: Record<SupportCase['status'], string> = {
   closed: 'Closed',
 };
 
-/** Replies stop once a dispute is decided; a support message can be reopened until it is closed. */
-export function canReply(item: Pick<SupportCase, 'kind' | 'status' | 'dispute'>): boolean {
-  if (item.kind === 'ticket') return item.status !== 'closed';
+/** A finished support message can be opened again for a few days. */
+export function canReopen(item: Pick<SupportCase, 'kind' | 'status' | 'reopen_until'>, now: number): boolean {
+  return item.kind === 'ticket' && (item.status === 'resolved' || item.status === 'closed') && Boolean(item.reopen_until && Date.parse(item.reopen_until) > now);
+}
+
+/** Replies stop once a dispute is decided or a support message is finished. A finished one is opened again first. */
+export function canReply(item: Pick<SupportCase, 'kind' | 'status' | 'dispute' | 'reopen_until'>): boolean {
+  if (item.kind === 'ticket') return item.status === 'open' || item.status === 'in_progress' || (item.status === 'resolved' && item.reopen_until === undefined);
   return (item.status === 'open' || item.status === 'under_review') && item.dispute?.can_add !== false;
 }
 
@@ -106,6 +131,10 @@ const ERROR_TEXT: Record<string, string> = {
   case_closed: 'This case is closed. Start a new one if you still need help.',
   photo_limit: 'You can add up to 5 photos to a case.',
   photo_type: 'Use a JPG, PNG or WebP photo.',
+  payment_not_yours: 'We could not find that payment on your account.',
+  reopen_ended: 'This message is too old to open again. Start a new one and we will help.',
+  not_finished: 'You can rate this once it is finished.',
+  note_length: 'Keep the note under 300 characters.',
 };
 
 export function supportError(message: string | undefined): string {
@@ -146,6 +175,56 @@ export async function submitSupportCase(
     : { ok: false, error: supportError(undefined) };
 }
 
+const PURPOSE: Readonly<Record<string, string>> = {
+  payout: 'Payout to you',
+  plan: 'Plan',
+  buyer_starter: 'Plan',
+  vendor_pro: 'Plan',
+  credit_topup: 'Credit top-up',
+  club_order: 'Ivy Club order',
+  inspection_fee: 'Visit fee',
+};
+
+/** "Payout to you · ₦18,000 · 4 Jan". */
+export function moneyLabel(money: SupportMoney): string {
+  const naira = new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', minimumFractionDigits: money.amount_minor % 100 === 0 ? 0 : 2, maximumFractionDigits: money.amount_minor % 100 === 0 ? 0 : 2 }).format(money.amount_minor / 100);
+  const day = new Date(money.at).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', timeZone: 'Africa/Lagos' });
+  return [PURPOSE[money.purpose] ?? 'Job payment', naira, day].join(' · ');
+}
+
+export async function listSupportMoney(client: AskAlertSupabase, mode: SupportMode): Promise<SupportMoney[]> {
+  const { data, error } = await remote(client).rpc('support_money_options', { p_mode: mode });
+  const parsed = z.array(moneySchema).safeParse(data);
+  return !error && parsed.success ? parsed.data : [];
+}
+
+export async function submitSupportTicket(
+  client: AskAlertSupabase,
+  input: { mode: SupportMode; requestId: string | null; category: string; money: SupportMoney | null; subject: string; message: string },
+): Promise<{ ok: true; id: string; kind: 'ticket'; payoutFrozen: false } | { ok: false; error: string }> {
+  const { data, error } = await remote(client).rpc('submit_support_ticket', {
+    p_mode: input.mode,
+    p_category: input.category,
+    p_request_id: input.requestId,
+    p_money_kind: input.money?.kind ?? null,
+    p_money_id: input.money?.id ?? null,
+    p_subject: input.subject,
+    p_message: input.message,
+  });
+  const parsed = z.object({ id: z.string() }).safeParse(data);
+  return !error && parsed.success ? { ok: true, id: parsed.data.id, kind: 'ticket', payoutFrozen: false } : { ok: false, error: supportError(error?.message) };
+}
+
+async function act(client: AskAlertSupabase, fn: string, args: Record<string, unknown>): Promise<Result> {
+  const { error } = await remote(client).rpc(fn, args);
+  return error ? { ok: false, error: supportError(error.message) } : { ok: true };
+}
+export const markCaseRead = (client: AskAlertSupabase, item: Pick<SupportCase, 'kind' | 'id'>) =>
+  act(client, 'support_case_read', { p_kind: item.kind, p_id: item.id });
+export const reopenCase = (client: AskAlertSupabase, item: Pick<SupportCase, 'id'>) => act(client, 'support_reopen', { p_ticket_id: item.id });
+export const rateCase = (client: AskAlertSupabase, item: Pick<SupportCase, 'kind' | 'id'>, score: number, note: string) =>
+  act(client, 'support_rate', { p_kind: item.kind, p_id: item.id, p_score: score, p_note: note.trim() || null });
+
 export async function replyToCase(client: AskAlertSupabase, item: Pick<SupportCase, 'kind' | 'id'>, body: string): Promise<Result> {
   const { error } = await remote(client).rpc('support_case_reply', { p_kind: item.kind, p_id: item.id, p_body: body });
   return error ? { ok: false, error: supportError(error.message) } : { ok: true };
@@ -155,12 +234,15 @@ export const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
 export async function addCasePhoto(client: AskAlertSupabase, item: Pick<SupportCase, 'kind' | 'id'>, file: File): Promise<Result> {
   if (!PHOTO_TYPES.includes(file.type)) return { ok: false, error: ERROR_TEXT.photo_type! };
-  if (overMb(file.size, 'case_photo_mb')) return { ok: false, error: `That photo is larger than ${appLimit('case_photo_mb')} MB.` };
-  const started = await remote(client).rpc('support_start_photo', { p_kind: item.kind, p_id: item.id, p_content_type: file.type });
+  // Drawn again on the phone, so where it was taken does not leave with it.
+  const small = await compressChatImage(file, 0);
+  if (!small.ok) return { ok: false, error: small.error };
+  if (overMb(small.blob.size, 'case_photo_mb')) return { ok: false, error: `That photo is larger than ${appLimit('case_photo_mb')} MB.` };
+  const started = await remote(client).rpc('support_start_photo', { p_kind: item.kind, p_id: item.id, p_content_type: small.mime });
   if (started.error) return { ok: false, error: supportError(started.error.message) };
   const row = z.object({ photo_id: z.string(), path: z.string() }).safeParse(started.data);
   if (!row.success) return { ok: false, error: supportError(undefined) };
-  const uploaded = await remote(client).storage.from('case-evidence').upload(row.data.path, file, { contentType: file.type });
+  const uploaded = await remote(client).storage.from('case-evidence').upload(row.data.path, small.blob, { contentType: small.mime });
   if (uploaded.error) return { ok: false, error: 'The photo did not upload. Check your connection and try again.' };
   const submitted = await remote(client).rpc('support_submit_photo', { p_photo_id: row.data.photo_id });
   return submitted.error ? { ok: false, error: supportError(submitted.error.message) } : { ok: true };

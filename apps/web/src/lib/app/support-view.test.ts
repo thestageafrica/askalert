@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SupportCase } from './support-remote';
-import { caseNote, caseRef, caseSteps, filterCases, groupByDay, needsYourReply, relativeTime, tabCounts } from './support-view';
+import { caseChip, caseNote, caseRef, caseSteps, filterCases, groupByDay, needsYourReply, relativeTime, tabCounts } from './support-view';
 
 const NOW = Date.parse('2026-12-15T12:00:00Z');
 const make = (patch: Partial<SupportCase>): SupportCase => ({
@@ -36,6 +36,13 @@ describe('Dispute/Support view logic', () => {
     expect(caseNote(make({})).text).toBe('Waiting for AskAlert');
     expect(caseNote(make({ messages: [msg(false, 'admin', '2026-12-15T10:00:00Z')] }))).toEqual({ text: 'AskAlert replied. Your turn', tone: 'action' });
     expect(caseNote(make({ status: 'resolved' })).tone).toBe('done');
+  });
+
+  it('says whose turn it is on the chip, and where a joined message went', () => {
+    expect(caseChip(make({ messages: [msg(false, 'admin', '2026-12-15T10:00:00Z')] }))).toBe('waiting');
+    expect(caseChip(make({ status: 'in_progress' }))).toBe('in_progress');
+    expect(caseNote(make({ kind: 'ticket', status: 'resolved' })).text).toBe('Answered');
+    expect(caseNote(make({ kind: 'ticket', status: 'closed', joined_ref: 'SP-123456' })).text).toBe('Joined with SP-123456');
   });
 
   it('moves the progress bar with the status', () => {

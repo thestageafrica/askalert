@@ -23,8 +23,14 @@ export function needsYourReply(item: Pick<SupportCase, 'status' | 'messages'>): 
   return isOpenCase(item) && last !== undefined && !last.mine;
 }
 
+/** The word on the chip: whose turn it is matters more than our own stage names. */
+export function caseChip(item: Pick<SupportCase, 'status' | 'messages'>): SupportCase['status'] | 'waiting' {
+  return needsYourReply(item) ? 'waiting' : item.status;
+}
+
 export function caseNote(item: SupportCase): { text: string; tone: Tone } {
-  if (!isOpenCase(item)) return { text: item.status === 'resolved' ? 'Decided' : 'Closed', tone: 'done' };
+  if (item.joined_ref) return { text: `Joined with ${item.joined_ref}`, tone: 'done' };
+  if (!isOpenCase(item)) return { text: item.status === 'closed' ? 'Closed' : item.kind === 'claim' ? 'Decided' : 'Answered', tone: 'done' };
   if (needsYourReply(item)) {
     const who = item.messages.at(-1)?.role === 'admin' ? 'AskAlert replied' : 'The other side replied';
     return { text: `${who}. Your turn`, tone: 'action' };

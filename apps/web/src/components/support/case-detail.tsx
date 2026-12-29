@@ -7,15 +7,20 @@ import { authClient } from '../../lib/auth/supabase-auth';
 import {
   PHOTO_TYPES,
   addCasePhoto,
+  canReopen,
   canReply,
+  markCaseRead,
+  moneyLabel,
   replyToCase,
   type SupportCase,
   type SupportMode,
 } from '../../lib/app/support-remote';
-import { caseRef, caseSteps, groupByDay, timeOfDay } from '../../lib/app/support-view';
+import { caseChip, caseRef, caseSteps, groupByDay, timeOfDay } from '../../lib/app/support-view';
 import { Avatar } from '../app/avatar';
 import { ProgressSteps } from '../app/list-card';
 import { CasePhotos } from './case-photos';
+import { CaseRating } from './case-rating';
+import { ReopenCase } from './reopen-case';
 import { DisputeDeadlines, DisputeDecision } from './dispute-outcome';
 import { ChevronLeftIcon, ClockIcon, LinkIcon, PaperclipIcon, SendIcon } from './icons';
 import { StatusBadge } from './status-badge';
@@ -79,6 +84,13 @@ export function CaseDetail({
     setError(null);
   }, [item.id]);
 
+  // Opening it reads it. The list is read again once, so the "New" mark goes.
+  useEffect(() => {
+    const client = authClient();
+    if (item.unread && client) void markCaseRead(client, item).then((r) => (r.ok ? onChanged() : undefined));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each new message, not for each new item object
+  }, [item.id, item.messages.length, item.unread]);
+
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }, [item.messages.length]);
@@ -135,7 +147,7 @@ export function CaseDetail({
             {item.subject || item.job_title || 'Reported issue'}
           </h2>
         </div>
-        <StatusBadge status={item.status} className="mt-1" />
+        <StatusBadge status={caseChip(item)} className="mt-1" />
       </header>
 
       <div className="flex-1 space-y-5 px-3 py-5 sm:px-5 lg:overflow-y-auto">
@@ -169,6 +181,13 @@ export function CaseDetail({
           </div>
         ) : null}
 
+        {item.money ? <p className="text-sm text-muted-foreground">Payment: <span className="font-bold text-foreground">{moneyLabel(item.money)}</span></p> : null}
+        {item.joined_ref ? (
+          <p role="status" className="rounded-2xl bg-card-muted p-3.5 text-sm text-foreground">
+            We joined this with <span className="font-extrabold">{item.joined_ref}</span>, so everything is in one place. Carry on there.
+          </p>
+        ) : null}
+
         <ProgressSteps label="Case progress" steps={steps} current={current} />
 
         <DisputeDeadlines item={item} now={now} />
@@ -200,6 +219,7 @@ export function CaseDetail({
             </li>
           ))}
         </ol>
+        {item.can_rate ? <CaseRating key={`rate-${item.id}`} item={item} onChanged={onChanged} /> : null}
         <div ref={endRef} />
       </div>
 
@@ -265,9 +285,11 @@ export function CaseDetail({
             Ctrl+Enter to send. Photos are seen only by you and AskAlert. Phone numbers and links are hidden from the other side.
           </p>
         </form>
+      ) : canReopen(item, now) ? (
+        <ReopenCase item={item} onChanged={onChanged} />
       ) : (
         <p className="border-t border-border/60 bg-card-muted px-5 py-4 text-center text-sm text-muted-foreground">
-          {item.status === 'open' || item.status === 'under_review' ? 'AskAlert is reading everything both sides sent.' : `This case is ${item.status === 'closed' ? 'closed' : 'decided'}. Need more help? Start a new request.`}
+          {item.status === 'open' || item.status === 'under_review' ? 'AskAlert is reading everything both sides sent.' : `This case is ${item.kind === 'claim' && item.status !== 'closed' ? 'decided' : 'closed'}. Need more help? Start a new one.`}
         </p>
       )}
     </section>

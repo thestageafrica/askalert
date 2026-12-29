@@ -88,7 +88,7 @@ export function SupportCentreView({ mode }: { mode: SupportMode }) {
           </p>
         </div>
         <Button className="min-h-11 gap-2" onClick={() => setSheetOpen(true)}>
-          <PlusIcon size={18} /> New request
+          <PlusIcon size={18} /> Get help
         </Button>
       </div>
 
@@ -197,7 +197,7 @@ function EmptyCases({ mode, onNew }: { mode: SupportMode; onNew: () => void }) {
           : 'If a job goes wrong or you need a hand, tell us here and we will step in.'}
       </p>
       <Button className="mt-5 min-h-11 gap-2" onClick={onNew}>
-        <PlusIcon size={18} /> New request
+        <PlusIcon size={18} /> Get help
       </Button>
     </div>
   );

@@ -310,3 +310,11 @@ a one-way hash of it to recognise them, and an encrypted copy so that we can rep
   vendors see it."]
 - [A voice note is turned into words by a speech service and the recording is deleted. Name the provider and the country. Draft shown
   to the person: "We write down what you say. The recording is deleted."]
+
+# Support
+
+- [Support messages, photos and our staff's private notes about them are kept with the account. How long, and whether private notes are
+  given to a person who asks for a copy of their data.]
+- [Finance staff can read support messages about payments. The Privacy Policy's list of who sees what should say so.]
+- [Reply times (8 hours for the first answer, 24 for the next) are internal targets. Nothing in the app promises them. Tell us before
+  they are shown to people.]

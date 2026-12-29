@@ -9,37 +9,38 @@ import { useSearchParams } from 'next/navigation';
 import type { AskAlertSupabase } from '@askalert/db';
 import { Button, cn } from '@askalert/ui';
 import {
-  fetchSupportCases,
+  CATEGORY_LABELS,
+  dueLabel,
+  fetchSupportQueue,
   replySupportCase,
   setTicketStatus,
   supportPhotoUrl,
   waitingAge,
   type AdminSupportCase,
-  type CaseFilter,
+  type QueueFilters,
+  type ReadyReply,
+  type SupportQueue,
 } from '../../lib/support-admin';
 import { disputeListSchema, type DisputeRow } from '../../lib/booking-disputes';
 import { adminBrowserClient } from '../../lib/supabase-browser';
 import { adminRpc } from '../../lib/admin-rpc';
+import { paymentHref } from '../../lib/payment-links';
+import { mayOpenPage } from '../../lib/roles';
 import { formatNairaFromKobo } from '../../lib/format-naira';
 import { EmptyState, ErrorState, FILTER_FIELD_CLASS, FilterChips, KeyFacts, LoadingRows, Notice, PageHeader, Panel, StatGrid, StatTile, StatusBadge } from '../admin-ui';
 import type { Tone } from '../../lib/status-tone';
+import { CaseTools } from './case-tools';
+import { ReadyReplies } from './ready-replies';
+import { useAdminStore } from '../../lib/admin-store';
 import { BookingIssueResolution, ClaimResolution, DecidedCase } from './case-resolution';
 
-type View = 'needs_reply' | 'open' | 'done' | 'all';
-type Kind = 'all' | 'claim' | 'ticket';
-
-const QUICK = [
-  'Thanks for reaching out. We are looking into this now.',
-  'Please add photos or screenshots of the problem.',
-  'We have spoken to both sides and will update you shortly.',
-  'This is now resolved. Reply here if anything is still wrong.',
-];
+const EVERYTHING: QueueFilters = { status: 'waiting', kind: '', category: '', assignee: '', side: '', older: '', search: '' };
 const isOpen = (c: AdminSupportCase) => c.status === 'open' || c.status === 'under_review' || c.status === 'in_progress';
 const ref = (c: AdminSupportCase) => `${c.kind === 'claim' ? 'DS' : 'SP'}-${c.id.replace(/-/g, '').slice(0, 6).toUpperCase()}`;
 const when = (iso: string) => new Date(iso).toLocaleString('en-NG', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Lagos' });
 const lastAt = (c: AdminSupportCase) => c.messages.at(-1)?.created_at ?? c.created_at;
 /** AskAlert has not answered since the last message from a person. */
-const awaitingStaff = (c: AdminSupportCase) => isOpen(c) && (c.messages.at(-1)?.role ?? c.opened_by) !== 'admin';
+const awaitingStaff = (c: AdminSupportCase) => isOpen(c) && c.waiting_since !== null;
 
 const STATUS_TONE: Record<AdminSupportCase['status'], Tone> = {
   open: 'warning',
@@ -52,65 +53,88 @@ const statusWord = (s: string) => s.replace('_', ' ').replace(/^./, (c) => c.toU
 
 export function SupportInboxDesk() {
   const openId = useSearchParams().get('case');
-  const [view, setView] = useState<View>(openId ? 'all' : 'needs_reply');
-  const [kind, setKind] = useState<Kind>('all');
-  const [query, setQuery] = useState('');
-  const [cases, setCases] = useState<AdminSupportCase[] | null | undefined>(undefined);
+  const { role } = useAdminStore();
+  const [filters, setFilters] = useState<QueueFilters>({ ...EVERYTHING, status: openId ? 'all' : 'waiting' });
+  const [words, setWords] = useState('');
+  const [queue, setQueue] = useState<SupportQueue | null | undefined>(undefined);
   const [issues, setIssues] = useState<Record<string, DisputeRow>>({});
   const [selectedId, setSelectedId] = useState<string | null>(openId);
   const [notice, setNotice] = useState<string | null>(null);
+  const finance = role === 'finance';
+  const set = (part: Partial<QueueFilters>) => setFilters((prev) => ({ ...prev, ...part }));
+
+  // The words are looked up after a short pause in typing.
+  useEffect(() => {
+    const timer = setTimeout(() => setFilters((prev) => (prev.search === words ? prev : { ...prev, search: words })), 400);
+    return () => clearTimeout(timer);
+  }, [words]);
 
   const load = useCallback(async () => {
     const db = adminBrowserClient();
     if (!db) {
-      setCases(null);
+      setQueue(null);
       return;
     }
-    const filter: CaseFilter = view === 'done' ? 'done' : view === 'all' ? 'all' : 'open';
-    const [list, issueRes] = await Promise.all([fetchSupportCases(db, filter), adminRpc(db, 'admin_list_booking_disputes', { p_status: 'all' })]);
-    setCases(list);
+    const [next, issueRes] = await Promise.all([
+      fetchSupportQueue(db, filters),
+      finance ? Promise.resolve({ data: [] }) : adminRpc(db, 'admin_list_booking_disputes', { p_status: 'all' }),
+    ]);
+    setQueue(next);
     const parsed = disputeListSchema.safeParse(issueRes.data);
     setIssues(parsed.success ? Object.fromEntries(parsed.data.map((r) => [r.id, r])) : {});
-  }, [view]);
+  }, [filters, finance]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
-  const q = query.trim().toLowerCase();
-  const all = cases ?? [];
-  const shown = all
-    .filter((c) => view !== 'needs_reply' || awaitingStaff(c))
-    .filter((c) => kind === 'all' || c.kind === kind)
-    .filter((c) => !q || [c.subject, c.message, c.job_title, c.job_ref, ref(c)].some((f) => f?.toLowerCase().includes(q)))
-    .sort(
-      (a, b) =>
-        Number(awaitingStaff(b)) - Number(awaitingStaff(a)) ||
-        Number(b.booking_issue && isOpen(b)) - Number(a.booking_issue && isOpen(a)) ||
-        Date.parse(lastAt(a)) - Date.parse(lastAt(b)),
-    );
-  const selected = all.find((c) => c.id === selectedId) ?? null;
-  const waiting = all.filter(awaitingStaff);
-  const openDisputes = all.filter((c) => c.kind === 'claim' && isOpen(c));
-  const openSupport = all.filter((c) => c.kind === 'ticket' && isOpen(c));
-  const oldest = waiting.length ? waitingAge(lastAt(waiting.sort((a, b) => Date.parse(lastAt(a)) - Date.parse(lastAt(b)))[0]!)) : null;
+  const cases = queue === undefined ? undefined : queue === null ? null : queue.cases;
+  const shown = cases ?? [];
+  const selected = shown.find((c) => c.id === selectedId) ?? null;
+  const counts = queue?.counts;
   const frozenMinor = Object.values(issues)
     .filter((r) => r.status === 'open' || r.status === 'under_review')
     .reduce((n, r) => n + r.frozen_payout_minor, 0);
-  const loaded = cases !== undefined && cases !== null;
+  const loaded = Boolean(queue);
+  const narrowed = Boolean(filters.search || filters.kind || filters.category || filters.assignee || filters.side || filters.older);
+  const pick = (id: string, label: string, key: 'kind' | 'category' | 'assignee' | 'side' | 'older', options: readonly (readonly [string, string])[]) => (
+    <div className="min-w-0">
+      <label htmlFor={id} className="mb-1 block text-xs font-semibold text-muted-foreground">
+        {label}
+      </label>
+      <select id={id} value={filters[key]} onChange={(e) => set({ [key]: e.target.value })} className={cn(FILTER_FIELD_CLASS, 'w-full text-sm')}>
+        <option value="">Any</option>
+        {options.map(([value, text]) => (
+          <option key={value} value={value}>
+            {text}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
 
   return (
     <section aria-labelledby="inbox-title" className="space-y-5">
       <PageHeader
         eyebrow="Trust and safety"
         title={<span id="inbox-title">Dispute and support</span>}
-        description="Every dispute and support message from buyers and vendors. Read the case, reply, and decide it without leaving the page."
+        description={finance ? 'Support messages about money. You can read them and leave a note for the team.' : 'Every dispute and support message from buyers and vendors. Read the case, reply, and decide it without leaving the page.'}
       />
       <StatGrid>
-        <StatTile label="Waiting for AskAlert" value={waiting.length} tone={waiting.length ? 'warning' : 'success'} loading={!loaded} hint={oldest ? `Oldest ${oldest.label}` : 'All answered'} />
-        <StatTile label="Open disputes" value={openDisputes.length} tone={openDisputes.length ? 'danger' : 'neutral'} loading={!loaded} hint={`${formatNairaFromKobo(frozenMinor)} of payouts paused`} />
-        <StatTile label="Open support" value={openSupport.length} tone={openSupport.length ? 'accent' : 'neutral'} loading={!loaded} />
-        <StatTile label="Booking issues to decide" value={openDisputes.filter((c) => c.booking_issue).length} tone="warning" loading={!loaded} hint="Refund or release" />
+        <StatTile label="Waiting for AskAlert" value={counts?.waiting ?? 0} tone={counts?.waiting ? 'warning' : 'success'} loading={!loaded} hint={counts?.waiting ? `${counts.unassigned} with nobody on them` : 'All answered'} />
+        <StatTile label="Past the reply time" value={counts?.late ?? 0} tone={counts?.late ? 'danger' : 'success'} loading={!loaded} hint={counts?.escalated ? `${counts.escalated} with a super admin` : undefined} />
+        <StatTile
+          label="Open"
+          value={(counts?.open_tickets ?? 0) + (counts?.open_disputes ?? 0)}
+          loading={!loaded}
+          hint={finance ? undefined : `${counts?.open_disputes ?? 0} disputes, ${formatNairaFromKobo(frozenMinor)} of payouts paused`}
+        />
+        <StatTile
+          label="Rating, last 30 days"
+          value={queue?.rating.average ? `${queue.rating.average} of 5` : 'None yet'}
+          loading={!loaded}
+          hint={queue?.rating.count ? `From ${queue.rating.count} ${queue.rating.count === 1 ? 'person' : 'people'}` : undefined}
+        />
       </StatGrid>
       {notice ? <Notice tone="success">{notice}</Notice> : null}
 
@@ -118,36 +142,43 @@ export function SupportInboxDesk() {
         <div className={cn('flex min-w-0 flex-col gap-3', selected && 'hidden lg:flex')}>
           <FilterChips
             label="Show"
-            value={view}
-            onChange={setView}
+            value={filters.status}
+            onChange={(status) => set({ status })}
             options={[
-              { value: 'needs_reply', label: 'Needs reply', count: view === 'needs_reply' ? shown.length : undefined },
+              { value: 'waiting', label: 'Needs reply', count: counts?.waiting },
               { value: 'open', label: 'Open' },
               { value: 'done', label: 'Finished' },
               { value: 'all', label: 'All' },
             ]}
           />
-          <div className="flex gap-2">
-            <label htmlFor="inbox-search" className="sr-only">
-              Search cases
-            </label>
-            <input
-              id="inbox-search"
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search subject, job or reference"
-              className={cn(FILTER_FIELD_CLASS, 'min-w-0 flex-1 text-sm')}
-            />
-            <label htmlFor="inbox-kind" className="sr-only">
-              Type
-            </label>
-            <select id="inbox-kind" value={kind} onChange={(e) => setKind(e.target.value as Kind)} className={cn(FILTER_FIELD_CLASS, 'w-28 shrink-0 text-sm sm:w-auto')}>
-              <option value="all">All types</option>
-              <option value="claim">Disputes</option>
-              <option value="ticket">Support</option>
-            </select>
-          </div>
+          <label htmlFor="inbox-search" className="sr-only">
+            Search cases
+          </label>
+          <input
+            id="inbox-search"
+            type="search"
+            value={words}
+            maxLength={100}
+            autoComplete="off"
+            onChange={(e) => setWords(e.target.value)}
+            placeholder="Search the words or a reference"
+            className={cn(FILTER_FIELD_CLASS, 'w-full text-sm')}
+          />
+          <details className="rounded-2xl border border-border/60 bg-card px-3 py-1" open={narrowed || undefined}>
+            <summary className="flex min-h-11 cursor-pointer items-center text-sm font-bold">Filters</summary>
+            <div className="grid grid-cols-2 gap-2 pb-3">
+              {finance ? null : pick('inbox-kind', 'Type', 'kind', [['claim', 'Disputes'], ['ticket', 'Support']])}
+              {finance ? null : pick('inbox-category', 'About', 'category', Object.entries(CATEGORY_LABELS))}
+              {pick('inbox-assignee', 'Who has it', 'assignee', [['me', 'Me'], ['none', 'Nobody'], ...(queue?.staff ?? []).map((s) => [s.id, s.name] as const)])}
+              {pick('inbox-side', 'From', 'side', [['buyer', 'Buyers'], ['vendor', 'Vendors']])}
+              {pick('inbox-age', 'Opened', 'older', [['24', 'Over a day ago'], ['72', 'Over 3 days ago'], ['168', 'Over a week ago']])}
+              {narrowed ? (
+                <Button type="button" variant="ghost" className="min-h-11 self-end" onClick={() => { setWords(''); setFilters((prev) => ({ ...EVERYTHING, status: prev.status })); }}>
+                  Clear filters
+                </Button>
+              ) : null}
+            </div>
+          </details>
 
           <div className="min-w-0 space-y-2 lg:max-h-[44rem] lg:overflow-y-auto lg:pr-1 aa-scroll">
             {cases === undefined ? (
@@ -155,11 +186,12 @@ export function SupportInboxDesk() {
             ) : cases === null ? (
               <ErrorState message="The inbox could not be loaded." onRetry={() => void load()} />
             ) : shown.length === 0 ? (
-              <EmptyState title={q ? 'Nothing matches your search' : view === 'needs_reply' ? 'All clear' : 'No cases here'} description={q ? 'Try different words.' : 'Nothing is waiting for you in this view.'} />
+              <EmptyState title={narrowed ? 'Nothing matches' : filters.status === 'waiting' ? 'All clear' : 'No cases here'} description={narrowed ? 'Try different words or fewer filters.' : 'Nothing is waiting for you in this view.'} />
             ) : (
               <ul className="min-w-0 space-y-2">
                 {shown.map((c) => {
-                  const age = awaitingStaff(c) ? waitingAge(lastAt(c)) : null;
+                  const age = awaitingStaff(c) && c.waiting_since ? waitingAge(c.waiting_since) : null;
+                  const due = c.due_at && isOpen(c) ? dueLabel(c.due_at) : null;
                   return (
                     <li key={c.id} className="min-w-0">
                       <button
@@ -183,6 +215,10 @@ export function SupportInboxDesk() {
                           <StatusBadge tone={STATUS_TONE[c.status]}>{statusWord(c.status)}</StatusBadge>
                           {c.booking_issue && isOpen(c) ? <StatusBadge tone="danger">Payout paused</StatusBadge> : null}
                           {age ? <StatusBadge tone={age.tone}>Waiting {age.label}</StatusBadge> : null}
+                          {due ? <StatusBadge tone={due.tone}>{due.label}</StatusBadge> : null}
+                          {c.escalated && isOpen(c) ? <StatusBadge tone="danger">With a super admin</StatusBadge> : null}
+                          {c.category && c.kind === 'ticket' ? <StatusBadge tone="neutral">{CATEGORY_LABELS[c.category] ?? c.category}</StatusBadge> : null}
+                          <span className="text-xs text-muted-foreground">{c.assignee ? c.assignee.name : 'Nobody has it'}</span>
                         </span>
                       </button>
                     </li>
@@ -197,6 +233,9 @@ export function SupportInboxDesk() {
           {selected ? (
             <CasePane
               item={selected}
+              staff={queue?.staff ?? []}
+              replies={queue?.replies ?? []}
+              onOpen={setSelectedId}
               issue={issues[selected.id] ?? null}
               onBack={() => setSelectedId(null)}
               onChanged={load}
@@ -207,6 +246,7 @@ export function SupportInboxDesk() {
           )}
         </div>
       </div>
+      {finance ? null : <ReadyReplies replies={queue?.replies ?? []} onSaved={load} />}
     </section>
   );
 }
@@ -266,16 +306,23 @@ function Bubble({ name, role, text, at, photo }: { name: string; role: string; t
 function CasePane({
   item,
   issue,
+  staff,
+  replies,
+  onOpen,
   onBack,
   onChanged,
   onNotice,
 }: {
   item: AdminSupportCase;
   issue: DisputeRow | null;
+  staff: SupportQueue['staff'];
+  replies: readonly ReadyReply[];
+  onOpen: (id: string) => void;
   onBack: () => void;
   onChanged: () => Promise<void>;
   onNotice: (message: string | null) => void;
 }) {
+  const { role } = useAdminStore();
   const [body, setBody] = useState('');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -335,17 +382,25 @@ function CasePane({
             { label: 'Opened', value: when(item.created_at) },
             { label: 'About', value: item.job_title ?? '—' },
             { label: 'Job reference', value: item.job_ref ?? '—' },
+            ...(item.money ? [{ label: item.money.kind === 'payout' ? 'Payout' : 'Payment', value: `${formatNairaFromKobo(item.money.amount_minor)} · ${statusWord(item.money.status)}` }] : []),
+            ...(item.rating ? [{ label: 'Their rating', value: `${item.rating} of 5${item.rating_note ? ` · ${item.rating_note}` : ''}` }] : []),
           ]}
         />
         <div className="flex flex-wrap gap-2">
           <RecordCode id={item.booking_id} />
           <RecordPayments kind="booking" id={item.booking_id} />
-          {item.booking_id ? (
+          {item.money?.kind === 'payout' ? <RecordPayments kind="payout" id={item.money.id} /> : null}
+          {item.money?.kind === 'payment' ? (
+            <Link href={paymentHref(item.money.id)} className="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-sm font-bold hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500">
+              Open the payment
+            </Link>
+          ) : null}
+          {item.booking_id && mayOpenPage(role, '/bookings/detail') ? (
             <Link href={`/bookings/detail/?id=${encodeURIComponent(item.booking_id)}`} className="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-sm font-bold hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500">
               Open the booking
             </Link>
           ) : null}
-          {item.request_id ? (
+          {item.request_id && mayOpenPage(role, '/requests/detail') ? (
             <Link href={`/requests/detail/?id=${encodeURIComponent(item.request_id)}`} className="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-sm font-bold hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500">
               Open the request
             </Link>
@@ -390,6 +445,8 @@ function CasePane({
           </div>
         ) : null}
       </header>
+
+      <CaseTools key={item.id} item={item} staff={staff} onChanged={onChanged} onOpen={onOpen} />
 
       {isDispute && tab === 'resolve' ? (
         <div className="space-y-4 px-4 py-4 sm:px-5">
@@ -457,15 +514,16 @@ function CasePane({
             }}
             className="space-y-2 border-t border-border/60 bg-card p-3 sm:p-4"
           >
-            <div className="flex gap-1.5 overflow-x-auto pb-1" aria-label="Quick replies">
-              {QUICK.map((text) => (
+            <div className="flex gap-1.5 overflow-x-auto pb-1" aria-label="Ready replies">
+              {replies.map((r) => (
                 <button
-                  key={text}
+                  key={r.id}
                   type="button"
-                  onClick={() => setBody((prev) => (prev ? `${prev}\n${text}` : text))}
-                  className="min-h-9 shrink-0 rounded-full border border-border px-3 text-xs font-semibold hover:border-orange-500/50 hover:bg-orange-500/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
+                  title={r.body}
+                  onClick={() => setBody((prev) => (prev ? `${prev}\n${r.body}` : r.body))}
+                  className="min-h-11 shrink-0 rounded-full border border-border px-3 text-xs font-semibold hover:border-orange-500/50 hover:bg-orange-500/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
                 >
-                  {text.length > 38 ? `${text.slice(0, 36)}…` : text}
+                  {r.title}
                 </button>
               ))}
             </div>
