@@ -899,13 +899,13 @@ export const tests = [
         ).rows[0].tx_ref;
         const flw1 = (
           await admin.query(
-            `select public.service_apply_flutterwave_charge($1, 'flw', 'evt_p105_dup', $2, 'NGN') as r`,
+            `select public.service_apply_flutterwave_charge($1, 'flw', 'evt_p105_dup', $2, 'NGN', 'successful', null) as r`,
             [txRef, 45_000_00],
           )
         ).rows[0].r;
         const flw2 = (
           await admin.query(
-            `select public.service_apply_flutterwave_charge($1, 'flw', 'evt_p105_dup', $2, 'NGN') as r`,
+            `select public.service_apply_flutterwave_charge($1, 'flw', 'evt_p105_dup', $2, 'NGN', 'successful', null) as r`,
             [txRef, 45_000_00],
           )
         ).rows[0].r;

@@ -155,14 +155,14 @@ export const tests = [
       ).rows[0].tx_ref;
       const flw1 = (
         await admin.query(
-          `select public.service_apply_flutterwave_charge($1, $2, $3, $4, 'NGN') as r`,
+          `select public.service_apply_flutterwave_charge($1, $2, $3, $4, 'NGN', 'successful', null) as r`,
           [txRef, 'flw_1', 'evt_p88_1', 50_000_00],
         )
       ).rows[0].r;
       assert.equal(flw1.ok, true);
       const flw2 = (
         await admin.query(
-          `select public.service_apply_flutterwave_charge($1, $2, $3, $4, 'NGN') as r`,
+          `select public.service_apply_flutterwave_charge($1, $2, $3, $4, 'NGN', 'successful', null) as r`,
           [txRef, 'flw_1', 'evt_p88_1', 50_000_00],
         )
       ).rows[0].r;

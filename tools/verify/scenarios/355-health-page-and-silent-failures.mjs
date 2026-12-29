@@ -256,7 +256,7 @@ export const tests = [
            and prosrc ~* 'exception\\s+when others then\\s+(null;|return null;)' order by 1`)).rows.map((r) => r.proname);
       assert.deepEqual(quiet.filter((n) => !['ops_alert', 'booking_next_action_key', 'inspection_booking_take_offer_time',
         'create_booking_payment', 'create_payment_invoice', 'create_payment_invoice_pre371'].includes(n)), []);
-      for (const name of ['refund_booking_payment', 'service_apply_flutterwave_charge', 'push_event_enqueue', 'desk_notify_inbound_message']) {
+      for (const name of ['refund_booking_payment', 'service_apply_flutterwave_charge_pre424', 'push_event_enqueue', 'desk_notify_inbound_message']) {
         const src = (await dbRow(ctx, "select prosrc from pg_proc where pronamespace = 'public'::regnamespace and proname = $1 limit 1", [name])).prosrc;
         assert.match(src, /ops_alert/, name);
       }
@@ -290,9 +290,10 @@ export const tests = [
       const has = async () => (await db.query("select to_regprocedure('public.admin_health_overview()') is not null as y")).rows[0].y;
       await db.query(source('supabase/rollbacks/20261211000293_health_and_silent_failures.down.sql'));
       assert.equal(await has(), false);
+      // The payment function was renamed by 424, so the rollback, which works by name, leaves its alert in place.
       // Two functions written after migration 293 (354 and 356) raise alerts of their own; the rollback only undoes what 293 added.
       const left = await db.query("select proname from pg_proc where pronamespace = 'public'::regnamespace and prosrc like '%ops_alert(%' order by 1");
-      assert.deepEqual(left.rows.map((r) => r.proname), ['give_welcome_credit', 'price_record_change']);
+      assert.deepEqual(left.rows.map((r) => r.proname), ['give_welcome_credit', 'price_record_change', 'service_apply_flutterwave_charge_pre424']);
       await db.query(source('supabase/migrations/20261211000293_health_and_silent_failures.sql'));
       assert.equal(await has(), true);
     },

@@ -31,8 +31,11 @@ export const tests = [
         const who = await holder(ctx, left, total, value);
         const credit = Math.floor((value * left) / total / 100) * 100;
         const q = await quote(ctx, who, small, months);
+        // A term ends on the same day of the month, or on the last day of a shorter month: 29 December and 2 months is 28 February, not 1 March.
         const base = new Date(q.starts_at);
+        const day = base.getUTCDate();
         base.setUTCMonth(base.getUTCMonth() + months);
+        if (base.getUTCDate() !== day) base.setUTCDate(0);
         const termDays = days(q.starts_at, base.toISOString());
         const extra = Math.floor(((credit - term) * termDays) / term);
         assert.deepEqual([q.kind, q.term_minor, q.credit_minor, q.payable_minor, q.extra_days], ['upgrade', term, term, 0, extra]);

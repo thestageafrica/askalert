@@ -110,14 +110,23 @@ export const tests = [
       assert.match(panel, /vendorAskQuestion/);
       assert.doesNotMatch(panel, /Full Ask relay ships in Prompt 101/);
       assert.match(inbox, /Vendor desk/);
-      assert.match(inbox, /buyer_vendor/);
-      assert.match(chatView, /meters on the server/);
+      // The inbox shows the shared vendor list; which chats belong in it is decided in the database.
+      assert.match(inbox, /useConversations\('vendor'\)/);
+      // The server counts chat messages; the screen must not count them a second time.
+      assert.doesNotMatch(chatView, /consumeEntitlement|consume\(/);
       assert.match(inbound, /leadAsk|parseLeadAskButtonReply/);
       assert.match(inbound, /buildVendorAskTypePrompt|Type your question/);
       assert.match(askRelay, /decideAskRelayDelivery/);
       assert.match(migration, /vendor_ask_question/);
       assert.match(migration, /conversation_notify_relay/);
       assert.match(migration, /conversation_route_vendor_inbound/);
+    },
+  },
+  {
+    name: 'the vendor list holds buyer chats only, not the desk or support chats',
+    async run({ admin }) {
+      const src = (await admin.query("select prosrc from pg_proc where oid = 'public.hub_list_conversations(text)'::regprocedure")).rows[0].prosrc;
+      assert.match(src, /when 'vendor' then\s+c\.kind = 'buyer_vendor'\s+and exists/);
     },
   },
   {

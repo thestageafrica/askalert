@@ -164,18 +164,19 @@ export const tests = [
       const dir = MIGRATIONS.pathname.replace(/^\/([A-Za-z]:)/, '$1');
       const up = readFileSync(join(dir, '20261211000125_runtime_config_one_source.sql'), 'utf8');
       const down = readFileSync(join(dir, '..', 'rollbacks', '20261211000125_runtime_config_one_source.down.sql'), 'utf8');
-      const count = async () => Number((await admin.query(
-        `select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+      const readers = async () => (await admin.query(
+        `select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
           where n.nspname = 'public' and p.prokind = 'f' and p.proname not in ('call_edge_function','runtime_cron_secret','runtime_supabase_url')
-            and p.prosrc ~* 'current_setting\\(\\s*''app\\.'`)).rows[0].count);
+            and p.prosrc ~* 'current_setting\\(\\s*''app\\.' order by 1`)).rows.map((r) => r.proname);
       try {
         await admin.query(down);
-        assert.equal(await count(), 2, 'request_avatar_upload reads an app setting again, with the one known function');
+        // refund_status_check_kick was written later (295) on the shared helper, so this rollback rewrites it as well.
+        assert.deepEqual(await readers(), ['notification_send_test', 'refund_status_check_kick', 'request_avatar_upload']);
         assert.equal((await admin.query("select to_regproc('public.call_edge_function') as f")).rows[0].f, null);
       } finally {
         await admin.query(up);
       }
-      assert.equal(await count(), 1, 'only the one known function reads an app setting');
+      assert.deepEqual(await readers(), ['notification_send_test'], 'only the one known function reads an app setting');
     },
   },
 ];
