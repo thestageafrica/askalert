@@ -126,8 +126,8 @@ export const tests = [
         /booking_not_paid/,
       );
 
-      // Simulate payment settlement -> confirm job done succeeds
-      await admin.query(`update public.bookings set status = 'paid' where id = $1`, [
+      // Simulate payment settlement and a vendor who marked the job done -> confirm job done succeeds
+      await admin.query(`update public.bookings set status = 'paid', current_stage = 'service', vendor_marked_done_at = now() where id = $1`, [
         accepted.booking_id,
       ]);
       const done = (

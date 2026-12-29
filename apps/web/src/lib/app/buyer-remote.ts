@@ -4,6 +4,7 @@ import type { AskAlertSupabase } from '@askalert/db';
 import { z } from 'zod';
 import type { AppRequest, AppRequestDetail, InvolvementMode, Quote, RequestStatus } from './types';
 import { NO_PAYMENT_FAILURE, describeCheckoutFailure, type CheckoutFailure } from './checkout-start';
+import { CONFIRM_JOB } from '../wording/confirm-job';
 
 function remote(client: AskAlertSupabase): SupabaseClient {
   return client as unknown as SupabaseClient;
@@ -60,6 +61,8 @@ const remoteBookingSchema = z
     started_at: z.string().nullable().optional(),
     completed_at: z.string().nullable().optional(),
     buyer_confirmed_at: z.string().nullable().optional(),
+    can_confirm: z.boolean().optional(),
+    state_version: z.number().int().nullable().optional(),
     warranty_ends_at: z.string().nullable().optional(),
     slot_label: z.string().nullable().optional(),
     has_review: z.boolean().optional(),
@@ -353,6 +356,8 @@ export function remoteRequestToAppRequest(row: RemoteBuyerRequest): AppRequest {
           startedAt: row.booking.started_at,
           completedAt: row.booking.completed_at,
           buyerConfirmedAt: row.booking.buyer_confirmed_at,
+          canConfirm: row.booking.can_confirm ?? false,
+          stateVersion: row.booking.state_version,
           warrantyEndsAt: row.booking.warranty_ends_at,
           slotLabel: row.booking.slot_label,
           hasReview: row.booking.has_review ?? false,
@@ -801,27 +806,17 @@ export async function listBuyerPayments(
   return { ok: true, items: paymentsForSide(parsed.data, side) };
 }
 
+/** The same server step as the booking panel's button, so the booking moves on properly. */
 export async function confirmRemoteBuyerJobDone(
   client: AskAlertSupabase,
-  bookingId: string,
-): Promise<{ ok: true; warrantyEndsAt: string | null } | { ok: false; error: string }> {
-  const { data, error } = await remote(client).rpc('buyer_confirm_job_done', {
-    p_booking_id: bookingId,
+  booking: { id: string; stateVersion?: number | null },
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const { error } = await remote(client).rpc('booking_buyer_confirm_job_done', {
+    p_booking_id: booking.id,
+    p_state_version: booking.stateVersion ?? 0,
   });
-  if (error) {
-    return { ok: false, error: 'Could not confirm this job right now.' };
-  }
-  const parsed = z
-    .object({
-      booking_id: z.string().uuid(),
-      status: z.string(),
-      warranty_ends_at: z.string().nullable().optional(),
-    })
-    .safeParse(data);
-  if (!parsed.success) {
-    return { ok: false, error: 'Job confirmed, but the reply could not be read.' };
-  }
-  return { ok: true, warrantyEndsAt: parsed.data.warranty_ends_at ?? null };
+  if (!error) return { ok: true };
+  return { ok: false, error: /stale_state|wrong_stage|terminal_stage/.test(error.message) ? CONFIRM_JOB.changed : CONFIRM_JOB.failed };
 }
 
 const inspectionRowSchema = z.object({

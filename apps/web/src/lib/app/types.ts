@@ -11,6 +11,9 @@ export type AppBooking = {
   startedAt?: string | null;
   completedAt?: string | null;
   buyerConfirmedAt?: string | null;
+  /** The server's answer to "may the buyer confirm it now?". Read it with canConfirmJob. */
+  canConfirm?: boolean;
+  stateVersion?: number | null;
   warrantyEndsAt?: string | null;
   slotLabel?: string | null;
   hasReview?: boolean;

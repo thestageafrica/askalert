@@ -10,6 +10,8 @@ import { useAgentModes } from '../../lib/app/use-agent-modes';
 import { CheckoutSheet } from './checkout-sheet';
 import { InspectionJourney } from './inspection-journey';
 import { BookingPanel } from '../booking/booking-panel';
+import { canConfirmJob, jobIsPast, jobStep } from '../../lib/app/confirm-job';
+import { CONFIRM_JOB } from '../../lib/wording/confirm-job';
 import { SupportId } from './support-id';
 import { QuoteCard } from '../booking/quote-card';
 import { quantityPhrase } from '@askalert/catalog';
@@ -256,13 +258,13 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
               if (!client || !request.booking) return;
               setFulfilmentBusy(true);
               setFulfilmentError(null);
-              void confirmRemoteBuyerJobDone(client, request.booking.id).then(async (result) => {
+              void confirmRemoteBuyerJobDone(client, request.booking).then(async (result) => {
                 setFulfilmentBusy(false);
                 if (!result.ok) {
                   setFulfilmentError(result.error);
                   return;
                 }
-                setFulfilmentNotice('Thanks — job confirmed.');
+                setFulfilmentNotice(CONFIRM_JOB.thanks);
                 const next = await getRemoteBuyerRequest(client, requestId);
                 if (next.ok) setRemoteRequest(next.request);
               });
@@ -471,13 +473,13 @@ function JobFulfilmentCard({
         <p className="text-xs font-bold uppercase tracking-wide text-orange-text">Job</p>
         <p className="mt-1 text-base font-extrabold">{booking.vendorName}</p>
         <p className="mt-1 text-sm text-muted-foreground">
-          {formatNaira(createMoney(booking.totalMinor))} · {booking.status.replaceAll('_', ' ')}
+          {formatNaira(createMoney(booking.totalMinor))} · {jobStep(booking).replaceAll('_', ' ')}
           {booking.slotLabel ? ` · ${booking.slotLabel}` : ''}
         </p>
       </div>
-      {booking.status === 'paid' || (booking.status === 'completed' && !booking.buyerConfirmedAt) ? (
+      {canConfirmJob(booking) ? (
         <Button className="min-h-11 w-full" loading={busy} onClick={onConfirm}>
-          Confirm job done
+          {CONFIRM_JOB.button}
         </Button>
       ) : null}
       {booking.status === 'completed' && !booking.hasReview ? (
@@ -491,7 +493,7 @@ function JobFulfilmentCard({
       {notice ? <p className="text-sm font-medium text-foreground">{notice}</p> : null}
       {error ? <p className="text-sm font-medium text-danger">{error}</p> : null}
       {/* One at a time: the first asks after the job is confirmed, the second only once a rating is saved. */}
-      {booking.hasReview ? <InviteFriendCard key="rating" moment="rating" ready /> : <InviteFriendCard key="job" moment="job" ready={booking.status === 'completed' && Boolean(booking.buyerConfirmedAt)} />}
+      {booking.hasReview ? <InviteFriendCard key="rating" moment="rating" ready /> : <InviteFriendCard key="job" moment="job" ready={jobIsPast(booking)} />}
     </section>
   );
 }

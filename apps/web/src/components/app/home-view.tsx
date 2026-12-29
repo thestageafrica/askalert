@@ -27,6 +27,8 @@ import { requestHref } from '../../lib/app/static-nav';
 import { buyerTileAvailability } from '../../lib/buyer-categories';
 import { useCategories } from '../../lib/use-categories';
 import { awaitingPayment } from '../../lib/app/awaiting-payment';
+import { canConfirmJob } from '../../lib/app/confirm-job';
+import { CONFIRM_JOB } from '../../lib/wording/confirm-job';
 import type { AppRequest } from '../../lib/app/types';
 
 function relativeTime(iso: string): string {
@@ -52,18 +54,14 @@ type AttentionItem = {
 function buildAttentionItems(requests: AppRequest[]): AttentionItem[] {
   const items: AttentionItem[] = [];
   for (const request of requests) {
-    if (
-      request.booking &&
-      (request.booking.status === 'paid' || request.booking.status === 'completed') &&
-      !request.booking.buyerConfirmedAt
-    ) {
+    if (request.booking && canConfirmJob(request.booking)) {
       items.push({
         id: `confirm_${request.id}`,
         kind: 'confirm_job',
-        title: 'Is the job done? Confirm it',
+        title: CONFIRM_JOB.homeTitle,
         body: `${request.title} · ${request.booking.vendorName}`,
         href: requestHref(request.id),
-        cta: 'Confirm',
+        cta: CONFIRM_JOB.homeButton,
       });
     }
     if (request.status === 'quotes_ready' && request.quotes.length > 0) {

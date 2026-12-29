@@ -5,7 +5,9 @@ import { createMoney, formatNaira } from '@askalert/payments/browser';
 import { Button, cn } from '@askalert/ui';
 import { AppHeader } from './app-header';
 import { useMockStore } from '../../lib/app/mock-store';
+import { canConfirmJob, jobIsPast, jobStep } from '../../lib/app/confirm-job';
 import { requestHref } from '../../lib/app/static-nav';
+import { CONFIRM_JOB } from '../../lib/wording/confirm-job';
 import type { AppBooking, AppRequest } from '../../lib/app/types';
 
 const BOOKING_TIMELINE: Array<{ id: string; label: string }> = [
@@ -56,8 +58,8 @@ function BookingTimeline({ status }: { status: string }) {
 
 function BookingCard({ request }: { request: AppRequest }) {
   const booking = request.booking!;
-  const needsConfirm =
-    (booking.status === 'paid' || booking.status === 'completed') && !booking.buyerConfirmedAt;
+  const needsConfirm = canConfirmJob(booking);
+  const step = jobStep(booking);
 
   return (
     <article className="overflow-hidden rounded-[1.5rem] border border-border/60 bg-card shadow-[0_10px_24px_color-mix(in_srgb,var(--navy-950)_6%,transparent)] transition hover:-translate-y-0.5">
@@ -76,14 +78,14 @@ function BookingCard({ request }: { request: AppRequest }) {
           <span
             className={cn(
               'shrink-0 rounded-full px-3 py-1 text-xs font-bold capitalize',
-              statusColor(booking.status),
+              statusColor(step),
             )}
           >
-            {booking.status.replace(/_/g, ' ')}
+            {step.replace(/_/g, ' ')}
           </span>
         </div>
 
-        <BookingTimeline status={booking.status} />
+        <BookingTimeline status={step} />
 
         {booking.scheduledAt ? (
           <p className="mt-2 text-xs text-muted-foreground">
@@ -102,9 +104,9 @@ function BookingCard({ request }: { request: AppRequest }) {
         <div className="border-t border-border/60 px-4 py-3">
           <Link
             href={requestHref(request.id)}
-            className="flex min-h-10 w-full items-center justify-center rounded-2xl bg-green-500 text-sm font-bold text-white transition hover:bg-green-600"
+            className="flex min-h-11 w-full items-center justify-center rounded-2xl bg-orange-500 text-sm font-bold text-navy-950 transition hover:bg-orange-400"
           >
-            Confirm job done
+            {CONFIRM_JOB.button}
           </Link>
         </div>
       ) : null}
@@ -162,12 +164,12 @@ export function BookingsView() {
   const all = [...withBookings, ...withInspections];
   const active = all.filter((r) => {
     if (r.booking) {
-      return r.booking.status !== 'completed' || !r.booking.buyerConfirmedAt;
+      return !jobIsPast(r.booking);
     }
     return true;
   });
   const done = all.filter((r) => {
-    if (r.booking) return r.booking.status === 'completed' && Boolean(r.booking.buyerConfirmedAt);
+    if (r.booking) return jobIsPast(r.booking);
     return false;
   });
 
