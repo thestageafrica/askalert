@@ -173,6 +173,8 @@ export async function processWhatsAppOutboxBatch(
       body: phones.body,
       planState,
       skipEntitlement: true,
+      // STOP is saved before its answer is sent. That answer, and nothing else, may still go.
+      allowOptedOut: row.payload.optOutConfirmation === true && row.idempotencyKey.startsWith('optout:'),
     });
 
     if (gate.action === 'skip') {

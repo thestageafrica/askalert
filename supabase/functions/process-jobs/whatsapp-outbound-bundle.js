@@ -5863,7 +5863,7 @@ function decideSendGate(input) {
   if (config.replyMode === "off") {
     return { action: "skip", reason: "reply_mode_off" };
   }
-  if (identity.optedOutAt) {
+  if (identity.optedOutAt && !input.allowOptedOut) {
     return { action: "skip", reason: "opted_out" };
   }
   if (identity.blocked) {
@@ -5964,7 +5964,9 @@ async function processWhatsAppOutboxBatch(store, config) {
       identity,
       body: phones.body,
       planState,
-      skipEntitlement: true
+      skipEntitlement: true,
+      // STOP is saved before its answer is sent. That answer, and nothing else, may still go.
+      allowOptedOut: row.payload.optOutConfirmation === true && row.idempotencyKey.startsWith("optout:")
     });
     if (gate.action === "skip") {
       await store.markStatus(row.id, "skipped", {

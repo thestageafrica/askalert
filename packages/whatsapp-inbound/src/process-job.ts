@@ -1293,6 +1293,7 @@ async function processInboundEventInner(
         thread.id,
         `optout:${event.wamid}`,
         optOutAck(),
+        { optOutConfirmation: true, serviceWindowOnly: true },
       );
       if (inserted) outbox += 1;
       return { outbox };

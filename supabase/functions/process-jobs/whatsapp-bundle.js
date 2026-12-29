@@ -14053,7 +14053,8 @@ Is that right?`,
         identity,
         thread.id,
         `optout:${event.wamid}`,
-        optOutAck()
+        optOutAck(),
+        { optOutConfirmation: true, serviceWindowOnly: true }
       );
       if (inserted) outbox += 1;
       return { outbox };

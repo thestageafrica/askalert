@@ -66,6 +66,8 @@ export function decideSendGate(input: {
   planState: UserPlanState | null;
   /** When true, skip entitlement (pilot / already gated inbound). */
   skipEntitlement?: boolean;
+  /** Only for the one answer to STOP itself. */
+  allowOptedOut?: boolean;
   now?: Date;
 }): SendGateDecision {
   const now = input.now ?? new Date();
@@ -75,7 +77,7 @@ export function decideSendGate(input: {
     return { action: 'skip', reason: 'reply_mode_off' };
   }
 
-  if (identity.optedOutAt) {
+  if (identity.optedOutAt && !input.allowOptedOut) {
     return { action: 'skip', reason: 'opted_out' };
   }
   if (identity.blocked) {

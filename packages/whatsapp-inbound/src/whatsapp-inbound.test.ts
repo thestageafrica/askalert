@@ -189,6 +189,8 @@ describe('processWhatsAppWebhookJob', () => {
     });
     const identity = [...store.identities.values()][0]!;
     expect(identity.optedOutAt).toBeTruthy();
+    // The one message allowed to someone who has opted out.
+    expect([...store.outbox.values()].filter((row) => (row as { payload?: { optOutConfirmation?: boolean } }).payload?.optOutConfirmation)).toHaveLength(1);
 
     await processWhatsAppWebhookJob({
       config: baseConfig,
