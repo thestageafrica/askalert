@@ -61,6 +61,8 @@ import { checkRefund, refundIdFromWebhook, type RefundAttempt } from '../_shared
 import { staffPassed } from '../_shared/auth.ts';
 import { sendAccountMail } from '../_shared/account-mail-send.ts';
 import { fetchJson, runPrizeDraws } from '../_shared/prize-draw.ts';
+import { bls12_381 } from '@noble/curves/bls12-381';
+import { drandVerifier } from '../_shared/drand-verify.ts';
 import { signInHook } from './sign-in-hook.ts';
 
 const SITE_URL = publicSiteUrl(
@@ -451,7 +453,7 @@ async function runDeskMaintenance(client: JobClient): Promise<Record<string, unk
     summary.identityFiles = { ok: false };
   }
   try {
-    summary.prizeDraws = await runPrizeDraws({ rpc: (name, args) => client.rpc(name, args), get: fetchJson, mail: (to) => sendAccountMail(to, 'prize_winner') });
+    summary.prizeDraws = await runPrizeDraws({ rpc: (name, args) => client.rpc(name, args), get: fetchJson, signed: drandVerifier(bls12_381), mail: (to) => sendAccountMail(to, 'prize_winner') });
   } catch {
     summary.prizeDraws = { ok: false };
   }

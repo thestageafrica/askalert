@@ -1,6 +1,7 @@
 {
   "imports": {
     "@supabase/supabase-js": "https://esm.sh/@supabase/supabase-js@2.49.1",
+    "@noble/curves/bls12-381": "npm:@noble/curves@1.9.7/bls12-381",
     "zod": "npm:zod@3.24.4"
   }
 }
