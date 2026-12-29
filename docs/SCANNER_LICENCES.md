@@ -11,20 +11,17 @@ The list below is what the Linux image installs. `apps/scanner/image/package-loc
 | detect-libc | 2.1.2 | Apache-2.0 | Yes |
 | semver | 7.8.6 | ISC | Yes |
 | @img/sharp-linuxmusl-x64 | 0.35.5 | Apache-2.0 | Yes |
-| @img/sharp-libvips-linuxmusl-x64 | 1.3.4 | LGPL-3.0-or-later | **No. The owner must decide.** |
+| @img/sharp-libvips-linuxmusl-x64 | 1.3.4 | LGPL-3.0-or-later | No. Approved by the owner, see below |
 
-## The build stops until this is decided
+## The owner's decision
 
-`apps/scanner/check-licences.mjs` runs while the image is built and stops it when a licence is not on the list in
-`apps/scanner/licences.json`. libvips, the library sharp uses to read pictures, is LGPL-3.0. sharp cannot work without it.
+**Approved by the AskAlert owner on 29 December 2026:** libvips, LGPL-3.0-or-later, used through sharp, unmodified, in the server-side
+scanner only, and not distributed. The decision is recorded in `apps/scanner/licences.json`, for this one package and licence.
 
-What the LGPL means here, for your lawyer to confirm: AskAlert runs libvips unchanged, as a separate library, on its own
-server. The LGPL's duties are about giving copies of the software to other people. Users of AskAlert get pictures, not the software.
+`apps/scanner/check-licences.mjs` runs while the image is built and stops it when any other licence is not on the list there. The
+approval no longer fits, and must be asked for again, if libvips is changed or if the scanner is given to anyone outside AskAlert.
 
-To approve it, put this in `exceptions` in `apps/scanner/licences.json`, with your name and the date:
-
-```json
-{ "package": "@img/sharp-libvips-linuxmusl-x64", "licence": "LGPL-3.0-or-later", "approvedBy": "", "date": "", "reason": "Run unchanged on our own server, not given to anyone" }
-```
+npm also installs `@img/sharp-wasm32`, a WebAssembly copy of sharp with libvips inside it, and two packages only it needs. The image
+never uses them, so the Dockerfile removes them before the check. The approval above does not cover that copy.
 
 ClamAV, which the image already had, is GPL-2.0 and comes from Alpine Linux, not npm. The check covers npm packages only.

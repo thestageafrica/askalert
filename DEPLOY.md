@@ -302,7 +302,7 @@ An admin can switch the scanner off under Settings (Visit photo). Visit photos t
 
 **Redeploy after a change in `apps/scanner`.** The scanner also draws each chat photo again, makes its small copy and looks for a QR code. Until the new version runs, every photo waits for staff.
 
-1. First deploy only: decide on the libvips licence. The build stops until `apps/scanner/licences.json` has the approval described in `docs/SCANNER_LICENCES.md`.
+1. The libvips licence is approved (29 December 2026, `docs/SCANNER_LICENCES.md`). The build stops if a package with any other unapproved licence is added.
 2. From `apps/scanner`:
    ```powershell
    fly auth login

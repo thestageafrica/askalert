@@ -11,7 +11,10 @@ RUN echo '{"type":"module"}' > package.json
 RUN npm install --no-save --no-audit --no-fund typescript@5.8.3 @types/node@22
 COPY tsconfig.build.json ./
 COPY image/package.json image/package-lock.json ./image/
-RUN cd image && npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+# npm also brings sharp's WebAssembly copy, which this image never uses and which has its own LGPL parts: it is taken out, with
+# the two packages only it needs, so the one approved exception (libvips) is all there is.
+RUN cd image && npm ci --omit=dev --ignore-scripts --no-audit --no-fund \
+  && rm -rf node_modules/@img/sharp-wasm32 node_modules/@emnapi node_modules/tslib
 COPY check-licences.mjs licences.json ./
 RUN node check-licences.mjs image/node_modules
 # The compiler looks for the packages next to the sources.

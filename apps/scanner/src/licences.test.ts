@@ -18,6 +18,17 @@ describe('licences of what the scanner image installs', () => {
     expect(notAllowed([libvips], { ...rules, exceptions: [{ ...approved, approvedBy: '' }] })).toHaveLength(1);
   });
 
+  it('passes for what the image keeps: the one approved package, and the unused WebAssembly copy taken out', () => {
+    const lock = read('../image/package-lock.json') as unknown as { packages: Record<string, Pack> };
+    const kept = Object.entries(lock.packages)
+      .map(([path, pack]) => ({ name: path.replace('node_modules/', ''), licence: pack.license ?? 'none stated' }))
+      .filter(({ name }) => name && !/^@img\/(?!colour|sharp-linuxmusl-x64|sharp-libvips-linuxmusl-x64)|^@emnapi|^tslib/.test(name));
+    expect(kept.map((p) => p.name)).toContain(libvips.name);
+    expect(notAllowed(kept, rules)).toEqual([]);
+    expect(rules.exceptions.map((e) => e.package)).toEqual([libvips.name]);
+    expect(readFileSync(new URL('../Dockerfile', import.meta.url), 'utf8')).toMatch(/rm -rf node_modules\/@img\/sharp-wasm32 node_modules\/@emnapi node_modules\/tslib/);
+  });
+
   it('pins the same exact versions for the image as for the tests, and the document names every package', () => {
     const wanted = (read('../package.json') as { dependencies?: Record<string, string> }).dependencies;
     expect((read('../image/package.json') as { dependencies?: Record<string, string> }).dependencies).toEqual(wanted);
