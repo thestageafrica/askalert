@@ -6,6 +6,8 @@ export const queueRowSchema = z.object({
   id: z.string(),
   booking_id: z.string().nullable().optional(),
   stage: z.string().nullable().optional(),
+  /** All the parts together, when the vendor is paid in parts. */
+  whole_minor: z.number().int().optional(),
   part_no: z.number().optional(),
   part_count: z.number().optional(),
   part_name: z.string().nullish(),

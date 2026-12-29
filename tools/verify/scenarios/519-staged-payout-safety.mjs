@@ -185,7 +185,7 @@ export const tests = [
     },
   },
   {
-    name: 'staff can make a part due early with a reason: finance and super admin only; the second person rule applies to each part',
+    name: 'staff can make a part due early with a reason: finance and super admin only; a part released early goes out under the limit',
     async run(ctx) {
       const x = await partsJob(ctx);
       const finance = await staff(ctx, 'admin_finance');
@@ -201,12 +201,13 @@ export const tests = [
       const list = page.payouts;
       assert.deepEqual(list.map((p) => [p.part_no, p.part_state]), [[1, 'due'], [2, 'waiting']]);
       assert.equal(list[0].figures.gross_minor, a.amount_minor);
-      // The second person rule looks at the part, not at the whole job.
-      await ctx.admin.query('update public.payout_approval_settings set enabled = true, threshold_minor = $1', [b.amount_minor - 20000]);
+      // The second person rule adds the parts together (scenario 524).
+      await ctx.admin.query('update public.payout_approval_settings set enabled = true, threshold_minor = $1', [a.amount_minor + b.amount_minor + 1]);
       try {
-        assert.equal((await releasePart(ctx, finance, a.id)).status, 'processing', 'the small part goes');
+        assert.equal((await releasePart(ctx, finance, a.id)).status, 'processing', 'the whole is under the limit');
         await startWork(ctx, x);
         await finishWork(ctx, x);
+        await ctx.admin.query('update public.payout_approval_settings set threshold_minor = $1', [a.amount_minor + b.amount_minor]);
         const r = await releasePart(ctx, finance, b.id);
         assert.equal(r.status, 'waiting_approval');
         await assert.rejects(fresh(ctx, finance, 'select public.admin_approve_payout($1) as r', [r.approval_id]), /own_request/);

@@ -564,6 +564,9 @@ threshold makes more payouts need two people, not fewer.
 **Vendors see nothing new:** their screens, messages and emails are the same, and a payout waiting for approval still
 reads as it did before.
 
+**Paid in parts:** the limit is compared with all the parts together, before fees, not with each part. Each part of such a payout
+needs its own approval.
+
 Payouts released before the rule was switched on are not asked again. Refunds are not covered.
 
 ## Changing a price

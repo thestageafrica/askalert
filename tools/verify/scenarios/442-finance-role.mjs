@@ -31,6 +31,9 @@ const MONEY = [
   'admin_get_pricing', 'admin_get_usage_settings', 'admin_list_price_groups', 'admin_plan_versions', 'admin_request_cost_report',
   // Plan refunds.
   'admin_plan_refund_check', 'admin_refund_plan', 'admin_decide_plan_refund',
+  // Phase 17: the second person on a dispute refund, payouts in parts, and support cases about money (read and private note only).
+  'admin_decide_dispute_proposal', 'admin_stuck_disputes', 'admin_get_staged_payout', 'admin_make_part_due',
+  'admin_support_queue', 'admin_support_note',
 ];
 
 /** What this caller gets: 'ran', or the error. Whatever the call changes is rolled back. */

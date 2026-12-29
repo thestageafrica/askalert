@@ -12,6 +12,9 @@ export const approvalsSchema = z.object({
     method: z.enum(['manual', 'transfer']),
     amount_minor: z.number().int(),
     fee_minor: z.number().int(),
+    part_count: z.number().int().optional(),
+    /** All the parts together: what the limit is compared with. */
+    whole_minor: z.number().int().optional(),
     requested_by: z.string().nullable(),
     requested_at: z.string(),
     expires_at: z.string(),
@@ -33,9 +36,9 @@ export type ApprovalRequest = Approvals['requests'][number];
 export const openRequest = (approvals: Approvals | null, payoutId: string): ApprovalRequest | undefined =>
   approvals?.requests.find((r) => r.payout_id === payoutId && r.status === 'waiting');
 
-/** Only for the button's words: the server decides on the amount it would actually pay. */
-export const needsApproval = (approvals: Approvals | null, netMinor: number): boolean =>
-  Boolean(approvals?.enabled) && netMinor >= (approvals?.threshold_minor ?? 0);
+/** Only for the button's words: the server decides. Give it the whole amount when the vendor is paid in parts. */
+export const needsApproval = (approvals: Approvals | null, wholeMinor: number): boolean =>
+  Boolean(approvals?.enabled) && wholeMinor >= (approvals?.threshold_minor ?? 0);
 
 const VOID_REASONS: Record<string, string> = {
   payout_changed: 'The payout changed after the request.',

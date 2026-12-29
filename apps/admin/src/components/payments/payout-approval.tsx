@@ -57,6 +57,9 @@ export function ApprovalBox({ request, onDone }: { request: ApprovalRequest; onD
       <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
         <dt className="text-muted-foreground">Vendor record</dt><dd className="font-semibold">{request.vendor_code ?? '—'}</dd>
         <dt className="text-muted-foreground">Payout amount</dt><dd className="font-semibold">{formatNairaFromKobo(request.amount_minor)}</dd>
+        {(request.part_count ?? 1) > 1 && request.whole_minor ? (
+          <><dt className="text-muted-foreground">All {request.part_count} parts</dt><dd className="font-semibold">{formatNairaFromKobo(request.whole_minor)}</dd></>
+        ) : null}
         <dt className="text-muted-foreground">Payout fee</dt><dd className="font-semibold">{formatNairaFromKobo(request.fee_minor)}</dd>
         <dt className="text-muted-foreground">Method</dt><dd className="font-semibold">{request.method === 'transfer' ? 'Bank transfer by AskAlert' : 'By hand'}</dd>
         <dt className="text-muted-foreground">Settlement</dt><dd className="font-semibold capitalize">{request.settlement_state}</dd>
@@ -161,6 +164,7 @@ export function ApprovalSettings({ onSaved }: { onSaved: () => void }) {
             <input type="number" min="1" max="720" value={hours} onChange={(e) => setHours(e.target.value)} className={`${FILTER_FIELD_CLASS} mt-1 w-32 text-sm`} />
           </label>
         </div>
+        <p className="text-xs text-muted-foreground">When a vendor is paid in parts, the parts are added together. Each part then needs its own approval.</p>
         <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} placeholder="Reason for the change" aria-label="Reason for the change" className={`${FILTER_FIELD_CLASS} w-full text-sm`} />
         <Button type="button" disabled={reason.trim().length < 5} onClick={() => void save()}>Save</Button>
       </fieldset>

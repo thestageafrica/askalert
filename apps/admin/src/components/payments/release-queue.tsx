@@ -108,7 +108,7 @@ function Row({ row, approvals, lockedUntil, handled, mode, transfersAllowed, def
   };
   const canPayByHand = row.state === 'processing' && !row.transfer_sent;
   const waiting = openRequest(approvals, row.id);
-  const twoPeople = needsApproval(approvals, row.net_minor);
+  const twoPeople = needsApproval(approvals, Math.max(row.net_minor, row.whole_minor ?? 0));
   const blocked = transferBlockText(row.transfer_block);
   const ask = (chosen: Route) => {
     setRoute(chosen);
