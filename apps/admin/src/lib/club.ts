@@ -92,6 +92,10 @@ export type ClubEditor = z.infer<typeof editorSchema>;
 export const listSchema = z.object({ total: z.number(), page_size: z.number(), rows: z.array(z.record(z.unknown())) });
 export type ClubList = z.infer<typeof listSchema>;
 
+export const uncollectedSchema = z.object({
+  since: z.string(), days: z.number(), contacts: z.number(), contacted_at: z.string().optional(), note: z.string().optional(), fee_minor: z.number().optional(),
+});
+
 export const requestsSchema = z.array(z.object({
   id: z.string(), name: z.string(), details: z.string(), quantity: z.number(), status: z.string(), link_url: z.string().nullable(), link_domain: z.string().nullable(), images: z.array(imageSchema), created_at: z.string(),
 }));
@@ -130,6 +134,11 @@ const ERRORS: [RegExp, string][] = [
   [/product_not_published/, 'Publish the product first.'],
   [/window_still_open/, 'Close the payment window first.'],
   [/evidence_required/, 'Give the price, what it was compared with, a note of at least 10 characters, and a date that is not in the future.'],
+  [/note_required/, 'Write a short note first.'],
+  [/contacted_today/, 'The member was already contacted. You can do this once a day.'],
+  [/case_not_open/, 'This case is already settled. Refresh the list.'],
+  [/policy_off/, 'The uncollected goods switch is off.'],
+  [/days_invalid/, 'Use between 1 and 90 days.'],
   [/reason_required/, 'Write a reason of at least 5 characters.'],
   [/group_link_invalid/, 'Use a WhatsApp group invite link that starts with https://chat.whatsapp.com/.'],
   [/group_invalid/, 'Check the name and notes. The link itself must not be in them.'],
@@ -146,10 +155,10 @@ export const clubError = (raw: string): string => ERRORS.find(([code]) => code.t
 /** The rows of a list as a spreadsheet file. Money is written in naira; nothing is added to what the server sent. */
 export function clubCsv(kind: 'orders' | 'members', rows: ClubList['rows']): string {
   const columns: [string, string][] = kind === 'orders'
-    ? [['id', 'Order'], ['product', 'Product'], ['option', 'Option'], ['units', 'Units'], ['status', 'Status'], ['ordered_at', 'Ordered'], ['paid_at', 'Paid'], ['collected_at', 'Collected'], ['total_minor', 'Total'], ['payment_id', 'Payment']]
+    ? [['id', 'Order'], ['product', 'Product'], ['option', 'Option'], ['units', 'Units'], ['status', 'Status'], ['ordered_at', 'Ordered'], ['paid_at', 'Paid'], ['collected_at', 'Collected'], ['uncollected', 'Days past the last day'], ['total_minor', 'Total'], ['payment_id', 'Payment']]
     : [['user_id', 'Member ID'], ['side', 'Side'], ['level', 'Level'], ['joined_at', 'Joined'], ['orders', 'Paid orders']];
   const used = columns.filter(([key]) => rows.some((r) => r[key] !== undefined && r[key] !== null));
-  const cell = (key: string, value: unknown) => csvCell(value === undefined || value === null ? '' : key === 'total_minor' ? formatNairaFromKobo(Number(value)) : String(value));
+  const cell = (key: string, value: unknown) => csvCell(value === undefined || value === null ? '' : key === 'total_minor' ? formatNairaFromKobo(Number(value)) : key === 'uncollected' ? String(uncollectedSchema.safeParse(value).data?.days ?? '') : String(value));
   return [used.map(([, name]) => csvCell(name)).join(','), ...rows.map((r) => used.map(([key]) => cell(key, r[key])).join(','))].join('\r\n');
 }
 

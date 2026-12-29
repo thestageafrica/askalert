@@ -8,11 +8,12 @@ import { formatNairaFromKobo } from '../lib/format-naira';
 import { paymentHref } from '../lib/payment-links';
 import { clubAdminCall } from './club-admin-shared';
 import { OrderEvidence } from './club-batch-panel';
+import { UncollectedCase } from './club-uncollected';
 import { DataTable, EmptyState, ErrorState, FilterBar, LoadingRows, Notice, Panel, StatusBadge, type Column } from './admin-ui';
 
 type Row = ClubList['rows'][number];
 const day = (value: unknown) => (typeof value === 'string' ? new Date(value).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Africa/Lagos' }) : '');
-const ORDER = [['reserved', 'Waiting for payment'], ['paid', 'Paid'], ['collected', 'Collected'], ['refund_due', 'Refund due'], ['refunded', 'Refunded'], ['released', 'Not paid']] as const;
+const ORDER = [['reserved', 'Waiting for payment'], ['paid', 'Paid'], ['collected', 'Collected'], ['refund_due', 'Refund due'], ['uncollected', 'Not collected'], ['uncollected_closed', 'Not collected, closed'], ['refunded', 'Refunded'], ['released', 'Not paid']] as const;
 
 /** Orders or members with filters, a page at a time, and the same rows as a file. The server decides which columns a role gets. */
 export function ClubLists({ kind, data, side }: { kind: 'orders' | 'members'; data: ClubBatches; side: 'import' | 'export' }) {
@@ -22,6 +23,7 @@ export function ClubLists({ kind, data, side }: { kind: 'orders' | 'members'; da
   const [state, setState] = useState<{ list: ClubList | null; error: string | null } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [record, setRecord] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
   const ask = useCallback(async (all: boolean) => {
     const sent = Object.fromEntries(Object.entries(filter).filter(([, v]) => v));
     const res = await clubAdminCall('admin_club_list', { p_kind: kind, p_filter: sent, p_page: page, p_export: all });
@@ -51,6 +53,7 @@ export function ClubLists({ kind, data, side }: { kind: 'orders' | 'members'; da
     setNotice(list.rows.length < list.total ? `The file has the newest ${list.rows.length} of ${list.total}. The limit is a setting.` : `${list.rows.length} rows downloaded. This was recorded.`);
   };
   const list = state?.list;
+  const opened = list?.rows.find((r) => r.id === open);
   const pages = list ? Math.max(1, Math.ceil(list.total / list.page_size)) : 1;
 
   const columns: Column<Row>[] = kind === 'orders' ? [
@@ -58,6 +61,7 @@ export function ClubLists({ kind, data, side }: { kind: 'orders' | 'members'; da
     { key: 'units', header: 'Units', align: 'right', cell: (r) => String(r.units) },
     { key: 'status', header: 'Status', cell: (r) => <StatusBadge status={String(r.status)}>{ORDER.find(([k]) => k === r.status)?.[1] ?? String(r.status)}</StatusBadge> },
     { key: 'ordered', header: 'Ordered', cell: (r) => day(r.ordered_at) },
+    ...(list?.rows.some((r) => r.uncollected) ? [{ key: 'uncollected', header: 'Not collected', cell: (r: Row) => (r.uncollected ? <Button type="button" variant="ghost" className="min-h-11 px-2" onClick={() => setOpen(String(r.id))}>{r.status === 'uncollected' ? 'Decide' : 'See note'}</Button> : null) }] : []),
     ...(data.money ? [
       { key: 'total', header: 'Total', align: 'right' as const, cell: (r: Row) => (r.total_minor ? formatNairaFromKobo(Number(r.total_minor)) : '') },
       { key: 'more', header: 'Record', cell: (r: Row) => <span className="flex flex-wrap items-center gap-2">{r.payment_id ? <Link className="inline-flex min-h-11 items-center underline" href={paymentHref(String(r.payment_id))}>Payment</Link> : null}<Button type="button" variant="ghost" className="px-2" onClick={() => setRecord(String(r.id))}>Record</Button></span> },
@@ -87,6 +91,7 @@ export function ClubLists({ kind, data, side }: { kind: 'orders' | 'members'; da
         {!state ? <LoadingRows /> : state.error ? <ErrorState message={state.error} onRetry={() => void ask(false).then(setState)} /> : !list?.rows.length ? <EmptyState title="Nothing found" /> : <DataTable caption={kind} columns={columns} rows={list.rows} rowKey={(r) => String(r.id ?? `${String(r.user_id)}:${String(r.side)}`)} />}
         {pages > 1 ? <nav aria-label="Pages" className="flex items-center justify-between gap-3 pt-4"><Button type="button" variant="secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</Button><span className="text-sm">Page {page} of {pages}</span><Button type="button" variant="secondary" disabled={page >= pages} onClick={() => setPage(page + 1)}>Next</Button></nav> : null}
       </Panel>
+      {opened ? <UncollectedCase key={String(opened.id)} row={opened} onClose={() => setOpen(null)} onDone={(words) => { setOpen(null); setNotice(words); void ask(false).then(setState); }} /> : null}
       {record ? <OrderEvidence key={record} orderId={record} onClose={() => setRecord(null)} /> : null}
     </div>
   );

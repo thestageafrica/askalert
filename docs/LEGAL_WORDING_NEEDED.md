@@ -200,4 +200,38 @@ words change, give them a new version.
   number to your AskAlert account." Is that enough notice?]
 - [Leaving: "You must leave the WhatsApp group yourself." AskAlert staff may also remove the person by hand. How long may the record
   "left but may still be in the group" be kept? It has no end date today.]
-- [Goods a member paid for and did not collect within 14 days: what happens to them is not decided and not built.]
+- Goods a member paid for and did not collect: see the next part.
+
+---
+
+# Ivy Club: goods a member did not collect
+
+Built and switched off (`club_uncollected_policy`). Do not turn it on before a lawyer approves the words below. When it is on, the
+member gets reminders and staff see a "Not collected" list. The system never throws away, sells or charges for anything.
+
+## The notice (sent as soon as the switch is on)
+
+- Before paying, draft for the pre-order terms: "When your order is ready you have [14] days to collect it. We will remind you before
+  the last day. If you need more time, ask us before then." The terms screen does not say this yet. It needs a new terms version.
+- Reminder, days [7] and [12]: "Please collect your order. PRODUCT is ready. Collect it by DATE. Your code is on your order."
+- After the last day, sent only when staff choose to: "Your order is still waiting for you. PRODUCT has not been collected. Please
+  collect it with the code on your order, or contact us from Help."
+- When staff give more time: "You have more time to collect. Collect PRODUCT by DATE. Your code is on your order."
+- [Is an app notice enough as legal notice, or must it also go by email or letter, and how many times?]
+- [Is 14 days long enough? Does the time start when the order is ready or when the member reads the notice?]
+
+## The storage fee (set to ₦0; members are not told about it)
+
+- Draft: "If you do not collect by DATE, storage costs ₦[X] for each day after that, up to ₦[Y]. You pay it when you collect."
+- Today a fee above ₦0 only shows staff what the amount would be. There is no invoice, no charge and no message to the member.
+- [May AskAlert charge it at all if it was not in the terms the member agreed to? What is the highest fair amount? Is VAT due?]
+- [May goods be kept from a member who does not pay the fee?]
+
+## Getting rid of the goods (not built)
+
+- Draft: "If you have not collected [90] days after the last day, and we have written to you [3] times, we may sell or give away the
+  goods. We return what is left of your payment after [our costs]."
+- [Is this allowed under Nigerian law on uncollected goods, and what notice period and wording does it need?]
+- [Who owns the goods after payment and before pickup, and who carries the loss if they spoil or are damaged?]
+- [Must the member get a refund, in full or less costs? Does the processing fee come back?]
+- [What proof must be kept, and for how long? Today: the dates, the staff notes and each decision, in the audit log.]

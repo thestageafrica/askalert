@@ -8,7 +8,7 @@ export const tests = [
     name: 'with the club off, no member function answers and no picture opens',
     async run(ctx) {
       const rows = (await ctx.admin.query("select key, enabled from public.feature_switches where key like 'club%' order by key")).rows;
-      assert.deepEqual(rows.map((r) => r.key), ['club_dollar_payments', 'club_enabled', 'club_payments', 'club_savings_claims', 'club_whatsapp_join']);
+      assert.deepEqual(rows.map((r) => r.key), ['club_dollar_payments', 'club_enabled', 'club_payments', 'club_savings_claims', 'club_uncollected_policy', 'club_whatsapp_join']);
       // Joining by code is on from the start, but does nothing until the club itself is.
       assert.deepEqual(rows.filter((r) => r.enabled).map((r) => r.key), ['club_whatsapp_join']);
       await club.scannerOn(ctx);

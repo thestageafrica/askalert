@@ -7,7 +7,7 @@ const SUCCESS = new Set([
 ]);
 const WARNING = new Set([
   'pending', 'ready', 'pending_review', 'awaiting_review', 'awaiting_user', 'unsettled',
-  'difference', 'paused', 'not_scanned', 'draft', 'needs_admin', 'suspended', 'pending_charge',
+  'difference', 'paused', 'uncollected', 'not_scanned', 'draft', 'needs_admin', 'suspended', 'pending_charge',
 ]);
 const DANGER = new Set([
   'failed', 'rejected', 'cancelled', 'canceled', 'expired', 'unmet', 'disputed', 'buyer_rejected',

@@ -19,6 +19,7 @@ const SWITCH_NAMES: Record<string, string> = {
   club_payments: 'Ivy Business Club payments (sandbox only)',
   club_whatsapp_join: 'Ivy Club: join with a WhatsApp code and get the group link (off: join in the app, no link)',
   club_savings_claims: 'Ivy Club: show price comparisons (needs approved wording; each needs stored evidence)',
+  club_uncollected_policy: 'Ivy Club: reminders and a "Not collected" list for goods left past the last day (needs approved wording)',
   club_dollar_payments: 'Ivy Club: pay in dollars (test mode only; needs legal approval)',
 };
 export const featureName = (key: string): string => SWITCH_NAMES[key] ?? key.replaceAll('_', ' ');
