@@ -7,16 +7,17 @@ import { useAdminStore } from '../lib/admin-store';
 import { formatNairaFromKobo } from '../lib/format-naira';
 import { can } from '../lib/permissions';
 import { featureName } from '../lib/phase14';
-import { PRIZE_SIDE, PRIZE_STATUS, PRIZE_TYPE, prizeProblem, prizeSchema, type PrizeCampaign, type PrizeData } from '../lib/prize-admin';
+import { PRIZE_SIDE, PRIZE_STATUS, PRIZE_TYPE, drawSchema, prizeProblem, prizeSchema, type PrizeCampaign, type PrizeData, type PrizeDraw } from '../lib/prize-admin';
 import { adminBrowserClient } from '../lib/supabase-browser';
 import { ConfirmDialog, LoadingRows, Notice, PageHeader, Panel, StatusBadge } from './admin-ui';
 import { LongText } from './club-form';
 import { PrizeChecklist, PrizeEditor, PrizePicture, type PrizeCall } from './prize-campaign-editor';
+import { PrizeDrawDesk } from './prize-draw-desk';
 
 const when = (iso: string) => new Date(iso).toLocaleString('en-NG', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'Africa/Lagos' });
-type Ask = { title: string; text: string; fn: string; args: Record<string, unknown>; label: string; done: string; danger: boolean };
+export type Ask = { title: string; text: string; fn: string; args: Record<string, unknown>; label: string; done: string; danger: boolean; noReason?: boolean };
 
-export function PrizeCampaignCard({ campaign: c, editable, onEdit, onAsk, call, reload }: { campaign: PrizeCampaign; editable: boolean; onEdit: () => void; onAsk: (a: Ask) => void; call: PrizeCall; reload: () => Promise<void> }) {
+export function PrizeCampaignCard({ campaign: c, editable, onEdit, onCopy, onAsk, call, reload }: { campaign: PrizeCampaign; editable: boolean; onEdit: () => void; onCopy?: () => void; onAsk: (a: Ask) => void; call: PrizeCall; reload: () => Promise<void> }) {
   const draft = c.status === 'DRAFT';
   const ready = Object.values(c.checks).every(Boolean);
   return (
@@ -39,6 +40,7 @@ export function PrizeCampaignCard({ campaign: c, editable, onEdit, onAsk, call, 
             {draft && !c.seed_commitment ? <Button type="button" variant="secondary" className="min-h-11" onClick={() => void call('admin_prize_make_seed', { p_id: c.id }, 'Seed made. Only its hash is shown.')}>Make the seed</Button> : null}
             {draft ? <Button type="button" className="min-h-11" disabled={!ready} onClick={() => onAsk({ title: 'Go live?', text: 'After this the prize, dates, limits and terms cannot be changed. People see the draw only while the Prize Draw switch is on.', fn: 'admin_prize_go_live', args: { p_id: c.id }, label: 'Go live', done: 'Live.', danger: false })}>Go live</Button> : null}
             {['DRAFT', 'LIVE', 'CLOSED'].includes(c.status) ? <Button type="button" variant="ghost" className="min-h-11" onClick={() => onAsk({ title: 'Cancel this draw?', text: 'There will be no winner. The tickets stay on record. This cannot be undone.', fn: 'admin_prize_cancel', args: { p_id: c.id }, label: 'Cancel the draw', done: 'Cancelled.', danger: true })}>Cancel the draw</Button> : null}
+            {['DRAWN', 'FULFILLED', 'CANCELLED'].includes(c.status) && onCopy ? <Button type="button" variant="secondary" className="min-h-11" onClick={onCopy}>New draw with this prize</Button> : null}
           </div>
         ) : null}
       </div>
@@ -70,7 +72,9 @@ function SignOff({ data, editable, call }: { data: PrizeData; editable: boolean;
 export function PrizeAdminView() {
   const { role } = useAdminStore();
   const [data, setData] = useState<PrizeData | null>(null);
+  const [draws, setDraws] = useState<PrizeDraw[]>([]);
   const [editing, setEditing] = useState<string | null>(null);
+  const [copy, setCopy] = useState<PrizeCampaign | undefined>();
   const [asking, setAsking] = useState<Ask | null>(null);
   const [reason, setReason] = useState('');
   const [short, setShort] = useState(false);
@@ -80,10 +84,12 @@ export function PrizeAdminView() {
   const load = useCallback(async () => {
     const client = adminBrowserClient();
     if (!client) return setNotice({ text: 'Sign in required.', ok: false });
-    const res = await adminRpc(client, 'admin_prize_campaigns');
+    const [res, ran] = await Promise.all([adminRpc(client, 'admin_prize_campaigns'), adminRpc(client, 'admin_prize_draws')]);
     const parsed = prizeSchema.safeParse(res.data);
-    if (res.error || !parsed.success) return setNotice({ text: 'Could not read the draws.', ok: false });
+    const drawn = drawSchema.safeParse(ran.data);
+    if (res.error || !parsed.success || ran.error || !drawn.success) return setNotice({ text: 'Could not read the draws.', ok: false });
     setData(parsed.data);
+    setDraws(drawn.data);
   }, []);
   useEffect(() => {
     void load();
@@ -98,7 +104,7 @@ export function PrizeAdminView() {
     return !error;
   };
   const answer = async (a: Ask) => {
-    await call(a.fn, { ...a.args, p_reason: reason.trim() }, a.done);
+    await call(a.fn, a.noReason ? a.args : { ...a.args, p_reason: reason.trim() }, a.done);
     setAsking(null);
     setReason('');
   };
@@ -106,22 +112,27 @@ export function PrizeAdminView() {
   return (
     <div className="space-y-5">
       <PageHeader title="Prize Draw" description="Draws for people who brought friends. Staff cannot change a ticket, the seed, the public number or the winner."
-        actions={editable && editing === null ? <Button type="button" className="min-h-11" onClick={() => setEditing('new')}>New draw</Button> : null} />
+        actions={editable && editing === null ? <Button type="button" className="min-h-11" onClick={() => { setCopy(undefined); setEditing('new'); }}>New draw</Button> : null} />
       {notice ? <Notice tone={notice.ok ? 'success' : 'warning'}>{notice.text}</Notice> : null}
       {data === null ? <LoadingRows rows={4} /> : (
         <>
           <Notice>{featureName('prize_draw_enabled')} is {data.on ? 'on. People see a live draw.' : 'off. Nobody outside staff sees any of this.'} The switch is under Service switches, Features.</Notice>
-          {editing === 'new' ? <PrizeEditor call={call} onClose={() => setEditing(null)} /> : null}
+          {editing === 'new' ? <PrizeEditor key={copy?.id ?? 'new'} copy={copy} call={call} onClose={() => setEditing(null)} /> : null}
           {data.campaigns.map((c) => editing === c.id
             ? <PrizeEditor key={c.id} campaign={c} call={call} onClose={() => setEditing(null)} />
-            : <PrizeCampaignCard key={c.id} campaign={c} editable={editable} call={call} reload={load} onEdit={() => setEditing(c.id)} onAsk={setAsking} />)}
+            : (
+              <div key={c.id} className="space-y-3">
+                <PrizeCampaignCard campaign={c} editable={editable} call={call} reload={load} onEdit={() => setEditing(c.id)} onCopy={() => { setCopy(c); setEditing('new'); }} onAsk={setAsking} />
+                <PrizeDrawDesk campaign={c} draw={draws.find((d) => d.campaign_id === c.id)} role={role} call={call} reload={load} onAsk={setAsking} />
+              </div>
+            ))}
           {data.campaigns.length === 0 && editing === null ? <p className="text-sm text-muted-foreground">No draw yet.</p> : null}
           <SignOff data={data} editable={editable} call={call} />
         </>
       )}
       <ConfirmDialog open={asking !== null} danger={asking?.danger ?? false} title={asking?.title ?? ''} description={asking?.text} confirmLabel={asking?.label ?? ''} cancelLabel="Go back"
-        onCancel={() => { setAsking(null); setShort(false); }} onConfirm={() => (asking && reason.trim().length >= 5 ? void answer(asking) : setShort(true))}>
-        <Input label="Reason" hint="At least 5 characters." error={short && reason.trim().length < 5 ? 'Write a reason first.' : undefined} value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} />
+        onCancel={() => { setAsking(null); setShort(false); }} onConfirm={() => (asking && (asking.noReason || reason.trim().length >= 5) ? void answer(asking) : setShort(true))}>
+        {asking?.noReason ? null : <Input label="Reason" hint="At least 5 characters." error={short && reason.trim().length < 5 ? 'Write a reason first.' : undefined} value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} />}
       </ConfirmDialog>
     </div>
   );

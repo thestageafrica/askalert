@@ -1,5 +1,5 @@
 /**
- * The invite link, https://www.askalert.com/p/<code>, on the server side. It turns the code into a cookie that scripts cannot read and that holds
+ * The invite link, https://www.askalert.com/p/<code>, on the server side. It turns the code into a cookie that scripts cannot read and that carries
  * a random ID, not the code, then moves on to a page whose address has no code. Nothing here is logged.
  *   GET  /p/<code>     sets the cookie, then /invite/
  *   GET  /p/state      whether this browser opened an invite

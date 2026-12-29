@@ -3,7 +3,7 @@
 import { useRef, useState } from 'react';
 import { Button, Input } from '@askalert/ui';
 import { IMAGE_TYPES, uploadClubImage } from '../lib/club-media';
-import { CHECKS, CHECK_WORDS, PRIZE_SIDE, PRIZE_TYPE, prizeEnd, prizeFields, prizeForm, type PrizeCampaign, type PrizeForm } from '../lib/prize-admin';
+import { CHECKS, CHECK_WORDS, PRIZE_SIDE, PRIZE_TYPE, TERMS_START, prizeEnd, prizeFields, prizeForm, type PrizeCampaign, type PrizeForm } from '../lib/prize-admin';
 import { FILTER_FIELD_CLASS, Notice, Panel } from './admin-ui';
 import { AdminClubPicture } from './club-images';
 import { FormSection, LongText, Tick, useUnsaved } from './club-form';
@@ -21,11 +21,13 @@ function Pick<T extends string>({ label, value, options, onChange }: { label: st
   );
 }
 
-export function PrizeEditor({ campaign, call, onClose }: { campaign?: PrizeCampaign; call: PrizeCall; onClose: () => void }) {
-  const [form, setForm] = useState<PrizeForm>(prizeForm(campaign));
+/** `copy` starts a new draft with the prize of a draw that is over. */
+export function PrizeEditor({ campaign, copy, call, onClose }: { campaign?: PrizeCampaign; copy?: PrizeCampaign; call: PrizeCall; onClose: () => void }) {
+  const start: PrizeForm = copy ? { ...prizeForm(copy), starts_on: '' } : prizeForm(campaign);
+  const [form, setForm] = useState<PrizeForm>(start);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  useUnsaved(JSON.stringify(form) !== JSON.stringify(prizeForm(campaign)));
+  useUnsaved(JSON.stringify(form) !== JSON.stringify(start));
   const set = (next: Partial<PrizeForm>) => setForm({ ...form, ...next });
   const ends = prizeEnd(form.starts_on, Number(form.months));
 
@@ -58,7 +60,7 @@ export function PrizeEditor({ campaign, call, onClose }: { campaign?: PrizeCampa
           <Input label="Smallest first job that counts, in naira" inputMode="decimal" value={form.min_job} onChange={(e) => set({ min_job: e.target.value })} />
           <Tick label="Also allow one free entry, with no invite and no purchase" checked={form.free_entry_enabled} onChange={(free_entry_enabled) => set({ free_entry_enabled })} />
         </FormSection>
-        <FormSection title="Terms"><LongText label="Terms of this draw" rows={10} value={form.terms_text} max={20000} hint="Each change makes a new version. People agree to a version." onChange={(terms_text) => set({ terms_text })} /></FormSection>
+        <FormSection title="Terms"><LongText label="Terms of this draw" rows={10} value={form.terms_text} max={20000} hint="Each change makes a new version. People agree to a version." onChange={(terms_text) => set({ terms_text })} />{form.terms_text ? null : <Button type="button" variant="secondary" className="min-h-11" onClick={() => set({ terms_text: TERMS_START })}>Start from the draft for the lawyer</Button>}</FormSection>
         {problem ? <Notice tone="warning">{problem}</Notice> : null}
         <div className="flex flex-wrap gap-2">
           <Button type="button" className="min-h-11" disabled={busy} onClick={() => void save()}>Save draft</Button>

@@ -7,6 +7,7 @@ import { AppHeader } from './app-header';
 import { PlugBar } from './plug-parts';
 import { PlugInvite } from './plug-invite';
 import { BookMeCard } from './book-me-card';
+import { PrizeDrawCard } from './prize-card';
 import { nudgeMessage, waShare } from '../../lib/plug/my-code';
 import { FRIEND_STATUS, loadTrack, markSeen, requirement, rewardStatus, shareName, type Track, type TrackFriend, type TrackStep } from '../../lib/plug/track';
 import type { SignUpSide } from '../../lib/plug/referral-code';
@@ -71,9 +72,12 @@ export function PlugTrackBody({ track, mode, onShareName }: { track: Track; mode
       {track.paused ? <p role="status" className={cn(card, 'text-sm text-foreground')}>New invites are paused for now. What you have earned stays yours.</p> : null}
       {track.budget_used ? <p role="status" className={cn(card, 'text-sm text-foreground')}>The reward budget is used up for now. Your friends still count, and what you have earned stays yours.</p> : null}
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] lg:items-start">
-        <ol aria-label="Plug Track steps" className="space-y-3">
-          {track.steps.map((step) => <Step key={step.step} step={step} next={step.step === track.next} />)}
-        </ol>
+        <div className="space-y-4">
+          <ol aria-label="Plug Track steps" className="space-y-3">
+            {track.steps.map((step) => <Step key={step.step} step={step} next={step.step === track.next} />)}
+          </ol>
+          <PrizeDrawCard mode={mode} />
+        </div>
         <div className="space-y-4">
           {track.paused ? null : <PlugInvite mode={mode} />}
           {mode === 'vendor' ? <BookMeCard /> : null}
@@ -129,7 +133,8 @@ export function PlugTrackView({ mode }: { mode: SignUpSide }) {
       <AppHeader title="Plug Track" />
       <div className="mx-auto max-w-5xl space-y-4 px-4 pb-8 pt-2">
         {state.kind === 'loading' ? <div role="status" aria-label="Loading Plug Track" className="space-y-3"><Skeleton className="h-28 w-full" /><Skeleton className="h-28 w-full" /><Skeleton className="h-28 w-full" /></div> : null}
-        {state.kind === 'off' ? <p role="status" className={cn(card, 'text-sm text-muted-foreground')}>Plug Track is not open right now.</p> : null}
+        {/* Shown here too, so that a person whose ticket was drawn can confirm while invites are off. */}
+        {state.kind === 'off' ? <><p role="status" className={cn(card, 'text-sm text-muted-foreground')}>Plug Track is not open right now.</p><PrizeDrawCard mode={mode} /></> : null}
         {state.kind === 'error' || state.kind === 'offline' ? (
           <div role="status" className={cn(card, 'space-y-3')}>
             <p className="text-sm text-foreground">{state.kind === 'offline' ? 'You are offline. Connect to see your track.' : 'We could not load your track.'}</p>

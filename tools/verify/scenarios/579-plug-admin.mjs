@@ -167,7 +167,7 @@ export const tests = [
     name: 'the export has no account id, name, number or email, and is written down',
     async run(ctx) {
       const { staff } = ctx;
-      const people = new Set((await ctx.admin.query('select referrer_user_id::text as id from public.plug_referrals union select invitee_user_id::text from public.plug_referrals')).rows.map((r) => r.id));
+      const people = new Set((await ctx.admin.query('select referrer_user_id::text as id from public.plug_referrals union select invitee_user_id::text from public.plug_referrals')).rows.map((r) => r.id).filter(Boolean));
       const allowed = {
         referrals: ['cleared_at', 'created_at', 'end_reason', 'flag', 'id', 'joined_at', 'mode', 'source', 'status'],
         rewards: ['at', 'event', 'id', 'kind', 'mode', 'reward_id', 'step', 'value_minor'],
@@ -176,7 +176,11 @@ export const tests = [
         const out = await rpc(ctx, staff.admin_super, 'select public.admin_plug_export($1) as r', [kind]);
         assert.ok(out.length > 0);
         for (const r of out) assert.deepEqual(Object.keys(r).sort(), keys);
-        for (const [, v] of flat(out)) assert.ok(!people.has(v) && !/@|\+?234\d/.test(String(v)), 'nothing points to a person');
+        for (const [, v] of flat(out)) {
+          assert.ok(!people.has(v), 'no account id');
+          // A whole number, because three digits of it can also turn up inside a random row id.
+          assert.ok(!/@|\+234|(?<!\d)234\d{10}(?!\d)/.test(String(v)), 'no email or phone number');
+        }
         assert.deepEqual((await audit(ctx, 'plug_exported', null)).filter((p) => p.kind === kind).at(-1), { kind, rows: out.length });
       }
     },

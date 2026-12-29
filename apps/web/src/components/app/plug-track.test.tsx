@@ -95,6 +95,10 @@ describe('Plug Track screens', () => {
       expect(lint('apps/web/src/components/app/plug-parts.tsx', 'Withdraw your reward')).toBe('refused');
       expect(lint('apps/web/src/components/app/other.tsx', 'A guaranteed reward for you')).toBe('refused');
       expect(lint('apps/web/src/components/app/other.tsx', 'Pay in cash')).toBe('ok');
+      expect(lint('apps/web/src/components/app/other.tsx', 'You will win a phone')).toBe('refused');
+      expect(lint('apps/web/src/components/app/prize-card.tsx', 'You are a winner')).toBe('refused');
+      expect(lint('apps/web/src/components/app/prize-card.tsx', 'We hold your prize')).toBe('refused');
+      expect(lint('apps/web/src/components/app/prize-card.tsx', 'A cash prize')).toBe('ok');
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

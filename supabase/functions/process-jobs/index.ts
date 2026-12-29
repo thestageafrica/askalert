@@ -57,6 +57,8 @@ import { NOT_BRANDED, sendEmail as sendBrandedEmail } from '../_shared/auth-emai
 import { resolveNotificationSender } from '../_shared/auth-email/senders.ts';
 import { checkRefund, refundIdFromWebhook, type RefundAttempt } from '../_shared/flw-refunds.ts';
 import { staffPassed } from '../_shared/auth.ts';
+import { sendAccountMail } from '../_shared/account-mail-send.ts';
+import { fetchJson, runPrizeDraws } from '../_shared/prize-draw.ts';
 import { signInHook } from './sign-in-hook.ts';
 
 const SITE_URL = publicSiteUrl(
@@ -445,6 +447,11 @@ async function runDeskMaintenance(client: JobClient): Promise<Record<string, unk
     summary.identityFiles = await deleteOldIdentityFiles(client as never);
   } catch {
     summary.identityFiles = { ok: false };
+  }
+  try {
+    summary.prizeDraws = await runPrizeDraws({ rpc: (name, args) => client.rpc(name, args), get: fetchJson, mail: (to) => sendAccountMail(to, 'prize_winner') });
+  } catch {
+    summary.prizeDraws = { ok: false };
   }
   try {
     summary.retiredSecrets = await reportRetiredSecrets(client as never, (name) => Deno.env.get(name));

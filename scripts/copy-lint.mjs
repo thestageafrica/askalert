@@ -35,10 +35,13 @@ const ESCROW_BANNED_PATTERNS = [
 const RETIRED_PATTERNS = [/\bhelps? vendors stay realistic\b/i];
 
 /** Referral copy never promises money (Phase 16). Banned everywhere, whatever the flags say. */
-const REFERRAL_PATTERNS = [/\bfree money\b/i, /\bearn cash\b/i, /\bguaranteed\b/i];
+const REFERRAL_PATTERNS = [/\bfree money\b/i, /\bearn cash\b/i, /\bguaranteed\b/i, /\byou will win\b/i, /\byou(?: are|['’]re) (?:a|the) winner\b/i, /\blucky\b/i];
 /** The invite and Plug Track screens may not use these at all. */
-const PLUG_FILE = /[\\/](?:plug|invite)[\\/]|[\\/](?:plug|invite|referral|late-code)[a-z-]*\.tsx?$/;
-const PLUG_BANNED_PATTERNS = [/\bcash\b/i, /\bwithdraw/i, /\bescrow\b/i, /\bprotected\b/i, /\bjust won\b/i, /\bdays? left\b/i];
+const PLUG_FILE = /[\\/](?:plug|invite|prize-draw)[\\/]|[\\/](?:plug|invite|referral|late-code|prize|book-me|book-vendor|direct-vendor)[a-z-]*\.tsx?$/;
+/** A prize can be money, so its screens may name it. */
+const PRIZE_FILE = /[\\/]prize[a-z-]*(?:\.tsx?$|[\\/])/;
+const CASH = /\bcash\b/i;
+const PLUG_BANNED_PATTERNS = [CASH, /\bwithdraw/i, /\bholds?\b(?! the code)/i, /\bescrow\b/i, /\bprotected\b/i, /\bjust won\b/i, /\bdays? left\b/i];
 
 const SCAN_ROOTS = [
   'apps/web/src',
@@ -209,7 +212,7 @@ async function main() {
         }
         const emailRoot = EMAIL_ROOTS.some((r) => rel === r);
         const landingRoot = LANDING_ROOTS.some((r) => rel === r);
-        const extra = emailRoot ? EMAIL_BANNED_PATTERNS : landingRoot ? LANDING_BANNED_PATTERNS : PLUG_FILE.test(file) ? PLUG_BANNED_PATTERNS : [];
+        const extra = emailRoot ? EMAIL_BANNED_PATTERNS : landingRoot ? LANDING_BANNED_PATTERNS : PLUG_FILE.test(file) ? PLUG_BANNED_PATTERNS.filter((pattern) => pattern !== CASH || !PRIZE_FILE.test(file)) : [];
         for (const pattern of [...banned, ...extra]) {
           if (pattern.test(snippet.text)) {
             hits.push({

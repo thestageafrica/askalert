@@ -66,6 +66,40 @@ export function prizeEnd(startsOn: string, months: number): string | null {
 
 const PROBLEMS: readonly [string, string][] = [
   ['permission_denied', 'Your role cannot do this.'], ['reason_required', 'Write a reason of 5 to 300 characters.'], ['prize_locked', 'This draw can no longer be changed that way. Reload the page.'],
+  ['second_admin_required', 'Another super admin must confirm. You asked for this draw.'], ['already_asked', 'This draw was already asked for.'], ['already_drawn', 'This draw was already run.'], ['too_early', 'Wait for three tries and one hour first.'],
+  ['proof_required', 'Send a photo of the handover and wait for the scan.'], ['payment_ref_required', 'Write the bank reference.'], ['prize_mismatch', 'The seed or the ticket list does not match what was published. Nothing was drawn.'], ['not_found', 'There is nothing to open.'],
   ['fields_invalid', 'Something in the form is not allowed. Check each box.'], ['not_ready', 'The checklist is not complete.'], ['legal_signoff_required', 'Record the legal sign-off first.'],
 ];
 export const prizeProblem = (message: string): string => PROBLEMS.find(([code]) => message.includes(code))?.[1] ?? 'That did not work. Try again.';
+
+export const drawSchema = z.array(z.object({
+  campaign_id: z.string(), status: z.enum(['ASKED', 'APPROVED', 'DRAWN', 'NO_ENTRIES']), mine: z.boolean(), asked_at: z.string(), approved_at: z.string().nullable(), run_at: z.string().nullable(), tries: count, can_reduce: z.boolean(),
+  reduced: z.boolean(), entries_count: count.nullable(), winning_ticket: count.nullable(),
+  winners: z.array(z.object({
+    id: z.string(), user_id: z.string(), ticket: count, place: count, status: z.enum(['NOTIFIED', 'VERIFIED', 'FULFILLED', 'UNCLAIMED', 'FORFEITED']), claim_by: z.string(), reason: z.string().nullable(), has_details: z.boolean(), proof: z.string().nullable(),
+    steps: z.array(z.object({ step: z.string(), at: z.string(), payment_ref: z.string().nullable(), tax_note: z.string().nullable() })),
+  })),
+}));
+export type PrizeDraw = z.infer<typeof drawSchema>[number];
+export type PrizeWinner = PrizeDraw['winners'][number];
+export const WINNER_STATUS: Record<PrizeWinner['status'], string> = { NOTIFIED: 'Waiting for the person to confirm', VERIFIED: 'Confirmed', FULFILLED: 'Prize given', UNCLAIMED: 'Not confirmed in time', FORFEITED: 'Passed on by staff' };
+export const STEPS: Record<PrizeCampaign['prize_type'], [string, string][]> = {
+  PHYSICAL: [['READY', 'Ready'], ['OUT_FOR_DELIVERY', 'Out for delivery'], ['READY_FOR_PICKUP', 'Ready for pickup in Lekki'], ['HANDED_OVER', 'Handed over']],
+  CASH: [['PAID', 'Paid']],
+  VOUCHER: [['VOUCHER_SENT', 'Voucher sent']],
+};
+export const stepName = (step: string): string => Object.values(STEPS).flat().find(([key]) => key === step)?.[1] ?? step;
+export const DETAIL: Record<string, string> = { name: 'Name', phone: 'Phone', way: 'Delivery or pickup', address: 'Address', bank: 'Bank', account: 'Account number' };
+
+/** A starting point for the lawyer. Square brackets must be filled in. The page adds DRAFT FOR LAWYER until a sign-off is recorded. */
+export const TERMS_START = `1. Who runs it. [Company name and address]. Contact: [email or phone].
+2. Who may enter. People aged 18 or older with a verified number on AskAlert. AskAlert staff may not enter.
+3. How you get a ticket. You get one ticket for every [5] friends who join with your code and finish a paid job, up to [3] tickets. There is no fee to enter.
+4. How a ticket is removed. If a friend's job is refunded or lost in a dispute, or a rule was broken, the ticket is removed before entries close.
+5. When. Entries close 48 hours before the end date shown on the draw page.
+6. How the ticket is drawn. A computer picks it from a sealed seed, the list of tickets and a public random number. Anyone can check the result on the results page.
+7. One prize. One ticket is drawn. We tell that person in the app and by email. They have 7 days to confirm. After that the prize goes to the next ticket.
+8. The prize cannot be changed for money unless the draw says so. [Tax on the prize]
+9. Your details. We ask for delivery or bank details only after the draw, and remove them 30 days after the prize is given.
+10. We may cancel a draw before it is run and will say why on the draw page.
+11. Free entry. [Remove this line, or say how to use it if it is on]`;

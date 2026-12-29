@@ -1,7 +1,7 @@
 /** The three account emails, in the shared branded layout. Says nothing about who on failure. */
 import { renderEmail, type RenderEmailInput } from './auth-email/email.ts';
 
-export type AccountMailKind = 'number_removed' | 'email_code' | 'password_changed' | 'password_reset' | 'two_factor_on' | 'two_factor_off' | 'recovery_used' | 'two_factor_reset_waiting' | 'login_code' | 'new_device' | 'signin_blocked' | 'staff_invite';
+export type AccountMailKind = 'number_removed' | 'email_code' | 'password_changed' | 'password_reset' | 'two_factor_on' | 'two_factor_off' | 'recovery_used' | 'two_factor_reset_waiting' | 'login_code' | 'new_device' | 'signin_blocked' | 'staff_invite' | 'prize_winner';
 
 export type AccountMailData = { code?: string; link?: string; device?: string; hours?: number };
 
@@ -84,6 +84,13 @@ const COPY: Record<AccountMailKind, (data: AccountMailData) => Omit<RenderEmailI
     intro: `Use the button below to set your password, then set up two-factor authentication. The link works once and expires in ${data.hours ?? 48} hours. For the person who invited you: Add this email to the Cloudflare Access policy for admin.askalert.com before they sign in.`,
     button: { label: 'Set up your account', absoluteUrl: data.link ?? 'https://admin.askalert.com/' },
     footnote: 'If you were not expecting this, you can ignore it.',
+  }),
+  prize_winner: () => ({
+    subject: 'Your ticket was drawn',
+    heading: 'Your ticket was drawn',
+    intro: 'A ticket of yours was drawn in the AskAlert Prize Draw. Open Plug Track in the app to confirm. If you do not confirm in time, the prize goes to the next ticket.',
+    button: { label: 'Open Plug Track', absoluteUrl: `${SITE}/app/plug/` },
+    footnote: 'We never ask you to pay for a prize, or to send a password or a code.',
   }),
   password_reset: (data) => ({
     subject: 'Set a new AskAlert password',
