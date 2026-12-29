@@ -8,7 +8,7 @@
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
-    "copy-lint": "node scripts/copy-lint.mjs",
+    "copy-lint": "node scripts/copy-lint.mjs && node scripts/whatsapp-guard.mjs",
     "build:prod": "node scripts/build-prod.mjs",
     "mock-guard": "node scripts/mock-guard.mjs",
     "mock-guard:prove": "node scripts/mock-guard.mjs --prove",

@@ -107,6 +107,12 @@ export function createSupabaseOutboxStore(
       return { body: row?.body ?? input.body, kept: row?.kept ?? [] };
     },
 
+    async clubGroupLink(input: { identityId: string; side: string }) {
+      const { data, error } = await client.rpc('club_group_link_for_send', { p_identity: input.identityId, p_side: input.side });
+      if (error) log({ event: 'club_link_error' });
+      return !error && typeof data === 'string' && data ? data : null;
+    },
+
     async onRelayNotDelivered(input: { idempotencyKey: string; reason: string }) {
       const { error } = await client.rpc('whatsapp_relay_skipped_notice', {
         p_idempotency_key: input.idempotencyKey,

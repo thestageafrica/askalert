@@ -13333,6 +13333,42 @@ async function sendQuote(deps, input, p, f) {
   return [text2(`That quote did not go through. You can send it in the app: ${bookingLatestUrl(deps.siteUrl)}`)];
 }
 
+// packages/whatsapp-inbound/src/club-join.ts
+var CLUB_CODE_STORED_AS = "[club join code]";
+var GROUP_LINK_PLACE = "[group link]";
+function detectClubJoinCode(text3) {
+  const match = /\bJOIN\b[\s:]*(?:(?:IVY\s+)?CLUB\b[\s:]*)?IC[\s-]?([A-Z0-9]{8})\b/i.exec(text3 ?? "");
+  return match?.[1] ? match[1].toUpperCase() : null;
+}
+function clubJoinReply(result) {
+  switch (result.outcome) {
+    case "already_processed":
+      return null;
+    case "joined": {
+      const where = result.side === "export" ? "Ivy Club (Export)" : "Ivy Club (Import)";
+      if (!result.link || !result.side) return { body: `You have joined ${where}. Your group link will arrive soon.` };
+      return {
+        body: `You have joined ${where}. Your WhatsApp group: ${GROUP_LINK_PLACE}
+
+The group is for club news. Do not share phone numbers, bank details or payment details there.`,
+        linkSide: result.side
+      };
+    }
+    case "number_taken":
+      return { body: "This WhatsApp number belongs to another AskAlert account, so it cannot join with that code." };
+    case "other_number":
+      return { body: "Your AskAlert account uses a different WhatsApp number. Send the code from that number, or change your number under Account in the app." };
+    case "rate_limited":
+      return { body: "Too many tries. Please wait an hour and get a new code on the club page." };
+    case "club_off":
+      return { body: "Ivy Club is not open for this account." };
+    case "error":
+      return { body: "That did not work. Please try again in a few minutes." };
+    default:
+      return { body: "That code has expired or was already used. Open the club page to get a new one." };
+  }
+}
+
 // packages/whatsapp-inbound/src/chat-media-copy.ts
 var noun = (kind) => kind === "voice" ? "voice note" : "photo";
 var VOICE_PAID_COPY = "Voice notes are part of paid plans. Please type your message instead.";
@@ -13617,6 +13653,8 @@ async function processInboundEventInner(event, config, baseStore, ctx, claude, m
   if (refused && store.recordRefusedContact) {
     const code = detectPhoneVerifyCode(event.text);
     if (code) await store.completePhoneVerification?.({ senderPhoneE164: phoneE164, code, wamid: event.wamid, identityId: null });
+    const joinCode = detectClubJoinCode(event.text);
+    if (joinCode) await store.clubJoin?.({ senderPhoneE164: phoneE164, code: joinCode, wamid: event.wamid, identityId: null });
     await store.recordRefusedContact({ reason: refused, stopPhone: detectCommandKeyword(event.text) === "stop" ? phoneE164 : null });
     return { outbox: 0, refused: true };
   }
@@ -13782,7 +13820,8 @@ async function processInboundEventInner(event, config, baseStore, ctx, claude, m
       return { outbox, quiet: "rate_limited" };
     }
     const loginCode = store.signIn ? detectLoginCode(event.text) : null;
-    const rawBody = (loginCode ? "[sign-in code]" : event.text) ?? (event.kind === "unsupported" ? "[unsupported]" : event.kind === "audio" ? "[voice note]" : null);
+    const clubCode = detectClubJoinCode(event.text);
+    const rawBody = (loginCode ? "[sign-in code]" : clubCode ? CLUB_CODE_STORED_AS : event.text) ?? (event.kind === "unsupported" ? "[unsupported]" : event.kind === "audio" ? "[voice note]" : null);
     let storedBody = rawBody;
     let filtered = false;
     if (storedBody) {
@@ -13844,6 +13883,16 @@ async function processInboundEventInner(event, config, baseStore, ctx, claude, m
         if (await writeOutbox(store, config, identity, thread.id, `login:${event.wamid}`, signInCopy(out, config.siteUrl))) outbox += 1;
         return { outbox };
       }
+    }
+    if (clubCode && store.clubJoin && !identity.blocked) {
+      const joined = await store.clubJoin({ senderPhoneE164: phoneE164, code: clubCode, wamid: event.wamid, identityId: identity.id });
+      store.log(assertLogSafe({ event: "club_join_result", outcome: joined.outcome, side: joined.side ?? null }));
+      const reply = clubJoinReply(joined);
+      if (reply && await writeOutbox(store, config, identity, thread.id, `club-join:${event.wamid}`, reply.body, {
+        serviceWindowOnly: true,
+        ...reply.linkSide ? { clubGroupLink: reply.linkSide } : {}
+      })) outbox += 1;
+      return { outbox, clearPayload: true };
     }
     const heard = /^voice:(yes|no)$/.exec(event.replyId ?? "")?.[1];
     let fromVoice = false;
@@ -15275,7 +15324,7 @@ async function processWhatsAppWebhookJob(input) {
     inboundProcessed += 1;
     outboxWritten += result.outbox;
     if (result.retry) retryCode = result.errorCode ?? "stt_upstream";
-    if (result.refused) refusedAny = true;
+    if (result.refused || result.clearPayload) refusedAny = true;
   }
   if (retryCode) {
     return {

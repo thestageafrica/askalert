@@ -58,6 +58,7 @@ import {
 import { decideEntitlementGate } from './entitlement-gate';
 import { handleBankButton, handleBankText, redactAccountNumbers, type BankInboundDeps } from './bank-inbound';
 import { handleBookingButton, handleBookingText, handleQuoteButton, handleQuoteText, type BookingInboundDeps, type BookingReply } from './booking-inbound';
+import { CLUB_CODE_STORED_AS, clubJoinReply, detectClubJoinCode, type ClubJoinResult } from './club-join';
 import { assertLogSafe } from './log-safe';
 import { inboundEventToCapture } from './map-capture';
 import { initialOutboxStatus } from './outbox-status';
@@ -189,6 +190,8 @@ export type WhatsAppStore = {
     mergedRequests?: number;
     vendorLinked?: boolean;
   }>;
+  /** Join Ivy Club with a one-time code: verifies and links the number, then makes the account a member. */
+  clubJoin?: (input: { senderPhoneE164: string; code: string; wamid: string; identityId: string | null }) => Promise<ClubJoinResult>;
   loadFirstContactConfig?: () => Promise<FirstContactConfig>;
   updateIdentityState?: (identityId: string, state: IdentityState) => Promise<void>;
   recordReferralAttribution?: (
@@ -684,6 +687,8 @@ type InboundResult = {
   errorCode?: string;
   /** A number that cannot be answered: counted, nothing stored. */
   refused?: boolean;
+  /** The message held a one-time code: the stored webhook copy goes too. */
+  clearPayload?: boolean;
   /** Silence that is on purpose (a blocked number, a repeated message, a rate limit already told). */
   quiet?: InboundOutcome;
 };
@@ -709,7 +714,7 @@ async function processInboundEvent(
   baseStore: WhatsAppStore,
   claude?: ClaudeFreeTextClient | null,
   media?: InboundMediaHooks | null,
-): Promise<{ outbox: number; retry?: boolean; errorCode?: string; refused?: boolean }> {
+): Promise<InboundResult> {
   const ctx: InboundContext = {};
   const record = async (outcome: InboundOutcome, errorCode?: string): Promise<void> => {
     try {
@@ -818,6 +823,8 @@ async function processInboundEventInner(
     // Verifying a number an account asked to verify needs no record of the chat.
     const code = detectPhoneVerifyCode(event.text);
     if (code) await store.completePhoneVerification?.({ senderPhoneE164: phoneE164, code, wamid: event.wamid, identityId: null });
+    const joinCode = detectClubJoinCode(event.text);
+    if (joinCode) await store.clubJoin?.({ senderPhoneE164: phoneE164, code: joinCode, wamid: event.wamid, identityId: null });
     await store.recordRefusedContact({ reason: refused, stopPhone: detectCommandKeyword(event.text) === 'stop' ? phoneE164 : null });
     return { outbox: 0, refused: true };
   }
@@ -1008,9 +1015,10 @@ async function processInboundEventInner(
     }
 
     const loginCode = store.signIn ? detectLoginCode(event.text) : null;
-    // A sign-in code is a secret: staff reading the chat never see it.
+    const clubCode = detectClubJoinCode(event.text);
+    // A sign-in or join code is a secret: staff reading the chat never see it.
     const rawBody =
-      (loginCode ? '[sign-in code]' : event.text) ??
+      (loginCode ? '[sign-in code]' : clubCode ? CLUB_CODE_STORED_AS : event.text) ??
       (event.kind === 'unsupported'
         ? '[unsupported]'
         : event.kind === 'audio'
@@ -1100,6 +1108,17 @@ async function processInboundEventInner(
         if (await writeOutbox(store, config, identity, thread.id, `login:${event.wamid}`, signInCopy(out, config.siteUrl))) outbox += 1;
         return { outbox };
       }
+    }
+
+    // A club join code, for the same reason. The answer is to the member's own message, so it is always inside their window.
+    if (clubCode && store.clubJoin && !identity.blocked) {
+      const joined = await store.clubJoin({ senderPhoneE164: phoneE164, code: clubCode, wamid: event.wamid, identityId: identity.id });
+      store.log(assertLogSafe({ event: 'club_join_result', outcome: joined.outcome, side: joined.side ?? null }));
+      const reply = clubJoinReply(joined);
+      if (reply && (await writeOutbox(store, config, identity, thread.id, `club-join:${event.wamid}`, reply.body, {
+        serviceWindowOnly: true, ...(reply.linkSide ? { clubGroupLink: reply.linkSide } : {}),
+      }))) outbox += 1;
+      return { outbox, clearPayload: true };
     }
 
     // The answer to "I heard: ...". Yes makes it the typed request; no throws it away.
@@ -2785,7 +2804,8 @@ export async function processWhatsAppWebhookJob(
     inboundProcessed += 1;
     outboxWritten += result.outbox;
     if (result.retry) retryCode = result.errorCode ?? 'stt_upstream';
-    if (result.refused) refusedAny = true;
+    // The stored webhook still holds a join code: it goes with the refused ones.
+    if (result.refused || result.clearPayload) refusedAny = true;
   }
 
   if (retryCode) {

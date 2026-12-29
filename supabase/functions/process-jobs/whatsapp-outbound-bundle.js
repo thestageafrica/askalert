@@ -6044,7 +6044,18 @@ async function processWhatsAppOutboxBatch(store, config) {
       }
       row.payload = prepared.payload;
     }
-    const built = buildFromOutboxPayload(row.phoneE164, row.payload);
+    let toSend = row.payload;
+    if (typeof row.payload.clubGroupLink === "string") {
+      const link = gate.action === "send" ? await store.clubGroupLink?.({ identityId: row.identityId, side: row.payload.clubGroupLink }) ?? null : null;
+      if (!link) {
+        await store.markStatus(row.id, "skipped", { errorCode: "club_link_unavailable", releaseLease: true });
+        result.skipped += 1;
+        store.log({ event: "outbox_skipped", reason: "club_link_unavailable", id: row.id });
+        continue;
+      }
+      toSend = { ...row.payload, body: String(row.payload.body ?? "").replace("[group link]", () => link) };
+    }
+    const built = buildFromOutboxPayload(row.phoneE164, toSend);
     if (!built.ok) {
       await store.markStatus(row.id, "failed", {
         errorCode: built.error,

@@ -68,6 +68,8 @@ export type OutboxStore = {
    * The store tells the sender it is waiting in the app chat, so nothing is dropped without the sender knowing.
    */
   onRelayNotDelivered?: (input: { idempotencyKey: string; reason: string }) => Promise<void>;
+  /** The Ivy Club group link of a member, read at the moment of sending. Null means it must not be sent. */
+  clubGroupLink?: (input: { identityId: string; side: string }) => Promise<string | null>;
   /** Which phone numbers of a relayed chat message may pass: the database decides (paid, active booking). */
   relayPhonePass?: (input: { body: string; conversationId: string }) => Promise<RelayPhonePass>;
   /** Resolve private storage into a Graph media id before send. */
@@ -268,7 +270,20 @@ export async function processWhatsAppOutboxBatch(
       row.payload = prepared.payload;
     }
 
-    const built = buildFromOutboxPayload(row.phoneE164, row.payload);
+    // The group link is put in here and nowhere else: the queue, the chat record and the logs keep only its place.
+    let toSend = row.payload;
+    if (typeof row.payload.clubGroupLink === 'string') {
+      const link = gate.action === 'send' ? ((await store.clubGroupLink?.({ identityId: row.identityId, side: row.payload.clubGroupLink })) ?? null) : null;
+      if (!link) {
+        await store.markStatus(row.id, 'skipped', { errorCode: 'club_link_unavailable', releaseLease: true });
+        result.skipped += 1;
+        store.log({ event: 'outbox_skipped', reason: 'club_link_unavailable', id: row.id });
+        continue;
+      }
+      toSend = { ...row.payload, body: String(row.payload.body ?? '').replace('[group link]', () => link) };
+    }
+
+    const built = buildFromOutboxPayload(row.phoneE164, toSend);
     if (!built.ok) {
       await store.markStatus(row.id, 'failed', {
         errorCode: built.error,

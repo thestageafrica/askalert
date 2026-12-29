@@ -132,6 +132,24 @@ export function createSupabaseWhatsAppStore(
       await client.rpc('unlock_whatsapp_identity', { p_identity_id: identityId, p_token: token });
     },
 
+    async clubJoin(input: { senderPhoneE164: string; code: string; wamid: string; identityId: string | null }) {
+      const { data, error } = await client.rpc('club_join_from_whatsapp', {
+        p_phone: input.senderPhoneE164,
+        p_code: input.code,
+        p_wamid: input.wamid,
+        p_identity: input.identityId,
+      });
+      if (error) {
+        log({ event: 'club_join_error', code: error.code ?? 'unknown' });
+        return { outcome: 'error' as const };
+      }
+      return data as {
+        outcome: 'joined' | 'already_processed' | 'not_found' | 'rate_limited' | 'club_off' | 'number_taken' | 'other_number' | 'error';
+        side?: 'import' | 'export';
+        link?: boolean;
+      };
+    },
+
     async completePhoneVerification(input: {
       senderPhoneE164: string;
       code: string;
