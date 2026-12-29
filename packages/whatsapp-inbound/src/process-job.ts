@@ -29,6 +29,10 @@ import {
   type CaptureSession,
 } from '@askalert/conversation';
 import {
+  CHAT_PEOPLE_COPY,
+  chatWordReply,
+  detectChatWord,
+  type ChatWordResult,
   detectCommandKeyword,
   detectPhoneVerifyCode,
   detectLoginCode,
@@ -272,6 +276,8 @@ export type WhatsAppStore = {
     errorCode?: string | null;
   }) => Promise<void>;
   /** A typed reply in a buyer and vendor chat: the database finds the chat, checks the side and sends it. */
+  /** BLOCK, UNBLOCK or REPORT. 'none' when it is not about a chat: the word is then an ordinary message. */
+  chatWord?: (identityId: string, word: 'block' | 'unblock' | 'report', contextWamid: string | null) => Promise<ChatWordResult>;
   relayReply?: (input: {
     identityId: string;
     body: string;
@@ -631,6 +637,8 @@ const relayResultReply = (result: RelayReplyResult, party: string): string => {
     if (result.error === 'plan_limit_reached') {
       return 'Your chat allowance is used up, so this was not sent. Open the AskAlert app to see your plan and how many messages you have left.';
     }
+    const people = CHAT_PEOPLE_COPY[result.error ?? ''];
+    if (people) return people;
     if (result.error === 'rate_limited') return 'You are sending messages too fast. Wait a minute and try again.';
     return 'Could not send that. Try again in the app.';
   }
@@ -679,7 +687,7 @@ const pickTitles = (titles: string[], max: number): string[] =>
 const MESSAGE_REFUSED_COPY = "This message can't be sent. Please keep payments and contact details inside AskAlert.";
 
 const relayFailureReply = (relayed: { error: string; message?: string }, fallback: string): string =>
-  relayed.error === 'moderator_blocked' ? MESSAGE_REFUSED_COPY : (relayed.message ?? fallback);
+  relayed.error === 'moderator_blocked' ? MESSAGE_REFUSED_COPY : (CHAT_PEOPLE_COPY[relayed.error] ?? relayed.message ?? fallback);
 
 type InboundResult = {
   outbox: number;
@@ -1094,7 +1102,9 @@ async function processInboundEventInner(
     // Sign-in comes before the menus, a staff takeover and quiet hours: the person is waiting at the screen.
     if (store.signIn && !identity.blocked && !refused) {
       const answer = loginCode || event.replyId ? null : /^\s*([12])\s*$/.exec(event.text ?? '')?.[1];
-      const blocked = !loginCode && /^\s*block\s*$/i.test(event.text ?? '') && (await store.signIn.block?.(phoneE164)) === true;
+      // Swiped from a chat message, BLOCK is about that person, not about the password.
+      const aboutChat = Boolean(event.contextWamid && store.isVendorMessage && (await store.isVendorMessage(identity.id, event.contextWamid)));
+      const blocked = !loginCode && !aboutChat && /^\s*block\s*$/i.test(event.text ?? '') && (await store.signIn.block?.(phoneE164)) === true;
       const out = blocked
         ? { result: 'frozen' }
         : loginCode
@@ -1383,6 +1393,16 @@ async function processInboundEventInner(
         // Queued only as far as the owner's setting allows: the database drops it otherwise.
         await writeOutbox(store, config, identity, thread.id, `human-wait:${event.wamid}`, STAFF_HOLDING_COPY);
         return { outbox, quiet: 'human_handoff' };
+      }
+    }
+
+    // BLOCK, UNBLOCK or REPORT about a chat. After STOP and a staff takeover, and before any typed step can take the word.
+    const chatWord = event.replyId ? null : detectChatWord(event.text);
+    if (chatWord && store.chatWord) {
+      const result = await store.chatWord(identity.id, chatWord, event.contextWamid ?? null);
+      if (result !== 'none') {
+        if (await writeOutbox(store, config, identity, thread.id, `chat-word:${event.wamid}`, chatWordReply(chatWord, result))) outbox += 1;
+        return { outbox };
       }
     }
 

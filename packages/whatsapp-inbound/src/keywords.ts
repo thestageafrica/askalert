@@ -51,6 +51,40 @@ export function detectOptKeyword(text: string | undefined): 'stop' | 'start' | n
   return null;
 }
 
+/** BLOCK, UNBLOCK or REPORT, the whole message. About one person in a chat, so it never opts anyone out of WhatsApp. */
+export function detectChatWord(text: string | undefined): 'block' | 'unblock' | 'report' | null {
+  const match = /^\s*(block|unblock|report)\s*[.!]?\s*$/i.exec(text ?? '');
+  return match ? (match[1]!.toLowerCase() as 'block' | 'unblock' | 'report') : null;
+}
+
+export type ChatWordResult = 'blocked' | 'already' | 'unblocked' | 'not_blocked' | 'reported' | 'limit' | 'pick' | 'none';
+
+export function chatWordReply(word: 'block' | 'unblock' | 'report', result: Exclude<ChatWordResult, 'none'>): string {
+  switch (result) {
+    case 'blocked':
+      return 'Done. You will not get chat messages from this person any more. Your bookings, payments and refunds continue. Reply UNBLOCK to undo this, or REPORT to tell our team.';
+    case 'already':
+      return 'You have already blocked this person. Reply UNBLOCK to undo this.';
+    case 'unblocked':
+      return 'Done. You and this person can chat again.';
+    case 'not_blocked':
+      return 'You have not blocked this person.';
+    case 'reported':
+      return 'Thank you. Our team will look at this chat. The other person is not told. To stop messages from this person, reply BLOCK.';
+    case 'limit':
+      return `You have reached the limit for today. Please use Help in the AskAlert app if you need to ${word === 'report' ? 'report' : 'block'} someone else.`;
+    case 'pick':
+      return `Who is this about? Swipe right on a message from that person and reply ${word.toUpperCase()}.`;
+  }
+}
+
+/** Why a chat message was not sent, when it is about the two people. The web app says the same. */
+export const CHAT_PEOPLE_COPY: Record<string, string> = {
+  chat_unavailable: 'This person is not available to chat.',
+  chat_blocked_by_you: 'You blocked this person, so this was not sent. Reply UNBLOCK to chat again.',
+  chat_sender_paused: 'Your chat is paused by our team, so this was not sent. Your bookings and payments continue. Contact us from Help in the AskAlert app.',
+};
+
 export function helpBody(role: 'buyer' | 'vendor' = 'buyer'): string {
   const chat =
     role === 'vendor'
@@ -70,6 +104,7 @@ export function helpBody(role: 'buyer' | 'vendor' = 'buyer'): string {
     '• CONTINUE or CANCEL: finish or drop an unfinished request.',
     '• RESTART: start a new request.',
     '• SUPPORT (or HUMAN, AGENT): talk to a person.',
+    '• BLOCK or REPORT: swipe a chat message and reply with the word. UNBLOCK undoes a block.',
     '• STOP / START: opt out or back in.',
   ].join('\n');
 }

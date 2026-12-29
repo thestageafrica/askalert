@@ -1,3 +1,5 @@
+import { CHAT_PEOPLE_COPY } from './keywords';
+
 /** What a sender reads on WhatsApp about a photo or voice note for a chat. "Sent" is never said before it is stored. */
 type Kind = 'image' | 'voice';
 const noun = (kind: Kind) => (kind === 'voice' ? 'voice note' : 'photo');
@@ -16,6 +18,8 @@ export function mediaStoredCopy(kind: Kind, party: string, units: number | undef
 
 export function mediaRefusedCopy(kind: Kind, reason: string | undefined, of: { units?: number; maxSeconds?: number } = {}, planUrl = ''): string {
   if (reason === 'voice_not_in_plan') return VOICE_PAID_COPY;
+  const people = CHAT_PEOPLE_COPY[reason ?? ''];
+  if (people) return people;
   const why: Record<string, string> = {
     no_allowance: `it uses ${of.units ?? 1} of your messages and you do not have enough left. Upgrade or add credit: ${planUrl}`,
     photo_day_limit: 'you have reached the number of photos for today. Try again tomorrow.',

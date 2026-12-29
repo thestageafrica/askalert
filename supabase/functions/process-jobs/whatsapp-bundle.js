@@ -4400,6 +4400,33 @@ function detectCommandKeyword(text3) {
   }
   return null;
 }
+function detectChatWord(text3) {
+  const match = /^\s*(block|unblock|report)\s*[.!]?\s*$/i.exec(text3 ?? "");
+  return match ? match[1].toLowerCase() : null;
+}
+function chatWordReply(word, result) {
+  switch (result) {
+    case "blocked":
+      return "Done. You will not get chat messages from this person any more. Your bookings, payments and refunds continue. Reply UNBLOCK to undo this, or REPORT to tell our team.";
+    case "already":
+      return "You have already blocked this person. Reply UNBLOCK to undo this.";
+    case "unblocked":
+      return "Done. You and this person can chat again.";
+    case "not_blocked":
+      return "You have not blocked this person.";
+    case "reported":
+      return "Thank you. Our team will look at this chat. The other person is not told. To stop messages from this person, reply BLOCK.";
+    case "limit":
+      return `You have reached the limit for today. Please use Help in the AskAlert app if you need to ${word === "report" ? "report" : "block"} someone else.`;
+    case "pick":
+      return `Who is this about? Swipe right on a message from that person and reply ${word.toUpperCase()}.`;
+  }
+}
+var CHAT_PEOPLE_COPY = {
+  chat_unavailable: "This person is not available to chat.",
+  chat_blocked_by_you: "You blocked this person, so this was not sent. Reply UNBLOCK to chat again.",
+  chat_sender_paused: "Your chat is paused by our team, so this was not sent. Your bookings and payments continue. Contact us from Help in the AskAlert app."
+};
 function helpBody(role = "buyer") {
   const chat = role === "vendor" ? [
     "\u2022 Answer a buyer: tap Reply on their message, swipe-reply to it, or just type. If two buyers wrote at about the same time I will ask which chat.",
@@ -4416,6 +4443,7 @@ function helpBody(role = "buyer") {
     "\u2022 CONTINUE or CANCEL: finish or drop an unfinished request.",
     "\u2022 RESTART: start a new request.",
     "\u2022 SUPPORT (or HUMAN, AGENT): talk to a person.",
+    "\u2022 BLOCK or REPORT: swipe a chat message and reply with the word. UNBLOCK undoes a block.",
     "\u2022 STOP / START: opt out or back in."
   ].join("\n");
 }
@@ -13385,6 +13413,8 @@ function mediaStoredCopy(kind, party, units, hidden) {
 }
 function mediaRefusedCopy(kind, reason, of = {}, planUrl = "") {
   if (reason === "voice_not_in_plan") return VOICE_PAID_COPY;
+  const people = CHAT_PEOPLE_COPY[reason ?? ""];
+  if (people) return people;
   const why = {
     no_allowance: `it uses ${of.units ?? 1} of your messages and you do not have enough left. Upgrade or add credit: ${planUrl}`,
     photo_day_limit: "you have reached the number of photos for today. Try again tomorrow.",
@@ -13535,6 +13565,8 @@ var relayResultReply = (result, party) => {
     if (result.error === "plan_limit_reached") {
       return "Your chat allowance is used up, so this was not sent. Open the AskAlert app to see your plan and how many messages you have left.";
     }
+    const people = CHAT_PEOPLE_COPY[result.error ?? ""];
+    if (people) return people;
     if (result.error === "rate_limited") return "You are sending messages too fast. Wait a minute and try again.";
     return "Could not send that. Try again in the app.";
   }
@@ -13569,7 +13601,7 @@ var pickTitles = (titles, max) => titles.map((raw, index) => {
   return `${clean.slice(0, max - suffix.length)}${suffix}`;
 });
 var MESSAGE_REFUSED_COPY = "This message can't be sent. Please keep payments and contact details inside AskAlert.";
-var relayFailureReply = (relayed, fallback) => relayed.error === "moderator_blocked" ? MESSAGE_REFUSED_COPY : relayed.message ?? fallback;
+var relayFailureReply = (relayed, fallback) => relayed.error === "moderator_blocked" ? MESSAGE_REFUSED_COPY : CHAT_PEOPLE_COPY[relayed.error] ?? relayed.message ?? fallback;
 async function processInboundEvent(event, config, baseStore, claude, media) {
   const ctx = {};
   const record = async (outcome, errorCode) => {
@@ -13879,7 +13911,8 @@ async function processInboundEventInner(event, config, baseStore, ctx, claude, m
     }
     if (store.signIn && !identity.blocked && !refused) {
       const answer = loginCode || event.replyId ? null : /^\s*([12])\s*$/.exec(event.text ?? "")?.[1];
-      const blocked = !loginCode && /^\s*block\s*$/i.test(event.text ?? "") && await store.signIn.block?.(phoneE164) === true;
+      const aboutChat = Boolean(event.contextWamid && store.isVendorMessage && await store.isVendorMessage(identity.id, event.contextWamid));
+      const blocked = !loginCode && !aboutChat && /^\s*block\s*$/i.test(event.text ?? "") && await store.signIn.block?.(phoneE164) === true;
       const out = blocked ? { result: "frozen" } : loginCode ? await store.signIn.code(loginCode, phoneE164, event.wamid) : answer ? await store.signIn.reply(phoneE164, answer === "1", event.wamid) : null;
       if (out && out.result !== "none") {
         if (out.result === "duplicate") return { outbox, quiet: "duplicate" };
@@ -14133,6 +14166,14 @@ Is that right?`,
       } else {
         await writeOutbox(store, config, identity, thread.id, `human-wait:${event.wamid}`, STAFF_HOLDING_COPY);
         return { outbox, quiet: "human_handoff" };
+      }
+    }
+    const chatWord = event.replyId ? null : detectChatWord(event.text);
+    if (chatWord && store.chatWord) {
+      const result = await store.chatWord(identity.id, chatWord, event.contextWamid ?? null);
+      if (result !== "none") {
+        if (await writeOutbox(store, config, identity, thread.id, `chat-word:${event.wamid}`, chatWordReply(chatWord, result))) outbox += 1;
+        return { outbox };
       }
     }
     if (keyword === "help") {

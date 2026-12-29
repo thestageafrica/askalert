@@ -474,6 +474,15 @@ export function createSupabaseWhatsAppStore(
       };
     },
 
+    async chatWord(identityId: string, word: 'block' | 'unblock' | 'report', contextWamid: string | null) {
+      const { data, error } = await client.rpc('whatsapp_chat_word', { p_identity_id: identityId, p_word: word, p_context_wamid: contextWamid });
+      if (error) {
+        log({ event: 'chat_word_error', code: error.code ?? 'unknown' });
+        throw new Error('chat_word_failed');
+      }
+      return data as 'blocked' | 'already' | 'unblocked' | 'not_blocked' | 'reported' | 'limit' | 'pick' | 'none';
+    },
+
     async relayReply(input: { identityId: string; body: string; contextWamid?: string | null; conversationId?: string | null }) {
       const { data, error } = await client.rpc('whatsapp_relay_inbound', {
         p_identity_id: input.identityId,
