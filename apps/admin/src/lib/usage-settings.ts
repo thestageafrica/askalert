@@ -23,7 +23,7 @@ export type UsageSetting = UsageSettings['settings'][number];
 
 export const USAGE_GROUPS: readonly [string, string][] = [
   ['chat', 'Chat'], ['leads', 'Requests and leads'], ['credit', 'Credit and plans'], ['media', 'Media'], ['retention', 'Retention'], ['safety', 'Safety limits'],
-  ['club', 'Ivy Club'], ['disputes', 'Disputes'], ['support', 'Support'], ['ratings', 'Ratings'], ['portfolio', 'Work photos'], ['staged', 'Paying vendors in parts'],
+  ['club', 'Ivy Club'], ['disputes', 'Disputes'], ['support', 'Support'], ['ratings', 'Ratings'], ['portfolio', 'Work photos'], ['staged', 'Paying vendors in parts'], ['plug', 'Plug Track'],
 ];
 
 /** Settings that are a choice, not a number. The stored value is the position, from 1. */
@@ -33,6 +33,8 @@ export const CHOICES: Record<string, readonly string[]> = {
   staged_auto_release: ['No', 'Yes'],
   staged_staff_release: ['No', 'Yes'],
   staged_refund_sent_parts: ['No', 'Yes'],
+  plug_step5_plan: ['No', 'Yes'],
+  plug_activity: ['A request or a booking', 'A booking'],
 };
 
 const UNIT_WORDS: Record<Exclude<UsageSetting['unit'], 'naira' | 'choice'>, string> = {

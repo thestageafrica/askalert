@@ -58,11 +58,14 @@ No referral tables, functions, screens or switches exist. Some pieces of an olde
 10. **"The first valid code wins" and "a typed code beats WhatsApp, which beats the link".** Before the number is verified, a stronger source
     replaces a weaker one, and among equal ones the first stays. After that only staff can change it.
 11. **Limits per device.** No fingerprinting: the "device" is the random ID the sign-in page already uses, sent hashed.
+12. **Step 3, "fee-waiver credit".** Wallet credit pays for requests, leads and the club, never for a booking or its fees. So step 3 gives ordinary
+    credit and no screen says it pays a fee.
+13. **A friend who drops out while others still count.** Steps are counted. If one of four active friends is reversed, step 3 stays, because three remain.
 
 ## 4. Risks seen while reading
 
 - Reward credit can be spent on requests, so it costs AskAlert only what those requests cost. The free plan month and the plan discount are lost
-  income. With the suggested values one person who finishes steps 1 to 5 gets about ₦5,500 in value, ₦3,000 of it a plan. Three
+  income. With the suggested values one person who finishes steps 1 to 5 gets about ₦6,500 in value, ₦4,000 of it off a plan or a free plan month. Three
   cleared jobs at a margin of about ₦2,800 bring ₦8,400. That is "under the margin", but not "well under". Admin will show it.
 - `usage_history` is off, so nobody sees "earned" rows until it is on. Turn it on before Plug.
 - The commission a vendor pays is never shown on a Plug screen or in a Plug function's answer.
