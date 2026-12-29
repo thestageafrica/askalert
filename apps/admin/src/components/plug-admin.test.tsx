@@ -1,6 +1,7 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
+import { PlugCodeResult, PlugReportBody, PlugReviewItem } from './plug-admin-view';
 import { can } from '../lib/permissions';
 import { budgetWords, evidenceText, funnelRows, plugCsv, plugProblem, share, type PlugReport, type PlugReview } from '../lib/plug-admin';
 import { mayOpenPage } from '../lib/roles';
@@ -27,16 +28,14 @@ describe('the Plug console', () => {
     expect(csv).toContain(`"'=1+1"`);
     expect(plugCsv('rewards', { not: 'a list' })).toBeNull();
   });
-  it('shows a review with its evidence, and buttons only to those who may decide', async () => {
-    const { PlugReviewItem } = await import('./plug-admin-view');
+  it('shows a review with its evidence, and buttons only to those who may decide', () => {
     const show = (editable: boolean, row = review) => renderToStaticMarkup(<PlugReviewItem row={row} editable={editable} ask={() => {}} />);
     expect(evidenceText(review.evidence)).toBe('5 friends, 60 minutes');
     expect(show(true)).toMatch(/Many friends in a short time.*2 Mar 2026.*Approve.*Reject/s);
     expect(show(false)).not.toContain('<button');
     expect(show(true, { ...review, decided_at: '2026-03-02T00:00:00Z' })).not.toContain('<button');
   });
-  it('shows cost against commission, and a code without its owner', async () => {
-    const { PlugReportBody, PlugCodeResult } = await import('./plug-admin-view');
+  it('shows cost against commission, and a code without its owner', () => {
     expect(renderToStaticMarkup(<PlugReportBody report={report} />)).toMatch(/Rewards cost more by.*2,000/s);
     const found = { found: true as const, code_id: 'c-id', status: 'ACTIVE', mode: 'buyer', created_at: '2026-03-01T00:00:00Z', revoked_at: null, joined: 3, cleared: 1, ended: 0, flagged: 0 };
     expect(renderToStaticMarkup(<PlugCodeResult code={found} onRevoke={() => {}} />)).toMatch(/3 joined, 1 cleared.*Revoke/s);

@@ -19,7 +19,7 @@ const TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 export const IMAGE_TYPES = TYPES.join(',');
 
 /** Uploads one picture and hands it to the scanner. Returns the problem, or null. */
-export async function uploadClubImage(kind: 'product' | 'batch', owner: string, file: File, onProgress: (percent: number) => void): Promise<string | null> {
+export async function uploadClubImage(kind: 'product' | 'batch' | 'prize' | 'prize_proof', owner: string, file: File, onProgress: (percent: number) => void): Promise<string | null> {
   const client = adminBrowserClient();
   const env = adminSupabaseEnv();
   if (!client || !env.url || !env.anonKey) return 'Sign in required.';

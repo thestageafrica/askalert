@@ -336,3 +336,17 @@ money off a plan or a free plan month. They cannot be turned into money.
   date. It is used only to see whether a person and the friend they brought pay with the same card. The digits are not kept. We also
   compare bank account, address and checked identity between the two. The Privacy Policy should say so before the switch goes on.]
 - ["Book me on AskAlert": a vendor sends a link to customers they already have. The customer's request then goes to that vendor only.]
+
+# Prize Draw (Phase 16, the switch is OFF and stays locked until your answer is recorded in the admin app)
+
+What the product does: a person gets one ticket for every 5 friends who joined and finished a paid job. One ticket is drawn for one prize:
+an item, a voucher or money. Nobody pays to enter.
+
+- [Is this allowed, and does it need a permit, for example from the National Lottery Regulatory Commission or the advertising regulator?]
+- [Is a route needed for people who bring no friends? One is built and off for each draw. Its words: "Use my free entry". It gives one
+  ticket to one person in one draw, with the same checks: a verified number, 18 or older, not staff.]
+- [The words people tick before their first ticket: "I am 18 or older and have read the terms". We keep the tick, the time and the
+  version of the terms, and no date of birth. Is the tick enough?]
+- [The terms text. Each draw has its own and shows "DRAFT FOR LAWYER" until your answer is recorded. It must cover who may enter, how
+  tickets are earned and removed, how the draw works, one winner, the 7 days to confirm, no exchange for money unless stated, who runs it
+  and how to reach us, our right to cancel, and the free entry if it is on.]
