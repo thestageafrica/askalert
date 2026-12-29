@@ -152,7 +152,7 @@ select key, enabled from public.feature_switches order by key;
 
 A second round, **after** the deploy above is live and its first hour was good. Nothing here is pushed, applied or deployed. No secret is needed. Nothing in payments, payouts or refunds changes.
 
-**Commit to deploy:** `b686f893d534c81032fbc403122f73e5e48bfda3`. It also holds the fix for picture uploads in Admin, Ivy Club, which needs no migration and could go out earlier.
+**Commit to deploy:** `ffd633f3f1d9695ab568ef8ba0b24ee8a0a2abb2`. It also holds the fix for picture uploads in Admin, Ivy Club, which needs no migration and could go out earlier.
 
 **Do not mix the rounds.** `pnpm db:push` applies every migration in the folder. For the first round run it from a copy of the commit named at the top of this page, where 505 to 508 do not exist yet.
 
