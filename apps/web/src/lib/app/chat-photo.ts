@@ -1,3 +1,4 @@
+import { peopleRefusal } from '../chat/chat-people';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { authClient } from '../auth/supabase-auth';
 import { compressChatImage } from './chat-media';
@@ -60,6 +61,8 @@ function sendError(message: string): string {
   if (/photo_day_limit/i.test(message)) return 'You have sent the most photos allowed today. Try again tomorrow.';
   if (/photo_rate_limited/i.test(message)) return 'You have sent a lot of photos. Try again in a little while.';
   if (/photo_limit/i.test(message)) return 'This chat already has the most photos you can send.';
+  const people = peopleRefusal(message);
+  if (people) return people;
   if (/chat_closed|chat_locked/i.test(message)) return 'This chat is closed, so photos cannot be sent.';
   if (/chat_restricted/i.test(message)) return 'Only ready-made replies can be sent in this chat now.';
   if (/rate_limited|plan_limit|entitlement/i.test(message)) return 'The photo was not sent: you do not have enough messages left. Upgrade your plan or add credit, then send it again.';

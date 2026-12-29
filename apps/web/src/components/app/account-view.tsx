@@ -639,6 +639,11 @@ function AccountViewInner({
                 Security
               </Button>
             ) : null}
+            {supabaseConfigured ? (
+              <Button href={audience === 'vendor' ? '/vendor/account/blocked/' : '/app/account/blocked/'} variant="secondary" className="min-h-11 w-full">
+                Blocked people
+              </Button>
+            ) : null}
 
             <AppearanceSection />
 

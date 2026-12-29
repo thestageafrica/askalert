@@ -12,6 +12,7 @@ import { toChatRow, toTimeline } from '../../lib/chat/hub-rows';
 import { useLiveChat } from '../../lib/chat/use-live-chat';
 import { useVendorPlanAllowances } from '../../lib/vendor/use-vendor-plan-allowances';
 import { ReportProblemSheet } from '../app/report-problem-sheet';
+import { useChatPeople } from '../chat/chat-people';
 import { ChatScreen, type MenuItem } from '../chat/chat-screen';
 import { VendorChatList } from './vendor-chat-inbox';
 
@@ -37,10 +38,12 @@ function VendorChat({ conversationId }: { conversationId: string }) {
   const item = conversations.find((row) => row.id === conversationId);
   const row = item ? toChatRow(item) : null;
   const sharingOpen = useContactSharing(conversationId, chat.messages.length);
+  const people = useChatPeople({ conversationId, enabled: true, revision: chat.revision, onNotice: setThanks });
   const name = row?.name ?? 'Buyer';
   const menu: MenuItem[] = [
     ...(item?.leadId ? [{ label: 'Open the lead', href: `/vendor/leads/?lead=${encodeURIComponent(item.leadId)}` }] : []),
     { label: REPORT_PROBLEM, onSelect: () => setProblem({ messageId: null }) },
+    ...people.menu,
   ];
   return (
     <>
@@ -54,11 +57,13 @@ function VendorChat({ conversationId }: { conversationId: string }) {
           onReport: (messageId, hidden) => setProblem({ messageId, hidden }), more: chat.more, loadingOlder: chat.loadingOlder, onLoadOlder: () => void chat.loadOlder(),
           outgoing: chat.outgoing, onRetry: chat.retry, onDiscard: chat.discard,
         }}
+        closed={people.closed}
         composer={{
           onSend: chat.send, cost: chat.cost, refreshCost: chat.refreshCost, allowance: chatLine, quickReplies: ['Send quote', 'Ask for photos', 'Share availability'],
           photosAllowed: true, contactsPrivate: !sharingOpen, ready: chat.status === 'ready',
         }}
       />
+      {people.sheet}
       <ReportProblemSheet conversationId={conversationId} relay target={problem} onClose={() => setProblem(null)} onSent={(words) => {
         setProblem(null);
         setThanks(words);

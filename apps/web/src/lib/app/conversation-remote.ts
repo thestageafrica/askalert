@@ -3,6 +3,7 @@ import type { AskAlertSupabase } from '@askalert/db';
 import { authClient } from '../auth/supabase-auth';
 import { parseChatPhotos } from './chat-photo';
 import type { ChatPhoto } from './types';
+import { peopleRefusal } from '../chat/chat-people';
 import { webSupabaseEnabled } from '../supabase-browser';
 
 function remote(client: AskAlertSupabase): SupabaseClient {
@@ -108,6 +109,8 @@ export async function sendConversationMessage(
 
 /** The chat of a closed booking can be locked, read-only or limited; say which in plain words. */
 function closedChatMessage(raw: string): string | null {
+  const people = peopleRefusal(raw);
+  if (people) return people;
   if (/chat_locked/i.test(raw)) return 'This chat is paused while an issue on the booking is being reviewed. You can still read it.';
   if (/chat_closed/i.test(raw)) return 'This chat is now read-only because the booking was closed more than 7 days ago.';
   if (/chat_restricted/i.test(raw)) {
@@ -146,7 +149,7 @@ export async function vendorAskQuestion(
   if (error) {
     const message = error.message ?? 'ask_failed';
     const planBlocked = /plan_limit|entitlement|rate_limited/i.test(message);
-    return { ok: false, error: planBlocked ? planBlockedMessage(message) : message, planBlocked };
+    return { ok: false, error: planBlocked ? planBlockedMessage(message) : (closedChatMessage(message) ?? message), planBlocked };
   }
   const payload = data as {
     ok?: boolean;

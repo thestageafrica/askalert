@@ -20,6 +20,16 @@ export const reportRowSchema = z.object({
   conversation_kind: z.string().nullable().default(null),
   request_id: z.string().nullable().default(null),
   request_ref: z.string().nullable().default(null),
+  /** 'auto': several different people blocked or reported the same person. */
+  source: z.enum(['app', 'whatsapp', 'auto']).default('app'),
+  reported_role: z.string().nullable().default(null),
+  reported_known: z.boolean().default(false),
+  reported_has_account: z.boolean().default(false),
+  reported_business: z.string().nullable().default(null),
+  reported_name: z.string().nullable().default(null),
+  chat_paused_until: z.string().nullable().default(null),
+  warnings: z.coerce.number().default(0),
+  people_count: z.coerce.number().default(0),
 });
 export type ChatReportRow = z.infer<typeof reportRowSchema>;
 export const reportListSchema = z.array(reportRowSchema);
@@ -45,6 +55,24 @@ export const CATEGORY_LABEL: Record<string, string> = {
   other: 'Something else',
 };
 
+/** What each action on the reported person does, said before and after. */
+export const PERSON_ACTIONS = {
+  warn: { label: 'Warn', done: 'Warning sent. It is recorded.' },
+  restrict: { label: 'Pause chat', done: 'Their chat is paused. It is recorded.' },
+  lift: { label: 'Lift the pause', done: 'They can chat again. It is recorded.' },
+} as const;
+export type PersonAction = keyof typeof PERSON_ACTIONS;
+
+export const reportedName = (row: ChatReportRow): string => row.reported_business ?? row.reported_name ?? (row.reported_role === 'vendor' ? 'A vendor' : 'A buyer');
+
+/** Days from the form: empty means the usual length, null means it cannot be used. */
+export function pauseDays(typed: string): { ok: true; days: number | null } | { ok: false } {
+  const clean = typed.trim();
+  if (!clean) return { ok: true, days: null };
+  const days = Number(clean);
+  return Number.isInteger(days) && days >= 1 && days <= 90 ? { ok: true, days } : { ok: false };
+}
+
 export const categoryLabel = (value: string): string => CATEGORY_LABEL[value] ?? 'Something else';
 
 /** Safety issues first, then the oldest report that is still waiting. */
@@ -60,6 +88,9 @@ export function sortReports(rows: ChatReportRow[]): ChatReportRow[] {
 
 export function reportErrorText(message: string | undefined): string {
   if (message && /note_required/i.test(message)) return 'Add a short note before closing a report.';
+  if (message && /no_account/i.test(message)) return 'This person has no account, so a warning cannot reach them. You can pause their chat instead.';
+  if (message && /not_paused/i.test(message)) return 'Their chat is not paused any more. Reload the list.';
+  if (message && /invalid_days/i.test(message)) return 'Use between 1 and 90 days.';
   if (message && /not_authori[sz]ed|permission_denied/i.test(message)) return 'Ask a super admin';
   return 'Could not save that. Please try again.';
 }

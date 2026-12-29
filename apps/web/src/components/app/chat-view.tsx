@@ -17,6 +17,7 @@ import { useConversations } from '../../lib/app/use-conversations';
 import { toChatRow, toTimeline } from '../../lib/chat/hub-rows';
 import { useLiveChat } from '../../lib/chat/use-live-chat';
 import { webSupabaseEnabled } from '../../lib/supabase-browser';
+import { useChatPeople } from '../chat/chat-people';
 import { ChatScreen, type MenuItem } from '../chat/chat-screen';
 import { AssistSuggestionCard } from './assist-suggestion-card';
 import { AutopilotControls } from './autopilot-controls';
@@ -41,11 +42,13 @@ function BuyerChat({ conversationId }: { conversationId: string }) {
   const relay = item?.kind === 'buyer_vendor';
   const sharingOpen = useContactSharing(relay ? conversationId : null, chat.messages.length);
   const requestId = item?.requestId ?? null;
+  const people = useChatPeople({ conversationId, enabled: relay, revision: chat.revision, onNotice: setNotice });
   const { line } = chatNotice({ used: plan.usage.relayedMessages, limit: getActivePlan(plan)?.limits.relayedMessages ?? 0, balanceMinor: walletBalanceMinor, extraPriceMinor: prices?.extra_chat_message_minor ?? null });
   const name = row?.name ?? 'Chat';
   const menu: MenuItem[] = [
     ...(requestId ? [{ label: 'View the request', href: requestHref(requestId) }] : []),
     { label: REPORT_PROBLEM, onSelect: () => setProblem({ messageId: null }) },
+    ...people.menu,
   ];
   return (
     <>
@@ -62,11 +65,13 @@ function BuyerChat({ conversationId }: { conversationId: string }) {
           before: requestId ? <div className="mx-auto mb-3 max-w-md"><AutopilotControls requestId={requestId} /></div> : null,
           after: <Suggestions conversationId={conversationId} revision={chat.revision + chat.messages.length} onNotice={setNotice} />,
         }}
+        closed={people.closed}
         composer={{
           onSend: chat.send, cost: chat.cost, refreshCost: chat.refreshCost, allowance: line, quickReplies: ['Any update?', 'Share more detail', 'Thanks'],
           photosAllowed: true, contactsPrivate: relay && !sharingOpen, ready: chat.status === 'ready',
         }}
       />
+      {people.sheet}
       <ReportProblemSheet conversationId={conversationId} relay={relay} target={problem} onClose={() => setProblem(null)} onSent={(words) => {
         setProblem(null);
         setNotice(words);

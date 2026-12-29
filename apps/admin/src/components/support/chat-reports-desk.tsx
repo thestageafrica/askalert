@@ -9,6 +9,9 @@ import { adminRpc } from '../../lib/admin-rpc';
 import { useAdminStore } from '../../lib/admin-store';
 import {
   categoryLabel,
+  pauseDays,
+  PERSON_ACTIONS,
+  reportedName,
   reportErrorText,
   openedReportSchema,
   reporterContactSchema,
@@ -16,6 +19,7 @@ import {
   sortReports,
   type ChatReportRow,
   type OpenedReport,
+  type PersonAction,
   type ReporterContact,
   type ReportView,
 } from '../../lib/chat-reports';
@@ -167,6 +171,64 @@ function ReporterBlock({ row, mayOpen }: { row: ChatReportRow; mayOpen: boolean 
   );
 }
 
+/** Who the report is about, and what staff can do about their chat. Every action needs a note and is recorded. */
+export function ReportedPerson({ row, mayAct, onChanged }: { row: ChatReportRow; mayAct: boolean; onChanged: (message: string) => void }) {
+  const [note, setNote] = useState('');
+  const [days, setDays] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function act(action: PersonAction) {
+    if (!note.trim()) return setError('Add a short note first. Only the team sees it.');
+    const length = pauseDays(days);
+    if (action === 'restrict' && !length.ok) return setError('Use between 1 and 90 days.');
+    const db = adminBrowserClient();
+    if (!db) return;
+    setBusy(true);
+    setError(null);
+    const res = await adminRpc(db, 'admin_chat_report_action', { p_report_id: row.id, p_action: action, p_note: note.trim(), p_days: action === 'restrict' && length.ok ? length.days : null });
+    setBusy(false);
+    if (res.error) return setError(reportErrorText(res.error.message));
+    setNote('');
+    setDays('');
+    onChanged(PERSON_ACTIONS[action].done);
+  }
+
+  const field = 'mt-1 w-full rounded-xl border border-border/70 bg-card px-3 py-2 text-sm placeholder:text-muted-foreground focus:border-orange-500/50 focus:outline-none focus:ring-2 focus:ring-orange-500/25';
+  return (
+    <section aria-label="The person reported" className="space-y-3 rounded-xl border border-border/60 bg-surface-subtle px-3 py-3">
+      <div>
+        <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">About</p>
+        <p className="mt-1 text-sm font-extrabold text-foreground [overflow-wrap:anywhere]">{reportedName(row)} <span className="font-normal text-muted-foreground">· {roleWord(row.reported_role)}</span></p>
+        <p className="mt-1 text-sm text-foreground">
+          Blocked or reported by {row.people_count} {row.people_count === 1 ? 'person' : 'people'} · {row.warnings} {row.warnings === 1 ? 'warning' : 'warnings'} so far
+        </p>
+        {row.chat_paused_until ? <p className="mt-1 text-sm font-semibold text-warning">Chat paused until {when(row.chat_paused_until)}</p> : null}
+      </div>
+      {mayAct ? (
+        <>
+          <label className="block text-sm font-bold text-foreground">
+            Note for the team <span className="font-normal text-muted-foreground">(needed; the person does not see it)</span>
+            <input className={cn(field, 'min-h-11')} maxLength={500} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Why?" />
+          </label>
+          {row.chat_paused_until ? null : (
+            <label className="block text-sm font-bold text-foreground">
+              Pause for how many days? <span className="font-normal text-muted-foreground">(empty: the usual length from settings)</span>
+              <input className={cn(field, 'min-h-11 max-w-32')} inputMode="numeric" maxLength={2} value={days} onChange={(event) => setDays(event.target.value)} />
+            </label>
+          )}
+          {error ? <p className="text-sm font-semibold text-danger" role="alert">{error}</p> : null}
+          <div className="flex flex-wrap gap-2">
+            {row.reported_has_account ? <Gate rpc="admin_chat_report_action"><Button variant="secondary" className="min-h-11" disabled={busy} onClick={() => void act('warn')}>{PERSON_ACTIONS.warn.label}</Button></Gate> : null}
+            <Gate rpc="admin_chat_report_action"><Button variant="secondary" className="min-h-11" disabled={busy} onClick={() => void act(row.chat_paused_until ? 'lift' : 'restrict')}>{PERSON_ACTIONS[row.chat_paused_until ? 'lift' : 'restrict'].label}</Button></Gate>
+          </div>
+          <p className="text-xs text-muted-foreground">A pause stops their chat messages only. Bookings, payments and refunds continue.</p>
+        </>
+      ) : null}
+    </section>
+  );
+}
+
 function ReportCard({
   row,
   open,
@@ -227,12 +289,13 @@ function ReportCard({
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-1.5">
             <StatusBadge tone={STATUS_TONE[row.status]}>{STATUS_WORD[row.status]}</StatusBadge>
-            <StatusBadge tone={urgent(row) ? 'danger' : 'neutral'}>{categoryLabel(row.category)}</StatusBadge>
+            <StatusBadge tone={urgent(row) || row.source === 'auto' ? 'danger' : 'neutral'}>{row.source === 'auto' ? 'Several people' : categoryLabel(row.category)}</StatusBadge>
+            {row.source === 'whatsapp' ? <StatusBadge tone="neutral">From WhatsApp</StatusBadge> : null}
             {row.request_ref ? <span className="text-xs font-bold text-orange-text">{row.request_ref}</span> : null}
           </div>
           <p className="line-clamp-2 text-sm font-semibold text-foreground [overflow-wrap:anywhere]">{row.reason}</p>
           <p className="text-xs text-muted-foreground">
-            {row.reporter_business ?? row.reporter_name ?? roleWord(row.reporter_role)} reported · {when(row.created_at)}
+            {row.source === 'auto' ? `About ${reportedName(row)}` : `${row.reporter_business ?? row.reporter_name ?? roleWord(row.reporter_role)} reported`} · {when(row.created_at)}
           </p>
         </div>
         <span aria-hidden className={cn('mt-1 text-muted-foreground transition', open && 'rotate-180')}>
@@ -242,7 +305,8 @@ function ReportCard({
 
       {open ? (
         <div className="space-y-4 border-t border-border/60 px-4 py-4">
-          <ReporterBlock row={row} mayOpen={mayAct} />
+          {row.source === 'auto' ? null : <ReporterBlock row={row} mayOpen={mayAct} />}
+          {row.reported_known ? <ReportedPerson row={row} mayAct={mayAct} onChanged={onChanged} /> : null}
           {!opened && mayAct ? <OpenWithReason label="Show the messages (recorded)" initialReason="report" onOpen={openMessages} /> : null}
           {problem ? <p className="text-sm font-semibold text-danger" role="alert">{problem}</p> : null}
           {opened?.reported_message ? (
@@ -288,7 +352,7 @@ function ReportCard({
             mayAct ? (
               <div className="space-y-3 rounded-2xl border border-border/60 bg-surface-subtle p-3">
                 <label htmlFor={`note-${row.id}`} className="text-sm font-bold text-foreground">
-                  Your note <span className="font-normal text-muted-foreground">(needed to close; the reporter sees it)</span>
+                  Your note <span className="font-normal text-muted-foreground">{row.source === 'auto' ? '(needed to close)' : '(needed to close; the reporter sees it)'}</span>
                 </label>
                 <textarea
                   id={`note-${row.id}`}

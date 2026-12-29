@@ -29,6 +29,8 @@ export type ChatScreenProps = {
   notice: string | null;
   list: MessageListProps;
   composer: Omit<ComposerProps, 'mode'>;
+  /** In place of the message box, when this person cannot write here. */
+  closed?: ReactNode;
   /** The chat list beside the chat, on a wide screen. */
   rail: ReactNode;
 };
@@ -68,7 +70,7 @@ export function ChatScreen(p: ChatScreenProps) {
           </div>
         )}
         {p.notice ? <p role="status" className="border-t border-border/60 px-4 py-2 text-xs font-semibold text-foreground">{p.notice}</p> : null}
-        <div className="border-t border-border/70 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2.5"><Composer mode={p.list.mode} {...p.composer} /></div>
+        <div className="border-t border-border/70 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2.5">{p.closed ?? <Composer mode={p.list.mode} {...p.composer} />}</div>
       </section>
     </div>
   );
