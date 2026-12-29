@@ -21,8 +21,8 @@ export const IMAGE_TYPES = TYPES.join(',');
 /** Uploads one picture and hands it to the scanner. Returns the problem, or null. */
 export async function uploadClubImage(kind: 'product' | 'batch' | 'prize' | 'prize_proof', owner: string, file: File, onProgress: (percent: number) => void): Promise<string | null> {
   const client = adminBrowserClient();
-  const env = adminSupabaseEnv();
-  if (!client || !env.url || !env.anonKey) return 'Sign in required.';
+  const { NEXT_PUBLIC_SUPABASE_URL: baseUrl, NEXT_PUBLIC_SUPABASE_ANON_KEY: anonKey } = adminSupabaseEnv();
+  if (!client || !baseUrl || !anonKey) return 'Sign in required.';
   if (!TYPES.includes(file.type)) return clubError('photo_type');
   const start = await adminRpc<{ image_id: string; path: string }>(client, 'club_image_start', { p_kind: kind, p_owner: owner, p_content_type: file.type });
   if (start.error || !start.data) return clubError(start.error?.message ?? '');
@@ -33,9 +33,9 @@ export async function uploadClubImage(kind: 'product' | 'batch' | 'prize' | 'pri
   // A plain request, because the client library cannot report progress.
   const sent = await new Promise<boolean>((resolve) => {
     const call = new XMLHttpRequest();
-    call.open('POST', `${env.url}/storage/v1/object/club-media/${path}`);
+    call.open('POST', `${baseUrl.replace(/\/$/, '')}/storage/v1/object/club-media/${path}`);
     call.setRequestHeader('authorization', `Bearer ${token}`);
-    call.setRequestHeader('apikey', env.anonKey!);
+    call.setRequestHeader('apikey', anonKey);
     call.setRequestHeader('content-type', file.type);
     call.upload.onprogress = (event) => event.lengthComputable && onProgress(Math.round((event.loaded / event.total) * 100));
     call.onload = () => resolve(call.status >= 200 && call.status < 300);
