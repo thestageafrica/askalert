@@ -12,7 +12,8 @@ const photoRule = (admin) => admin.query("update public.price_settings set value
 const call = (as, who, sql, params = []) => as(signedIn(who.userId), (c) => c.query(sql, params));
 const one = async (as, who, sql, params) => (await call(as, who, sql, params)).rows[0].r;
 // The chat media migrations build on this one, so they come off first and go on again last.
-const CHAIN = ['398_chat_photo_thumbnails', '404_chat_media_store', '405_chat_media_whatsapp', '406_request_photos_checked', '407_photos_before_payment'];
+const CHAIN = ['398_chat_photo_thumbnails', '404_chat_media_store', '405_chat_media_whatsapp', '406_request_photos_checked', '407_photos_before_payment',
+  '434_whatsapp_quiet_hold_and_undelivered', '435_whatsapp_links_and_promises', '436_chat_block_and_report'];
 const apply = async (admin, down) => {
   for (const name of down ? [...CHAIN].reverse() : CHAIN) {
     await admin.query(readFileSync(new URL(`../../../supabase/${down ? 'rollbacks' : 'migrations'}/20261211000${name}${down ? '.down' : ''}.sql`, import.meta.url), 'utf8'));

@@ -110,7 +110,7 @@ export const tests = [
       await queue(ctx, await person(ctx, 1), `vendor_alert:${randomUUID()}`, await alert());
       const [bank] = (await send(ctx)).sent;
       assert.equal(bank.type, 'text');
-      assert.match(bank.text.body, /^Hi Ada, .*ending 4821\. .*\n\nhttps:\/\/www\.askalert\.com\/vendor\/account\/payout$/s);
+      assert.match(bank.text.body, /^Hi Ada, .*ending 4821\. .*\n\nhttps:\/\/www\.askalert\.com\/vendor\/account\/payout\/$/s);
       const { buyerQuoteOutboxPayload } = await load('whatsapp-outbound-bundle.js');
       const page = 'https://www.askalert.com/app/request/open/?id=1';
       const nudge = (templateValues) => buyerQuoteOutboxPayload({ requestId: 'r', deliveryId: 'd', mode: 'template', body: '', templateValues, compareUrl: page, freeNudge: true });

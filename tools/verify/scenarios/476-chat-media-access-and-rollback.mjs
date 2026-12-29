@@ -12,7 +12,8 @@ const INTERNAL = ['chat_media_deliver', 'chat_media_refuse', 'chat_media_set_tra
   'chat_message_units', 'chat_photo_allowance', 'chat_photos_this_month', 'chat_photos_today', 'chat_side_user', 'plan_shown_limits',
   'request_photo_decide', 'request_photo_open', 'request_photo_queue_check', 'request_photo_tell_buyer', 'request_photo_viewer', 'photo_review_reason', 'chat_media_mine'];
 const APPS = ['admin_media_decide', 'admin_media_queue', 'admin_open_media_original', 'can_view_request_photo', 'my_chat_media_cost', 'request_photos'];
-const FILES_IN_ORDER = ['403_chat_media_weights', '404_chat_media_store', '405_chat_media_whatsapp', '406_request_photos_checked', '407_photos_before_payment'];
+const FILES_IN_ORDER = ['403_chat_media_weights', '404_chat_media_store', '405_chat_media_whatsapp', '406_request_photos_checked', '407_photos_before_payment',
+  '434_whatsapp_quiet_hold_and_undelivered', '435_whatsapp_links_and_promises', '436_chat_block_and_report'];
 
 export const tests = [
   {
