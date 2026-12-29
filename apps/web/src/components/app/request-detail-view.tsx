@@ -32,6 +32,7 @@ import { webSupabaseEnabled } from '../../lib/supabase-browser';
 import type { AppBooking, AppRequest, AppRequestDetail, AppRequestPayload, Quote, RequestStatus } from '../../lib/app/types';
 import { loadBoard, type VendorBoard } from '../../lib/app/vendor-cards';
 import { QuotesBoard } from '../vendor-card/quotes-board';
+import { InviteFriendCard } from './plug-parts';
 import { RatingForm } from '../vendor-card/rating-form';
 import { RequestPhotos } from '../request-flow/request-photos';
 import { RequestSent } from '../request-flow/request-sent';
@@ -448,6 +449,8 @@ function JobFulfilmentCard({
       ) : null}
       {notice ? <p className="text-sm font-medium text-foreground">{notice}</p> : null}
       {error ? <p className="text-sm font-medium text-danger">{error}</p> : null}
+      {/* One at a time: the first asks after the job is confirmed, the second only once a rating is saved. */}
+      {booking.hasReview ? <InviteFriendCard key="rating" moment="rating" ready /> : <InviteFriendCard key="job" moment="job" ready={booking.status === 'completed' && Boolean(booking.buyerConfirmedAt)} />}
     </section>
   );
 }

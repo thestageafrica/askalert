@@ -17,6 +17,7 @@ import { placeName } from '../../lib/app/list-cards';
 import { useUnreadTotal } from '../../lib/app/use-unread-total';
 import { HomeHeading, HomeHero, HomeMeter, greeting, homeCard, homeRow } from '../app/home-parts';
 import { ClubHomeEntry } from '../club/home-entry';
+import { PlugBanner } from '../app/plug-parts';
 
 function timeAgo(iso: string): string {
   const diff = Date.now() - Date.parse(iso);
@@ -303,6 +304,7 @@ export function VendorDashboard() {
           ) : null}
         </div>
       </div>
+      <PlugBanner mode="vendor" />
       <ClubHomeEntry side="export" />
     </div>
   );

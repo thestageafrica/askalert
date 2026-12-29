@@ -2,6 +2,16 @@
 @source "../../../../packages/ui/src";
 @import '@askalert/ui/styles.css';
 
+@keyframes plug-flip {
+  from { transform: perspective(60rem) rotateX(-90deg); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+
+@keyframes plug-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
 @keyframes bob {
   0%,
   100% {

@@ -29,6 +29,7 @@ export function MenuView() {
     void clubRead(accessSchema, 'my_club_access').then((found) => found && setClub(found));
   }, []);
   const clubItem = (on: boolean, href: string): MenuItem[] => (on ? [{ href, label: 'Ivy Club' }] : []);
+  const plugItem = (href: string): MenuItem[] => (switches?.plug_enabled ? [{ href, label: 'Plug Track' }] : []);
   const { chats, account } = useMockStore();
   const { unreadCount } = useNotificationsStore();
 
@@ -56,6 +57,7 @@ export function MenuView() {
         { href: '/app/plan/', label: 'Plans and credits' },
         ...usageItem('/app/usage/', 'Buyer usage'),
         ...clubItem(club.import, '/app/club/'),
+        ...plugItem('/app/plug/'),
         { href: '/app/saved/', label: 'Saved vendors' },
         { href: '/app/help/', label: 'Help and support' },
         { href: '/app/account/', label: 'Settings' },
@@ -85,6 +87,7 @@ export function MenuView() {
         { href: '/vendor/plan/', label: 'Plans and credits' },
         ...usageItem('/vendor/usage/', 'Vendor usage'),
         ...clubItem(club.export, '/vendor/club/'),
+        ...plugItem('/vendor/plug/'),
         { href: '/app/help/', label: 'Help' },
         { href: '/app/account/', label: 'Settings' },
       ],
