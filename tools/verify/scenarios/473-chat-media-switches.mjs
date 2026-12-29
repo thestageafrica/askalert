@@ -26,7 +26,7 @@ export const tests = [
   {
     name: 'the picture itself goes to WhatsApp only when its switch is on, and only for a sender on a paid plan',
     async run(c) {
-      const send = async (chat) => { const { row } = await chat.fromPhone('vendor', FILES.jpg()); await chat.check(row.id); return row; };
+      const send = async (chat) => { const { row } = await chat.fromPhone('vendor', FILES.jpg()); await chat.check(row.id, { redrawn: { bytes: FILES.jpg(), mimeType: 'image/jpeg' } }); return row; };
       await send(c);
       assert.equal((await pictures(c, 'buyer')).length, 0);
       await flag(c, 'chat_media_into_whatsapp', true);

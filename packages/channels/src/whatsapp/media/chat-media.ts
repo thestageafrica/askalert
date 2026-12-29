@@ -137,6 +137,8 @@ export type ChatCheck = {
 export type CheckChatMediaDeps = {
   load(): Promise<Uint8Array>;
   save(bytes: Uint8Array, mimeType: string): Promise<void>;
+  /** The stored file is now the copy we drew, and this is its size. */
+  savedCopy?(bytes: number): Promise<void>;
   saveThumb?(bytes: Uint8Array): Promise<void>;
   /** True or false from the scanner; null when it cannot answer. */
   scan(bytes: Uint8Array): Promise<boolean | null>;
@@ -165,7 +167,10 @@ export async function checkChatMedia(
     const found = await deps.inspector.inspect({ bytes, mimeType: real.mimeType, readText: item.readText });
     // Drawn as another type: not the file that was checked, so nobody has looked at this one.
     if (found.redrawn && real.mimeType !== found.redrawn.mimeType) return { status: 'clean', hasQr: null, textFlagged: found.textFlagged };
-    if (found.redrawn) await deps.save(found.redrawn.bytes, found.redrawn.mimeType);
+    if (found.redrawn) {
+      await deps.save(found.redrawn.bytes, found.redrawn.mimeType);
+      await deps.savedCopy?.(found.redrawn.bytes.length);
+    }
     if (found.thumb) await deps.saveThumb?.(found.thumb);
     return { status: 'clean', hasQr: found.hasQr, textFlagged: found.textFlagged };
   }

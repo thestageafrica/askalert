@@ -4687,6 +4687,68 @@ var isUsernameAccountKey = (phone) => phone.startsWith(KEY_PREFIX);
 var usernameAccountKey = (userIdHash) => KEY_PREFIX + (BigInt(`0x${userIdHash.slice(0, 15)}`) % 1000000000000n).toString().padStart(12, "0");
 var replaceWhatsAppUserIds = (text3, mask) => text3.replace(USER_ID_IN_TEXT, mask);
 
+// packages/core/dist/window-copy.js
+var WINDOW_COPY = {
+  /** The text WhatsApp opens with. The person sends it themself. */
+  prefill: "Hi",
+  /** The bot's answer to that, when no chat is waiting for one. */
+  hiReply: "You're set. We'll message you here.",
+  card: {
+    open: { title: "WhatsApp is open", button: "Top up to 24 hours" },
+    ending: { title: "WhatsApp closes soon", button: "Refresh my window" },
+    closed: { title: "WhatsApp is closed", button: "Reopen on WhatsApp" }
+  },
+  cardText: {
+    vendor: {
+      open: "AskAlert can write to you there about leads and jobs.",
+      ending: "Send us any message to start a new 24 hours.",
+      closed: "New leads and job updates are in the app only until you write to us."
+    },
+    buyer: {
+      open: "AskAlert can write to you there about your request.",
+      ending: "Send us any message to start a new 24 hours.",
+      closed: "Updates on your request are in the app only until you write to us."
+    }
+  },
+  line: { open: (time) => `WhatsApp is open until ${time}`, closed: "WhatsApp is closed", button: { open: "Top up", ending: "Refresh", closed: "Reopen" } },
+  left: (text3) => `${text3} left`,
+  sheet: {
+    vendor: {
+      title: "Want leads on WhatsApp?",
+      text: 'WhatsApp only lets us write to you for 24 hours after your last message. Send "Hi" and the 24 hours start again. It is free and takes one tap.'
+    },
+    buyer: {
+      title: "Want updates on WhatsApp?",
+      text: 'WhatsApp only lets us write to you for 24 hours after your last message. Send "Hi" and the 24 hours start again. It is free and takes one tap.'
+    },
+    closedAgo: (hours) => hours < 1 ? "Window closed less than an hour ago" : `Window closed ${hours} hour${hours === 1 ? "" : "s"} ago`,
+    never: "You have not written to us on WhatsApp yet",
+    openUntil: (time) => `Window open until ${time}`,
+    button: { open: 'Send "Hi" on WhatsApp', ending: 'Send "Hi" on WhatsApp', closed: 'Send "Hi" on WhatsApp' },
+    from: "Use the WhatsApp number on your account.",
+    notNow: "Not now",
+    close: "Close",
+    done: "Your WhatsApp window is open."
+  },
+  chip: { open: (time) => `WhatsApp alerts: open until ${time}`, closed: "WhatsApp alerts: closed" },
+  setting: { title: "Don\u2019t remind me when WhatsApp closes", hint: "The app stops asking you to write to us. The card on your home screen stays.", failed: "Could not save. Try again." },
+  admin: {
+    title: "WhatsApp window",
+    intro: "A window is open for 24 hours after a person\u2019s last message to AskAlert. Counts only: no names, numbers or messages.",
+    off: "The card and the pull-up are off. A super admin can turn them on under Feature switches (window_prompt_enabled).",
+    openNow: "Open now",
+    accounts: "Accounts with a verified number",
+    mode: "Reply mode",
+    modeUnknown: "Not known yet",
+    day: "Day",
+    open: "Had an open window",
+    opened: "Tapped the button",
+    dismissed: 'Said "Not now"',
+    failed: "Could not load the figures. Try again.",
+    settings: "The waiting times are under Usage costs and limits, WhatsApp window."
+  }
+};
+
 // packages/core/dist/money-read.js
 var MAX_NAIRA = 21e6;
 var MONTH = "(?:january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec)";
@@ -12028,8 +12090,10 @@ async function checkChatMedia(deps, item) {
     const found = await deps.inspector.inspect({ bytes, mimeType: real.mimeType, readText: item.readText });
     if (found.redrawn && real.mimeType !== found.redrawn.mimeType)
       return { status: "clean", hasQr: null, textFlagged: found.textFlagged };
-    if (found.redrawn)
+    if (found.redrawn) {
       await deps.save(found.redrawn.bytes, found.redrawn.mimeType);
+      await deps.savedCopy?.(found.redrawn.bytes.length);
+    }
     if (found.thumb)
       await deps.saveThumb?.(found.thumb);
     return { status: "clean", hasQr: found.hasQr, textFlagged: found.textFlagged };
@@ -14909,6 +14973,10 @@ Open: ${link}`,
       store.log(assertLogSafe({ event: "human_controlled_skip", threadId: thread.id }));
       if (await writeOutbox(store, config, identity, thread.id, `human-wait:${event.wamid}`, HUMAN_WAIT_COPY)) outbox += 1;
       return { outbox, quiet: "human_handoff" };
+    }
+    if (identity.userId && !draftClaims && !event.replyId && !keyword && identity.identityState !== "vendor_intake" && isSimpleGreeting(event.text) && await store.hiOpensWindow?.(identity.id)) {
+      if (await writeOutbox(store, config, identity, thread.id, `window:${event.wamid}`, WINDOW_COPY.hiReply, { serviceWindowOnly: true })) outbox += 1;
+      return { outbox };
     }
     if (store.routeVendorInbound && !draftClaims && inboundText && !event.replyId && !keyword && identity.userId) {
       const routed = await store.routeVendorInbound({

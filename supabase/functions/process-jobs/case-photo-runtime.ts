@@ -115,6 +115,12 @@ async function check(client: JobClient, id: string, file: ChatFile, last: boolea
       const { error } = await bucket.upload(file.path, bytes, { contentType: mimeType, upsert: true });
       if (error) throw new Error('chat_media_save_failed');
     },
+    // Without this record the photo is never sent to WhatsApp as a picture; everything else goes on.
+    async savedCopy(bytes: number) {
+      if (file.bucket !== CHAT_BUCKET) return;
+      const { error } = await client.rpc('record_chat_photo_copy', { p_id: id, p_bytes: bytes });
+      if (error) console.log(JSON.stringify({ event: 'photo_copy_not_recorded', code: error.code ?? 'unknown' }));
+    },
     async scan(bytes: Uint8Array) {
       try {
         const endpoint = await scannerEndpoint(client);

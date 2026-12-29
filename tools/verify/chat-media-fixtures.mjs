@@ -116,11 +116,12 @@ export async function mediaChat(ctx, { buyerPlan = 'plan_buyer_starter', vendorP
     rows: async () => (await admin.query('select * from public.chat_attachments where conversation_id = $1 and message_id is not null order by created_at', [c.conversationId])).rows,
     row: async (id) => (await admin.query('select * from public.chat_attachments where id = $1', [id])).rows[0],
     /** The check job, with what the scanner, the QR reader and the speech service say. */
-    async check(id, { safe = true, qr = false, text = null, heard = null, readText = false, thumb = null } = {}) {
+    async check(id, { safe = true, qr = false, text = null, heard = null, readText = false, thumb = null, redrawn = null, copyBytes = null } = {}) {
       const row = await chat.row(id);
       const found = await bundle.checkChatMedia({
         load: async () => files.get(row.storage_path),
         save: async (bytes) => { files.set(row.storage_path, bytes); },
+        savedCopy: async (bytes) => { await db.query('select public.record_chat_photo_copy($1, $2)', [id, copyBytes ?? bytes]); },
         scan: async () => safe,
         saveThumb: async (bytes) => {
           const path = row.storage_path.replace(/\.[a-z0-9]+$/, '_small.jpg');
@@ -128,7 +129,7 @@ export async function mediaChat(ctx, { buyerPlan = 'plan_buyer_starter', vendorP
           await admin.query("insert into storage.objects (bucket_id, name) values ('chat-media', $1) on conflict do nothing", [path]);
           await db.query('select public.record_photo_thumb($1, $2)', [id, path]);
         },
-        inspector: { inspect: async () => ({ hasQr: qr, textFlagged: text, ...(thumb ? { thumb } : {}) }) },
+        inspector: { inspect: async () => ({ hasQr: qr, textFlagged: text, ...(thumb ? { thumb } : {}), ...(redrawn ? { redrawn } : {}) }) },
         transcribe: async () => ({ text: heard, seconds: null }),
       }, { kind: row.kind, mimeType: row.mime_type, maxSeconds: 60, readText });
       return (await db.query('select public.record_chat_media_check($1,$2,$3,$4,$5,$6,$7) as r',

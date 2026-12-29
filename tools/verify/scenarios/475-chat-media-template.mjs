@@ -28,6 +28,9 @@ export const tests = [
     name: 'approved: one template with the name, the kind and the link',
     async run(c) {
       await c.admin.query("update public.whatsapp_templates set status = 'approved' where name = 'askalert_chat_media'");
+      // Approved in our list is not enough: Meta itself must have it live and approved.
+      assert.deepEqual(await deliver(c), []);
+      await c.admin.query("insert into public.whatsapp_live_templates (name, language, category, status) values ('askalert_chat_media', 'en', 'UTILITY', 'approved') on conflict do nothing");
       const [only, ...rest] = await deliver(c);
       assert.equal(rest.length, 0);
       assert.deepEqual([only.payload.kind, only.payload.templateName], ['template', 'askalert_chat_media']);
