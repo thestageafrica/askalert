@@ -1,3 +1,5 @@
+'use client';
+
 import { Logo, Section, cn } from '@askalert/ui';
 import type { ReactNode } from 'react';
 import { StagedText } from '../staged-text';
