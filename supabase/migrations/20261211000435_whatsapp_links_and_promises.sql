@@ -76,3 +76,20 @@ end;
 $$;
 revoke all on function public.booking_wa_apply(uuid, uuid, text, integer, text, jsonb) from public, anon, authenticated;
 grant execute on function public.booking_wa_apply(uuid, uuid, text, integer, text, jsonb) to service_role;
+
+-- 6. Texts Meta usually refuses: a variable at the start or the end, or words that sell in a Utility template. The variables are the same.
+update public.whatsapp_templates t set body = v.body
+  from (values
+    ('askalert_chat_media', 'You have a new {{kind}} from {{name}} in your AskAlert chat. Open it here: {{chat_url}}. Reply STOP to stop messages.'),
+    ('askalert_inspection_reminder', 'Hi {{name}}, a reminder: your inspection for {{service}} is on {{visit_date}} at {{visit_time}}. Open the request to see the details.'),
+    ('askalert_inspection_reminder_vendor', 'Hi {{name}}, a reminder: you have an inspection for {{service}} on {{visit_date}} at {{visit_time}}. Open the booking to see the details.'),
+    ('askalert_inspection_fee_receipt', 'Hi {{name}}, we received your inspection fee of {{amount}} for booking {{booking_ref}} ({{service}}). Your inspection with {{vendor_first_name}} is set for {{visit_when}}. Open the request to see the details.'),
+    ('askalert_job_reminder', 'Reminder: your {{service}} is scheduled for {{date}} at {{time}}. The booking number is {{booking_ref}}. Open AskAlert to see the details.'),
+    ('askalert_payment_update', 'Update on booking {{booking_ref}}: {{status_text}}. Open the request to see the payment.'),
+    ('askalert_review_request', 'Hi {{name}}, how did {{vendor_first_name}} do on booking {{booking_ref}}? Tap below to leave a quick rating.'),
+    ('askalert_booking_confirmed', 'Your AskAlert booking {{booking_ref}} is confirmed: {{service}} on {{date}} in {{location}}. Open the request to see the details and what happens next.'),
+    ('askalert_request_received', 'Hi {{name}}, we have received your request {{request_ref}} for {{service}} in {{location}}. We are contacting vendors now and will update you here. Reply STOP to stop messages.')
+  ) as v(name, body)
+ where t.name = v.name;
+update public.whatsapp_templates set example_values = example_values || '{"claim_url": "https://www.askalert.com/auth/claim/?token=Qm7xT2vK9dLpR4sW"}'::jsonb
+ where name = 'askalert_account_link_reminder';

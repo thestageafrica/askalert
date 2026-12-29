@@ -113,10 +113,22 @@ export const tests = [
     },
   },
   {
+    name: 'no registered text starts or ends with a variable, puts two together, sells, or shows a budget or commission',
+    async run({ admin }) {
+      for (const t of (await admin.query('select name, body, variable_names, example_values from public.whatsapp_templates')).rows) {
+        assert.doesNotMatch(t.body, /^\s*\{\{|\}\}[\s.!?]*$/, t.name);
+        assert.doesNotMatch(t.body, /\}\}\s*\{\{/, t.name);
+        assert.doesNotMatch(t.body, /\b(offer|discount|free|deal|promo|save|win|escrow|hold|held|protected|staged|budget|commission)\b/i, t.name);
+        assert.deepEqual([...new Set([...t.body.matchAll(/\{\{(\w+)\}\}/g)].map((m) => m[1]))].sort(), [...t.variable_names].sort(), t.name);
+        assert.ok(t.variable_names.every((v) => String(t.example_values[v] ?? '').length > 0), t.name);
+      }
+    },
+  },
+  {
     name: 'the rollback puts everything back',
     async run({ admin }) {
       const sql = (kind, end) => readFileSync(join(repo, `supabase/${kind}/20261211000435_whatsapp_links_and_promises${end}`), 'utf8');
-      const state = async () => (await admin.query("select md5(string_agg(name || buttons::text || audience, ',' order by name)) as h from public.whatsapp_templates")).rows[0].h;
+      const state = async () => (await admin.query("select md5(string_agg(name || body || buttons::text || audience, ',' order by name)) as h from public.whatsapp_templates")).rows[0].h;
       const after = await state();
       await admin.query(sql('rollbacks', '.down.sql'));
       assert.equal((await admin.query('select 1 from public.whatsapp_templates where name = any($1)', [REMOVED])).rowCount, 10);

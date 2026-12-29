@@ -95,3 +95,20 @@ $function$;
 
 drop function if exists public.booking_wa_apply(uuid, uuid, text, integer, text, jsonb);
 alter function public.booking_wa_apply_pre435(uuid, uuid, text, integer, text, jsonb) rename to booking_wa_apply;
+
+update public.whatsapp_templates set example_values = example_values || '{"claim_url": "https://www.askalert.com/auth/claim/?token=example"}'::jsonb
+ where name = 'askalert_account_link_reminder';
+
+update public.whatsapp_templates t set body = v.body
+  from (values
+    ('askalert_booking_confirmed', 'Booking {{booking_ref}} is confirmed: {{service}} on {{date}} in {{location}}. Open your booking for details.'),
+    ('askalert_chat_media', '{{name}} sent you a {{kind}} in your AskAlert chat. Open it here: {{chat_url}}'),
+    ('askalert_inspection_fee_receipt', 'Hi {{name}}, we received your inspection fee of {{amount}} for booking {{booking_ref}} ({{service}}). Your inspection with {{vendor_first_name}} is set for {{visit_when}}.'),
+    ('askalert_inspection_reminder', 'Hi {{name}}, a reminder: your inspection for {{service}} is on {{visit_date}} at {{visit_time}}.'),
+    ('askalert_inspection_reminder_vendor', 'Hi {{name}}, a reminder: you have an inspection for {{service}} on {{visit_date}} at {{visit_time}}.'),
+    ('askalert_job_reminder', 'Reminder: your {{service}} is scheduled for {{date}} at {{time}}. Booking {{booking_ref}}.'),
+    ('askalert_payment_update', 'Update on booking {{booking_ref}}: {{status_text}}.'),
+    ('askalert_request_received', 'Hi {{name}}, we have received your request {{request_ref}} for {{service}} in {{location}}. We are contacting vendors now and will update you here.'),
+    ('askalert_review_request', 'Hi {{name}}, how did {{vendor_first_name}} do on booking {{booking_ref}}? Tap below to leave a quick rating and help other buyers.')
+  ) as v(name, body)
+ where t.name = v.name;
