@@ -405,7 +405,7 @@ async function enqueueVendorOffer(
   return insertOutbox(
     client,
     row,
-    { kind: 'text', body: `${row.body}\n\nView and book: ${env.compareUrl}`, notificationEvent: 'vendor_offer' },
+    { kind: 'text', body: `${row.body}\n\nView and book: ${env.compareUrl}`, notificationEvent: 'vendor_offer', deliveryId: row.id },
     `buyer-offer:${row.id}`,
     log,
     { reason: 'vendor_offer' },
@@ -460,6 +460,8 @@ async function enqueueWhatsApp(
       kind: 'text',
       body: `${body}\n\nOpen: ${compareUrl}`,
       notificationEvent: row.milestone,
+      // The sender's outcome is written back to this delivery (migration 433).
+      deliveryId: row.id,
     };
     return insertOutbox(
       client,
