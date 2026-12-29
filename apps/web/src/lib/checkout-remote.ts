@@ -11,6 +11,7 @@
 
 import { z } from 'zod';
 import { jobQuoteSchema } from './app/job-quote';
+import { planSchema } from './app/payout-parts';
 import type { AskAlertSupabase } from '@askalert/db';
 
 function remote(client: AskAlertSupabase) {
@@ -49,6 +50,8 @@ const breakdownSchema = z.object({
   for_label:        z.string().optional(),
   billed_to_label:  z.string().optional(),
   computed_at:      z.string().optional(),
+  /** How the vendor is paid, when the booking has a plan. Shares only, never amounts. */
+  payout_plan:      planSchema.nullable().optional(),
 });
 
 export type BreakdownSnapshot = z.infer<typeof breakdownSchema>;

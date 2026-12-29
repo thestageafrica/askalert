@@ -19,6 +19,7 @@ import {
 } from '../../lib/app/booking-plan';
 import { StageBar } from './stage-bar';
 import { InvoicePullUp } from '../app/invoice-pull-up';
+import { BookingPlanCheck, PayoutPartsCard } from './payout-parts';
 import { SupportId } from '../app/support-id';
 import { NextActionCard } from './next-action-card';
 import { BookingTimeline } from './booking-timeline';
@@ -63,6 +64,7 @@ export function BookingPanel({ requestId, vendorName, reference, onBooking }: Pr
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [pullUpPaymentId, setPullUpPaymentId] = useState<string | null>(null);
+  const [planCheckId, setPlanCheckId] = useState<string | null>(null);
   const bookingIdRef = useRef<string | null>(null);
   const versionRef = useRef<number | null>(null);
 
@@ -169,6 +171,12 @@ export function BookingPanel({ requestId, vendorName, reference, onBooking }: Pr
         await refresh();
         return;
       }
+      if ('planFirst' in result && result.planFirst) {
+        // The buyer reads and agrees to how the vendor is paid, then the invoice is made.
+        await refresh();
+        setPlanCheckId(plan.booking_id);
+        return;
+      }
       setError(result.error);
       // An old screen: show the latest state, change nothing.
       if (result.stale) await refresh();
@@ -197,6 +205,11 @@ export function BookingPanel({ requestId, vendorName, reference, onBooking }: Pr
   }
 
   const { plan } = load;
+  /** Agreed: the pay button of the latest state makes the invoice. */
+  const payAfterPlan = () => {
+    setPlanCheckId(null);
+    if (plan.next_action) void run(plan.next_action, {});
+  };
   if (closed) {
     return (
       <div className="space-y-4">
@@ -210,6 +223,7 @@ export function BookingPanel({ requestId, vendorName, reference, onBooking }: Pr
   return (
     <div className="space-y-4">
       <InvoicePullUp paymentId={pullUpPaymentId} onClose={() => setPullUpPaymentId(null)} />
+      <BookingPlanCheck bookingId={planCheckId} onClose={() => setPlanCheckId(null)} onConfirmed={payAfterPlan} />
       <StageBar plan={plan} />
       <SupportId id={plan.caller_role === 'vendor' ? plan.support_id : (reference ?? plan.support_id)} />
       {plan.viewing && plan.caller_role === 'buyer' ? (
@@ -237,6 +251,7 @@ export function BookingPanel({ requestId, vendorName, reference, onBooking }: Pr
       {showsCheckIn(plan) ? <VendorCheckInCard plan={plan} busy={busy} error={error} onRun={(a, i) => void run(a, i)} /> : null}
       {plan.review ? plan.caller_role === 'vendor' ? <ReviewCard review={plan.review} role={plan.caller_role} /> : <OwnRating bookingId={plan.booking_id} /> : null}
       <NextActionCard plan={plan} busy={busy} error={showsCheckIn(plan) ? null : error} notice={notice} onRun={(a, i) => void run(a, i)} />
+      <PayoutPartsCard bookingId={plan.booking_id} version={plan.state_version} />
       <JobTimeCard plan={plan} />
       <JobQuoteCard plan={plan} />
       {plan.caller_role === 'vendor' && card ? <VendorJobCardView plan={plan} card={card} /> : null}

@@ -202,7 +202,7 @@ export type ActionInput = {
 
 export type ActionResult =
   | { ok: true; stale?: false; redirectUrl?: string; paymentId?: string; message?: string }
-  | { ok: false; stale?: boolean; error: string };
+  | { ok: false; stale?: boolean; error: string; /** The buyer has to read and agree to how the vendor is paid first. */ planFirst?: boolean };
 
 /** What each action needs typed in before it can run. */
 export type InputKind = 'none' | 'quote_lines' | 'amount_terms' | 'amount' | 'amount_text' | 'text' | 'rating' | 'datetime' | 'datetime_reason' | 'code' | 'reason_optional';
@@ -317,6 +317,7 @@ async function startPayment(
     p_purpose: purpose,
     p_idempotency_key: null,
   });
+  if (created.error?.message.includes('plan_not_confirmed')) return { ok: false, planFirst: true, error: 'Read how the vendor gets paid first.' };
   if (created.error) {
     const f = friendlyError(created.error.message);
     return { ok: false, stale: f.stale, error: f.text };

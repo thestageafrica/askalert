@@ -1,8 +1,10 @@
 'use client';
 
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { PaymentPullUp } from './payment-pull-up';
 import { RefundRules } from './refund-rules';
+import { PlanAgreement } from '../booking/payout-parts';
+import { fetchPaymentCheck, type PaymentCheck } from '../../lib/app/payout-parts';
 import { usePaymentSandbox } from '../../lib/app/payment-mode';
 import { showInstallPromptAfterBooking } from '../pwa/install-prompt';
 import { checkoutRemoteBuyerQuote } from '../../lib/app/buyer-remote';
@@ -28,6 +30,17 @@ export function CheckoutSheet({
   const [paying, setPaying] = useState(false);
   const [failure, setFailure] = useState<CheckoutFailure | null>(null);
   const sandbox = usePaymentSandbox();
+  const [check, setCheck] = useState<PaymentCheck | null>(null);
+  const [agreed, setAgreed] = useState(false);
+  const quoteId = open ? quote?.id : undefined;
+  const loadCheck = useCallback(async () => {
+    const client = authClient();
+    setAgreed(false);
+    setCheck(client && webSupabaseEnabled() && quoteId ? await fetchPaymentCheck(client, { quoteId }) : null);
+  }, [quoteId]);
+  useEffect(() => {
+    void loadCheck();
+  }, [loadCheck]);
 
   if (!quote) {
     return null;
@@ -44,10 +57,11 @@ export function CheckoutSheet({
       return;
     }
     if (webSupabaseEnabled() && client) {
-      const result = await checkoutRemoteBuyerQuote(client, quote.id);
+      const result = await checkoutRemoteBuyerQuote(client, quote.id, check?.plan?.key ?? null);
       if (!result.ok) {
         setPaying(false);
         setFailure(result.failure);
+        if (result.failure.code.startsWith('plan_')) await loadCheck();
         return;
       }
       await refreshRequests();
@@ -80,11 +94,13 @@ export function CheckoutSheet({
       onOpenChange={onOpenChange}
       heading={quote.vendorAlias}
       subheading={request.title}
-      amountMinor={quote.priceMinor}
+      amountMinor={check?.total_minor ?? quote.priceMinor}
+      check={check}
+      disabled={Boolean(check?.plan) && !agreed && (failure === null || failure.action === 'continue')}
       sandbox={sandbox}
       busy={paying}
       error={failure?.text ?? null}
-      confirmLabel={failure?.action === 'continue' ? 'Continue payment' : failure?.action === 'sign_in' ? 'Sign in' : failure?.action === 'open_request' ? 'Open request' : 'Pay with Flutterwave'}
+      confirmLabel={failure?.action === 'continue' ? 'Continue payment' : failure?.action === 'sign_in' ? 'Sign in' : failure?.action === 'open_request' ? 'Open request' : 'Continue to invoice'}
       onConfirm={() => {
         if (failure?.action === 'sign_in') {
           navigateStatic('/auth/sign-in/');
@@ -98,8 +114,11 @@ export function CheckoutSheet({
         void onConfirm();
       }}
     >
+      {check?.plan ? <PlanAgreement plan={check.plan} agreed={agreed} onAgree={setAgreed} /> : null}
       <p className="text-xs text-muted-foreground">
-        A payment processing fee, charged by our payment provider, is added at checkout and shown before you pay.
+        {check
+          ? 'The processing fee is for a Nigerian card or a transfer. Another way of paying can cost a little more, and you see it on the invoice before you pay.'
+          : 'A payment processing fee, charged by our payment provider, is added at checkout and shown before you pay.'}
       </p>
       <RefundRules target={open ? { quoteId: quote.id } : null} />
     </PaymentPullUp>

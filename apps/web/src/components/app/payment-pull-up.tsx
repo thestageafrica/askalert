@@ -4,6 +4,7 @@ import { type ReactNode } from 'react';
 import { createMoney, formatNaira } from '@askalert/payments/browser';
 import { Button, Sheet } from '@askalert/ui';
 import { modeBadge } from '../../lib/app/payment-mode';
+import type { PaymentCheck } from '../../lib/app/payout-parts';
 
 /**
  * The one checkout pull-up. Every payment that is not a plan or credits opens it first; its button
@@ -20,6 +21,8 @@ export function PaymentPullUp({
   busy = false,
   error = null,
   confirmLabel = 'Continue to invoice',
+  disabled = false,
+  check = null,
   onConfirm,
   children,
 }: {
@@ -32,6 +35,10 @@ export function PaymentPullUp({
   busy?: boolean;
   error?: string | null;
   confirmLabel?: string;
+  /** The button waits, for example until the buyer has ticked how the vendor gets paid. */
+  disabled?: boolean;
+  /** The lines behind the total, when the invoice does not exist yet. */
+  check?: Pick<PaymentCheck, 'price_minor' | 'vat_minor' | 'processing_fee_minor'> | null;
   onConfirm: () => void;
   children?: ReactNode;
 }) {
@@ -69,12 +76,22 @@ export function PaymentPullUp({
         <div className="space-y-4 rounded-2xl border border-border bg-card p-4 lg:p-5">
           <h3 className="text-sm font-bold text-foreground">Breakdown</h3>
           <dl className="space-y-2 text-sm">
+            {check
+              ? ([['Price', check.price_minor], ['VAT', check.vat_minor], ['Payment processing fee', check.processing_fee_minor]] as const)
+                  .filter(([label, minor]) => label === 'Price' || minor > 0)
+                  .map(([label, minor]) => (
+                    <div key={label} className="flex justify-between gap-3">
+                      <dt className="text-muted-foreground">{label}</dt>
+                      <dd className="tabular-nums">{formatNaira(createMoney(minor))}</dd>
+                    </div>
+                  ))
+              : null}
             <div className="flex justify-between gap-3">
               <dt className="text-muted-foreground">Total</dt>
               <dd className="font-semibold">{amountMinor != null ? formatNaira(createMoney(amountMinor)) : '…'}</dd>
             </div>
           </dl>
-          <Button className="mt-4 w-full min-h-11" loading={busy} onClick={onConfirm}>
+          <Button className="mt-4 w-full min-h-11" loading={busy} disabled={disabled} onClick={onConfirm}>
             {busy ? 'Please wait…' : confirmLabel}
           </Button>
           <p className="text-xs text-muted-foreground">

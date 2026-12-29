@@ -1,5 +1,5 @@
 /** Shared setup for the Phase 17 scenarios. */
-import { JOB, booking, call, fixedBookingInService, makeWorld } from './p13x-fixtures.mjs';
+import { JOB, addQuote, booking, call, fixedBookingInService, makeWorld } from './p13x-fixtures.mjs';
 import { createAdmin } from './helpers.mjs';
 
 export const rpc = async (ctx, who, sql, params = []) => (await call(ctx.as, who, sql, params)).rows[0]?.r;
@@ -66,3 +66,43 @@ export async function workPhoto(ctx, vendor, { status = 'clean', qr = false, typ
 }
 export const opensFile = async (ctx, who, bucket, path) =>
   (await ctx.as({ role: 'authenticated', sub: who.userId ?? who }, (c) => c.query('select 1 from storage.objects where bucket_id = $1 and name = $2', [bucket, path]))).rowCount === 1;
+
+/** Paying the vendor in parts, on for one test: this world's category, a price of ₦45,000 allowed, and a named plan. */
+export async function partsOn(ctx, w, plan = 'Start and finish') {
+  await ctx.admin.query("update public.feature_switches set enabled = true where key = 'staged_payout'");
+  await ctx.admin.query("update public.price_settings set value_minor = 4000000 where key = 'staged_min_booking'");
+  await ctx.admin.query('update public.staged_payout_plans set is_default = false');
+  await ctx.admin.query('update public.staged_payout_plans set is_default = true where name = $1', [plan]);
+  await ctx.admin.query('insert into public.staged_payout_categories (category_slug) values ($1) on conflict do nothing', [w.cat]);
+}
+export async function partsOff(ctx) {
+  await ctx.admin.query("update public.feature_switches set enabled = false where key = 'staged_payout'");
+  await ctx.admin.query("update public.price_settings set value_minor = 5000000 where key = 'staged_min_booking'");
+}
+export const partRows = async (ctx, bookingId) =>
+  (await ctx.admin.query(`select o.*, public.payout_part_state(o) as state from public.payouts o where booking_id = $1 order by stage_no`, [bookingId])).rows;
+export const checkout = async (ctx, w, quoteId) => {
+  const seen = await rpc(ctx, w.buyer, 'select public.buyer_payment_check($1) as r', [quoteId]);
+  const r = await rpc(ctx, w.buyer, 'select public.buyer_checkout_quote($1, null, $2) as r', [quoteId, seen.plan?.key ?? null]);
+  return { seen, bookingId: r.booking_id, paymentId: r.payment.payment_id, r };
+};
+export const confirmPayment = async (ctx, paymentId, event = `evt-${paymentId}`) =>
+  (await row(ctx, 'select public.service_confirm_payment_verified($1, $2, $3) as r', [paymentId, `ref-${paymentId.slice(0, 8)}`, event])).r;
+/** A booking paid in parts, work not started. */
+export async function partsJob(ctx, { plan, type = 'fixed', live = false } = {}) {
+  const w = await makeWorld(ctx);
+  await partsOn(ctx, w, plan);
+  const quote = await addQuote(ctx, w, { type, amount: JOB });
+  const c = await checkout(ctx, w, quote.quoteId);
+  if (live) await ctx.admin.query("update public.payments set provider = 'flutterwave' where id = $1", [c.paymentId]);
+  await confirmPayment(ctx, c.paymentId);
+  return { w, quote, vendor: quote.vendor, buyer: w.buyer, ops: w.ops, requestId: w.created.request_id, bookingId: c.bookingId, payment: { payment_id: c.paymentId }, seen: c.seen };
+}
+export const startWork = (ctx, x) => rpc(ctx, x.vendor, 'select public.vendor_start_booking($1) as r', [x.bookingId]);
+export async function finishWork(ctx, x) {
+  const b = await booking(ctx.admin, x.bookingId);
+  await call(ctx.as, x.vendor, 'select public.booking_vendor_mark_job_done($1,$2)', [x.bookingId, b.state_version]);
+  const b2 = await booking(ctx.admin, x.bookingId);
+  await call(ctx.as, x.buyer, 'select public.booking_buyer_confirm_job_done($1,$2)', [x.bookingId, b2.state_version]);
+}
+export const releasePart = (ctx, who, id) => rpc(ctx, who, "select public.admin_release_payout($1, 'Checked by finance') as r", [id]);

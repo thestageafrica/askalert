@@ -4,6 +4,7 @@ export const featureSwitchesSchema = z.array(z.object({ key: z.string(), enabled
 export type FeatureSwitch = z.infer<typeof featureSwitchesSchema>[number];
 
 const SWITCH_NAMES: Record<string, string> = {
+  staged_payout: 'Pay vendors in parts (plans and categories are under Paying in parts; needs approved terms)',
   sandbox_purchases: 'Test purchases with no payment (sandbox only)',
   credit_packs: 'Credit packs',
   usage_history: 'Usage screens',

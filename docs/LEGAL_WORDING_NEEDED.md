@@ -273,3 +273,18 @@ can hide or delete one, staff can remove one with a reason, and all are removed 
 - [Is a tick box needed when the vendor uploads, or is the line in the terms enough?]
 - [May AskAlert use the photos in adverts or on public pages? Today it does not.]
 - [What must we do, and how fast, when someone says a photo is theirs or shows their home?]
+
+# Paying the vendor in parts (Phase 17, OFF until this wording is approved)
+
+What the product does when the switch is on: the buyer pays the whole price once. The vendor is paid in 2 to 5 parts, each after a
+moment that both sides saw before the invoice (work starts, the buyer agrees a part is ready, the job is done, some days later).
+
+- Buyer reads and ticks: "You pay once, now. AskAlert then pays the vendor in parts as the work moves on."
+- Buyer is told: "When the vendor says a part is ready, you have [3] days to answer. After that it can count as agreed."
+- Vendor sees, before sending a price: every part, its transfer fee, and what one payment at the end would cost.
+- After a refund in full: only the money not yet sent to the vendor goes back by itself. [Is that fair notice to a buyer who paid in full?]
+- [Does keeping part of a buyer's payment until work is done make AskAlert a payment service that needs a licence from the CBN, or a
+  licensed partner?] Do not turn the switch on before this is answered.
+- [May silence count as the buyer's agreement, and after how many days?]
+- [What happens to parts not yet paid when the vendor is suspended, closes their account or is insolvent?]
+- [Who bears the transfer fee of each part, and must the total be shown again when the parts change?]

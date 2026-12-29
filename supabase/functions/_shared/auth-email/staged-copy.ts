@@ -59,3 +59,31 @@ export type StagedCopy = { [K in keyof typeof NEUTRAL_COPY]: string };
 export function stagedCopy(enabled: boolean | null | undefined): StagedCopy {
   return enabled === true ? STAGED_DICTIONARY : NEUTRAL_COPY;
 }
+
+/**
+ * Paying the vendor in parts (feature_switches.staged_payout, off by default). Shown only where the server sends a plan or
+ * parts, so nothing here needs the wording flag. Neutral words: what is paid, when, and who decides.
+ */
+export const PAYOUT_PARTS_COPY = {
+  heading: 'How the vendor gets paid',
+  buyerIntro: 'You pay once, now. AskAlert then pays the vendor in parts as the work moves on.',
+  buyerConfirm: 'I have read how the vendor gets paid',
+  buyerLocked: 'This plan is on your invoice. It cannot be changed after you pay.',
+  vendorHeading: 'How you would be paid',
+  vendorIntro: 'If the buyer accepts, you are paid in these parts. Each part is a bank transfer with its own fee.',
+  vendorTrigger: {
+    start: 'After you start the job',
+    buyer_ok: 'After you say it is ready and the buyer agrees',
+    done: 'After the job is done',
+    after_done: 'Some days after the job is done',
+    staff: 'When AskAlert approves it',
+  },
+  buyerTrigger: {
+    start: 'When the vendor starts the job',
+    buyer_ok: 'When the vendor says it is ready and you agree',
+    done: 'When you confirm the job is done',
+    after_done: 'Some days after you confirm the job is done',
+    staff: 'When AskAlert approves it',
+  },
+} as const;
+export type PayoutTrigger = keyof typeof PAYOUT_PARTS_COPY.buyerTrigger;

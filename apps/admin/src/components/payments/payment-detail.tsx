@@ -8,6 +8,7 @@ import { adminBrowserClient } from '../../lib/supabase-browser';
 import { adminRpc } from '../../lib/admin-rpc';
 import { useAdminStore } from '../../lib/admin-store';
 import { PaymentApprovalTrail } from './payout-approval';
+import { PayoutStages } from './payout-stages';
 import { can } from '../../lib/permissions';
 import { isPlanPurpose } from '../../lib/plan-refund';
 import { canMoveMoney } from '../../lib/roles';
@@ -310,8 +311,9 @@ export function PaymentDetail() {
         <Section state={payouts} retry={retry('payouts')}>
         {({ payouts: list }) => list.length === 0 ? <None text="No payout for this payment." /> : (
           <>
+          {list.some((o) => (o.part_count ?? 1) > 1) ? <PayoutStages parts={list.filter((o) => (o.part_count ?? 1) > 1)} paymentId={id} role={role} onDone={loadAll} /> : null}
           <ul className="space-y-3">
-            {list.map((o) => (
+            {list.filter((o) => (o.part_count ?? 1) === 1).map((o) => (
               <li key={o.id} className="rounded-2xl border border-border p-3">
                 <Facts
                   rows={[

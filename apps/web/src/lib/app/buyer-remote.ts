@@ -678,6 +678,7 @@ export async function acceptRemoteBuyerQuote(
 export async function checkoutRemoteBuyerQuote(
   client: AskAlertSupabase,
   quoteId: string,
+  planKey: string | null = null,
 ): Promise<
   | {
       ok: true;
@@ -696,6 +697,8 @@ export async function checkoutRemoteBuyerQuote(
   const { data, error } = await remote(client).rpc('buyer_checkout_quote', {
     p_quote_id: quoteId,
     p_idempotency_key: idempotencyKey,
+    // Left out when there is no plan, so the call also works before migration 444 is applied.
+    ...(planKey ? { p_plan_key: planKey } : {}),
   });
   if (error) {
     const failure = describeCheckoutFailure(error.message);

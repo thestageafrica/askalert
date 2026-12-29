@@ -19,6 +19,7 @@ import { formatExpiryCountdown, rateCardPriceForLead, resolveLead } from '../../
 import { vendorAskQuestion } from '../../lib/app/conversation-remote';
 import { navigateStatic, vendorChatHref } from '../../lib/app/static-nav';
 import { QuoteComposer } from '../booking/quote-composer';
+import { PayoutPreviewCard } from '../booking/payout-parts';
 import {
   DEFAULT_VALID_HOURS,
   inspectionBreakdown,
@@ -496,6 +497,7 @@ export function LeadDetailPanel({
             showValidity
             submitLabel={editable(jobQuote) ? 'Update quote' : 'Send quote'}
             busy={busy}
+            underTotal={(totalMinor) => <PayoutPreviewCard target={{ category: detail.categorySlug }} priceMinor={totalMinor} />}
             onSubmit={(submission) => void submitJobPrice(mode === 'rate_card' ? 'rate_card' : 'custom', submission)}
             onCancel={() => setMode(null)}
           />

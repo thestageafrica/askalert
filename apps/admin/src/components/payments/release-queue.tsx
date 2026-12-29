@@ -123,6 +123,7 @@ function Row({ row, approvals, lockedUntil, handled, mode, transfersAllowed, def
         <div className="min-w-0">
           <p className="truncate font-extrabold">{row.vendor_name ?? 'Vendor'} <RecordCode id={row.vendor_profile_id} /></p>
           <p className="text-xs capitalize text-muted-foreground">{row.stage?.replaceAll('_', ' ') ?? 'payout'}</p>
+          {(row.part_count ?? 1) > 1 ? <p className="text-xs font-semibold">Part {row.part_no} of {row.part_count}: {row.part_name}</p> : null}
         </div>
         <div className="flex flex-col items-end gap-1.5">
           <p className="text-xl font-extrabold tabular-nums">

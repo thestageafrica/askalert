@@ -251,6 +251,6 @@ export {
   webLinks,
 } from './web-links';
 export { fixAcronyms, titleFromSlug } from './display-label';
-export { NEUTRAL_COPY, stagedCopy, type StagedCopy } from './staged-copy';
+export { NEUTRAL_COPY, PAYOUT_PARTS_COPY, stagedCopy, type PayoutTrigger, type StagedCopy } from './staged-copy';
 export { isHeldByQuietHours, DEFAULT_QUIET_SWITCHES, type QuietChannel, type QuietSwitches } from './quiet-hours-gate';
 export { findAmounts, readMoney, replaceAmounts, type MoneyReading, type MoneySpan } from './money-read';

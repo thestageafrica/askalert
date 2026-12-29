@@ -23,7 +23,7 @@ export function privateFileUrl(bucket: string, path: string | null | undefined):
   const ask = (async () => {
     const res = await bucketStore(bucket)?.createSignedUrl(path, LINK_SECONDS);
     waiting.delete(key);
-    if (!res || res.error) return null;
+    if (!res?.data) return null;
     links.set(key, { url: res.data.signedUrl, until: Date.now() + (LINK_SECONDS - 300) * 1000 });
     return res.data.signedUrl;
   })();
