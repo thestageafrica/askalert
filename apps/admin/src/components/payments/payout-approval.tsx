@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Button } from '@askalert/ui';
 import { adminRpc } from '../../lib/admin-rpc';
+import { enterCode } from '../../lib/authenticator-code';
 import { formatNairaFromKobo } from '../../lib/format-naira';
 import { moneyProblem, type MoneyProblem } from '../../lib/money-errors';
 import { approvalsSchema, trailLines, voidReason, type ApprovalRequest, type Approvals } from '../../lib/payout-approval';
@@ -17,17 +18,6 @@ export async function fetchApprovals(payoutIds: string[] | null): Promise<Approv
   const { data } = await adminRpc(sb, 'admin_payout_approvals', { p_payout_ids: payoutIds });
   const parsed = approvalsSchema.safeParse(data);
   return parsed.success ? parsed.data : null;
-}
-
-/** A current authenticator code, so the approval is made by the person holding the phone now. */
-async function enterCode(code: string): Promise<boolean> {
-  const sb = adminBrowserClient();
-  if (!sb) return false;
-  const { data } = await sb.auth.mfa.listFactors();
-  const factor = data?.totp.find((f) => f.status === 'verified');
-  if (!factor) return false;
-  const { error } = await sb.auth.mfa.challengeAndVerify({ factorId: factor.id, code });
-  return !error;
 }
 
 /** The waiting request on a payout card, with only the buttons this person may use. */

@@ -491,6 +491,15 @@ export function secondaryLabel(action: BookingAction): string {
 
 const VENDOR_NAME = 'The vendor';
 
+const DISPUTE_DECIDED: Record<string, string> = {
+  refund_full: 'AskAlert decided: full refund to the buyer',
+  refund_partial: 'AskAlert decided: part of the money goes back to the buyer',
+  split: 'AskAlert decided: the money is shared and the job ends',
+  release_to_vendor: 'AskAlert decided: the vendor is paid',
+  redo: 'AskAlert decided: the work will be done again',
+  close: 'AskAlert closed the reported issue. Nothing changed',
+};
+
 /** One plain line per event. An unknown event gets a neutral line, never a code. */
 export function eventLine(event: BookingEvent, viewer: BookingPlan['caller_role'], vendorName?: string): string {
   const v = vendorName?.trim() || VENDOR_NAME;
@@ -628,7 +637,11 @@ export function eventLine(event: BookingEvent, viewer: BookingPlan['caller_role'
     case 'change_review_passed':
       return 'Extra work request checked';
     case 'dispute_decided':
-      return 'AskAlert decided the reported issue';
+      return DISPUTE_DECIDED[String(meta.decision)] ?? 'AskAlert decided the reported issue';
+    case 'dispute_reopened':
+      return 'AskAlert is looking at the issue again';
+    case 'dispute_request_fixed':
+      return 'AskAlert updated this request after the decision';
     case 'job_confirmed':
     case 'buyer_confirmed':
       return `${viewer === 'buyer' ? 'You' : 'The buyer'} confirmed the job`;

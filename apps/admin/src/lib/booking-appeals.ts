@@ -24,7 +24,7 @@ export const APPEAL_OUTCOME_LABELS: Record<AppealOutcome, string> = {
 };
 
 export const APPEAL_OUTCOME_HELP: Record<AppealOutcome, string> = {
-  changed: 'Make any refund or payout change on the Visits, Disputes or Payouts screens first, then close the appeal here.',
+  changed: 'If the case was a dispute, it opens again for a new decision by someone else. For a visit case, make the change on the Visits screen first.',
   unchanged: 'Nothing changes. The person who appealed is told it was reviewed.',
 };
 

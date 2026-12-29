@@ -101,6 +101,7 @@ export const remoteBuyerRequestSchema = z.object({
   quotes: z.array(remoteQuoteSchema).default([]),
   booking: remoteBookingSchema,
   under_review: z.boolean().optional(),
+  dispute_result: z.string().nullable().optional(),
   inspection_booking: remoteInspectionBookingSchema,
 });
 
@@ -157,10 +158,11 @@ function mapStatus(
   hasOffers: boolean,
   bookingStatus?: string | null,
 ): RequestStatus {
-  // The booking is what says the job is finished; the request itself stays "booked".
+  // The booking is what says the job is finished; the request itself stays "booked". A cancelled one is finished too.
   if (
     ['completed', 'COMPLETED', 'WARRANTY', 'CLOSED'].includes(bookingStatus ?? '') ||
     lifecycle === 'COMPLETED' ||
+    lifecycle === 'CANCELLED' ||
     lifecycle === 'CLOSED'
   ) {
     return 'completed';
@@ -320,6 +322,7 @@ export function remoteRequestToAppRequest(row: RemoteBuyerRequest): AppRequest {
     title,
     status: mapStatus(row.status, row.mission_status, row.lifecycle, quotes.length > 0, row.booking?.status),
     underReview: row.under_review === true,
+    ended: row.under_review === true || row.lifecycle !== 'CANCELLED' ? undefined : row.dispute_result === 'refunded' ? 'refunded' : 'cancelled',
     involvement: readInvolvement(payload),
     answers:
       typeof payload.answers === 'object' && payload.answers !== null

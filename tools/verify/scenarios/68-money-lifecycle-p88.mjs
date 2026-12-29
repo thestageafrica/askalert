@@ -221,13 +221,12 @@ export const tests = [
       const resolved = (
         await call(as, created.ops, 'select public.admin_resolve_claim($1, $2, $3, $4) as r', [
           claim,
-          'goodwill_credit',
-          'Goodwill for delay',
-          5_000_00,
+          'reputation_action',
+          'Noted on the vendor profile',
+          null,
         ])
       ).rows[0].r;
       assert.equal(resolved.ok, true);
-      assert.ok(resolved.refund_id);
 
       const paymentsList = (
         await call(as, created.ops, 'select public.admin_list_payments(null, 20, 0) as r')

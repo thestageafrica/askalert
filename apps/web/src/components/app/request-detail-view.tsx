@@ -749,7 +749,7 @@ function RequestSummaryCard({ request, detail }: { request: AppRequest; detail?:
             request.underReview && 'bg-warning/20 text-navy-900 dark:text-surface',
           )}
         >
-          {request.underReview ? 'under review' : request.status.replace('_', ' ')}
+          {request.underReview ? 'under review' : request.ended ?? request.status.replace('_', ' ')}
         </Chip>
       </div>
       {details.length > 0 ? (

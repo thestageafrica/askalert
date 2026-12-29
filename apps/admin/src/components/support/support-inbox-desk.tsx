@@ -23,7 +23,7 @@ import { adminRpc } from '../../lib/admin-rpc';
 import { formatNairaFromKobo } from '../../lib/format-naira';
 import { EmptyState, ErrorState, FILTER_FIELD_CLASS, FilterChips, KeyFacts, LoadingRows, Notice, PageHeader, Panel, StatGrid, StatTile, StatusBadge } from '../admin-ui';
 import type { Tone } from '../../lib/status-tone';
-import { BookingIssueResolution, ClaimResolution } from './case-resolution';
+import { BookingIssueResolution, ClaimResolution, DecidedCase } from './case-resolution';
 
 type View = 'needs_reply' | 'open' | 'done' | 'all';
 type Kind = 'all' | 'claim' | 'ticket';
@@ -397,20 +397,21 @@ function CasePane({
             <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">What was reported</p>
             <p className="mt-1 whitespace-pre-line break-words text-sm">{item.message}</p>
           </div>
-          {!open ? (
+          {!open && issue ? (
+            <DecidedCase row={issue} onDone={(m) => void resolved(m)} />
+          ) : !open ? (
             <Notice tone="success">
               <strong>Decision: </strong>
-              {issue?.decision ? `${issue.decision.replaceAll('_', ' ')}${issue.decision_amount_minor ? ` · ${formatNairaFromKobo(issue.decision_amount_minor)}` : ''}. ` : ''}
               {item.resolution_note ?? 'Closed.'}
             </Notice>
           ) : liveIssue && issue ? (
-            <Panel title="Decide this booking issue" description="The vendor payout is paused until you decide. Both sides are told.">
+            <Panel title="Decide this case" description="The vendor payout is paused until you decide. Both sides are told what was decided and what happens next.">
               <BookingIssueResolution row={issue} onDone={(m) => void resolved(m)} />
             </Panel>
           ) : liveIssue ? (
             <ErrorState message="The booking details could not be loaded, so the decision form is not available. Reload the page." onRetry={() => void onChanged()} />
           ) : (
-            <Panel title="Close this case" description="This case is not tied to a paused booking. Pick an outcome and write a note the buyer can read.">
+            <Panel title="Close this case" description="This case has no booking, so no money can move. Pick an outcome and write a note the person can read.">
               <ClaimResolution claimId={item.id} onDone={(m) => void resolved(m)} />
             </Panel>
           )}

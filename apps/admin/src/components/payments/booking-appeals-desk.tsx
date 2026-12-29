@@ -24,6 +24,7 @@ function when(iso: string | null | undefined): string {
 }
 
 function errorText(message: string): string {
+  if (message.includes('different_reviewer')) return 'You made this decision, so another person has to review the appeal.';
   if (message.includes('permission_denied')) return 'Only operations or super admins can close an appeal.';
   if (message.includes('reason_required')) return 'Write a note for the record (at least 10 characters).';
   return 'Could not close the appeal. Try again.';

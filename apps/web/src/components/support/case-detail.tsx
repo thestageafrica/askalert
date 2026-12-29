@@ -16,7 +16,8 @@ import { caseRef, caseSteps, groupByDay, timeOfDay } from '../../lib/app/support
 import { Avatar } from '../app/avatar';
 import { ProgressSteps } from '../app/list-card';
 import { CasePhotos } from './case-photos';
-import { CheckIcon, ChevronLeftIcon, ClockIcon, LinkIcon, PaperclipIcon, SendIcon } from './icons';
+import { DisputeDeadlines, DisputeDecision } from './dispute-outcome';
+import { ChevronLeftIcon, ClockIcon, LinkIcon, PaperclipIcon, SendIcon } from './icons';
 import { StatusBadge } from './status-badge';
 
 type Role = SupportCase['messages'][number]['role'];
@@ -170,14 +171,8 @@ export function CaseDetail({
 
         <ProgressSteps label="Case progress" steps={steps} current={current} />
 
-        {item.resolution_note ? (
-          <div className="rounded-2xl border border-success/40 bg-success/10 p-3.5">
-            <p className="flex items-center gap-2 text-sm font-extrabold text-foreground">
-              <CheckIcon size={18} className="text-success" /> Decision from AskAlert
-            </p>
-            <p className="mt-1.5 whitespace-pre-line text-sm text-foreground">{item.resolution_note}</p>
-          </div>
-        ) : null}
+        <DisputeDeadlines item={item} now={now} />
+        <DisputeDecision key={item.id} item={item} now={now} onChanged={onChanged} />
 
         <ol className="space-y-4">
           <Bubble
@@ -272,7 +267,7 @@ export function CaseDetail({
         </form>
       ) : (
         <p className="border-t border-border/60 bg-card-muted px-5 py-4 text-center text-sm text-muted-foreground">
-          This case is {item.status === 'closed' ? 'closed' : 'decided'}. Need more help? Start a new request.
+          {item.status === 'open' || item.status === 'under_review' ? 'AskAlert is reading everything both sides sent.' : `This case is ${item.status === 'closed' ? 'closed' : 'decided'}. Need more help? Start a new request.`}
         </p>
       )}
     </section>

@@ -17,6 +17,7 @@ const RULES: ReadonlyArray<[RegExp, string, { href: string; label: string }?]> =
   [/super_admin_required/, 'Only a super admin can do this.'],
   [/permission_denied/, 'Your admin role cannot do this. Ask an operations or super admin.'],
   [/payout_not_eligible|not_eligible/, 'The booking is not finished, so this payout cannot be released yet.'],
+  [/refund_not_finished/, 'A refund on this payment has not reached the buyer yet. Send the refund first, then release what is left.'],
   [/payout_frozen/, 'A dispute or reported problem is open on this booking.'],
   [/payouts_paused/, 'Payouts to this vendor are paused because their bank account changed recently.'],
   [/bank_missing/, 'The vendor has no payout bank account. Ask them to add one.'],

@@ -25,6 +25,17 @@ const optionSchema = z.object({
 });
 export type SupportOption = z.infer<typeof optionSchema>;
 
+const disputeSchema = z.object({
+  words: z.object({ decision: z.string(), next_step: z.string() }).nullable(),
+  respond_by: z.string().nullable(),
+  evidence_until: z.string().nullable(),
+  can_add: z.boolean(),
+  redo_at: z.string().nullable(),
+  appeal_until: z.string().nullable(),
+  appeal: z.object({ status: z.string(), outcome: z.string().nullable() }).nullable(),
+  refund_waiting: z.boolean(),
+});
+
 const caseSchema = z.object({
   kind: z.enum(['claim', 'ticket']),
   id: z.string(),
@@ -43,6 +54,8 @@ const caseSchema = z.object({
     z.object({ id: z.string(), role: z.enum(['buyer', 'vendor', 'admin']), mine: z.boolean(), body: z.string(), created_at: z.string(), avatar_url: z.string().nullable().default(null) }),
   ),
   photos: z.array(z.object({ id: z.string(), path: z.string(), status: z.enum(['scanning', 'clean', 'rejected', 'not_scanned']) })),
+  /** Only on a dispute. */
+  dispute: disputeSchema.optional(),
 });
 export type SupportCase = z.infer<typeof caseSchema>;
 
@@ -55,8 +68,23 @@ export const CASE_STATUS_LABEL: Record<SupportCase['status'], string> = {
 };
 
 /** Replies stop once a dispute is decided; a support message can be reopened until it is closed. */
-export function canReply(item: Pick<SupportCase, 'kind' | 'status'>): boolean {
-  return item.kind === 'claim' ? item.status === 'open' || item.status === 'under_review' : item.status !== 'closed';
+export function canReply(item: Pick<SupportCase, 'kind' | 'status' | 'dispute'>): boolean {
+  if (item.kind === 'ticket') return item.status !== 'closed';
+  return (item.status === 'open' || item.status === 'under_review') && item.dispute?.can_add !== false;
+}
+
+/** A decision on a booking can be appealed once by each side, for a few days. */
+export function appealOpen(item: Pick<SupportCase, 'booking_id' | 'dispute' | 'status'>, now: number): boolean {
+  const d = item.dispute;
+  return Boolean(item.booking_id && d?.words && !d.appeal && d.appeal_until && Date.parse(d.appeal_until) > now);
+}
+
+/** "Tuesday 5 January, 4:30 pm" in Lagos time. */
+export function longDate(iso: string): string {
+  const at = new Date(iso);
+  return Number.isNaN(at.getTime())
+    ? ''
+    : at.toLocaleString('en-NG', { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit', timeZone: 'Africa/Lagos' });
 }
 
 export function optionLabel(option: SupportOption, mode: SupportMode): string {
@@ -74,6 +102,7 @@ const ERROR_TEXT: Record<string, string> = {
   request_not_yours: 'We could not find that on your account.',
   already_open: 'There is already an open dispute for this. Reply on it below.',
   too_many_cases: 'You have sent several messages recently. Please wait a while.',
+  evidence_closed: 'The time to add notes and photos has ended. AskAlert will ask if we need more.',
   case_closed: 'This case is closed. Start a new one if you still need help.',
   photo_limit: 'You can add up to 5 photos to a case.',
   photo_type: 'Use a JPG, PNG or WebP photo.',

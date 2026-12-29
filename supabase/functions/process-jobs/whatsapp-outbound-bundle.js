@@ -7413,6 +7413,8 @@ var BOOKING_WA_RULES = {
   visit_reminder_1h: [{ to: "buyer", kind: "inspection_reminder" }, { to: "vendor", kind: "inspection_reminder" }],
   visit_reminder_start: [{ to: "buyer", kind: "inspection_reminder" }, { to: "vendor", kind: "inspection_reminder" }],
   visit_reminder_late: [{ to: "buyer", kind: "visit_late" }, { to: "vendor", kind: "visit_late" }],
+  dispute_decided: [{ to: "buyer", kind: "info" }, { to: "vendor", kind: "info" }],
+  dispute_reopened: [{ to: "buyer", kind: "info" }, { to: "vendor", kind: "info" }],
   payment_refunded: [{ to: "buyer", kind: "info", urgent: true }],
   booking_cancelled: [{ to: "buyer", kind: "info" }, { to: "vendor", kind: "info" }]
 };

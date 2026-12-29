@@ -126,6 +126,8 @@ export type AppRequest = {
   status: RequestStatus;
   /** A dispute on this request's booking is open or being reviewed. */
   underReview?: boolean;
+  /** What a decided dispute, or a cancellation, left behind. Shown instead of the usual status. */
+  ended?: 'refunded' | 'cancelled';
   involvement: InvolvementMode;
   answers: Record<string, unknown>;
   payload?: AppRequestPayload;

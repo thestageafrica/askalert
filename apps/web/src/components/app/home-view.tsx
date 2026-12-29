@@ -290,7 +290,7 @@ export function HomeView() {
                                 {request.quotes.length > 0 ? `${request.quotes.length} quote${request.quotes.length === 1 ? '' : 's'}` : 'No quotes yet'} · {relativeTime(request.createdAt)}
                               </span>
                             </span>
-                            <StatusPill status={request.status} underReview={request.underReview} awaitingPayment={awaitingPayment(request)} className="shrink-0" />
+                            <StatusPill status={request.status} underReview={request.underReview} ended={request.ended} awaitingPayment={awaitingPayment(request)} className="shrink-0" />
                           </Link>
                         </li>
                       );

@@ -105,14 +105,14 @@ function RequestRow({ request }: { request: AppRequest }) {
       <ListCardBody
         eyebrow={request.categoryName}
         title={services || request.title}
-        badge={<StatusPill status={request.status} underReview={request.underReview} awaitingPayment={awaitingPayment(request)} />}
+        badge={<StatusPill status={request.status} underReview={request.underReview} ended={request.ended} awaitingPayment={awaitingPayment(request)} />}
         facts={[
           { label: 'Area', value: placeName(request.payload?.location?.locationSlug) },
           { label: 'Needed', value: shortDate(request.payload?.startDate) },
           { label: 'Asked', value: shortDate(request.createdAt) },
         ]}
         progress={{ label: 'Request progress', steps: REQUEST_STEPS, current: requestStep(request.status) }}
-        note={request.underReview ? 'Under review. AskAlert is looking into the issue you raised.' : requestNote(request)}
+        note={request.underReview ? 'Under review. AskAlert is looking into the issue you raised.' : request.ended === 'refunded' ? 'Cancelled after a review, with a full refund.' : request.ended ? 'This request was cancelled.' : requestNote(request)}
         actionNeeded={request.status === 'quotes_ready'}
         openLabel={request.status === 'quotes_ready' ? 'Compare' : 'Open'}
       />

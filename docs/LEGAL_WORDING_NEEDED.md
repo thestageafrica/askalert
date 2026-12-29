@@ -235,3 +235,17 @@ member gets reminders and staff see a "Not collected" list. The system never thr
 - [Who owns the goods after payment and before pickup, and who carries the loss if they spoil or are damaged?]
 - [Must the member get a refund, in full or less costs? Does the processing fee come back?]
 - [What proof must be kept, and for how long? Today: the dates, the staff notes and each decision, in the audit log.]
+
+# Disputes: how AskAlert decides (Phase 17, live once migration 440 is applied)
+
+What the product does now: either side can report a problem on a booking. The vendor's money that has not been sent is paused. Staff
+choose one of six results, both sides read the result and the reason, and each side can appeal once.
+
+- Results shown to both sides: full refund, part refund, shared and the job ends, vendor paid, the work done again on a new date, closed with no change.
+- Draft for the terms: "If you report a problem, AskAlert reads what both sides send and decides. The decision can be a full or part
+  refund, payment to the vendor, a new date for the work, or no change. You have [7] days to appeal once. A different person reads it."
+- Draft on fees: "A refund returns what you paid for the job. [The payment processing fee is not returned.]"
+- [Can AskAlert's decision be final between the two sides, or only a recommendation until they agree or a court decides?]
+- [Is [48] hours for the vendor to answer, and [5] days for photos and notes, fair notice?]
+- [What happens when the vendor was already paid: can AskAlert take a refund from the vendor's later payouts, and with what notice?]
+- [How long are the photos, notes and decisions kept, and who can ask for a copy?]
