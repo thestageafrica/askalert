@@ -1,4 +1,5 @@
 export { parseWhatsAppWebhook, metaWhatsAppWebhookSchema } from './parse';
+export { allowlistKeys, hashWhatsAppUserId, openWhatsAppUserId, sealWhatsAppUserId } from './user-id';
 export { normalizeWaIdToE164, hashPhoneE164, phoneLogToken } from './phone';
 export {
   detectOptKeyword,

@@ -376,8 +376,8 @@ export function HomeView() {
           </section>
 
           <p className="flex min-h-11 flex-wrap items-center justify-center gap-2 text-center text-xs text-muted-foreground lg:hidden">
-            {profile?.phoneE164 ? (
-              <><span>{maskPhoneE164(profile.phoneE164)}</span><span className="font-bold">{profile.phoneVerifiedAt ? 'Verified' : 'Not verified'}</span></>
+            {profile?.phoneE164 || profile?.phoneVerifiedAt ? (
+              <><span>{maskPhoneE164(profile.phoneE164) ?? 'WhatsApp username account'}</span><span className="font-bold">{profile.phoneVerifiedAt ? 'Verified' : 'Not verified'}</span></>
             ) : (
               <Link href="/app/account/" className="inline-flex min-h-11 items-center font-semibold text-orange-text underline underline-offset-2">Add your WhatsApp number</Link>
             )}

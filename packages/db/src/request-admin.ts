@@ -250,8 +250,9 @@ export function inspectionStateLabel(state: string | null): string {
   return INSPECTION_TEXT[state] ?? state;
 }
 
-/** The buyer is only ever the last four digits. */
+/** The buyer is only ever the last four digits, or the word the database gives an account with no known number. */
 export function maskedBuyer(last4: string | null): string {
+  if (last4 === 'user') return 'WhatsApp: username account';
   return last4 && /^[0-9]{4}$/.test(last4) ? `•••• ${last4}` : 'No number on file';
 }
 

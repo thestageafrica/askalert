@@ -37,7 +37,7 @@ export function UnlinkTestNumberPanel({ locked }: { locked: boolean }) {
       <h2 className="text-sm font-extrabold text-foreground">Unlink a test number</h2>
       <p className="text-sm text-muted-foreground">For test accounts with no payments or bookings. Recorded in the audit log.</p>
       <Input label="Account record ID" value={accountId} disabled={locked} onChange={(event) => setAccountId(event.target.value)} />
-      <Input label="Last 4 digits of the number" inputMode="numeric" maxLength={4} value={last4} disabled={locked} onChange={(event) => setLast4(event.target.value)} />
+      <Input label="Last 4 digits of the number" hint="For a WhatsApp username account, type: user" maxLength={4} value={last4} disabled={locked} onChange={(event) => setLast4(event.target.value)} />
       <Input label="Reason" value={reason} disabled={locked} onChange={(event) => setReason(event.target.value)} />
       {notice ? <p role="status" className="text-sm text-foreground">{notice}</p> : null}
       <Button type="button" className="min-h-11" loading={busy} disabled={locked} onClick={() => void unlink()}>

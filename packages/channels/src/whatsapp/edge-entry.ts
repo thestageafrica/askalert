@@ -43,5 +43,5 @@ export {
   decideBookingDelivery,
   signBookingButton,
 } from './index';
-export { isHeldByQuietHours } from '@askalert/core';
+export { isHeldByQuietHours, isUsernameAccountKey, usernameAccountKey } from '@askalert/core';
 export { decideVendorAlertDelivery, vendorAlertTemplatePayload, vendorAlertValues } from './vendor-alert-wa';

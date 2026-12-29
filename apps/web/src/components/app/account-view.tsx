@@ -334,9 +334,9 @@ function AccountViewInner({
                 )}
 
                 <p className="flex items-center justify-center gap-2 text-xs text-muted-foreground">
-                  {profile?.phoneE164 ? (
+                  {profile?.phoneE164 || profile?.phoneVerifiedAt ? (
                     <>
-                      <span>{maskPhoneE164(profile.phoneE164)}</span>
+                      <span>{maskPhoneE164(profile.phoneE164) ?? 'WhatsApp username account'}</span>
                       {profile.phoneVerifiedAt ? (
                         <span className="rounded-full bg-orange-500/15 px-2 py-0.5 text-[11px] font-bold text-orange-text">
                           Verified
@@ -367,7 +367,7 @@ function AccountViewInner({
                         <div>
                           <p className="text-xs font-semibold text-muted-foreground">WhatsApp number</p>
                           <p className="mt-0.5 text-sm font-extrabold text-foreground">
-                            {maskPhoneE164(profile.phoneE164) ?? 'Verified number'}
+                            {maskPhoneE164(profile.phoneE164) ?? 'WhatsApp username account'}
                           </p>
                         </div>
                         <span className="rounded-full bg-orange-500/15 px-3 py-1 text-xs font-bold text-orange-text">

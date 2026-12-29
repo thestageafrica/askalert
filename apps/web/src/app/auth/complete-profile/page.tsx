@@ -28,10 +28,10 @@ export default function CompleteProfilePage() {
       router.replace(withNext('/auth/sign-in/', returnTo()));
       return;
     }
-    if (profile?.phoneE164 && profile.phoneVerifiedAt) {
+    if (profile?.phoneVerifiedAt) {
       router.replace(returnTo());
     }
-  }, [profile?.phoneE164, profile?.phoneVerifiedAt, ready, router, supabaseConfigured, user]);
+  }, [profile?.phoneVerifiedAt, ready, router, supabaseConfigured, user]);
 
   if (!ready || !user) {
     return (

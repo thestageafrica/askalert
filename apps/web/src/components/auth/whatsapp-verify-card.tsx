@@ -126,7 +126,7 @@ export function WhatsAppVerifyCard({
         latest?: {
           id?: string;
           status?: string;
-          phone_e164?: string;
+          phone_e164?: string | null;
           mismatch_sender_phone?: string | null;
         } | null;
       }>(client, 'phone_verification_status');
@@ -334,6 +334,9 @@ export function WhatsAppVerifyCard({
             On a computer? Open WhatsApp on your phone and send{' '}
             <span className="font-mono font-semibold text-foreground">VERIFY {pending.code}</span>{' '}
             to AskAlert, or click Open WhatsApp to use WhatsApp Web.
+          </p>
+          <p className="text-xs text-muted-foreground">
+            Do you use a WhatsApp username? The code still works. We may not see your number, so sign in with your email.
           </p>
         </div>
       )}

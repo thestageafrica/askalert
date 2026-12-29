@@ -1,3 +1,4 @@
+import { replaceWhatsAppUserIds } from '@askalert/core';
 import type { MaskResult } from './types';
 
 const DIGIT_WORDS: Record<string, string> = {
@@ -44,6 +45,7 @@ const HANDLE_FORMS: readonly RegExp[] = [
   new RegExp(`()(?<![a-z])(?:instagram|insta|snapchat|snap|ig)\\s*(?:[:=]|\\s[-–—]\\s)\\s*${NAME}`, 'gi'),
   new RegExp(`((?<![a-z])(?:my|our|add|follow|me\\s+on)\\s+(?:insta|ig|snap)\\s+(?:(?:is|na)\\s+)?)${NAME}`, 'gi'),
   new RegExp(`(^\\s*|[.!?,;:]\\s*)(?:insta|ig|snap)\\s+${NAME}(?=\\s*(?:$|[.!?,;]))`, 'gi'),
+  new RegExp(`((?<![a-z])(?:whats\\s?app|wa)\\s+(?:user\\s?name|handle)\\s*(?:is\\s|:|=)\\s*)@?[a-z0-9._]{3,}`, 'gi'),
 ];
 
 function replaceDigitLookalikes(input: string): string {
@@ -136,6 +138,12 @@ export function maskContactDetails(text: string): MaskResult {
     reasons.add('link');
     return MASK;
   });
+
+  const withoutIds = replaceWhatsAppUserIds(next, MASK);
+  if (withoutIds !== next) {
+    next = withoutIds;
+    reasons.add('social');
+  }
 
   const handleRe = /(^|[\s(])[@#][A-Za-z0-9._]{2,}\b/g;
   if (handleRe.test(next)) {

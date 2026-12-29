@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { newNumber, waConfig, waPhone } from '../wa-client.mjs';
 
+/** Migration 445 replaced a function made here, so it comes off first and goes back on after. */
+const later = (dir, ext) => readFileSync(new URL(`../../../supabase/${dir}/20261211000445_whatsapp_user_ids${ext}`, import.meta.url), 'utf8');
 const sql = (dir, ext) => readFileSync(new URL(`../../../supabase/${dir}/20261211000315_whatsapp_refused_numbers${ext}`, import.meta.url), 'utf8');
 
 export const title = 'A WhatsApp number that cannot be answered leaves a count and nothing else';
@@ -73,9 +75,11 @@ export const tests = [
     name: 'migration 315 rolls back and applies again',
     async run(ctx) {
       const has = async () => (await ctx.admin.query("select to_regclass('public.whatsapp_refused_daily') is not null as yes")).rows[0].yes;
+      await ctx.admin.query(later('rollbacks', '.down.sql'));
       await ctx.admin.query(sql('rollbacks', '.down.sql'));
       assert.equal(await has(), false);
       await ctx.admin.query(sql('migrations', '.sql'));
+      await ctx.admin.query(later('migrations', '.sql'));
       assert.equal(await has(), true);
     },
   },

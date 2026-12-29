@@ -8,11 +8,11 @@ import {
   decideBuyerQuoteDelivery,
   isAllowlisted,
   isHeldByQuietHours,
-  parseAllowlist,
   parseReplyMode,
 } from './whatsapp-outbound-bundle.js';
 
 import { raiseJobAlert } from './job-alert.ts';
+import { pilotAllowlist } from './pilot-allowlist.ts';
 import { VENDOR_OFFER_TEMPLATE, vendorOfferTemplateBlock, vendorOfferTemplateValues } from './vendor-offer-template.ts';
 import { publicSiteUrl } from '../_shared/auth-email/confirmation-url.ts';
 import { EmailRenderError } from '../_shared/auth-email/email.ts';
@@ -439,7 +439,7 @@ async function enqueueWhatsApp(
 
   const liveEnabled = (Deno.env.get('WHATSAPP_LIVE_ENABLED') ?? 'false').toLowerCase() === 'true';
   const replyMode = parseReplyMode(Deno.env.get('WHATSAPP_REPLY_MODE'));
-  const allowlist = new Set<string>(parseAllowlist(Deno.env.get('WHATSAPP_ALLOWLIST')));
+  const allowlist = new Set<string>(await pilotAllowlist());
   // The buyer's request page in the static export: a query-string page, never /app/request/<id>.
   const compareUrl = `${siteUrl()}/app/request/open/?id=${row.request_id}`;
   const phone = await deliveryPhone(client, row);

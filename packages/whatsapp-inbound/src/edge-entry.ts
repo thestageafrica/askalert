@@ -5,6 +5,8 @@ export {
   assertLogSafe,
   WHATSAPP_OPTIN_WORDING_VERSION,
   detectCommandKeyword,
+  allowlistKeys,
+  openWhatsAppUserId,
 } from './index';
 
 export {

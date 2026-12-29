@@ -1,3 +1,5 @@
+import { isUsernameAccountKey } from '@askalert/core';
+
 /** Meta wa_id is digits without '+'. Default region NG when local 0… numbers appear. */
 export function normalizeWaIdToE164(waId: string, defaultRegion = 'NG'): string | null {
   const trimmed = waId.trim();
@@ -46,6 +48,7 @@ export async function hashPhoneE164(phoneE164: string, secret: string): Promise<
 
 /** Redact phone for safe logs — never log full E.164. */
 export function phoneLogToken(phoneE164: string): string {
+  if (isUsernameAccountKey(phoneE164)) return '…user';
   const digits = phoneE164.replace(/\D/g, '');
   if (digits.length < 4) {
     return '***';

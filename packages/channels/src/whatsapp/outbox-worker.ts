@@ -1,5 +1,5 @@
 import { maskContactDetails, restoreKeptPhones, type RelayPhonePass } from '../mask-contact';
-import { estimateCost, type UserPlanState } from '@askalert/core';
+import { estimateCost, isUsernameAccountKey, type UserPlanState } from '@askalert/core';
 import { buildFromOutboxPayload } from './builders';
 import { mapWhatsAppError } from './errors';
 import { postWhatsAppGraph, type GraphClientOptions } from './http';
@@ -18,6 +18,9 @@ export type OutboxRowClaim = {
   payload: Record<string, unknown>;
   status: string;
   phoneE164: string;
+  userIdKey?: string | null;
+  /** The raw WhatsApp user ID, only for an account with no known number and only while sending to those is on. Never logged. */
+  userId?: string | null;
   optedOutAt: string | null;
   blocked: boolean;
   unreachable: boolean;
@@ -140,6 +143,7 @@ export async function processWhatsAppOutboxBatch(
   for (const row of rows) {
     const identity: SendGateIdentity = {
       phoneE164: row.phoneE164,
+      userIdKey: row.userIdKey,
       optedOutAt: row.optedOutAt,
       blocked: row.blocked,
       unreachable: row.unreachable,
@@ -258,6 +262,15 @@ export async function processWhatsAppOutboxBatch(
       continue;
     }
 
+    const recipient = isUsernameAccountKey(row.phoneE164) ? row.userId : row.phoneE164;
+    if (!recipient) {
+      await store.markStatus(row.id, 'skipped', { errorCode: 'username_send_off', releaseLease: true });
+      result.skipped += 1;
+      store.log({ event: 'outbox_skipped', reason: 'username_send_off', id: row.id });
+      await tellSender('username_send_off');
+      continue;
+    }
+
     const sendBody = gate.action === 'send' || gate.action === 'require_template'
       ? gate.action === 'send'
         ? restoreKeptPhones(gate.body, phones.kept)
@@ -302,7 +315,7 @@ export async function processWhatsAppOutboxBatch(
       toSend = { ...row.payload, body: String(row.payload.body ?? '').replace('[group link]', () => link) };
     }
 
-    const built = buildFromOutboxPayload(row.phoneE164, toSend);
+    const built = buildFromOutboxPayload(recipient, toSend);
     if (!built.ok) {
       await store.markStatus(row.id, 'failed', {
         errorCode: built.error,

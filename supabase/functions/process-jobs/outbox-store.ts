@@ -1,5 +1,6 @@
 // deno-lint-ignore-file no-explicit-any
 import { raiseJobAlert } from './job-alert.ts';
+import { isUsernameAccountKey, usernameAccountKey } from './whatsapp-outbound-bundle.js';
 
 type AnyClient = {
   from: (table: string) => any;
@@ -9,6 +10,8 @@ type AnyClient = {
 export function createSupabaseOutboxStore(
   client: AnyClient,
   log: (fields: Record<string, unknown>) => void,
+  /** Set only while sending to username accounts is switched on. */
+  openUserId?: (sealed: string) => Promise<string | null>,
 ) {
   // The message is already with WhatsApp or already failed: a record that does not save is said out loud, not thrown.
   const check = async (result: { error?: { message: string } | null } | undefined, code: string): Promise<void> => {
@@ -24,7 +27,17 @@ export function createSupabaseOutboxStore(
       });
       if (error) throw new Error(error.message);
       const rows = (data ?? []) as Array<Record<string, unknown>>;
-      return rows.map((row) => ({
+      const ids = new Map<string, { bsuid_hash: string | null; bsuid_sealed: string | null }>();
+      if (rows.length > 0) {
+        const { data: known } = await client.from('whatsapp_identities').select('id, bsuid_hash, bsuid_sealed').in('id', rows.map((row) => String(row.identity_id)));
+        for (const one of (known ?? []) as { id: string; bsuid_hash: string | null; bsuid_sealed: string | null }[]) ids.set(one.id, one);
+      }
+      return Promise.all(rows.map(async (row) => {
+        const person = ids.get(String(row.identity_id));
+        const userId = isUsernameAccountKey(String(row.phone_e164)) && person?.bsuid_sealed && openUserId ? await openUserId(person.bsuid_sealed) : null;
+        return {
+        userIdKey: person?.bsuid_hash ? usernameAccountKey(person.bsuid_hash) : null,
+        userId,
         id: String(row.id),
         identityId: String(row.identity_id),
         threadId: row.thread_id ? String(row.thread_id) : null,
@@ -37,6 +50,7 @@ export function createSupabaseOutboxStore(
         blocked: Boolean(row.blocked),
         unreachable: Boolean(row.unreachable),
         lastInboundAt: row.last_inbound_at ? String(row.last_inbound_at) : null,
+        };
       }));
     },
 

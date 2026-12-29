@@ -298,6 +298,7 @@ To add a tester:
 
 1. Keep the current list somewhere private. The new value **replaces** the old one.
 2. Write **the whole list**: every number in full international form, a comma between numbers, **no spaces**. Shape: `234XXXXXXXXXX,234XXXXXXXXXX`. A number starting with `0` will not match.
+   A tester whose WhatsApp hides their number is listed by their WhatsApp user ID instead: two capital letters, a dot, then the letters and digits exactly as WhatsApp gives them. Shape: `NG.XXXXXXXXXXXX`. Numbers and IDs can be mixed in one list. List a tester by both if you know both. Never paste a real value into a chat, a ticket or this file.
 3. Save.
 4. Check **WA rollout** (`/rollout`): **Live sending** and **Allowlist size** should match what you expect.
 5. Ask the tester to send a message, and watch **Live WhatsApp**.

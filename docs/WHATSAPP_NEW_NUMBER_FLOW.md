@@ -224,3 +224,12 @@ None of these are fixed here.
 | 11 | The per-number lock is a session-level advisory lock taken and released in two separate database calls (`lock_whatsapp_identity`, `unlock_whatsapp_identity`). With pooled connections it may not serialise two messages, or may stay held | Not verified |
 | 12 | `upsertIdentity` and `ensureBuyer` read then insert. Two first messages at once can make one job fail on the unique constraint and be retried | Not verified |
 | 13 | No retention limit for an unregistered number's identity, name, requests or the 160-character message summaries | Verified in code (no job found) |
+
+## People who use a WhatsApp username (migration 445)
+
+- WhatsApp can send us a business-scoped user ID instead of a phone number. We keep a hash of it, and a sealed copy used only to reply.
+- The flow above is the same for them: the one-time code proves they control that WhatsApp account, then it is linked to the AskAlert account.
+- When both the ID and the number arrive, they are kept on the same identity. Two different accounts are never merged.
+- Someone who changes their phone number gets a new ID and links again the same way.
+- Replies to an ID with no number are off (`whatsapp_bsuid_send`) until Meta's send field is confirmed.
+- These accounts sign in by email, not by WhatsApp code.

@@ -288,3 +288,16 @@ moment that both sides saw before the invoice (work starts, the buyer agrees a p
 - [May silence count as the buyer's agreement, and after how many days?]
 - [What happens to parts not yet paid when the vendor is suspended, closes their account or is insolvent?]
 - [Who bears the transfer fee of each part, and must the total be shown again when the parts change?]
+
+# WhatsApp usernames and user IDs (Phase 17, live once migration 445 is applied; sending to them is OFF)
+
+What the product does: a person whose WhatsApp hides their number reaches us with a user ID that WhatsApp makes for our business. We keep
+a one-way hash of it to recognise them, and an encrypted copy so that we can reply. We do not keep the username. Staff see only
+"WhatsApp: username account". If they never make an account, it is deleted after 90 days, as a number is; a STOP is kept as a hash.
+
+- Draft for the privacy notice: "If your WhatsApp hides your number, WhatsApp gives us a code for your account instead. We use it only to
+  recognise you, to reply to you and to respect STOP."
+- [Is this code personal data under the NDPA, and does the notice above cover it?]
+- [May the hash of a STOP be kept with no end date?]
+- [When a person links a username account and we later receive their number, may we join the two without asking? Today we do, unless
+  each belongs to a different account.]

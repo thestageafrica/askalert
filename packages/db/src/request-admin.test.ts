@@ -218,6 +218,7 @@ describe('plain text', () => {
   it('masks the buyer to the last four digits', () => {
     expect(maskedBuyer('4567')).toBe('•••• 4567');
     expect(maskedBuyer(null)).toBe('No number on file');
+    expect(maskedBuyer('user')).toBe('WhatsApp: username account');
     expect(maskedBuyer('08031234567')).toBe('No number on file');
   });
 

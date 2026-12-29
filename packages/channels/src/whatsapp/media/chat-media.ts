@@ -13,7 +13,7 @@ export type ChatMediaKind = 'image' | 'voice';
 
 const EXT: Record<string, string> = {
   'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp',
-  'audio/ogg': 'ogg', 'audio/mpeg': 'mp3', 'audio/mp4': 'm4a', 'audio/aac': 'aac', 'audio/amr': 'amr',
+  'audio/ogg': 'ogg', 'audio/mpeg': 'mp3', 'audio/mp4': 'm4a', 'audio/aac': 'aac', 'audio/amr': 'amr', 'audio/webm': 'webm',
 };
 
 /** What the file really is, from its first bytes. The name and the type Meta gives are not used. */
@@ -25,6 +25,8 @@ export function sniffChatMedia(bytes: Uint8Array): { kind: ChatMediaKind; mimeTy
   if (bytes[0] === 0x89 && at(1, 'PNG\r\n')) return image('image/png');
   if (at(0, 'RIFF') && at(8, 'WEBP')) return image('image/webp');
   if (at(0, 'OggS')) return voice('audio/ogg');
+  // What Chrome and Android record in the app.
+  if (bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3) return voice('audio/webm');
   if (at(0, '#!AMR')) return voice('audio/amr');
   if (at(4, 'ftypM4A') || at(4, 'ftypmp42') || at(4, 'ftypisom')) return voice('audio/mp4');
   if (bytes[0] === 0xff && ((bytes[1] ?? 0) & 0xf6) === 0xf0) return voice('audio/aac');

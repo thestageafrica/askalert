@@ -1,3 +1,4 @@
+import { isWhatsAppUserId } from '@askalert/core';
 import {
   WHATSAPP_CLOUD_LIMITS,
   assertWithinLimit,
@@ -8,7 +9,12 @@ export type BuildResult =
   | { ok: true; payload: Record<string, unknown> }
   | { ok: false; error: string };
 
+/**
+ * Meta takes a number in `to` and a user ID in `recipient` (from its page "Business-scoped user IDs"; the messages reference
+ * does not list `recipient` yet, so sending to a user ID stays behind the whatsapp_bsuid_send switch).
+ */
 function base(to: string): Record<string, unknown> {
+  if (isWhatsAppUserId(to)) return { messaging_product: 'whatsapp', recipient_type: 'individual', recipient: to };
   return {
     messaging_product: 'whatsapp',
     recipient_type: 'individual',

@@ -9,8 +9,9 @@ import {
   parseLeadPickButtonReply,
   type ChatMediaStored,
   type ReceiveChatMediaInput,
+  isAllowlisted,
 } from '@askalert/channels';
-import { parseAskQuestionButtonReply, parseChooseButtonReply, webLinks } from '@askalert/core';
+import { isUsernameAccountKey, parseAskQuestionButtonReply, parseChooseButtonReply, usernameAccountKey, webLinks } from '@askalert/core';
 import {
   advanceCapture,
   buildCreateRequestRow,
@@ -68,6 +69,7 @@ import { inboundEventToCapture } from './map-capture';
 import { initialOutboxStatus } from './outbox-status';
 import { parseWhatsAppWebhook } from './parse';
 import { hashPhoneE164, normalizeWaIdToE164, phoneLogToken } from './phone';
+import { hashWhatsAppUserId, sealWhatsAppUserId } from './user-id';
 import {
   parseFreeTextWithOptionalClaude,
   type ClaudeFreeTextClient,
@@ -163,8 +165,12 @@ export type WhatsAppStore = {
   lockIdentity: (identityId: string) => Promise<void>;
   unlockIdentity?: (identityId: string) => Promise<void>;
   upsertIdentity: (input: {
+    /** The number, or the key made from the user ID when no number was sent. */
     phoneE164: string;
-    phoneHash: string;
+    /** Null when no number was sent. */
+    phoneHash: string | null;
+    userIdHash: string | null;
+    userIdSealed: string | null;
     waProfileName?: string;
     inboundAt: string;
   }) => Promise<{ identity: IdentityRecord; created: boolean }>;
@@ -421,7 +427,9 @@ export type WhatsAppStore = {
   loadPlanState: (userId: string | null) => Promise<import('@askalert/core').UserPlanState | null>;
   markWebhookProcessed: (eventIds: string[], errorCode?: string) => Promise<void>;
   /** A message from a number that cannot be answered: counted, never stored. */
-  recordRefusedContact?: (input: { reason: 'reply_mode_off' | 'not_allowlisted'; stopPhone: string | null }) => Promise<void>;
+  recordRefusedContact?: (input: { reason: 'reply_mode_off' | 'not_allowlisted'; stopPhone: string | null; stopUserIdHash?: string | null }) => Promise<void>;
+  /** The number or key a user ID is already known by. Null when it is new. */
+  senderKey?: (userIdHash: string) => Promise<string | null>;
   clearWebhookPayloads?: (eventIds: string[]) => Promise<void>;
   log: (fields: Record<string, unknown>) => void;
 };
@@ -817,7 +825,12 @@ async function processInboundEventInner(
     const modes = await store.agentModes?.();
     return modes && !who.userId ? { ...modes, autopilot: false } : modes;
   };
-  const phoneE164 = normalizeWaIdToE164(event.waId);
+  const number = event.waId ? normalizeWaIdToE164(event.waId) : null;
+  const userIdHash = event.userId ? await hashWhatsAppUserId(event.userId, config.phoneHashSecret) : null;
+  const userIdKey = userIdHash ? usernameAccountKey(userIdHash) : null;
+  const hasNumber = number !== null && !isUsernameAccountKey(number);
+  // An ID seen before beside a number still means that number.
+  let phoneE164 = hasNumber ? number : userIdHash ? ((await store.senderKey?.(userIdHash)) ?? userIdKey) : null;
   if (!phoneE164) {
     store.log(assertLogSafe({ event: 'skip_bad_wa_id', wamid: event.wamid }));
     return { outbox: 0, quiet: 'blocked' };
@@ -825,7 +838,7 @@ async function processInboundEventInner(
 
   // Replies off, or not on the allow list: nothing about this number is kept.
   const refused = config.replyMode === 'off' ? 'reply_mode_off'
-    : config.replyMode === 'allowlist' && !config.allowlist.some((n) => n.replace(/\D/g, '') === phoneE164.replace(/\D/g, '')) ? 'not_allowlisted'
+    : config.replyMode === 'allowlist' && ![phoneE164, userIdKey].some((id) => id && isAllowlisted(config.allowlist, id)) ? 'not_allowlisted'
     : null;
   if (refused && store.recordRefusedContact) {
     // Verifying a number an account asked to verify needs no record of the chat.
@@ -833,20 +846,25 @@ async function processInboundEventInner(
     if (code) await store.completePhoneVerification?.({ senderPhoneE164: phoneE164, code, wamid: event.wamid, identityId: null });
     const joinCode = detectClubJoinCode(event.text);
     if (joinCode) await store.clubJoin?.({ senderPhoneE164: phoneE164, code: joinCode, wamid: event.wamid, identityId: null });
-    await store.recordRefusedContact({ reason: refused, stopPhone: detectCommandKeyword(event.text) === 'stop' ? phoneE164 : null });
+    await store.recordRefusedContact({ reason: refused, ...(detectCommandKeyword(event.text) === 'stop' ? { stopPhone: phoneE164, stopUserIdHash: userIdHash } : { stopPhone: null }) });
     return { outbox: 0, refused: true };
   }
 
-  const phoneHash = await hashPhoneE164(phoneE164, config.phoneHashSecret);
+  const phoneHash = isUsernameAccountKey(phoneE164) ? null : await hashPhoneE164(phoneE164, config.phoneHashSecret);
   const inboundAt = new Date(event.timestamp * 1000).toISOString();
 
   const { identity, created } = await store.upsertIdentity({
     phoneE164,
     phoneHash,
+    userIdHash,
+    userIdSealed: event.userId ? await sealWhatsAppUserId(event.userId, config.phoneHashSecret) : null,
     waProfileName: event.profileName,
     inboundAt,
   });
 
+  phoneE164 = identity.phoneE164;
+  // On the pilot list by either: the replies queued below go by the number or key of the row.
+  config = { ...config, allowlist: [...config.allowlist, phoneE164] };
   ctx.identity = identity;
   await store.lockIdentity(identity.id);
   try {

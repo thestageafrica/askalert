@@ -867,7 +867,9 @@ export function createSupabaseWhatsAppStore(
 
     async upsertIdentity(input: {
       phoneE164: string;
-      phoneHash: string;
+      phoneHash: string | null;
+      userIdHash: string | null;
+      userIdSealed: string | null;
       waProfileName?: string;
       inboundAt: string;
     }) {
@@ -877,10 +879,18 @@ export function createSupabaseWhatsAppStore(
         p_profile_name: input.waProfileName ?? null,
         p_inbound_at: input.inboundAt,
         p_consent_version: OPTIN_VERSION,
+        p_bsuid_hash: input.userIdHash,
+        p_bsuid_sealed: input.userIdSealed,
       });
       const row = (data ?? null) as { identity?: Record<string, unknown>; created?: boolean } | null;
       if (error || !row?.identity) throw new Error(error?.message ?? 'identity_ensure_failed');
       return { identity: asIdentity(row.identity), created: row.created === true };
+    },
+
+    async senderKey(userIdHash: string) {
+      const { data, error } = await client.rpc('whatsapp_sender_key', { p_bsuid_hash: userIdHash });
+      if (error) throw new Error(error.message);
+      return typeof data === 'string' ? data : null;
     },
 
     async ensureBuyer(identityId: string, displayName: string) {
@@ -1566,8 +1576,8 @@ export function createSupabaseWhatsAppStore(
       };
     },
 
-    async recordRefusedContact(input: { reason: 'reply_mode_off' | 'not_allowlisted'; stopPhone: string | null }) {
-      const { error } = await client.rpc('whatsapp_record_refused', { p_reason: input.reason, p_stop_phone: input.stopPhone });
+    async recordRefusedContact(input: { reason: 'reply_mode_off' | 'not_allowlisted'; stopPhone: string | null; stopUserIdHash?: string | null }) {
+      const { error } = await client.rpc('whatsapp_record_refused', { p_reason: input.reason, p_stop_phone: input.stopPhone, p_stop_bsuid_hash: input.stopUserIdHash ?? null });
       if (error) log({ event: 'refused_count_failed', code: error.code ?? 'unknown' });
     },
 

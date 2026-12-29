@@ -4,488 +4,6 @@ var __export = (target, all) => {
     __defProp(target, name, { get: all[name], enumerable: true });
 };
 
-// packages/channels/src/whatsapp/limits.ts
-var WHATSAPP_CLOUD_LIMITS = {
-  textBodyMaxChars: 4096,
-  interactiveBodyMaxChars: 1024,
-  footerMaxChars: 60,
-  headerTextMaxChars: 60,
-  replyButtonsMax: 3,
-  buttonTitleMaxChars: 20,
-  ctaDisplayTextMaxChars: 20,
-  listSectionsMax: 10,
-  listRowsMax: 10,
-  listRowTitleMaxChars: 24,
-  listRowDescriptionMaxChars: 72,
-  listButtonLabelMaxChars: 20,
-  templateNameMaxChars: 512
-};
-function truncateWhatsAppText(text, max) {
-  const trimmed = text.trim();
-  if (trimmed.length <= max) return trimmed;
-  return `${trimmed.slice(0, Math.max(1, max - 1))}\u2026`;
-}
-function assertWithinLimit(label, value, max) {
-  if (value.length > max) {
-    return { ok: false, error: `${label}_exceeds_${max}` };
-  }
-  return { ok: true };
-}
-
-// packages/channels/src/whatsapp/builders.ts
-function base(to) {
-  return {
-    messaging_product: "whatsapp",
-    recipient_type: "individual",
-    to: to.replace(/\D/g, "")
-  };
-}
-function buildTextMessage(to, body) {
-  const text = truncateWhatsAppText(body, WHATSAPP_CLOUD_LIMITS.textBodyMaxChars);
-  const check = assertWithinLimit("text_body", text, WHATSAPP_CLOUD_LIMITS.textBodyMaxChars);
-  if (!check.ok) return check;
-  return {
-    ok: true,
-    payload: {
-      ...base(to),
-      type: "text",
-      text: { preview_url: false, body: text }
-    }
-  };
-}
-function buildReplyButtonsMessage(to, body, buttons) {
-  if (buttons.length === 0 || buttons.length > WHATSAPP_CLOUD_LIMITS.replyButtonsMax) {
-    return { ok: false, error: "reply_buttons_count" };
-  }
-  const bodyText = truncateWhatsAppText(body, WHATSAPP_CLOUD_LIMITS.interactiveBodyMaxChars);
-  const check = assertWithinLimit(
-    "interactive_body",
-    bodyText,
-    WHATSAPP_CLOUD_LIMITS.interactiveBodyMaxChars
-  );
-  if (!check.ok) return check;
-  for (const button of buttons) {
-    if (!button.id.trim()) return { ok: false, error: "button_id_required" };
-    if (button.title.length > WHATSAPP_CLOUD_LIMITS.buttonTitleMaxChars) {
-      return { ok: false, error: "button_title_too_long" };
-    }
-  }
-  return {
-    ok: true,
-    payload: {
-      ...base(to),
-      type: "interactive",
-      interactive: {
-        type: "button",
-        body: { text: bodyText },
-        action: {
-          buttons: buttons.map((button) => ({
-            type: "reply",
-            reply: {
-              id: button.id,
-              title: truncateWhatsAppText(button.title, WHATSAPP_CLOUD_LIMITS.buttonTitleMaxChars)
-            }
-          }))
-        }
-      }
-    }
-  };
-}
-function buildCtaUrlMessage(to, body, displayText, url) {
-  const bodyText = truncateWhatsAppText(body, WHATSAPP_CLOUD_LIMITS.interactiveBodyMaxChars);
-  if (!bodyText) return { ok: false, error: "cta_body_required" };
-  const label = truncateWhatsAppText(
-    displayText,
-    WHATSAPP_CLOUD_LIMITS.ctaDisplayTextMaxChars
-  );
-  if (!label) return { ok: false, error: "cta_display_text_required" };
-  if (!/^https:\/\/\S+$/.test(url.trim())) return { ok: false, error: "cta_url_invalid" };
-  return {
-    ok: true,
-    payload: {
-      ...base(to),
-      type: "interactive",
-      interactive: {
-        type: "cta_url",
-        body: { text: bodyText },
-        action: {
-          name: "cta_url",
-          parameters: { display_text: label, url: url.trim() }
-        }
-      }
-    }
-  };
-}
-function buildListMessage(to, body, buttonLabel, sections) {
-  const bodyText = truncateWhatsAppText(body, WHATSAPP_CLOUD_LIMITS.interactiveBodyMaxChars);
-  const label = truncateWhatsAppText(buttonLabel, WHATSAPP_CLOUD_LIMITS.listButtonLabelMaxChars);
-  if (sections.length === 0 || sections.length > WHATSAPP_CLOUD_LIMITS.listSectionsMax) {
-    return { ok: false, error: "list_sections_count" };
-  }
-  const rowCount = sections.reduce((sum, section) => sum + section.rows.length, 0);
-  if (rowCount === 0 || rowCount > WHATSAPP_CLOUD_LIMITS.listRowsMax) {
-    return { ok: false, error: "list_rows_count" };
-  }
-  return {
-    ok: true,
-    payload: {
-      ...base(to),
-      type: "interactive",
-      interactive: {
-        type: "list",
-        body: { text: bodyText },
-        action: {
-          button: label,
-          sections: sections.map((section) => ({
-            title: section.title ? truncateWhatsAppText(section.title, WHATSAPP_CLOUD_LIMITS.listRowTitleMaxChars) : void 0,
-            rows: section.rows.map((row) => ({
-              id: row.id,
-              title: truncateWhatsAppText(row.title, WHATSAPP_CLOUD_LIMITS.listRowTitleMaxChars),
-              description: row.description ? truncateWhatsAppText(
-                row.description,
-                WHATSAPP_CLOUD_LIMITS.listRowDescriptionMaxChars
-              ) : void 0
-            }))
-          }))
-        }
-      }
-    }
-  };
-}
-function buildTemplateMessage(to, name, languageCode, components) {
-  if (!name.trim() || name.length > WHATSAPP_CLOUD_LIMITS.templateNameMaxChars) {
-    return { ok: false, error: "template_name_invalid" };
-  }
-  return {
-    ok: true,
-    payload: {
-      ...base(to),
-      type: "template",
-      template: {
-        name,
-        language: { code: languageCode },
-        ...components && components.length > 0 ? { components } : {}
-      }
-    }
-  };
-}
-function buildImageMessage(to, options) {
-  if (!options.id && !options.link) return { ok: false, error: "image_id_or_link_required" };
-  const image = options.id ? { id: options.id } : { link: options.link };
-  if (options.caption) {
-    image.caption = truncateWhatsAppText(options.caption, WHATSAPP_CLOUD_LIMITS.textBodyMaxChars);
-  }
-  return {
-    ok: true,
-    payload: {
-      ...base(to),
-      type: "image",
-      image
-    }
-  };
-}
-function buildDocumentMessage(to, options) {
-  if (!options.id && !options.link) return { ok: false, error: "document_id_or_link_required" };
-  const document = options.id ? { id: options.id } : { link: options.link };
-  if (options.caption) {
-    document.caption = truncateWhatsAppText(
-      options.caption,
-      WHATSAPP_CLOUD_LIMITS.textBodyMaxChars
-    );
-  }
-  if (options.filename) document.filename = options.filename;
-  return {
-    ok: true,
-    payload: {
-      ...base(to),
-      type: "document",
-      document
-    }
-  };
-}
-function buildFromOutboxPayload(to, payload) {
-  const kind = String(payload.kind ?? "text");
-  if (kind === "text") {
-    return buildTextMessage(to, String(payload.body ?? ""));
-  }
-  if ((kind === "buttons" || kind === "interactive_buttons") && Array.isArray(payload.buttons)) {
-    return buildReplyButtonsMessage(
-      to,
-      String(payload.body ?? ""),
-      payload.buttons.map((b) => ({
-        id: String(b.id),
-        title: String(b.title)
-      }))
-    );
-  }
-  if (kind === "cta_url") {
-    return buildCtaUrlMessage(
-      to,
-      String(payload.body ?? ""),
-      String(payload.displayText ?? ""),
-      String(payload.url ?? "")
-    );
-  }
-  if (kind === "list" && Array.isArray(payload.rows)) {
-    return buildListMessage(to, String(payload.body ?? ""), String(payload.buttonLabel ?? "Options"), [
-      {
-        rows: payload.rows.map((row) => ({
-          id: String(row.id),
-          title: String(row.title),
-          description: row.description ? String(row.description) : void 0
-        }))
-      }
-    ]);
-  }
-  if (kind === "template") {
-    return buildTemplateMessage(
-      to,
-      String(payload.name ?? ""),
-      String(payload.languageCode ?? "en"),
-      Array.isArray(payload.components) ? payload.components : void 0
-    );
-  }
-  if (kind === "image") {
-    return buildImageMessage(to, {
-      id: payload.mediaId ? String(payload.mediaId) : void 0,
-      link: payload.link ? String(payload.link) : void 0,
-      caption: payload.caption ? String(payload.caption) : void 0
-    });
-  }
-  if (kind === "document") {
-    return buildDocumentMessage(to, {
-      id: payload.mediaId ? String(payload.mediaId) : void 0,
-      link: payload.link ? String(payload.link) : void 0,
-      caption: payload.caption ? String(payload.caption) : void 0,
-      filename: payload.filename ? String(payload.filename) : void 0
-    });
-  }
-  if (typeof payload.body === "string" && payload.body.trim()) {
-    return buildTextMessage(to, payload.body);
-  }
-  return { ok: false, error: "unsupported_outbox_kind" };
-}
-
-// packages/channels/src/whatsapp/errors.ts
-var WHATSAPP_ERROR_MAP = {
-  131047: {
-    type: "reengagement_required",
-    retry: false,
-    markUnreachable: false,
-    needsTemplate: true,
-    alert: "warn"
-  },
-  131026: {
-    type: "undeliverable",
-    retry: false,
-    markUnreachable: true,
-    needsTemplate: false,
-    alert: "info"
-  },
-  130429: {
-    type: "rate_limited",
-    retry: true,
-    markUnreachable: false,
-    needsTemplate: false,
-    alert: "warn"
-  },
-  80007: {
-    type: "rate_limited",
-    retry: true,
-    markUnreachable: false,
-    needsTemplate: false,
-    alert: "warn"
-  },
-  131049: {
-    type: "marketing_limit",
-    retry: false,
-    markUnreachable: false,
-    needsTemplate: false,
-    alert: "warn"
-  },
-  131051: {
-    type: "unsupported_message_type",
-    retry: false,
-    markUnreachable: false,
-    needsTemplate: false,
-    alert: "warn"
-  },
-  132e3: {
-    type: "template_error",
-    retry: false,
-    markUnreachable: false,
-    needsTemplate: false,
-    alert: "error",
-    disableTemplate: true
-  },
-  132001: {
-    type: "template_error",
-    retry: false,
-    markUnreachable: false,
-    needsTemplate: false,
-    alert: "error",
-    disableTemplate: true
-  },
-  132012: {
-    type: "template_error",
-    retry: false,
-    markUnreachable: false,
-    needsTemplate: false,
-    alert: "error",
-    disableTemplate: true
-  },
-  190: {
-    type: "auth_error",
-    retry: false,
-    markUnreachable: false,
-    needsTemplate: false,
-    alert: "critical"
-  },
-  10: {
-    type: "auth_error",
-    retry: false,
-    markUnreachable: false,
-    needsTemplate: false,
-    alert: "critical"
-  },
-  200: {
-    type: "permission_error",
-    retry: false,
-    markUnreachable: false,
-    needsTemplate: false,
-    alert: "critical"
-  }
-};
-function mapWhatsAppError(code, title) {
-  const numeric = typeof code === "number" ? code : typeof code === "string" && code.trim() !== "" ? Number(code) : null;
-  const known = numeric != null && Number.isFinite(numeric) ? WHATSAPP_ERROR_MAP[numeric] : void 0;
-  if (known) {
-    return {
-      code: numeric,
-      type: known.type,
-      retry: known.retry,
-      markUnreachable: known.markUnreachable,
-      needsTemplate: known.needsTemplate,
-      alert: known.alert,
-      disableTemplate: "disableTemplate" in known ? Boolean(known.disableTemplate) : false,
-      title
-    };
-  }
-  return {
-    code: numeric,
-    type: "unknown_provider_error",
-    retry: false,
-    markUnreachable: false,
-    needsTemplate: false,
-    alert: "error",
-    disableTemplate: false,
-    title
-  };
-}
-
-// packages/channels/src/whatsapp/http.ts
-function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-function isRetryableStatus(status) {
-  return status === 429 || status >= 500;
-}
-async function postWhatsAppGraph(options, payload) {
-  const fetchImpl = options.fetchImpl ?? fetch;
-  const timeoutMs = options.timeoutMs ?? 15e3;
-  const maxRetries = options.maxRetries ?? 3;
-  const url = `https://graph.facebook.com/${options.graphVersion}/${options.phoneNumberId}/messages`;
-  let attempt = 0;
-  while (attempt <= maxRetries) {
-    attempt += 1;
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    try {
-      const response = await fetchImpl(url, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${options.accessToken}`,
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify(payload),
-        signal: controller.signal
-      });
-      clearTimeout(timer);
-      const body = await response.json().catch(() => null);
-      if (response.ok) {
-        const messages = body?.messages;
-        return {
-          ok: true,
-          status: response.status,
-          wamid: messages?.[0]?.id,
-          body
-        };
-      }
-      const errObj = body?.error;
-      const mapped = mapWhatsAppError(errObj?.code, errObj?.title ?? errObj?.message);
-      if (isRetryableStatus(response.status) && mapped.retry !== false && attempt <= maxRetries) {
-        await sleep(250 * 2 ** (attempt - 1));
-        continue;
-      }
-      return {
-        ok: false,
-        status: response.status,
-        error: mapped,
-        ambiguousTimeout: false,
-        body
-      };
-    } catch (err) {
-      clearTimeout(timer);
-      const aborted = err instanceof Error && (err.name === "AbortError" || err.message.includes("abort"));
-      if (aborted) {
-        return {
-          ok: false,
-          status: 0,
-          error: mapWhatsAppError(null, "timeout"),
-          ambiguousTimeout: true,
-          body: null
-        };
-      }
-      if (attempt <= maxRetries) {
-        await sleep(250 * 2 ** (attempt - 1));
-        continue;
-      }
-      return {
-        ok: false,
-        status: 0,
-        error: mapWhatsAppError(null, "network_error"),
-        ambiguousTimeout: false,
-        body: null
-      };
-    }
-  }
-  return {
-    ok: false,
-    status: 0,
-    error: mapWhatsAppError(null, "exhausted_retries"),
-    ambiguousTimeout: false,
-    body: null
-  };
-}
-async function getPhoneNumberHealth(options) {
-  const fetchImpl = options.fetchImpl ?? fetch;
-  const url = `https://graph.facebook.com/${options.graphVersion}/${options.phoneNumberId}?fields=display_phone_number,quality_rating,messaging_limit_tier`;
-  const response = await fetchImpl(url, {
-    headers: { Authorization: `Bearer ${options.accessToken}` }
-  });
-  const raw = await response.json().catch(() => null);
-  if (!response.ok) {
-    return { ok: false, raw };
-  }
-  const data = raw;
-  return {
-    ok: true,
-    qualityRating: data.quality_rating,
-    messagingLimitTier: data.messaging_limit_tier,
-    raw
-  };
-}
-
 // node_modules/.pnpm/zod@3.25.76/node_modules/zod/v3/external.js
 var external_exports = {};
 __export(external_exports, {
@@ -5369,6 +4887,14 @@ function secondaryLabel(action) {
   return ACTION_LABELS[action.key] ?? "Continue";
 }
 var VENDOR_NAME = "The vendor";
+var DISPUTE_DECIDED = {
+  refund_full: "AskAlert decided: full refund to the buyer",
+  refund_partial: "AskAlert decided: part of the money goes back to the buyer",
+  split: "AskAlert decided: the money is shared and the job ends",
+  release_to_vendor: "AskAlert decided: the vendor is paid",
+  redo: "AskAlert decided: the work will be done again",
+  close: "AskAlert closed the reported issue. Nothing changed"
+};
 function eventLine(event, viewer, vendorName) {
   const v = vendorName?.trim() || VENDOR_NAME;
   const amount = event.amount_minor != null && event.amount_minor > 0 ? ` ${money(event.amount_minor)}` : "";
@@ -5498,7 +5024,11 @@ function eventLine(event, viewer, vendorName) {
     case "change_review_passed":
       return "Extra work request checked";
     case "dispute_decided":
-      return "AskAlert decided the reported issue";
+      return DISPUTE_DECIDED[String(meta.decision)] ?? "AskAlert decided the reported issue";
+    case "dispute_reopened":
+      return "AskAlert is looking at the issue again";
+    case "dispute_request_fixed":
+      return "AskAlert updated this request after the decision";
     case "job_confirmed":
     case "buyer_confirmed":
       return `${viewer === "buyer" ? "You" : "The buyer"} confirmed the job`;
@@ -5637,6 +5167,15 @@ var OLD_LINK_SHAPES = [
 ];
 var OLD_LINK_SHAPE_NAMES = OLD_LINK_SHAPES.map((rule) => rule.shape);
 
+// packages/core/dist/whatsapp-user-id.js
+var USER_ID = /^[A-Z]{2}\.(?:ENT\.)?[A-Za-z0-9]{1,128}$/;
+var USER_ID_IN_TEXT = /\b[A-Z]{2}\.(?:ENT\.)?(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{10,128}\b/g;
+var KEY_PREFIX = "+999";
+var isWhatsAppUserId = (value) => USER_ID.test(value);
+var isUsernameAccountKey = (phone) => phone.startsWith(KEY_PREFIX);
+var usernameAccountKey = (userIdHash) => KEY_PREFIX + (BigInt(`0x${userIdHash.slice(0, 15)}`) % 1000000000000n).toString().padStart(12, "0");
+var replaceWhatsAppUserIds = (text, mask) => text.replace(USER_ID_IN_TEXT, mask);
+
 // packages/core/dist/money-read.js
 var MONTH = "(?:january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec)";
 var NOT_MONEY = [
@@ -5685,6 +5224,489 @@ var UNIT_WORD = Object.keys(UNITS).sort((a, b) => b.length - a.length).join("|")
 var WORD = `(?:${UNIT_WORD}|hundred|thousand|million|grand|half|a|k)`;
 var WORD_RUN = new RegExp(`(?<![a-z0-9])(?<!\\d\\s)(?:${UNIT_WORD}|a|half)(?![a-z])(?:(?:\\s+|-)(?:and\\s+)?${WORD}(?![a-z]))*(\\s*naira(?![a-z]))?`, "g");
 
+// packages/channels/src/whatsapp/limits.ts
+var WHATSAPP_CLOUD_LIMITS = {
+  textBodyMaxChars: 4096,
+  interactiveBodyMaxChars: 1024,
+  footerMaxChars: 60,
+  headerTextMaxChars: 60,
+  replyButtonsMax: 3,
+  buttonTitleMaxChars: 20,
+  ctaDisplayTextMaxChars: 20,
+  listSectionsMax: 10,
+  listRowsMax: 10,
+  listRowTitleMaxChars: 24,
+  listRowDescriptionMaxChars: 72,
+  listButtonLabelMaxChars: 20,
+  templateNameMaxChars: 512
+};
+function truncateWhatsAppText(text, max) {
+  const trimmed = text.trim();
+  if (trimmed.length <= max) return trimmed;
+  return `${trimmed.slice(0, Math.max(1, max - 1))}\u2026`;
+}
+function assertWithinLimit(label, value, max) {
+  if (value.length > max) {
+    return { ok: false, error: `${label}_exceeds_${max}` };
+  }
+  return { ok: true };
+}
+
+// packages/channels/src/whatsapp/builders.ts
+function base(to) {
+  if (isWhatsAppUserId(to)) return { messaging_product: "whatsapp", recipient_type: "individual", recipient: to };
+  return {
+    messaging_product: "whatsapp",
+    recipient_type: "individual",
+    to: to.replace(/\D/g, "")
+  };
+}
+function buildTextMessage(to, body) {
+  const text = truncateWhatsAppText(body, WHATSAPP_CLOUD_LIMITS.textBodyMaxChars);
+  const check = assertWithinLimit("text_body", text, WHATSAPP_CLOUD_LIMITS.textBodyMaxChars);
+  if (!check.ok) return check;
+  return {
+    ok: true,
+    payload: {
+      ...base(to),
+      type: "text",
+      text: { preview_url: false, body: text }
+    }
+  };
+}
+function buildReplyButtonsMessage(to, body, buttons) {
+  if (buttons.length === 0 || buttons.length > WHATSAPP_CLOUD_LIMITS.replyButtonsMax) {
+    return { ok: false, error: "reply_buttons_count" };
+  }
+  const bodyText = truncateWhatsAppText(body, WHATSAPP_CLOUD_LIMITS.interactiveBodyMaxChars);
+  const check = assertWithinLimit(
+    "interactive_body",
+    bodyText,
+    WHATSAPP_CLOUD_LIMITS.interactiveBodyMaxChars
+  );
+  if (!check.ok) return check;
+  for (const button of buttons) {
+    if (!button.id.trim()) return { ok: false, error: "button_id_required" };
+    if (button.title.length > WHATSAPP_CLOUD_LIMITS.buttonTitleMaxChars) {
+      return { ok: false, error: "button_title_too_long" };
+    }
+  }
+  return {
+    ok: true,
+    payload: {
+      ...base(to),
+      type: "interactive",
+      interactive: {
+        type: "button",
+        body: { text: bodyText },
+        action: {
+          buttons: buttons.map((button) => ({
+            type: "reply",
+            reply: {
+              id: button.id,
+              title: truncateWhatsAppText(button.title, WHATSAPP_CLOUD_LIMITS.buttonTitleMaxChars)
+            }
+          }))
+        }
+      }
+    }
+  };
+}
+function buildCtaUrlMessage(to, body, displayText, url) {
+  const bodyText = truncateWhatsAppText(body, WHATSAPP_CLOUD_LIMITS.interactiveBodyMaxChars);
+  if (!bodyText) return { ok: false, error: "cta_body_required" };
+  const label = truncateWhatsAppText(
+    displayText,
+    WHATSAPP_CLOUD_LIMITS.ctaDisplayTextMaxChars
+  );
+  if (!label) return { ok: false, error: "cta_display_text_required" };
+  if (!/^https:\/\/\S+$/.test(url.trim())) return { ok: false, error: "cta_url_invalid" };
+  return {
+    ok: true,
+    payload: {
+      ...base(to),
+      type: "interactive",
+      interactive: {
+        type: "cta_url",
+        body: { text: bodyText },
+        action: {
+          name: "cta_url",
+          parameters: { display_text: label, url: url.trim() }
+        }
+      }
+    }
+  };
+}
+function buildListMessage(to, body, buttonLabel, sections) {
+  const bodyText = truncateWhatsAppText(body, WHATSAPP_CLOUD_LIMITS.interactiveBodyMaxChars);
+  const label = truncateWhatsAppText(buttonLabel, WHATSAPP_CLOUD_LIMITS.listButtonLabelMaxChars);
+  if (sections.length === 0 || sections.length > WHATSAPP_CLOUD_LIMITS.listSectionsMax) {
+    return { ok: false, error: "list_sections_count" };
+  }
+  const rowCount = sections.reduce((sum, section) => sum + section.rows.length, 0);
+  if (rowCount === 0 || rowCount > WHATSAPP_CLOUD_LIMITS.listRowsMax) {
+    return { ok: false, error: "list_rows_count" };
+  }
+  return {
+    ok: true,
+    payload: {
+      ...base(to),
+      type: "interactive",
+      interactive: {
+        type: "list",
+        body: { text: bodyText },
+        action: {
+          button: label,
+          sections: sections.map((section) => ({
+            title: section.title ? truncateWhatsAppText(section.title, WHATSAPP_CLOUD_LIMITS.listRowTitleMaxChars) : void 0,
+            rows: section.rows.map((row) => ({
+              id: row.id,
+              title: truncateWhatsAppText(row.title, WHATSAPP_CLOUD_LIMITS.listRowTitleMaxChars),
+              description: row.description ? truncateWhatsAppText(
+                row.description,
+                WHATSAPP_CLOUD_LIMITS.listRowDescriptionMaxChars
+              ) : void 0
+            }))
+          }))
+        }
+      }
+    }
+  };
+}
+function buildTemplateMessage(to, name, languageCode, components) {
+  if (!name.trim() || name.length > WHATSAPP_CLOUD_LIMITS.templateNameMaxChars) {
+    return { ok: false, error: "template_name_invalid" };
+  }
+  return {
+    ok: true,
+    payload: {
+      ...base(to),
+      type: "template",
+      template: {
+        name,
+        language: { code: languageCode },
+        ...components && components.length > 0 ? { components } : {}
+      }
+    }
+  };
+}
+function buildImageMessage(to, options) {
+  if (!options.id && !options.link) return { ok: false, error: "image_id_or_link_required" };
+  const image = options.id ? { id: options.id } : { link: options.link };
+  if (options.caption) {
+    image.caption = truncateWhatsAppText(options.caption, WHATSAPP_CLOUD_LIMITS.textBodyMaxChars);
+  }
+  return {
+    ok: true,
+    payload: {
+      ...base(to),
+      type: "image",
+      image
+    }
+  };
+}
+function buildDocumentMessage(to, options) {
+  if (!options.id && !options.link) return { ok: false, error: "document_id_or_link_required" };
+  const document = options.id ? { id: options.id } : { link: options.link };
+  if (options.caption) {
+    document.caption = truncateWhatsAppText(
+      options.caption,
+      WHATSAPP_CLOUD_LIMITS.textBodyMaxChars
+    );
+  }
+  if (options.filename) document.filename = options.filename;
+  return {
+    ok: true,
+    payload: {
+      ...base(to),
+      type: "document",
+      document
+    }
+  };
+}
+function buildFromOutboxPayload(to, payload) {
+  const kind = String(payload.kind ?? "text");
+  if (kind === "text") {
+    return buildTextMessage(to, String(payload.body ?? ""));
+  }
+  if ((kind === "buttons" || kind === "interactive_buttons") && Array.isArray(payload.buttons)) {
+    return buildReplyButtonsMessage(
+      to,
+      String(payload.body ?? ""),
+      payload.buttons.map((b) => ({
+        id: String(b.id),
+        title: String(b.title)
+      }))
+    );
+  }
+  if (kind === "cta_url") {
+    return buildCtaUrlMessage(
+      to,
+      String(payload.body ?? ""),
+      String(payload.displayText ?? ""),
+      String(payload.url ?? "")
+    );
+  }
+  if (kind === "list" && Array.isArray(payload.rows)) {
+    return buildListMessage(to, String(payload.body ?? ""), String(payload.buttonLabel ?? "Options"), [
+      {
+        rows: payload.rows.map((row) => ({
+          id: String(row.id),
+          title: String(row.title),
+          description: row.description ? String(row.description) : void 0
+        }))
+      }
+    ]);
+  }
+  if (kind === "template") {
+    return buildTemplateMessage(
+      to,
+      String(payload.name ?? ""),
+      String(payload.languageCode ?? "en"),
+      Array.isArray(payload.components) ? payload.components : void 0
+    );
+  }
+  if (kind === "image") {
+    return buildImageMessage(to, {
+      id: payload.mediaId ? String(payload.mediaId) : void 0,
+      link: payload.link ? String(payload.link) : void 0,
+      caption: payload.caption ? String(payload.caption) : void 0
+    });
+  }
+  if (kind === "document") {
+    return buildDocumentMessage(to, {
+      id: payload.mediaId ? String(payload.mediaId) : void 0,
+      link: payload.link ? String(payload.link) : void 0,
+      caption: payload.caption ? String(payload.caption) : void 0,
+      filename: payload.filename ? String(payload.filename) : void 0
+    });
+  }
+  if (typeof payload.body === "string" && payload.body.trim()) {
+    return buildTextMessage(to, payload.body);
+  }
+  return { ok: false, error: "unsupported_outbox_kind" };
+}
+
+// packages/channels/src/whatsapp/errors.ts
+var WHATSAPP_ERROR_MAP = {
+  131047: {
+    type: "reengagement_required",
+    retry: false,
+    markUnreachable: false,
+    needsTemplate: true,
+    alert: "warn"
+  },
+  131026: {
+    type: "undeliverable",
+    retry: false,
+    markUnreachable: true,
+    needsTemplate: false,
+    alert: "info"
+  },
+  130429: {
+    type: "rate_limited",
+    retry: true,
+    markUnreachable: false,
+    needsTemplate: false,
+    alert: "warn"
+  },
+  80007: {
+    type: "rate_limited",
+    retry: true,
+    markUnreachable: false,
+    needsTemplate: false,
+    alert: "warn"
+  },
+  131049: {
+    type: "marketing_limit",
+    retry: false,
+    markUnreachable: false,
+    needsTemplate: false,
+    alert: "warn"
+  },
+  131051: {
+    type: "unsupported_message_type",
+    retry: false,
+    markUnreachable: false,
+    needsTemplate: false,
+    alert: "warn"
+  },
+  132e3: {
+    type: "template_error",
+    retry: false,
+    markUnreachable: false,
+    needsTemplate: false,
+    alert: "error",
+    disableTemplate: true
+  },
+  132001: {
+    type: "template_error",
+    retry: false,
+    markUnreachable: false,
+    needsTemplate: false,
+    alert: "error",
+    disableTemplate: true
+  },
+  132012: {
+    type: "template_error",
+    retry: false,
+    markUnreachable: false,
+    needsTemplate: false,
+    alert: "error",
+    disableTemplate: true
+  },
+  190: {
+    type: "auth_error",
+    retry: false,
+    markUnreachable: false,
+    needsTemplate: false,
+    alert: "critical"
+  },
+  10: {
+    type: "auth_error",
+    retry: false,
+    markUnreachable: false,
+    needsTemplate: false,
+    alert: "critical"
+  },
+  200: {
+    type: "permission_error",
+    retry: false,
+    markUnreachable: false,
+    needsTemplate: false,
+    alert: "critical"
+  }
+};
+function mapWhatsAppError(code, title) {
+  const numeric = typeof code === "number" ? code : typeof code === "string" && code.trim() !== "" ? Number(code) : null;
+  const known = numeric != null && Number.isFinite(numeric) ? WHATSAPP_ERROR_MAP[numeric] : void 0;
+  if (known) {
+    return {
+      code: numeric,
+      type: known.type,
+      retry: known.retry,
+      markUnreachable: known.markUnreachable,
+      needsTemplate: known.needsTemplate,
+      alert: known.alert,
+      disableTemplate: "disableTemplate" in known ? Boolean(known.disableTemplate) : false,
+      title
+    };
+  }
+  return {
+    code: numeric,
+    type: "unknown_provider_error",
+    retry: false,
+    markUnreachable: false,
+    needsTemplate: false,
+    alert: "error",
+    disableTemplate: false,
+    title
+  };
+}
+
+// packages/channels/src/whatsapp/http.ts
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+function isRetryableStatus(status) {
+  return status === 429 || status >= 500;
+}
+async function postWhatsAppGraph(options, payload) {
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const timeoutMs = options.timeoutMs ?? 15e3;
+  const maxRetries = options.maxRetries ?? 3;
+  const url = `https://graph.facebook.com/${options.graphVersion}/${options.phoneNumberId}/messages`;
+  let attempt = 0;
+  while (attempt <= maxRetries) {
+    attempt += 1;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const response = await fetchImpl(url, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${options.accessToken}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify(payload),
+        signal: controller.signal
+      });
+      clearTimeout(timer);
+      const body = await response.json().catch(() => null);
+      if (response.ok) {
+        const messages = body?.messages;
+        return {
+          ok: true,
+          status: response.status,
+          wamid: messages?.[0]?.id,
+          body
+        };
+      }
+      const errObj = body?.error;
+      const mapped = mapWhatsAppError(errObj?.code, errObj?.title ?? errObj?.message);
+      if (isRetryableStatus(response.status) && mapped.retry !== false && attempt <= maxRetries) {
+        await sleep(250 * 2 ** (attempt - 1));
+        continue;
+      }
+      return {
+        ok: false,
+        status: response.status,
+        error: mapped,
+        ambiguousTimeout: false,
+        body
+      };
+    } catch (err) {
+      clearTimeout(timer);
+      const aborted = err instanceof Error && (err.name === "AbortError" || err.message.includes("abort"));
+      if (aborted) {
+        return {
+          ok: false,
+          status: 0,
+          error: mapWhatsAppError(null, "timeout"),
+          ambiguousTimeout: true,
+          body: null
+        };
+      }
+      if (attempt <= maxRetries) {
+        await sleep(250 * 2 ** (attempt - 1));
+        continue;
+      }
+      return {
+        ok: false,
+        status: 0,
+        error: mapWhatsAppError(null, "network_error"),
+        ambiguousTimeout: false,
+        body: null
+      };
+    }
+  }
+  return {
+    ok: false,
+    status: 0,
+    error: mapWhatsAppError(null, "exhausted_retries"),
+    ambiguousTimeout: false,
+    body: null
+  };
+}
+async function getPhoneNumberHealth(options) {
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const url = `https://graph.facebook.com/${options.graphVersion}/${options.phoneNumberId}?fields=display_phone_number,quality_rating,messaging_limit_tier`;
+  const response = await fetchImpl(url, {
+    headers: { Authorization: `Bearer ${options.accessToken}` }
+  });
+  const raw = await response.json().catch(() => null);
+  if (!response.ok) {
+    return { ok: false, raw };
+  }
+  const data = raw;
+  return {
+    ok: true,
+    qualityRating: data.quality_rating,
+    messagingLimitTier: data.messaging_limit_tier,
+    raw
+  };
+}
+
 // packages/channels/src/mask-contact.ts
 var DIGIT_WORDS = {
   zero: "0",
@@ -5720,7 +5742,8 @@ var NAME = `@?(?!(?:${HANDLE_STOP})(?![a-z0-9._]))[a-z0-9._]{3,}`;
 var HANDLE_FORMS = [
   new RegExp(`()(?<![a-z])(?:instagram|insta|snapchat|snap|ig)\\s*(?:[:=]|\\s[-\u2013\u2014]\\s)\\s*${NAME}`, "gi"),
   new RegExp(`((?<![a-z])(?:my|our|add|follow|me\\s+on)\\s+(?:insta|ig|snap)\\s+(?:(?:is|na)\\s+)?)${NAME}`, "gi"),
-  new RegExp(`(^\\s*|[.!?,;:]\\s*)(?:insta|ig|snap)\\s+${NAME}(?=\\s*(?:$|[.!?,;]))`, "gi")
+  new RegExp(`(^\\s*|[.!?,;:]\\s*)(?:insta|ig|snap)\\s+${NAME}(?=\\s*(?:$|[.!?,;]))`, "gi"),
+  new RegExp(`((?<![a-z])(?:whats\\s?app|wa)\\s+(?:user\\s?name|handle)\\s*(?:is\\s|:|=)\\s*)@?[a-z0-9._]{3,}`, "gi")
 ];
 function replaceDigitLookalikes(input) {
   return input.replace(/[Oo]/g, "0").replace(/[Il|]/g, "1").replace(/[Ss]/g, "5").replace(/[Bb]/g, "8");
@@ -5790,6 +5813,11 @@ function maskContactDetails(text) {
     reasons.add("link");
     return MASK;
   });
+  const withoutIds = replaceWhatsAppUserIds(next, MASK);
+  if (withoutIds !== next) {
+    next = withoutIds;
+    reasons.add("social");
+  }
   const handleRe = /(^|[\s(])[@#][A-Za-z0-9._]{2,}\b/g;
   if (handleRe.test(next)) {
     next = next.replace(handleRe, `$1${MASK}`);
@@ -5886,7 +5914,7 @@ function decideSendGate(input) {
   if (config.replyMode !== "allowlist" && config.replyMode !== "live") {
     return { action: "skip", reason: "unknown_mode", body, masked: mask.masked };
   }
-  if (config.replyMode === "allowlist" && !isAllowlisted(config.allowlist, identity.phoneE164)) {
+  if (config.replyMode === "allowlist" && ![identity.phoneE164, identity.userIdKey ?? ""].some((id) => isAllowlisted(config.allowlist, id))) {
     return { action: "skip", reason: "not_allowlisted", body, masked: mask.masked };
   }
   const inWindow = isWithinCustomerCareWindow(identity.lastInboundAt, now, {
@@ -5935,6 +5963,7 @@ async function processWhatsAppOutboxBatch(store, config) {
   for (const row of rows) {
     const identity = {
       phoneE164: row.phoneE164,
+      userIdKey: row.userIdKey,
       optedOutAt: row.optedOutAt,
       blocked: row.blocked,
       unreachable: row.unreachable,
@@ -6035,6 +6064,14 @@ async function processWhatsAppOutboxBatch(store, config) {
       result.shadow += 1;
       continue;
     }
+    const recipient = isUsernameAccountKey(row.phoneE164) ? row.userId : row.phoneE164;
+    if (!recipient) {
+      await store.markStatus(row.id, "skipped", { errorCode: "username_send_off", releaseLease: true });
+      result.skipped += 1;
+      store.log({ event: "outbox_skipped", reason: "username_send_off", id: row.id });
+      await tellSender("username_send_off");
+      continue;
+    }
     const sendBody = gate.action === "send" || gate.action === "require_template" ? gate.action === "send" ? restoreKeptPhones(gate.body, phones.kept) : bodyFromPayload(row.payload) : rawBody;
     if (gate.action === "send" && (row.payload.kind === "text" || row.payload.kind === "cta_url")) {
       row.payload = { ...row.payload, body: sendBody };
@@ -6066,7 +6103,7 @@ async function processWhatsAppOutboxBatch(store, config) {
       }
       toSend = { ...row.payload, body: String(row.payload.body ?? "").replace("[group link]", () => link) };
     }
-    const built = buildFromOutboxPayload(row.phoneE164, toSend);
+    const built = buildFromOutboxPayload(recipient, toSend);
     if (!built.ok) {
       await store.markStatus(row.id, "failed", {
         errorCode: built.error,
@@ -7711,6 +7748,7 @@ export {
   isAllowlisted,
   isHeldByQuietHours,
   isInQuietHours,
+  isUsernameAccountKey,
   isWithinCustomerCareWindow,
   lintTemplateContent,
   mapWhatsAppError,
@@ -7733,6 +7771,7 @@ export {
   signBookingButton,
   unregisteredTemplateNames,
   uploadWhatsAppMedia,
+  usernameAccountKey,
   vendorAlertTemplatePayload,
   vendorAlertValues
 };

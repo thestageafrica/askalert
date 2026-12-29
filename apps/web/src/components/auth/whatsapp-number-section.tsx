@@ -20,6 +20,8 @@ export function WhatsAppNumberSection({ changeHref }: { changeHref?: string }) {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const verified = Boolean(profile?.phoneVerifiedAt);
+  // Verified, but WhatsApp did not share a number: the person uses a username.
+  const username = verified && !profile?.phoneE164;
 
   const remove = async () => {
     setBusy(true);
@@ -39,7 +41,7 @@ export function WhatsAppNumberSection({ changeHref }: { changeHref?: string }) {
   return (
     <SecurityCard
       title="WhatsApp number"
-      description={verified ? 'AskAlert messages you on this number.' : 'No verified WhatsApp number on this account.'}
+      description={verified ? 'AskAlert messages you on this WhatsApp account.' : 'No verified WhatsApp number on this account.'}
       status={verified ? { text: 'Verified', tone: 'done' } : { text: 'Not added', tone: 'neutral' }}
       loading={!ready}
       notice={notice}
@@ -56,7 +58,12 @@ export function WhatsAppNumberSection({ changeHref }: { changeHref?: string }) {
         ) : null
       }
     >
-      {verified ? <p className="text-base font-extrabold text-foreground">{lastFour(profile?.phoneE164)}</p> : null}
+      {username ? (
+        <>
+          <p className="text-base font-extrabold text-foreground">WhatsApp username account</p>
+          <p className="text-sm text-muted-foreground">WhatsApp did not share your number with us. Sign in with your email, or send a WhatsApp sign-in code.</p>
+        </>
+      ) : verified ? <p className="text-base font-extrabold text-foreground">{lastFour(profile?.phoneE164)}</p> : null}
       <StepUpDialog
         open={asking}
         onClose={() => {

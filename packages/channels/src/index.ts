@@ -19,6 +19,7 @@ export {
   postWhatsAppGraph,
   getPhoneNumberHealth,
   decideSendGate,
+  isAllowlisted,
   isWithinCustomerCareWindow,
   parseAllowlist,
   parseReplyMode,

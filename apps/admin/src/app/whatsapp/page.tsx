@@ -23,6 +23,7 @@ import {
   mergeMessagesById,
   type DeskQueueFilter,
 } from '../../lib/whatsapp-desk';
+import { whatsappAccount } from '../../lib/whatsapp-account';
 import {
   assignWhatsAppThread,
   deskPoll,
@@ -772,7 +773,7 @@ export default function LiveWhatsAppPage() {
                 const active = selectedId === thread.id;
                 const isMine = Boolean(adminId && thread.assignedTo === adminId);
                 const isVendor = thread.partyRole === 'vendor' || thread.tags.some((tag) => tag.toLowerCase() === 'vendor');
-                const label = thread.profileName || `Contact ··${thread.phoneLast4}`;
+                const label = thread.profileName || whatsappAccount(thread.phoneLast4);
                 const urgent = thread.unreadCount > 0 && thread.waitingMs > 30 * 60_000;
                 return (
                   <li key={thread.id}>
@@ -842,15 +843,15 @@ export default function LiveWhatsAppPage() {
                 <BackButton className="lg:hidden" onClick={clearSelection} />
                 <div className="flex items-center gap-3">
                   <ContactAvatar
-                    name={selected.profileName || `Contact ··${selected.phoneLast4}`}
+                    name={selected.profileName || whatsappAccount(selected.phoneLast4)}
                     vendor={selected.partyRole === 'vendor'}
                   />
                   <div className="min-w-0 flex-1">
                     <h2 className="truncate text-base font-extrabold leading-tight text-foreground">
-                      {selected.profileName || `Contact ··${selected.phoneLast4}`}
+                      {selected.profileName || whatsappAccount(selected.phoneLast4)}
                     </h2>
                     <p className="truncate text-xs text-muted-foreground">
-                      ··{selected.phoneLast4} · {selected.partyRole === 'vendor' ? 'Vendor' : 'Buyer'} · step {selected.captureStep ?? '—'}
+                      {whatsappAccount(selected.phoneLast4)} · {selected.partyRole === 'vendor' ? 'Vendor' : 'Buyer'} · step {selected.captureStep ?? '—'}
                     </p>
                   </div>
                   <button
@@ -1228,7 +1229,7 @@ function ContextPane({
       <div>
         <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Buyer</p>
         <p className="mt-1 text-sm font-extrabold text-foreground">
-          ··{selected.phoneLast4}
+          {whatsappAccount(selected.phoneLast4)}
           {selected.profileName ? ` · ${selected.profileName}` : ''}
         </p>
         <p className="mt-1 text-xs text-muted-foreground">

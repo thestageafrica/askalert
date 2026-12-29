@@ -15,6 +15,8 @@ export type SendGateConfig = {
 
 export type SendGateIdentity = {
   phoneE164: string;
+  /** The key of the person's WhatsApp user ID: the pilot list may name them by it instead of a number. */
+  userIdKey?: string | null;
   optedOutAt: string | null;
   blocked: boolean;
   unreachable: boolean;
@@ -105,7 +107,7 @@ export function decideSendGate(input: {
   if (config.replyMode !== 'allowlist' && config.replyMode !== 'live') {
     return { action: 'skip', reason: 'unknown_mode', body, masked: mask.masked };
   }
-  if (config.replyMode === 'allowlist' && !isAllowlisted(config.allowlist, identity.phoneE164)) {
+  if (config.replyMode === 'allowlist' && ![identity.phoneE164, identity.userIdKey ?? ''].some((id) => isAllowlisted(config.allowlist, id))) {
     return { action: 'skip', reason: 'not_allowlisted', body, masked: mask.masked };
   }
 

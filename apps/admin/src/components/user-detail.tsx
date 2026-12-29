@@ -15,6 +15,7 @@ import { statusLabel } from '../lib/status-tone';
 import { offeredPlansSchema } from '../lib/plan-catalog';
 import { UserPlanPanel } from './user-plan-panel';
 import { ConfirmDialog, DetailLayout, EmptyState, KeyFacts, Notice, PageHeader, Panel, StatusBadge, Timeline } from './admin-ui';
+import { whatsappAccount } from '../lib/whatsapp-account';
 
 type PhoneHistoryItem = {
   id: string;
@@ -454,7 +455,7 @@ export function UserDetailPage({ userId }: { userId: string }) {
         <>
           {email ? `${email} · ` : ''}
           {phoneInfo?.active
-            ? `Verified ••• ${phoneInfo.active.last4}`
+            ? `Verified. ${whatsappAccount(phoneInfo.active.last4)}`
             : phoneE164
               ? `••• ${phoneE164.slice(-4)}`
               : 'No phone'}
@@ -539,7 +540,7 @@ export function UserDetailPage({ userId }: { userId: string }) {
         {phoneInfo?.active ? (
           <div className="space-y-3 text-sm">
             <p className="font-semibold">
-              Number ending <span className="font-mono">{phoneInfo.active.last4}</span> · {phoneInfo.active.method}
+              {whatsappAccount(phoneInfo.active.last4)} · {phoneInfo.active.method}
             </p>
             <p className="text-xs text-muted-foreground">Verified {new Date(phoneInfo.active.verified_at).toLocaleString('en-NG')}</p>
             {canRelease ? (
@@ -582,7 +583,7 @@ export function UserDetailPage({ userId }: { userId: string }) {
             <Timeline
               items={phoneInfo.history.map((item) => ({
                 key: item.id,
-                title: `••• ${item.last4} · ${item.method}`,
+                title: `${whatsappAccount(item.last4)} · ${item.method}`,
                 meta: new Date(item.verified_at).toLocaleDateString('en-NG'),
                 detail: item.released_at ? `Released (${item.release_reason ?? 'admin'})` : 'Active',
                 tone: item.released_at ? 'neutral' : 'success',

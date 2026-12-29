@@ -4045,6 +4045,785 @@ var coerce = {
 };
 var NEVER = INVALID;
 
+// packages/core/dist/types.js
+var planAudienceSchema = external_exports.enum(["buyer", "vendor"]);
+var planLimitsSchema = external_exports.object({
+  requestsPerMonth: external_exports.number().int().nonnegative().optional(),
+  vendorsPerRequest: external_exports.number().int().positive().optional(),
+  relayedMessages: external_exports.number().int().nonnegative().optional(),
+  aiSuggestions: external_exports.number().int().nonnegative().optional(),
+  standingAlerts: external_exports.number().int().nonnegative().optional(),
+  whatsappEnabled: external_exports.boolean().optional(),
+  bookingFeeWaived: external_exports.boolean().optional(),
+  leadAlertsPerMonth: external_exports.number().int().nonnegative().optional(),
+  chatMessages: external_exports.number().int().nonnegative().optional(),
+  /** Max service coverage rows a vendor may save on their profile. */
+  maxServiceAreas: external_exports.number().int().positive().optional(),
+  /** Preferred plan-cap name for coverage rows (Prompt 42). */
+  maxCoverageLocations: external_exports.number().int().positive().optional(),
+  /** Whether the vendor may select statewide cover (All of State). */
+  allowStatewide: external_exports.boolean().optional(),
+  /** Max distinct states in a vendor coverage set. */
+  maxStates: external_exports.number().int().positive().optional(),
+  /** Voice notes from WhatsApp may go into a chat or a request. */
+  voiceNotes: external_exports.boolean().optional(),
+  /** Chat photos each month. Absent on a paid plan: only the message allowance counts. */
+  photosPerMonth: external_exports.number().int().nonnegative().optional(),
+  /** How many messages each counts as on this plan, instead of the general setting. */
+  textWeight: external_exports.number().int().positive().optional(),
+  photoWeight: external_exports.number().int().positive().optional(),
+  voiceWeight: external_exports.number().int().positive().optional()
+}).strict();
+var planFeaturesSchema = external_exports.object({
+  label: external_exports.string(),
+  summary: external_exports.string(),
+  enabled: external_exports.boolean().default(true),
+  /** Starter (and later plans) may enable Autopilot negotiation. */
+  autopilotEnabled: external_exports.boolean().optional().default(false)
+}).strict();
+var planDefinitionSchema = external_exports.object({
+  id: external_exports.string().min(1),
+  slug: external_exports.string().min(1),
+  audience: planAudienceSchema,
+  name: external_exports.string().min(1),
+  /** Placeholder price in kobo; editable via admin later. */
+  priceMinor: external_exports.number().int().nonnegative(),
+  periodDays: external_exports.number().int().positive(),
+  currency: external_exports.literal("NGN"),
+  limits: planLimitsSchema,
+  features: planFeaturesSchema,
+  disabled: external_exports.boolean().default(false)
+}).strict();
+var entitlementActionSchema = external_exports.enum([
+  "start_request",
+  "contact_vendors",
+  "relay_message",
+  "ai_suggestion",
+  "send_whatsapp",
+  "select_service_area"
+]);
+var usageEventTypeSchema = external_exports.enum([
+  "ai_tokens",
+  "ai_call",
+  "wa_service",
+  "wa_utility",
+  "wa_template",
+  "sms",
+  "stt",
+  "stt_minute",
+  "places",
+  "push",
+  "email",
+  "request",
+  "vendor_contact",
+  "relay_message",
+  "ai_suggestion",
+  "assist_suggestion",
+  "autopilot_session",
+  "lead_alert",
+  "chat_message"
+]);
+
+// packages/core/dist/plans.js
+var PLAN_CATALOGUE = [
+  planDefinitionSchema.parse({
+    id: "plan_buyer_free",
+    slug: "buyer_free",
+    audience: "buyer",
+    name: "Free",
+    priceMinor: 0,
+    periodDays: 30,
+    currency: "NGN",
+    limits: {
+      requestsPerMonth: 2,
+      vendorsPerRequest: 4,
+      relayedMessages: 30,
+      aiSuggestions: 10,
+      standingAlerts: 1,
+      whatsappEnabled: false,
+      bookingFeeWaived: false
+    },
+    features: {
+      label: "Buyer Free",
+      summary: "Try AskAlert with a small monthly allowance.",
+      enabled: true
+    },
+    disabled: false
+  }),
+  planDefinitionSchema.parse({
+    id: "plan_buyer_starter",
+    slug: "buyer_starter",
+    audience: "buyer",
+    name: "Starter",
+    priceMinor: 3e5,
+    periodDays: 30,
+    currency: "NGN",
+    limits: {
+      requestsPerMonth: 6,
+      vendorsPerRequest: 8,
+      relayedMessages: 150,
+      aiSuggestions: 60,
+      standingAlerts: 3,
+      whatsappEnabled: true,
+      bookingFeeWaived: true
+    },
+    features: {
+      label: "Buyer Starter",
+      summary: "More asks, WhatsApp chat, booking fee waived.",
+      enabled: true,
+      autopilotEnabled: true
+    },
+    disabled: false
+  }),
+  planDefinitionSchema.parse({
+    id: "plan_vendor_free",
+    slug: "vendor_free",
+    audience: "vendor",
+    name: "Vendor Free",
+    priceMinor: 0,
+    periodDays: 30,
+    currency: "NGN",
+    limits: {
+      leadAlertsPerMonth: 20,
+      chatMessages: 60,
+      whatsappEnabled: true,
+      maxServiceAreas: 3,
+      maxCoverageLocations: 3,
+      allowStatewide: false,
+      maxStates: 1
+    },
+    features: {
+      label: "Vendor Free",
+      summary: "Lead alerts with digest fallback. Earn more after paid bookings.",
+      enabled: true
+    },
+    disabled: false
+  }),
+  planDefinitionSchema.parse({
+    id: "plan_vendor_pro",
+    slug: "vendor_pro",
+    audience: "vendor",
+    name: "Vendor Pro",
+    priceMinor: 0,
+    periodDays: 30,
+    currency: "NGN",
+    limits: {
+      leadAlertsPerMonth: 1e4,
+      chatMessages: 1e4,
+      whatsappEnabled: true,
+      maxServiceAreas: 15,
+      maxCoverageLocations: 15,
+      allowStatewide: true,
+      maxStates: 3
+    },
+    features: {
+      label: "Vendor Pro",
+      summary: "Unlimited lead alerts, priority matching, more coverage.",
+      enabled: true
+    },
+    disabled: false
+  })
+];
+function listPlans(includeDisabled = false) {
+  return PLAN_CATALOGUE.filter((plan) => includeDisabled || !plan.disabled);
+}
+function getPlanById(planId) {
+  return PLAN_CATALOGUE.find((plan) => plan.id === planId);
+}
+function defaultPlanForAudience(audience) {
+  const plan = listPlans().find((item) => item.audience === audience && item.priceMinor === 0);
+  if (!plan) {
+    throw new Error(`No free plan configured for ${audience}`);
+  }
+  return plan;
+}
+
+// packages/core/dist/entitlements.js
+function ratioUsed(used, limit) {
+  if (limit <= 0) {
+    return used > 0 ? 1 : 0;
+  }
+  return used / limit;
+}
+function decideAgainstLimit(options) {
+  const { used, limit, units, blockReason, warnReason, nextStep } = options;
+  const after = used + units;
+  if (after > limit) {
+    return {
+      outcome: "block",
+      remaining: Math.max(0, limit - used),
+      limit,
+      reason: blockReason,
+      nextStep
+    };
+  }
+  const usedRatio = ratioUsed(after, limit);
+  if (usedRatio >= 0.8) {
+    return {
+      outcome: "warn_at_80",
+      remaining: Math.max(0, limit - after),
+      limit,
+      reason: warnReason,
+      nextStep
+    };
+  }
+  return {
+    outcome: "allow",
+    remaining: Math.max(0, limit - after),
+    limit
+  };
+}
+function isSubscriptionActive(state, now = /* @__PURE__ */ new Date()) {
+  if (state.status !== "active") {
+    return false;
+  }
+  if (!state.endsAt) {
+    return true;
+  }
+  const ends = Date.parse(state.endsAt);
+  if (Number.isNaN(ends)) {
+    return false;
+  }
+  return ends > now.getTime();
+}
+function getActivePlan(state, now = /* @__PURE__ */ new Date()) {
+  if (!isSubscriptionActive(state, now) && !(state.limits && state.status === "active")) {
+    return null;
+  }
+  const known = getPlanById(state.planId);
+  if (!state.limits) {
+    return known ?? null;
+  }
+  return { ...known ?? { ...defaultPlanForAudience(state.audience), id: state.planId }, limits: state.limits };
+}
+function checkEntitlement(state, action, context = {}) {
+  const now = context.now ?? /* @__PURE__ */ new Date();
+  const plan = getActivePlan(state, now);
+  if (!plan) {
+    return {
+      outcome: "block",
+      remaining: 0,
+      limit: 0,
+      reason: "Your plan period has ended.",
+      nextStep: "Renew Free or get Starter to keep asking."
+    };
+  }
+  const limits = plan.limits;
+  const topUp = plan.audience === "buyer" ? "Top up or get Starter." : "Wait for next month or earn more lead alerts.";
+  switch (action) {
+    case "start_request": {
+      const limit = limits.requestsPerMonth ?? 0;
+      return decideAgainstLimit({
+        used: state.usage.requests,
+        limit,
+        units: 1,
+        blockReason: "You have used all requests for this month.",
+        warnReason: "You are close to your monthly request limit.",
+        nextStep: topUp
+      });
+    }
+    case "contact_vendors": {
+      const limit = limits.vendorsPerRequest ?? 0;
+      const vendors = context.vendorsOnRequest ?? state.usage.vendorContacts;
+      return decideAgainstLimit({
+        used: vendors,
+        limit,
+        units: 1,
+        blockReason: "This request already has the maximum number of vendors.",
+        warnReason: "You are near the vendor limit for this request.",
+        nextStep: "Upgrade to Starter for more vendors per ask."
+      });
+    }
+    case "relay_message": {
+      const limit = limits.relayedMessages ?? limits.chatMessages ?? 0;
+      const used = plan.audience === "vendor" ? state.usage.chatMessages : state.usage.relayedMessages;
+      return decideAgainstLimit({
+        used,
+        limit,
+        units: 1,
+        blockReason: "You have used all chat messages for this month.",
+        warnReason: "You are close to your chat message limit.",
+        nextStep: topUp
+      });
+    }
+    case "ai_suggestion": {
+      const limit = limits.aiSuggestions ?? 0;
+      return decideAgainstLimit({
+        used: state.usage.aiSuggestions,
+        limit,
+        units: 1,
+        blockReason: "You have used all AI suggestions for this month.",
+        warnReason: "You are close to your AI suggestion limit.",
+        nextStep: topUp
+      });
+    }
+    case "send_whatsapp": {
+      if (!limits.whatsappEnabled) {
+        return {
+          outcome: "block",
+          remaining: 0,
+          limit: 0,
+          reason: "WhatsApp chat is not included on your plan.",
+          nextStep: "Get Starter to message on WhatsApp."
+        };
+      }
+      if (plan.audience === "vendor") {
+        const limit = (limits.leadAlertsPerMonth ?? 0) + state.bonusLeadAlerts;
+        return decideAgainstLimit({
+          used: state.usage.leadAlerts,
+          limit,
+          units: 1,
+          blockReason: "You have used all lead alerts for this month.",
+          warnReason: "You are close to your lead alert limit.",
+          nextStep: "Complete a platform-paid booking to earn more alerts."
+        });
+      }
+      return { outcome: "allow" };
+    }
+    case "select_service_area": {
+      const limit = limits.maxCoverageLocations ?? limits.maxServiceAreas ?? 3;
+      const used = context.serviceAreaCount ?? 0;
+      return decideAgainstLimit({
+        used,
+        limit,
+        units: 1,
+        blockReason: "Your plan only allows this many service locations.",
+        warnReason: "You are near your service location limit.",
+        nextStep: plan.audience === "vendor" ? "Upgrade to Vendor Pro for more coverage areas." : topUp
+      });
+    }
+    default: {
+      const _exhaustive = action;
+      return _exhaustive;
+    }
+  }
+}
+
+// packages/core/dist/cost.js
+var DEFAULT_UNIT_COSTS = {
+  costsMinor: {
+    ai_tokens: 50,
+    ai_call: 200,
+    ai_suggestion: 200,
+    assist_suggestion: 200,
+    autopilot_session: 500,
+    wa_service: 350,
+    wa_utility: 250,
+    wa_template: 400,
+    sms: 500,
+    stt: 150,
+    stt_minute: 150,
+    places: 100,
+    push: 5,
+    email: 20,
+    request: 0,
+    vendor_contact: 0,
+    relay_message: 0,
+    lead_alert: 0,
+    chat_message: 0
+  }
+};
+function estimateCost(event, settings = DEFAULT_UNIT_COSTS) {
+  if (!Number.isInteger(event.units) || event.units < 0) {
+    throw new Error("units must be a non-negative integer.");
+  }
+  const unit = settings.costsMinor[event.type] ?? 0;
+  if (!Number.isInteger(unit) || unit < 0) {
+    throw new Error(`Unit cost for ${event.type} must be a non-negative integer (kobo).`);
+  }
+  return unit * event.units;
+}
+
+// packages/core/dist/notification-types.js
+var notificationEventTypeSchema = external_exports.enum([
+  "quotes_ready",
+  "vendor_replied",
+  "lead_alert",
+  "booking_confirmed",
+  "payment_issue",
+  "reminder",
+  "tip",
+  "vendor_status",
+  "vendor_event"
+]);
+var notificationPrioritySchema = external_exports.enum(["critical", "high", "normal", "low"]);
+var notificationChannelSchema = external_exports.enum([
+  "in_app",
+  "push",
+  "email",
+  "whatsapp",
+  "sms"
+]);
+
+// packages/core/dist/notification-router.js
+var ESCALATION_DELAY_MINUTES = {
+  critical: 5,
+  high: 30,
+  normal: 120,
+  low: 24 * 60
+};
+
+// packages/core/dist/vendor-status-delivery.js
+var preferencesRowSchema = external_exports.object({
+  channels_by_event: external_exports.record(external_exports.string(), external_exports.array(notificationChannelSchema)).nullish(),
+  quiet_hours: external_exports.object({
+    startHour: external_exports.number().int().min(0).max(23),
+    endHour: external_exports.number().int().min(0).max(23)
+  }).nullish()
+}).nullish();
+var claimedVendorStatusEmailSchema = external_exports.object({
+  outbox_id: external_exports.string().uuid(),
+  user_id: external_exports.string().uuid(),
+  // A status kind (submitted, needs_info, approved, reinstated, rejected, suspended) or a vendor event kind (new_lead, ...).
+  kind: external_exports.string().regex(/^[a-z_]{1,40}$/),
+  title: external_exports.string().min(1).max(200),
+  body: external_exports.string().min(1).max(500),
+  url: external_exports.string().max(300),
+  email: external_exports.string().nullable(),
+  email_verified: external_exports.boolean(),
+  preferences: external_exports.unknown(),
+  email_enabled: external_exports.boolean()
+});
+
+// packages/core/dist/mission-state.js
+var missionStatusSchema = external_exports.enum([
+  "DRAFT",
+  "CLARIFYING",
+  "SEARCHING",
+  "OUTREACH",
+  "COLLECTING",
+  "RANKING",
+  "AWAITING_USER",
+  "BOOKED",
+  "EXPIRED",
+  "CANCELLED"
+]);
+
+// packages/core/dist/buyer-milestones.js
+var MILESTONE_NUDGE_INTERVAL_MS = {
+  shortlist_reminder: 24 * 60 * 60 * 1e3,
+  nothing_yet: 2 * 60 * 60 * 1e3,
+  vendors_contacted: 60 * 60 * 1e3,
+  first_quote: 30 * 60 * 1e3,
+  quotes_ready: 60 * 60 * 1e3,
+  shortlist_ready: 60 * 60 * 1e3
+};
+function parseChooseButtonReply(replyId) {
+  const match = /^bf:choose:([0-9a-f-]{36}):([123])(?::([0-9a-f-]{36}):(\d{1,12}))?$/i.exec(replyId.trim());
+  if (!match) {
+    return null;
+  }
+  return {
+    requestId: match[1],
+    choice: Number(match[2]),
+    quoteId: match[3] ?? null,
+    listAtSeconds: match[4] ? Number(match[4]) : null
+  };
+}
+function parseAskQuestionButtonReply(replyId) {
+  const match = /^bf:ask:([0-9a-f-]{36}):([0-9a-f-]{36})$/i.exec(replyId.trim());
+  if (!match) {
+    return null;
+  }
+  return { requestId: match[1], quoteId: match[2] };
+}
+function parseAssistSuggestionButtonReply(replyId) {
+  const match = /^assist:(send|edit|skip):([0-9a-f-]{36})$/i.exec(replyId.trim());
+  if (!match) {
+    return null;
+  }
+  return {
+    action: match[1].toLowerCase(),
+    suggestionId: match[2]
+  };
+}
+
+// packages/core/dist/matching.js
+var rankingWeightsSchema = external_exports.object({
+  price: external_exports.number().min(0).max(1),
+  rating: external_exports.number().min(0).max(1),
+  response_speed: external_exports.number().min(0).max(1),
+  proximity: external_exports.number().min(0).max(1),
+  fit: external_exports.number().min(0).max(1)
+}).strict();
+var vendorVerificationTierSchema = external_exports.enum(["phone", "id", "business", "trusted"]);
+var vendorProfileStatusSchema = external_exports.enum([
+  "draft",
+  "pending_review",
+  "approved",
+  "rejected",
+  "suspended"
+]);
+
+// packages/core/dist/outreach-limits.js
+var missionCandidateStatusSchema = external_exports.enum([
+  "selected",
+  "contacted",
+  "nudged",
+  "responded",
+  "ignored",
+  "declined"
+]);
+
+// packages/core/dist/quote-rank.js
+var offerStatusSchema = external_exports.enum(["pending", "accepted", "declined", "expired"]);
+var bookingStatusSchema = external_exports.enum([
+  "awaiting_payment",
+  "paid",
+  "cancelled",
+  "completed"
+]);
+
+// packages/core/dist/simulated-vendors.js
+var simulatedVendorsInputSchema = external_exports.object({
+  useSimulatedVendors: external_exports.literal(true),
+  missionId: external_exports.string().min(1),
+  vendorProfileId: external_exports.string().uuid(),
+  vendorUserId: external_exports.string().uuid(),
+  budgetMinMinor: external_exports.number().int().nonnegative().optional(),
+  budgetMaxMinor: external_exports.number().int().nonnegative().optional(),
+  seed: external_exports.string().optional(),
+  now: external_exports.date().optional()
+}).strict();
+
+// packages/core/dist/booking-copy.js
+var money = (minor) => {
+  const value = minor ?? 0;
+  return new Intl.NumberFormat("en-NG", {
+    style: "currency",
+    currency: "NGN",
+    minimumFractionDigits: value % 100 === 0 ? 0 : 2,
+    maximumFractionDigits: 2
+  }).format(value / 100);
+};
+
+// packages/core/dist/web-links.js
+var encode = (value) => encodeURIComponent(value);
+var NOTIFICATION_SETTINGS_PATH = {
+  buyer: "/app/notifications/settings/",
+  vendor: "/vendor/notifications/settings/"
+};
+var webLinks = {
+  request: (requestId) => `/app/request/open/?id=${encode(requestId)}`,
+  requestDone: (requestId, quoteId) => `/app/request/done/?id=${encode(requestId)}${quoteId ? `&quote=${encode(quoteId)}` : ""}`,
+  requests: () => "/app/requests/",
+  quote: (requestId, quoteId) => `/app/request/open/?id=${encode(requestId)}${quoteId ? `&quote=${encode(quoteId)}` : ""}`,
+  booking: (bookingId) => `/app/bookings/?id=${encode(bookingId)}`,
+  chat: (chatId) => `/app/chat/open/?id=${encode(chatId)}`,
+  payment: (reference) => `/app/payment/return/?tx_ref=${encode(reference)}`,
+  invoice: (paymentId) => `/checkout/?id=${encode(paymentId)}`,
+  review: (requestId) => `/app/request/done/?id=${encode(requestId)}`,
+  account: () => "/app/account/",
+  plan: () => "/app/plan/",
+  credits: () => "/app/credits/",
+  help: () => "/app/help/",
+  notificationSettings: (mode = "buyer") => NOTIFICATION_SETTINGS_PATH[mode],
+  vendor: {
+    home: () => "/vendor/",
+    lead: (leadId) => `/vendor/leads/?lead=${encode(leadId)}`,
+    leads: () => "/vendor/leads/",
+    quotes: () => "/vendor/quotes/",
+    booking: (bookingId) => `/vendor/bookings/detail/?id=${encode(bookingId)}`,
+    bookings: () => "/vendor/bookings/",
+    chat: (conversationId) => `/vendor/chat/open/?id=${encode(conversationId)}`,
+    earnings: () => "/vendor/earnings/",
+    payout: () => "/vendor/account/payout/",
+    plan: () => "/vendor/plan/",
+    credits: () => "/vendor/credits/",
+    profile: () => "/vendor/profile/",
+    account: () => "/vendor/account/",
+    onboarding: () => "/vendor/onboarding/",
+    /** There is one help page, shared by buyers and vendors. */
+    help: () => "/app/help/"
+  }
+};
+var UUID_OR_ID = "([A-Za-z0-9_-]{1,80})";
+var OLD_LINK_SHAPES = [
+  {
+    shape: "/app/request/<id>/success",
+    test: new RegExp(`^/app/request/${UUID_OR_ID}/success/?$`),
+    to: (m) => webLinks.requestDone(m[1])
+  },
+  {
+    shape: "/app/request/<id>",
+    test: new RegExp(`^/app/request/(?!open/?$|done/?$)${UUID_OR_ID}/?$`),
+    to: (m) => webLinks.request(m[1])
+  },
+  {
+    shape: "/app/chat/<id>",
+    test: new RegExp(`^/app/chat/(?!open/?$)${UUID_OR_ID}/?$`),
+    to: (m) => webLinks.chat(m[1])
+  },
+  {
+    // The id in this old link was a booking id, which cannot be turned into a request id without the database. The
+    // database repairs stored links properly (notification_fixed_link). A link already sent lands on the request list.
+    shape: "/app/requests/detail/?id=<booking>",
+    test: /^\/app\/requests\/detail\/?(\?|$)/,
+    to: () => webLinks.requests()
+  },
+  {
+    shape: "/app/invoice/?id=<payment>",
+    test: /^\/app\/invoice\/?\?id=([^&#]+)/,
+    to: (m) => `/checkout/?id=${m[1]}`
+  },
+  { shape: "/app/?tab=plan", test: /^\/app\/?\?tab=plan\b/, to: () => webLinks.plan() },
+  { shape: "/app/?tab=credits", test: /^\/app\/?\?tab=credits\b/, to: () => webLinks.credits() },
+  { shape: "/app/?help=1", test: /^\/app\/?\?help=/, to: () => webLinks.help() },
+  { shape: "/app/claims/", test: /^\/app\/claims\/?$/, to: () => "/app/disputes/" },
+  { shape: "/app/chats/<id>", test: new RegExp(`^/app/chats/${UUID_OR_ID}/?$`), to: (m) => webLinks.chat(m[1]) },
+  { shape: "/vendor/?tab=home", test: /^\/vendor\/?\?tab=home\b/, to: () => webLinks.vendor.home() },
+  { shape: "/vendor/?tab=profile", test: /^\/vendor\/?\?tab=profile\b/, to: () => webLinks.vendor.profile() },
+  { shape: "/vendor/bank-account/", test: /^\/vendor\/bank-account\/?$/, to: () => webLinks.vendor.payout() },
+  { shape: "/vendor/help/", test: /^\/vendor\/help\/?$/, to: () => webLinks.help() }
+];
+var OLD_LINK_SHAPE_NAMES = OLD_LINK_SHAPES.map((rule) => rule.shape);
+
+// packages/core/dist/whatsapp-user-id.js
+var USER_ID = /^[A-Z]{2}\.(?:ENT\.)?[A-Za-z0-9]{1,128}$/;
+var USER_ID_IN_TEXT = /\b[A-Z]{2}\.(?:ENT\.)?(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{10,128}\b/g;
+var KEY_PREFIX = "+999";
+var isWhatsAppUserId = (value) => USER_ID.test(value);
+var isUsernameAccountKey = (phone) => phone.startsWith(KEY_PREFIX);
+var usernameAccountKey = (userIdHash) => KEY_PREFIX + (BigInt(`0x${userIdHash.slice(0, 15)}`) % 1000000000000n).toString().padStart(12, "0");
+var replaceWhatsAppUserIds = (text3, mask) => text3.replace(USER_ID_IN_TEXT, mask);
+
+// packages/core/dist/money-read.js
+var MAX_NAIRA = 21e6;
+var MONTH = "(?:january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec)";
+var NOT_MONEY = [
+  /(?:https?:\/\/|www\.)\S+|\S+@\S+/g,
+  /(?<![\d,.])(?:\+\d[\d\s-]{8,}\d|234[\s-]?[789][01]\d[\d\s-]{6,}\d|0[789][01]\d[\s-]?\d{3}[\s-]?\d{4})(?!\d|,\d)/g,
+  /(?<![\d,])(?:19|20)\d\d[-/](?:1[0-2]|0?[1-9])(?:[-/]\d{1,2})?(?!\d)/g,
+  /(?<![\d,])\d{1,2}[/.-]\d{1,2}[/.-](?:19|20)?\d\d(?!\d)/g,
+  new RegExp(`(?<![\\d,.])\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH}(?![a-z])(?:,?\\s*(?:19|20)\\d\\d)?`, "g"),
+  new RegExp(`(?<![a-z])${MONTH}\\s+(?:(?:19|20)\\d\\d|\\d{1,2}(?:st|nd|rd|th)?)(?!\\d|,\\d|[a-z])`, "g"),
+  /(?<![\d,])\d{1,2}(?::\d\d)(?!\d)|(?<![\d,.])\d{1,2}\s?[ap]\.?m(?![a-z])\.?/g,
+  /(?<![\d,.])\d+(?:st|nd|rd|th)(?![a-z])/g,
+  /(?:#|(?<![a-z])(?:ref|reference|invoice|order|booking|receipt|id|code|account|acct)(?![a-z])\.?(?:\s*(?:no\.?|number|#|is))?\s*[:#-]?)\s*[a-z]{0,5}-?\d[\d-]*(?!\d|,\d|[a-z])/g,
+  /(?<![a-z0-9])(?!ngn\d|n\d)[a-z]{1,8}[-_]?\d{2,}[a-z0-9-]*/g,
+  /(?<![\d,.])\d[\d,]*(?:\.\d+)?\s*(?:litres?|liters?|kg|km|metres?|meters?|sqm|pieces?|pcs|units?|guests?|pax|people|heads?|persons?|rooms?|days?|hours?|hrs?|weeks?|months?|years?|percent|plates?|cartons?|bags?|kva)(?![a-z])|\d+(?:\.\d+)?\s*%/g
+];
+var UNITS = {
+  one: 1,
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+  seven: 7,
+  eight: 8,
+  nine: 9,
+  ten: 10,
+  eleven: 11,
+  twelve: 12,
+  thirteen: 13,
+  fourteen: 14,
+  fifteen: 15,
+  sixteen: 16,
+  seventeen: 17,
+  eighteen: 18,
+  nineteen: 19,
+  twenty: 20,
+  thirty: 30,
+  forty: 40,
+  fifty: 50,
+  sixty: 60,
+  seventy: 70,
+  eighty: 80,
+  ninety: 90
+};
+var UNIT_WORD = Object.keys(UNITS).sort((a, b) => b.length - a.length).join("|");
+var WORD = `(?:${UNIT_WORD}|hundred|thousand|million|grand|half|a|k)`;
+var WORD_RUN = new RegExp(`(?<![a-z0-9])(?<!\\d\\s)(?:${UNIT_WORD}|a|half)(?![a-z])(?:(?:\\s+|-)(?:and\\s+)?${WORD}(?![a-z]))*(\\s*naira(?![a-z]))?`, "g");
+var FIGURE = /(?:(₦|ngn|(?<![a-z])n(?=\d))\s*)?(?<![\d.,])(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(?!\d)(?:(\s*)(k|m|thousand|million|grand)(?![a-z0-9-]))?(\s*naira(?![a-z]))?/g;
+function wordValue(run) {
+  let total = 0;
+  let current = 0;
+  const tokens = run.split(/[\s-]+/).filter((t) => t && t !== "and" && t !== "naira");
+  for (let i = 0; i < tokens.length; i += 1) {
+    const t = tokens[i];
+    const next = tokens[i + 1];
+    if (t in UNITS)
+      current += UNITS[t];
+    else if (t === "half")
+      current += 0.5;
+    else if (t === "a") {
+      if (next !== "half" && current === 0 && tokens[i - 1] !== "half")
+        current = 1;
+    } else if (t === "hundred")
+      current = (current || 1) * 100;
+    else if (t === "million") {
+      total += (current || 1) * 1e6;
+      current = 0;
+    } else {
+      total += (current || 1) * 1e3;
+      current = 0;
+    }
+  }
+  return total + current;
+}
+var blank = (text3, re) => text3.replace(re, (m) => "#".repeat(m.length));
+function findAmounts(input) {
+  let text3 = (input ?? "").toLowerCase();
+  for (const re of NOT_MONEY)
+    text3 = blank(text3, re);
+  const found = [];
+  const add = (naira, start, raw) => {
+    if (naira > 0 && naira <= MAX_NAIRA)
+      found.push({ naira, start, end: start + raw.length });
+  };
+  text3 = text3.replace(WORD_RUN, (run, naira, offset) => {
+    const scaled = /(?<![a-z])(?:thousand|million|grand|k)(?![a-z])/.test(run);
+    if (!scaled && !naira)
+      return run;
+    const value = wordValue(run);
+    if (value < 1e3 && !naira)
+      return run;
+    add(value, offset, run.replace(/\s+$/, ""));
+    return "#".repeat(run.length);
+  });
+  for (const m of text3.matchAll(FIGURE)) {
+    const [raw, sign, whole, fraction, gap, scale, naira] = m;
+    const base = Number(`${whole.replace(/,/g, "")}${fraction ?? ""}`);
+    let factor = 1;
+    if (scale === "m" || scale === "million")
+      factor = 1e6;
+    else if (scale)
+      factor = 1e3;
+    if (scale === "m" && gap && !sign && !naira)
+      continue;
+    const marked = Boolean(sign || scale || naira || whole.includes(","));
+    if (!marked && (base < 1e3 || base >= 1990 && base <= 2099))
+      continue;
+    add(Math.round(base * factor * 100) / 100, m.index, raw.replace(/\s+$/, ""));
+  }
+  return found.sort((a, b) => a.start - b.start);
+}
+function readMoney(input) {
+  const amounts = [...new Set(findAmounts(input).map((s) => Math.round(s.naira * 100)))];
+  if (amounts.length === 1)
+    return { status: "one", amountMinor: amounts[0], amounts };
+  return amounts.length === 0 ? { status: "none", amountMinor: null, amounts } : { status: "ambiguous", amountMinor: null, amounts };
+}
+function replaceAmounts(input, replacement) {
+  let out = input ?? "";
+  for (const span of findAmounts(out).reverse())
+    out = `${out.slice(0, span.start)}${replacement}${out.slice(span.end)}`;
+  return out;
+}
+
+// packages/whatsapp-inbound/src/meta-fields.ts
+var META_FIELDS = {
+  /** contacts[].user_id */
+  contactUserId: "user_id",
+  /** contacts[].wa_id: the number, left out when the person has a username and has not shared it. */
+  contactPhone: "wa_id",
+  /** messages[].from_user_id */
+  messageUserId: "from_user_id",
+  /** messages[].from: the number, left out in the same case. */
+  messagePhone: "from"
+};
+
 // packages/whatsapp-inbound/src/parse.ts
 var metaTextSchema = external_exports.object({ body: external_exports.string().optional() }).passthrough();
 var metaInteractiveSchema = external_exports.object({
@@ -4081,7 +4860,8 @@ var TEMPLATE_BUTTON_IDS = {
   decline: "lead:decline"
 };
 var metaMessageSchema = external_exports.object({
-  from: external_exports.string(),
+  [META_FIELDS.messagePhone]: external_exports.string().optional(),
+  [META_FIELDS.messageUserId]: external_exports.string().optional(),
   context: external_exports.object({ id: external_exports.string().optional() }).passthrough().optional(),
   id: external_exports.string(),
   timestamp: external_exports.string(),
@@ -4115,7 +4895,8 @@ var metaValueSchema = external_exports.object({
   }).passthrough().optional(),
   contacts: external_exports.array(
     external_exports.object({
-      wa_id: external_exports.string().optional(),
+      [META_FIELDS.contactPhone]: external_exports.string().optional(),
+      [META_FIELDS.contactUserId]: external_exports.string().optional(),
       profile: external_exports.object({ name: external_exports.string().optional() }).passthrough().optional()
     }).passthrough()
   ).optional(),
@@ -4142,10 +4923,12 @@ function parseTimestamp(raw) {
   return n;
 }
 function mapMessage(message, phoneNumberId, profileName) {
+  const userId = message[META_FIELDS.messageUserId];
   const type = (message.type ?? "unsupported").toLowerCase();
   const base = {
     wamid: message.id,
-    waId: message.from,
+    waId: message[META_FIELDS.messagePhone] ?? "",
+    ...userId && isWhatsAppUserId(userId) ? { userId } : {},
     timestamp: parseTimestamp(message.timestamp),
     phoneNumberId,
     profileName,
@@ -4284,16 +5067,15 @@ function parseWhatsAppWebhook(payload, expectedPhoneNumberId) {
       if (phoneNumberId) {
         sawOurPhone = true;
       }
-      const contactsByWa = /* @__PURE__ */ new Map();
+      const namesBySender = /* @__PURE__ */ new Map();
       for (const contact of value.contacts ?? []) {
-        if (contact.wa_id) {
-          contactsByWa.set(contact.wa_id, contact.profile?.name);
-        }
+        for (const id of [contact[META_FIELDS.contactPhone], contact[META_FIELDS.contactUserId]]) if (id) namesBySender.set(id, contact.profile?.name);
       }
       for (const message of value.messages ?? []) {
-        inbound.push(
-          mapMessage(message, phoneNumberId || expectedPhoneNumberId, contactsByWa.get(message.from))
-        );
+        if (message.type === "system") continue;
+        const sender = message[META_FIELDS.messagePhone] ?? message[META_FIELDS.messageUserId];
+        if (!sender) continue;
+        inbound.push(mapMessage(message, phoneNumberId || expectedPhoneNumberId, namesBySender.get(sender)));
       }
       for (const status of value.statuses ?? []) {
         const err = status.errors?.[0];
@@ -4330,22 +5112,22 @@ function normalizeWaIdToE164(waId, defaultRegion = "NG") {
   if (!trimmed) {
     return null;
   }
-  let digits = trimmed.replace(/\D/g, "");
-  if (!digits) {
+  let digits2 = trimmed.replace(/\D/g, "");
+  if (!digits2) {
     return null;
   }
   if (trimmed.startsWith("+")) {
-    const e1642 = `+${digits}`;
+    const e1642 = `+${digits2}`;
     return /^\+[1-9][0-9]{7,14}$/.test(e1642) ? e1642 : null;
   }
   if (defaultRegion === "NG") {
-    if (digits.startsWith("0") && digits.length === 11) {
-      digits = `234${digits.slice(1)}`;
-    } else if (digits.length === 10 && (digits.startsWith("7") || digits.startsWith("8") || digits.startsWith("9"))) {
-      digits = `234${digits}`;
+    if (digits2.startsWith("0") && digits2.length === 11) {
+      digits2 = `234${digits2.slice(1)}`;
+    } else if (digits2.length === 10 && (digits2.startsWith("7") || digits2.startsWith("8") || digits2.startsWith("9"))) {
+      digits2 = `234${digits2}`;
     }
   }
-  const e164 = `+${digits}`;
+  const e164 = `+${digits2}`;
   return /^\+[1-9][0-9]{7,14}$/.test(e164) ? e164 : null;
 }
 async function hashPhoneE164(phoneE164, secret) {
@@ -4361,11 +5143,48 @@ async function hashPhoneE164(phoneE164, secret) {
   return [...new Uint8Array(sig)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 function phoneLogToken(phoneE164) {
-  const digits = phoneE164.replace(/\D/g, "");
-  if (digits.length < 4) {
+  if (isUsernameAccountKey(phoneE164)) return "\u2026user";
+  const digits2 = phoneE164.replace(/\D/g, "");
+  if (digits2.length < 4) {
     return "***";
   }
-  return `\u2026${digits.slice(-4)}`;
+  return `\u2026${digits2.slice(-4)}`;
+}
+
+// packages/whatsapp-inbound/src/user-id.ts
+var hashWhatsAppUserId = (userId, secret) => hashPhoneE164(userId, secret);
+var encoder = new TextEncoder();
+var toBase64 = (bytes) => btoa(String.fromCharCode(...bytes));
+var fromBase64 = (text3) => {
+  const raw = atob(text3);
+  const out = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i += 1) out[i] = raw.charCodeAt(i);
+  return out;
+};
+async function sealKey(secret) {
+  const digest = await crypto.subtle.digest("SHA-256", encoder.encode(`wa-user-id:${secret}`));
+  return crypto.subtle.importKey("raw", digest, "AES-GCM", false, ["encrypt", "decrypt"]);
+}
+async function sealWhatsAppUserId(userId, secret) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const data = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await sealKey(secret), encoder.encode(userId)));
+  return `${toBase64(iv)}.${toBase64(data)}`;
+}
+async function openWhatsAppUserId(sealed, secret) {
+  const [iv, data] = sealed.split(".");
+  if (!iv || !data) return null;
+  try {
+    const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: fromBase64(iv) }, await sealKey(secret), fromBase64(data));
+    const userId = new TextDecoder().decode(plain);
+    return isWhatsAppUserId(userId) ? userId : null;
+  } catch {
+    return null;
+  }
+}
+async function allowlistKeys(entries, secret) {
+  return Promise.all(
+    entries.map(async (entry) => isWhatsAppUserId(entry) ? usernameAccountKey(await hashWhatsAppUserId(entry, secret)) : entry)
+  ).then((keys) => keys.filter((key, i) => key !== entries[i] || !isUsernameAccountKey(key)));
 }
 
 // packages/whatsapp-inbound/src/keywords.ts
@@ -8993,22 +9812,22 @@ function redirectArchivedCatalogMatch(input, seeds) {
 }
 
 // packages/conversation/dist/money-read.js
-var MAX_NAIRA = 21e6;
-var MONTH = "(?:january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec)";
-var NOT_MONEY = [
+var MAX_NAIRA2 = 21e6;
+var MONTH2 = "(?:january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec)";
+var NOT_MONEY2 = [
   /(?:https?:\/\/|www\.)\S+|\S+@\S+/g,
   /(?<![\d,.])(?:\+\d[\d\s-]{8,}\d|234[\s-]?[789][01]\d[\d\s-]{6,}\d|0[789][01]\d[\s-]?\d{3}[\s-]?\d{4})(?!\d|,\d)/g,
   /(?<![\d,])(?:19|20)\d\d[-/](?:1[0-2]|0?[1-9])(?:[-/]\d{1,2})?(?!\d)/g,
   /(?<![\d,])\d{1,2}[/.-]\d{1,2}[/.-](?:19|20)?\d\d(?!\d)/g,
-  new RegExp(`(?<![\\d,.])\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH}(?![a-z])(?:,?\\s*(?:19|20)\\d\\d)?`, "g"),
-  new RegExp(`(?<![a-z])${MONTH}\\s+(?:(?:19|20)\\d\\d|\\d{1,2}(?:st|nd|rd|th)?)(?!\\d|,\\d|[a-z])`, "g"),
+  new RegExp(`(?<![\\d,.])\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH2}(?![a-z])(?:,?\\s*(?:19|20)\\d\\d)?`, "g"),
+  new RegExp(`(?<![a-z])${MONTH2}\\s+(?:(?:19|20)\\d\\d|\\d{1,2}(?:st|nd|rd|th)?)(?!\\d|,\\d|[a-z])`, "g"),
   /(?<![\d,])\d{1,2}(?::\d\d)(?!\d)|(?<![\d,.])\d{1,2}\s?[ap]\.?m(?![a-z])\.?/g,
   /(?<![\d,.])\d+(?:st|nd|rd|th)(?![a-z])/g,
   /(?:#|(?<![a-z])(?:ref|reference|invoice|order|booking|receipt|id|code|account|acct)(?![a-z])\.?(?:\s*(?:no\.?|number|#|is))?\s*[:#-]?)\s*[a-z]{0,5}-?\d[\d-]*(?!\d|,\d|[a-z])/g,
   /(?<![a-z0-9])(?!ngn\d|n\d)[a-z]{1,8}[-_]?\d{2,}[a-z0-9-]*/g,
   /(?<![\d,.])\d[\d,]*(?:\.\d+)?\s*(?:litres?|liters?|kg|km|metres?|meters?|sqm|pieces?|pcs|units?|guests?|pax|people|heads?|persons?|rooms?|days?|hours?|hrs?|weeks?|months?|years?|percent|plates?|cartons?|bags?|kva)(?![a-z])|\d+(?:\.\d+)?\s*%/g
 ];
-var UNITS = {
+var UNITS2 = {
   one: 1,
   two: 2,
   three: 3,
@@ -9037,19 +9856,19 @@ var UNITS = {
   eighty: 80,
   ninety: 90
 };
-var UNIT_WORD = Object.keys(UNITS).sort((a, b) => b.length - a.length).join("|");
-var WORD = `(?:${UNIT_WORD}|hundred|thousand|million|grand|half|a|k)`;
-var WORD_RUN = new RegExp(`(?<![a-z0-9])(?<!\\d\\s)(?:${UNIT_WORD}|a|half)(?![a-z])(?:(?:\\s+|-)(?:and\\s+)?${WORD}(?![a-z]))*(\\s*naira(?![a-z]))?`, "g");
-var FIGURE = /(?:(₦|ngn|(?<![a-z])n(?=\d))\s*)?(?<![\d.,])(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(?!\d)(?:(\s*)(k|m|thousand|million|grand)(?![a-z0-9-]))?(\s*naira(?![a-z]))?/g;
-function wordValue(run) {
+var UNIT_WORD2 = Object.keys(UNITS2).sort((a, b) => b.length - a.length).join("|");
+var WORD2 = `(?:${UNIT_WORD2}|hundred|thousand|million|grand|half|a|k)`;
+var WORD_RUN2 = new RegExp(`(?<![a-z0-9])(?<!\\d\\s)(?:${UNIT_WORD2}|a|half)(?![a-z])(?:(?:\\s+|-)(?:and\\s+)?${WORD2}(?![a-z]))*(\\s*naira(?![a-z]))?`, "g");
+var FIGURE2 = /(?:(₦|ngn|(?<![a-z])n(?=\d))\s*)?(?<![\d.,])(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(?!\d)(?:(\s*)(k|m|thousand|million|grand)(?![a-z0-9-]))?(\s*naira(?![a-z]))?/g;
+function wordValue2(run) {
   let total = 0;
   let current = 0;
   const tokens = run.split(/[\s-]+/).filter((t) => t && t !== "and" && t !== "naira");
   for (let i = 0; i < tokens.length; i += 1) {
     const t = tokens[i];
     const next = tokens[i + 1];
-    if (t in UNITS)
-      current += UNITS[t];
+    if (t in UNITS2)
+      current += UNITS2[t];
     else if (t === "half")
       current += 0.5;
     else if (t === "a") {
@@ -9067,27 +9886,27 @@ function wordValue(run) {
   }
   return total + current;
 }
-var blank = (text3, re) => text3.replace(re, (m) => "#".repeat(m.length));
-function findAmounts(input) {
+var blank2 = (text3, re) => text3.replace(re, (m) => "#".repeat(m.length));
+function findAmounts2(input) {
   let text3 = (input ?? "").toLowerCase();
-  for (const re of NOT_MONEY)
-    text3 = blank(text3, re);
+  for (const re of NOT_MONEY2)
+    text3 = blank2(text3, re);
   const found = [];
   const add = (naira, start, raw) => {
-    if (naira > 0 && naira <= MAX_NAIRA)
+    if (naira > 0 && naira <= MAX_NAIRA2)
       found.push({ naira, start, end: start + raw.length });
   };
-  text3 = text3.replace(WORD_RUN, (run, naira, offset) => {
+  text3 = text3.replace(WORD_RUN2, (run, naira, offset) => {
     const scaled = /(?<![a-z])(?:thousand|million|grand|k)(?![a-z])/.test(run);
     if (!scaled && !naira)
       return run;
-    const value = wordValue(run);
+    const value = wordValue2(run);
     if (value < 1e3 && !naira)
       return run;
     add(value, offset, run.replace(/\s+$/, ""));
     return "#".repeat(run.length);
   });
-  for (const m of text3.matchAll(FIGURE)) {
+  for (const m of text3.matchAll(FIGURE2)) {
     const [raw, sign, whole, fraction, gap, scale, naira] = m;
     const base = Number(`${whole.replace(/,/g, "")}${fraction ?? ""}`);
     let factor = 1;
@@ -9104,8 +9923,8 @@ function findAmounts(input) {
   }
   return found.sort((a, b) => a.start - b.start);
 }
-function readMoney(input) {
-  const amounts = [...new Set(findAmounts(input).map((s) => Math.round(s.naira * 100)))];
+function readMoney2(input) {
+  const amounts = [...new Set(findAmounts2(input).map((s) => Math.round(s.naira * 100)))];
   if (amounts.length === 1)
     return { status: "one", amountMinor: amounts[0], amounts };
   return amounts.length === 0 ? { status: "none", amountMinor: null, amounts } : { status: "ambiguous", amountMinor: null, amounts };
@@ -9164,8 +9983,8 @@ function parseGuests(text3) {
 function parseBudgetNaira(text3) {
   const said = /\b(?:budget|max|under)\b/i.exec(text3);
   if (said)
-    return readMoney(text3.slice(said.index)).amountMinor;
-  return /\d\s*k\b/i.test(text3) ? readMoney(text3).amountMinor : null;
+    return readMoney2(text3.slice(said.index)).amountMinor;
+  return /\d\s*k\b/i.test(text3) ? readMoney2(text3).amountMinor : null;
 }
 function parseFreeTextRequest(text3, options) {
   const seeds = (options?.seeds ?? listCatalogSeeds().filter((seed) => categoryAvailability(seed.status) === "full" || seed.status === "archived" && Boolean(seed.redirect_slug))).map((seed) => ({ ...seed, services: seed.services.filter((s) => isServiceOffered(seed.redirect_slug ?? seed.category_slug, s.slug)) }));
@@ -10374,764 +11193,6 @@ function inboundEventToCapture(event) {
   return null;
 }
 
-// packages/core/dist/types.js
-var planAudienceSchema = external_exports.enum(["buyer", "vendor"]);
-var planLimitsSchema = external_exports.object({
-  requestsPerMonth: external_exports.number().int().nonnegative().optional(),
-  vendorsPerRequest: external_exports.number().int().positive().optional(),
-  relayedMessages: external_exports.number().int().nonnegative().optional(),
-  aiSuggestions: external_exports.number().int().nonnegative().optional(),
-  standingAlerts: external_exports.number().int().nonnegative().optional(),
-  whatsappEnabled: external_exports.boolean().optional(),
-  bookingFeeWaived: external_exports.boolean().optional(),
-  leadAlertsPerMonth: external_exports.number().int().nonnegative().optional(),
-  chatMessages: external_exports.number().int().nonnegative().optional(),
-  /** Max service coverage rows a vendor may save on their profile. */
-  maxServiceAreas: external_exports.number().int().positive().optional(),
-  /** Preferred plan-cap name for coverage rows (Prompt 42). */
-  maxCoverageLocations: external_exports.number().int().positive().optional(),
-  /** Whether the vendor may select statewide cover (All of State). */
-  allowStatewide: external_exports.boolean().optional(),
-  /** Max distinct states in a vendor coverage set. */
-  maxStates: external_exports.number().int().positive().optional(),
-  /** Voice notes from WhatsApp may go into a chat or a request. */
-  voiceNotes: external_exports.boolean().optional(),
-  /** Chat photos each month. Absent on a paid plan: only the message allowance counts. */
-  photosPerMonth: external_exports.number().int().nonnegative().optional(),
-  /** How many messages each counts as on this plan, instead of the general setting. */
-  textWeight: external_exports.number().int().positive().optional(),
-  photoWeight: external_exports.number().int().positive().optional(),
-  voiceWeight: external_exports.number().int().positive().optional()
-}).strict();
-var planFeaturesSchema = external_exports.object({
-  label: external_exports.string(),
-  summary: external_exports.string(),
-  enabled: external_exports.boolean().default(true),
-  /** Starter (and later plans) may enable Autopilot negotiation. */
-  autopilotEnabled: external_exports.boolean().optional().default(false)
-}).strict();
-var planDefinitionSchema = external_exports.object({
-  id: external_exports.string().min(1),
-  slug: external_exports.string().min(1),
-  audience: planAudienceSchema,
-  name: external_exports.string().min(1),
-  /** Placeholder price in kobo; editable via admin later. */
-  priceMinor: external_exports.number().int().nonnegative(),
-  periodDays: external_exports.number().int().positive(),
-  currency: external_exports.literal("NGN"),
-  limits: planLimitsSchema,
-  features: planFeaturesSchema,
-  disabled: external_exports.boolean().default(false)
-}).strict();
-var entitlementActionSchema = external_exports.enum([
-  "start_request",
-  "contact_vendors",
-  "relay_message",
-  "ai_suggestion",
-  "send_whatsapp",
-  "select_service_area"
-]);
-var usageEventTypeSchema = external_exports.enum([
-  "ai_tokens",
-  "ai_call",
-  "wa_service",
-  "wa_utility",
-  "wa_template",
-  "sms",
-  "stt",
-  "stt_minute",
-  "places",
-  "push",
-  "email",
-  "request",
-  "vendor_contact",
-  "relay_message",
-  "ai_suggestion",
-  "assist_suggestion",
-  "autopilot_session",
-  "lead_alert",
-  "chat_message"
-]);
-
-// packages/core/dist/plans.js
-var PLAN_CATALOGUE = [
-  planDefinitionSchema.parse({
-    id: "plan_buyer_free",
-    slug: "buyer_free",
-    audience: "buyer",
-    name: "Free",
-    priceMinor: 0,
-    periodDays: 30,
-    currency: "NGN",
-    limits: {
-      requestsPerMonth: 2,
-      vendorsPerRequest: 4,
-      relayedMessages: 30,
-      aiSuggestions: 10,
-      standingAlerts: 1,
-      whatsappEnabled: false,
-      bookingFeeWaived: false
-    },
-    features: {
-      label: "Buyer Free",
-      summary: "Try AskAlert with a small monthly allowance.",
-      enabled: true
-    },
-    disabled: false
-  }),
-  planDefinitionSchema.parse({
-    id: "plan_buyer_starter",
-    slug: "buyer_starter",
-    audience: "buyer",
-    name: "Starter",
-    priceMinor: 3e5,
-    periodDays: 30,
-    currency: "NGN",
-    limits: {
-      requestsPerMonth: 6,
-      vendorsPerRequest: 8,
-      relayedMessages: 150,
-      aiSuggestions: 60,
-      standingAlerts: 3,
-      whatsappEnabled: true,
-      bookingFeeWaived: true
-    },
-    features: {
-      label: "Buyer Starter",
-      summary: "More asks, WhatsApp chat, booking fee waived.",
-      enabled: true,
-      autopilotEnabled: true
-    },
-    disabled: false
-  }),
-  planDefinitionSchema.parse({
-    id: "plan_vendor_free",
-    slug: "vendor_free",
-    audience: "vendor",
-    name: "Vendor Free",
-    priceMinor: 0,
-    periodDays: 30,
-    currency: "NGN",
-    limits: {
-      leadAlertsPerMonth: 20,
-      chatMessages: 60,
-      whatsappEnabled: true,
-      maxServiceAreas: 3,
-      maxCoverageLocations: 3,
-      allowStatewide: false,
-      maxStates: 1
-    },
-    features: {
-      label: "Vendor Free",
-      summary: "Lead alerts with digest fallback. Earn more after paid bookings.",
-      enabled: true
-    },
-    disabled: false
-  }),
-  planDefinitionSchema.parse({
-    id: "plan_vendor_pro",
-    slug: "vendor_pro",
-    audience: "vendor",
-    name: "Vendor Pro",
-    priceMinor: 0,
-    periodDays: 30,
-    currency: "NGN",
-    limits: {
-      leadAlertsPerMonth: 1e4,
-      chatMessages: 1e4,
-      whatsappEnabled: true,
-      maxServiceAreas: 15,
-      maxCoverageLocations: 15,
-      allowStatewide: true,
-      maxStates: 3
-    },
-    features: {
-      label: "Vendor Pro",
-      summary: "Unlimited lead alerts, priority matching, more coverage.",
-      enabled: true
-    },
-    disabled: false
-  })
-];
-function listPlans(includeDisabled = false) {
-  return PLAN_CATALOGUE.filter((plan) => includeDisabled || !plan.disabled);
-}
-function getPlanById(planId) {
-  return PLAN_CATALOGUE.find((plan) => plan.id === planId);
-}
-function defaultPlanForAudience(audience) {
-  const plan = listPlans().find((item) => item.audience === audience && item.priceMinor === 0);
-  if (!plan) {
-    throw new Error(`No free plan configured for ${audience}`);
-  }
-  return plan;
-}
-
-// packages/core/dist/entitlements.js
-function ratioUsed(used, limit) {
-  if (limit <= 0) {
-    return used > 0 ? 1 : 0;
-  }
-  return used / limit;
-}
-function decideAgainstLimit(options) {
-  const { used, limit, units, blockReason, warnReason, nextStep } = options;
-  const after = used + units;
-  if (after > limit) {
-    return {
-      outcome: "block",
-      remaining: Math.max(0, limit - used),
-      limit,
-      reason: blockReason,
-      nextStep
-    };
-  }
-  const usedRatio = ratioUsed(after, limit);
-  if (usedRatio >= 0.8) {
-    return {
-      outcome: "warn_at_80",
-      remaining: Math.max(0, limit - after),
-      limit,
-      reason: warnReason,
-      nextStep
-    };
-  }
-  return {
-    outcome: "allow",
-    remaining: Math.max(0, limit - after),
-    limit
-  };
-}
-function isSubscriptionActive(state, now = /* @__PURE__ */ new Date()) {
-  if (state.status !== "active") {
-    return false;
-  }
-  if (!state.endsAt) {
-    return true;
-  }
-  const ends = Date.parse(state.endsAt);
-  if (Number.isNaN(ends)) {
-    return false;
-  }
-  return ends > now.getTime();
-}
-function getActivePlan(state, now = /* @__PURE__ */ new Date()) {
-  if (!isSubscriptionActive(state, now) && !(state.limits && state.status === "active")) {
-    return null;
-  }
-  const known = getPlanById(state.planId);
-  if (!state.limits) {
-    return known ?? null;
-  }
-  return { ...known ?? { ...defaultPlanForAudience(state.audience), id: state.planId }, limits: state.limits };
-}
-function checkEntitlement(state, action, context = {}) {
-  const now = context.now ?? /* @__PURE__ */ new Date();
-  const plan = getActivePlan(state, now);
-  if (!plan) {
-    return {
-      outcome: "block",
-      remaining: 0,
-      limit: 0,
-      reason: "Your plan period has ended.",
-      nextStep: "Renew Free or get Starter to keep asking."
-    };
-  }
-  const limits = plan.limits;
-  const topUp = plan.audience === "buyer" ? "Top up or get Starter." : "Wait for next month or earn more lead alerts.";
-  switch (action) {
-    case "start_request": {
-      const limit = limits.requestsPerMonth ?? 0;
-      return decideAgainstLimit({
-        used: state.usage.requests,
-        limit,
-        units: 1,
-        blockReason: "You have used all requests for this month.",
-        warnReason: "You are close to your monthly request limit.",
-        nextStep: topUp
-      });
-    }
-    case "contact_vendors": {
-      const limit = limits.vendorsPerRequest ?? 0;
-      const vendors = context.vendorsOnRequest ?? state.usage.vendorContacts;
-      return decideAgainstLimit({
-        used: vendors,
-        limit,
-        units: 1,
-        blockReason: "This request already has the maximum number of vendors.",
-        warnReason: "You are near the vendor limit for this request.",
-        nextStep: "Upgrade to Starter for more vendors per ask."
-      });
-    }
-    case "relay_message": {
-      const limit = limits.relayedMessages ?? limits.chatMessages ?? 0;
-      const used = plan.audience === "vendor" ? state.usage.chatMessages : state.usage.relayedMessages;
-      return decideAgainstLimit({
-        used,
-        limit,
-        units: 1,
-        blockReason: "You have used all chat messages for this month.",
-        warnReason: "You are close to your chat message limit.",
-        nextStep: topUp
-      });
-    }
-    case "ai_suggestion": {
-      const limit = limits.aiSuggestions ?? 0;
-      return decideAgainstLimit({
-        used: state.usage.aiSuggestions,
-        limit,
-        units: 1,
-        blockReason: "You have used all AI suggestions for this month.",
-        warnReason: "You are close to your AI suggestion limit.",
-        nextStep: topUp
-      });
-    }
-    case "send_whatsapp": {
-      if (!limits.whatsappEnabled) {
-        return {
-          outcome: "block",
-          remaining: 0,
-          limit: 0,
-          reason: "WhatsApp chat is not included on your plan.",
-          nextStep: "Get Starter to message on WhatsApp."
-        };
-      }
-      if (plan.audience === "vendor") {
-        const limit = (limits.leadAlertsPerMonth ?? 0) + state.bonusLeadAlerts;
-        return decideAgainstLimit({
-          used: state.usage.leadAlerts,
-          limit,
-          units: 1,
-          blockReason: "You have used all lead alerts for this month.",
-          warnReason: "You are close to your lead alert limit.",
-          nextStep: "Complete a platform-paid booking to earn more alerts."
-        });
-      }
-      return { outcome: "allow" };
-    }
-    case "select_service_area": {
-      const limit = limits.maxCoverageLocations ?? limits.maxServiceAreas ?? 3;
-      const used = context.serviceAreaCount ?? 0;
-      return decideAgainstLimit({
-        used,
-        limit,
-        units: 1,
-        blockReason: "Your plan only allows this many service locations.",
-        warnReason: "You are near your service location limit.",
-        nextStep: plan.audience === "vendor" ? "Upgrade to Vendor Pro for more coverage areas." : topUp
-      });
-    }
-    default: {
-      const _exhaustive = action;
-      return _exhaustive;
-    }
-  }
-}
-
-// packages/core/dist/cost.js
-var DEFAULT_UNIT_COSTS = {
-  costsMinor: {
-    ai_tokens: 50,
-    ai_call: 200,
-    ai_suggestion: 200,
-    assist_suggestion: 200,
-    autopilot_session: 500,
-    wa_service: 350,
-    wa_utility: 250,
-    wa_template: 400,
-    sms: 500,
-    stt: 150,
-    stt_minute: 150,
-    places: 100,
-    push: 5,
-    email: 20,
-    request: 0,
-    vendor_contact: 0,
-    relay_message: 0,
-    lead_alert: 0,
-    chat_message: 0
-  }
-};
-function estimateCost(event, settings = DEFAULT_UNIT_COSTS) {
-  if (!Number.isInteger(event.units) || event.units < 0) {
-    throw new Error("units must be a non-negative integer.");
-  }
-  const unit = settings.costsMinor[event.type] ?? 0;
-  if (!Number.isInteger(unit) || unit < 0) {
-    throw new Error(`Unit cost for ${event.type} must be a non-negative integer (kobo).`);
-  }
-  return unit * event.units;
-}
-
-// packages/core/dist/notification-types.js
-var notificationEventTypeSchema = external_exports.enum([
-  "quotes_ready",
-  "vendor_replied",
-  "lead_alert",
-  "booking_confirmed",
-  "payment_issue",
-  "reminder",
-  "tip",
-  "vendor_status",
-  "vendor_event"
-]);
-var notificationPrioritySchema = external_exports.enum(["critical", "high", "normal", "low"]);
-var notificationChannelSchema = external_exports.enum([
-  "in_app",
-  "push",
-  "email",
-  "whatsapp",
-  "sms"
-]);
-
-// packages/core/dist/notification-router.js
-var ESCALATION_DELAY_MINUTES = {
-  critical: 5,
-  high: 30,
-  normal: 120,
-  low: 24 * 60
-};
-
-// packages/core/dist/vendor-status-delivery.js
-var preferencesRowSchema = external_exports.object({
-  channels_by_event: external_exports.record(external_exports.string(), external_exports.array(notificationChannelSchema)).nullish(),
-  quiet_hours: external_exports.object({
-    startHour: external_exports.number().int().min(0).max(23),
-    endHour: external_exports.number().int().min(0).max(23)
-  }).nullish()
-}).nullish();
-var claimedVendorStatusEmailSchema = external_exports.object({
-  outbox_id: external_exports.string().uuid(),
-  user_id: external_exports.string().uuid(),
-  // A status kind (submitted, needs_info, approved, reinstated, rejected, suspended) or a vendor event kind (new_lead, ...).
-  kind: external_exports.string().regex(/^[a-z_]{1,40}$/),
-  title: external_exports.string().min(1).max(200),
-  body: external_exports.string().min(1).max(500),
-  url: external_exports.string().max(300),
-  email: external_exports.string().nullable(),
-  email_verified: external_exports.boolean(),
-  preferences: external_exports.unknown(),
-  email_enabled: external_exports.boolean()
-});
-
-// packages/core/dist/mission-state.js
-var missionStatusSchema = external_exports.enum([
-  "DRAFT",
-  "CLARIFYING",
-  "SEARCHING",
-  "OUTREACH",
-  "COLLECTING",
-  "RANKING",
-  "AWAITING_USER",
-  "BOOKED",
-  "EXPIRED",
-  "CANCELLED"
-]);
-
-// packages/core/dist/buyer-milestones.js
-var MILESTONE_NUDGE_INTERVAL_MS = {
-  shortlist_reminder: 24 * 60 * 60 * 1e3,
-  nothing_yet: 2 * 60 * 60 * 1e3,
-  vendors_contacted: 60 * 60 * 1e3,
-  first_quote: 30 * 60 * 1e3,
-  quotes_ready: 60 * 60 * 1e3,
-  shortlist_ready: 60 * 60 * 1e3
-};
-function parseChooseButtonReply(replyId) {
-  const match = /^bf:choose:([0-9a-f-]{36}):([123])(?::([0-9a-f-]{36}):(\d{1,12}))?$/i.exec(replyId.trim());
-  if (!match) {
-    return null;
-  }
-  return {
-    requestId: match[1],
-    choice: Number(match[2]),
-    quoteId: match[3] ?? null,
-    listAtSeconds: match[4] ? Number(match[4]) : null
-  };
-}
-function parseAskQuestionButtonReply(replyId) {
-  const match = /^bf:ask:([0-9a-f-]{36}):([0-9a-f-]{36})$/i.exec(replyId.trim());
-  if (!match) {
-    return null;
-  }
-  return { requestId: match[1], quoteId: match[2] };
-}
-function parseAssistSuggestionButtonReply(replyId) {
-  const match = /^assist:(send|edit|skip):([0-9a-f-]{36})$/i.exec(replyId.trim());
-  if (!match) {
-    return null;
-  }
-  return {
-    action: match[1].toLowerCase(),
-    suggestionId: match[2]
-  };
-}
-
-// packages/core/dist/matching.js
-var rankingWeightsSchema = external_exports.object({
-  price: external_exports.number().min(0).max(1),
-  rating: external_exports.number().min(0).max(1),
-  response_speed: external_exports.number().min(0).max(1),
-  proximity: external_exports.number().min(0).max(1),
-  fit: external_exports.number().min(0).max(1)
-}).strict();
-var vendorVerificationTierSchema = external_exports.enum(["phone", "id", "business", "trusted"]);
-var vendorProfileStatusSchema = external_exports.enum([
-  "draft",
-  "pending_review",
-  "approved",
-  "rejected",
-  "suspended"
-]);
-
-// packages/core/dist/outreach-limits.js
-var missionCandidateStatusSchema = external_exports.enum([
-  "selected",
-  "contacted",
-  "nudged",
-  "responded",
-  "ignored",
-  "declined"
-]);
-
-// packages/core/dist/quote-rank.js
-var offerStatusSchema = external_exports.enum(["pending", "accepted", "declined", "expired"]);
-var bookingStatusSchema = external_exports.enum([
-  "awaiting_payment",
-  "paid",
-  "cancelled",
-  "completed"
-]);
-
-// packages/core/dist/simulated-vendors.js
-var simulatedVendorsInputSchema = external_exports.object({
-  useSimulatedVendors: external_exports.literal(true),
-  missionId: external_exports.string().min(1),
-  vendorProfileId: external_exports.string().uuid(),
-  vendorUserId: external_exports.string().uuid(),
-  budgetMinMinor: external_exports.number().int().nonnegative().optional(),
-  budgetMaxMinor: external_exports.number().int().nonnegative().optional(),
-  seed: external_exports.string().optional(),
-  now: external_exports.date().optional()
-}).strict();
-
-// packages/core/dist/booking-copy.js
-var money = (minor) => {
-  const value = minor ?? 0;
-  return new Intl.NumberFormat("en-NG", {
-    style: "currency",
-    currency: "NGN",
-    minimumFractionDigits: value % 100 === 0 ? 0 : 2,
-    maximumFractionDigits: 2
-  }).format(value / 100);
-};
-
-// packages/core/dist/web-links.js
-var encode = (value) => encodeURIComponent(value);
-var NOTIFICATION_SETTINGS_PATH = {
-  buyer: "/app/notifications/settings/",
-  vendor: "/vendor/notifications/settings/"
-};
-var webLinks = {
-  request: (requestId) => `/app/request/open/?id=${encode(requestId)}`,
-  requestDone: (requestId, quoteId) => `/app/request/done/?id=${encode(requestId)}${quoteId ? `&quote=${encode(quoteId)}` : ""}`,
-  requests: () => "/app/requests/",
-  quote: (requestId, quoteId) => `/app/request/open/?id=${encode(requestId)}${quoteId ? `&quote=${encode(quoteId)}` : ""}`,
-  booking: (bookingId) => `/app/bookings/?id=${encode(bookingId)}`,
-  chat: (chatId) => `/app/chat/open/?id=${encode(chatId)}`,
-  payment: (reference) => `/app/payment/return/?tx_ref=${encode(reference)}`,
-  invoice: (paymentId) => `/checkout/?id=${encode(paymentId)}`,
-  review: (requestId) => `/app/request/done/?id=${encode(requestId)}`,
-  account: () => "/app/account/",
-  plan: () => "/app/plan/",
-  credits: () => "/app/credits/",
-  help: () => "/app/help/",
-  notificationSettings: (mode = "buyer") => NOTIFICATION_SETTINGS_PATH[mode],
-  vendor: {
-    home: () => "/vendor/",
-    lead: (leadId) => `/vendor/leads/?lead=${encode(leadId)}`,
-    leads: () => "/vendor/leads/",
-    quotes: () => "/vendor/quotes/",
-    booking: (bookingId) => `/vendor/bookings/detail/?id=${encode(bookingId)}`,
-    bookings: () => "/vendor/bookings/",
-    chat: (conversationId) => `/vendor/chat/open/?id=${encode(conversationId)}`,
-    earnings: () => "/vendor/earnings/",
-    payout: () => "/vendor/account/payout/",
-    plan: () => "/vendor/plan/",
-    credits: () => "/vendor/credits/",
-    profile: () => "/vendor/profile/",
-    account: () => "/vendor/account/",
-    onboarding: () => "/vendor/onboarding/",
-    /** There is one help page, shared by buyers and vendors. */
-    help: () => "/app/help/"
-  }
-};
-var UUID_OR_ID = "([A-Za-z0-9_-]{1,80})";
-var OLD_LINK_SHAPES = [
-  {
-    shape: "/app/request/<id>/success",
-    test: new RegExp(`^/app/request/${UUID_OR_ID}/success/?$`),
-    to: (m) => webLinks.requestDone(m[1])
-  },
-  {
-    shape: "/app/request/<id>",
-    test: new RegExp(`^/app/request/(?!open/?$|done/?$)${UUID_OR_ID}/?$`),
-    to: (m) => webLinks.request(m[1])
-  },
-  {
-    shape: "/app/chat/<id>",
-    test: new RegExp(`^/app/chat/(?!open/?$)${UUID_OR_ID}/?$`),
-    to: (m) => webLinks.chat(m[1])
-  },
-  {
-    // The id in this old link was a booking id, which cannot be turned into a request id without the database. The
-    // database repairs stored links properly (notification_fixed_link). A link already sent lands on the request list.
-    shape: "/app/requests/detail/?id=<booking>",
-    test: /^\/app\/requests\/detail\/?(\?|$)/,
-    to: () => webLinks.requests()
-  },
-  {
-    shape: "/app/invoice/?id=<payment>",
-    test: /^\/app\/invoice\/?\?id=([^&#]+)/,
-    to: (m) => `/checkout/?id=${m[1]}`
-  },
-  { shape: "/app/?tab=plan", test: /^\/app\/?\?tab=plan\b/, to: () => webLinks.plan() },
-  { shape: "/app/?tab=credits", test: /^\/app\/?\?tab=credits\b/, to: () => webLinks.credits() },
-  { shape: "/app/?help=1", test: /^\/app\/?\?help=/, to: () => webLinks.help() },
-  { shape: "/app/claims/", test: /^\/app\/claims\/?$/, to: () => "/app/disputes/" },
-  { shape: "/app/chats/<id>", test: new RegExp(`^/app/chats/${UUID_OR_ID}/?$`), to: (m) => webLinks.chat(m[1]) },
-  { shape: "/vendor/?tab=home", test: /^\/vendor\/?\?tab=home\b/, to: () => webLinks.vendor.home() },
-  { shape: "/vendor/?tab=profile", test: /^\/vendor\/?\?tab=profile\b/, to: () => webLinks.vendor.profile() },
-  { shape: "/vendor/bank-account/", test: /^\/vendor\/bank-account\/?$/, to: () => webLinks.vendor.payout() },
-  { shape: "/vendor/help/", test: /^\/vendor\/help\/?$/, to: () => webLinks.help() }
-];
-var OLD_LINK_SHAPE_NAMES = OLD_LINK_SHAPES.map((rule) => rule.shape);
-
-// packages/core/dist/money-read.js
-var MAX_NAIRA2 = 21e6;
-var MONTH2 = "(?:january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec)";
-var NOT_MONEY2 = [
-  /(?:https?:\/\/|www\.)\S+|\S+@\S+/g,
-  /(?<![\d,.])(?:\+\d[\d\s-]{8,}\d|234[\s-]?[789][01]\d[\d\s-]{6,}\d|0[789][01]\d[\s-]?\d{3}[\s-]?\d{4})(?!\d|,\d)/g,
-  /(?<![\d,])(?:19|20)\d\d[-/](?:1[0-2]|0?[1-9])(?:[-/]\d{1,2})?(?!\d)/g,
-  /(?<![\d,])\d{1,2}[/.-]\d{1,2}[/.-](?:19|20)?\d\d(?!\d)/g,
-  new RegExp(`(?<![\\d,.])\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH2}(?![a-z])(?:,?\\s*(?:19|20)\\d\\d)?`, "g"),
-  new RegExp(`(?<![a-z])${MONTH2}\\s+(?:(?:19|20)\\d\\d|\\d{1,2}(?:st|nd|rd|th)?)(?!\\d|,\\d|[a-z])`, "g"),
-  /(?<![\d,])\d{1,2}(?::\d\d)(?!\d)|(?<![\d,.])\d{1,2}\s?[ap]\.?m(?![a-z])\.?/g,
-  /(?<![\d,.])\d+(?:st|nd|rd|th)(?![a-z])/g,
-  /(?:#|(?<![a-z])(?:ref|reference|invoice|order|booking|receipt|id|code|account|acct)(?![a-z])\.?(?:\s*(?:no\.?|number|#|is))?\s*[:#-]?)\s*[a-z]{0,5}-?\d[\d-]*(?!\d|,\d|[a-z])/g,
-  /(?<![a-z0-9])(?!ngn\d|n\d)[a-z]{1,8}[-_]?\d{2,}[a-z0-9-]*/g,
-  /(?<![\d,.])\d[\d,]*(?:\.\d+)?\s*(?:litres?|liters?|kg|km|metres?|meters?|sqm|pieces?|pcs|units?|guests?|pax|people|heads?|persons?|rooms?|days?|hours?|hrs?|weeks?|months?|years?|percent|plates?|cartons?|bags?|kva)(?![a-z])|\d+(?:\.\d+)?\s*%/g
-];
-var UNITS2 = {
-  one: 1,
-  two: 2,
-  three: 3,
-  four: 4,
-  five: 5,
-  six: 6,
-  seven: 7,
-  eight: 8,
-  nine: 9,
-  ten: 10,
-  eleven: 11,
-  twelve: 12,
-  thirteen: 13,
-  fourteen: 14,
-  fifteen: 15,
-  sixteen: 16,
-  seventeen: 17,
-  eighteen: 18,
-  nineteen: 19,
-  twenty: 20,
-  thirty: 30,
-  forty: 40,
-  fifty: 50,
-  sixty: 60,
-  seventy: 70,
-  eighty: 80,
-  ninety: 90
-};
-var UNIT_WORD2 = Object.keys(UNITS2).sort((a, b) => b.length - a.length).join("|");
-var WORD2 = `(?:${UNIT_WORD2}|hundred|thousand|million|grand|half|a|k)`;
-var WORD_RUN2 = new RegExp(`(?<![a-z0-9])(?<!\\d\\s)(?:${UNIT_WORD2}|a|half)(?![a-z])(?:(?:\\s+|-)(?:and\\s+)?${WORD2}(?![a-z]))*(\\s*naira(?![a-z]))?`, "g");
-var FIGURE2 = /(?:(₦|ngn|(?<![a-z])n(?=\d))\s*)?(?<![\d.,])(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(?!\d)(?:(\s*)(k|m|thousand|million|grand)(?![a-z0-9-]))?(\s*naira(?![a-z]))?/g;
-function wordValue2(run) {
-  let total = 0;
-  let current = 0;
-  const tokens = run.split(/[\s-]+/).filter((t) => t && t !== "and" && t !== "naira");
-  for (let i = 0; i < tokens.length; i += 1) {
-    const t = tokens[i];
-    const next = tokens[i + 1];
-    if (t in UNITS2)
-      current += UNITS2[t];
-    else if (t === "half")
-      current += 0.5;
-    else if (t === "a") {
-      if (next !== "half" && current === 0 && tokens[i - 1] !== "half")
-        current = 1;
-    } else if (t === "hundred")
-      current = (current || 1) * 100;
-    else if (t === "million") {
-      total += (current || 1) * 1e6;
-      current = 0;
-    } else {
-      total += (current || 1) * 1e3;
-      current = 0;
-    }
-  }
-  return total + current;
-}
-var blank2 = (text3, re) => text3.replace(re, (m) => "#".repeat(m.length));
-function findAmounts2(input) {
-  let text3 = (input ?? "").toLowerCase();
-  for (const re of NOT_MONEY2)
-    text3 = blank2(text3, re);
-  const found = [];
-  const add = (naira, start, raw) => {
-    if (naira > 0 && naira <= MAX_NAIRA2)
-      found.push({ naira, start, end: start + raw.length });
-  };
-  text3 = text3.replace(WORD_RUN2, (run, naira, offset) => {
-    const scaled = /(?<![a-z])(?:thousand|million|grand|k)(?![a-z])/.test(run);
-    if (!scaled && !naira)
-      return run;
-    const value = wordValue2(run);
-    if (value < 1e3 && !naira)
-      return run;
-    add(value, offset, run.replace(/\s+$/, ""));
-    return "#".repeat(run.length);
-  });
-  for (const m of text3.matchAll(FIGURE2)) {
-    const [raw, sign, whole, fraction, gap, scale, naira] = m;
-    const base = Number(`${whole.replace(/,/g, "")}${fraction ?? ""}`);
-    let factor = 1;
-    if (scale === "m" || scale === "million")
-      factor = 1e6;
-    else if (scale)
-      factor = 1e3;
-    if (scale === "m" && gap && !sign && !naira)
-      continue;
-    const marked = Boolean(sign || scale || naira || whole.includes(","));
-    if (!marked && (base < 1e3 || base >= 1990 && base <= 2099))
-      continue;
-    add(Math.round(base * factor * 100) / 100, m.index, raw.replace(/\s+$/, ""));
-  }
-  return found.sort((a, b) => a.start - b.start);
-}
-function readMoney2(input) {
-  const amounts = [...new Set(findAmounts2(input).map((s) => Math.round(s.naira * 100)))];
-  if (amounts.length === 1)
-    return { status: "one", amountMinor: amounts[0], amounts };
-  return amounts.length === 0 ? { status: "none", amountMinor: null, amounts } : { status: "ambiguous", amountMinor: null, amounts };
-}
-function replaceAmounts(input, replacement) {
-  let out = input ?? "";
-  for (const span of findAmounts2(out).reverse())
-    out = `${out.slice(0, span.start)}${replacement}${out.slice(span.end)}`;
-  return out;
-}
-
 // packages/whatsapp-inbound/src/entitlement-gate.ts
 var LINK_OUT_COOLDOWN_MS = 24 * 60 * 60 * 1e3;
 function linkOutBody(options) {
@@ -11188,8 +11249,8 @@ function initialOutboxStatus(config, phoneE164) {
   }
   if (config.replyMode === "allowlist") {
     const allowed2 = config.allowlist.map((n) => n.replace(/\D/g, ""));
-    const digits = phoneE164.replace(/\D/g, "");
-    return allowed2.includes(digits) ? "queued" : "skipped";
+    const digits2 = phoneE164.replace(/\D/g, "");
+    return allowed2.includes(digits2) ? "queued" : "skipped";
   }
   if (config.replyMode === "live") {
     return "queued";
@@ -11264,7 +11325,8 @@ var NAME = `@?(?!(?:${HANDLE_STOP})(?![a-z0-9._]))[a-z0-9._]{3,}`;
 var HANDLE_FORMS = [
   new RegExp(`()(?<![a-z])(?:instagram|insta|snapchat|snap|ig)\\s*(?:[:=]|\\s[-\u2013\u2014]\\s)\\s*${NAME}`, "gi"),
   new RegExp(`((?<![a-z])(?:my|our|add|follow|me\\s+on)\\s+(?:insta|ig|snap)\\s+(?:(?:is|na)\\s+)?)${NAME}`, "gi"),
-  new RegExp(`(^\\s*|[.!?,;:]\\s*)(?:insta|ig|snap)\\s+${NAME}(?=\\s*(?:$|[.!?,;]))`, "gi")
+  new RegExp(`(^\\s*|[.!?,;:]\\s*)(?:insta|ig|snap)\\s+${NAME}(?=\\s*(?:$|[.!?,;]))`, "gi"),
+  new RegExp(`((?<![a-z])(?:whats\\s?app|wa)\\s+(?:user\\s?name|handle)\\s*(?:is\\s|:|=)\\s*)@?[a-z0-9._]{3,}`, "gi")
 ];
 function replaceDigitLookalikes(input) {
   return input.replace(/[Oo]/g, "0").replace(/[Il|]/g, "1").replace(/[Ss]/g, "5").replace(/[Bb]/g, "8");
@@ -11331,6 +11393,11 @@ function maskContactDetails(text3) {
     reasons.add("link");
     return MASK;
   });
+  const withoutIds = replaceWhatsAppUserIds(next, MASK);
+  if (withoutIds !== next) {
+    next = withoutIds;
+    reasons.add("social");
+  }
   const handleRe = /(^|[\s(])[@#][A-Za-z0-9._]{2,}\b/g;
   if (handleRe.test(next)) {
     next = next.replace(handleRe, `$1${MASK}`);
@@ -11378,6 +11445,20 @@ function maskContactDetails(text3) {
     masked: reasons.size > 0,
     reasons: [...reasons]
   };
+}
+
+// packages/channels/dist/whatsapp/send-gate.js
+function digits(value) {
+  return value.replace(/\D/g, "");
+}
+function isAllowlisted(allowlist, phone) {
+  const want = digits(phone);
+  if (!want)
+    return false;
+  for (const entry of allowlist)
+    if (digits(entry) === want)
+      return true;
+  return false;
 }
 
 // packages/channels/dist/whatsapp/templates/types.js
@@ -11837,7 +11918,8 @@ var EXT = {
   "audio/mpeg": "mp3",
   "audio/mp4": "m4a",
   "audio/aac": "aac",
-  "audio/amr": "amr"
+  "audio/amr": "amr",
+  "audio/webm": "webm"
 };
 function sniffChatMedia(bytes) {
   const at = (offset, text3) => [...text3].every((char, i) => bytes[offset + i] === char.charCodeAt(0));
@@ -11851,6 +11933,8 @@ function sniffChatMedia(bytes) {
     return image("image/webp");
   if (at(0, "OggS"))
     return voice("audio/ogg");
+  if (bytes[0] === 26 && bytes[1] === 69 && bytes[2] === 223 && bytes[3] === 163)
+    return voice("audio/webm");
   if (at(0, "#!AMR"))
     return voice("audio/amr");
   if (at(4, "ftypM4A") || at(4, "ftypmp42") || at(4, "ftypisom"))
@@ -12350,7 +12434,7 @@ async function maybeTranscribe(runtime, input, bytes, mimeType, now) {
 // packages/channels/dist/whatsapp/booking-wa.js
 var BOOKING_BUTTON_PREFIX = "bk1.";
 var BOOKING_BUTTON_TTL_MS = 7 * 24 * 60 * 60 * 1e3;
-var encoder = new TextEncoder();
+var encoder2 = new TextEncoder();
 function b64url(bytes) {
   let bin = "";
   for (const b of bytes)
@@ -12363,8 +12447,8 @@ function fromB64url(text3) {
   return Uint8Array.from(bin, (c) => c.charCodeAt(0));
 }
 async function hmac(secret, message) {
-  const key = await crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  return new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(message)));
+  const key = await crypto.subtle.importKey("raw", encoder2.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder2.encode(message)));
 }
 function dashed(hex) {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
@@ -12408,7 +12492,7 @@ function timingSafeEqual(a, b) {
   return diff === 0;
 }
 async function bookingButtonHash(token) {
-  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(token)));
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", encoder2.encode(token)));
   return b64url(digest);
 }
 function paymentCheckoutUrl(siteUrl, paymentId) {
@@ -12422,7 +12506,7 @@ function bookingLatestUrl(siteUrl, page) {
   return `${siteUrl.replace(/\/$/, "")}${path}`;
 }
 function amountMinorFrom(text3) {
-  return readMoney2(text3).amountMinor;
+  return readMoney(text3).amountMinor;
 }
 function flag(text3, topicRe) {
   const topic = { source: `(?:${topicRe.source})` };
@@ -12438,8 +12522,8 @@ function flag(text3, topicRe) {
 function parseBookingInput(kind, text3) {
   const trimmed = text3.trim();
   if (kind === "visit_code") {
-    const digits = trimmed.replace(/(?<=\d)[\s-]+(?=\d)/g, "").match(/\d+/g) ?? [];
-    return digits.length === 1 && digits[0].length === 4 ? { ok: true, code: digits[0], includesMaterials: null, includesTransport: null, conditions: "", confidence: "high" } : { ok: false, reason: "no_code" };
+    const digits2 = trimmed.replace(/(?<=\d)[\s-]+(?=\d)/g, "").match(/\d+/g) ?? [];
+    return digits2.length === 1 && digits2[0].length === 4 ? { ok: true, code: digits2[0], includesMaterials: null, includesTransport: null, conditions: "", confidence: "high" } : { ok: false, reason: "no_code" };
   }
   if (kind === "issue") {
     return trimmed.length >= 5 ? { ok: true, includesMaterials: null, includesTransport: null, conditions: trimmed.slice(0, 500), confidence: "high" } : { ok: false, reason: "too_short" };
@@ -12790,9 +12874,9 @@ function wantsToAddBank(input) {
   return START.test(input);
 }
 function parseBankMessage(input) {
-  const digits = input.match(/(?<!\d)\d{10}(?!\d)/g);
-  if (!digits || digits.length !== 1) return null;
-  const accountNumber = digits[0];
+  const digits2 = input.match(/(?<!\d)\d{10}(?!\d)/g);
+  if (!digits2 || digits2.length !== 1) return null;
+  const accountNumber = digits2[0];
   const bankText = input.replace(accountNumber, " ").replace(/[^\p{L}\p{N}\s&.'-]/gu, " ").replace(/\s+/g, " ").trim();
   return bankText.length >= 2 ? { bankText, accountNumber } : null;
 }
@@ -13680,28 +13764,36 @@ async function processInboundEventInner(event, config, baseStore, ctx, claude, m
     const modes = await store.agentModes?.();
     return modes && !who.userId ? { ...modes, autopilot: false } : modes;
   };
-  const phoneE164 = normalizeWaIdToE164(event.waId);
+  const number = event.waId ? normalizeWaIdToE164(event.waId) : null;
+  const userIdHash = event.userId ? await hashWhatsAppUserId(event.userId, config.phoneHashSecret) : null;
+  const userIdKey = userIdHash ? usernameAccountKey(userIdHash) : null;
+  const hasNumber = number !== null && !isUsernameAccountKey(number);
+  let phoneE164 = hasNumber ? number : userIdHash ? await store.senderKey?.(userIdHash) ?? userIdKey : null;
   if (!phoneE164) {
     store.log(assertLogSafe({ event: "skip_bad_wa_id", wamid: event.wamid }));
     return { outbox: 0, quiet: "blocked" };
   }
-  const refused = config.replyMode === "off" ? "reply_mode_off" : config.replyMode === "allowlist" && !config.allowlist.some((n) => n.replace(/\D/g, "") === phoneE164.replace(/\D/g, "")) ? "not_allowlisted" : null;
+  const refused = config.replyMode === "off" ? "reply_mode_off" : config.replyMode === "allowlist" && ![phoneE164, userIdKey].some((id) => id && isAllowlisted(config.allowlist, id)) ? "not_allowlisted" : null;
   if (refused && store.recordRefusedContact) {
     const code = detectPhoneVerifyCode(event.text);
     if (code) await store.completePhoneVerification?.({ senderPhoneE164: phoneE164, code, wamid: event.wamid, identityId: null });
     const joinCode = detectClubJoinCode(event.text);
     if (joinCode) await store.clubJoin?.({ senderPhoneE164: phoneE164, code: joinCode, wamid: event.wamid, identityId: null });
-    await store.recordRefusedContact({ reason: refused, stopPhone: detectCommandKeyword(event.text) === "stop" ? phoneE164 : null });
+    await store.recordRefusedContact({ reason: refused, ...detectCommandKeyword(event.text) === "stop" ? { stopPhone: phoneE164, stopUserIdHash: userIdHash } : { stopPhone: null } });
     return { outbox: 0, refused: true };
   }
-  const phoneHash = await hashPhoneE164(phoneE164, config.phoneHashSecret);
+  const phoneHash = isUsernameAccountKey(phoneE164) ? null : await hashPhoneE164(phoneE164, config.phoneHashSecret);
   const inboundAt = new Date(event.timestamp * 1e3).toISOString();
   const { identity, created } = await store.upsertIdentity({
     phoneE164,
     phoneHash,
+    userIdHash,
+    userIdSealed: event.userId ? await sealWhatsAppUserId(event.userId, config.phoneHashSecret) : null,
     waProfileName: event.profileName,
     inboundAt
   });
+  phoneE164 = identity.phoneE164;
+  config = { ...config, allowlist: [...config.allowlist, phoneE164] };
   ctx.identity = identity;
   await store.lockIdentity(identity.id);
   try {
@@ -15410,6 +15502,7 @@ var replyModeSchema = external_exports.enum(["off", "shadow", "allowlist", "live
 export {
   DEFAULT_MEDIA_CONFIG,
   WHATSAPP_OPTIN_WORDING_VERSION,
+  allowlistKeys,
   assertLogSafe,
   buildCreateRequestRow,
   checkChatMedia,
@@ -15422,6 +15515,7 @@ export {
   getActiveCatalogVersion,
   getActiveGeoVersion,
   ingestInboundMedia,
+  openWhatsAppUserId,
   parseAllowlist,
   parseReplyMode,
   processWhatsAppWebhookJob,

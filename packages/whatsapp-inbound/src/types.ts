@@ -19,7 +19,10 @@ export type InboundKind = z.infer<typeof inboundKindSchema>;
 export type InboundEvent = {
   kind: InboundKind;
   wamid: string;
+  /** The number, empty when the person has a username and did not share it. */
   waId: string;
+  /** WhatsApp's business-scoped user ID. Never logged or stored in the clear. */
+  userId?: string;
   timestamp: number;
   text?: string;
   replyId?: string;

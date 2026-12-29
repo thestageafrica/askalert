@@ -91,6 +91,7 @@ function SignInForm() {
       <div className="space-y-4">
         <Input
           label="Email or WhatsApp number"
+          hint="If your WhatsApp hides your number, use your email."
           type="text"
           autoComplete="username"
           value={email}

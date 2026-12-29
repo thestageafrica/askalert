@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { isWhatsAppUserId } from '@askalert/core';
+import { META_FIELDS } from './meta-fields';
 import type { InboundEvent, InboundKind, ParseResult, StatusEvent } from './types';
 
 const metaTextSchema = z.object({ body: z.string().optional() }).passthrough();
@@ -54,7 +56,8 @@ const TEMPLATE_BUTTON_IDS: Record<string, string> = {
 
 const metaMessageSchema = z
   .object({
-    from: z.string(),
+    [META_FIELDS.messagePhone]: z.string().optional(),
+    [META_FIELDS.messageUserId]: z.string().optional(),
     context: z.object({ id: z.string().optional() }).passthrough().optional(),
     id: z.string(),
     timestamp: z.string(),
@@ -102,7 +105,8 @@ const metaValueSchema = z
       .array(
         z
           .object({
-            wa_id: z.string().optional(),
+            [META_FIELDS.contactPhone]: z.string().optional(),
+            [META_FIELDS.contactUserId]: z.string().optional(),
             profile: z.object({ name: z.string().optional() }).passthrough().optional(),
           })
           .passthrough(),
@@ -156,10 +160,12 @@ function mapMessage(
   phoneNumberId: string,
   profileName: string | undefined,
 ): InboundEvent {
+  const userId = message[META_FIELDS.messageUserId];
   const type = (message.type ?? 'unsupported').toLowerCase();
   const base = {
     wamid: message.id,
-    waId: message.from,
+    waId: message[META_FIELDS.messagePhone] ?? '',
+    ...(userId && isWhatsAppUserId(userId) ? { userId } : {}),
     timestamp: parseTimestamp(message.timestamp),
     phoneNumberId,
     profileName,
@@ -321,17 +327,17 @@ export function parseWhatsAppWebhook(
         sawOurPhone = true;
       }
 
-      const contactsByWa = new Map<string, string | undefined>();
+      const namesBySender = new Map<string, string | undefined>();
       for (const contact of value.contacts ?? []) {
-        if (contact.wa_id) {
-          contactsByWa.set(contact.wa_id, contact.profile?.name);
-        }
+        for (const id of [contact[META_FIELDS.contactPhone], contact[META_FIELDS.contactUserId]]) if (id) namesBySender.set(id, contact.profile?.name);
       }
 
       for (const message of value.messages ?? []) {
-        inbound.push(
-          mapMessage(message, phoneNumberId || expectedPhoneNumberId, contactsByWa.get(message.from)),
-        );
+        // A notice that someone changed their number is about the account, not a message to answer.
+        if (message.type === 'system') continue;
+        const sender = message[META_FIELDS.messagePhone] ?? message[META_FIELDS.messageUserId];
+        if (!sender) continue;
+        inbound.push(mapMessage(message, phoneNumberId || expectedPhoneNumberId, namesBySender.get(sender)));
       }
 
       for (const status of value.statuses ?? []) {

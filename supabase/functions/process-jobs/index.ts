@@ -12,7 +12,7 @@ import { sweepStuckPayments } from '../_shared/flw-sweep.ts';
 import { createSupabaseOutboxStore } from './outbox-store.ts';
 import {
   assertLogSafe,
-  parseAllowlist,
+  openWhatsAppUserId,
   parseReplyMode,
   processWhatsAppWebhookJob,
   syncPublishedCatalog,
@@ -42,6 +42,7 @@ import { drainBuyerUpdateDeliveries } from './buyer-deliveries.ts';
 import { drainPushEvents } from './push-events.ts';
 import { BUILD_COMMIT } from './build-info.ts';
 import { raiseJobAlert } from './job-alert.ts';
+import { phoneHashSecret, pilotAllowlist } from './pilot-allowlist.ts';
 import { HANDLED_JOB_TYPES } from './job-types.ts';
 import { drainBookingWhatsApp } from './booking-deliveries.ts';
 import { drainPlanEmails } from './plan-emails.ts';
@@ -244,14 +245,13 @@ function safeLog(fields: Record<string, unknown>): void {
   console.log(JSON.stringify(assertLogSafe(fields)));
 }
 
-function loadWhatsAppConfig() {
+async function loadWhatsAppConfig() {
   return {
     phoneNumberId: Deno.env.get('WHATSAPP_PHONE_NUMBER_ID') ?? '',
-    phoneHashSecret:
-      Deno.env.get('PHONE_HASH_SECRET') ?? Deno.env.get('WHATSAPP_APP_SECRET') ?? 'dev-phone-hash',
+    phoneHashSecret: phoneHashSecret(),
     liveEnabled: (Deno.env.get('WHATSAPP_LIVE_ENABLED') ?? 'false').toLowerCase() === 'true',
     replyMode: parseReplyMode(Deno.env.get('WHATSAPP_REPLY_MODE')),
-    allowlist: parseAllowlist(Deno.env.get('WHATSAPP_ALLOWLIST')),
+    allowlist: await pilotAllowlist(),
     inboundRatePerMinute: Number(Deno.env.get('WHATSAPP_INBOUND_RATE_PER_MINUTE') ?? '20'),
     siteUrl: publicSiteUrl(Deno.env.get('EMAIL_SITE_URL') ?? Deno.env.get('NEXT_PUBLIC_SITE_URL')),
     mediaDownload: (Deno.env.get('WHATSAPP_MEDIA_DOWNLOAD') ?? 'false').toLowerCase() === 'true',
@@ -264,8 +264,8 @@ function loadWhatsAppConfig() {
   };
 }
 
-function loadSendGateAndGraph() {
-  const config = loadWhatsAppConfig();
+async function loadSendGateAndGraph() {
+  const config = await loadWhatsAppConfig();
   return {
     liveEnabled: config.liveEnabled,
     replyMode: config.replyMode,
@@ -305,7 +305,8 @@ function isEscalationEmail(value: unknown): value is EscalationEmailRow {
 }
 
 function buildEscalationMail(row: EscalationEmailRow, supportEmail: string): { html: string; text: string; subject: string } {
-  const phone = (row.phoneLast4 ?? '').padStart(4, '·').slice(-4);
+  const last4 = (row.phoneLast4 ?? '').padStart(4, '·').slice(-4);
+  const phone = last4 === 'user' ? 'username account' : `··${last4}`;
   const name = row.profileName?.trim() || 'Buyer';
   const threadId = row.threadId ?? '';
   const deepLink = threadId
@@ -314,7 +315,7 @@ function buildEscalationMail(row: EscalationEmailRow, supportEmail: string): { h
   const requestLine = row.requestId ? `Request ${row.requestId}.` : '';
   const preview = row.lastInboundPreview?.trim();
   const intro = [
-    `${name} (··${phone}) is still waiting on WhatsApp.`,
+    `${name} (${phone}) is still waiting on WhatsApp.`,
     row.body,
     requestLine,
     threadId ? `Thread ${threadId}.` : '',
@@ -329,20 +330,20 @@ function buildEscalationMail(row: EscalationEmailRow, supportEmail: string): { h
     Deno.env.get('NEXT_PUBLIC_EMAIL_LOGO_URL') ??
     `${siteUrl}/brand/askalert-logo-email.png`;
 
-  const subjectPhone = phone && phone !== '····' ? ` ··${phone}` : '';
+  const subjectPhone = /^\d{4}$/.test(last4) ? ` ${phone}` : '';
   const mail = renderEmail({
     subject: row.subject.includes('··') ? row.subject : `${row.subject}${subjectPhone}`,
     label: 'Desk alert',
     heading: 'A buyer is still waiting',
     intro,
-    summary: [{ label: 'Buyer', value: `··${phone}` }],
+    summary: [{ label: 'Buyer', value: phone }],
     button: { label: 'Open this chat', absoluteUrl: deepLink },
     footnote:
       'This alert was sent because a human WhatsApp request passed the desk waiting limit. Reply from the Live WhatsApp desk.',
     logoUrl,
     siteUrl,
     supportEmail: supportEmail,
-    preheader: `Buyer ··${phone} is waiting on the AskAlert desk`,
+    preheader: `Buyer ${phone} is waiting on the AskAlert desk`,
   });
   return mail;
 }
@@ -450,7 +451,7 @@ async function runDeskMaintenance(client: JobClient): Promise<Record<string, unk
     summary.retiredSecrets = { ok: false };
   }
   try {
-    const gate = loadSendGateAndGraph();
+    const gate = await loadSendGateAndGraph();
     if (gate.graph.accessToken && gate.graph.phoneNumberId) {
       const health: unknown = await getPhoneNumberHealth(gate.graph);
       const quality = readQualityRating(health);
@@ -695,7 +696,7 @@ Deno.serve(async (request) => {
   }
 
   if (isHealth) {
-    const gate = loadSendGateAndGraph();
+    const gate = await loadSendGateAndGraph();
     const graph = gate.graph;
     const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
     const client =
@@ -916,7 +917,7 @@ Deno.serve(async (request) => {
       );
     }
 
-    const gate = loadSendGateAndGraph();
+    const gate = await loadSendGateAndGraph();
     const allowlisted =
       gate.replyMode === 'live' || gate.allowlist.includes(digits);
 
@@ -1130,7 +1131,7 @@ Deno.serve(async (request) => {
       // Read every time: a switch must take effect at once. A failed read keeps the last one (at start: off).
       await syncServiceSwitches(client as never).catch(() => undefined);
     }
-    const config = loadWhatsAppConfig();
+    const config = await loadWhatsAppConfig();
     const store: ReturnType<typeof createSupabaseWhatsAppStore> & { booking?: unknown; bank?: unknown; signIn?: unknown } =
       createSupabaseWhatsAppStore(client as never, safeLog);
     store.signIn = signInHook(client as never);
@@ -1185,7 +1186,7 @@ Deno.serve(async (request) => {
     }
     store.bank = createBankDeps(client, safeLog, config.siteUrl);
     const claude = createClaudeFreeTextClient(client as never);
-    const gateForMedia = loadSendGateAndGraph();
+    const gateForMedia = await loadSendGateAndGraph();
     const mediaRuntime =
       gateForMedia.graph.accessToken && gateForMedia.graph.phoneNumberId
         ? createWhatsAppMediaRuntime(client as never, gateForMedia.graph, (userId) =>
@@ -1367,8 +1368,12 @@ Deno.serve(async (request) => {
   // Prompt 52: drain WhatsApp outbox (send / shadow / skip)
   let outbox: unknown = null;
   try {
-    const gate = loadSendGateAndGraph();
-    const outboxStore = createSupabaseOutboxStore(client as never, safeLog);
+    const gate = await loadSendGateAndGraph();
+    const { data: userIdSend } = await client.from('feature_switches').select('enabled').eq('key', 'whatsapp_bsuid_send').maybeSingle();
+    const outboxStore = createSupabaseOutboxStore(
+      client as never, safeLog,
+      userIdSend?.enabled === true ? (sealed) => openWhatsAppUserId(sealed, phoneHashSecret()) : undefined,
+    );
     const outboundMedia =
       gate.graph.accessToken && gate.graph.phoneNumberId
         ? createWhatsAppMediaRuntime(client as never, gate.graph, async () => null, await loadMediaConfig(client as never))
