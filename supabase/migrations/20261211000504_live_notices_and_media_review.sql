@@ -16,9 +16,9 @@ end;
 $$;
 
 insert into public.notification_templates (event_key, title_tmpl, body_tmpl, deep_link, channels) values
-  ('work_photo.approved', 'Work photos approved', 'We approved new work photos. Buyers can see them on your profile now.', '/vendor/profile/', '["in_app","push"]'),
-  ('work_photo.refused', 'Work photo not approved', '{{why}} You can add another one on your profile.', '/vendor/profile/', '["in_app","push"]'),
-  ('work_photo.removed', 'Work photo removed', 'Our team removed one of your work photos. Contact support if you think this is a mistake.', '/vendor/profile/', '["in_app","push"]')
+  ('work_photo.approved', 'Work photos approved', 'We approved new work photos. Buyers can see them on your profile now.', '/vendor/profile/', '["in_app"]'),
+  ('work_photo.refused', 'Work photo not approved', '{{why}} You can add another one on your profile.', '/vendor/profile/', '["in_app"]'),
+  ('work_photo.removed', 'Work photo removed', 'Our team removed one of your work photos. Contact support if you think this is a mistake.', '/vendor/profile/', '["in_app"]')
 on conflict (event_key) do nothing;
 
 -- Several photos sent together make one notice, not one each: at most one every ten minutes for each kind.
