@@ -141,6 +141,36 @@ export const tests = [
     },
   },
   {
+    name: 'a visitor gets these fields and no other; a draft is not shown, and neither the seed nor the tickets come out early',
+    async run(ctx) {
+      const FIELDS = ['cancel_reason', 'closes_at', 'drand_round', 'draw', 'ends_at', 'entries_count', 'entries_hash', 'id', 'prize_type', 'seed_commitment', 'starts_at', 'status', 'terms', 'terms_draft', 'terms_version', 'tickets', 'title', 'value_kobo', 'winners'];
+      const names = (x) => Object.keys(x).sort();
+      const { id } = await closed(ctx, 2);
+      const waiting = await shown(ctx, id);
+      assert.deepEqual([names(waiting), waiting.draw, waiting.winners], [FIELDS, null, null], 'the seed is not out before the draw');
+      await ask(ctx, ctx.boss, id);
+      await confirm(ctx, ctx.second, id);
+      assert.equal((await shown(ctx, id)).draw, null, 'nor between the two approvals and the draw');
+      await work(ctx);
+      const p = await shown(ctx, id);
+      assert.deepEqual(names(p), FIELDS);
+      assert.deepEqual(names(p.draw), ['drand_value', 'reduced', 'run_at', 'seed', 'winning_index', 'winning_ticket']);
+      assert.deepEqual(names(p.winners[0]), ['name', 'status', 'ticket']);
+      assert.ok(p.tickets.every(Number.isInteger));
+      const inList = await shown(ctx, null);
+      assert.deepEqual([names(inList), inList.terms, inList.tickets], [FIELDS, null, null], 'the list has no terms and no tickets');
+      await clean(ctx);
+      const live = await liveCampaign(ctx, ctx.boss);
+      const open = await shown(ctx, live);
+      assert.deepEqual([names(open), open.tickets, open.draw, open.winners], [FIELDS, null, null, null]);
+      await ctx.admin.query('alter table public.prize_campaigns disable trigger prize_keep');
+      await ctx.admin.query("update public.prize_campaigns set status = 'DRAFT' where id = $1", [live]);
+      await ctx.admin.query('alter table public.prize_campaigns enable trigger prize_keep');
+      assert.equal(await shown(ctx, live), undefined, 'a draft is not shown');
+      await clean(ctx);
+    },
+  },
+  {
     name: 'anyone can work the result out again from what is published, and it names nobody',
     async run(ctx) {
       for (const n of [1, 7]) {
