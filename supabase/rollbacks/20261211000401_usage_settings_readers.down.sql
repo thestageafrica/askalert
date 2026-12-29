@@ -1,6 +1,6 @@
 -- Undo 20261211000401_usage_settings_readers.sql: the fixed numbers come back.
 do $do$
-declare c record; v_def text;
+declare c record;
 begin
   for c in select * from (values
     ('public.consume_entitlement_pre350(uuid,text,text,jsonb,text)', $x$case v_action when 'instant_quote' then public.usage_setting('instant_quotes_per_hour', 120) else public.usage_setting('quotes_per_hour', 200) end$x$,
@@ -121,9 +121,7 @@ $x$),
     'landing_example_minor', public.usage_setting('landing_example_budget', 15000000))$x$,
       $x$'extra_chat_message_minor', public.entitlement_credit_cost('relay_message'))$x$)
   ) as x(fn, was, becomes) loop
-    v_def := replace(pg_get_functiondef(c.fn::regprocedure), chr(13), '');
-    if position(c.was in v_def) = 0 then raise exception '% did not match', c.fn; end if;
-    execute replace(v_def, c.was, c.becomes);
+    perform public.migration_patch('401 down', c.fn, array[c.was, c.becomes], 'skip');
   end loop;
 end $do$;
 
@@ -170,5 +168,10 @@ AS $function$
   );
 $function$
 ;
+
+-- Run last of all: every later migration and rollback uses these.
+drop function if exists public.migration_patch(text, text, text[], text);
+drop function if exists public.migration_pattern(text);
+drop table if exists public.migration_notes;
 
 notify pgrst, 'reload schema';

@@ -1,7 +1,7 @@
 -- Down for 20261211000404_chat_media_store.sql. A photo waiting for staff goes back to "not scanned"; voice notes are
 -- removed, because the old chat cannot show them (their transcripts are messages and stay).
 do $do$
-declare c record; v_def text;
+declare c record;
 begin
   for c in select * from (values
     ('public.service_chat_photos_to_purge(integer)', $x$where a.kind = 'image' and a.removed_at is null and a.created_at <$x$,
@@ -62,9 +62,7 @@ begin$x$,
       $x$  v_hour integer;
 begin$x$)
   ) as x(fn, was, becomes) loop
-    v_def := replace(pg_get_functiondef(c.fn::regprocedure), chr(13), '');
-    if position(c.was in v_def) = 0 then raise exception '% did not match', c.fn; end if;
-    execute replace(v_def, c.was, c.becomes);
+    perform public.migration_patch('404 down', c.fn, array[c.was, c.becomes]);
   end loop;
 end $do$;
 

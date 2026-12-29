@@ -37,16 +37,8 @@ returns boolean language sql stable security definer set search_path = public as
 $$;
 revoke all on function public.request_people_closed(uuid, uuid) from public, anon, authenticated;
 
-create or replace function pg_temp.patch(p_sig text, p_pairs text[]) returns void language plpgsql as $$
-declare d text := replace(pg_get_functiondef(p_sig::regprocedure), chr(13), ''); i int := 1;
-begin
-  while i < array_length(p_pairs, 1) loop
-    if position(p_pairs[i] in d) = 0 then raise exception 'patch_target_missing: % %', p_sig, i; end if;
-    d := replace(d, p_pairs[i], p_pairs[i + 1]);
-    i := i + 2;
-  end loop;
-  execute d;
-end;
+create or replace function pg_temp.patch(p_sig text, p_pairs text[]) returns void language sql as $$
+  select public.migration_patch('480', p_sig, p_pairs);
 $$;
 
 -- Matching never picks the pair.

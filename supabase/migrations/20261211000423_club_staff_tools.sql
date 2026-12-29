@@ -44,7 +44,7 @@ revoke all on function public.club_status_notice() from public, anon, authentica
 create trigger club_status_notice after update of state on public.club_batches for each row execute function public.club_status_notice();
 
 do $do$
-declare c record; v_def text;
+declare c record;
 begin
   for c in select * from (values
     -- The change of status sends the notice now, so these would be a second one.
@@ -55,9 +55,7 @@ begin
     ('public.admin_move_club_batch(uuid,text,text)', $x$if v_from is null or not public.club_move_allowed(v_from, p_to) then$x$,
       $x$if v_from is null or not public.club_move_allowed(v_from, p_to) or p_to in ('ORDERED', 'IN_TRANSIT', 'ARRIVED_HUB', 'READY') then$x$)
   ) as x(fn, was, becomes) loop
-    v_def := replace(pg_get_functiondef(c.fn::regprocedure), chr(13), '');
-    if position(c.was in v_def) = 0 then raise exception '% did not match', c.fn; end if;
-    execute replace(v_def, c.was, replace(c.becomes, chr(13), ''));
+    perform public.migration_patch('423', c.fn, array[c.was, c.becomes]);
   end loop;
 end $do$;
 

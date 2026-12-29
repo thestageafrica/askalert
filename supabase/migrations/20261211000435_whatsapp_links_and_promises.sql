@@ -41,12 +41,9 @@ update public.whatsapp_templates set audience = 'buyer'
 
 -- 2. The booking sender needs the request, for the buyer's link.
 do $$
-declare d text := replace(pg_get_functiondef('public.booking_wa_claim(integer,integer)'::regprocedure), chr(13), '');
-  a constant text := $a$jsonb_build_object('service_name', public.booking_service_label((v_item->>'booking_id')::uuid));$a$;
 begin
-  if position(a in d) = 0 then raise exception 'patch_target_missing'; end if;
-  execute replace(d, a, $b$jsonb_build_object('service_name', public.booking_service_label((v_item->>'booking_id')::uuid),
-      'request_id', (select m.request_id from public.bookings b join public.missions m on m.id = b.mission_id where b.id = (v_item->>'booking_id')::uuid));$b$);
+  perform public.migration_patch('435', 'public.booking_wa_claim(integer,integer)', array[$a$jsonb_build_object('service_name', public.booking_service_label((v_item->>'booking_id')::uuid));$a$, $b$jsonb_build_object('service_name', public.booking_service_label((v_item->>'booking_id')::uuid),
+      'request_id', (select m.request_id from public.bookings b join public.missions m on m.id = b.mission_id where b.id = (v_item->>'booking_id')::uuid));$b$]);
 end;
 $$;
 

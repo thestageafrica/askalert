@@ -3,16 +3,8 @@
 -- A payout that is not in parts is weighed as before, by what the vendor receives.
 -- Down: supabase/rollbacks/20261211000448_whole_payout_approval.down.sql
 
-create or replace function pg_temp.patch(p_sig text, p_pairs text[]) returns void language plpgsql as $$
-declare d text := replace(pg_get_functiondef(p_sig::regprocedure), chr(13), ''); i int := 1;
-begin
-  while i < array_length(p_pairs, 1) loop
-    if position(p_pairs[i] in d) = 0 then raise exception 'patch_target_missing: % %', p_sig, i; end if;
-    d := replace(d, p_pairs[i], p_pairs[i + 1]);
-    i := i + 2;
-  end loop;
-  execute d;
-end;
+create or replace function pg_temp.patch(p_sig text, p_pairs text[]) returns void language sql as $$
+  select public.migration_patch('448', p_sig, p_pairs);
 $$;
 
 /* What the limit is compared with: every part not cancelled, sent or not, and the same for a small part that travels with this payout. */

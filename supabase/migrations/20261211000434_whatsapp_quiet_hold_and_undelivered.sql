@@ -18,15 +18,8 @@ returns timestamptz language sql immutable set search_path = public as $$
 $$;
 revoke all on function public.whatsapp_quiet_end(integer, timestamptz) from public, anon, authenticated;
 
-create function pg_temp.patch(p_sig text, p_pairs text[]) returns void language plpgsql as $$
-declare d text := replace(pg_get_functiondef(p_sig::regprocedure), chr(13), ''); i integer;
-begin
-  for i in 1 .. array_length(p_pairs, 1) loop
-    if position(p_pairs[i][1] in d) = 0 then raise exception 'patch_target_missing % %', p_sig, i; end if;
-    d := replace(d, p_pairs[i][1], p_pairs[i][2]);
-  end loop;
-  execute d;
-end;
+create or replace function pg_temp.patch(p_sig text, p_pairs text[]) returns void language sql as $$
+  select public.migration_patch('434', p_sig, p_pairs);
 $$;
 
 -- Chat messages.

@@ -10,7 +10,7 @@ $$;
 revoke all on function public.club_pickup_code() from public, anon, authenticated;
 
 do $do$
-declare c record; v_def text;
+declare c record;
 begin
   for c in select * from (values
     ('public.admin_add_club_milestone(uuid,text,text,date,date)', $x$lpad((floor(random() * 1000000))::integer::text, 6, '0')$x$, $x$public.club_pickup_code()$x$),
@@ -21,9 +21,7 @@ begin
     ('public.club_set_interest(uuid,integer,integer)', $x$if b.id is null or not p.published or$x$,
       $x$if b.id is null or not p.published or (p.demo and not exists (select 1 from public.club_testers where user_id = v_uid)) or$x$)
   ) as x(fn, was, becomes) loop
-    v_def := replace(pg_get_functiondef(c.fn::regprocedure), chr(13), '');
-    if position(replace(c.was, chr(13), '') in v_def) = 0 then raise exception '% did not match', c.fn; end if;
-    execute replace(v_def, replace(c.was, chr(13), ''), c.becomes);
+    perform public.migration_patch('418', c.fn, array[c.was, c.becomes]);
   end loop;
 end $do$;
 

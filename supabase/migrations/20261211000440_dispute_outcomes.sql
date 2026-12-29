@@ -56,16 +56,8 @@ create policy dispute_proposals_service on public.dispute_proposals for all to s
 revoke all on public.dispute_proposals from anon, authenticated;
 grant select on public.dispute_proposals to authenticated;
 
-create or replace function pg_temp.patch(p_sig text, p_pairs text[]) returns void language plpgsql as $$
-declare d text := replace(pg_get_functiondef(p_sig::regprocedure), chr(13), ''); i int := 1;
-begin
-  while i < array_length(p_pairs, 1) loop
-    if position(p_pairs[i] in d) = 0 then raise exception 'patch_target_missing: % %', p_sig, i; end if;
-    d := replace(d, p_pairs[i], p_pairs[i + 1]);
-    i := i + 2;
-  end loop;
-  execute d;
-end;
+create or replace function pg_temp.patch(p_sig text, p_pairs text[]) returns void language sql as $$
+  select public.migration_patch('440', p_sig, p_pairs);
 $$;
 
 -- ---------------------------------------------------------------- money: no payout while a refund is open

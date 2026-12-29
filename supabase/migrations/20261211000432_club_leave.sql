@@ -95,10 +95,8 @@ revoke all on function public.admin_club_left_removed(uuid) from public, anon;
 grant execute on function public.admin_club_left_removed(uuid) to authenticated;
 
 do $do$
-declare v_def text := replace(pg_get_functiondef('public.admin_club_overview(text)'::regprocedure), chr(13), '');
 begin
-  if position('''testers'', (select' in v_def) = 0 then raise exception 'admin_club_overview did not match'; end if;
-  execute replace(v_def, '''testers'', (select', '''waiting_for_link'', public.club_waiting_for_link(p_side), ''testers'', (select');
+  perform public.migration_patch('432', 'public.admin_club_overview(text)', array['''testers'', (select', '''waiting_for_link'', public.club_waiting_for_link(p_side), ''testers'', (select']);
 end $do$;
 
 notify pgrst, 'reload schema';

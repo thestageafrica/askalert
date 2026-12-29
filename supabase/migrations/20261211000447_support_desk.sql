@@ -5,16 +5,8 @@
 --   * Staff details live in their own tables: a person can read their own support_tickets row, so nothing private goes there.
 -- Down: supabase/rollbacks/20261211000447_support_desk.down.sql
 
-create or replace function pg_temp.patch(p_sig text, p_pairs text[]) returns void language plpgsql as $$
-declare d text := replace(pg_get_functiondef(p_sig::regprocedure), chr(13), ''); i int := 1;
-begin
-  while i < array_length(p_pairs, 1) loop
-    if position(p_pairs[i] in d) = 0 then raise exception 'patch_target_missing: % %', p_sig, i; end if;
-    d := replace(d, p_pairs[i], p_pairs[i + 1]);
-    i := i + 2;
-  end loop;
-  execute d;
-end;
+create or replace function pg_temp.patch(p_sig text, p_pairs text[]) returns void language sql as $$
+  select public.migration_patch('447', p_sig, p_pairs);
 $$;
 
 insert into public.price_settings (key, value_minor, min_minor, max_minor, grp, unit, label) values

@@ -256,10 +256,10 @@ grant execute on function public.club_wish(uuid, boolean) to authenticated;
 
 -- Checkout learns the option chosen and its limit per member. The next batch keeps this one's details.
 do $do$
-declare v_def text; c record;
+declare v_pairs text[];
 begin
-  v_def := replace(pg_get_functiondef('public.club_checkout(uuid,integer,text)'::regprocedure), chr(13), '');
-  for c in select * from (values
+  -- The new parameter makes it a new function; the old one is dropped below.
+  select array_agg(array[x.was, x.becomes]) into v_pairs from (values
     ('p_terms_version text)', 'p_terms_version text, p_variant uuid DEFAULT NULL::uuid)'),
     ('timestamptz := timezone(''utc'', now()) + interval ''10 minutes''; v_label text;', 'timestamptz := timezone(''utc'', now()) + interval ''10 minutes''; v_label text; va public.club_variants;'),
     ('  -- Asking again gives up', $x$  if p_variant is not null then
@@ -278,19 +278,14 @@ begin
   v_label := ''Ivy Club order: '' || p.name ||'),
     ('terms_version, payment_id, reserved_until)', 'terms_version, payment_id, reserved_until, variant_id)'),
     ('p_terms_version, v_payment, v_until)', 'p_terms_version, v_payment, v_until, va.id)')
-  ) as x(was, becomes) loop
-    if position(c.was in v_def) = 0 then raise exception 'club_checkout did not match: %', c.was; end if;
-    v_def := replace(v_def, c.was, replace(c.becomes, chr(13), ''));
-  end loop;
+  ) as x(was, becomes);
+  perform public.migration_patch('420', 'public.club_checkout(uuid,integer,text)', v_pairs);
   drop function public.club_checkout(uuid, integer, text);
-  execute v_def;
-  v_def := replace(pg_get_functiondef('public.club_lock(uuid)'::regprocedure), chr(13), '');
-  if position('b.price, b.show_interest_count)' in v_def) = 0 then raise exception 'club_lock did not match'; end if;
-  execute replace(replace(v_def, 'price, show_interest_count)', 'price, show_interest_count, details)'), 'b.price, b.show_interest_count)', 'b.price, b.show_interest_count, b.details - ''expected'')');
+  perform public.migration_patch('420', 'public.club_lock(uuid)', array['b.price, b.show_interest_count)', 'b.price, b.show_interest_count, b.details - ''expected'')',
+    ' price, show_interest_count)', ' price, show_interest_count, details)']);
   -- The closing time members see is the closing time.
-  v_def := replace(pg_get_functiondef('public.club_set_interest(uuid,integer,integer)'::regprocedure), chr(13), '');
-  if position('or b.state not in (''INTEREST'', ''GATE_READY'') then' in v_def) = 0 then raise exception 'club_set_interest did not match'; end if;
-  execute replace(v_def, 'or b.state not in (''INTEREST'', ''GATE_READY'') then', 'or b.hidden or (p_units <> 0 and b.interest_closes_at <= timezone(''utc'', now())) or b.state not in (''INTEREST'', ''GATE_READY'') then');
+  perform public.migration_patch('420', 'public.club_set_interest(uuid,integer,integer)', array['or b.state not in (''INTEREST'', ''GATE_READY'') then',
+    'or b.hidden or (p_units <> 0 and b.interest_closes_at <= timezone(''utc'', now())) or b.state not in (''INTEREST'', ''GATE_READY'') then']);
 end $do$;
 revoke all on function public.club_checkout(uuid, integer, text, uuid) from public, anon;
 grant execute on function public.club_checkout(uuid, integer, text, uuid) to authenticated, service_role;

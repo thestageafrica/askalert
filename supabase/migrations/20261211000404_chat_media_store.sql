@@ -383,7 +383,7 @@ revoke all on function public.admin_open_media_original(uuid, text) from public,
 grant execute on function public.admin_open_media_original(uuid, text) to authenticated, service_role;
 
 do $do$
-declare c record; v_def text;
+declare c record;
 begin
   for c in select * from (values
     ('public.conversation_notify_relay_pre41(uuid,uuid,text,text,boolean)', $x$  v_hour integer;
@@ -444,9 +444,7 @@ $x$),
     ('public.service_chat_photos_to_purge(integer)', $x$where a.removed_at is null and a.created_at <$x$,
       $x$where a.kind = 'image' and a.removed_at is null and a.created_at <$x$)
   ) as x(fn, was, becomes) loop
-    v_def := replace(pg_get_functiondef(c.fn::regprocedure), chr(13), '');
-    if position(c.was in v_def) = 0 or position(c.becomes in v_def) > 0 then raise exception '% did not match', c.fn; end if;
-    execute replace(v_def, c.was, c.becomes);
+    perform public.migration_patch('404', c.fn, array[c.was, c.becomes]);
   end loop;
 end $do$;
 

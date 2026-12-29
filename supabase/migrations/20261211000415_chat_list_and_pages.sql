@@ -105,13 +105,9 @@ end;
 $$;
 
 do $do$
-declare v text; a text;
 begin
-  v := replace(pg_get_functiondef('public.hub_list_conversations(text)'::regprocedure), chr(13), '');
-  a := replace($x$      ) as last_body,
-$x$, chr(13), '');
-  if position(a in v) = 0 then raise exception 'cannot patch hub_list_conversations(text)'; end if;
-  execute replace(v, a, replace($x$      ) as last_body,
+  perform public.migration_patch('415', 'public.hub_list_conversations(text)', array[$x$      ) as last_body,
+$x$, $x$      ) as last_body,
 
       -- A photo or voice note is named in the list. The text beside it is the message as the reader may see it.
       (
@@ -136,7 +132,7 @@ $x$, chr(13), '');
                            and public.moderation_can_see(m.conversation_id, m.sender_role, m.status)), l.archived_at)
                   from public.conversation_list_marks l
                  where l.conversation_id = c.id and l.user_id = v_uid and l.role = p_mode), false) as archived,
-$x$, chr(13), ''));
+$x$]);
 end;
 $do$;
 

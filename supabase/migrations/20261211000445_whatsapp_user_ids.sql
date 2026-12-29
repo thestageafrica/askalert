@@ -8,17 +8,9 @@
 --   * whatsapp_bsuid_send is OFF until Meta's send field is confirmed: a message to a username account is then not sent.
 -- Down: supabase/rollbacks/20261211000445_whatsapp_user_ids.down.sql
 
-create or replace function pg_temp.patch(p_sig text, variadic p_pairs text[])
-returns void language plpgsql as $fn$
-declare v_def text := pg_get_functiondef(p_sig::regprocedure); v_i integer;
-begin
-  for v_i in 1 .. array_length(p_pairs, 1) / 2 loop
-    if position(p_pairs[v_i * 2 - 1] in v_def) = 0 then raise exception 'patch target % not found in %', v_i, p_sig; end if;
-    v_def := replace(v_def, p_pairs[v_i * 2 - 1], p_pairs[v_i * 2]);
-  end loop;
-  execute v_def;
-end;
-$fn$;
+create or replace function pg_temp.patch(p_sig text, variadic p_pairs text[]) returns void language sql as $$
+  select public.migration_patch('445', p_sig, p_pairs);
+$$;
 
 insert into public.feature_switches (key, enabled, reason) values ('whatsapp_bsuid_send', false, 'Needs Meta''s send field confirmed')
 on conflict (key) do nothing;

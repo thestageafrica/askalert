@@ -91,7 +91,7 @@ grant execute on function public.my_chat_media_cost(text) to authenticated, serv
 update public.plan_versions set limits = limits || jsonb_build_object('voiceNotes', plan_id in ('plan_buyer_starter', 'plan_vendor_pro')) where not limits ? 'voiceNotes';
 
 do $do$
-declare c record; v_def text;
+declare c record;
 begin
   for c in select * from (values
     ('public.usage_count_for_meter(uuid,text,text,timestamp with time zone)', $x$select count(*)::integer from public.usage_events u$x$,
@@ -147,9 +147,7 @@ $x$),
     ('public.public_plan_catalog()', $x$public.plan_checkout_price(x.id), 'limits', v.limits)$x$,
       $x$public.plan_checkout_price(x.id), 'limits', public.plan_shown_limits(v.limits, x.id))$x$)
   ) as x(fn, was, becomes) loop
-    v_def := replace(pg_get_functiondef(c.fn::regprocedure), chr(13), '');
-    if position(c.was in v_def) = 0 or position(c.becomes in v_def) > 0 then raise exception '% did not match', c.fn; end if;
-    execute replace(v_def, c.was, c.becomes);
+    perform public.migration_patch('403', c.fn, array[c.was, c.becomes]);
   end loop;
 end $do$;
 

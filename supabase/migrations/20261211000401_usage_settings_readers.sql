@@ -1,6 +1,84 @@
 -- Server code reads each number from price_settings when it charges or checks. Same figures as before. The changes are made
--- to the functions as they are now; one that no longer reads as expected stops the migration.
+-- to the functions as they are now. One that no longer reads as expected keeps its fixed number, and a row in migration_notes
+-- says which (never seen in a test database). Run docs/PREFLIGHT_PENDING_MIGRATIONS.sql before the push to know beforehand.
 -- Down: supabase/rollbacks/20261211000401_usage_settings_readers.down.sql
+
+-- How every migration from here on changes part of an existing function. The search text and the function are compared without
+-- line-ending or spacing differences, because a checkout on Windows gives a migration other line endings than the database has.
+-- All the changes to one function are made together or not at all. New text that is already there is left as it is.
+-- When the search text is not there: 'stop' fails the migration, and 'skip' leaves the function alone and writes a row in
+-- migration_notes. After a push: select * from public.migration_notes;
+create table public.migration_notes (
+  id bigint generated always as identity primary key,
+  migration text not null,
+  function_name text not null,
+  note text not null,
+  created_at timestamptz not null default now()
+);
+alter table public.migration_notes enable row level security;
+revoke all on public.migration_notes from public, anon, authenticated;
+grant select on public.migration_notes to service_role;
+create policy migration_notes_service on public.migration_notes for select to service_role using (true);
+
+-- The text as a pattern in which any run of spaces and line breaks matches any other.
+create function public.migration_pattern(p_text text)
+returns text language sql immutable set search_path = public as $$
+  select regexp_replace(regexp_replace(btrim(p_text, E' \t\r\n'), '([^\w\s])', '\\\1', 'g'), '\s+', '\\s+', 'g');
+$$;
+revoke all on function public.migration_pattern(text) from public, anon, authenticated, service_role;
+
+create function public.migration_patch(p_migration text, p_fn text, p_pairs text[], p_on_miss text default 'stop')
+returns boolean language plpgsql set search_path = public as $$
+declare
+  v_fn regprocedure := to_regprocedure(p_fn);
+  v_pairs text[] := array(select replace(t.x, chr(13), '') from unnest(p_pairs) with ordinality as t(x, n) order by t.n);
+  v_def text; v_was text; v_new text; v_changed boolean := false; v_note text;
+begin
+  -- Only a migration runs this. The app's own connection never may, whatever is granted.
+  if session_user = 'authenticator' then raise exception 'permission_denied' using errcode = '42501'; end if;
+  if v_fn is null then
+    v_note := 'not in this database';
+  else
+    v_def := replace(pg_get_functiondef(v_fn), chr(13), '');
+    for i in 1 .. cardinality(v_pairs) / 2 loop
+      v_was := v_pairs[2 * i - 1];
+      v_new := v_pairs[2 * i];
+      raise debug 'migration_patch %', jsonb_build_array(p_migration, p_fn, v_was, v_new);
+      if v_new <> '' and v_def ~ public.migration_pattern(v_new)
+         and (v_was ~ '\S' and v_new ~ public.migration_pattern(v_was) or v_def !~ public.migration_pattern(v_was)) then
+        continue;
+      elsif position(v_was in v_def) > 0 then
+        v_def := replace(v_def, v_was, v_new);
+      elsif v_def ~ public.migration_pattern(v_was) then
+        -- Same words, other spacing: the space around the old text stays, so a comment line above it stays a line of its own.
+        if v_was ~ '^\s' then v_new := ltrim(v_new, E' \t\n'); end if;
+        if v_was ~ '\s$' then v_new := rtrim(v_new, E' \t\n'); end if;
+        v_def := regexp_replace(v_def, public.migration_pattern(v_was), replace(v_new, '\', '\\'), 'g');
+      else
+        v_note := 'search text ' || i || ' of ' || cardinality(v_pairs) / 2 || ' not found';
+        exit;
+      end if;
+      v_changed := true;
+    end loop;
+    if v_note is null and v_changed then
+      begin
+        execute v_def;
+      exception when others then
+        if p_on_miss <> 'skip' then raise; end if;
+        v_note := 'the changed function was refused, code ' || sqlstate;
+      end;
+    end if;
+  end if;
+  if v_note is null then return true; end if;
+  if p_on_miss <> 'skip' then
+    raise exception 'migration %: % did not match (%)', p_migration, p_fn, v_note using hint = 'Run docs/PREFLIGHT_PENDING_MIGRATIONS.sql.';
+  end if;
+  insert into public.migration_notes (migration, function_name, note) values (p_migration, p_fn, v_note);
+  raise notice 'migration %: % left as it was (%)', p_migration, p_fn, v_note;
+  return false;
+end;
+$$;
+revoke all on function public.migration_patch(text, text, text[], text) from public, anon, authenticated, service_role;
 
 create or replace function public.entitlement_credit_cost(p_action text)
 returns integer language sql stable security definer set search_path = public as $$
@@ -29,9 +107,10 @@ alter table public.vendor_documents drop constraint if exists vendor_documents_b
 alter table public.vendor_documents add constraint vendor_documents_bytes_check check (bytes > 0 and bytes <= 5242880) not valid;
 
 do $do$
-declare c record; v_def text;
+declare c record;
 begin
-  for c in select * from (values
+  -- All the numbers of one function change together.
+  for c in select v.fn, array_agg(array[v.was, v.becomes] order by v.n) as pairs from (select x.*, row_number() over () as n from (values
     ('public.public_prices()', $x$'extra_chat_message_minor', public.entitlement_credit_cost('relay_message'))$x$,
       $x$'extra_chat_message_minor', public.entitlement_credit_cost('relay_message'),
     'landing_example_minor', public.usage_setting('landing_example_budget', 15000000))$x$),
@@ -149,10 +228,8 @@ $x$),
       $x$case v_action when 'instant_quote' then public.usage_setting('instant_quotes_per_minute', 20) else public.usage_setting('quotes_per_minute', 30) end$x$),
     ('public.consume_entitlement_pre350(uuid,text,text,jsonb,text)', $x$greatest(coalesce(nullif(v_rate -> v_action ->> 'perHour', '')::integer, 200), 1)$x$,
       $x$case v_action when 'instant_quote' then public.usage_setting('instant_quotes_per_hour', 120) else public.usage_setting('quotes_per_hour', 200) end$x$)
-  ) as x(fn, was, becomes) loop
-    v_def := replace(pg_get_functiondef(c.fn::regprocedure), chr(13), '');
-    if position(c.was in v_def) = 0 or position(c.becomes in v_def) > 0 then raise exception '% did not match', c.fn; end if;
-    execute replace(v_def, c.was, c.becomes);
+  ) as x(fn, was, becomes)) v group by v.fn order by min(v.n) loop
+    perform public.migration_patch('401', c.fn, c.pairs, 'skip');
   end loop;
 end $do$;
 

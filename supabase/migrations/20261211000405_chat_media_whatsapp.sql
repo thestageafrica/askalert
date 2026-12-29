@@ -106,7 +106,7 @@ values ('askalert_chat_media', 'en', 'UTILITY', '{{name}} sent you a {{kind}} in
 on conflict (name, language_code) do nothing;
 
 do $do$
-declare c record; v_def text;
+declare c record;
 begin
   for c in select * from (values
     ('public.whatsapp_relay_inbound(uuid,text,text,uuid)', $x$  -- A reply typed on WhatsApp is inside$x$,
@@ -117,9 +117,7 @@ begin
     ('public.whatsapp_pending_set(uuid,text,jsonb,integer)', $x$'vendor_quote_input', 'relay_chat_pick') then$x$,
       $x$'vendor_quote_input', 'relay_chat_pick', 'voice_heard') then$x$)
   ) as x(fn, was, becomes) loop
-    v_def := replace(pg_get_functiondef(c.fn::regprocedure), chr(13), '');
-    if position(c.was in v_def) = 0 or position(c.becomes in v_def) > 0 then raise exception '% did not match', c.fn; end if;
-    execute replace(v_def, c.was, c.becomes);
+    perform public.migration_patch('405', c.fn, array[c.was, c.becomes]);
   end loop;
 end $do$;
 

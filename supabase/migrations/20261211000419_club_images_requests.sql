@@ -217,13 +217,11 @@ grant execute on function public.record_club_image_check(uuid, text, boolean, bo
 
 -- The shared photo job saves a small copy through this function; it now knows club pictures too.
 do $do$
-declare v_def text := replace(pg_get_functiondef('public.record_photo_thumb(uuid,text)'::regprocedure), chr(13), '');
 begin
-  if position('  update public.message_media set thumbnail_path = p_path' in v_def) = 0 then raise exception 'record_photo_thumb did not match'; end if;
-  execute replace(v_def, '  update public.message_media set thumbnail_path = p_path', $x$  update public.club_images set thumb_path = p_path
+  perform public.migration_patch('419', 'public.record_photo_thumb(uuid,text)', array['  update public.message_media set thumbnail_path = p_path', $x$  update public.club_images set thumb_path = p_path
    where id = p_id and removed_at is null and p_path = regexp_replace(storage_path, '\.[a-z0-9]+$', '_small.jpg', 'i');
   if found then return true; end if;
-  update public.message_media set thumbnail_path = p_path$x$);
+  update public.message_media set thumbnail_path = p_path$x$]);
 end $do$;
 
 -- Send one again to the scanner, or decide one that waits. A file nobody scanned cannot be approved.

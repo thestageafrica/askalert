@@ -88,7 +88,7 @@ revoke all on function public.admin_club_reviews(uuid, boolean, text) from publi
 grant execute on function public.admin_club_reviews(uuid, boolean, text) to authenticated;
 
 do $do$
-declare c record; v_def text;
+declare c record;
 begin
   for c in select * from (values
     -- A review belongs to its writer; its pictures open for members once they are checked and the review is shown.
@@ -112,9 +112,7 @@ begin
     ('public.admin_club_claims(uuid,text,integer)', $x$'details', details, 'status', status)$x$,
       $x$'details', details, 'status', status, 'images', public.club_images_json('claim', id, true), 'created_at', created_at)$x$)
   ) as x(fn, was, becomes) loop
-    v_def := replace(pg_get_functiondef(c.fn::regprocedure), chr(13), '');
-    if position(replace(c.was, chr(13), '') in v_def) = 0 then raise exception '% did not match', c.fn; end if;
-    execute replace(v_def, replace(c.was, chr(13), ''), replace(c.becomes, chr(13), ''));
+    perform public.migration_patch('421', c.fn, array[c.was, c.becomes]);
   end loop;
 end $do$;
 

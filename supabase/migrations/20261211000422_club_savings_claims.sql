@@ -56,14 +56,9 @@ $$;
 revoke all on function public.club_saving(public.club_batches) from public, anon, authenticated;
 
 do $do$
-declare v_def text;
 begin
-  v_def := replace(pg_get_functiondef('public.club_item_json(club_products,club_batches,uuid)'::regprocedure), chr(13), '');
-  if position('''price'', public.club_price_lines(b),' in v_def) = 0 then raise exception 'club_item_json did not match'; end if;
-  execute replace(v_def, '''price'', public.club_price_lines(b),', '''price'', public.club_price_lines(b), ''saving'', public.club_saving(b),');
-  v_def := replace(pg_get_functiondef('public.club_batch_card(club_batches,uuid)'::regprocedure), chr(13), '');
-  if position('''progress'', public.club_progress(b),' in v_def) = 0 then raise exception 'club_batch_card did not match'; end if;
-  execute replace(v_def, '''progress'', public.club_progress(b),', '''progress'', public.club_progress(b), ''saving'', public.club_saving(b),');
+  perform public.migration_patch('422', 'public.club_item_json(club_products,club_batches,uuid)', array['''price'', public.club_price_lines(b),', '''price'', public.club_price_lines(b), ''saving'', public.club_saving(b),']);
+  perform public.migration_patch('422', 'public.club_batch_card(club_batches,uuid)', array['''progress'', public.club_progress(b),', '''progress'', public.club_progress(b), ''saving'', public.club_saving(b),']);
 end $do$;
 
 notify pgrst, 'reload schema';

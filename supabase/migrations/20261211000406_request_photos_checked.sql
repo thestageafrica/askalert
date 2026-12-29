@@ -161,7 +161,7 @@ end;
 $$;
 
 do $do$
-declare c record; v_def text;
+declare c record;
 begin
   for c in select * from (values
     ('public.admin_media_decide(uuid, text, text, text)', $x$  if a.id is null then raise exception 'already_decided' using errcode = '22023'; end if;
@@ -173,9 +173,7 @@ $x$,
       $x$  if a.id is null then return public.request_photo_open(p_id, v_reason); end if;
 $x$)
   ) as x(fn, was, becomes) loop
-    v_def := replace(pg_get_functiondef(c.fn::regprocedure), chr(13), '');
-    if position(c.was in v_def) = 0 or position(c.becomes in v_def) > 0 then raise exception '% did not match', c.fn; end if;
-    execute replace(v_def, c.was, c.becomes);
+    perform public.migration_patch('406', c.fn, array[c.was, c.becomes]);
   end loop;
 end $do$;
 

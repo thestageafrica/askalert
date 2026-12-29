@@ -167,7 +167,7 @@ revoke all on function public.club_join_from_whatsapp(text, text, text, uuid) fr
 grant execute on function public.club_join_from_whatsapp(text, text, text, uuid) to service_role;
 
 do $do$
-declare c record; v_def text;
+declare c record;
 begin
   for c in select * from (values
     ('public.club_join(text)', $x$  perform pg_advisory_xact_lock(hashtext('club_join:'$x$, $x$  if public.feature_on('club_whatsapp_join') then raise exception 'join_by_code' using errcode = '22023'; end if;
@@ -177,9 +177,7 @@ begin
     ('public.admin_club_collect(uuid,text)', $x$  if not found then$x$, $x$  if not found and not public.feature_on('club_whatsapp_join') then$x$),
     ('public.admin_club_collect(uuid,text)', $x$'You collected your order. You are now an Ivy Club Member.'$x$, $x$case when exists (select 1 from public.club_members where user_id = o.user_id and side = 'import') then 'You collected your order. You are now an Ivy Club Member.' else 'You collected your order.' end$x$)
   ) as x(fn, was, becomes) loop
-    v_def := replace(pg_get_functiondef(c.fn::regprocedure), chr(13), '');
-    if position(replace(c.was, chr(13), '') in v_def) = 0 then raise exception '% did not match', c.fn; end if;
-    execute replace(v_def, replace(c.was, chr(13), ''), replace(c.becomes, chr(13), ''));
+    perform public.migration_patch('430', c.fn, array[c.was, c.becomes]);
   end loop;
 end $do$;
 

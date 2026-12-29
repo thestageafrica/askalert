@@ -1,6 +1,6 @@
 -- Down for 20261211000403_chat_media_weights.sql
 do $do$
-declare c record; v_def text;
+declare c record;
 begin
   for c in select * from (values
     ('public.public_plan_catalog()', $x$public.plan_checkout_price(x.id), 'limits', public.plan_shown_limits(v.limits, x.id))$x$,
@@ -56,9 +56,7 @@ begin$x$),
     ('public.usage_count_for_meter(uuid,text,text,timestamp with time zone)', $x$select coalesce(sum(case when u.type in ('relay_message', 'chat_message') then greatest(u.units, 1) else 1 end), 0)::integer from public.usage_events u$x$,
       $x$select count(*)::integer from public.usage_events u$x$)
   ) as x(fn, was, becomes) loop
-    v_def := replace(pg_get_functiondef(c.fn::regprocedure), chr(13), '');
-    if position(c.was in v_def) = 0 then raise exception '% did not match', c.fn; end if;
-    execute replace(v_def, c.was, c.becomes);
+    perform public.migration_patch('403 down', c.fn, array[c.was, c.becomes]);
   end loop;
 end $do$;
 

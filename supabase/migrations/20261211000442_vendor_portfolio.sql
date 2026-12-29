@@ -292,34 +292,26 @@ grant execute on function public.admin_portfolio_remove(uuid, text) to authentic
 
 -- Work photos join the staff "Media being checked" list and are decided there; the photo job can save their small copy.
 do $do$
-declare v_def text;
 begin
-  v_def := replace(pg_get_functiondef('public.admin_media_queue()'::regprocedure), chr(13), '');
-  if position('    order by 1 limit 100) q)' in v_def) = 0 then raise exception 'admin_media_queue did not match'; end if;
-  execute replace(v_def, '    order by 1 limit 100) q)', $x$    union all
+  perform public.migration_patch('442', 'public.admin_media_queue()', array['    order by 1 limit 100) q)', $x$    union all
     select i.created_at, jsonb_build_object('id', i.id, 'kind', 'image', 'status', i.status, 'reason', i.reason, 'from', 'vendor', 'place', 'portfolio',
         'source', 'in_app', 'seconds', null, 'at', i.created_at, 'thumb', coalesce(i.thumb_path, i.storage_path))
       from public.vendor_portfolio i where i.status in ('review', 'not_scanned') and i.removed_at is null
-    order by 1 limit 100) q)$x$);
-  v_def := replace(pg_get_functiondef('public.admin_media_decide(uuid,text,text,text)'::regprocedure), chr(13), '');
-  if position('  if a.id is null then return public.request_photo_decide' in v_def) = 0 then raise exception 'admin_media_decide did not match'; end if;
-  execute replace(v_def, '  if a.id is null then return public.request_photo_decide', $x$  if a.id is null and exists (select 1 from public.vendor_portfolio where id = p_id) then return public.portfolio_decide(p_id, p_decision, p_reason); end if;
-  if a.id is null then return public.request_photo_decide$x$);
-  v_def := replace(pg_get_functiondef('public.admin_open_media_original(uuid,text)'::regprocedure), chr(13), '');
-  if position('  if a.id is null then return public.request_photo_open(p_id, v_reason); end if;' in v_def) = 0 then raise exception 'admin_open_media_original did not match'; end if;
-  execute replace(replace(v_def, 'a public.chat_attachments;', 'a public.chat_attachments; v_path text;'), '  if a.id is null then return public.request_photo_open(p_id, v_reason); end if;', $x$  if a.id is null then
+    order by 1 limit 100) q)$x$]);
+  perform public.migration_patch('442', 'public.admin_media_decide(uuid,text,text,text)', array['  if a.id is null then return public.request_photo_decide', $x$  if a.id is null and exists (select 1 from public.vendor_portfolio where id = p_id) then return public.portfolio_decide(p_id, p_decision, p_reason); end if;
+  if a.id is null then return public.request_photo_decide$x$]);
+  perform public.migration_patch('442', 'public.admin_open_media_original(uuid,text)', array['a public.chat_attachments;', 'a public.chat_attachments; v_path text;',
+    '  if a.id is null then return public.request_photo_open(p_id, v_reason); end if;', $x$  if a.id is null then
     select i.storage_path into v_path from public.vendor_portfolio i where i.id = p_id and i.removed_at is null and i.status not in ('pending', 'rejected');
     if v_path is null then return public.request_photo_open(p_id, v_reason); end if;
     insert into public.audit_log (actor, action, table_name, record_id, payload)
     values (auth.uid()::text, 'portfolio_photo_opened', 'vendor_portfolio', p_id, jsonb_build_object('reason', v_reason));
     return jsonb_build_object('ok', true, 'path', v_path, 'bucket', 'vendor-portfolio');
-  end if;$x$);
-  v_def := replace(pg_get_functiondef('public.record_photo_thumb(uuid,text)'::regprocedure), chr(13), '');
-  if position('  update public.message_media set thumbnail_path = p_path' in v_def) = 0 then raise exception 'record_photo_thumb did not match'; end if;
-  execute replace(v_def, '  update public.message_media set thumbnail_path = p_path', $x$  update public.vendor_portfolio set thumb_path = p_path
+  end if;$x$]);
+  perform public.migration_patch('442', 'public.record_photo_thumb(uuid,text)', array['  update public.message_media set thumbnail_path = p_path', $x$  update public.vendor_portfolio set thumb_path = p_path
    where id = p_id and removed_at is null and p_path = regexp_replace(storage_path, '\.[a-z0-9]+$', '_small.jpg', 'i');
   if found then return true; end if;
-  update public.message_media set thumbnail_path = p_path$x$);
+  update public.message_media set thumbnail_path = p_path$x$]);
 end $do$;
 
 -- Asking to delete the account takes the work photos down at once; the clean-up job then deletes the files.

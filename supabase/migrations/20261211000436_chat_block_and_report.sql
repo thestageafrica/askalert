@@ -93,16 +93,8 @@ $$;
 revoke all on function public.chat_side_keys(uuid, text) from public, anon, authenticated;
 revoke all on function public.chat_people_block(uuid, text) from public, anon, authenticated;
 
-create or replace function pg_temp.patch(p_sig text, p_pairs text[]) returns void language plpgsql as $$
-declare d text := replace(pg_get_functiondef(p_sig::regprocedure), chr(13), ''); i int := 1;
-begin
-  while i < array_length(p_pairs, 1) loop
-    if position(p_pairs[i] in d) = 0 then raise exception 'patch_target_missing: % %', p_sig, i; end if;
-    d := replace(d, p_pairs[i], p_pairs[i + 1]);
-    i := i + 2;
-  end loop;
-  execute d;
-end;
+create or replace function pg_temp.patch(p_sig text, p_pairs text[]) returns void language sql as $$
+  select public.migration_patch('436', p_sig, p_pairs);
 $$;
 
 -- The one gate every chat message, file and relay asks.

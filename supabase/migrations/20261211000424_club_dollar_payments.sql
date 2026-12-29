@@ -122,7 +122,7 @@ $$;
 revoke all on function public.club_dollar_attempt(uuid) from public, anon, authenticated;
 
 do $do$
-declare c record; v_def text;
+declare c record;
 begin
   for c in select * from (values
     ('public.prepare_payment_charge(uuid,text)', $x$then '[]'::jsonb else v_line->'methods' end);$x$, $x$then '[]'::jsonb else v_line->'methods' end) || public.club_dollar_attempt(a.id);$x$),
@@ -134,9 +134,7 @@ begin
   end if;
   select * into a from public.refund_attempts where payment_id = p_payment_id and state = 'sending';$x$)
   ) as x(fn, was, becomes) loop
-    v_def := replace(pg_get_functiondef(c.fn::regprocedure), chr(13), '');
-    if position(c.was in v_def) = 0 then raise exception '% did not match', c.fn; end if;
-    execute replace(v_def, c.was, replace(c.becomes, chr(13), ''));
+    perform public.migration_patch('424', c.fn, array[c.was, c.becomes]);
   end loop;
 end $do$;
 

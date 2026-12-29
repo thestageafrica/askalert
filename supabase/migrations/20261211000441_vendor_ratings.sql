@@ -195,13 +195,9 @@ grant execute on function public.admin_moderate_review(uuid, text, text) to auth
 
 -- The two older readers leave hidden ratings out, and the WhatsApp quote list claims no average for a new vendor.
 do $do$
-declare v_def text;
 begin
-  v_def := replace(pg_get_functiondef('public.buyer_get_request_base(uuid)'::regprocedure), chr(13), '');
-  if (length(v_def) - length(replace(v_def, 'where rv.vendor_profile_id = vp.id', ''))) / length('where rv.vendor_profile_id = vp.id') <> 2 then raise exception 'buyer_get_request_base did not match'; end if;
-  execute replace(v_def, 'where rv.vendor_profile_id = vp.id', 'where rv.vendor_profile_id = vp.id and rv.hidden_at is null');
-  v_def := replace(pg_get_functiondef('public.claim_buyer_update_deliveries(integer)'::regprocedure), chr(13), '');
-  if position('select round(avg(rv.rating)::numeric, 1)' in v_def) = 0 or position('where rv.vendor_profile_id = vp.id' in v_def) = 0 then raise exception 'claim_buyer_update_deliveries did not match'; end if;
-  v_def := replace(v_def, 'select round(avg(rv.rating)::numeric, 1)', $x$select case when count(*) >= public.usage_setting('rating_min_count', 3) then round(avg(rv.rating)::numeric, 1) end$x$);
-  execute replace(v_def, 'where rv.vendor_profile_id = vp.id', 'where rv.vendor_profile_id = vp.id and rv.hidden_at is null');
+  perform public.migration_patch('441', 'public.buyer_get_request_base(uuid)', array['where rv.vendor_profile_id = vp.id', 'where rv.vendor_profile_id = vp.id and rv.hidden_at is null']);
+  perform public.migration_patch('441', 'public.claim_buyer_update_deliveries(integer)', array[
+    'select round(avg(rv.rating)::numeric, 1)', $x$select case when count(*) >= public.usage_setting('rating_min_count', 3) then round(avg(rv.rating)::numeric, 1) end$x$,
+    'where rv.vendor_profile_id = vp.id', 'where rv.vendor_profile_id = vp.id and rv.hidden_at is null']);
 end $do$;

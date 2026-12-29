@@ -157,12 +157,8 @@ revoke all on function public.request_flow_account_deleted() from public, anon, 
 create trigger profiles_request_flow_deleted after update of deletion_requested_at, deleted_at on public.profiles
   for each row when (new.deletion_requested_at is not null or new.deleted_at is not null) execute function public.request_flow_account_deleted();
 
-create or replace function pg_temp.patch(p_fn text, p_was text, p_becomes text) returns void language plpgsql as $$
-declare v_def text := replace(pg_get_functiondef(p_fn::regprocedure), chr(13), '');
-begin
-  if position(p_was in v_def) = 0 then raise exception '% did not match', p_fn; end if;
-  execute replace(v_def, p_was, p_becomes);
-end;
+create or replace function pg_temp.patch(p_fn text, p_was text, p_becomes text) returns void language sql as $$
+  select public.migration_patch('446', p_fn, array[p_was, p_becomes]);
 $$;
 -- Staff see where a photo came from; old drafts and uploads that never finished go with the daily clean-up.
 select pg_temp.patch('public.admin_media_queue()', $x$'place', 'request',
