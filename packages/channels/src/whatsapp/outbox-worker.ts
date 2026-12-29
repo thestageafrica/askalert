@@ -220,12 +220,13 @@ export async function processWhatsAppOutboxBatch(
         ? await store.lookupTemplate({ reason: gate.reason, payload: row.payload })
         : null;
       if (!template) {
-        await store.markStatus(row.id, 'skipped', {
-          errorCode: 'skipped_no_template',
+        // Not sent, and nothing else will send it: a failure with its reason, counted in Admin.
+        await store.markStatus(row.id, 'failed', {
+          errorCode: 'no_template',
           releaseLease: true,
         });
-        result.skipped += 1;
-        store.log({ event: 'outbox_skipped_no_template', id: row.id });
+        result.failed += 1;
+        store.log({ event: 'outbox_no_template', id: row.id });
         await tellSender('window_closed');
         continue;
       }

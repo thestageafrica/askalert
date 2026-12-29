@@ -75,6 +75,8 @@ export function createSupabaseOutboxStore(
           msgUpdate.fail_reason =
             patch.errorCode === '131047'
               ? 'The 24-hour window has closed. Send an approved template instead.'
+              : patch.errorCode === 'no_template'
+                ? 'Not sent: the 24-hour window has closed and no approved template exists for this message.'
               : patch.errorCode === 'ambiguous_timeout'
                 ? 'Send timed out. Do not retry automatically.'
                 : patch.errorCode === '131026'

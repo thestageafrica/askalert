@@ -31,6 +31,7 @@ export {
   parseAskQuestionButtonReply,
   isWithinCustomerCareWindow,
   isInQuietHours,
+  nextQuietHoursEnd,
   BOOKING_BUTTON_TTL_MS,
   bookingInteractivePayload,
   bookingRulesFor,

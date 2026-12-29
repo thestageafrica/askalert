@@ -6,6 +6,7 @@
  * person. The outbox worker applies the send gate (opt-out, allowlist, window, template registry,
  * masking, usage), so nothing here sends directly. If WhatsApp cannot take it, the in-app
  * notification and push already exist for the same event, so nothing is lost.
+ * In a person's quiet hours the row waits until they end; payment and safety notices do not wait.
  */
 import {
   BOOKING_BUTTON_TTL_MS,
@@ -18,6 +19,7 @@ import {
   recipientAmountMinor,
   decideBookingDelivery,
   isHeldByQuietHours,
+  nextQuietHoursEnd,
   signBookingButton,
 } from './whatsapp-outbound-bundle.js';
 
@@ -125,10 +127,12 @@ export async function drainBookingWhatsApp(
             if ((exempt as { exempt?: boolean } | null)?.exempt === true) quiet = false;
           }
         }
+        const hours = personHours as { startHour?: number; endHour?: number } | null;
         const decision = decideBookingDelivery({
           lastInboundAt: r.last_inbound_at,
           optedOutAt: r.opted_out_at,
           quietHours: quiet,
+          quietEndsAt: quiet ? nextQuietHoursEnd(new Date(), { startHour: Number(hours?.startHour ?? 21), endHour: Number(hours?.endHour ?? 7) }) : null,
           urgent: Boolean(rule.urgent),
           kind: rule.kind,
           role: r.role,
@@ -198,7 +202,9 @@ export async function drainBookingWhatsApp(
           {
             identity_id: r.identity_id,
             idempotency_key: `booking:${row.event.id}:${r.role}`,
-            payload,
+            // Held by quiet hours: sent when they end, or dropped by the claim after the longest wait an admin set.
+            payload: decision.notBefore ? { ...payload, quietHeld: true } : payload,
+            not_before: decision.notBefore ?? null,
             status: 'queued',
           },
           { onConflict: 'idempotency_key', ignoreDuplicates: true },

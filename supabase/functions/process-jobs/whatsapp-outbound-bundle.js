@@ -6002,12 +6002,12 @@ async function processWhatsAppOutboxBatch(store, config) {
     if (gate.action === "require_template") {
       const template = store.lookupTemplate ? await store.lookupTemplate({ reason: gate.reason, payload: row.payload }) : null;
       if (!template) {
-        await store.markStatus(row.id, "skipped", {
-          errorCode: "skipped_no_template",
+        await store.markStatus(row.id, "failed", {
+          errorCode: "no_template",
           releaseLease: true
         });
-        result.skipped += 1;
-        store.log({ event: "outbox_skipped_no_template", id: row.id });
+        result.failed += 1;
+        store.log({ event: "outbox_no_template", id: row.id });
         await tellSender("window_closed");
         continue;
       }
@@ -6345,15 +6345,8 @@ function isInQuietHours(now, quiet = DEFAULT_QUIET_HOURS, _timeZone = "Africa/La
 }
 function nextQuietHoursEnd(now, quiet = DEFAULT_QUIET_HOURS, _timeZone = "Africa/Lagos") {
   void _timeZone;
-  const hour = lagosHour(now);
-  let hoursUntilEnd;
-  if (hour < quiet.endHour) {
-    hoursUntilEnd = quiet.endHour - hour;
-  } else {
-    hoursUntilEnd = 24 - hour + quiet.endHour;
-  }
-  hoursUntilEnd = Math.min(12, Math.max(1, hoursUntilEnd));
-  return new Date(now.getTime() + hoursUntilEnd * 60 * 60 * 1e3);
+  const hoursUntilEnd = (quiet.endHour - lagosHour(now) + 24) % 24 || 24;
+  return new Date(Math.floor(now.getTime() / 36e5) * 36e5 + hoursUntilEnd * 36e5);
 }
 
 // packages/channels/src/whatsapp/templates/build-components.ts
@@ -7589,13 +7582,15 @@ var PHOTO_EVENTS = /* @__PURE__ */ new Set(["visit_photo_requested"]);
 var ARRIVAL_CODE_EVENTS = /* @__PURE__ */ new Set(["inspection_fee_paid", "visit_reminder_24h", "visit_reminder_2h", "visit_reminder_1h", "visit_reminder_start"]);
 function decideBookingDelivery(input) {
   if (input.optedOutAt) return { action: "skip", reason: "opted_out" };
-  if (input.quietHours && !input.urgent) return { action: "skip", reason: "quiet_hours" };
-  if (isWithinCustomerCareWindow(input.lastInboundAt, new Date(input.nowMs ?? Date.now()))) {
-    return { action: "interactive" };
+  const now = new Date(input.nowMs ?? Date.now());
+  const at = input.quietHours && !input.urgent ? input.quietEndsAt ?? nextQuietHoursEnd(now) : now;
+  const held = at > now ? { notBefore: at.toISOString() } : {};
+  if (isWithinCustomerCareWindow(input.lastInboundAt, at)) {
+    return { action: "interactive", ...held };
   }
   const template = bookingTemplateFor(input.kind, input.role);
-  if (!template) return { action: "skip", reason: "no_template_for_info" };
-  return { action: "template", ...template };
+  if (!template) return { action: "no_template", ...held };
+  return { action: "template", ...template, ...held };
 }
 function bookingTemplateValues(input) {
   const vendorFirst = (input.vendorName ?? "Your vendor").split(" ")[0] ?? "Your vendor";
@@ -7726,6 +7721,7 @@ export {
   isWithinCustomerCareWindow,
   lintTemplateContent,
   mapWhatsAppError,
+  nextQuietHoursEnd,
   parseAllowlist,
   parseAskQuestionButtonReply,
   parseGraphPhoneHealth,

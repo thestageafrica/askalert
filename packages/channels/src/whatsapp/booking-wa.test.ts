@@ -144,16 +144,20 @@ describe('inside and outside the window', () => {
     const d = decideBookingDelivery({ ...base, lastInboundAt: '2026-12-08T08:00:00Z' });
     expect(d).toEqual({ action: 'template', event: 'job_price_ready', name: 'askalert_job_price_ready' });
   });
-  it('quiet hours hold ordinary messages but not payment confirmations', () => {
-    expect(decideBookingDelivery({ ...base, lastInboundAt: null, quietHours: true })).toEqual({ action: 'skip', reason: 'quiet_hours' });
+  it('quiet hours keep ordinary messages until 07:00 but not payment confirmations', () => {
+    const night = Date.parse('2026-12-10T21:30:00Z');
+    const seven = '2026-12-11T06:00:00.000Z';
+    expect(decideBookingDelivery({ ...base, nowMs: night, lastInboundAt: '2026-12-10T21:00:00Z', quietHours: true })).toEqual({ action: 'interactive', notBefore: seven });
+    // Open now, closed by the morning: the template is what will go.
+    expect(decideBookingDelivery({ ...base, nowMs: night, lastInboundAt: '2026-12-09T23:00:00Z', quietHours: true })).toMatchObject({ action: 'template', notBefore: seven });
     const d = decideBookingDelivery({ ...base, lastInboundAt: null, quietHours: true, urgent: true, kind: 'payment_received' });
     expect(d.action).toBe('template');
   });
   it('an opted-out person gets nothing', () => {
     expect(decideBookingDelivery({ ...base, lastInboundAt: '2026-12-10T08:00:00Z', optedOutAt: '2026-12-01T00:00:00Z' })).toEqual({ action: 'skip', reason: 'opted_out' });
   });
-  it('an info note outside the window is not sent (no template exists for it)', () => {
-    expect(decideBookingDelivery({ ...base, kind: 'info', lastInboundAt: null })).toEqual({ action: 'skip', reason: 'no_template_for_info' });
+  it('an info note outside the window has no template, and is queued so that it is counted', () => {
+    expect(decideBookingDelivery({ ...base, kind: 'info', lastInboundAt: null })).toEqual({ action: 'no_template' });
   });
 });
 

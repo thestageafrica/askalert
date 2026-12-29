@@ -23,6 +23,7 @@ import {
   type BookingPlanView,
 } from '@askalert/core';
 import { isWithinCustomerCareWindow } from './send-gate';
+import { nextQuietHoursEnd } from './templates/quiet-hours';
 
 // ── Button tokens ───────────────────────────────────────────────────────────
 
@@ -430,6 +431,8 @@ export type BookingDeliveryInput = {
   lastInboundAt: string | null;
   optedOutAt: string | null;
   quietHours: boolean;
+  /** When this person's quiet hours end. A message held by them is judged as it will be then. */
+  quietEndsAt?: Date | null;
   urgent: boolean;
   kind: BookingWaKind;
   role: 'buyer' | 'vendor';
@@ -437,23 +440,27 @@ export type BookingDeliveryInput = {
 };
 
 export type BookingDeliveryDecision =
-  | { action: 'interactive' }
-  | { action: 'template'; event: string; name: string }
-  | { action: 'skip'; reason: 'opted_out' | 'quiet_hours' | 'no_template_for_info' };
+  | { action: 'interactive'; notBefore?: string }
+  | { action: 'template'; event: string; name: string; notBefore?: string }
+  /** Nothing can carry it outside the 24-hour window: it is queued all the same, so the sender records it as not delivered. */
+  | { action: 'no_template'; notBefore?: string }
+  | { action: 'skip'; reason: 'opted_out' };
 
 /**
  * Inside the 24-hour window the message is free text with buttons; outside it only the approved
- * template can go. Payment confirmations go out even in quiet hours; nothing else does.
+ * template can go. Payment confirmations go out even in quiet hours; everything else waits until they end.
  */
 export function decideBookingDelivery(input: BookingDeliveryInput): BookingDeliveryDecision {
   if (input.optedOutAt) return { action: 'skip', reason: 'opted_out' };
-  if (input.quietHours && !input.urgent) return { action: 'skip', reason: 'quiet_hours' };
-  if (isWithinCustomerCareWindow(input.lastInboundAt, new Date(input.nowMs ?? Date.now()))) {
-    return { action: 'interactive' };
+  const now = new Date(input.nowMs ?? Date.now());
+  const at = input.quietHours && !input.urgent ? (input.quietEndsAt ?? nextQuietHoursEnd(now)) : now;
+  const held = at > now ? { notBefore: at.toISOString() } : {};
+  if (isWithinCustomerCareWindow(input.lastInboundAt, at)) {
+    return { action: 'interactive', ...held };
   }
   const template = bookingTemplateFor(input.kind, input.role);
-  if (!template) return { action: 'skip', reason: 'no_template_for_info' };
-  return { action: 'template', ...template };
+  if (!template) return { action: 'no_template', ...held };
+  return { action: 'template', ...template, ...held };
 }
 
 /** Values for the approved template: short, display-safe, no phone numbers or addresses. */

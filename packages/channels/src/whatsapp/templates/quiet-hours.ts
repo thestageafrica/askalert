@@ -21,20 +21,13 @@ export function isInQuietHours(
   return hour >= startHour || hour < endHour;
 }
 
-/** Next local morning at endHour (default 07:00 Africa/Lagos). */
+/** The next time the clock in Lagos shows endHour (default 07:00). */
 export function nextQuietHoursEnd(
   now: Date,
   quiet: QuietHours = DEFAULT_QUIET_HOURS,
   _timeZone = 'Africa/Lagos',
 ): Date {
   void _timeZone;
-  const hour = lagosHour(now);
-  let hoursUntilEnd: number;
-  if (hour < quiet.endHour) {
-    hoursUntilEnd = quiet.endHour - hour;
-  } else {
-    hoursUntilEnd = 24 - hour + quiet.endHour;
-  }
-  hoursUntilEnd = Math.min(12, Math.max(1, hoursUntilEnd));
-  return new Date(now.getTime() + hoursUntilEnd * 60 * 60 * 1000);
+  const hoursUntilEnd = (quiet.endHour - lagosHour(now) + 24) % 24 || 24;
+  return new Date(Math.floor(now.getTime() / 3_600_000) * 3_600_000 + hoursUntilEnd * 3_600_000);
 }

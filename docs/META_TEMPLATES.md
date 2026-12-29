@@ -28,6 +28,11 @@ codes are started by the person on WhatsApp, so no code is ever sent first.
 describe the state before the fix: payout alerts and the free quote notice now go as normal text inside 24 hours, the STOP confirmation
 arrives, and a notice the sender drops is recorded as skipped with the reason. A dropped notice still does not reach WhatsApp until its template is approved.
 
+**Problems 5 and 6 were fixed the same day** (migration 434, scenarios 505 and 506). Booking and chat messages in quiet hours wait until those
+hours end, and are dropped with a reason after the longest wait set in Usage costs and limits (12 hours). A message with no approved template
+is now marked failed with the reason `no_template` (the tables below still say `skipped_no_template`), and Admin, Health shows how many messages
+were not delivered, by reason. People without an account still get nothing until the templates in rows 32 to 35 are approved.
+
 1. **A template ignores the test settings.** The check for the 24 hours comes before the check for live, shadow or allowlist. With an
    approved template, a message outside the 24 hours goes to a real person even when `WHATSAPP_REPLY_MODE` is `shadow` or `allowlist`, or
    `WHATSAPP_LIVE_ENABLED` is false. Leads and quotes check the settings earlier, but booking, plan, account and payout-account messages do not.

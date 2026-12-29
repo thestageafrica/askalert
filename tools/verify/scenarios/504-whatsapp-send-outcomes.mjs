@@ -161,7 +161,7 @@ export const tests = [
 
       const late = await notice(ctx, 30);
       assert.equal((await send(ctx)).sent.length, 0);
-      assert.deepEqual(await late.read(), [{ channel: 'in_app', status: 'sent', reason: null }, { channel: 'whatsapp', status: 'skipped', reason: 'skipped_no_template' }]);
+      assert.deepEqual(await late.read(), [{ channel: 'in_app', status: 'sent', reason: null }, { channel: 'whatsapp', status: 'failed', reason: 'no_template' }]);
       assert.equal(await late.inApp(), 1);
 
       const near = await notice(ctx, 1);
