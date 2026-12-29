@@ -5880,6 +5880,15 @@ function decideSendGate(input) {
       return { action: "skip", reason: "entitlement_blocked", body, masked: mask.masked };
     }
   }
+  if (!config.liveEnabled || config.replyMode === "shadow") {
+    return { action: "shadow", body, masked: mask.masked };
+  }
+  if (config.replyMode !== "allowlist" && config.replyMode !== "live") {
+    return { action: "skip", reason: "unknown_mode", body, masked: mask.masked };
+  }
+  if (config.replyMode === "allowlist" && !isAllowlisted(config.allowlist, identity.phoneE164)) {
+    return { action: "skip", reason: "not_allowlisted", body, masked: mask.masked };
+  }
   const inWindow = isWithinCustomerCareWindow(identity.lastInboundAt, now, {
     windowHours: config.customerCareWindowHours,
     safetyMarginMs: config.windowSafetyMarginMs
@@ -5892,19 +5901,7 @@ function decideSendGate(input) {
       masked: mask.masked
     };
   }
-  if (!config.liveEnabled || config.replyMode === "shadow") {
-    return { action: "shadow", body, masked: mask.masked };
-  }
-  if (config.replyMode === "allowlist") {
-    if (!isAllowlisted(config.allowlist, identity.phoneE164)) {
-      return { action: "skip", reason: "not_allowlisted", body, masked: mask.masked };
-    }
-    return { action: "send", mode: "allowlist", body, masked: mask.masked };
-  }
-  if (config.replyMode === "live") {
-    return { action: "send", mode: "live", body, masked: mask.masked };
-  }
-  return { action: "skip", reason: "unknown_mode", body, masked: mask.masked };
+  return { action: "send", mode: config.replyMode, body, masked: mask.masked };
 }
 function parseReplyMode(raw) {
   if (raw === "off" || raw === "shadow" || raw === "allowlist" || raw === "live") return raw;
