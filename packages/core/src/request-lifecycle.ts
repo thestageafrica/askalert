@@ -25,7 +25,8 @@ export const REQUEST_LIFECYCLE_STATES = [
 export type RequestLifecycle = (typeof REQUEST_LIFECYCLE_STATES)[number];
 
 export const REQUEST_LIFECYCLE_TRANSITIONS: Readonly<Record<RequestLifecycle, readonly RequestLifecycle[]>> = {
-  DRAFT: ['SUBMITTED', 'CANCELLED'],
+  // A draft expires when a WhatsApp number never makes an account.
+  DRAFT: ['SUBMITTED', 'CANCELLED', 'EXPIRED'],
   SUBMITTED: ['MATCHING', 'CANCELLED', 'EXPIRED', 'NEEDS_ADMIN'],
   MATCHING: ['OUTREACH', 'COLLECTING', 'CANCELLED', 'EXPIRED', 'NEEDS_ADMIN'],
   OUTREACH: ['MATCHING', 'COLLECTING', 'SHORTLISTED', 'AWAITING_BUYER', 'CANCELLED', 'EXPIRED', 'NEEDS_ADMIN'],

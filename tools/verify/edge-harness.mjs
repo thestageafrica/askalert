@@ -42,6 +42,7 @@ const RPC_SHAPES = {
   record_vendor_identity_liveness: 'void',
   record_identity_check_start: 'scalar',
   record_identity_check_outcome: 'scalar',
+  second_step_state: 'scalar',
   claim_vendor_status_emails: 'rows',
   finish_vendor_status_email: 'void',
 };

@@ -9,7 +9,8 @@ export const title = 'When a hold on a chat ends, the WhatsApp desk and the app 
 const sql = (kind, end) => readFileSync(new URL(`../../../supabase/${kind}/20261211000309_hand_back_both_sides${end}`, import.meta.url), 'utf8');
 
 const service = (ctx, staff, text, params) =>
-  ctx.as({ role: 'service_role', sub: staff?.userId ?? null }, (db) => db.query(text, params));
+  // Staff actions need the second sign-in step.
+  ctx.as({ role: 'service_role', sub: staff?.userId ?? null, aal: 'aal2' }, (db) => db.query(text, params));
 
 /** One buyer on WhatsApp: a request, its app chat, the desk thread and the link between them. */
 async function chat(ctx, { bound = true } = {}) {

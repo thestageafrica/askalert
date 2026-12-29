@@ -390,8 +390,13 @@ export const tests = [
   {
     name: '12. Vendor Free: a typed message and a Reply tap reach the buyer inside the open window with the monthly chat allowance at zero',
     async run({ admin, as }) {
-      const p = await pair(admin, as);
+      // Without the welcome credit (migration 356), which would pay for a message past the allowance.
+      const welcome = (await admin.query("select value_minor from public.price_settings where key = 'welcome_credit'")).rows[0].value_minor;
+      const setWelcome = (value) => admin.query("update public.price_settings set value_minor = $1 where key = 'welcome_credit'", [value]);
+      await setWelcome(0);
+      const p = await pair(admin, as).finally(() => setWelcome(welcome));
       try {
+      assert.equal(Number((await admin.query('select coalesce(sum(balance_minor), 0) as n from public.credit_wallets where user_id = $1', [p.vendorSide.userId])).rows[0].n), 0, 'the vendor has no credit');
       await admin.query("update public.plan_versions set limits = jsonb_set(limits, '{chatMessages}', '0'::jsonb) where plan_id = 'plan_vendor_free'");
       const vendor = await phone(admin, as, p.vendorSide);
       const counted = async () => Number((await admin.query("select count(*)::int as n from public.usage_events where user_id = $1", [p.vendorSide.userId])).rows[0].n);

@@ -75,6 +75,16 @@ async function newIdentity(admin) {
   return { identityId, buyerId: buyer.rows[0].id };
 }
 
+/** A number linked to an account. Since migration 312 a request from a number with no account waits as a DRAFT. */
+async function linkedIdentity(admin, as) {
+  const identity = await newIdentity(admin);
+  const userId = await newBuyer(admin);
+  await admin.query("insert into public.verified_phones (phone_e164, user_id, method) select phone_e164, $2, 'whatsapp_signup' from public.whatsapp_identities where id = $1", [identity.identityId, userId]);
+  const linked = (await svc(as, 'select public.link_whatsapp_identity_to_user($1, $2) as r', [identity.identityId, userId])).rows[0].r;
+  assert.equal(linked.ok, true);
+  return identity;
+}
+
 /** Read the TypeScript lifecycle module as text. The verify run does not build packages. */
 function readLifecycleSource() {
   const here = dirname(fileURLToPath(import.meta.url));
@@ -403,7 +413,7 @@ export const tests = [
       await call(as, ops, 'select public.admin_catalog_save_draft($1::jsonb)', [JSON.stringify(doc(slug))]);
       const version = (await call(as, ops, "select public.admin_catalog_publish('p81 parity') as r")).rows[0].r.version;
       const buyer = await newBuyer(admin);
-      const identity = await newIdentity(admin);
+      const identity = await linkedIdentity(admin, as);
 
       const items = [
         { serviceSlug: 's1', quantity: 2, attributes: { size: 'L' } },
@@ -461,6 +471,11 @@ export const tests = [
       assert.equal(app.row.mission, 'SEARCHING');
       assert.deepEqual(app.events, ['created:app', 'matched:system', 'state_changed:system']);
       assert.deepEqual(wa.events, ['created:whatsapp', 'matched:system', 'state_changed:system']);
+
+      // A number with no account: the request is saved and waits, with no vendor search.
+      const waiting = await shape((await createAs(as, { channel: 'whatsapp', identity: await newIdentity(admin), payload: base(slug, { items }) })).request_id);
+      assert.deepEqual([waiting.row.status, waiting.row.lifecycle], ['waiting_for_account', 'DRAFT']);
+      assert.ok(!waiting.events.includes('matched:system'));
     },
   },
   {
@@ -471,7 +486,7 @@ export const tests = [
       const slug = `p81-life-${tag}`;
       await call(as, ops, 'select public.admin_catalog_save_draft($1::jsonb)', [JSON.stringify(doc(slug))]);
       await call(as, ops, "select public.admin_catalog_publish('p81 life') as r");
-      const identity = await newIdentity(admin);
+      const identity = await linkedIdentity(admin, as);
       const made = await createAs(as, { channel: 'whatsapp', identity, payload: base(slug) });
 
       await assert.rejects(
@@ -507,7 +522,7 @@ export const tests = [
       const slug = `p81-mission-${tag}`;
       await call(as, ops, 'select public.admin_catalog_save_draft($1::jsonb)', [JSON.stringify(doc(slug))]);
       await call(as, ops, "select public.admin_catalog_publish('p81 mission') as r");
-      const identity = await newIdentity(admin);
+      const identity = await linkedIdentity(admin, as);
       const made = await createAs(as, { channel: 'whatsapp', identity, payload: base(slug) });
 
       const lifecycleOf = async () =>
@@ -638,7 +653,7 @@ export const tests = [
       const slug = `p81-timer-${tag}`;
       await call(as, ops, 'select public.admin_catalog_save_draft($1::jsonb)', [JSON.stringify(doc(slug))]);
       await call(as, ops, "select public.admin_catalog_publish('p81 timer') as r");
-      const identity = await newIdentity(admin);
+      const identity = await linkedIdentity(admin, as);
 
       const expireAsk = await createAs(as, { channel: 'whatsapp', identity, payload: base(slug) });
       await admin.query(
@@ -657,7 +672,7 @@ export const tests = [
       );
       assert.equal(expiredEvent.rows[0].n, 1);
 
-      const stuckIdentity = await newIdentity(admin);
+      const stuckIdentity = await linkedIdentity(admin, as);
       const stuck = await createAs(as, {
         channel: 'whatsapp',
         identity: stuckIdentity,

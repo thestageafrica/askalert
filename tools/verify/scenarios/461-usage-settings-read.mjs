@@ -150,12 +150,13 @@ export const tests = [
     name: 'both migrations roll back to the old functions and go on again',
     async run(ctx) {
       const { admin } = ctx;
-      const A = '20261211000400_usage_settings', B = '20261211000401_usage_settings_readers';
+      const A = '20261211000400_usage_settings', B = '20261211000401_usage_settings_readers', LATER = '20261211000436_chat_block_and_report';
       const reads = async () => (await admin.query("select count(*)::int as n from pg_proc where pronamespace = 'public'::regnamespace and prosrc like '%usage_setting(%'")).rows[0].n;
       const before = await reads();
       await admin.query('begin');
       try {
-        for (const later of ctx.laterMigrations ?? []) await admin.query(club.migration(later, true));
+        // 436 changed the chat report function after 401, so it comes off first and goes on last.
+        await admin.query(club.migration(LATER, true));
         await admin.query(club.migration(B, true));
         assert.equal((await admin.query("select public.entitlement_credit_cost('relay_message') as n")).rows[0].n, 5);
         await admin.query(club.migration(A, true));
@@ -163,6 +164,7 @@ export const tests = [
         assert.equal((await admin.query('select count(*)::int as n from public.price_settings')).rows[0].n, 5);
         await admin.query(club.migration(A, false));
         await admin.query(club.migration(B, false));
+        await admin.query(club.migration(LATER, false));
         assert.equal(await reads(), before);
       } finally {
         await admin.query('rollback');

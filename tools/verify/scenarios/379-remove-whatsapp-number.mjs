@@ -90,6 +90,8 @@ export const tests = [
       assert.equal((await tool(boss.userId, last4, 'x')).reason, 'reason_needed');
       await ctx.admin.query("insert into public.payments (buyer_user_id, purpose, amount_minor, status) values ($1, 'plan', 100000, 'paid')", [user]);
       assert.equal((await tool(boss.userId, last4)).reason, 'has_money_or_bookings');
+      // A paid payment has a processor fee record that points to it, so that goes first.
+      await ctx.admin.query('delete from public.processor_fees where payment_id in (select id from public.payments where buyer_user_id = $1)', [user]);
       await ctx.admin.query('delete from public.payments where buyer_user_id = $1', [user]);
       assert.deepEqual(await tool(boss.userId, last4), { ok: true });
       assert.equal((await q(ctx, "select 1 from public.audit_log where action = 'whatsapp_number_removed' and record_id = $1", [user])).length, 1);
