@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { FILES, mediaChat } from '../chat-media-fixtures.mjs';
 
-export const title = 'Chat media: server functions are closed to apps, voice notes go after 30 days, and the four migrations roll back and go on again';
+export const title = 'Chat media: server functions are closed to apps, voice notes go after 30 days, and the migrations roll back and go on again';
 
 export const setup = (ctx) => mediaChat(ctx);
 export const teardown = (c) => c.close();
@@ -14,7 +14,11 @@ const INTERNAL = ['chat_media_deliver', 'chat_media_refuse', 'chat_media_set_tra
 const APPS = ['admin_media_decide', 'admin_media_queue', 'admin_open_media_original', 'can_view_request_photo', 'my_chat_media_cost', 'request_photos'];
 const FILES_IN_ORDER = ['403_chat_media_weights', '404_chat_media_store', '405_chat_media_whatsapp', '406_request_photos_checked', '407_photos_before_payment',
   '434_whatsapp_quiet_hold_and_undelivered', '435_whatsapp_links_and_promises', '436_chat_block_and_report',
-  '442_vendor_portfolio', '443_vendor_cards', '444_staged_payout', '498_two_part_payment'];
+  '442_vendor_portfolio', '443_vendor_cards', '444_staged_payout',
+  // Newer ones built on these: 480 has a trigger on a table of 436, 499 and 506 follow the templates of 435, 504 has a trigger
+  // on a column of 406, and 508 adds to 404 and 405.
+  '480_blocked_people_no_leads', '498_two_part_payment', '499_whatsapp_live_templates', '504_live_notices_and_media_review',
+  '506_live_template_sync_time', '508_photo_relay_whatsapp'];
 
 export const tests = [
   {
