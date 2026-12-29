@@ -139,13 +139,13 @@ Default: **Payout release** is **Manual** (an admin releases each payout) and **
 
 | Screen says | Fix |
 |---|---|
-| “the automatic transfer switch is off” | **Payments → Provider settings → Staged strategies** |
+| “Bank transfers to vendors” is off | **Payments → Provider settings → Bank transfers to vendors** (called “Staged strategies” before) |
 | “Flutterwave hold confirmed” is not ticked (live mode) | Same panel. Only with the written agreement |
 | “Legal opinion on file” is not ticked (live mode) | Same panel. Only with the written opinion |
 | Bank transfer needs a verified vendor account | Vendor verifies the account; check **Account checks** |
 | Too small to cover the payout fee and the minimum payout | Wait for the next payout |
 
-Note: **Staged strategies** also lets buyers split a booking payment. Do not switch it on just to get transfers without the owner's agreement.
+Note: **Bank transfers to vendors** only decides whether payouts may go out by bank transfer. It does not let buyers pay in parts. That is its own switch: **Settings → Features → Let buyers pay in two parts**.
 
 After **Release and send**, use **Check status** if it stays in progress, and **Try again** if it failed. While a transfer may already have gone, the screen will not let you pay by hand. Check the Flutterwave dashboard first.
 
@@ -380,7 +380,7 @@ One device belongs to one account at a time.
 | Sandbox mode | Payments → Provider settings | On (test money) | Super, Ops |
 | Flutterwave hold confirmed | Payments → Provider settings | Off | Super, Ops |
 | Legal opinion on file | Payments → Provider settings | Off | Super, Ops |
-| Staged strategies | Payments → Provider settings | Off | Super, Ops |
+| Bank transfers to vendors | Payments → Provider settings | Off | Super, Ops |
 | Commission %, Fee bearer, Redirect base URL | Providers | 10%, Platform, askalert.ng | Super, Ops |
 | Refund includes the processing fee | Payments → Refunds to send | On | Super |
 | Check a refund that is still Sending after (minutes) | Payments → Refunds to send | 30 | Super |

@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { Gate } from '../gate';
 import { useAdminStore } from '../../lib/admin-store';
 import { useEffect, useMemo, useState } from 'react';
@@ -17,6 +18,7 @@ import { searchSchema, type PaymentRow } from '../../lib/payment-page';
 import { paymentHref } from '../../lib/payment-links';
 import { formatNairaFromKobo } from '../../lib/format-naira';
 import { statusLabel } from '../../lib/status-tone';
+import { PARTS_SWITCH, TRANSFER_SWITCH } from '../../lib/wording/payment-switches';
 import {
   ConfirmDialog,
   DataTable,
@@ -86,7 +88,8 @@ const SETTINGS: ReadonlyArray<{ key: SettingKey; label: string; help: string }> 
   { key: 'sandbox', label: 'Sandbox mode', help: 'On: payments use Flutterwave test keys and no real money moves. Off: real money moves.' },
   { key: 'flutterwaveHoldConfirmed', label: 'Flutterwave hold confirmed', help: 'Confirms the provider agreement for this payment flow is in place.' },
   { key: 'legalOpinionOnFile', label: 'Legal opinion on file', help: 'Confirms the written legal opinion is stored.' },
-  { key: 'strategyEnabled', label: 'Staged strategies', help: 'Lets buyers split a booking payment where a booking allows it.' },
+  // Stored as staged_strategies_enabled, an old name. It only decides whether vendor payouts may go out by bank transfer.
+  { key: 'strategyEnabled', ...TRANSFER_SWITCH },
 ];
 
 function Switch({ on, label, busy, onToggle }: { on: boolean; label: string; busy: boolean; onToggle: () => void }) {
@@ -268,6 +271,7 @@ export function PaymentsConsole() {
             </li>
           ))}
         </ul>
+        <p className="mt-3 text-sm">{PARTS_SWITCH.elsewhere} <Link className="font-bold underline" href="/settings/">{PARTS_SWITCH.link}</Link>.</p>
       </Panel>}
 
       <ConfirmDialog

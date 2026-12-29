@@ -55,7 +55,7 @@ export const payoutMethodSchema = z.object({
 export const routeCountsSchema = z.array(z.object({ day: z.string(), by_transfer: z.number().int(), by_hand: z.number().int() }));
 
 const CONDITIONS: Record<string, string> = {
-  transfer_switch: 'the automatic transfer switch is off',
+  transfer_switch: '“Bank transfers to vendors” is off (Payments, Provider settings)',
   hold_confirmed: '“Flutterwave hold confirmed” is not ticked (live mode)',
   legal_opinion: '“Legal opinion on file” is not ticked (live mode)',
 };

@@ -5,7 +5,10 @@ import { useEffect, useState } from 'react';
 import { Button, Input } from '@askalert/ui';
 import type { AdminRpcClient } from '@askalert/db';
 import { fetchPaymentProviderSettings, type PaymentsAdminState } from '../lib/payments-admin';
+import { adminRpc } from '../lib/admin-rpc';
+import { stagedPayoutSchema } from '../lib/staged-payout';
 import { adminBrowserClient } from '../lib/supabase-browser';
+import { PARTS_SWITCH, TRANSFER_SWITCH } from '../lib/wording/payment-switches';
 import {
   STAGED_WORDING_KEY,
   STAGED_WORDING_PHRASE,
@@ -30,6 +33,7 @@ export function StagedWordingPanel({ locked }: { locked: boolean }) {
   const [typed, setTyped] = useState('');
   const [confirmOff, setConfirmOff] = useState(false);
   const [payments, setPayments] = useState<PaymentsAdminState | null>(null);
+  const [partsOn, setPartsOn] = useState<boolean | undefined>(undefined);
 
   async function refresh() {
     const client = adminBrowserClient() as unknown as VerificationRulesClient | null;
@@ -50,6 +54,8 @@ export function StagedWordingPanel({ locked }: { locked: boolean }) {
     void refresh();
     const raw = adminBrowserClient() as unknown as AdminRpcClient | null;
     if (raw) void fetchPaymentProviderSettings(raw).then(setPayments);
+    const db = adminBrowserClient();
+    if (db) void adminRpc(db, 'admin_get_staged_payout').then(({ data }) => setPartsOn(stagedPayoutSchema.safeParse(data).data?.on));
   }, []);
 
   async function save(next: boolean) {
@@ -135,10 +141,11 @@ export function StagedWordingPanel({ locked }: { locked: boolean }) {
       <div>
         <h3 className="text-sm font-bold text-foreground">The real payment switches (read only)</h3>
         <p className="mt-1 text-sm text-muted-foreground">
-          These are not changed here. They are set in the payments console and in the project secrets.
+          These are not changed here. They are set under Features, in the payments console and in the project secrets.
         </p>
         <ul className="mt-2">
-          {line('Staged strategies (payments console)', yesNo(payments?.strategyEnabled))}
+          {line(`${PARTS_SWITCH.label} (${PARTS_SWITCH.link})`, yesNo(partsOn))}
+          {line(`${TRANSFER_SWITCH.label} (payments console)`, yesNo(payments?.strategyEnabled))}
           {line('Sandbox mode (payments console)', yesNo(payments?.sandbox))}
           {line('Flutterwave written confirmation on file', yesNo(payments?.flutterwaveHoldConfirmed))}
           {line('Legal opinion on file', yesNo(payments?.legalOpinionOnFile))}
