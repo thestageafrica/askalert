@@ -25,7 +25,7 @@ You need: one buyer who has never been a vendor, one buyer who is also an approv
 | B10 | Same page, a service with no visit | Buyer | Tap "Accept vendor" and finish the booking step | The button says "Vendor accepted" and the page moves to the next step, the payment, which is higher up | Before and after |
 | B11 | The payment step of that booking | Buyer | Tap to pay, and stop before paying | The check shows the price, VAT and processing fee, and the total is their sum. No "two parts" choice | The check |
 | B12 | Same place **[SWITCH: staged_payout]** | Buyer | Turn on "Pay in two parts", set the slider to 0 | "The whole payment is released after the job is done, as normal. No extra fee." No fee line | Slider at 0 |
-| B13 | Same place **[SWITCH: staged_payout]** | Buyer | Set 40 | Two amounts that add up to the price. If a fee is set in Admin, a "Two-part payment fee" line | Slider at 40 |
+| B13 | Same place **[SWITCH: staged_payout]** | Buyer | Set 40 | Two amounts that add up to the price. A "Two-part payment fee" line: 1 percent of the part released after the job, plus its VAT | Slider at 40 |
 | B14 | Same place **[SWITCH: staged_payout]** | Buyer | Set 100 | "The whole payment is released when the job starts…" | Slider at 100 |
 | B15 | The invoice **[SWITCH: staged_payout]** | Buyer | Set 40 and go to the invoice | The same split and the same fee as in B13, and "It cannot be changed after you pay." | Invoice |
 | B16 | `/app/chats/`, open a chat, on a phone | Buyer | Look without scrolling. Tap the box and type | The whole message box is visible above the bottom edge, and stays above the keyboard | Before and with keyboard |
@@ -72,7 +72,7 @@ Also look at two things on the buyer home when they apply: "Vendors you have use
 | A03 | Same page | Support | Refuse the next photo for contact details | The photo leaves the list, and V05 shows the reason | Page |
 | A04 | `/notifications/` | Support | Read the page, use a filter, "Mark all as read" | Day headings, a time on each line, and the count goes to zero | Page |
 | A05 | `/usage-costs/` | Super admin | Change one harmless limit by one, save, then put it back | It is saved, and "Change history" has both lines | Change history |
-| A06 | `/usage-costs/`, "Paying in two parts" group | Super admin | Read the fee | The two-part payment fee. It is **zero** until you set it | Row |
+| A06 | `/usage-costs/`, "Paying in two parts" group | Super admin | Read the fee | The two-part payment fee: 1 percent of the part released after the job, unless you changed it | Row |
 | A07 | `/staged-payout/` | Super admin | Open it | It opens without an error, and the switch reads off | Page |
 | A08 | `/disputes/`, the case from B20 | Super admin | Decide it | The money shown adds up to what was paid. The case closes | Before and after |
 | A09 | `/payouts/` and the refund list | Super admin | Find the refund of A08 | The amount is right. If the two-part fee was given back, it is a line of its own **[SWITCH: staged_payout]** | Row |
