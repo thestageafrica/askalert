@@ -27,6 +27,10 @@ const client = ({ admin, as }) => ({
       select: () => q,
       update: (values) => { set = values; return q; },
       eq: (column, value) => { where.push([column, value]); return q; },
+      async in(column, values) {
+        const res = await admin.query(`select * from public.${table} where ${column}::text = any ($1)`, [values]);
+        return { data: res.rows, error: null };
+      },
       async maybeSingle() {
         const values = [];
         const bind = (v) => `$${values.push(v)}`;

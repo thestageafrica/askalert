@@ -32,6 +32,10 @@ export const client = ({ admin, as }) => ({
       select: () => q,
       update: (values) => { set = values; return q; },
       eq: (column, value) => { where.push([column, value]); return q; },
+      async in(column, values) {
+        const res = await admin.query(`select * from public.${table} where ${column}::text = any ($1)`, [values]);
+        return { data: res.rows, error: null };
+      },
       async upsert(row) {
         const keys = Object.keys(row);
         await admin.query(`insert into public.${table} (${keys.join(', ')}) values (${keys.map((_, i) => `$${i + 1}`).join(', ')}) on conflict do nothing`,
