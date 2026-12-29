@@ -244,8 +244,8 @@ export const BOOKING_WA_TEMPLATE: Partial<Record<string, { event: string; name: 
 
 /**
  * Templates whose button opens the buyer area (/app) have a vendor copy with a dynamic button that opens the vendor's own booking
- * page. The copy is used only when a super admin has marked it approved (the per-template flag, default off); until then a vendor
- * gets the template they get today. The copy has the same variables as the original, and no amount, budget or rate.
+ * page. The copy is used only when a super admin has marked it approved (the per-template flag, default off); until then a vendor has
+ * no template for that message, because the original would open a buyer page. The copy has the same variables as the original, and no amount, budget or rate.
  */
 export const VENDOR_TEMPLATE_COPY: Readonly<Record<string, { name: string; event: string }>> = {
   askalert_inspection_reminder: { name: 'askalert_inspection_reminder_vendor', event: 'inspection_reminder_vendor' },
@@ -253,7 +253,7 @@ export const VENDOR_TEMPLATE_COPY: Readonly<Record<string, { name: string; event
   askalert_job_price_ready: { name: 'askalert_job_price_ready_vendor', event: 'job_price_ready_vendor' },
 };
 
-export type BookingTemplate = { event: string; name: string; /** True for a vendor copy: the button takes the booking id. */ vendorCopy?: true };
+export type BookingTemplate = { event: string; name: string };
 
 export function bookingTemplateFor(
   kind: BookingWaKind,
@@ -263,8 +263,8 @@ export function bookingTemplateFor(
   const base = BOOKING_WA_TEMPLATE[`${kind}:${role}`] ?? null;
   if (!base || role !== 'vendor') return base;
   const copy = VENDOR_TEMPLATE_COPY[base.name];
-  if (copy && approvedVendorCopies?.[copy.name] === true) return { event: copy.event, name: copy.name, vendorCopy: true };
-  return base;
+  if (!copy) return base;
+  return approvedVendorCopies?.[copy.name] === true ? { event: copy.event, name: copy.name } : null;
 }
 
 export function bookingRulesFor(eventKey: string, role: 'buyer' | 'vendor'): Rule | null {
@@ -437,6 +437,7 @@ export type BookingDeliveryInput = {
   kind: BookingWaKind;
   role: 'buyer' | 'vendor';
   nowMs?: number;
+  approvedVendorCopies?: Readonly<Record<string, boolean>> | null;
 };
 
 export type BookingDeliveryDecision =
@@ -458,7 +459,7 @@ export function decideBookingDelivery(input: BookingDeliveryInput): BookingDeliv
   if (isWithinCustomerCareWindow(input.lastInboundAt, at)) {
     return { action: 'interactive', ...held };
   }
-  const template = bookingTemplateFor(input.kind, input.role);
+  const template = bookingTemplateFor(input.kind, input.role, input.approvedVendorCopies);
   if (!template) return { action: 'no_template', ...held };
   return { action: 'template', ...template, ...held };
 }
@@ -541,7 +542,7 @@ export function bookingInteractivePayload(input: {
   templateName?: string;
   templateEvent?: string;
   templateValues?: Record<string, string>;
-  /** The value of the template's dynamic button (a vendor copy): the booking id. */
+  /** The value of the template's button link: the buyer's request id, or the vendor's booking id. */
   templateButtonValue?: string;
 }): Record<string, unknown> {
   const common = {
@@ -607,8 +608,10 @@ export function staleReplyBody(latestUrl: string): string {
   return `This offer has changed. See the latest here: ${latestUrl}`;
 }
 
-export function bookingLatestUrl(siteUrl: string): string {
-  return `${siteUrl.replace(/\/$/, '')}/app/requests/`;
+/** The person's own page for the booking when it is known, otherwise the buyer's list. */
+export function bookingLatestUrl(siteUrl: string, page?: string | null): string {
+  const path = page && /^\/(app|vendor)\/[a-z/]+\?id=[0-9a-f-]{36}$/.test(page) ? page : '/app/requests/';
+  return `${siteUrl.replace(/\/$/, '')}${path}`;
 }
 
 // ── Reading what a person typed back ────────────────────────────────────────

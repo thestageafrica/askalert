@@ -128,7 +128,7 @@ export const tests = [
 
       const v = (await booking(ctx.admin, bookingId)).state_version;
       const ask = await apply(ctx.admin, vendor.userId, bookingId, 'send_job_price', v);
-      assert.deepEqual(ask, { status: 'needs_input', prompt: 'price' });
+      assert.deepEqual(ask, { status: 'needs_input', prompt: 'price', page: `/vendor/bookings/detail/?id=${bookingId}` });
       assert.equal((await booking(ctx.admin, bookingId)).state_version, v, 'asking changes nothing');
 
       const sent = await apply(ctx.admin, vendor.userId, bookingId, 'send_job_price', v, `${tap()}:in:wamid.1`, {

@@ -232,7 +232,7 @@ describe('Prompt 79: marketing opt-in, fallbacks, event map, and Graph health pa
   it('hard-blocks MARKETING templates without opt-in and enforces weekly cap', () => {
     const now = new Date('2026-11-30T11:00:00.000Z');
     const blocked = routeWhatsAppNotification({
-      event: 'plug_reward_earned',
+      event: 'review_request',
       category: 'MARKETING',
       marketingOptIn: false,
       lastInboundAt: now.toISOString(),
@@ -242,7 +242,7 @@ describe('Prompt 79: marketing opt-in, fallbacks, event map, and Graph health pa
     expect(blocked).toEqual({ action: 'skip', reason: 'marketing_opt_in_required' });
 
     const capped = routeWhatsAppNotification({
-      event: 'plug_reward_earned',
+      event: 'review_request',
       category: 'MARKETING',
       marketingOptIn: true,
       marketingSendsLast7d: 2,
@@ -254,7 +254,7 @@ describe('Prompt 79: marketing opt-in, fallbacks, event map, and Graph health pa
     expect(capped).toEqual({ action: 'skip', reason: 'marketing_cap_reached' });
 
     const allowed = routeWhatsAppNotification({
-      event: 'plug_reward_earned',
+      event: 'review_request',
       category: 'MARKETING',
       marketingOptIn: true,
       marketingSendsLast7d: 1,
@@ -267,11 +267,11 @@ describe('Prompt 79: marketing opt-in, fallbacks, event map, and Graph health pa
   });
 
   it('maps all Pack 1, Pack 2 and Prompt 134 notification events', () => {
-    expect(Object.keys(EVENT_TO_TEMPLATE)).toHaveLength(39);
+    expect(Object.keys(EVENT_TO_TEMPLATE)).toHaveLength(29);
     expect(EVENT_TO_TEMPLATE.inspection_reminder_vendor).toBe('askalert_inspection_reminder_vendor');
-    expect(EVENT_TO_TEMPLATE.account_verified).toBe('askalert_account_verified');
-    expect(EVENT_TO_TEMPLATE.vendor_document_expiring).toBe('askalert_vendor_document_expiring');
-    expect(EVENT_TO_TEMPLATE.plug_reward_earned).toBe('askalert_plug_reward_earned');
+    expect(EVENT_TO_TEMPLATE.review_request).toBe('askalert_review_request');
+    // Registered once, never sent, removed by migration 435.
+    expect(Object.values(EVENT_TO_TEMPLATE).join(' ')).not.toMatch(/quote_accepted|lead_reminder|lead_digest|payout_sent|account_verified|vendor_approved|needs_info|document_expiring|plug_reward/);
   });
 
   it('falls back to push or email and alerts admin when template is disabled or missing', () => {
@@ -400,9 +400,9 @@ describe('Prompt 79: marketing opt-in, fallbacks, event map, and Graph health pa
     const blockedMarketing = planTemplateTestSend({
       template: {
         ...approved,
-        name: 'askalert_plug_reward_earned',
+        name: 'askalert_promo_example',
         category: 'MARKETING',
-        notificationEvent: 'plug_reward_earned',
+        notificationEvent: 'review_request',
         body: 'Hi {{name}}, reward credited. Reply STOP to opt out.',
         variableNames: ['name'],
       },

@@ -22,9 +22,10 @@ import {
   yesNo,
   type BookingInputKind,
 } from '@askalert/channels';
-import { money } from '@askalert/core';
+import { money, webLinks } from '@askalert/core';
 
-export type BookingApplyResult =
+/** `page` is where this person sees the booking: the vendor's booking page or the buyer's request page. */
+export type BookingApplyResult = { page?: string } & (
   | { status: 'ok' }
   | { status: 'duplicate' }
   | { status: 'stale' }
@@ -35,7 +36,7 @@ export type BookingApplyResult =
   | { status: 'code_locked' }
   | { status: 'too_early' }
   | { status: 'payment'; payment: { payment_id: string; amount_minor: number; label?: string } }
-  | { status: 'error'; code: string };
+  | { status: 'error'; code: string });
 
 export type BookingApplyInput = {
   userId: string;
@@ -57,6 +58,7 @@ type PendingInput = {
   action: string;
   stateVersion: number;
   tokenHash: string;
+  page?: string;
   prompt: BookingInputKind;
   expiresAtMs: number;
   /** Set while we wait for a yes or no to the one clarifying question. */
@@ -107,8 +109,10 @@ const QUOTE_TTL_MS = 10 * 60 * 1000;
 const QUOTE_MAX_TRIES = 2;
 
 const text = (body: string): BookingReply => ({ kind: 'text', body });
+const leadUrl = (deps: BookingInboundDeps, leadId: string): string => `${deps.siteUrl.replace(/\/$/, '')}${webLinks.vendor.lead(leadId)}`;
 
 async function outcomeReplies(result: BookingApplyResult, deps: BookingInboundDeps): Promise<BookingReply[]> {
+  const latest = bookingLatestUrl(deps.siteUrl, result.page);
   switch (result.status) {
     case 'ok':
       return [text('Done. We have told the other side.')];
@@ -129,9 +133,9 @@ async function outcomeReplies(result: BookingApplyResult, deps: BookingInboundDe
     }
     case 'duplicate':
     case 'stale':
-      return [text(staleReplyBody(bookingLatestUrl(deps.siteUrl)))];
+      return [text(staleReplyBody(latest))];
     case 'app_only':
-      return [text(`Please do this in the app: ${bookingLatestUrl(deps.siteUrl)}`)];
+      return [text(`Please do this in the app: ${latest}`)];
     case 'needs_input':
       return [text(BOOKING_PROMPT[result.prompt])];
     case 'checked_in':
@@ -139,16 +143,16 @@ async function outcomeReplies(result: BookingApplyResult, deps: BookingInboundDe
     case 'wrong_code':
       return [text(`That code does not match. ${result.tries_left} tr${result.tries_left === 1 ? 'y' : 'ies'} left. Ask the buyer and send it again.`)];
     case 'code_locked':
-      return [text(`Too many wrong codes. Message the buyer in the app: ${bookingLatestUrl(deps.siteUrl)}`)];
+      return [text(`Too many wrong codes. Message the buyer in the app: ${latest}`)];
     case 'too_early':
       return [text('Check-in is not open yet. Tap the button again when you arrive, close to the visit time.')];
     case 'error':
       if (result.code === 'visit_photo_required') {
-        return [text(`Send your visit photo first. Take it on the booking: ${bookingLatestUrl(deps.siteUrl)}`)];
+        return [text(`Send your visit photo first. Take it on the booking: ${latest}`)];
       }
-      return [text(`That did not go through. You can try again in the app: ${bookingLatestUrl(deps.siteUrl)}`)];
+      return [text(`That did not go through. You can try again in the app: ${latest}`)];
     default:
-      return [text(`That did not go through. You can try again in the app: ${bookingLatestUrl(deps.siteUrl)}`)];
+      return [text(`That did not go through. You can try again in the app: ${latest}`)];
   }
 }
 
@@ -178,6 +182,7 @@ export async function handleBookingButton(
       action: claims.action,
       stateVersion: claims.stateVersion,
       tokenHash,
+      page: result.page,
       prompt: result.prompt,
       expiresAtMs: now + PENDING_TTL_MS,
     };
@@ -276,7 +281,7 @@ async function retry(
 ): Promise<BookingReply[]> {
   if (tries >= MAX_TRIES) {
     await deps.clearPending(identityId);
-    return [text(`We could not read that. You can finish in the app: ${bookingLatestUrl(deps.siteUrl)}`)];
+    return [text(`We could not read that. You can finish in the app: ${bookingLatestUrl(deps.siteUrl, p.page)}`)];
   }
   await deps.setPending(identityId, BOOKING_PENDING_KIND, { ...p, tries });
   return [text(message)];
@@ -475,7 +480,7 @@ async function handleInspectionStepText(
   const parsed = parseBookingInput('counter_amount', input.text);
   if (!parsed.ok || parsed.amountMinor == null) return again(BOOKING_PROMPT.counter_amount);
   const opts = await deps.quote!.options(input.userId, p.leadId);
-  if (opts.status !== 'ok') return [text(`That request is no longer open. See it here: ${bookingLatestUrl(deps.siteUrl)}`)];
+  if (opts.status !== 'ok') return [text(`That request is no longer open. See it here: ${leadUrl(deps, p.leadId)}`)];
   if (parsed.amountMinor < opts.fee_min_minor || parsed.amountMinor > opts.fee_max_minor) {
     return again(feeRangeMessage(opts.fee_min_minor, opts.fee_max_minor));
   }
@@ -496,7 +501,7 @@ export async function handleQuoteButton(
   const leadId = m[3]!;
   const opts = await deps.quote.options(input.userId, leadId);
   if (opts.status !== 'ok') {
-    return [text(`That request is no longer open. See it here: ${bookingLatestUrl(deps.siteUrl)}`)];
+    return [text(`That request is no longer open. See it here: ${leadUrl(deps, leadId)}`)];
   }
   const now = deps.nowMs?.() ?? Date.now();
   let type: 'fixed' | 'inspection' | null = null;
@@ -546,7 +551,7 @@ export async function handleQuoteText(
   const again = async (message: string): Promise<BookingReply[]> => {
     if (tries >= QUOTE_MAX_TRIES) {
       await deps.clearPending(input.identityId);
-      return [text(`We could not read that. You can send your quote in the app: ${bookingLatestUrl(deps.siteUrl)}`)];
+      return [text(`We could not read that. You can send your quote in the app: ${leadUrl(deps, p.leadId)}`)];
     }
     await deps.setPending(input.identityId, QUOTE_PENDING_KIND, { ...p, tries });
     return [text(message)];
@@ -631,9 +636,9 @@ async function sendQuote(
         kind: 'cta_url',
         body: 'Add the items and a note to this quote in the app. Optional.',
         displayText: 'Add items and a note',
-        url: `${deps.siteUrl.replace(/\/$/, '')}/vendor/leads/?lead=${encodeURIComponent(p.leadId)}`,
+        url: leadUrl(deps, p.leadId),
       },
     ];
   }
-  return [text(`That quote did not go through. You can send it in the app: ${bookingLatestUrl(deps.siteUrl)}`)];
+  return [text(`That quote did not go through. You can send it in the app: ${leadUrl(deps, p.leadId)}`)];
 }

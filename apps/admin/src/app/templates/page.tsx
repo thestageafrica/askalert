@@ -684,7 +684,7 @@ function VendorCopyControl({
         />
       </label>
       <p className="text-[11px] leading-snug text-muted-foreground">
-        A vendor gets this copy only when Meta shows it approved AND this switch is on. Otherwise they get the original template.
+        A vendor gets this copy only when Meta shows it approved AND this switch is on. Otherwise, more than 24 hours after they last wrote, they get the message in the app only.
         {canSwitch ? '' : ' Only a super admin can change the switch.'}
       </p>
       <p className={cn('text-xs font-extrabold', effective.used ? 'text-emerald-800 dark:text-emerald-300' : 'text-foreground')}>

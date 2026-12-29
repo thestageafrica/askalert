@@ -247,7 +247,7 @@ export function NotificationSettingsView({ mode }: { mode: NotificationMode }) {
                       <li key={group.key} className="flex min-h-12 items-center justify-between gap-3 py-1">
                         <div className="min-w-0">
                           <p className="text-sm font-medium text-foreground">{group.label[mode]}</p>
-                          <p className="text-xs text-muted-foreground">{group.hint[mode]}</p>
+                          <p className="text-xs text-muted-foreground">{(channel.key === 'whatsapp' ? group.whatsappHint?.[mode] : undefined) ?? group.hint[mode]}</p>
                         </div>
                         <Switch
                           checked={groupOn}

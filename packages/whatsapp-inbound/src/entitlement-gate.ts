@@ -28,12 +28,12 @@ function linkOutBody(options: {
 }): string {
   const site = options.config.siteUrl.replace(/\/$/, '');
   if (options.linkedAccount) {
-    return `You've used your Free plan requests for this month. Open AskAlert to upgrade or track open asks: ${site}/app/requests/`;
+    return `You've used your Free plan requests for this month. To upgrade, see the plans: ${site}/app/plan/`;
   }
   if (options.linkOutBodyTemplate) {
     return options.linkOutBodyTemplate.replace(/\{\{site_url\}\}/g, site);
   }
-  return `Thanks for messaging AskAlert. Sign in to continue on WhatsApp: ${site}/app/`;
+  return `Thanks for messaging AskAlert. Sign in to continue on WhatsApp: ${site}/auth/sign-in/`;
 }
 
 function cooldownOrLinkOut(options: {

@@ -2636,8 +2636,8 @@ async function processInboundEventInner(
           'I could not save that request just now. Please try Submit again in a moment, or type Edit to change the details.';
         if (code === 'plan_limit_reached') {
           body = identity.userId
-            ? `You've used your Free plan requests for this month. Open AskAlert to upgrade or track open asks: ${site}/app/requests/`
-            : `You've used your free WhatsApp asks. Create your account to keep going: ${site}/app/`;
+            ? `You've used your Free plan requests for this month. To upgrade, see the plans: ${site}/app/plan/`
+            : `You've used your free WhatsApp asks. Create your account to keep going: ${site}/auth/sign-up/`;
         } else if (code === 'date_in_past') {
           body = 'That date is in the past. Type Edit and choose today or a later date.';
         } else if (code === 'incomplete_draft') {

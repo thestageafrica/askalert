@@ -186,7 +186,6 @@ export const VENDOR_COPY_NAMES = [
   'askalert_inspection_reminder_vendor',
   'askalert_inspection_choice_vendor',
   'askalert_job_price_ready_vendor',
-  'askalert_plug_reward_earned_vendor',
 ] as const;
 
 export function isVendorCopy(name: string): boolean {
@@ -207,7 +206,8 @@ export type VendorCopySwitch = {
 
 /**
  * The one answer the card shows. A vendor copy is used only when the switch is on AND Meta shows it approved (the registry status,
- * which Sync now keeps in step and the Disable button can set). Otherwise vendors get the original template.
+ * which Sync now keeps in step and the Disable button can set). Otherwise vendors get nothing outside the
+ * 24 hours: the original opens a buyer page.
  */
 export function vendorCopyEffective(status: string, enabled: boolean): { used: boolean; headline: string; reason: string } {
   const approved = status === 'approved';
@@ -215,12 +215,12 @@ export function vendorCopyEffective(status: string, enabled: boolean): { used: b
     return { used: true, headline: 'Will be used for vendors', reason: 'The switch is on and Meta shows it approved.' };
   }
   if (enabled) {
-    return { used: false, headline: 'Will not be used', reason: `The switch is on, but the Meta status is ${status}. Vendors keep getting the original template.` };
+    return { used: false, headline: 'Will not be used', reason: `The switch is on, but the Meta status is ${status}. Outside 24 hours vendors get this message in the app only.` };
   }
   if (approved) {
-    return { used: false, headline: 'Will not be used', reason: 'Meta shows it approved, but the switch is off. Vendors keep getting the original template.' };
+    return { used: false, headline: 'Will not be used', reason: 'Meta shows it approved, but the switch is off. Outside 24 hours vendors get this message in the app only.' };
   }
-  return { used: false, headline: 'Will not be used', reason: `The switch is off and the Meta status is ${status}. Vendors keep getting the original template.` };
+  return { used: false, headline: 'Will not be used', reason: `The switch is off and the Meta status is ${status}. Outside 24 hours vendors get this message in the app only.` };
 }
 
 export async function loadVendorCopySwitches(): Promise<VendorCopySwitch[]> {

@@ -92,6 +92,7 @@ export function buyerQuoteOutboxPayload(input: {
       notificationEvent: 'quotes_ready',
       templateName: 'askalert_quotes_ready',
       templateValues: input.templateValues ?? {},
+      templateButtonValue: input.requestId,
       requestId: input.requestId,
       deliveryId: input.deliveryId,
       freeNudge: Boolean(input.freeNudge),

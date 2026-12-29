@@ -7,11 +7,11 @@ export type PrefChannel = 'email' | 'whatsapp' | 'push';
 export type PrefGroup = 'quotes' | 'booking' | 'messages' | 'reminders';
 
 /** The groups under Email and WhatsApp. Push has only its master switch. */
-export const PREF_GROUPS: ReadonlyArray<{ key: PrefGroup; label: Record<NotificationMode, string>; hint: Record<NotificationMode, string> }> = [
-  { key: 'quotes', label: { buyer: 'Quotes and offers', vendor: 'Quotes and offers' }, hint: { buyer: 'New quotes and updates to them', vendor: 'New leads and answers to your quotes' } },
-  { key: 'booking', label: { buyer: 'Booking and payments', vendor: 'Booking and payments' }, hint: { buyer: 'Visits, job progress and reviews', vendor: 'Visits, job progress and payouts' } },
+export const PREF_GROUPS: ReadonlyArray<{ key: PrefGroup; label: Record<NotificationMode, string>; hint: Record<NotificationMode, string>; /** Where WhatsApp carries less than email. */ whatsappHint?: Partial<Record<NotificationMode, string>> }> = [
+  { key: 'quotes', label: { buyer: 'Quotes and offers', vendor: 'Quotes and offers' }, hint: { buyer: 'New quotes and updates to them', vendor: 'New leads and answers to your quotes' }, whatsappHint: { vendor: 'New leads' } },
+  { key: 'booking', label: { buyer: 'Booking and payments', vendor: 'Booking and payments' }, hint: { buyer: 'Visits, job progress and reviews', vendor: 'Visits, job progress and payouts' }, whatsappHint: { vendor: 'Visits, job progress and payments from buyers' } },
   { key: 'messages', label: { buyer: 'Messages from vendors', vendor: 'Messages from buyers' }, hint: { buyer: 'Replies in your chats', vendor: 'Replies in your chats' } },
-  { key: 'reminders', label: { buyer: 'Reminders', vendor: 'Reminders' }, hint: { buyer: 'Nudges about open requests', vendor: 'Open leads and upcoming visits' } },
+  { key: 'reminders', label: { buyer: 'Reminders', vendor: 'Reminders' }, hint: { buyer: 'Nudges about open requests', vendor: 'Open leads and upcoming visits' }, whatsappHint: { vendor: 'Upcoming visits' } },
 ];
 
 export const LOCKED_LINE = 'Always sent: sign-in, security, payments';

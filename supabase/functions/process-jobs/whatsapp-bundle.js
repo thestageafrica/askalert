@@ -11109,12 +11109,12 @@ var LINK_OUT_COOLDOWN_MS = 24 * 60 * 60 * 1e3;
 function linkOutBody(options) {
   const site = options.config.siteUrl.replace(/\/$/, "");
   if (options.linkedAccount) {
-    return `You've used your Free plan requests for this month. Open AskAlert to upgrade or track open asks: ${site}/app/requests/`;
+    return `You've used your Free plan requests for this month. To upgrade, see the plans: ${site}/app/plan/`;
   }
   if (options.linkOutBodyTemplate) {
     return options.linkOutBodyTemplate.replace(/\{\{site_url\}\}/g, site);
   }
-  return `Thanks for messaging AskAlert. Sign in to continue on WhatsApp: ${site}/app/`;
+  return `Thanks for messaging AskAlert. Sign in to continue on WhatsApp: ${site}/auth/sign-in/`;
 }
 function cooldownOrLinkOut(options) {
   const last = options.linkOutSentAt ? Date.parse(options.linkOutSentAt) : NaN;
@@ -12389,8 +12389,9 @@ function paymentCheckoutUrl(siteUrl, paymentId) {
 function staleReplyBody(latestUrl) {
   return `This offer has changed. See the latest here: ${latestUrl}`;
 }
-function bookingLatestUrl(siteUrl) {
-  return `${siteUrl.replace(/\/$/, "")}/app/requests/`;
+function bookingLatestUrl(siteUrl, page) {
+  const path = page && /^\/(app|vendor)\/[a-z/]+\?id=[0-9a-f-]{36}$/.test(page) ? page : "/app/requests/";
+  return `${siteUrl.replace(/\/$/, "")}${path}`;
 }
 function amountMinorFrom(text3) {
   return readMoney2(text3).amountMinor;
@@ -12919,7 +12920,9 @@ var MAX_TRIES2 = 3;
 var QUOTE_TTL_MS = 10 * 60 * 1e3;
 var QUOTE_MAX_TRIES = 2;
 var text2 = (body) => ({ kind: "text", body });
+var leadUrl = (deps, leadId) => `${deps.siteUrl.replace(/\/$/, "")}${webLinks.vendor.lead(leadId)}`;
 async function outcomeReplies(result, deps) {
+  const latest = bookingLatestUrl(deps.siteUrl, result.page);
   switch (result.status) {
     case "ok":
       return [text2("Done. We have told the other side.")];
@@ -12940,9 +12943,9 @@ The refund rules are on that page, above the Pay button. Terms: ${deps.siteUrl.r
     }
     case "duplicate":
     case "stale":
-      return [text2(staleReplyBody(bookingLatestUrl(deps.siteUrl)))];
+      return [text2(staleReplyBody(latest))];
     case "app_only":
-      return [text2(`Please do this in the app: ${bookingLatestUrl(deps.siteUrl)}`)];
+      return [text2(`Please do this in the app: ${latest}`)];
     case "needs_input":
       return [text2(BOOKING_PROMPT[result.prompt])];
     case "checked_in":
@@ -12950,16 +12953,16 @@ The refund rules are on that page, above the Pay button. Terms: ${deps.siteUrl.r
     case "wrong_code":
       return [text2(`That code does not match. ${result.tries_left} tr${result.tries_left === 1 ? "y" : "ies"} left. Ask the buyer and send it again.`)];
     case "code_locked":
-      return [text2(`Too many wrong codes. Message the buyer in the app: ${bookingLatestUrl(deps.siteUrl)}`)];
+      return [text2(`Too many wrong codes. Message the buyer in the app: ${latest}`)];
     case "too_early":
       return [text2("Check-in is not open yet. Tap the button again when you arrive, close to the visit time.")];
     case "error":
       if (result.code === "visit_photo_required") {
-        return [text2(`Send your visit photo first. Take it on the booking: ${bookingLatestUrl(deps.siteUrl)}`)];
+        return [text2(`Send your visit photo first. Take it on the booking: ${latest}`)];
       }
-      return [text2(`That did not go through. You can try again in the app: ${bookingLatestUrl(deps.siteUrl)}`)];
+      return [text2(`That did not go through. You can try again in the app: ${latest}`)];
     default:
-      return [text2(`That did not go through. You can try again in the app: ${bookingLatestUrl(deps.siteUrl)}`)];
+      return [text2(`That did not go through. You can try again in the app: ${latest}`)];
   }
 }
 async function handleBookingButton(deps, input) {
@@ -12984,6 +12987,7 @@ async function handleBookingButton(deps, input) {
       action: claims.action,
       stateVersion: claims.stateVersion,
       tokenHash,
+      page: result.page,
       prompt: result.prompt,
       expiresAtMs: now + PENDING_TTL_MS
     };
@@ -13062,7 +13066,7 @@ async function handleBookingText(deps, input) {
 async function retry(deps, identityId, p, tries, message) {
   if (tries >= MAX_TRIES2) {
     await deps.clearPending(identityId);
-    return [text2(`We could not read that. You can finish in the app: ${bookingLatestUrl(deps.siteUrl)}`)];
+    return [text2(`We could not read that. You can finish in the app: ${bookingLatestUrl(deps.siteUrl, p.page)}`)];
   }
   await deps.setPending(identityId, BOOKING_PENDING_KIND, { ...p, tries });
   return [text2(message)];
@@ -13191,7 +13195,7 @@ async function handleInspectionStepText(deps, input, p, again) {
   const parsed = parseBookingInput("counter_amount", input.text);
   if (!parsed.ok || parsed.amountMinor == null) return again(BOOKING_PROMPT.counter_amount);
   const opts = await deps.quote.options(input.userId, p.leadId);
-  if (opts.status !== "ok") return [text2(`That request is no longer open. See it here: ${bookingLatestUrl(deps.siteUrl)}`)];
+  if (opts.status !== "ok") return [text2(`That request is no longer open. See it here: ${leadUrl(deps, p.leadId)}`)];
   if (parsed.amountMinor < opts.fee_min_minor || parsed.amountMinor > opts.fee_max_minor) {
     return again(feeRangeMessage(opts.fee_min_minor, opts.fee_max_minor));
   }
@@ -13207,7 +13211,7 @@ async function handleQuoteButton(deps, input) {
   const leadId = m[3];
   const opts = await deps.quote.options(input.userId, leadId);
   if (opts.status !== "ok") {
-    return [text2(`That request is no longer open. See it here: ${bookingLatestUrl(deps.siteUrl)}`)];
+    return [text2(`That request is no longer open. See it here: ${leadUrl(deps, leadId)}`)];
   }
   const now = deps.nowMs?.() ?? Date.now();
   let type = null;
@@ -13251,7 +13255,7 @@ async function handleQuoteText(deps, input) {
   const again = async (message) => {
     if (tries >= QUOTE_MAX_TRIES) {
       await deps.clearPending(input.identityId);
-      return [text2(`We could not read that. You can send your quote in the app: ${bookingLatestUrl(deps.siteUrl)}`)];
+      return [text2(`We could not read that. You can send your quote in the app: ${leadUrl(deps, p.leadId)}`)];
     }
     await deps.setPending(input.identityId, QUOTE_PENDING_KIND, { ...p, tries });
     return [text2(message)];
@@ -13326,11 +13330,11 @@ async function sendQuote(deps, input, p, f) {
         kind: "cta_url",
         body: "Add the items and a note to this quote in the app. Optional.",
         displayText: "Add items and a note",
-        url: `${deps.siteUrl.replace(/\/$/, "")}/vendor/leads/?lead=${encodeURIComponent(p.leadId)}`
+        url: leadUrl(deps, p.leadId)
       }
     ];
   }
-  return [text2(`That quote did not go through. You can send it in the app: ${bookingLatestUrl(deps.siteUrl)}`)];
+  return [text2(`That quote did not go through. You can send it in the app: ${leadUrl(deps, p.leadId)}`)];
 }
 
 // packages/whatsapp-inbound/src/club-join.ts
@@ -15176,7 +15180,7 @@ Open: ${link}`,
         const code = created2.code;
         let body = "I could not save that request just now. Please try Submit again in a moment, or type Edit to change the details.";
         if (code === "plan_limit_reached") {
-          body = identity.userId ? `You've used your Free plan requests for this month. Open AskAlert to upgrade or track open asks: ${site}/app/requests/` : `You've used your free WhatsApp asks. Create your account to keep going: ${site}/app/`;
+          body = identity.userId ? `You've used your Free plan requests for this month. To upgrade, see the plans: ${site}/app/plan/` : `You've used your free WhatsApp asks. Create your account to keep going: ${site}/auth/sign-up/`;
         } else if (code === "date_in_past") {
           body = "That date is in the past. Type Edit and choose today or a later date.";
         } else if (code === "incomplete_draft") {

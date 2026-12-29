@@ -259,7 +259,7 @@ describe('processWhatsAppWebhookJob', () => {
     expect(store.states.size).toBe(0);
     expect(store.outbox.size).toBe(1);
     const payload = [...store.outbox.values()][0] as { payload: { body: string } };
-    expect(payload.payload.body).toContain('/app');
+    expect(payload.payload.body).toContain('/auth/sign-in/');
   });
 
   it('passes a voice transcript into the message and asks the buyer to confirm', async () => {

@@ -6216,27 +6216,18 @@ var EVENT_TO_TEMPLATE = {
   request_received: "askalert_request_received",
   quotes_ready: "askalert_quotes_ready",
   lead_alert: "askalert_vendor_lead",
-  lead_reminder: "askalert_vendor_lead_reminder",
   booking_confirmed: "askalert_booking_confirmed",
   payment_issue: "askalert_payment_update",
   reminder: "askalert_job_reminder",
   claim_update: "askalert_claim_update",
   signin_link: "askalert_signin_link",
   // Pack 2
-  account_verified: "askalert_account_verified",
   inspection_scheduled: "askalert_inspection_scheduled",
   inspection_quote_ready: "askalert_inspection_quote_ready",
   request_expired: "askalert_request_expired",
   balance_due: "askalert_balance_due",
   review_request: "askalert_review_request",
-  vendor_approved: "askalert_vendor_approved",
-  vendor_needs_info: "askalert_vendor_needs_info",
-  quote_accepted: "askalert_quote_accepted",
   payment_received_vendor: "askalert_payment_received_vendor",
-  payout_sent: "askalert_payout_sent",
-  vendor_lead_digest: "askalert_vendor_lead_digest",
-  vendor_document_expiring: "askalert_vendor_document_expiring",
-  plug_reward_earned: "askalert_plug_reward_earned",
   // Pack 3 (Prompt 134)
   inspection_choice: "askalert_inspection_choice",
   payment_due: "askalert_payment_due",
@@ -6252,7 +6243,6 @@ var EVENT_TO_TEMPLATE = {
   inspection_reminder_vendor: "askalert_inspection_reminder_vendor",
   inspection_choice_vendor: "askalert_inspection_choice_vendor",
   job_price_ready_vendor: "askalert_job_price_ready_vendor",
-  plug_reward_earned_vendor: "askalert_plug_reward_earned_vendor",
   vendor_offer: "askalert_vendor_offer"
 };
 
@@ -6654,6 +6644,7 @@ function buyerQuoteOutboxPayload(input) {
       notificationEvent: "quotes_ready",
       templateName: "askalert_quotes_ready",
       templateValues: input.templateValues ?? {},
+      templateButtonValue: input.requestId,
       requestId: input.requestId,
       deliveryId: input.deliveryId,
       freeNudge: Boolean(input.freeNudge),
@@ -7452,8 +7443,8 @@ function bookingTemplateFor(kind, role, approvedVendorCopies) {
   const base2 = BOOKING_WA_TEMPLATE[`${kind}:${role}`] ?? null;
   if (!base2 || role !== "vendor") return base2;
   const copy = VENDOR_TEMPLATE_COPY[base2.name];
-  if (copy && approvedVendorCopies?.[copy.name] === true) return { event: copy.event, name: copy.name, vendorCopy: true };
-  return base2;
+  if (!copy) return base2;
+  return approvedVendorCopies?.[copy.name] === true ? { event: copy.event, name: copy.name } : null;
 }
 function bookingRulesFor(eventKey, role) {
   return BOOKING_WA_RULES[eventKey]?.find((r) => r.to === role) ?? null;
@@ -7588,7 +7579,7 @@ function decideBookingDelivery(input) {
   if (isWithinCustomerCareWindow(input.lastInboundAt, at)) {
     return { action: "interactive", ...held };
   }
-  const template = bookingTemplateFor(input.kind, input.role);
+  const template = bookingTemplateFor(input.kind, input.role, input.approvedVendorCopies);
   if (!template) return { action: "no_template", ...held };
   return { action: "template", ...template, ...held };
 }

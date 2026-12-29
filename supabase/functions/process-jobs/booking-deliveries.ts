@@ -55,6 +55,7 @@ type Claimed = {
   event: { id: string; actor_role?: string | null; amount_minor?: number | null; meta?: Record<string, unknown> | null; at: string };
   vendor_name: string | null;
   service_name?: string | null;
+  request_id?: string | null;
   recipients: Recipient[];
 };
 
@@ -94,7 +95,8 @@ export async function drainBookingWhatsApp(
   };
   // Quiet hours per channel: a super admin's switch, read at send time and cached up to 60 seconds.
   const switches = rows.length > 0 ? await loadGlobalSwitches(callRpc) : null;
-  // Vendor copies of the templates whose button opens the buyer area: used only where a super admin marked the copy approved.
+  // Vendor copies of the templates whose button opens the buyer area: used only where a super admin marked the copy approved;
+  // without it a vendor has no template, never one that opens a buyer page.
   const vendorCopies = rows.length > 0 ? ((await callRpc('wa_vendor_template_flags', {})) as Record<string, boolean> | null) : null;
 
   for (const row of rows) {
@@ -136,6 +138,7 @@ export async function drainBookingWhatsApp(
           urgent: Boolean(rule.urgent),
           kind: rule.kind,
           role: r.role,
+          approvedVendorCopies: vendorCopies,
         });
         if (decision.action === 'skip') {
           result.skipped += 1;
@@ -195,7 +198,7 @@ export async function drainBookingWhatsApp(
           templateName: template?.name,
           templateEvent: template?.event,
           templateValues: values,
-          templateButtonValue: template?.vendorCopy ? row.booking_id : undefined,
+          templateButtonValue: (r.role === 'vendor' ? row.booking_id : row.request_id) ?? undefined,
         });
 
         const inserted = await client.from('whatsapp_outbox').upsert(

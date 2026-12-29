@@ -57,27 +57,18 @@ export type NotificationTemplateEvent =
   | 'request_received'
   | 'quotes_ready'
   | 'lead_alert'
-  | 'lead_reminder'
   | 'booking_confirmed'
   | 'payment_issue'
   | 'reminder'
   | 'claim_update'
   | 'signin_link'
   // Pack 2 (Prompt 79)
-  | 'account_verified'
   | 'inspection_scheduled'
   | 'inspection_quote_ready'
   | 'request_expired'
   | 'balance_due'
   | 'review_request'
-  | 'vendor_approved'
-  | 'vendor_needs_info'
-  | 'quote_accepted'
   | 'payment_received_vendor'
-  | 'payout_sent'
-  | 'vendor_lead_digest'
-  | 'vendor_document_expiring'
-  | 'plug_reward_earned'
   // Pack 3 (Prompt 134): booking flow
   | 'inspection_choice'
   | 'payment_due'
@@ -94,7 +85,6 @@ export type NotificationTemplateEvent =
   | 'inspection_reminder_vendor'
   | 'inspection_choice_vendor'
   | 'job_price_ready_vendor'
-  | 'plug_reward_earned_vendor'
   // Buyer notice that a vendor sent a quote, an updated quote or an inspection offer
   | 'vendor_offer';
 
@@ -103,27 +93,18 @@ export const EVENT_TO_TEMPLATE: Record<NotificationTemplateEvent, string> = {
   request_received: 'askalert_request_received',
   quotes_ready: 'askalert_quotes_ready',
   lead_alert: 'askalert_vendor_lead',
-  lead_reminder: 'askalert_vendor_lead_reminder',
   booking_confirmed: 'askalert_booking_confirmed',
   payment_issue: 'askalert_payment_update',
   reminder: 'askalert_job_reminder',
   claim_update: 'askalert_claim_update',
   signin_link: 'askalert_signin_link',
   // Pack 2
-  account_verified: 'askalert_account_verified',
   inspection_scheduled: 'askalert_inspection_scheduled',
   inspection_quote_ready: 'askalert_inspection_quote_ready',
   request_expired: 'askalert_request_expired',
   balance_due: 'askalert_balance_due',
   review_request: 'askalert_review_request',
-  vendor_approved: 'askalert_vendor_approved',
-  vendor_needs_info: 'askalert_vendor_needs_info',
-  quote_accepted: 'askalert_quote_accepted',
   payment_received_vendor: 'askalert_payment_received_vendor',
-  payout_sent: 'askalert_payout_sent',
-  vendor_lead_digest: 'askalert_vendor_lead_digest',
-  vendor_document_expiring: 'askalert_vendor_document_expiring',
-  plug_reward_earned: 'askalert_plug_reward_earned',
   // Pack 3 (Prompt 134)
   inspection_choice: 'askalert_inspection_choice',
   payment_due: 'askalert_payment_due',
@@ -139,6 +120,5 @@ export const EVENT_TO_TEMPLATE: Record<NotificationTemplateEvent, string> = {
   inspection_reminder_vendor: 'askalert_inspection_reminder_vendor',
   inspection_choice_vendor: 'askalert_inspection_choice_vendor',
   job_price_ready_vendor: 'askalert_job_price_ready_vendor',
-  plug_reward_earned_vendor: 'askalert_plug_reward_earned_vendor',
   vendor_offer: 'askalert_vendor_offer',
 };

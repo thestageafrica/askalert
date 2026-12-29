@@ -31,6 +31,8 @@ function client(admin, as) {
         let data = res.rows[0].r;
         // Quiet hours must not make the test depend on the hour it runs.
         if (fn === 'global_switches_get' && data) data = { ...data, quiet_hours_whatsapp: false };
+        // The vendor copy is switched on: without it a vendor has no template to look at.
+        if (fn === 'wa_vendor_template_flags') data = { askalert_inspection_reminder_vendor: true };
         return { data, error: null };
       } catch (e) {
         return { data: null, error: { message: e.message } };

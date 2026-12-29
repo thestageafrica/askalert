@@ -1,6 +1,6 @@
 /**
  * Scenario 205: vendor copies of the WhatsApp templates whose button opens the buyer area (migration 155).
- * Flag off (the default): a vendor gets the original template, as today. Flag on: the vendor copy, with the booking id as the button value.
+ * Flag off (the default): a vendor has no template (the original opens a buyer page). Flag on: the vendor copy, with the booking id as the button value.
  * The flag is super-admin only and audited. The copies are drafts with no amount, budget or rate. All values are made up.
  */
 import assert from 'node:assert/strict';
@@ -97,12 +97,12 @@ const COPY = 'askalert_inspection_reminder_vendor';
 
 export const tests = [
   {
-    name: 'flag off (the default): the vendor gets the original template and no button value; the buyer is unchanged',
+    name: 'flag off (the default): the vendor has no template; the buyer gets the original, linked to the request',
     async run(ctx) {
       const x = await bookingWorld(ctx, 'Fakecool Services');
       const sent = await sendBooking(ctx, x, 'visit_rescheduled');
-      assert.equal(sent.vendor.templateName, 'askalert_inspection_reminder');
-      assert.equal(sent.vendor.templateButtonValue, undefined);
+      assert.equal(sent.vendor.templateName, undefined);
+      assert.match(sent.buyer.templateButtonValue, /^[0-9a-f-]{36}$/);
       assert.equal(sent.buyer.templateName, 'askalert_inspection_reminder');
     },
   },
@@ -120,10 +120,10 @@ export const tests = [
         assert.equal(sent.vendor.notificationEvent, 'inspection_reminder_vendor');
         assert.equal(sent.vendor.templateButtonValue, x.bookingId);
         assert.equal(sent.buyer.templateName, 'askalert_inspection_reminder');
-        assert.equal(sent.buyer.templateButtonValue, undefined);
-        // Another vendor template whose copy is still off keeps the original.
+        assert.notEqual(sent.buyer.templateButtonValue, x.bookingId);
+        // Another vendor template whose copy is still off has no template.
         const choice = await sendBooking(ctx, x, 'skip_inspection_agreed');
-        assert.equal(choice.vendor.templateName, 'askalert_inspection_choice');
+        assert.equal(choice.vendor.templateName, undefined);
         // The worker builds the button from the registry row: URL variable {{1}}, value the booking id.
         const { buildTemplateComponents } = await loadModule('template-build.ts');
         const row = (await ctx.admin.query('select name, language_code, variable_names, buttons from public.whatsapp_templates where name = $1', [COPY])).rows[0];
@@ -155,15 +155,15 @@ export const tests = [
       assert.equal(after - before, 2, 'one row per real change');
       const flags = (await ctx.as({ role: 'service_role' }, (c) => c.query('select public.wa_vendor_template_flags() as f'))).rows[0].f;
       assert.equal(flags[COPY], false);
-      assert.equal(Object.keys(flags).length, 4);
+      assert.equal(Object.keys(flags).length, 3);
       await assert.rejects(runAs(ctx.as, sup, 'select public.wa_vendor_template_flags()'), /not_authorised|permission denied/);
     },
   },
   {
-    name: 'the four vendor copies are drafts, take the same variables as their bodies use, have a vendor button, and carry no amount, budget, rate or banned wording',
+    name: 'the three vendor copies are drafts, take the same variables as their bodies use, have a vendor button, and carry no amount, budget, rate or banned wording',
     async run({ admin }) {
-      const rows = (await admin.query("select name, status, audience, body, variable_names, buttons from public.whatsapp_templates where name like '%\\_vendor' and name in ('askalert_inspection_reminder_vendor','askalert_inspection_choice_vendor','askalert_job_price_ready_vendor','askalert_plug_reward_earned_vendor')")).rows;
-      assert.equal(rows.length, 4);
+      const rows = (await admin.query("select name, status, audience, body, variable_names, buttons from public.whatsapp_templates where name like '%\\_vendor' and name in ('askalert_inspection_reminder_vendor','askalert_inspection_choice_vendor','askalert_job_price_ready_vendor')")).rows;
+      assert.equal(rows.length, 3);
       for (const r of rows) {
         assert.equal(r.status, 'draft', r.name);
         assert.equal(r.audience, 'vendor');

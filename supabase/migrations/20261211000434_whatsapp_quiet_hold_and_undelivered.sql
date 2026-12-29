@@ -122,7 +122,7 @@ begin
           when error_code in ('window_closed_service_only', '131047') then 'window_closed'
           when error_code in ('not_allowlisted', 'opted_out', 'quiet_hours_too_old', 'chat_blocked') then error_code
           when error_code in ('blocked', 'unreachable', 'number_removed', '131026') then 'number_unavailable'
-          when error_code ~ 'allowance|entitlement|plan_|credit|budget' then 'allowance_used'
+          when error_code ~* 'allowance|entitlement|plan|credit|budget|limit' then 'allowance_used'
           when status = 'failed' then 'send_failed'
           else 'other' end as reason
           from public.whatsapp_outbox

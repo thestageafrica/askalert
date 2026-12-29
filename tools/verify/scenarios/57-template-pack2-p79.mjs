@@ -4,20 +4,12 @@ import { createAdmin, run, signedIn } from '../helpers.mjs';
 export const title = 'Prompt 79: WhatsApp template pack 2, marketing opt-in and caps, fallbacks, template health';
 
 const PACK_2 = [
-  'askalert_account_verified',
   'askalert_inspection_scheduled',
   'askalert_inspection_quote_ready',
   'askalert_request_expired',
   'askalert_balance_due',
   'askalert_review_request',
-  'askalert_vendor_approved',
-  'askalert_vendor_needs_info',
-  'askalert_quote_accepted',
   'askalert_payment_received_vendor',
-  'askalert_payout_sent',
-  'askalert_vendor_lead_digest',
-  'askalert_vendor_document_expiring',
-  'askalert_plug_reward_earned',
 ];
 
 const PROMO = /\b(offer|discount|sale|limited time|free gift|promo|deal|exclusive)\b/i;
@@ -51,7 +43,7 @@ export const tests = [
           where name = any($1::text[])`,
         [PACK_2],
       );
-      assert.equal(rows.length, PACK_2.length, 'all 14 pack 2 templates exist');
+      assert.equal(rows.length, PACK_2.length, 'the pack 2 templates still in use exist');
 
       for (const row of rows) {
         assert.equal(row.category, 'UTILITY', `${row.name} is Utility`);
@@ -59,9 +51,6 @@ export const tests = [
         assert.ok(!PROMO.test(row.body), `${row.name} has no promo wording`);
         assert.ok(!/\bescrow\b|held funds|hold payment/i.test(row.body), `${row.name} has no banned payment wording`);
       }
-
-      const both = rows.find((r) => r.name === 'askalert_plug_reward_earned');
-      assert.equal(both.audience, 'both');
 
       const signin = await admin.query(
         `select body, variable_names, category from public.whatsapp_templates
@@ -160,25 +149,25 @@ export const tests = [
       const service = (sql, params = []) => as({ role: 'service_role' }, (c) => c.query(sql, params));
 
       const first = await service(
-        "select public.admin_record_template_fallback('askalert_vendor_lead_digest', 'template_not_approved', 'push') as r",
+        "select public.admin_record_template_fallback('askalert_request_expired', 'template_not_approved', 'push') as r",
       );
       assert.equal(first.rows[0].r.recorded, true);
 
       // Same template, same hour: the alert is de-duplicated, the log still records the skip.
       const second = await service(
-        "select public.admin_record_template_fallback('askalert_vendor_lead_digest', 'template_not_approved', 'email') as r",
+        "select public.admin_record_template_fallback('askalert_request_expired', 'template_not_approved', 'email') as r",
       );
       assert.equal(second.rows[0].r.recorded, true);
 
       const logged = await admin.query(
         `select count(*)::int as n from public.whatsapp_template_fallback_log
-          where template_name = 'askalert_vendor_lead_digest'`,
+          where template_name = 'askalert_request_expired'`,
       );
       assert.equal(logged.rows[0].n, 2);
 
       const alerts = await admin.query(
         `select count(*)::int as n from public.admin_notifications
-          where dedupe_key like 'wa-template-fallback:askalert_vendor_lead_digest:%'`,
+          where dedupe_key like 'wa-template-fallback:askalert_request_expired:%'`,
       );
       assert.equal(alerts.rows[0].n, 1);
 

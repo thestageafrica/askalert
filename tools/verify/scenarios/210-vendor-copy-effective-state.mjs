@@ -1,7 +1,7 @@
 /**
  * Scenario 210: the effective state of a vendor copy of a WhatsApp template (migration 160).
  * A copy is used only when the super admin's switch is on AND the registry status (Meta approval, or Disable) is 'approved'.
- * Every other combination keeps the original template. The admin page reads the switches, who changed them and when.
+ * In every other combination a vendor has no template. The admin page reads the switches, who changed them and when.
  * All values are made up.
  */
 import assert from 'node:assert/strict';
@@ -54,19 +54,19 @@ export const tests = [
     },
   },
   {
-    name: 'the admin read: any admin can read the four switches with status, who changed it last and when; non-admins and anon cannot; a never-changed switch has no author',
+    name: 'the admin read: any admin can read the three switches with status, who changed it last and when; non-admins and anon cannot; a never-changed switch has no author',
     async run(ctx) {
       const sup = await createAdmin(ctx.admin, 'admin_super');
       const reader = await createAdmin(ctx.admin, 'admin_readonly');
       const read = async (who) => (await runAs(ctx.as, who, 'select public.admin_vendor_template_switches() as r')).rows[0].r;
-      const before = (await read(reader)).find((r) => r.name === 'askalert_plug_reward_earned_vendor');
+      const before = (await read(reader)).find((r) => r.name === 'askalert_inspection_choice_vendor');
       assert.equal(before.enabled, false);
       assert.equal(before.changed_at, null);
       assert.equal(before.changed_by, null);
       try {
         await setSwitch(ctx, sup, true);
         const list = await read(reader);
-        assert.equal(list.length, 4);
+        assert.equal(list.length, 3);
         const row = list.find((r) => r.name === COPY);
         assert.equal(row.enabled, true);
         assert.equal(row.status, 'draft', 'the raw status is shown, so the page can say why it is not used');
