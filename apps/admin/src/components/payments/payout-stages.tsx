@@ -7,16 +7,14 @@ import { formatNairaFromKobo } from '../../lib/format-naira';
 import { moneyProblem, type MoneyProblem } from '../../lib/money-errors';
 import type { PaymentPage } from '../../lib/payment-page';
 import { payoutHref } from '../../lib/payment-links';
-import type { Tone } from '../../lib/status-tone';
 import { canMoveMoney, type AdminRole } from '../../lib/roles';
-import { partStateName, triggerName } from '../../lib/staged-payout';
+import { PART_TONE, partStateName, triggerName } from '../../lib/staged-payout';
 import { adminBrowserClient } from '../../lib/supabase-browser';
 import { MoneyProblemNotice } from '../money-problem';
 import { Notice, StatusBadge } from '../admin-ui';
 import Link from 'next/link';
 
 type Part = PaymentPage['payouts'][number];
-const TONE: Record<string, Tone> = { paid: 'success', due: 'warning', processing: 'warning', paused: 'danger', failed: 'danger' };
 const when = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString('en-NG', { timeZone: 'Africa/Lagos' }) : null);
 
 /**
@@ -64,7 +62,7 @@ export function PayoutStages({ parts, paymentId, role, onDone }: { parts: Part[]
           <li key={p.id} className="space-y-2 rounded-2xl border border-border p-3 text-sm">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <p className="font-extrabold">Part {p.part_no} of {p.part_count}: {p.part_name} ({p.part_pct}%)</p>
-              <StatusBadge tone={TONE[p.part_state ?? ''] ?? 'neutral'}>{partStateName(p.part_state)}</StatusBadge>
+              <StatusBadge tone={PART_TONE[p.part_state ?? ''] ?? 'neutral'}>{partStateName(p.part_state)}</StatusBadge>
             </div>
             <p className="text-muted-foreground">{triggerName(p.part_trigger)}{when(p.due_at) ? `. Due ${when(p.due_at)}` : ''}{when(p.paid_at) ? `. Paid ${when(p.paid_at)}` : ''}</p>
             <p className="tabular-nums">

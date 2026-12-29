@@ -1,29 +1,30 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Button, cn } from '@askalert/ui';
-import { PAYOUT_PARTS_COPY as COPY } from '@askalert/core';
+import { PAYOUT_PARTS_COPY as COPY, TWO_PART_COPY as TWO } from '@askalert/core';
 import { authClient } from '../../lib/auth/supabase-auth';
 import { money } from '../../lib/app/booking-plan';
 import {
-  agreePart, choosePayoutPlan, confirmPayoutPlan, fetchPaymentCheck, fetchPayoutParts, fetchPayoutPreview, markPartReady, partStateText, triggerText,
-  type PaymentCheck, type PayoutParts, type PayoutPlan, type PayoutPreview,
+  agreePart, chooseSplit, fetchPaymentCheck, fetchPayoutParts, markPartReady, partStateText, readPct, splitAmounts, triggerText,
+  type PaymentCheck, type PayoutParts, type PayoutPlan,
 } from '../../lib/app/payout-parts';
 import { PaymentPullUp } from '../app/payment-pull-up';
 import { usePaymentSandbox } from '../../lib/app/payment-mode';
 
 const box = 'rounded-2xl border border-border bg-card p-4 text-sm';
 
-/** The plan as the buyer reads it: shares and moments, never the vendor's amounts. */
-export function PlanSteps({ plan, afterDays }: { plan: PayoutPlan; afterDays?: number }) {
+/** The parts on an invoice. A split shows its amounts; an invoice from an older plan shows shares only. */
+export function PlanSteps({ plan }: { plan: PayoutPlan }) {
+  const minor = (trigger: string) => (trigger === 'start' ? plan.start_minor : plan.later_minor);
   return (
     <ol className="mt-3 space-y-3">
       {plan.stages.map((s, i) => (
         <li key={i} className="flex items-start gap-3">
           <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-full bg-card-muted text-xs font-extrabold text-foreground">{i + 1}</span>
           <span className="min-w-0">
-            <span className="block font-semibold text-foreground">{s.name}: {s.pct}%</span>
-            <span className="block text-muted-foreground">{triggerText(s.trigger, 'buyer', afterDays)}</span>
+            <span className="block font-semibold text-foreground">{s.name}: {s.pct}%{minor(s.trigger) !== undefined ? ` (${money(minor(s.trigger) ?? 0)})` : ''}</span>
+            <span className="block text-muted-foreground">{triggerText(s.trigger, 'buyer')}</span>
           </span>
         </li>
       ))}
@@ -31,63 +32,120 @@ export function PlanSteps({ plan, afterDays }: { plan: PayoutPlan; afterDays?: n
   );
 }
 
-/** The plan inside the check before the invoice, with the tick the buyer gives. */
-export function PlanAgreement({ plan, agreed, onAgree }: { plan: NonNullable<PaymentCheck['plan']>; agreed: boolean; onAgree: (on: boolean) => void }) {
+const step = 'flex size-11 shrink-0 items-center justify-center rounded-xl border border-border bg-card text-xl font-extrabold text-foreground disabled:opacity-40';
+/** A thumb of 32 px on a 44 px high track, so it is easy to catch with a finger. */
+const slider = cn(
+  'h-11 w-full min-w-0 cursor-pointer appearance-none bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500',
+  '[&::-webkit-slider-runnable-track]:h-2 [&::-webkit-slider-runnable-track]:rounded-full [&::-webkit-slider-runnable-track]:bg-border',
+  '[&::-webkit-slider-thumb]:-mt-3 [&::-webkit-slider-thumb]:size-8 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-orange-500',
+  '[&::-moz-range-track]:h-2 [&::-moz-range-track]:rounded-full [&::-moz-range-track]:bg-border',
+  '[&::-moz-range-thumb]:size-8 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-orange-500',
+);
+
+/** The buyer's choice: off each time, then the share released when the job starts. */
+export function SplitChooser({ priceMinor, maxPct, on, pct, onChange }: {
+  priceMinor: number;
+  maxPct: number;
+  on: boolean;
+  pct: number;
+  onChange: (next: { on: boolean; pct: number }) => void;
+}) {
+  const max = Math.min(maxPct, 100);
+  const set = (value: string | number) => onChange({ on: true, pct: readPct(value, max) });
+  const { startMinor, laterMinor } = splitAmounts(priceMinor, pct);
   return (
-    <section className={box} aria-labelledby="payout-plan-heading">
-      <h3 id="payout-plan-heading" className="font-bold text-foreground">{COPY.heading}</h3>
-      <p className="mt-1 text-muted-foreground">{COPY.buyerIntro}</p>
-      <PlanSteps plan={plan} afterDays={plan.after_days} />
-      {plan.stages.some((s) => s.trigger === 'buyer_ok') ? (
-        <p className="mt-3 text-muted-foreground">When the vendor says a part is ready, you have {plan.answer_days} {plan.answer_days === 1 ? 'day' : 'days'} to answer. After that it can count as agreed.</p>
-      ) : null}
-      <label className="mt-3 flex min-h-11 cursor-pointer items-center gap-3 font-semibold text-foreground">
-        <input type="checkbox" checked={agreed} onChange={(e) => onAgree(e.target.checked)} className="size-5 accent-orange-500" />
-        {COPY.buyerConfirm}
+    <section className={box}>
+      <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 font-bold text-foreground">
+        {TWO.switchLabel}
+        <input type="checkbox" role="switch" aria-checked={on} checked={on} onChange={(e) => onChange({ on: e.target.checked, pct: 0 })} className="size-6 accent-orange-500" />
       </label>
+      {on ? (
+        <div className="mt-2 space-y-3">
+          <p className="text-muted-foreground">{TWO.agreeFirst}</p>
+          <div className="flex items-center gap-2">
+            <button type="button" className={step} aria-label={TWO.less} disabled={pct <= 0} onClick={() => set(pct - 1)}>−</button>
+            <input type="range" min={0} max={max} step={1} value={pct} aria-label={TWO.sliderLabel} aria-valuetext={`${pct}%`} onChange={(e) => set(e.target.value)} className={slider} />
+            <button type="button" className={step} aria-label={TWO.more} disabled={pct >= max} onClick={() => set(pct + 1)}>+</button>
+            <label className="flex shrink-0 items-center gap-1 font-bold text-foreground">
+              <span className="sr-only">{TWO.numberLabel}</span>
+              <input type="text" inputMode="numeric" value={String(pct)} onFocus={(e) => e.target.select()} onChange={(e) => set(e.target.value)} className="min-h-11 w-14 rounded-xl border border-border bg-card px-2 text-center tabular-nums text-foreground" />
+              %
+            </label>
+          </div>
+          <dl aria-live="polite" className="space-y-2">
+            {([[TWO.start, pct, startMinor], [TWO.done, 100 - pct, laterMinor]] as const).map(([label, share, minor]) => (
+              <div key={label} className="flex justify-between gap-3">
+                <dt className="text-muted-foreground">{label} ({share}%)</dt>
+                <dd className="shrink-0 font-extrabold tabular-nums text-foreground">{money(minor)}</dd>
+              </div>
+            ))}
+          </dl>
+          <p className="text-xs text-muted-foreground">{pct === 0 ? TWO.allAfter : pct === 100 ? TWO.allStart : TWO.payOnce}</p>
+        </div>
+      ) : null}
     </section>
   );
+}
+
+/** What the buyer is about to pay, with their choice. The figures always come from the server; the button waits for them. */
+export function usePaymentCheck(target: { quoteId: string } | { bookingId: string } | null) {
+  const key = target ? JSON.stringify(target) : null;
+  const [check, setCheck] = useState<PaymentCheck | null>(null);
+  const [split, setSplit] = useState({ on: false, pct: 0 });
+  const [failed, setFailed] = useState(false);
+  const [round, setRound] = useState(0);
+  const startPct = split.on ? split.pct : 0;
+  // Off again every time it opens.
+  useEffect(() => {
+    setCheck(null);
+    setSplit({ on: false, pct: 0 });
+    setFailed(false);
+  }, [key]);
+  useEffect(() => {
+    const client = authClient();
+    if (!client || !key) return;
+    let live = true;
+    const timer = window.setTimeout(() => {
+      void fetchPaymentCheck(client, JSON.parse(key) as NonNullable<typeof target>, startPct).then((next) => {
+        if (!live) return;
+        setFailed(!next);
+        if (next) setCheck(next);
+      });
+    }, startPct > 0 ? 250 : 0);
+    return () => {
+      live = false;
+      window.clearTimeout(timer);
+    };
+  }, [key, startPct, round]);
+  const chooser: ReactNode = check?.split ? <SplitChooser priceMinor={check.price_minor} maxPct={check.split.max_pct} on={split.on} pct={split.pct} onChange={setSplit} /> : null;
+  return { check, startPct, chooser, failed, ready: check !== null && (check.split?.start_pct ?? 0) === startPct, reload: () => setRound((n) => n + 1) };
 }
 
 /** The check before the invoice for a booking whose job price was agreed after a visit or a skipped visit. */
 export function BookingPlanCheck({ bookingId, onClose, onConfirmed }: { bookingId: string | null; onClose: () => void; onConfirmed: () => void }) {
   const sandbox = usePaymentSandbox();
-  const [check, setCheck] = useState<PaymentCheck | null>(null);
-  const [agreed, setAgreed] = useState(false);
+  const { check, startPct, chooser, failed, ready, reload } = usePaymentCheck(bookingId ? { bookingId } : null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const load = useCallback(async () => {
-    const client = authClient();
-    if (!client || !bookingId) return;
-    const next = await fetchPaymentCheck(client, { bookingId });
-    setCheck(next);
-    if (!next) setError('We could not load this payment. Close this and try again.');
-  }, [bookingId]);
-  useEffect(() => {
-    setCheck(null);
-    setAgreed(false);
-    setError(null);
-    void load();
-  }, [load]);
+  useEffect(() => setError(null), [bookingId]);
   const confirm = async () => {
     const client = authClient();
-    if (!client || !bookingId || !check) return;
+    if (!client || !bookingId) return;
     setBusy(true);
     setError(null);
-    const ok = !check.plan || (await confirmPayoutPlan(client, bookingId, check.plan.key));
+    const ok = !check?.split || (await chooseSplit(client, bookingId, startPct));
     setBusy(false);
     if (ok) {
       onConfirmed();
       return;
     }
-    setAgreed(false);
-    setError('How the vendor gets paid has changed. Read it again, then continue.');
-    await load();
+    setError('The amounts changed. Check them again, then continue.');
+    reload();
   };
   return (
     <PaymentPullUp open={bookingId !== null} onOpenChange={(o) => (o ? undefined : onClose())} heading="Before you pay" amountMinor={check?.total_minor ?? null} check={check}
-      sandbox={sandbox} busy={busy} error={error} disabled={!check || (check.plan !== null && !agreed)} onConfirm={() => void confirm()}>
-      {check?.plan ? <PlanAgreement plan={check.plan} agreed={agreed} onAgree={setAgreed} /> : null}
+      sandbox={sandbox} busy={busy} error={error ?? (failed ? 'We could not load this payment. Close this and try again.' : null)} disabled={!ready} onConfirm={() => void confirm()}>
+      {chooser}
     </PaymentPullUp>
   );
 }
@@ -95,16 +153,18 @@ export function BookingPlanCheck({ bookingId, onClose, onConfirmed }: { bookingI
 /** The parts of a booking that is already paid, for both sides. It shows whatever the switch says now: a running booking keeps its parts. */
 export function PayoutPartsView({ data, busy, onAct }: { data: PayoutParts; busy: boolean; onAct: (id: string) => void }) {
   const paid = data.parts.filter((p) => p.state === 'paid').length;
+  const split = data.parts.length <= 2;
+  const heading = data.role === 'buyer' ? COPY.heading : !split ? 'Your payments for this job' : data.parts.length === 1 ? TWO.vendorAllStart : TWO.vendorHeading;
   return (
     <section className="rounded-[1.5rem] border border-border/70 bg-card p-4 shadow-sm" aria-labelledby="payout-parts-heading">
-      <h2 id="payout-parts-heading" className="text-base font-extrabold text-foreground">{data.role === 'buyer' ? COPY.heading : 'Your payments for this job'}</h2>
+      <h2 id="payout-parts-heading" className="text-base font-extrabold text-foreground">{heading}</h2>
       <p className="mt-1 text-sm text-muted-foreground">{paid} of {data.parts.length} parts paid</p>
       <ol className="mt-3 space-y-3">
         {data.parts.map((p) => (
           <li key={p.id} className="rounded-2xl border border-border/60 p-3 text-sm">
             <div className="flex items-start justify-between gap-3">
-              <p className="font-semibold text-foreground">{p.no}. {p.name}</p>
-              <p className="shrink-0 font-extrabold tabular-nums text-foreground">{p.net_minor !== undefined ? money(p.net_minor) : `${p.pct}%`}</p>
+              <p className="font-semibold text-foreground">{p.no}. {p.name} ({p.pct}%)</p>
+              <p className="shrink-0 font-extrabold tabular-nums text-foreground">{p.net_minor !== undefined ? money(p.net_minor) : p.job_minor ? money(p.job_minor) : `${p.pct}%`}</p>
             </div>
             {p.gross_minor !== undefined && (p.payout_fee_minor ?? 0) > 0 ? (
               <p className="text-xs text-muted-foreground">{money(p.gross_minor)} less {money(p.payout_fee_minor ?? 0)} transfer fee</p>
@@ -147,67 +207,4 @@ export function PayoutPartsCard({ bookingId, version }: { bookingId: string; ver
       {error ? <p role="alert" className="mt-2 text-sm text-danger">That did not go through. Please try again.</p> : null}
     </div>
   );
-}
-
-/** What a vendor is shown before sending a price: every part, its fee, and what one payment would cost instead. */
-export function PayoutPreviewView({ preview, onChoose }: { preview: PayoutPreview; onChoose: (id: string) => void }) {
-  const plan = preview.plan;
-  if (!plan) return null;
-  const fees = plan.parts.reduce((n, p) => n + p.fee_minor, 0);
-  return (
-    <section className={box} aria-labelledby="payout-preview-heading">
-      <h3 id="payout-preview-heading" className="font-bold text-foreground">{COPY.vendorHeading}</h3>
-      <p className="mt-1 text-muted-foreground">{COPY.vendorIntro}</p>
-      <ol className="mt-3 space-y-2">
-        {plan.parts.map((p, i) => (
-          <li key={i} className="flex items-start justify-between gap-3">
-            <span className="min-w-0">
-              <span className="block font-semibold text-foreground">{i + 1}. {p.name} ({p.pct}%)</span>
-              <span className="block text-xs text-muted-foreground">{triggerText(p.trigger, 'vendor')}. {money(p.gross_minor)} less {money(p.fee_minor)} transfer fee</span>
-            </span>
-            <span className="shrink-0 font-extrabold tabular-nums text-foreground">{money(p.net_minor)}</span>
-          </li>
-        ))}
-      </ol>
-      <p className="mt-3 text-xs text-muted-foreground">
-        Transfer fees in all: {money(fees)}.{preview.one_payment_fee_minor !== undefined ? ` One payment at the end would cost ${money(preview.one_payment_fee_minor)}.` : ''}
-      </p>
-      {preview.choices && preview.choices.length > 1 ? (
-        <label className="mt-3 block text-sm font-semibold text-foreground">
-          Plan for your next quotes
-          <select value={plan.id} onChange={(e) => onChoose(e.target.value)} className="mt-1 block min-h-11 w-full rounded-xl border border-border bg-card px-3 text-foreground">
-            {preview.choices.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-        </label>
-      ) : null}
-    </section>
-  );
-}
-
-export function PayoutPreviewCard({ target, priceMinor }: { target: { category: string } | { bookingId: string }; priceMinor: number }) {
-  const [preview, setPreview] = useState<PayoutPreview | null>(null);
-  const [round, setRound] = useState(0);
-  const key = JSON.stringify(target);
-  useEffect(() => {
-    let live = true;
-    const timer = window.setTimeout(() => {
-      const client = authClient();
-      if (!client || priceMinor <= 0) {
-        setPreview(null);
-        return;
-      }
-      void fetchPayoutPreview(client, JSON.parse(key) as typeof target, priceMinor).then((p) => {
-        if (live) setPreview(p);
-      });
-    }, 400);
-    return () => {
-      live = false;
-      window.clearTimeout(timer);
-    };
-  }, [key, priceMinor, round]);
-  const choose = async (id: string) => {
-    const client = authClient();
-    if (client && (await choosePayoutPlan(client, id))) setRound((n) => n + 1);
-  };
-  return preview ? <PayoutPreviewView preview={preview} onChoose={(id) => void choose(id)} /> : null;
 }

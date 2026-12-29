@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { Button, Input } from '@askalert/ui';
-import { CHOICES, USAGE_GROUPS, inputValue, readSetting, settingAllowed, showSetting, usageProblem, usageSettingsSchema, type UsageSetting, type UsageSettings } from '../lib/usage-settings';
+import { CHOICES, OLD_SETTINGS, USAGE_GROUPS, inputValue, readSetting, settingAllowed, showSetting, usageProblem, usageSettingsSchema, type UsageSetting, type UsageSettings } from '../lib/usage-settings';
 import { can } from '../lib/permissions';
 import { useAdminStore } from '../lib/admin-store';
 import { adminRpc } from '../lib/admin-rpc';
@@ -95,7 +95,7 @@ export function UsageCostsView() {
             <Panel key={group} title={name}>
               {group === 'plug' ? <PlugSwitches /> : null}
               <div className="space-y-2">
-                {data.settings.filter((s) => s.group === group).map((s) => (
+                {data.settings.filter((s) => s.group === group && !OLD_SETTINGS.has(s.key)).map((s) => (
                   <UsageSettingRow key={`${s.key}:${s.value}`} setting={s} editable={editable} ready={ready}
                     onSave={(value) => void change('admin_save_usage_setting', { p_key: s.key, p_value: value })}
                     onUndo={() => void change('admin_undo_usage_setting', { p_key: s.key })} />

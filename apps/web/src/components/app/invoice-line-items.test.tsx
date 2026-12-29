@@ -14,6 +14,7 @@ describe('invoice table', () => {
           line_items: [{ label: 'AC servicing', unit_minor: 4500000, quantity: 1, total_minor: 4500000 }],
           subtotal_minor: 4500000, discount_minor: 0, vat_enabled: true, vat_pct: 7.5, vat_inclusive: true,
           vat_minor: 31000, vat_label: 'VAT on AskAlert service fee', net_minor: 4469000, staged_fee_minor: 0,
+    staged_fee_vat_minor: 0,
           total_minor: 4500000, currency: 'NGN',
         }}
       />,

@@ -1,11 +1,11 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { planProblem, type Stage } from '../lib/staged-payout';
+import type { StagedPayout } from '../lib/staged-payout';
 
 vi.stubGlobal('React', React);
 const { PayoutStages } = await import('./payments/payout-stages');
-const { PlanEditor } = await import('./staged-payout-view');
+const { StagedPayoutBody } = await import('./staged-payout-view');
 
 const html = (node: React.ReactElement) => renderToStaticMarkup(node);
 const base = { stage: 'service_payment', method: null, handled_by: null, reference: 'R', paid_at: null, released_at: null, part_count: 2 };
@@ -31,18 +31,15 @@ describe('stages on the payment page', () => {
   });
 });
 
-describe('plans', () => {
-  const s = (pct: number, trigger: Stage['trigger'], name = 'Part'): Stage => ({ name, pct, trigger });
-  it('explains what is wrong', () => {
-    expect(planProblem('Plan', [s(40, 'start'), s(60, 'done')])).toBeNull();
-    expect(planProblem('Plan', [s(40, 'start'), s(50, 'done')])).toContain('90 percent');
-    expect(planProblem('Plan', [s(40, 'done'), s(60, 'start')])).toContain('last part');
-    expect(planProblem('Plan', [s(100, 'done')])).toContain('2 to 5');
-    expect(planProblem('', [s(40, 'start'), s(60, 'done')])).toContain('name');
+describe('the Paying in parts page', () => {
+  const page: StagedPayout = { on: false, wording_on: false, fee_pct: 1, max_pct: 100, bookings: [{ payment_id: 'p1', request_ref: 'ASK-1', paid_at: null, start_pct: 40, job_minor: 10_000_000, fee_minor: 60_000, fee_vat_minor: 4_500,
+    parts: [{ no: 1, pct: 40, trigger: 'start', amount_minor: 3_600_000, state: 'paid' }, { no: 2, pct: 60, trigger: 'done', amount_minor: 5_400_000, state: 'waiting' }] }] };
+  it('shows the switch, the two settings and each booking with its share, amounts and states', () => {
+    const out = html(<StagedPayoutBody data={page} />);
+    for (const text of ['Off: every new booking', '1% of the part released after the job', '100%', 'ASK-1', '40% at the start', '36,000', '54,000', '645', 'Paid', 'Waiting']) expect(out).toContain(text);
+    expect(out).not.toMatch(/<select|Add plan|Categories/);
   });
-  it('cannot be saved without a reason', () => {
-    const show = (reason: string) => html(<PlanEditor plan={null} reason={reason} busy={false} onSave={() => undefined} />);
-    expect(show('')).toContain('Add plan');
-    expect(show('')).toMatch(/disabled=""[^>]*>[^<]*Add plan|<button[^>]*disabled=""[^>]*>.*Add plan/);
+  it('says when nothing uses it', () => {
+    expect(html(<StagedPayoutBody data={{ ...page, on: true, bookings: [] }} />)).toContain('No booking has used it yet');
   });
 });

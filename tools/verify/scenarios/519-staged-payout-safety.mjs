@@ -1,11 +1,13 @@
 /** Scenario 519: the staged payout switch in both directions, disputes, refunds, cancellation, suspension, approval and the rollback. */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { JOB, addQuote, booking, choose, fixedBookingInService, makeWorld, pay } from '../p13x-fixtures.mjs';
+import { JOB, addQuote, fixedBookingInService, makeWorld } from '../p13x-fixtures.mjs';
 import { checkout, confirmPayment, dispute, finishWork, fresh, partRows, partsJob, partsOff, partsOn, releasePart, resolve, row, rpc, staff, startWork, state, withSetting } from '../p44-fixtures.mjs';
 
-export const title = 'Staged payout: switch on and off, disputes, refunds and approval';
+export const title = 'Paying in parts: switched off half way, disputes, refunds and approval';
 
+/** One percent of the 60 percent released after the job (the test rates have no VAT). */
+const TWO_FEE = JOB * 0.6 * 0.01;
 const paidOut = async (ctx, finance, id) => {
   await releasePart(ctx, finance, id);
   await ctx.admin.query("select public.service_mark_payout_paid($1, 'sent')", [id]);
@@ -17,40 +19,11 @@ const balanced = async (ctx, paymentId) => {
 
 export const tests = [
   {
-    name: 'OFF: no plan on the quote, the check, the invoice or the payout, whatever plans and categories are set',
-    async run(ctx) {
-      const w = await makeWorld(ctx);
-      await partsOn(ctx, w);
-      await partsOff(ctx);
-      const q = await addQuote(ctx, w, { type: 'fixed', amount: JOB });
-      assert.equal((await rpc(ctx, q.vendor, 'select public.vendor_payout_plan_preview($1, $2) as r', [w.cat, JOB * 3])).plan, null);
-      assert.equal((await row(ctx, 'select payout_plan from public.quotes where id = $1', [q.quoteId])).payout_plan, null);
-      const c = await checkout(ctx, w, q.quoteId);
-      assert.equal(c.seen.plan, null);
-      await confirmPayment(ctx, c.paymentId);
-      assert.equal('payout_plan' in (await row(ctx, 'select breakdown_snapshot as s from public.payments where id = $1', [c.paymentId])).s, false);
-      assert.deepEqual((await partRows(ctx, c.bookingId)).map((p) => [p.stage_no, p.stage_count]), [[1, 1]]);
-      assert.deepEqual((await rpc(ctx, w.buyer, 'select public.booking_payout_parts($1) as r', [c.bookingId])).parts, []);
-    },
-  },
-  {
-    name: 'ON: only in the chosen categories, and never for a quote sent before it was switched on',
-    async run(ctx) {
-      const w = await makeWorld(ctx);
-      const early = await addQuote(ctx, w, { type: 'fixed', amount: JOB });
-      await partsOn(ctx, w);
-      assert.equal((await rpc(ctx, w.buyer, 'select public.buyer_payment_check($1) as r', [early.quoteId])).plan, null, 'this vendor never saw a plan');
-      const other = await makeWorld(ctx);
-      const q = await addQuote(ctx, other, { type: 'fixed', amount: JOB });
-      assert.equal((await rpc(ctx, other.buyer, 'select public.buyer_payment_check($1) as r', [q.quoteId])).plan, null);
-    },
-  },
-  {
     name: 'switched off half way: a paid booking keeps its parts to the end; a quote not yet paid becomes one payment',
     async run(ctx) {
       const x = await partsJob(ctx, { plan: 'Start, halfway and finish' });
       const w = await makeWorld(ctx);
-      await partsOn(ctx, w);
+      await partsOn(ctx);
       const q = await addQuote(ctx, w, { type: 'fixed', amount: JOB });
       await startWork(ctx, x);
       await partsOff(ctx);
@@ -67,29 +40,9 @@ export const tests = [
       assert.deepEqual((await partRows(ctx, x.bookingId)).map((p) => p.state), ['paid', 'paid', 'paid']);
       await balanced(ctx, x.payment.payment_id);
       const y = await checkout(ctx, w, q.quoteId);
-      assert.equal(y.seen.plan, null);
+      assert.equal(y.seen.split, null);
       await confirmPayment(ctx, y.paymentId);
       assert.equal((await partRows(ctx, y.bookingId)).length, 1);
-    },
-  },
-  {
-    name: 'the invoice is locked: the same price gives the same invoice, a new price closes it and needs the new plan confirmed',
-    async run(ctx) {
-      const w = await makeWorld(ctx);
-      await partsOn(ctx, w);
-      const q = await addQuote(ctx, w, { type: 'fixed', amount: JOB });
-      const c = await checkout(ctx, w, q.quoteId);
-      assert.equal((await pay(ctx, w.buyer, c.bookingId, 'service_payment', { confirm: false })).payment_id, c.paymentId);
-      await ctx.admin.query('update public.staged_payout_plans set is_default = false');
-      await ctx.admin.query("update public.staged_payout_plans set is_default = true where name = 'Start, halfway and finish'");
-      assert.equal((await pay(ctx, w.buyer, c.bookingId, 'service_payment', { confirm: false })).payment_id, c.paymentId, 'a new default does not touch it');
-      await ctx.admin.query('update public.bookings set job_price_minor = $2 where id = $1', [c.bookingId, JOB + 100000]);
-      await assert.rejects(pay(ctx, w.buyer, c.bookingId, 'service_payment', { confirm: false }), /plan_not_confirmed/);
-      const seen = await rpc(ctx, w.buyer, 'select public.buyer_payment_check(null, $1) as r', [c.bookingId]);
-      await rpc(ctx, w.buyer, 'select public.buyer_confirm_payout_plan($1, $2) as r', [c.bookingId, seen.plan.key]);
-      const next = await pay(ctx, w.buyer, c.bookingId, 'service_payment', { confirm: false });
-      assert.notEqual(next.payment_id, c.paymentId);
-      assert.equal((await row(ctx, 'select status from public.payments where id = $1', [c.paymentId])).status, 'cancelled');
     },
   },
   {
@@ -135,7 +88,7 @@ export const tests = [
       await paidOut(ctx, finance, a.id);
       const claim = await dispute(ctx, x);
       await withSetting(ctx, 'staged_refund_sent_parts', 2, () => resolve(ctx, x.ops, claim, 'refund_full'));
-      assert.equal((await state(ctx, x)).refunds_minor, JOB);
+      assert.equal((await state(ctx, x)).refunds_minor, JOB + TWO_FEE);
       assert.equal((await row(ctx, 'select vendor_recovery_minor as n from public.refunds where payment_id = $1', [x.payment.payment_id])).n, a.amount_minor);
     },
   },
@@ -162,7 +115,7 @@ export const tests = [
       const x = await partsJob(ctx);
       await rpc(ctx, x.ops, "select public.refund_booking_payment($1, 'vendor_cancelled', 'The vendor cannot come') as r", [x.payment.payment_id]);
       const s = await state(ctx, x);
-      assert.deepEqual([s.stage, s.refunds_minor], ['cancelled', JOB]);
+      assert.deepEqual([s.stage, s.refunds_minor], ['cancelled', JOB + TWO_FEE], 'everything the buyer paid except the processing fee');
       assert.deepEqual((await partRows(ctx, x.bookingId)).map((p) => p.state), ['cancelled', 'cancelled']);
       await balanced(ctx, x.payment.payment_id);
     },
@@ -240,8 +193,10 @@ export const tests = [
           'admin_make_part_due', 'admin_get_staged_payout', 'admin_save_staged_plan', 'admin_set_staged_categories') and has_function_privilege('anon', p.oid, 'execute'))`, [names])).rows;
       assert.deepEqual(open, []);
       const file = (down) => readFileSync(new URL(`../../../supabase/${down ? 'rollbacks' : 'migrations'}/20261211000444_staged_payout${down ? '.down' : ''}.sql`, import.meta.url), 'utf8');
+      const split = readFileSync(new URL('../../../supabase/rollbacks/20261211000498_two_part_payment.down.sql', import.meta.url), 'utf8');
       await ctx.admin.query('begin');
       try {
+        await ctx.admin.query(split);
         await assert.rejects(ctx.admin.query(file(true)), /parts_still_open/);
       } finally {
         await ctx.admin.query('rollback');
@@ -250,10 +205,13 @@ export const tests = [
       try {
         // Only for this check: as if no booking had parts.
         await ctx.admin.query('set local session_replication_role = replica');
-        await ctx.admin.query('delete from public.payouts where stage_count > 1');
+        await ctx.admin.query('delete from public.payouts where stage_trigger is not null');
         await ctx.admin.query('set local session_replication_role = origin');
+        await ctx.admin.query(split);
         await ctx.admin.query(file(true));
         await ctx.admin.query(file(false));
+        // The bookings below commit, so the later migration goes back on too.
+        await ctx.admin.query(readFileSync(new URL('../../../supabase/migrations/20261211000498_two_part_payment.sql', import.meta.url), 'utf8'));
         const w = await makeWorld(ctx);
         await fixedBookingInService(ctx, w, JOB);
       } finally {

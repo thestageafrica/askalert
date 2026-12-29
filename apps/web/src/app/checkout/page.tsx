@@ -23,7 +23,7 @@ import { InvoiceLineItems } from '../../components/app/invoice-line-items';
 import { DollarNote } from '../../components/club/dollar';
 import { dollars } from '../../lib/app/club';
 import { RefundRules } from '../../components/app/refund-rules';
-import { PAYOUT_PARTS_COPY } from '@askalert/core';
+import { PAYOUT_PARTS_COPY, TWO_PART_COPY } from '@askalert/core';
 import { PlanSteps } from '../../components/booking/payout-parts';
 import { ProcessingFee } from '../../components/app/processing-fee';
 import { cancelHeldPayment, fetchDifferencePayment, useProcessing, type MethodGroup } from '../../lib/app/processing-fee';
@@ -752,7 +752,7 @@ function CheckoutBody() {
             <section className="rounded-xl border border-border bg-muted/20 p-4 text-sm">
               <h3 className="font-bold text-foreground">{PAYOUT_PARTS_COPY.heading}</h3>
               <PlanSteps plan={bd.payout_plan} />
-              <p className="mt-3 text-xs text-muted-foreground">{PAYOUT_PARTS_COPY.buyerLocked}</p>
+              <p className="mt-3 text-xs text-muted-foreground">{TWO_PART_COPY.onInvoice}</p>
             </section>
           ) : null}
 

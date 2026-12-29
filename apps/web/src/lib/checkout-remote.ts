@@ -46,12 +46,13 @@ const breakdownSchema = z.object({
   vat_label:        z.string().optional(),
   net_minor:        z.number().int().nonnegative(),
   staged_fee_minor: z.number().int().nonnegative().default(0),
+  staged_fee_vat_minor: z.number().int().nonnegative().default(0),
   total_minor:      z.number().int().nonnegative(),
   currency:         z.string().default('NGN'),
   for_label:        z.string().optional(),
   billed_to_label:  z.string().optional(),
   computed_at:      z.string().optional(),
-  /** How the vendor is paid, when the booking has a plan. Shares only, never amounts. */
+  /** How the vendor is paid, when the buyer chose two parts. */
   payout_plan:      planSchema.nullable().optional(),
 });
 

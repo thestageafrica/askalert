@@ -11,6 +11,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { AskAlertSupabase } from '@askalert/db';
 import { z } from 'zod';
+import { fetchPaymentCheck } from './payout-parts';
 import { jobQuoteSchema, type JobQuoteItem } from './job-quote';
 
 function remote(client: AskAlertSupabase): SupabaseClient {
@@ -198,11 +199,13 @@ export type ActionInput = {
   visitAt?: string;
   /** The arrival code the buyer read out. */
   code?: string;
+  /** The buyer has seen the choice to pay in two parts, so the invoice can be made. */
+  splitChosen?: boolean;
 };
 
 export type ActionResult =
-  | { ok: true; stale?: false; redirectUrl?: string; paymentId?: string; message?: string }
-  | { ok: false; stale?: boolean; error: string; /** The buyer has to read and agree to how the vendor is paid first. */ planFirst?: boolean };
+  | { ok: true; stale?: false; redirectUrl?: string; paymentId?: string; message?: string; /** Show the check with the two-part choice before the invoice. */ checkFirst?: boolean }
+  | { ok: false; stale?: boolean; error: string };
 
 /** What each action needs typed in before it can run. */
 export type InputKind = 'none' | 'quote_lines' | 'amount_terms' | 'amount' | 'amount_text' | 'text' | 'rating' | 'datetime' | 'datetime_reason' | 'code' | 'reason_optional';
@@ -306,6 +309,12 @@ async function withMessage(result: Promise<ActionResult>, message: string): Prom
   return r.ok ? { ok: true, message } : r;
 }
 
+/** The job itself: where paying in two parts is offered, the buyer sees that choice first. The visit fee and extra work have no such choice. */
+async function startJobPayment(client: AskAlertSupabase, plan: BookingPlan, purpose: string, chosen = false): Promise<ActionResult> {
+  if (!chosen && (await fetchPaymentCheck(client, { bookingId: plan.booking_id }))?.split) return { ok: true, checkFirst: true };
+  return startPayment(client, plan, purpose);
+}
+
 /** Every pay button opens the checkout pull-up first (paymentId); the pull-up leads to the invoice, whose Pay button goes to Flutterwave. */
 async function startPayment(
   client: AskAlertSupabase,
@@ -317,7 +326,6 @@ async function startPayment(
     p_purpose: purpose,
     p_idempotency_key: null,
   });
-  if (created.error?.message.includes('plan_not_confirmed')) return { ok: false, planFirst: true, error: 'Read how the vendor gets paid first.' };
   if (created.error) {
     const f = friendlyError(created.error.message);
     return { ok: false, stale: f.stale, error: f.text };
@@ -344,15 +352,16 @@ export async function runBookingAction(
       return startPayment(client, plan, 'inspection_fee');
     case 'pay_balance':
     case 'pay_service':
+      return startJobPayment(client, plan, action.purpose ?? (action.key === 'pay_balance' ? 'inspection_balance' : 'service_payment'), input.splitChosen);
     case 'pay_change_order':
-      return startPayment(client, plan, action.purpose ?? (action.key === 'pay_change_order' ? 'change_order' : action.key === 'pay_balance' ? 'inspection_balance' : 'service_payment'));
+      return startPayment(client, plan, action.purpose ?? 'change_order');
     case 'accept_job_price': {
       const r = await call(client, 'booking_buyer_accept_job_price', { p_booking_id: id, p_state_version: v });
       if (!r.ok) return r;
       // Accepting leads straight to paying the balance.
       const next = await fetchBookingPlan(client, id);
       if (next.ok && next.plan.next_action && ['pay_balance', 'pay_service'].includes(next.plan.next_action.key)) {
-        return startPayment(client, next.plan, next.plan.next_action.purpose ?? 'inspection_balance');
+        return startJobPayment(client, next.plan, next.plan.next_action.purpose ?? 'inspection_balance');
       }
       return r;
     }
@@ -361,7 +370,7 @@ export async function runBookingAction(
       if (!r.ok) return r;
       const next = await fetchBookingPlan(client, id);
       if (next.ok && next.plan.next_action && ['pay_balance', 'pay_service'].includes(next.plan.next_action.key)) {
-        return startPayment(client, next.plan, next.plan.next_action.purpose ?? 'service_payment');
+        return startJobPayment(client, next.plan, next.plan.next_action.purpose ?? 'service_payment');
       }
       return r;
     }

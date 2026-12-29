@@ -1,10 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { PaymentPullUp } from './payment-pull-up';
 import { RefundRules } from './refund-rules';
-import { PlanAgreement } from '../booking/payout-parts';
-import { fetchPaymentCheck, type PaymentCheck } from '../../lib/app/payout-parts';
+import { usePaymentCheck } from '../booking/payout-parts';
 import { usePaymentSandbox } from '../../lib/app/payment-mode';
 import { showInstallPromptAfterBooking } from '../pwa/install-prompt';
 import { checkoutRemoteBuyerQuote } from '../../lib/app/buyer-remote';
@@ -30,17 +29,7 @@ export function CheckoutSheet({
   const [paying, setPaying] = useState(false);
   const [failure, setFailure] = useState<CheckoutFailure | null>(null);
   const sandbox = usePaymentSandbox();
-  const [check, setCheck] = useState<PaymentCheck | null>(null);
-  const [agreed, setAgreed] = useState(false);
-  const quoteId = open ? quote?.id : undefined;
-  const loadCheck = useCallback(async () => {
-    const client = authClient();
-    setAgreed(false);
-    setCheck(client && webSupabaseEnabled() && quoteId ? await fetchPaymentCheck(client, { quoteId }) : null);
-  }, [quoteId]);
-  useEffect(() => {
-    void loadCheck();
-  }, [loadCheck]);
+  const { check, startPct, chooser, ready, reload } = usePaymentCheck(open && quote && webSupabaseEnabled() ? { quoteId: quote.id } : null);
 
   if (!quote) {
     return null;
@@ -57,11 +46,11 @@ export function CheckoutSheet({
       return;
     }
     if (webSupabaseEnabled() && client) {
-      const result = await checkoutRemoteBuyerQuote(client, quote.id, check?.plan?.key ?? null);
+      const result = await checkoutRemoteBuyerQuote(client, quote.id, startPct);
       if (!result.ok) {
         setPaying(false);
         setFailure(result.failure);
-        if (result.failure.code.startsWith('plan_')) await loadCheck();
+        if (/^(plan|split)_/.test(result.failure.code)) reload();
         return;
       }
       await refreshRequests();
@@ -96,7 +85,7 @@ export function CheckoutSheet({
       subheading={request.title}
       amountMinor={check?.total_minor ?? quote.priceMinor}
       check={check}
-      disabled={Boolean(check?.plan) && !agreed && (failure === null || failure.action === 'continue')}
+      disabled={startPct > 0 && !ready}
       sandbox={sandbox}
       busy={paying}
       error={failure?.text ?? null}
@@ -114,7 +103,7 @@ export function CheckoutSheet({
         void onConfirm();
       }}
     >
-      {check?.plan ? <PlanAgreement plan={check.plan} agreed={agreed} onAgree={setAgreed} /> : null}
+      {chooser}
       <p className="text-xs text-muted-foreground">
         {check
           ? 'The processing fee is for a Nigerian card or a transfer. Another way of paying can cost a little more, and you see it on the invoice before you pay.'

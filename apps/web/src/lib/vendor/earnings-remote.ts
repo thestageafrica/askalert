@@ -28,6 +28,7 @@ const rowSchema = z.object({
   part_no: z.number().int().optional(),
   part_count: z.number().int().optional(),
   part_name: z.string().nullish(),
+  part_pct: z.number().int().nullish(),
   gross_minor: z.number().int().optional(),
   payout_fee_minor: z.number().int().optional(),
   net_minor: z.number().int().optional(),

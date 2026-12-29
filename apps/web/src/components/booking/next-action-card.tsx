@@ -16,7 +16,6 @@ import {
   type BookingPlan,
 } from '../../lib/app/booking-plan';
 import { QuoteComposer } from './quote-composer';
-import { PayoutPreviewCard } from './payout-parts';
 import { RatingForm } from '../vendor-card/rating-form';
 
 type Props = {
@@ -166,7 +165,6 @@ export function NextActionCard({ plan, busy, error, notice, onRun }: Props) {
             initialNote={plan.job_quote?.note ?? ''}
             submitLabel={plan.job_quote ? 'Send new price' : 'Send'}
             busy={busy}
-            underTotal={(totalMinor) => <PayoutPreviewCard target={{ bookingId: plan.booking_id }} priceMinor={totalMinor} />}
             onSubmit={({ items, note }) => onRun(a, { items, text: note })}
           />
         </div>

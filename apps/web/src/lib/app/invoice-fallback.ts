@@ -16,6 +16,7 @@ export function legacyBreakdown(label: string, purpose: string, totalMinor: numb
     vat_minor: 0,
     net_minor: totalMinor,
     staged_fee_minor: 0,
+    staged_fee_vat_minor: 0,
     total_minor: totalMinor,
     currency: 'NGN',
   };

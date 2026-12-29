@@ -14,7 +14,7 @@ const INTERNAL = ['chat_media_deliver', 'chat_media_refuse', 'chat_media_set_tra
 const APPS = ['admin_media_decide', 'admin_media_queue', 'admin_open_media_original', 'can_view_request_photo', 'my_chat_media_cost', 'request_photos'];
 const FILES_IN_ORDER = ['403_chat_media_weights', '404_chat_media_store', '405_chat_media_whatsapp', '406_request_photos_checked', '407_photos_before_payment',
   '434_whatsapp_quiet_hold_and_undelivered', '435_whatsapp_links_and_promises', '436_chat_block_and_report',
-  '442_vendor_portfolio', '443_vendor_cards', '444_staged_payout'];
+  '442_vendor_portfolio', '443_vendor_cards', '444_staged_payout', '498_two_part_payment'];
 
 export const tests = [
   {
@@ -47,10 +47,14 @@ export const tests = [
     name: 'all of them come off and go on again',
     async run(c) {
       const file = (name, down) => readFileSync(new URL(`../../../supabase/${down ? 'rollbacks' : 'migrations'}/20261211000${name}${down ? '.down' : ''}.sql`, import.meta.url), 'utf8');
+      // Plug Track settings use the 'choice' unit, which the rollback of 407 refuses. They step aside for this check.
+      await c.admin.query("create temp table plug_choices as select * from public.price_settings where grp = 'plug' and unit = 'choice'");
+      await c.admin.query("delete from public.price_settings where grp = 'plug' and unit = 'choice'");
       for (const name of [...FILES_IN_ORDER].reverse()) await c.admin.query(file(name, true));
       const left = (await c.admin.query("select proname from pg_proc where pronamespace = 'public'::regnamespace and proname = any($1)", [[...SERVER, ...INTERNAL, ...APPS]])).rows;
       assert.deepEqual(left, []);
       for (const name of FILES_IN_ORDER) await c.admin.query(file(name, false));
+      await c.admin.query('insert into public.price_settings select * from plug_choices');
       await c.photoRule(2, 0);
       const { row } = await c.fromPhone('vendor', FILES.jpg());
       assert.equal(await c.check(row.id), 'clean');

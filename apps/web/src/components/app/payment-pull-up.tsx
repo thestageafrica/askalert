@@ -1,6 +1,7 @@
 'use client';
 
 import { type ReactNode } from 'react';
+import { TWO_PART_COPY } from '@askalert/core';
 import { createMoney, formatNaira } from '@askalert/payments/browser';
 import { Button, Sheet } from '@askalert/ui';
 import { modeBadge } from '../../lib/app/payment-mode';
@@ -35,10 +36,10 @@ export function PaymentPullUp({
   busy?: boolean;
   error?: string | null;
   confirmLabel?: string;
-  /** The button waits, for example until the buyer has ticked how the vendor gets paid. */
+  /** The button waits, for example until the figures for the buyer's choice have arrived. */
   disabled?: boolean;
   /** The lines behind the total, when the invoice does not exist yet. */
-  check?: Pick<PaymentCheck, 'price_minor' | 'vat_minor' | 'processing_fee_minor'> | null;
+  check?: Pick<PaymentCheck, 'price_minor' | 'vat_minor' | 'processing_fee_minor' | 'split'> | null;
   onConfirm: () => void;
   children?: ReactNode;
 }) {
@@ -77,11 +78,14 @@ export function PaymentPullUp({
           <h3 className="text-sm font-bold text-foreground">Breakdown</h3>
           <dl className="space-y-2 text-sm">
             {check
-              ? ([['Price', check.price_minor], ['VAT', check.vat_minor], ['Payment processing fee', check.processing_fee_minor]] as const)
+              ? ([['Price', check.price_minor], ['VAT', check.vat_minor], [TWO_PART_COPY.fee, (check.split?.fee_minor ?? 0) + (check.split?.fee_vat_minor ?? 0)], ['Payment processing fee', check.processing_fee_minor]] as const)
                   .filter(([label, minor]) => label === 'Price' || minor > 0)
                   .map(([label, minor]) => (
                     <div key={label} className="flex justify-between gap-3">
-                      <dt className="text-muted-foreground">{label}</dt>
+                      <dt className="text-muted-foreground">
+                        {label}
+                        {label === TWO_PART_COPY.fee && check.split?.fee_vat_minor ? ` (includes ${formatNaira(createMoney(check.split.fee_vat_minor))} VAT)` : ''}
+                      </dt>
                       <dd className="tabular-nums">{formatNaira(createMoney(minor))}</dd>
                     </div>
                   ))

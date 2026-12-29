@@ -61,16 +61,33 @@ export function stagedCopy(enabled: boolean | null | undefined): StagedCopy {
 }
 
 /**
- * Paying the vendor in parts (feature_switches.staged_payout, off by default). Shown only where the server sends a plan or
- * parts, so nothing here needs the wording flag. Neutral words: what is paid, when, and who decides.
+ * Paying in two parts (feature_switches.staged_payout, off by default). The buyer chooses it before the invoice. Shown only
+ * where the server offers it, so nothing here needs the wording flag. Plain words: what is released, and when.
  */
+export const TWO_PART_COPY = {
+  switchLabel: 'Pay in two parts',
+  agreeFirst: 'Agree the split with the vendor in the chat first.',
+  sliderLabel: 'Percent released when the job starts',
+  numberLabel: 'Percent',
+  less: 'One percent less',
+  more: 'One percent more',
+  start: 'Released when the job starts',
+  done: 'Released when the job is done',
+  allAfter: 'The whole payment is released after the job is done, as normal. No extra fee.',
+  allStart: 'The whole payment is released when the job starts. You keep nothing back until the job is done.',
+  fee: 'Two-part payment fee',
+  payOnce: 'You pay the full amount now. The two parts are what the vendor is paid, and when.',
+  onInvoice: 'This is on your invoice. It cannot be changed after you pay.',
+  vendorHeading: 'This job is paid in two parts',
+  vendorAllStart: 'This job is paid when you start it',
+  /** The line in the booking chat and in the vendor's notice. The database writes the same words (announce_split, migration 498). */
+  chat: (startPct: number): string =>
+    startPct === 100 ? 'Buyer chose to release 100% when the job starts' : `Buyer chose to release ${startPct}% when the job starts and ${100 - startPct}% when the job is done`,
+} as const;
+
+/** The parts of a booking that is already paid, also for bookings paid under an older plan with more parts. */
 export const PAYOUT_PARTS_COPY = {
   heading: 'How the vendor gets paid',
-  buyerIntro: 'You pay once, now. AskAlert then pays the vendor in parts as the work moves on.',
-  buyerConfirm: 'I have read how the vendor gets paid',
-  buyerLocked: 'This plan is on your invoice. It cannot be changed after you pay.',
-  vendorHeading: 'How you would be paid',
-  vendorIntro: 'If the buyer accepts, you are paid in these parts. Each part is a bank transfer with its own fee.',
   vendorTrigger: {
     start: 'After you start the job',
     buyer_ok: 'After you say it is ready and the buyer agrees',

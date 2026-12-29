@@ -103,8 +103,6 @@ export const ACTIONS = {
   admin_undo_usage_setting: SUPER,
   admin_media_decide: STAFF,
   admin_make_part_due: SUPER_FINANCE,
-  admin_save_staged_plan: SUPER,
-  admin_set_staged_categories: SUPER,
   admin_moderate_review: STAFF,
   admin_vendor_portfolio: STAFF,
   admin_portfolio_remove: STAFF,

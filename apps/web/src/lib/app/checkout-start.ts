@@ -18,7 +18,7 @@ const KNOWN: Array<[RegExp, Omit<CheckoutFailure, 'code'>]> = [
   [/quote_not_acceptable|offer_not_pending|offer_missing|vendor_excluded/i, { text: 'This quote is no longer available. You can ask for a new one.', action: 'open_request' }],
   [/quote_not_found|not_authorised/i, { text: 'We could not find this quote on your account.', action: 'open_request' }],
   [/payment_not_allowed_now|booking_not_awaiting_payment/i, { text: 'This payment is not due yet. Open your booking to see the next step.', action: 'open_request' }],
-  [/plan_not_confirmed|plan_changed/i, { text: 'Read how the vendor gets paid, tick the box, then tap Continue payment.', action: 'continue' }],
+  [/plan_not_confirmed|plan_changed|split_invalid|split_off/i, { text: 'The amounts changed. Check them again, then tap Continue payment.', action: 'continue' }],
   [/use_staged_payment/i, { text: 'This booking has its own first payment. Open your booking to pay it.', action: 'open_request' }],
   [/nothing_to_pay|amount_invalid/i, { text: 'There is nothing to pay on this booking.', action: 'open_request' }],
   [/provider_settings_missing|vendor_subaccount_missing|payments_not_configured/i, { text: 'Payments are not available for this vendor yet. Please try again later.', action: 'none' }],

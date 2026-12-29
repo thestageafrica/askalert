@@ -47,7 +47,7 @@ export function EarningRow({ row, now }: { row: Earning; now: number }) {
         <span className="flex items-start justify-between gap-3 md:block">
           <span className="min-w-0">
             <span className="block truncate text-sm font-extrabold text-foreground">{title}</span>
-            <span className="block truncate text-xs text-muted-foreground">{[row.part_no && row.part_name ? `Part ${row.part_no} of ${row.part_count}: ${row.part_name}` : null, row.service_name, row.job_ref].filter(Boolean).join(' · ')}</span>
+            <span className="block truncate text-xs text-muted-foreground">{[row.part_no && row.part_name ? `${(row.part_count ?? 1) > 1 ? `Part ${row.part_no} of ${row.part_count}: ` : ''}${row.part_name}${row.part_pct ? ` (${row.part_pct}%)` : ''}` : null, row.service_name, row.job_ref].filter(Boolean).join(' · ')}</span>
           </span>
           <span className="shrink-0 text-right md:hidden">
             <span className="block text-base font-extrabold tabular-nums text-foreground">{formatKoboNGN(netMinor)}</span>

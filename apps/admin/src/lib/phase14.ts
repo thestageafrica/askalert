@@ -5,7 +5,7 @@ export type FeatureSwitch = z.infer<typeof featureSwitchesSchema>[number];
 
 const SWITCH_NAMES: Record<string, string> = {
   whatsapp_bsuid_send: 'Send WhatsApp messages to accounts that hide their number (turn on only after Meta’s send field is confirmed)',
-  staged_payout: 'Pay vendors in parts (plans and categories are under Paying in parts; needs approved terms)',
+  staged_payout: 'Let buyers pay in two parts (see Paying in parts; needs approved terms)',
   sandbox_purchases: 'Test purchases with no payment (sandbox only)',
   credit_packs: 'Credit packs',
   usage_history: 'Usage screens',

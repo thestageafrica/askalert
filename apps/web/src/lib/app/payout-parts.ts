@@ -1,11 +1,12 @@
-/** Paying the vendor in parts: the check before the invoice, the parts of a running booking, and the vendor's preview. */
+/** Paying in two parts: the check before the invoice, the buyer's choice, and the parts of a running booking. */
 import { z } from 'zod';
 import type { AskAlertSupabase } from '@askalert/db';
 import { PAYOUT_PARTS_COPY as COPY, type PayoutTrigger } from '@askalert/core';
 
 const trigger = z.enum(['start', 'buyer_ok', 'done', 'after_done', 'staff']);
 const stage = z.object({ name: z.string(), pct: z.number().int(), trigger });
-export const planSchema = z.object({ stages: z.array(stage) });
+/** start_minor and later_minor are there for a split; an invoice from an older plan has the stages only. */
+export const planSchema = z.object({ stages: z.array(stage), start_minor: z.number().int().optional(), later_minor: z.number().int().optional() });
 export type PayoutPlan = z.infer<typeof planSchema>;
 
 const checkSchema = z.object({
@@ -13,7 +14,8 @@ const checkSchema = z.object({
   vat_minor: z.number().int(),
   processing_fee_minor: z.number().int(),
   total_minor: z.number().int(),
-  plan: planSchema.extend({ key: z.string(), answer_days: z.number().int(), after_days: z.number().int() }).nullable(),
+  /** Null when paying in two parts is not offered for this payment. */
+  split: z.object({ max_pct: z.number().int(), start_pct: z.number().int(), fee_minor: z.number().int(), fee_vat_minor: z.number().int() }).nullish(),
 });
 export type PaymentCheck = z.infer<typeof checkSchema>;
 
@@ -25,6 +27,8 @@ const partSchema = stage.extend({
   due_at: z.string().nullable(),
   can_agree: z.boolean(),
   can_mark_ready: z.boolean(),
+  /** The share of the job price this part stands for. */
+  job_minor: z.number().int().nullish(),
   gross_minor: z.number().int().optional(),
   payout_fee_minor: z.number().int().optional(),
   net_minor: z.number().int().optional(),
@@ -33,14 +37,16 @@ const partsSchema = z.object({ role: z.enum(['buyer', 'vendor']), answer_days: z
 export type PayoutParts = z.infer<typeof partsSchema>;
 export type PayoutPart = z.infer<typeof partSchema>;
 
-const previewSchema = z.object({
-  plan: z
-    .object({ id: z.string(), name: z.string(), parts: z.array(stage.extend({ gross_minor: z.number().int(), fee_minor: z.number().int(), net_minor: z.number().int() })) })
-    .nullable(),
-  one_payment_fee_minor: z.number().int().optional(),
-  choices: z.array(z.object({ id: z.string(), name: z.string() })).nullish(),
-});
-export type PayoutPreview = z.infer<typeof previewSchema>;
+/** The two amounts for a price. Part 1 rounds down to a whole kobo and part 2 is the rest, as on the server. */
+export function splitAmounts(priceMinor: number, startPct: number): { startMinor: number; laterMinor: number } {
+  const startMinor = Math.floor((priceMinor * startPct) / 100);
+  return { startMinor, laterMinor: priceMinor - startMinor };
+}
+/** What was typed or pressed, as a whole percentage inside the limits. */
+export const readPct = (value: string | number, max: number): number => {
+  const n = typeof value === 'number' ? value : Number(value.replace(/\D/g, '').slice(0, 3));
+  return Math.min(Math.max(Math.trunc(n) || 0, 0), Math.min(max, 100));
+};
 
 type Rpc = { rpc: (fn: string, args?: Record<string, unknown>) => PromiseLike<{ data: unknown; error: { message: string } | null }> };
 async function read<T>(client: AskAlertSupabase, fn: string, args: Record<string, unknown>, schema: z.ZodType<T, z.ZodTypeDef, unknown>): Promise<T | null> {
@@ -54,16 +60,18 @@ async function run(client: AskAlertSupabase, fn: string, args: Record<string, un
 }
 
 /** What the buyer is about to pay. Reads only: nothing is accepted and no invoice is made. */
-export const fetchPaymentCheck = (client: AskAlertSupabase, target: { quoteId: string } | { bookingId: string }) =>
-  read(client, 'buyer_payment_check', { p_quote_id: 'quoteId' in target ? target.quoteId : null, p_booking_id: 'bookingId' in target ? target.bookingId : null }, checkSchema);
-export const confirmPayoutPlan = (client: AskAlertSupabase, bookingId: string, key: string) =>
-  run(client, 'buyer_confirm_payout_plan', { p_booking_id: bookingId, p_plan_key: key });
+export const fetchPaymentCheck = (client: AskAlertSupabase, target: { quoteId: string } | { bookingId: string }, startPct = 0) =>
+  read(client, 'buyer_payment_check', {
+    p_quote_id: 'quoteId' in target ? target.quoteId : null,
+    p_booking_id: 'bookingId' in target ? target.bookingId : null,
+    // Left out at zero, so the call also works before migration 498 is applied.
+    ...(startPct > 0 ? { p_start_pct: startPct } : {}),
+  }, checkSchema);
+export const chooseSplit = (client: AskAlertSupabase, bookingId: string, startPct: number) =>
+  run(client, 'buyer_choose_split', { p_booking_id: bookingId, p_start_pct: startPct });
 export const fetchPayoutParts = (client: AskAlertSupabase, bookingId: string) => read(client, 'booking_payout_parts', { p_booking_id: bookingId }, partsSchema);
 export const agreePart = (client: AskAlertSupabase, partId: string) => run(client, 'buyer_part_ok', { p_payout_id: partId });
 export const markPartReady = (client: AskAlertSupabase, partId: string) => run(client, 'vendor_part_ready', { p_payout_id: partId });
-export const fetchPayoutPreview = (client: AskAlertSupabase, target: { category: string } | { bookingId: string }, priceMinor: number) =>
-  read(client, 'vendor_payout_plan_preview', { p_category: 'category' in target ? target.category : null, p_price_minor: priceMinor, p_booking_id: 'bookingId' in target ? target.bookingId : null }, previewSchema);
-export const choosePayoutPlan = (client: AskAlertSupabase, planId: string) => run(client, 'vendor_choose_payout_plan', { p_plan_id: planId });
 
 export function triggerText(t: PayoutTrigger, role: 'buyer' | 'vendor', afterDays?: number): string {
   const text = (role === 'buyer' ? COPY.buyerTrigger : COPY.vendorTrigger)[t];

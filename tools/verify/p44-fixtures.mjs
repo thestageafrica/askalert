@@ -67,33 +67,29 @@ export async function workPhoto(ctx, vendor, { status = 'clean', qr = false, typ
 export const opensFile = async (ctx, who, bucket, path) =>
   (await ctx.as({ role: 'authenticated', sub: who.userId ?? who }, (c) => c.query('select 1 from storage.objects where bucket_id = $1 and name = $2', [bucket, path]))).rowCount === 1;
 
-/** Paying the vendor in parts, on for one test: this world's category, a price of ₦45,000 allowed, and a named plan. */
-export async function partsOn(ctx, w, plan = 'Start and finish') {
-  await ctx.admin.query("update public.feature_switches set enabled = true where key = 'staged_payout'");
-  await ctx.admin.query("update public.price_settings set value_minor = 4000000 where key = 'staged_min_booking'");
-  await ctx.admin.query('update public.staged_payout_plans set is_default = false');
-  await ctx.admin.query('update public.staged_payout_plans set is_default = true where name = $1', [plan]);
-  await ctx.admin.query('insert into public.staged_payout_categories (category_slug) values ($1) on conflict do nothing', [w.cat]);
-}
-export async function partsOff(ctx) {
-  await ctx.admin.query("update public.feature_switches set enabled = false where key = 'staged_payout'");
-  await ctx.admin.query("update public.price_settings set value_minor = 5000000 where key = 'staged_min_booking'");
-}
+/** Paying in two parts, on until partsOff. */
+export const partsOn = (ctx) => ctx.admin.query("update public.feature_switches set enabled = true where key = 'staged_payout'");
+export const partsOff = (ctx) => ctx.admin.query("update public.feature_switches set enabled = false where key = 'staged_payout'");
 export const partRows = async (ctx, bookingId) =>
   (await ctx.admin.query(`select o.*, public.payout_part_state(o) as state from public.payouts o where booking_id = $1 order by stage_no`, [bookingId])).rows;
-export const checkout = async (ctx, w, quoteId) => {
-  const seen = await rpc(ctx, w.buyer, 'select public.buyer_payment_check($1) as r', [quoteId]);
-  const r = await rpc(ctx, w.buyer, 'select public.buyer_checkout_quote($1, null, $2) as r', [quoteId, seen.plan?.key ?? null]);
+/** The buyer releases `start` percent when the job starts; 0 is one ordinary payment. */
+export const checkout = async (ctx, w, quoteId, start = 0) => {
+  const seen = await rpc(ctx, w.buyer, 'select public.buyer_payment_check($1, null, $2) as r', [quoteId, start]);
+  const r = await rpc(ctx, w.buyer, 'select public.buyer_checkout_quote($1, null, null, $2) as r', [quoteId, start]);
   return { seen, bookingId: r.booking_id, paymentId: r.payment.payment_id, r };
 };
 export const confirmPayment = async (ctx, paymentId, event = `evt-${paymentId}`) =>
   (await row(ctx, 'select public.service_confirm_payment_verified($1, $2, $3) as r', [paymentId, `ref-${paymentId.slice(0, 8)}`, event])).r;
-/** A booking paid in parts, work not started. */
-export async function partsJob(ctx, { plan, type = 'fixed', live = false } = {}) {
+/** A booking paid in parts, work not started: a split the buyer chose, or an invoice from before with one of the old plans. */
+export async function partsJob(ctx, { plan = null, start = plan ? 0 : 40, type = 'fixed', live = false, amount = JOB } = {}) {
   const w = await makeWorld(ctx);
-  await partsOn(ctx, w, plan);
-  const quote = await addQuote(ctx, w, { type, amount: JOB });
-  const c = await checkout(ctx, w, quote.quoteId);
+  await partsOn(ctx);
+  const quote = await addQuote(ctx, w, { type, amount });
+  const c = await checkout(ctx, w, quote.quoteId, start);
+  if (plan) {
+    await ctx.admin.query(`update public.payments set breakdown_snapshot = breakdown_snapshot || jsonb_build_object('payout_plan',
+      (select jsonb_build_object('plan_id', id, 'name', name, 'stages', stages) from public.staged_payout_plans where name = $2)) where id = $1`, [c.paymentId, plan]);
+  }
   if (live) await ctx.admin.query("update public.payments set provider = 'flutterwave' where id = $1", [c.paymentId]);
   await confirmPayment(ctx, c.paymentId);
   return { w, quote, vendor: quote.vendor, buyer: w.buyer, ops: w.ops, requestId: w.created.request_id, bookingId: c.bookingId, payment: { payment_id: c.paymentId }, seen: c.seen };

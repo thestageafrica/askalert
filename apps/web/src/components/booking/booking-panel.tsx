@@ -163,18 +163,17 @@ export function BookingPanel({ requestId, vendorName, reference, onBooking }: Pr
       }
       setBusy(false);
       if (result.ok) {
+        if ('checkFirst' in result && result.checkFirst) {
+          await refresh();
+          setPlanCheckId(plan.booking_id);
+          return;
+        }
         if ('paymentId' in result && result.paymentId) {
           setPullUpPaymentId(result.paymentId);
           return;
         }
         if ('message' in result && result.message) setNotice(result.message);
         await refresh();
-        return;
-      }
-      if ('planFirst' in result && result.planFirst) {
-        // The buyer reads and agrees to how the vendor is paid, then the invoice is made.
-        await refresh();
-        setPlanCheckId(plan.booking_id);
         return;
       }
       setError(result.error);
@@ -205,10 +204,10 @@ export function BookingPanel({ requestId, vendorName, reference, onBooking }: Pr
   }
 
   const { plan } = load;
-  /** Agreed: the pay button of the latest state makes the invoice. */
+  /** Chosen: the pay button makes the invoice. */
   const payAfterPlan = () => {
     setPlanCheckId(null);
-    if (plan.next_action) void run(plan.next_action, {});
+    if (plan.next_action) void run(plan.next_action, { splitChosen: true });
   };
   if (closed) {
     return (

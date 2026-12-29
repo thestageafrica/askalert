@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { formatNairaInput, parseNairaInput } from '@askalert/payments/browser';
 import { Button, Input } from '@askalert/ui';
 import { money } from '../../lib/app/booking-plan';
@@ -16,8 +16,6 @@ type Props = {
   showValidity?: boolean;
   submitLabel: string;
   busy: boolean;
-  /** Shown under the total, for example how the vendor would be paid for it. */
-  underTotal?: (totalMinor: number) => ReactNode;
   onSubmit: (submission: QuoteSubmission) => void;
   onCancel?: () => void;
 };
@@ -30,7 +28,6 @@ export function QuoteComposer({
   showValidity = false,
   submitLabel,
   busy,
-  underTotal,
   onSubmit,
   onCancel,
 }: Props) {
@@ -101,7 +98,6 @@ export function QuoteComposer({
         <span>Total</span>
         <span className="tabular-nums">{money(total)}</span>
       </p>
-      {underTotal?.(total)}
       {error ? (
         <p role="alert" className="text-sm font-medium text-danger">{error}</p>
       ) : null}

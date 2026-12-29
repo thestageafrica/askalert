@@ -23,14 +23,15 @@ export type UsageSetting = UsageSettings['settings'][number];
 
 export const USAGE_GROUPS: readonly [string, string][] = [
   ['chat', 'Chat'], ['leads', 'Requests and leads'], ['credit', 'Credit and plans'], ['media', 'Media'], ['retention', 'Retention'], ['safety', 'Safety limits'],
-  ['club', 'Ivy Club'], ['disputes', 'Disputes'], ['support', 'Support'], ['ratings', 'Ratings'], ['portfolio', 'Work photos'], ['staged', 'Paying vendors in parts'], ['plug', 'Plug Track'],
+  ['club', 'Ivy Club'], ['disputes', 'Disputes'], ['support', 'Support'], ['ratings', 'Ratings'], ['portfolio', 'Work photos'], ['staged', 'Paying in two parts'], ['plug', 'Plug Track'],
 ];
+
+/** Settings of the payout plans that the two-part choice replaced. Nothing new reads them, so they are not offered for change. */
+export const OLD_SETTINGS: ReadonlySet<string> = new Set(['staged_min_booking', 'staged_min_stage', 'staged_auto_release_days', 'staged_after_done_days', 'staged_buyer_release', 'staged_auto_release']);
 
 /** Settings that are a choice, not a number. The stored value is the position, from 1. */
 export const CHOICES: Record<string, readonly string[]> = {
   photos_before_payment: ['Every photo goes to staff', 'Only flagged photos go to staff, plus the random sample'],
-  staged_buyer_release: ['No', 'Yes'],
-  staged_auto_release: ['No', 'Yes'],
   staged_staff_release: ['No', 'Yes'],
   staged_refund_sent_parts: ['No', 'Yes'],
   plug_step5_plan: ['No', 'Yes'],
