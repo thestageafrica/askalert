@@ -188,6 +188,9 @@ export function createSupabaseOutboxStore(
         key.includes('media-confirm:') ||
         key.includes('buyer-status:') ||
         // What the sender is told about their own message is never counted against their chat allowance.
+        // The one free quote notice exists for a buyer with no allowance left; a payout account alert is a safety notice.
+        key.includes('outbox:buyer-quote-nudge:') ||
+        key.includes('outbox:vendor_alert:') ||
         key.includes('outbox:relay-') ||
         key.includes('outbox:lead-swipe:') ||
         key.includes('outbox:lead-decline:') ||
@@ -319,6 +322,27 @@ export function createSupabaseOutboxStore(
         languageCode: built.languageCode,
         components: built.components,
       };
+    },
+
+    async templateText(input: { payload: Record<string, unknown> }) {
+      const { templateName, templateValues, templateButtonValue, compareUrl } = input.payload;
+      if (typeof templateName !== 'string' || typeof templateValues !== 'object' || templateValues === null) return null;
+      const { data, error } = await client
+        .from('whatsapp_templates')
+        .select('body, buttons')
+        .eq('name', templateName)
+        .eq('language_code', 'en')
+        .maybeSingle();
+      if (error || !data) {
+        log({ event: 'template_lookup_miss', name: templateName, reason: 'window_open' });
+        return null;
+      }
+      const button = (Array.isArray(data.buttons) ? data.buttons : []).find((b: { type?: unknown; url?: unknown }) => b?.type === 'url' && typeof b.url === 'string');
+      const id = typeof templateButtonValue === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(templateButtonValue) ? templateButtonValue : '';
+      const url = button ? String(button.url).replace('{{1}}', id) : null;
+      const link = typeof compareUrl === 'string' ? compareUrl : url;
+      const { templateAsText } = await import('./template-build.ts');
+      return templateAsText(String(data.body ?? ''), templateValues as Record<string, unknown>, link);
     },
 
     async recordTemplateResult(input: {

@@ -1,5 +1,20 @@
 /** Deno-local template component builder (mirrors @askalert/channels). */
 
+/**
+ * A template's words with its values filled in, for a normal message inside the 24-hour window, where Meta's approval is not
+ * needed. Null when any value is missing, so a sample value or a raw {{name}} never reaches a person.
+ */
+export function templateAsText(body: string, values: Record<string, unknown>, link: string | null): string | null {
+  let complete = true;
+  const text = body.replace(/\{\{\s*(\w+)\s*\}\}/g, (_match, name: string) => {
+    const value = String(values[name] ?? '').replace(/\s+/g, ' ').trim();
+    if (!value) complete = false;
+    return value;
+  });
+  if (!complete || !text.trim()) return null;
+  return link ? `${text}\n\n${link}` : text;
+}
+
 export function buildTemplateComponents(
   template: {
     name: string;

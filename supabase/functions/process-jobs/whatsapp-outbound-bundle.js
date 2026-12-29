@@ -5959,7 +5959,7 @@ async function processWhatsAppOutboxBatch(store, config) {
         store.log({ event: "relay_phone_pass_failed", id: row.id });
       }
     }
-    const gate = decideSendGate({
+    let gate = decideSendGate({
       config,
       identity,
       body: phones.body,
@@ -6015,6 +6015,18 @@ async function processWhatsAppOutboxBatch(store, config) {
         languageCode: template.languageCode,
         ...template.components ? { components: template.components } : {}
       };
+    }
+    if (gate.action === "send" && row.payload.kind === "template" && typeof row.payload.name !== "string") {
+      const text = await store.templateText?.({ payload: row.payload }) ?? null;
+      if (!text) {
+        await store.markStatus(row.id, "skipped", { errorCode: "template_text_unavailable", releaseLease: true });
+        result.skipped += 1;
+        store.log({ event: "outbox_skipped", reason: "template_text_unavailable", id: row.id });
+        await tellSender("template_text_unavailable");
+        continue;
+      }
+      gate = { ...gate, body: maskContactDetails(text).text };
+      row.payload = { ...row.payload, kind: "text" };
     }
     if (gate.action === "shadow") {
       await store.markStatus(row.id, "shadow", { releaseLease: true });

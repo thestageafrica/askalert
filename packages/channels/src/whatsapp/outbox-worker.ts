@@ -57,6 +57,8 @@ export type OutboxStore = {
     languageCode: string;
     components?: Array<Record<string, unknown>>;
   } | null>;
+  /** The words of a template, filled in, for a person whose 24-hour window is open. Null when a value is missing. */
+  templateText?: (input: { payload: Record<string, unknown> }) => Promise<string | null>;
   recordTemplateResult?: (input: {
     templateName: string;
     ok: boolean;
@@ -165,7 +167,7 @@ export async function processWhatsAppOutboxBatch(
         store.log({ event: 'relay_phone_pass_failed', id: row.id });
       }
     }
-    const gate = decideSendGate({
+    let gate = decideSendGate({
       config,
       identity,
       body: phones.body,
@@ -231,6 +233,20 @@ export async function processWhatsAppOutboxBatch(
         languageCode: template.languageCode,
         ...(template.components ? { components: template.components } : {}),
       };
+    }
+
+    // Queued as a template, but the person has written since (or the alert is always a template): the same words go as text.
+    if (gate.action === 'send' && row.payload.kind === 'template' && typeof row.payload.name !== 'string') {
+      const text = (await store.templateText?.({ payload: row.payload })) ?? null;
+      if (!text) {
+        await store.markStatus(row.id, 'skipped', { errorCode: 'template_text_unavailable', releaseLease: true });
+        result.skipped += 1;
+        store.log({ event: 'outbox_skipped', reason: 'template_text_unavailable', id: row.id });
+        await tellSender('template_text_unavailable');
+        continue;
+      }
+      gate = { ...gate, body: maskContactDetails(text).text };
+      row.payload = { ...row.payload, kind: 'text' };
     }
 
     if (gate.action === 'shadow') {
