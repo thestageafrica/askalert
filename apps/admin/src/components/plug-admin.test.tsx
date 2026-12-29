@@ -2,6 +2,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { PlugCodeResult, PlugReportBody, PlugReviewItem } from './plug-admin-view';
+import { PlugGoLive } from './plug-switches';
 import { can } from '../lib/permissions';
 import { budgetWords, evidenceText, funnelRows, plugCsv, plugProblem, share, type PlugReport, type PlugReview } from '../lib/plug-admin';
 import { mayOpenPage } from '../lib/roles';
@@ -10,6 +11,17 @@ vi.stubGlobal('React', React);
 vi.mock('../lib/admin-store', () => ({ useAdminStore: () => ({ role: 'super_admin' }) }));
 const review: PlugReview = { id: 'r1', referral_id: 'f1', reason_code: 'burst', evidence: { friends: 5, minutes: 60 }, note: null, created_at: '2026-03-01T23:30:00Z', decided_at: null, referral_status: 'JOINED', mode: 'buyer', referrer_id: '11111111-1111', invitee_id: '22222222-2222' };
 const report: PlugReport = { funnel: [10, 8, 4, 4, 2, 1], reward_cost_minor: 500000, cleared_commission_minor: 300000, sign_ups: 40, sources: { LINK: 6, TYPED: 2, WHATSAPP: 0, LATE_ENTRY: 0 }, joined: 8, flagged: 2, budget: { budget_minor: 10000000, spent_minor: 8500000, level: 'warning' } };
+
+describe('the go-live checklist', () => {
+  it('stays not ready until the privacy confirmation is recorded, and then shows who can check it', () => {
+    const none = renderToStaticMarkup(<PlugGoLive list={{ on: false, card_days: 180, privacy: null }} onRecord={async () => undefined} />);
+    expect(none).toMatch(/Not ready.*Record it.*after 180 days/s);
+    const done = renderToStaticMarkup(<PlugGoLive list={{ on: false, card_days: 90, privacy: { at: '2026-12-29T10:00:00Z', note: 'Published with the new card sentence', page: 'https://www.askalert.com/privacy/' } }} onRecord={async () => undefined} />);
+    expect(done).toMatch(/Ready.*29 Dec 2026/s);
+    expect(done).not.toContain('Record it');
+    expect(plugProblem('plug_privacy_required')).toContain('Privacy Policy');
+  });
+});
 
 describe('the Plug console', () => {
   it('works out the drop-off and shares without dividing by nothing', () => {

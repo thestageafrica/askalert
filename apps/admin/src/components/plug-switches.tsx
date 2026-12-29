@@ -4,9 +4,10 @@ import { useCallback, useEffect, useState } from 'react';
 import { Button, Input } from '@askalert/ui';
 import { adminRpc } from '../lib/admin-rpc';
 import { featureName, featureSwitchesSchema, type FeatureSwitch } from '../lib/phase14';
-import { budgetWords, plugReportSchema, type PlugBudget } from '../lib/plug-admin';
+import { budgetWords, plugChecklistSchema, plugProblem, plugReportSchema, type PlugBudget, type PlugChecklist } from '../lib/plug-admin';
 import { adminBrowserClient } from '../lib/supabase-browser';
 import { ConfirmDialog, Notice, StatusBadge } from './admin-ui';
+import { LongText } from './club-form';
 import { Gate } from './gate';
 
 const KEYS = ['plug_enabled', 'plug_referral_code_field'];
@@ -24,10 +25,38 @@ export function BudgetNote({ budget }: { budget: PlugBudget }) {
   return <Notice tone={budget.level === 'ok' ? 'info' : 'warning'}>{budgetWords(budget)}</Notice>;
 }
 
+const day = (iso: string) => new Date(iso).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Africa/Lagos' });
+
+/** What must be done before Plug can be turned on. The server refuses the switch without it, whatever this shows. */
+export function PlugGoLive({ list, onRecord }: { list: PlugChecklist; onRecord: (note: string, page: string) => Promise<void> }) {
+  const [note, setNote] = useState('');
+  const [page, setPage] = useState('');
+  return (
+    <div className="space-y-3 rounded-xl border border-border p-3 text-sm">
+      <p className="flex flex-wrap items-center justify-between gap-2 font-semibold">Before Plug Track goes on
+        <StatusBadge status={list.privacy ? 'active' : 'off'}>{list.privacy ? 'Ready' : 'Not ready'}</StatusBadge></p>
+      {list.privacy ? (
+        <p className="break-words">The published Privacy Policy covers the card mark. Recorded on {day(list.privacy.at)}. {list.privacy.page ? `Page: ${list.privacy.page}. ` : ''}{list.privacy.note}</p>
+      ) : (
+        <>
+          <p>The published Privacy Policy must say that a one-way mark is made from the payer’s card. The sentence is in docs/LEGAL_WORDING_NEEDED.md. Plug Track stays locked until this is recorded here.</p>
+          <Gate rpc="admin_plug_confirm_privacy">
+            <LongText label="What was published, and when" value={note} max={1000} hint="At least 20 letters. A record cannot be changed or removed." onChange={setNote} />
+            <Input label="Address of the policy page" placeholder="https://" value={page} maxLength={300} onChange={(e) => setPage(e.target.value)} />
+            <Button type="button" variant="secondary" className="min-h-11" disabled={note.trim().length < 20 || !page.trim().startsWith('https://')} onClick={() => void onRecord(note, page)}>Record it</Button>
+          </Gate>
+        </>
+      )}
+      <p className="text-muted-foreground">Card marks are deleted after {list.card_days} days. The number is in the settings below.</p>
+    </div>
+  );
+}
+
 /** The two Plug switches and the running budget, above the Plug settings. Each change is confirmed with a reason. */
 export function PlugSwitches() {
   const [rows, setRows] = useState<FeatureSwitch[]>([]);
   const [budget, setBudget] = useState<PlugBudget | null>(null);
+  const [list, setList] = useState<PlugChecklist | null>(null);
   const [asking, setAsking] = useState<FeatureSwitch | null>(null);
   const [reason, setReason] = useState('');
   const [short, setShort] = useState(false);
@@ -37,7 +66,9 @@ export function PlugSwitches() {
   const load = useCallback(async () => {
     const client = adminBrowserClient();
     if (!client) return;
-    const [switches, report] = await Promise.all([adminRpc(client, 'admin_get_feature_switches'), adminRpc(client, 'admin_plug_report')]);
+    const [switches, report, checks] = await Promise.all([adminRpc(client, 'admin_get_feature_switches'), adminRpc(client, 'admin_plug_report'), adminRpc(client, 'admin_plug_checklist')]);
+    const ready = plugChecklistSchema.safeParse(checks.data);
+    if (ready.success) setList(ready.data);
     const parsed = featureSwitchesSchema.safeParse(switches.data);
     const money = plugReportSchema.safeParse(report.data);
     if (parsed.success) setRows(parsed.data.filter((row) => KEYS.includes(row.key)));
@@ -56,7 +87,15 @@ export function PlugSwitches() {
     setBusy(false);
     setAsking(null);
     setReason('');
-    setNotice(res.error ? 'That switch could not be changed.' : `${featureName(row.key)} is now ${row.enabled ? 'off' : 'on'}.`);
+    setNotice(res.error ? (res.error.message.includes('plug_privacy_required') ? plugProblem(res.error.message) : 'That switch could not be changed.') : `${featureName(row.key)} is now ${row.enabled ? 'off' : 'on'}.`);
+    await load();
+  }
+
+  async function record(note: string, page: string) {
+    const client = adminBrowserClient();
+    if (!client) return;
+    const res = await adminRpc(client, 'admin_plug_confirm_privacy', { p_note: note.trim(), p_page: page.trim() });
+    setNotice(res.error ? plugProblem(res.error.message) : 'Recorded. Plug Track can now be turned on.');
     await load();
   }
 
@@ -64,13 +103,14 @@ export function PlugSwitches() {
     <div className="mb-3 space-y-2">
       {notice ? <Notice>{notice}</Notice> : null}
       {budget ? <BudgetNote budget={budget} /> : null}
+      {list ? <PlugGoLive list={list} onRecord={record} /> : null}
       {rows.map((row) => (
         <div key={row.key} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border p-3">
           <span className="text-sm font-semibold">{featureName(row.key)}</span>
           <span className="flex flex-wrap items-center gap-2">
             <StatusBadge status={row.enabled ? 'active' : 'off'}>{row.enabled ? 'On' : 'Off'}</StatusBadge>
             <Gate rpc="admin_set_feature_switch">
-              <Button type="button" variant="secondary" className="min-h-11" onClick={() => setAsking(row)}>{row.enabled ? 'Turn off' : 'Turn on'}</Button>
+              <Button type="button" variant="secondary" className="min-h-11" disabled={row.key === 'plug_enabled' && !row.enabled && !list?.privacy} onClick={() => setAsking(row)}>{row.enabled ? 'Turn off' : 'Turn on'}</Button>
             </Gate>
           </span>
         </div>

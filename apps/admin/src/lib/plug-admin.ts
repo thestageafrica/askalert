@@ -34,6 +34,8 @@ export const plugCodeSchema = z.union([
   z.object({ found: z.literal(false) }),
   z.object({ found: z.literal(true), code_id: z.string(), status: z.string(), mode: z.string(), created_at: z.string(), revoked_at: z.string().nullable(), joined: count, cleared: count, ended: count, flagged: count }),
 ]);
+export const plugChecklistSchema = z.object({ on: z.boolean(), card_days: count, privacy: z.object({ at: z.string(), note: z.string(), page: z.string().nullable() }).nullable() });
+export type PlugChecklist = z.infer<typeof plugChecklistSchema>;
 export type PlugCode = z.infer<typeof plugCodeSchema>;
 
 const WORDS: Record<string, string> = {
@@ -67,6 +69,8 @@ export const budgetWords = (b: PlugBudget): string => {
 };
 
 const PROBLEMS: readonly [string, string][] = [
+  ['plug_privacy_required', 'Record that the Privacy Policy covers the card mark first.'],
+  ['fields_invalid', 'Write at least 20 letters, and a web address that starts with https://.'],
   ['permission_denied', 'Your role cannot do this.'],
   ['reason_required', 'Write a reason of 5 to 300 characters.'],
   ['already_decided', 'Someone already decided this one.'],

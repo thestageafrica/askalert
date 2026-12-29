@@ -18,7 +18,7 @@ export const tests = [
       assert.deepEqual(s, [{ key: 'plug_enabled', enabled: false }, { key: 'plug_referral_code_field', enabled: false }]);
       const boss = await createAdmin(ctx.admin, 'admin_super');
       const shown = (await rpc(ctx, boss, 'select public.admin_get_usage_settings() as r')).settings.filter((x) => x.group === 'plug');
-      assert.equal(shown.length, 25);
+      assert.equal(shown.length, 26);
       assert.ok(shown.every((x) => x.label && x.value >= x.min && x.value <= x.max));
       assert.equal(shown.find((x) => x.key === 'plug_invitee_bonus').value, 0);
       assert.equal(shown.find((x) => x.key === 'plug_late_days').value, 7);

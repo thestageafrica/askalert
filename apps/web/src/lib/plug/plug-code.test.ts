@@ -41,11 +41,35 @@ describe('the mark of a payer card', () => {
     expect(cardParts(card)).toBe(cardParts({ ...card, expiry: '0932' }));
     expect(cardParts({ ...card, expiry: '' })).toBeNull();
     expect(cardParts(undefined)).toBeNull();
-    const rpc = vi.fn(async () => undefined);
+    const rpc = vi.fn(async (_name: string, _args: Record<string, unknown>): Promise<unknown> => ({ data: true }));
     await notePayerCard(rpc, 'AA-1', { payment_type: 'banktransfer' });
     expect(rpc).not.toHaveBeenCalled();
     // No secret here, so no mark can be made: the payment must still go on.
     await expect(notePayerCard(rpc, 'AA-1', { card })).resolves.toBeUndefined();
+    expect(rpc.mock.calls.map(([name]) => name)).toEqual(['feature_on']);
+  });
+
+  it('is made only while Plug is on, and nothing readable leaves the function', async () => {
+    const card = { first_6digits: '553188', last_4digits: '2950', expiry: '09/32' };
+    const sign = vi.spyOn(crypto.subtle, 'sign');
+    const logs = (['log', 'info', 'warn', 'error'] as const).map((name) => vi.spyOn(console, name).mockImplementation(() => undefined));
+    vi.stubGlobal('Deno', { env: { get: () => 'a-test-secret' } });
+    try {
+      for (const answer of [{ data: false }, { data: null }, undefined]) {
+        const off = vi.fn(async (_name: string, _args: Record<string, unknown>): Promise<unknown> => answer);
+        await notePayerCard(off, 'AA-1', { card });
+        expect(off).toHaveBeenCalledTimes(1);
+      }
+      expect(sign).not.toHaveBeenCalled();
+      const on = vi.fn(async (_name: string, _args: Record<string, unknown>): Promise<unknown> => ({ data: true }));
+      await notePayerCard(on, 'AA-1', { card });
+      expect(on.mock.calls[1]).toEqual(['plug_note_card', { p_tx_ref: 'AA-1', p_mark: expect.stringMatching(/^[0-9a-f]{64}$/) }]);
+      expect(JSON.stringify(on.mock.calls)).not.toMatch(/553188|2950/);
+      for (const log of logs) expect(log).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    }
   });
 });
 

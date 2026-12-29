@@ -123,6 +123,7 @@ export const ACTIONS = {
   admin_prize_image_alt: SUPER,
   admin_prize_make_seed: SUPER,
   admin_record_legal_signoff: SUPER,
+  admin_plug_confirm_privacy: SUPER,
   admin_save_prize_campaign: SUPER,
   admin_publish_plan: SUPER,
   admin_restore_plan_version: SUPER,

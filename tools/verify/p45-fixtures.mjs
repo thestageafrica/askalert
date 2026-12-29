@@ -6,7 +6,9 @@ import { finishWork, rpc, row } from './p44-fixtures.mjs';
 export const phone = () => `+23490${String(randomInt(10_000_000, 99_999_999))}`;
 export const service = async (ctx, sql, args = []) => (await ctx.as({ role: 'service_role' }, (x) => x.query(sql, args))).rows[0]?.r;
 const flip = (ctx, key, on) => ctx.admin.query('update public.feature_switches set enabled = $2 where key = $1', [key, on]);
-export const plugOn = async (ctx) => { await flip(ctx, 'plug_enabled', true); await flip(ctx, 'plug_referral_code_field', true); };
+/** Plug can be turned on only after the privacy confirmation is on record. */
+const confirmPrivacy = (ctx) => ctx.admin.query("insert into public.legal_signoffs (scope, recorded_by, reference_note) select 'plug_privacy', gen_random_uuid(), 'Made by a scenario so that Plug can be on' where not exists (select 1 from public.legal_signoffs where scope = 'plug_privacy')");
+export const plugOn = async (ctx) => { await confirmPrivacy(ctx); await flip(ctx, 'plug_enabled', true); await flip(ctx, 'plug_referral_code_field', true); };
 export const plugOff = async (ctx) => { await flip(ctx, 'plug_enabled', false); await flip(ctx, 'plug_referral_code_field', false); };
 export const set = (ctx, key, value) => ctx.admin.query('update public.price_settings set value_minor = $2 where key = $1', [key, value]);
 /** A new account, made the way the sign-up makes one. */

@@ -334,7 +334,14 @@ money off a plan or a free plan month. They cannot be turned into money.
 - [A friend's first name is shown to the person who invited them only if the friend turned that on.]
 - [While invites are on, we keep a one-way mark of the card behind each payment, made from its first six and last four digits and its end
   date. It is used only to see whether a person and the friend they brought pay with the same card. The digits are not kept. We also
-  compare bank account, address and checked identity between the two. The Privacy Policy should say so before the switch goes on.]
+  compare bank account, address and checked identity between the two.]
+- [REQUIRED BEFORE PLUG GOES ON. The Privacy Policy must contain this sentence, or your corrected version of it. The admin app keeps
+  Plug locked until a super admin records that it is published. Draft: "When you pay with a card while our invite programme is on, we
+  turn the first six digits, the last four digits and the expiry date of the card into a one-way code. We use it only to spot people who
+  invite themselves to earn rewards, by checking whether an inviter and the friend they invited pay with the same card. The code cannot
+  be turned back into your card details, we do not keep those digits for this purpose, and we show the code to nobody. We delete it
+  automatically after 180 days, or earlier when your account is deleted. You can ask us to delete it sooner."
+  If the number of days is changed in Admin, the sentence must be changed too. Please also say which lawful basis under the NDPA applies.]
 - ["Book me on AskAlert": a vendor sends a link to customers they already have. The customer's request then goes to that vendor only.]
 
 # Prize Draw (Phase 16, the switch is OFF and stays locked until your answer is recorded in the admin app)

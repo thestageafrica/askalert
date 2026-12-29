@@ -1,6 +1,6 @@
 /**
  * Whether two people pay with the same card, without keeping the card. The digits are turned into a one-way mark here and go nowhere else: not to
- * the database, not to a log. The database keeps the mark only while Plug is on. Nothing here can stop or change a payment.
+ * the database, not to a log. While Plug is off no mark is made at all. Nothing here can stop or change a payment.
  */
 import type { FlwVerifyData } from './flw-verify.ts';
 
@@ -28,6 +28,8 @@ export async function notePayerCard(rpc: Rpc, txRef: string, data: FlwVerifyData
   try {
     const parts = cardParts(data?.card);
     if (!parts) return;
+    const on = await rpc('feature_on', { p_key: 'plug_enabled' }) as { data?: unknown } | null | undefined;
+    if (on?.data !== true) return;
     await rpc('plug_note_card', { p_tx_ref: txRef, p_mark: await markOf(parts) });
   } catch {
     // A payment never waits for this.
