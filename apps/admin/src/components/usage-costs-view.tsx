@@ -8,6 +8,7 @@ import { useAdminStore } from '../lib/admin-store';
 import { adminRpc } from '../lib/admin-rpc';
 import { adminBrowserClient } from '../lib/supabase-browser';
 import { LoadingRows, Notice, PageHeader, Panel } from './admin-ui';
+import { PlugSwitches } from './plug-switches';
 
 const when = (iso: string) => new Date(iso).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Africa/Lagos' });
 const UNIT_LABEL: Record<UsageSetting['unit'], string> = {
@@ -92,6 +93,7 @@ export function UsageCostsView() {
         <>
           {USAGE_GROUPS.map(([group, name]) => (
             <Panel key={group} title={name}>
+              {group === 'plug' ? <PlugSwitches /> : null}
               <div className="space-y-2">
                 {data.settings.filter((s) => s.group === group).map((s) => (
                   <UsageSettingRow key={`${s.key}:${s.value}`} setting={s} editable={editable} ready={ready}

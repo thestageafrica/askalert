@@ -23,6 +23,8 @@ const SWITCH_NAMES: Record<string, string> = {
   club_savings_claims: 'Ivy Club: show price comparisons (needs approved wording; each needs stored evidence)',
   club_uncollected_policy: 'Ivy Club: reminders and a "Not collected" list for goods left past the last day (needs approved wording)',
   club_dollar_payments: 'Ivy Club: pay in dollars (test mode only; needs legal approval)',
+  plug_enabled: 'Plug Track: invite codes, links and rewards (needs approved terms and privacy wording)',
+  plug_referral_code_field: 'Plug Track: referral code box on the sign-up page',
 };
 export const featureName = (key: string): string => SWITCH_NAMES[key] ?? key.replaceAll('_', ' ');
 
