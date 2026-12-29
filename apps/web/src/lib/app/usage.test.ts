@@ -16,6 +16,12 @@ describe('usage wording and figures', () => {
     expect(csv).not.toContain("'-");
     expect(csv.split('\r\n')).toHaveLength(2);
   });
+  it('names Plug Track rewards, with their value', () => {
+    const reward = (kind: string, feature_key: string, value_minor: number) => rowTitle({ ...row, kind, feature_key, value_minor, credits: 0, source: 'earned' });
+    expect(reward('reward_granted', 'credit', 30_000)).toBe('Reward credit on its way (₦300.00)');
+    expect(reward('reward_vested', 'starter_discount', 100_000)).toBe('Plan discount ready (₦1,000.00)');
+    expect(reward('reward_debt', 'fee_waiver', 15_000)).toBe('Reward credit already used when taken back, nothing to pay (₦150.00)');
+  });
   it('warns near the limit, counts earned alerts and calls a huge limit unlimited', () => {
     const [requests] = meters('buyer', plan);
     expect(requests && meterState(requests)).toBe('near');

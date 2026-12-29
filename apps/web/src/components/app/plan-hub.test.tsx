@@ -65,7 +65,7 @@ describe('Plans and credits screen', () => {
 
 describe('what an upgrade costs', () => {
   const quote: PlanQuote = {
-    kind: 'upgrade', months: 1, list_minor: 400_000, discount_minor: 0, credit_minor: 400_000, extra_days: 46, vat_minor: 0, vat_inclusive: false,
+    kind: 'upgrade', months: 1, list_minor: 400_000, discount_minor: 0, credit_minor: 400_000, reward_discount_minor: 0, extra_days: 46, vat_minor: 0, vat_inclusive: false,
     total_minor: 0, payable_minor: 0, starts_at: '2026-12-10T12:00:00Z', ends_at: '2027-02-25T12:00:00Z',
   };
   it('shows the extra days and the later end date when the old plan was worth more', () => {

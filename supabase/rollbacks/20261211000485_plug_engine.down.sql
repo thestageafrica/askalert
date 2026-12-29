@@ -1,0 +1,20 @@
+-- Down for 20261211000485_plug_engine.sql. 486 comes off first. Credit already given stays in the wallets and no longer ends.
+select cron.unschedule('askalert-plug-track');
+drop trigger plug_reward_spend on public.credit_ledger;
+drop function public.plug_run(integer);
+drop function public.plug_check(uuid);
+drop function public.plug_reverse(uuid, text, text);
+drop function public.plug_job(uuid, uuid);
+drop function public.plug_has_activity(uuid);
+drop function public.plug_refresh(uuid, text);
+drop function public.plug_reward_expire(uuid);
+drop function public.plug_reward_spend();
+drop function public.plug_reward_take_back(uuid);
+drop function public.plug_reward_vest(uuid);
+drop function public.plug_reward_open(uuid, text, integer, text, integer, integer, uuid, timestamptz);
+drop function public.plug_reward_text(text, text, integer);
+drop function public.plug_person_active(uuid);
+drop function public.plug_tell(uuid, text, text, text, text);
+delete from public.notifications where event_type = 'plug.notice';
+delete from public.notification_templates where event_key = 'plug.notice';
+notify pgrst, 'reload schema';

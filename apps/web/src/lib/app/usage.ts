@@ -69,10 +69,18 @@ const FEATURES: Record<string, string> = {
   wa_template: 'WhatsApp message', send_whatsapp_template: 'WhatsApp message', autopilot_session: 'Autopilot session',
   photo_read: 'Photo read', stt_minute: 'Voice minute', ai_call: 'Assistant reply',
 };
+/** Plug Track rewards. A row here moves no credit; the credit itself has a row of its own. */
+const REWARD_EVENTS: Record<string, string> = {
+  reward_granted: 'on its way', reward_vested: 'ready', reward_used: 'used', reward_expired: 'ended',
+  reward_clawed_back: 'taken back', reward_debt: 'already used when taken back, nothing to pay',
+};
+const REWARD_NAMES: Record<string, string> = { starter_discount: 'Plan discount', starter_plan: 'Free plan month' };
 const featureName = (key: string | null): string => (key ? (FEATURES[key] ?? '') : '');
 
 export function rowTitle(row: UsageRow): string {
   const feature = featureName(row.feature_key);
+  const reward = REWARD_EVENTS[row.kind];
+  if (reward) return `${REWARD_NAMES[row.feature_key ?? ''] ?? 'Reward credit'} ${reward}${row.value_minor ? ` (${money(row.value_minor)})` : ''}`;
   switch (row.kind) {
     case 'plan_started': return 'Plan started';
     case 'plan_renewed': return 'Plan renewed';

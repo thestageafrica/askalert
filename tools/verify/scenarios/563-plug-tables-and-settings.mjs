@@ -1,6 +1,6 @@
 /** Scenario 563: the Plug Track tables, settings and switches. */
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { createAdmin } from '../helpers.mjs';
 import { row, rpc } from '../p44-fixtures.mjs';
 import { person, plugOff } from '../p45-fixtures.mjs';
@@ -78,11 +78,11 @@ export const tests = [
   {
     name: '481 to 484 come off and go on again, and the seen list is built from the numbers already verified',
     async run(ctx) {
-      const later = (await ctx.admin.query("select to_regprocedure('public.plug_run(integer)') is not null as r")).rows[0].r;
+      const later = readdirSync(new URL('../../../supabase/migrations/', import.meta.url)).filter((f) => /plug/.test(f) && f.slice(0, 14) > '20261211000484').sort().reverse();
       const who = await person(ctx, { verified: true });
       await ctx.admin.query('begin');
       try {
-        if (later) for (const n of ['489_plug_screens', '488_plug_whatsapp_join', '487_plug_attribution', '486_plug_plan_rewards', '485_plug_engine']) await ctx.admin.query(file(n, true));
+        for (const f of later) await ctx.admin.query(file(f.slice(11, -4), true));
         const names = ['484_plug_rewards', '483_plug_referrals', '482_plug_codes', '481_plug_settings_and_seen'];
         for (const n of names) await ctx.admin.query(file(n, true));
         assert.equal((await row(ctx, "select count(*)::int as n from pg_proc where pronamespace = 'public'::regnamespace and proname ~ 'plug'")).n, 0);

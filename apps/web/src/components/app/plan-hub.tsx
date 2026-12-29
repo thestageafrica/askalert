@@ -304,6 +304,7 @@ export function QuoteBreakdown({ quote }: { quote: PlanQuote }) {
         <div className="flex justify-between"><dt className="text-muted-foreground">Price for {quote.months} {quote.months === 1 ? 'month' : 'months'}</dt><dd className="text-foreground">{naira(quote.list_minor)}</dd></div>
         {quote.discount_minor > 0 ? <div className="flex justify-between"><dt className="text-muted-foreground">Discount</dt><dd className="text-foreground">−{naira(quote.discount_minor)}</dd></div> : null}
         {quote.credit_minor > 0 ? <div className="flex justify-between"><dt className="text-muted-foreground">Unused days of your old plan</dt><dd className="text-foreground">−{naira(quote.credit_minor)}</dd></div> : null}
+        {quote.reward_discount_minor > 0 ? <div className="flex justify-between"><dt className="text-muted-foreground">Your Plug Track reward</dt><dd className="text-foreground">−{naira(quote.reward_discount_minor)}</dd></div> : null}
         {quote.extra_days > 0 ? <div className="flex justify-between"><dt className="text-muted-foreground">Extra days from your old plan</dt><dd className="text-foreground">{quote.extra_days}</dd></div> : null}
         {quote.vat_minor > 0 ? <div className="flex justify-between"><dt className="text-muted-foreground">VAT{quote.vat_inclusive ? ' (included)' : ''}</dt><dd className="text-foreground">{naira(quote.vat_minor)}</dd></div> : null}
         <div className="flex justify-between border-t border-border pt-2 font-extrabold text-foreground"><dt>Total</dt><dd>{naira(quote.total_minor)}</dd></div>

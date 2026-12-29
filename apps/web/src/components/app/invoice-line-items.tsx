@@ -7,7 +7,7 @@ function naira(minor: number): string {
 
 /** The invoice table every invoice shares: line items, the VAT line, the total. */
 export function InvoiceLineItems({ breakdown, processingFeeMinor = 0 }: { breakdown: BreakdownSnapshot; processingFeeMinor?: number }) {
-  const { line_items, discount_minor, upgrade_credit_minor = 0, vat_enabled, vat_pct, vat_inclusive, vat_minor, vat_label, staged_fee_minor, total_minor } = breakdown;
+  const { line_items, discount_minor, upgrade_credit_minor = 0, reward_discount_minor = 0, vat_enabled, vat_pct, vat_inclusive, vat_minor, vat_label, staged_fee_minor, total_minor } = breakdown;
   return (
     <div className="rounded-xl border border-border overflow-hidden">
       <table className="w-full text-sm">
@@ -43,6 +43,12 @@ export function InvoiceLineItems({ breakdown, processingFeeMinor = 0 }: { breakd
             <tr>
               <td className="px-4 py-2 text-muted-foreground">Unused days of your old plan</td>
               <td className="px-4 py-2 text-right tabular-nums text-muted-foreground">−{naira(upgrade_credit_minor)}</td>
+            </tr>
+          )}
+          {reward_discount_minor > 0 && (
+            <tr>
+              <td className="px-4 py-2 text-muted-foreground">Your Plug Track reward</td>
+              <td className="px-4 py-2 text-right tabular-nums text-muted-foreground">−{naira(reward_discount_minor)}</td>
             </tr>
           )}
           {/* VAT line */}

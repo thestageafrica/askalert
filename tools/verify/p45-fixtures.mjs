@@ -1,6 +1,7 @@
 /** Shared setup for the Plug Track scenarios (563 on). */
 import { randomInt, randomUUID } from 'node:crypto';
-import { rpc, row } from './p44-fixtures.mjs';
+import { JOB, fixedBookingInService, makeWorld } from './p13x-fixtures.mjs';
+import { finishWork, rpc, row } from './p44-fixtures.mjs';
 
 export const phone = () => `+23490${String(randomInt(10_000_000, 99_999_999))}`;
 export const service = async (ctx, sql, args = []) => (await ctx.as({ role: 'service_role' }, (x) => x.query(sql, args))).rows[0]?.r;
@@ -34,3 +35,59 @@ export async function referrer(ctx, mode = 'buyer') {
 export const attach = async (ctx, who, code, source = 'TYPED') =>
   (await row(ctx, 'select public.plug_attach($1, public.plug_code_find($2), $3) as r', [who.userId, code, source])).r;
 export const referralOf = (ctx, who) => row(ctx, 'select * from public.plug_referrals where invitee_user_id = $1', [who.userId]);
+
+export const run = (ctx) => service(ctx, 'select public.plug_run(2000) as r');
+export const check = async (ctx, who) => (await row(ctx, 'select public.plug_check((select id from public.plug_referrals where invitee_user_id = $1)) as r', [who.userId])).r;
+export const rewards = async (ctx, who) =>
+  (await ctx.admin.query('select * from public.plug_rewards where user_id = $1 order by step, kind desc, created_at', [who.userId])).rows;
+/** Short form: "2 CREDIT VESTED". */
+export const brief = async (ctx, who) => (await rewards(ctx, who)).map((r) => `${r.step} ${r.kind} ${r.status}`);
+export const wallet = async (ctx, who, mode = 'buyer') =>
+  (await row(ctx, 'select balance_minor as n from public.credit_wallets where user_id = $1 and mode = $2', [who.userId, mode]))?.n ?? 0;
+/** Moves a friend's verification back in time. */
+export const age = (ctx, who, days) =>
+  ctx.admin.query('with p as (update public.verified_phones set verified_at = verified_at - make_interval(days => $2) where user_id = $1) update public.plug_referrals set verified_at = verified_at - make_interval(days => $2) where invitee_user_id = $1', [who.userId, days]);
+/** A new person with a live request, who came with this code. */
+export async function friend(ctx, code) {
+  const w = await makeWorld(ctx);
+  const who = { userId: w.buyer.userId ?? w.buyer, w };
+  const out = await attach(ctx, who, code);
+  if (out !== 'applied') throw new Error(`not attached: ${out}`);
+  await verify(ctx, who);
+  await check(ctx, who);
+  return who;
+}
+export async function activeFriend(ctx, code) {
+  const who = await friend(ctx, code);
+  await age(ctx, who, 8);
+  await check(ctx, who);
+  return who;
+}
+/** An active friend whose first job is paid, and done unless told otherwise. `x` works with the Phase 17 helpers. */
+export async function workingFriend(ctx, code, { done = true, amount = JOB } = {}) {
+  const who = await activeFriend(ctx, code);
+  const job = await fixedBookingInService(ctx, who.w, amount);
+  who.x = { ...job, w: who.w, buyer: who.w.buyer, ops: who.w.ops, requestId: who.w.created.request_id };
+  if (done) await finishWork(ctx, who.x);
+  await check(ctx, who);
+  return who;
+}
+/** The job ended long ago, warranty included. */
+export const pastWarranty = (ctx, who) =>
+  ctx.admin.query("update public.bookings set completed_at = completed_at - interval '400 days', warranty_starts_at = warranty_starts_at - interval '400 days', warranty_ends_at = warranty_ends_at - interval '400 days' where id = $1", [who.x.bookingId]);
+export async function clearedFriend(ctx, code, options) {
+  const who = await workingFriend(ctx, code, options);
+  await pastWarranty(ctx, who);
+  await check(ctx, who);
+  return who;
+}
+/** Another friend at a given stage, without the work of a real job. */
+export async function placed(ctx, ref, status, mode = 'buyer') {
+  const who = await person(ctx, { verified: true });
+  await ctx.admin.query(
+    `insert into public.plug_referrals (referrer_user_id, referrer_mode, invitee_user_id, code_id, source, status, joined_at, verified_at, active_at, cleared_at)
+     select $1, $2, $3, id, 'TYPED', $4, now(), now(), case when $4 in ('ACTIVE', 'CLEARED') then now() end, case when $4 = 'CLEARED' then now() end from public.plug_codes where user_id = $1 limit 1`,
+    [ref.userId, mode, who.userId, status]);
+  return who;
+}
+export const refresh = (ctx, who, mode = 'buyer') => ctx.admin.query('select public.plug_refresh($1, $2)', [who.userId, mode]);

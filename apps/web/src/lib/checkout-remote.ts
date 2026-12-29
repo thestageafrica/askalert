@@ -38,6 +38,7 @@ const breakdownSchema = z.object({
   subtotal_minor:   z.number().int().nonnegative(),
   discount_minor:   z.number().int().nonnegative().default(0),
   upgrade_credit_minor: z.number().int().nonnegative().optional(),
+  reward_discount_minor: z.number().int().nonnegative().optional(),
   vat_enabled:      z.boolean(),
   vat_pct:          z.number(),
   vat_inclusive:    z.boolean().default(false),

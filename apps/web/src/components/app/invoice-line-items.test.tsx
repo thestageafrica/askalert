@@ -44,6 +44,13 @@ describe('invoice table', () => {
     expect(html.slice(html.indexOf('Total due'))).toContain('10,373.02');
   });
 
+  it('a plan bought with a reward shows the money off above the total', () => {
+    const breakdown = { ...legacyBreakdown('Starter plan, 1 month', 'buyer_starter', 200000), reward_discount_minor: 100000 };
+    const html = renderToStaticMarkup(<InvoiceLineItems breakdown={breakdown} />);
+    expect(html).toMatch(/Your Plug Track reward.*−₦1,000.*Total due/s);
+    expect(renderToStaticMarkup(<InvoiceLineItems breakdown={legacyBreakdown('Starter plan', 'buyer_starter', 300000)} />)).not.toContain('Plug Track');
+  });
+
   it('an unpaid invoice keeps the price as its total', () => {
     expect(invoiceTotals({ breakdown: legacyBreakdown('Inspection fee', 'booking', 1015000) })).toEqual({ totalMinor: 1015000, feeMinor: 0 });
   });
