@@ -8,7 +8,7 @@ import { useMockStore } from '../../lib/app/mock-store';
 import { canConfirmJob, jobIsPast, jobStep } from '../../lib/app/confirm-job';
 import { requestHref } from '../../lib/app/static-nav';
 import { CONFIRM_JOB } from '../../lib/wording/confirm-job';
-import type { AppBooking, AppRequest } from '../../lib/app/types';
+import type { AppRequest } from '../../lib/app/types';
 
 const BOOKING_TIMELINE: Array<{ id: string; label: string }> = [
   { id: 'pending', label: 'Pending' },
