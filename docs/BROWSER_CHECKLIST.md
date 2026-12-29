@@ -9,7 +9,7 @@ Run this by hand on the live site after the deploy in `docs/DEPLOY_MANIFEST.md`.
 
 You need: one buyer who has never been a vendor, one buyer who is also an approved vendor, one approved vendor with a live service, one super admin, one admin with the Support role.
 
-## Buyer (28 steps)
+## Buyer (33 steps)
 
 | No. | Open | Account | Do this | You must see | Shot |
 |---|---|---|---|---|---|
@@ -41,10 +41,15 @@ You need: one buyer who has never been a vendor, one buyer who is also an approv
 | B26 | `/app/notifications/`, leave it open. On another device send this buyer a message or a quote as the vendor | Buyer | Tap the page once first, then wait | The new line appears by itself in a few seconds, **with a sound**, with its time, under "Today" | Page |
 | B27 | Same page | Buyer | Tap the speaker, "Unread", "Mark all as read" | The speaker shows as off and the next notice makes no sound. The filter and the count work | Page |
 | B28 | `/app/plug/` and `/prize-draw/` | Buyer | Open both, with the switches off | "Plug Track is not open right now." and "There is no draw to show." No reward, prize, date or invite code. The home page has no Plug banner | Both |
+| B29 | `/app/` and `/app/bookings/`, after migrations 505 to 508 | Buyer with a finished job, a paid job that has not started, and a job the vendor marked done | Look at each | "Confirm job done" shows **only** on the job the vendor marked done. The finished one says Completed with no button | Both pages |
+| B30 | The booking the vendor marked done | Buyer | Confirm it, then open the home page, bookings and notifications | The button and the home card are gone at once. The notice says "Nothing left to confirm" | All three |
+| B31 | `/app/` on a phone **[SWITCH: window_prompt_enabled]** | Buyer on the allowlist with an open request, last WhatsApp message under 21 hours ago | Look at the card, then the menu | A ring with hours and minutes left, and "Top up to 24 hours". The menu says "WhatsApp alerts: open until …" | Both |
+| B32 | Same page **[SWITCH: window_prompt_enabled]** | The same buyer, last message over 24 hours ago | Wait for the pull-up. Tap the button, send "Hi", go back to the app | The pull-up slides up by itself. WhatsApp opens with "Hi" typed. The answer is "You're set. We'll message you here." The pull-up closes by itself. With a chat active in the last 3 days, "Hi" goes to that chat instead | Pull-up and WhatsApp |
+| B33 | Same page **[SWITCH: window_prompt_enabled]** | Buyer with nothing open | Look at the top | One slim line, no card and no pull-up | Page |
 
 Also look at two things on the buyer home when they apply: "Vendors you have used" shows each vendor's own photo (needs a paid booking), and shipments slide by themselves under the Ivy Club card and stop when you touch them **[SWITCH: club_enabled]**, with at least two shipments open.
 
-## Vendor (14 steps)
+## Vendor (19 steps)
 
 | No. | Open | Account | Do this | You must see | Shot |
 |---|---|---|---|---|---|
@@ -62,8 +67,13 @@ Also look at two things on the buyer home when they apply: "Vendors you have use
 | V12 | `/vendor/disputes/` | Vendor | Open a ticket | It is in the list with a number | Ticket |
 | V13 | `/vendor/usage/` | Vendor | Change the time range | The numbers change and no error shows | Page |
 | V14 | `/vendor/plug/` | Vendor | Open it, with the switch off | "Plug Track is not open right now." | Page |
+| V15 | `/vendor/` **[SWITCH: window_prompt_enabled]** | Approved vendor on the allowlist, window closed | Tap "Not now", then reload the page | The grey card stays. The pull-up does not come back | Both |
+| V16 | `/vendor/notifications/settings/` **[SWITCH: window_prompt_enabled]** | The same vendor | Turn on "Don’t remind me when WhatsApp closes" | It is saved. The pull-up no longer comes by itself; the card stays | Setting |
+| V17 | WhatsApp, a chat with a buyer **[SWITCH: chat_media_into_whatsapp]** | Vendor on a paid plan | Send a photo with words. Approve it in Admin | The buyer gets the words at once with a line about the photo, then the picture with the words | Buyer's phone |
+| V18 | The same chat in the app **[SWITCH: chat_media_into_whatsapp]** | Vendor | Send a photo with words | The buyer's WhatsApp gets the words and "Open the app to see it". No picture | Buyer's phone |
+| V19 | Same chat **[SWITCH: chat_media_into_whatsapp]** | Vendor | Send a photo from WhatsApp and refuse it in Admin | Nothing on the buyer's WhatsApp. The vendor finds "Photo not accepted" in the app | Notice |
 
-## Admin (17 steps)
+## Admin (20 steps)
 
 | No. | Open | Account | Do this | You must see | Shot |
 |---|---|---|---|---|---|
@@ -79,11 +89,14 @@ Also look at two things on the buyer home when they apply: "Vendors you have use
 | A10 | `/disputes/`, the tickets from B24 and V12 | Support | Reply to one | The person gets the reply in the app | Ticket |
 | A11 | `/ratings/` | Super admin | Find the review from B22 | It is in the list | Row |
 | A12 | `/moderation-review/` | Support | Find the report from B18 | The report is there, with no phone number shown in full | Row |
-| A13 | `/templates/` | Super admin | Compare the two lists | What is live in Meta stands beside what the code uses. "Live in Meta, not used by code" is its own list | Page |
+| A13 | `/templates/` | Super admin | Compare the two lists | What is live in Meta stands beside what the code uses. "In Meta, not used by the code" is its own list | Page |
 | A14 | `/plug/` | Super admin | Read the page | It says off, and there is no one in it | Page |
 | A15 | `/usage-costs/`, Plug group | Super admin | Look at "Turn on" for Plug Track. Do **not** record the confirmation | "Not ready", and the button cannot be pressed | Row |
 | A16 | `/prize-draw/` | Super admin | Read the page | "off. Nobody outside staff sees any of this.", and a warning that the key is not set, until you set it | Page |
 | A17 | `/payments/`, one paid booking | Support | Open it | The page opens. The commission is shown to staff | Page |
+| A18 | `/templates/` | Super admin | Find "In Meta, not used by the code", before and after Sync now | The nine templates with category, text and sync time. Nothing to send or delete | Section |
+| A19 | `/rollout/` | Support | Scroll to "WhatsApp window" | Counts per day only, no names or numbers. It says the feature is off | Section |
+| A20 | `/usage-costs/`, "WhatsApp window" group | Super admin | Read the six settings | 12 hours, 3 taps, 3 days, 7 days, 14 days, 3 hours | Group |
 
 ## If a step fails
 

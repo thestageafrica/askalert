@@ -176,8 +176,9 @@ Built. The three parts marked OFF stay off until the wording is approved.
 - **OFF: `chat_image_text_check`** (reading text in photos to find phone numbers, bank details and links). Draft: "Before a booking
   is paid we read the text in photos automatically, to find contact and payment details. We do not keep what we read."
   [Name the provider and the country, or say it runs on AskAlert's own servers.]
-- **OFF: `chat_media_into_whatsapp`** (the picture itself goes to the other person's WhatsApp). [Once there it cannot be taken back or
-  deleted by AskAlert. The sender should be told.]
+- **OFF: `chat_media_into_whatsapp`** (our checked copy of the picture goes to the other person's WhatsApp). Privacy sentence to approve:
+  "Photos sent in chats can pass through WhatsApp." [Once there AskAlert cannot take it back or delete it. The sender should be told.
+  The published Privacy page has not been changed.]
 - **OFF and not built: `assist_reads_images` and `assist_reads_voice`.** Consent, asked once before the first reading and refusable
   without losing the chat. Draft: "May the AskAlert assistant look at the photos [listen to the voice notes] in this chat to help
   you? They are sent to [AI provider] in [country]. You can change this in Settings." [Does the other person in the chat have to
@@ -357,3 +358,12 @@ an item, a voucher or money. Nobody pays to enter.
 - [The terms text. Each draw has its own and shows "DRAFT FOR LAWYER" until your answer is recorded. It must cover who may enter, how
   tickets are earned and removed, how the draw works, one winner, the 7 days to confirm, no exchange for money unless stated, who runs it
   and how to reach us, our right to cancel, and the free entry if it is on.]
+
+# WhatsApp window (built, switched off: `window_prompt_enabled`)
+
+The app shows how long a person's 24-hour WhatsApp window is open and asks them to send "Hi" when it is closed.
+
+- [We keep, for each account: when a person tapped "Not now" or the WhatsApp button, and whether they asked not to be reminded. Staff see
+  numbers per day only. Does the Privacy Policy need a sentence for this, and for how long may we keep it? Nothing deletes it by itself yet.]
+- [Is asking someone to write to us again a service message, or marketing under the NDPA? It shows only in the app, only when they have
+  something open with us, and they can turn it off.]

@@ -65,3 +65,22 @@ found a number, an account or a link.
 
 **What this does not catch.** QR detection is not certain: a small, blurred or decorated code can be missed. And while the text
 check is off, a phone number written on a photo is not caught automatically. Only a person looking at the photo catches it.
+
+## WhatsApp to WhatsApp (migration 508, switch `chat_media_into_whatsapp`, OFF)
+
+With the switch off, everything above stays as it is. With it on:
+
+| Case | The other person's WhatsApp | In the app |
+|---|---|---|
+| Photo with words, sent from WhatsApp | The words at once, with "A photo with this message is being checked. It comes here once it is checked." | The words, and "being checked" |
+| It passes, by itself or by staff | One picture with the caption, if their window is open | The photo and a notice |
+| Their window is closed | Nothing. `askalert_chat_media` goes only when our list **and** Meta say it is approved | The photo and a notice |
+| Photo sent from the app | The words with "This message has a photo. Open the app to see it.", or, with no words, the usual notice with a link once it has passed. No picture | The photo and a notice |
+| Not accepted | Nothing, on either side | The sender gets the notice "Photo not accepted" with the reason |
+| Our copy is over 5 MB, is a WebP, or could not be drawn again | The usual notice with a link, no picture | The photo and a notice |
+| The sender is on the free plan (the rule this switch always had) | As for a photo from the app | The photo and a notice |
+
+**Never the original.** `chat_attachments.copy_bytes` is written only after the scanner's own copy has replaced the stored file. While it is empty, no
+picture goes. Words already sent cannot be taken back if the photo is refused later.
+
+A WhatsApp sender who has no account has no app to read a refusal in, so they are still answered in their own chat with AskAlert.

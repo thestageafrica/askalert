@@ -145,3 +145,34 @@ select key, enabled from public.feature_switches order by key;
 9. Supabase, Edge Functions, logs of `process-jobs`: no error that repeats.
 
 **Go back** (web and admin first, in Cloudflare) if a payment is not recorded, a page does not open for many people, or WhatsApp templates are refused. Go back in the database only for a fault that comes from it.
+
+---
+
+# The next deploy: migrations 505 to 508
+
+A second round, **after** the deploy above is live and its first hour was good. Nothing here is pushed, applied or deployed. No secret is needed. Nothing in payments, payouts or refunds changes.
+
+**Commit to deploy:** `ac46d6918a97e89d2ae0ad48f49f288c6bad76c1`.
+
+**Do not mix the rounds.** `pnpm db:push` applies every migration in the folder. For the first round run it from a copy of the commit named at the top of this page, where 505 to 508 do not exist yet.
+
+1. In a clean copy of the commit: `pnpm verify:db`, `pnpm mock-guard`, `node scripts/check-bundles.mjs`, `pnpm build`. Take a database backup.
+2. `select max(version) from supabase_migrations.schema_migrations;` must say `20261211000504`.
+3. Run `docs/PREFLIGHT_505_TO_508.sql` in the SQL editor. The first line must say `26 yes, 0 no`. It covers all 14 existing functions these migrations change.
+4. `pnpm db:push`, then at once `process-jobs` (command above). No other function changes.
+5. Push the commit, so web and admin build. Never the web first: the pages call the new functions.
+6. Run steps B29 to B30 and A18 to A20 of `docs/BROWSER_CHECKLIST.md`.
+
+| No. | What it does | To undo it | What does not come back |
+|---|---|---|---|
+| 505 | One rule for "Confirm job done". Stores the confirmed time, and fills it in for jobs already confirmed, from their own history. Old "Is the job done?" notices are closed. No money, payout or part changes | Rollback file | The filled-in times stay, and are right |
+| 506 | The sync time of templates the code does not use | Rollback file | Nothing |
+| 507 | WhatsApp window: switch, state, "Not now" record, counts, six settings | Rollback file, and the old `process-jobs` | Taps and "don't remind me" choices |
+| 508 | Photos from WhatsApp to WhatsApp | Rollback file | Which photos have our own copy. They are then sent as a link |
+
+| Switch | State | What it waits for |
+|---|---|---|
+| `window_prompt_enabled` | **OFF** | Your yes. In allowlist mode only people on the list ever see it |
+| `chat_media_into_whatsapp` | **OFF** | The approved privacy sentence |
+
+Before `window_prompt_enabled` goes on: `supabase_realtime` must list `whatsapp_window_signals` (507 adds it), and Admin, WhatsApp rollout, must show the reply mode under "WhatsApp window". "Not known yet" means `process-jobs` has not reported it, and then nobody sees the card.
