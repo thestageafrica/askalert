@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react';
 import { cn } from '@askalert/ui';
 
-export type ViewerImage = { id: string; alt: string; load: () => Promise<string | null> };
+export type ViewerImage = { id: string; alt: string; /** Words shown under the photo. */ caption?: string; load: () => Promise<string | null> };
 
 const SWIPE = 50;
 const ROUND = 'flex size-11 items-center justify-center rounded-full bg-surface/15 text-2xl leading-none text-surface transition hover:bg-surface/25 disabled:opacity-30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500';
@@ -104,6 +104,7 @@ export function ImageViewer({ images, startId, onClose }: { images: readonly Vie
           </p>
         )}
       </div>
+      {image.caption ? <p className="px-6 pt-3 text-center text-sm">{image.caption}</p> : null}
       {images.length > 1 ? (
         <div className="flex justify-center gap-6 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2">
           <button type="button" className={ROUND} onClick={() => go(-1)} disabled={index === 0} aria-label="Previous photo"><span aria-hidden>‹</span></button>

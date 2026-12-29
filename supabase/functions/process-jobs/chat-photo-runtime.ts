@@ -17,6 +17,10 @@ async function purge(client: PurgeClient, bucket: string, list: string, mark: st
 export const purgeRemovedChatPhotos = (client: PurgeClient) =>
   purge(client, 'chat-media', 'service_chat_photos_to_purge', 'service_mark_chat_photos_purged');
 
+/** Work photos: removed ones, those of a deleted account, refused ones after a week, and uploads that never finished. */
+export const purgeRemovedWorkPhotos = (client: PurgeClient) =>
+  purge(client, 'vendor-portfolio', 'service_portfolio_to_purge', 'service_mark_portfolio_purged');
+
 /** Ivy Club pictures: removed ones, refused ones after a week, and uploads that never finished. */
 export const purgeRemovedClubImages = (client: PurgeClient) =>
   purge(client, 'club-media', 'service_club_images_to_purge', 'service_mark_club_images_purged');

@@ -107,24 +107,6 @@ export const remoteBuyerRequestSchema = z.object({
 
 export type RemoteBuyerRequest = z.infer<typeof remoteBuyerRequestSchema>;
 
-export const savedVendorRowSchema = z.object({
-  id: z.string(),
-  vendor_profile_id: z.string(),
-  created_at: z.string(),
-  vendor: z
-    .object({
-      id: z.string(),
-      display_name: z.string(),
-      business_name: z.string().nullable().optional(),
-      category_slugs: z.array(z.string()).default([]),
-      area_slugs: z.array(z.string()).default([]),
-      verification_tiers: z.array(z.string()).default([]),
-    })
-    .nullable()
-    .optional(),
-});
-export type SavedVendorRow = z.infer<typeof savedVendorRowSchema>;
-
 export const buyerPaymentRowSchema = z.object({
   id: z.string(),
   purpose: z.string(),
@@ -295,6 +277,7 @@ export function remoteRequestToAppRequest(row: RemoteBuyerRequest): AppRequest {
 
     return {
       id: quote.id,
+      vendorId: quote.vendor_profile_id,
       vendorAlias: quote.vendor_name,
       verified:
         quote.verification_tiers.includes('id') || quote.verification_tiers.includes('business'),
@@ -790,36 +773,6 @@ export async function cancelRemoteBuyerRequest(
   return { ok: true };
 }
 
-export async function listSavedVendors(
-  client: AskAlertSupabase,
-): Promise<{ ok: true; items: SavedVendorRow[] } | { ok: false; error: string }> {
-  const { data, error } = await remote(client)
-    .from('saved_vendors')
-    .select(
-      'id, vendor_profile_id, created_at, vendor:vendor_profiles(id, display_name, business_name, category_slugs, area_slugs, verification_tiers)',
-    )
-    .order('created_at', { ascending: false });
-  if (error) {
-    return { ok: false, error: 'Could not load saved vendors.' };
-  }
-  const parsed = z.array(savedVendorRowSchema).safeParse(data ?? []);
-  if (!parsed.success) {
-    return { ok: false, error: 'Saved vendors could not be read.' };
-  }
-  return { ok: true, items: parsed.data };
-}
-
-export async function removeSavedVendor(
-  client: AskAlertSupabase,
-  savedId: string,
-): Promise<{ ok: true } | { ok: false; error: string }> {
-  const { error } = await remote(client).from('saved_vendors').delete().eq('id', savedId);
-  if (error) {
-    return { ok: false, error: 'Could not remove that vendor.' };
-  }
-  return { ok: true };
-}
-
 /** One person can buy as a buyer and as a vendor. Each invoice belongs to one side only. */
 export function paymentsForSide(items: BuyerPaymentRow[], side: 'buyer' | 'vendor'): BuyerPaymentRow[] {
   return items.filter((p) => (p.side ?? (p.purpose === 'vendor_pro' ? 'vendor' : 'buyer')) === side);
@@ -862,40 +815,6 @@ export async function confirmRemoteBuyerJobDone(
     return { ok: false, error: 'Job confirmed, but the reply could not be read.' };
   }
   return { ok: true, warrantyEndsAt: parsed.data.warranty_ends_at ?? null };
-}
-
-export async function submitRemoteBuyerReview(
-  client: AskAlertSupabase,
-  input: {
-    bookingId?: string | null;
-    inspectionBookingId?: string | null;
-    rating: number;
-    comment?: string;
-  },
-): Promise<{ ok: true; reviewId: string } | { ok: false; error: string }> {
-  const { data, error } = await remote(client).rpc('buyer_submit_review', {
-    p_booking_id: input.bookingId ?? null,
-    p_rating: input.rating,
-    p_comment: input.comment ?? '',
-    p_inspection_booking_id: input.inspectionBookingId ?? null,
-  });
-  if (error) {
-    if (error.message.includes('review_exists')) {
-      return { ok: false, error: 'You already left a review for this job.' };
-    }
-    if (
-      error.message.includes('booking_not_completed') ||
-      error.message.includes('inspection_not_completed')
-    ) {
-      return { ok: false, error: 'Finish the job before leaving a review.' };
-    }
-    return { ok: false, error: 'Could not save your review.' };
-  }
-  const parsed = z.object({ review_id: z.string().uuid() }).safeParse(data);
-  if (!parsed.success) {
-    return { ok: false, error: 'Review saved, but confirmation could not be read.' };
-  }
-  return { ok: true, reviewId: parsed.data.review_id };
 }
 
 const inspectionRowSchema = z.object({

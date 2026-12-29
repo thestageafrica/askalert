@@ -35,7 +35,7 @@ export async function compressChatImage(
   file: File,
   existingCount: number,
   /** Which size limit applies: chat photos and Ivy Club pictures have their own. */
-  mbKey: 'chat_photo_mb' | 'club_image_mb' = 'chat_photo_mb',
+  mbKey: 'chat_photo_mb' | 'club_image_mb' | 'portfolio_image_mb' = 'chat_photo_mb',
 ): Promise<{ ok: true; blob: Blob; mime: 'image/jpeg' | 'image/png'; thumb: Blob | null } | { ok: false; error: string }> {
   if (existingCount >= (appLimit('chat_photos_per_chat') ?? Infinity)) {
     return { ok: false, error: 'This chat already has the most photos it can hold.' };

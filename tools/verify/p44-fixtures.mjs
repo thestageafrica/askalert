@@ -51,3 +51,18 @@ export async function state(ctx, x) {
      where b.id = $1`, [x.bookingId, x.requestId, x.payment.payment_id]);
 }
 export const staff = (ctx, role) => createAdmin(ctx.admin, role);
+export const scannerOn = (ctx) =>
+  ctx.admin.query("insert into public.app_runtime_config (key, value) values ('vendor_scanner_url', 'https://scanner.test') on conflict (key) do update set value = excluded.value");
+/** One work photo, uploaded the way the app does it. `status` is the photo job's answer; null leaves it waiting. */
+export async function workPhoto(ctx, vendor, { status = 'clean', qr = false, type = 'image/jpeg', size = 20000 } = {}) {
+  const slot = await rpc(ctx, vendor, 'select public.portfolio_start($1) as r', [type]);
+  await ctx.as({ role: 'authenticated', sub: vendor.userId }, (c) => c.query("insert into storage.objects (bucket_id, name, metadata) values ('vendor-portfolio', $1, $2)", [slot.path, JSON.stringify({ mimetype: type, size })]));
+  const sent = await rpc(ctx, vendor, 'select public.portfolio_submit($1) as r', [slot.image_id]);
+  if (status && sent.ok) {
+    await ctx.admin.query('select public.record_photo_thumb($1, $2)', [slot.image_id, slot.path.replace(/\.[a-z]+$/, '_small.jpg')]);
+    await ctx.admin.query('select public.record_portfolio_check($1, $2, $3, null)', [slot.image_id, status, qr]);
+  }
+  return { id: slot.image_id, path: slot.path, sent };
+}
+export const opensFile = async (ctx, who, bucket, path) =>
+  (await ctx.as({ role: 'authenticated', sub: who.userId ?? who }, (c) => c.query('select 1 from storage.objects where bucket_id = $1 and name = $2', [bucket, path]))).rowCount === 1;

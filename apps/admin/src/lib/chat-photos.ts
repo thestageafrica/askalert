@@ -16,7 +16,7 @@ export const photosSchema = z.array(photoSchema).nullish().transform((v) => v ??
 
 export const mediaQueueSchema = z.array(z.object({
   id: z.string(), kind: z.enum(['image', 'voice']), status: z.enum(['review', 'not_scanned']), reason: z.string().nullable(),
-  from: z.enum(['buyer', 'vendor']).nullable(), place: z.enum(['chat', 'request']).default('chat'), source: z.enum(['in_app', 'whatsapp']),
+  from: z.enum(['buyer', 'vendor']).nullable(), place: z.enum(['chat', 'request', 'portfolio']).default('chat'), source: z.enum(['in_app', 'whatsapp']),
   seconds: z.number().nullable(), at: z.string(), thumb: z.string().nullable(),
 }));
 export type MediaCheck = z.infer<typeof mediaQueueSchema>[number];

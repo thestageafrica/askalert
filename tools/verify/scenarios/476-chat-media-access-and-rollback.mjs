@@ -13,7 +13,8 @@ const INTERNAL = ['chat_media_deliver', 'chat_media_refuse', 'chat_media_set_tra
   'request_photo_decide', 'request_photo_open', 'request_photo_queue_check', 'request_photo_tell_buyer', 'request_photo_viewer', 'photo_review_reason', 'chat_media_mine'];
 const APPS = ['admin_media_decide', 'admin_media_queue', 'admin_open_media_original', 'can_view_request_photo', 'my_chat_media_cost', 'request_photos'];
 const FILES_IN_ORDER = ['403_chat_media_weights', '404_chat_media_store', '405_chat_media_whatsapp', '406_request_photos_checked', '407_photos_before_payment',
-  '434_whatsapp_quiet_hold_and_undelivered', '435_whatsapp_links_and_promises', '436_chat_block_and_report'];
+  '434_whatsapp_quiet_hold_and_undelivered', '435_whatsapp_links_and_promises', '436_chat_block_and_report',
+  '442_vendor_portfolio', '443_vendor_cards'];
 
 export const tests = [
   {
@@ -43,7 +44,7 @@ export const tests = [
     },
   },
   {
-    name: 'all four come off and go on again',
+    name: 'all of them come off and go on again',
     async run(c) {
       const file = (name, down) => readFileSync(new URL(`../../../supabase/${down ? 'rollbacks' : 'migrations'}/20261211000${name}${down ? '.down' : ''}.sql`, import.meta.url), 'utf8');
       for (const name of [...FILES_IN_ORDER].reverse()) await c.admin.query(file(name, true));

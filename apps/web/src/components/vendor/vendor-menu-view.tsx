@@ -38,7 +38,7 @@ export function VendorMenuView() {
         { href: '/vendor/availability/', label: 'Hours' },
         { href: '/vendor/services/', label: 'Services' },
         { href: '/vendor/rate-cards/', label: 'Rate cards' },
-        { href: '/vendor/profile/', label: 'Profile' },
+        { href: '/vendor/profile/', label: 'Profile, work photos and ratings' },
         { href: '/vendor/notifications/', label: 'Notifications' },
       ],
     },

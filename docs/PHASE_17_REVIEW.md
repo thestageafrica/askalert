@@ -30,7 +30,7 @@ Build order: C, then D with E and F, then B, A, G and H.
 | Linking by code, LOGIN, the club join code, STOP, refused contacts and the 90-day deletion | All of them find the person by phone hash | High |
 | `WHATSAPP_ALLOWLIST` compares digits only. The same rule is written three times | An ID made of letters and digits could match a number by its digits | Medium |
 | The send step always fills `to` with a number | No way to answer an ID-only person | Medium |
-| The contact masker covers numbers, links and "@name" next to words such as "IG" | A bare @handle and ID-looking text pass | High: contact before payment |
+| The contact masker covers numbers, links and @handles | A WhatsApp ID ("NG." and a long code) passes as plain text | High: contact before payment |
 
 ## Part B: staged payout
 

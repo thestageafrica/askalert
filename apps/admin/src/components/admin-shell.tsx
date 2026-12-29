@@ -47,6 +47,7 @@ const operations: NavItem[] = [
   { href: '/chat-viewer', label: 'Chat viewer', icon: <ChatIcon /> },
   { href: '/moderation-review', label: 'Moderation review', icon: <AlertIcon /> },
   { href: '/media-checks', label: 'Media being checked', icon: <AlertIcon /> },
+  { href: '/ratings', label: 'Ratings', icon: <PersonIcon /> },
   { href: '/payments', label: 'Payments', icon: <CashIcon /> },
   { href: '/inspections', label: 'Inspections', icon: <AlertIcon /> },
   { href: '/funnel', label: 'Funnel', icon: <CostIcon /> },

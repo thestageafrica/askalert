@@ -5,7 +5,6 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { Button, Skeleton } from '@askalert/ui';
 import { authClient } from '../../lib/auth/supabase-auth';
 import { webSupabaseEnabled } from '../../lib/supabase-browser';
-import { submitRemoteBuyerReview } from '../../lib/app/buyer-remote';
 import {
   fetchBookingIdForRequest,
   fetchBookingPlan,
@@ -30,6 +29,7 @@ import { ArrivalCodeCard } from './arrival-code-card';
 import { VisitPhotoCard } from './visit-photo-card';
 import { VisitCard } from './visit-card';
 import { ReviewCard } from './review-card';
+import { OwnRating } from '../vendor-card/rating-form';
 import { VendorCheckInCard, showsCheckIn } from './vendor-checkin-card';
 import { BookingLinksCard } from './booking-links-card';
 import { ClosedBookingCard } from './closed-booking-card';
@@ -154,8 +154,8 @@ export function BookingPanel({ requestId, vendorName, reference, onBooking }: Pr
       setNotice(null);
       let result;
       if (action.key === 'rate_vendor') {
-        const r = await submitRemoteBuyerReview(client, { bookingId: plan.booking_id, rating: input.rating ?? 5, comment: input.text ?? '' });
-        result = r.ok ? ({ ok: true, message: 'Thank you. Your rating is saved.' } as const) : ({ ok: false, error: r.error } as const);
+        // The rating form saved it already; the plan only has to be read again.
+        result = { ok: true, message: 'Thank you. Your rating is saved.' } as const;
       } else {
         result = await runBookingAction(client, plan, action, input);
       }
@@ -235,7 +235,7 @@ export function BookingPanel({ requestId, vendorName, reference, onBooking }: Pr
       {webSupabaseEnabled() ? <VisitPhotoCard plan={plan} onChanged={() => void refresh()} /> : null}
       <ArrivalCodeCard plan={plan} />
       {showsCheckIn(plan) ? <VendorCheckInCard plan={plan} busy={busy} error={error} onRun={(a, i) => void run(a, i)} /> : null}
-      {plan.review ? <ReviewCard review={plan.review} role={plan.caller_role} /> : null}
+      {plan.review ? plan.caller_role === 'vendor' ? <ReviewCard review={plan.review} role={plan.caller_role} /> : <OwnRating bookingId={plan.booking_id} /> : null}
       <NextActionCard plan={plan} busy={busy} error={showsCheckIn(plan) ? null : error} notice={notice} onRun={(a, i) => void run(a, i)} />
       <JobTimeCard plan={plan} />
       <JobQuoteCard plan={plan} />

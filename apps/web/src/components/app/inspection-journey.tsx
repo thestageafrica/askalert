@@ -14,10 +14,10 @@ import {
   getRemoteInspectionForQuote,
   initiateRemoteInspectionPayment,
   openRemoteWarrantyClaim,
-  submitRemoteBuyerReview,
   type RemoteInspectionBooking,
 } from '../../lib/app/buyer-remote';
 import { InvoicePullUp } from './invoice-pull-up';
+import { RatingForm } from '../vendor-card/rating-form';
 import { authClient } from '../../lib/auth/supabase-auth';
 import { webSupabaseEnabled } from '../../lib/supabase-browser';
 import type { Quote } from '../../lib/app/types';
@@ -43,8 +43,6 @@ export function InspectionJourney({
   const [parts, setParts] = useState('20000');
   const [labour, setLabour] = useState('25000');
   const [other, setOther] = useState('0');
-  const [rating, setRating] = useState(5);
-  const [reviewComment, setReviewComment] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -275,46 +273,7 @@ export function InspectionJourney({
       {booking && (state === 'COMPLETED' || state === 'WARRANTY') ? (
         <div className="mt-4 space-y-3">
           {!booking.has_review ? (
-            <>
-              <label className="block text-sm font-bold" htmlFor="insp-rating">
-                Rating
-              </label>
-              <Input
-                id="insp-rating"
-                inputMode="numeric"
-                value={String(rating)}
-                onChange={(event) => setRating(Math.min(5, Math.max(1, Number(event.target.value) || 1)))}
-              />
-              <Input
-                label="Comment (optional)"
-                value={reviewComment}
-                onChange={(event) => setReviewComment(event.target.value)}
-              />
-              <Button
-                className="min-h-11 w-full"
-                loading={busy}
-                onClick={() => {
-                  const client = authClient();
-                  if (!client || !booking) return;
-                  setBusy(true);
-                  void submitRemoteBuyerReview(client, {
-                    inspectionBookingId: booking.id,
-                    rating,
-                    comment: reviewComment,
-                  }).then(async (result) => {
-                    setBusy(false);
-                    if (!result.ok) {
-                      setError(result.error);
-                      return;
-                    }
-                    setNotice('Thanks for the review.');
-                    await refresh();
-                  });
-                }}
-              >
-                Submit review
-              </Button>
-            </>
+            <RatingForm target={{ inspectionBookingId: booking.id }} onSaved={async () => { setNotice('Thank you. Your rating is saved.'); await refresh(); }} />
           ) : (
             <p className="text-sm text-foreground">Review saved. Thank you.</p>
           )}

@@ -10,6 +10,12 @@ import { adminBrowserClient } from '../lib/supabase-browser';
 import { LoadingRows, Notice, PageHeader, Panel } from './admin-ui';
 import { MediaThumb, OpenOriginal } from './support/admin-chat-photos';
 
+const PLACE = {
+  chat: { text: 'in a chat', bucket: 'chat-media' },
+  request: { text: 'sent with a request', bucket: 'message-media' },
+  portfolio: { text: 'for their work photos', bucket: 'vendor-portfolio' },
+} as const;
+
 type Decide = (item: MediaCheck, decision: 'approve' | 'refuse' | 'rescan', extra?: { reason?: string; transcript?: string }) => void;
 
 export function MediaCheckRow({ item, editable, decide }: { item: MediaCheck; editable: boolean; decide: Decide }) {
@@ -18,10 +24,10 @@ export function MediaCheckRow({ item, editable, decide }: { item: MediaCheck; ed
   const what = item.kind === 'voice' ? 'Voice note' : 'Photo';
   return (
     <li className="flex flex-wrap gap-4 rounded-xl border border-border p-3">
-      <MediaThumb kind={item.kind} thumb={item.thumb} bucket={item.place === 'request' ? 'message-media' : 'chat-media'} />
+      <MediaThumb kind={item.kind} thumb={item.thumb} bucket={PLACE[item.place].bucket} />
       <div className="min-w-0 flex-1 space-y-2">
         <p className="text-sm font-semibold">
-          {what} from a {item.from ?? 'user'}, {item.place === 'request' ? 'sent with a request' : 'in a chat'}
+          {what} from a {item.from ?? 'user'}, {PLACE[item.place].text}
           {item.seconds ? `, ${item.seconds} seconds` : ''}
         </p>
         <p className="text-xs text-muted-foreground">
@@ -83,7 +89,7 @@ export function MediaChecksView() {
     setBusy(true);
     void adminRpc(client, 'admin_media_decide', { p_id: item.id, p_decision: decision, p_reason: extra.reason ?? null, p_transcript: extra.transcript ?? null }).then(async ({ error }) => {
       setNotice(error ? mediaProblem(error.message)
-        : decision === 'approve' ? 'Approved. The other person can see it now.' : decision === 'refuse' ? 'Refused. The sender has been told.' : 'Sent for another check.');
+        : decision === 'approve' ? item.place === 'portfolio' ? 'Approved. Buyers can see it now.' : 'Approved. The other person can see it now.' : decision === 'refuse' ? item.place === 'portfolio' ? 'Refused. The vendor sees the reason beside the photo.' : 'Refused. The sender has been told.' : 'Sent for another check.');
       await load();
       setBusy(false);
     });
@@ -91,7 +97,7 @@ export function MediaChecksView() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Media being checked" description="Photos and voice notes that wait for a person before the other side can see them." />
+      <PageHeader title="Media being checked" description="Photos and voice notes that wait for a person before the other side, or buyers looking at work photos, can see them." />
       {notice ? <Notice>{notice}</Notice> : null}
       <Panel title={items ? `Waiting: ${items.length}` : 'Waiting'}>
         {items === null ? <LoadingRows /> : items.length === 0 ? <p className="text-sm text-muted-foreground">Nothing is waiting.</p> : (

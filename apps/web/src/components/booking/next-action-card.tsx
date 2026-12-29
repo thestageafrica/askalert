@@ -16,6 +16,7 @@ import {
   type BookingPlan,
 } from '../../lib/app/booking-plan';
 import { QuoteComposer } from './quote-composer';
+import { RatingForm } from '../vendor-card/rating-form';
 
 type Props = {
   plan: BookingPlan;
@@ -72,7 +73,6 @@ export function NextActionCard({ plan, busy, error, notice, onRun }: Props) {
   const [text, setText] = useState('');
   const [mats, setMats] = useState(false);
   const [transport, setTransport] = useState(false);
-  const [rating, setRating] = useState(5);
   const [when, setWhen] = useState('');
   const [code, setCode] = useState('');
   const wording = useStagedCopy();
@@ -102,10 +102,6 @@ export function NextActionCard({ plan, busy, error, notice, onRun }: Props) {
     }
     if (kind === 'amount_text' || kind === 'text') {
       if (text.trim().length < 5) return;
-      input.text = text.trim();
-    }
-    if (kind === 'rating') {
-      input.rating = rating;
       input.text = text.trim();
     }
     if (kind === 'datetime' || kind === 'datetime_reason') {
@@ -174,6 +170,13 @@ export function NextActionCard({ plan, busy, error, notice, onRun }: Props) {
         </div>
       );
     }
+    if (kind === 'rating') {
+      return (
+        <div className="mt-2 rounded-2xl border border-border/60 bg-card p-3">
+          <RatingForm target={{ bookingId: plan.booking_id }} onSaved={() => onRun(a, {})} />
+        </div>
+      );
+    }
     return (
       <div className="mt-2 space-y-2 rounded-2xl border border-border/60 bg-card-muted p-3">
         {kind === 'datetime' || kind === 'datetime_reason' ? (
@@ -198,7 +201,7 @@ export function NextActionCard({ plan, busy, error, notice, onRun }: Props) {
             <p className="text-xs text-muted-foreground">Refunds follow the cancellation rules for how close the visit is.</p>
           </>
         ) : null}
-        {kind !== 'text' && kind !== 'rating' && kind !== 'datetime' && kind !== 'datetime_reason' && kind !== 'code' && kind !== 'reason_optional' ? (
+        {kind !== 'text' && kind !== 'datetime' && kind !== 'datetime_reason' && kind !== 'code' && kind !== 'reason_optional' ? (
           <Input
             label={a.key === 'negotiate_job_price' ? 'Your offer (₦)' : kind === 'amount_text' ? 'Extra amount (₦)' : 'Price (₦)'}
             inputMode="numeric"
@@ -224,38 +227,8 @@ export function NextActionCard({ plan, busy, error, notice, onRun }: Props) {
             onChange={(e) => setText(e.target.value)}
           />
         ) : null}
-        {kind === 'rating' ? (
-          <>
-            <div className="flex gap-1" role="radiogroup" aria-label="Rating">
-              {[1, 2, 3, 4, 5].map((n) => (
-                <button
-                  key={n}
-                  type="button"
-                  role="radio"
-                  aria-checked={rating === n}
-                  aria-label={`${n} out of 5`}
-                  onClick={() => setRating(n)}
-                  className={cn('min-h-11 min-w-11 rounded-full text-2xl', n <= rating ? 'text-orange-text' : 'text-muted-foreground')}
-                >
-                  {n <= rating ? '★' : '☆'}
-                </button>
-              ))}
-            </div>
-            <label className="block text-sm font-semibold text-foreground">
-              Your review (optional)
-              <textarea
-                rows={4}
-                maxLength={1000}
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-                placeholder="What went well? What could be better?"
-                className="mt-1 w-full rounded-xl border border-border bg-card p-3 text-base font-normal text-foreground"
-              />
-            </label>
-          </>
-        ) : null}
         <Button type="button" className="min-h-11 w-full" disabled={busy} loading={busy} onClick={() => submit(a)}>
-          {a.key === 'cancel_visit' ? 'Cancel the visit' : a.key === 'vendor_arrive' ? 'Check in' : kind === 'rating' ? 'Send rating' : 'Send'}
+          {a.key === 'cancel_visit' ? 'Cancel the visit' : a.key === 'vendor_arrive' ? 'Check in' : 'Send'}
         </Button>
       </div>
     );

@@ -249,3 +249,27 @@ choose one of six results, both sides read the result and the reason, and each s
 - [Is [48] hours for the vendor to answer, and [5] days for photos and notes, fair notice?]
 - [What happens when the vendor was already paid: can AskAlert take a refund from the vendor's later payouts, and with what notice?]
 - [How long are the photos, notes and decisions kept, and who can ask for a copy?]
+
+# Ratings and reviews (Phase 17, live once migration 441 is applied)
+
+What the product does now: after a finished, paid booking the buyer can give 1 to 5 stars, quick words and a short text. They can change
+it for 7 days. The vendor can answer once. Staff can hide a review with a reason; a hidden one does not count in the average.
+
+- Shown on every review: "Verified buyer". Shown under fewer than 3 ratings: "New on AskAlert", with the stars and the count.
+- Draft for the terms: "Reviews come from people who paid for and received a job on AskAlert. We may hide a review that is abusive, false,
+  or shows private details. We do not hide a review because it is low, and we do not take payment to change reviews."
+- [Can a vendor ask for a review to be taken down, on what grounds, and how fast must we answer?]
+- [Who is responsible for a false or harmful review: the buyer who wrote it, AskAlert, or both?]
+- [How long are reviews kept after a buyer or a vendor closes their account?]
+
+# Work photos (Phase 17, live once migration 442 is applied)
+
+What the product does now: an approved vendor adds photos of past work. Each is checked before signed-in buyers can see it. The vendor
+can hide or delete one, staff can remove one with a reason, and all are removed when the account is deleted.
+
+- Shown to the vendor today: "Use only photos of your own work. Leave out faces, phone numbers and house numbers."
+- Draft for the vendor terms: "You confirm that the photos show your own work, that you may use them, and that anyone who can be recognised,
+  and the owner of any private home shown, has agreed. You let AskAlert show them to buyers on AskAlert until you delete them."
+- [Is a tick box needed when the vendor uploads, or is the line in the terms enough?]
+- [May AskAlert use the photos in adverts or on public pages? Today it does not.]
+- [What must we do, and how fast, when someone says a photo is theirs or shows their home?]

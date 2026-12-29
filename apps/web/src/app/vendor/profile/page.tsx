@@ -6,6 +6,8 @@ import { createMoney, formatNaira } from '@askalert/payments/browser';
 import { categoryVendorRequirementLabels } from '../../../lib/vendor/vendor-catalog';
 import { useVendorStore } from '../../../lib/vendor/vendor-store';
 import { useCategories } from '../../../lib/use-categories';
+import { PortfolioManager } from '../../../components/vendor-card/portfolio-manager';
+import { VendorPreview, VendorRatings } from '../../../components/vendor-card/vendor-preview';
 
 export default function VendorProfilePreviewPage() {
   const { draft } = useVendorStore();
@@ -15,7 +17,7 @@ export default function VendorProfilePreviewPage() {
 
   return (
     <div className="mx-auto max-w-2xl">
-      <p className="text-xs font-bold uppercase tracking-wide text-orange-text">Public preview</p>
+      <p className="text-xs font-bold uppercase tracking-wide text-orange-text">Your profile</p>
       <h1 className="mt-2 text-3xl font-extrabold tracking-tight">
         {draft.displayName || 'Your vendor name'}
       </h1>
@@ -102,6 +104,12 @@ export default function VendorProfilePreviewPage() {
             </ul>
           </div>
         </div>
+      </div>
+
+      <div className="mt-8 space-y-6">
+        <VendorPreview />
+        <PortfolioManager categoryName={(slug) => categories.find((c) => c.slug === slug)?.name ?? slug} />
+        <VendorRatings />
       </div>
 
       <Button href="/vendor/" className="mt-6" variant="secondary">

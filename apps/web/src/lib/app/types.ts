@@ -29,6 +29,8 @@ export type AppInspectionBooking = {
 
 export type Quote = {
   id: string;
+  /** The vendor's profile, for the card and the chat. */
+  vendorId?: string;
   vendorAlias: string;
   verified: boolean;
   priceMinor: number;

@@ -1,33 +1,12 @@
 /** Ivy Club pictures: a private bucket, opened with links that expire. The server decides who may see each one. */
-import type { SupabaseClient } from '@supabase/supabase-js';
-import { authClient } from '../auth/supabase-auth';
 import { compressChatImage } from './chat-media';
 import { clubCall } from './club';
+import { bucketStore, privateFileUrl } from './media-links';
 
 const BUCKET = 'club-media';
-const LINK_SECONDS = 3600;
-const links = new Map<string, { url: string; until: number }>();
-const waiting = new Map<string, Promise<string | null>>();
+const store = () => bucketStore(BUCKET);
 
-const store = () => (authClient() as unknown as SupabaseClient | null)?.storage.from(BUCKET) ?? null;
-
-/** A link that works for an hour, kept in memory so a list does not ask again for each picture. */
-export function clubImageUrl(path: string | null | undefined): Promise<string | null> {
-  if (!path) return Promise.resolve(null);
-  const known = links.get(path);
-  if (known && known.until > Date.now()) return Promise.resolve(known.url);
-  const asked = waiting.get(path);
-  if (asked) return asked;
-  const ask = (async () => {
-    const res = await store()?.createSignedUrl(path, LINK_SECONDS);
-    waiting.delete(path);
-    if (!res || res.error) return null;
-    links.set(path, { url: res.data.signedUrl, until: Date.now() + (LINK_SECONDS - 300) * 1000 });
-    return res.data.signedUrl;
-  })();
-  waiting.set(path, ask);
-  return ask;
-}
+export const clubImageUrl = (path: string | null | undefined): Promise<string | null> => privateFileUrl(BUCKET, path);
 
 /** Draws the picture again (no location data), uploads it and hands it over to be checked. */
 export async function addClubImage(kind: 'request' | 'review' | 'claim', owner: string, file: File): Promise<string | null> {

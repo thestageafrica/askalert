@@ -1,9 +1,8 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
-import Link from 'next/link';
+import { useCallback, useEffect, useState } from 'react';
 import { createMoney, formatNaira } from '@askalert/payments/browser';
-import { Badge, Button, Chip, Input, Skeleton, cn } from '@askalert/ui';
+import { Button, Chip, cn } from '@askalert/ui';
 import { AppHeader } from './app-header';
 import { AutopilotControls } from './autopilot-controls';
 import { AGENT_MODES_OFF, modeAvailable } from '../../lib/app/agent-modes';
@@ -23,7 +22,6 @@ import {
   muteRemoteBuyerRequest,
   openRemoteWarrantyClaim,
   reopenRemoteBuyerRequest,
-  submitRemoteBuyerReview,
   type BuyerRequestTimeline,
 } from '../../lib/app/buyer-remote';
 import { useMockStore } from '../../lib/app/mock-store';
@@ -32,7 +30,9 @@ import { requestChatHref } from '../../lib/app/request-chat';
 import { authClient } from '../../lib/auth/supabase-auth';
 import { webSupabaseEnabled } from '../../lib/supabase-browser';
 import type { AppBooking, AppRequest, AppRequestDetail, AppRequestPayload, Quote, RequestStatus } from '../../lib/app/types';
-import { usePlanStore } from '../../lib/app/plan-store';
+import { loadBoard, type VendorBoard } from '../../lib/app/vendor-cards';
+import { QuotesBoard } from '../vendor-card/quotes-board';
+import { RatingForm } from '../vendor-card/rating-form';
 import { chosenQuoteId } from '../../lib/app/awaiting-payment';
 
 const timeline: Array<{ id: RequestStatus; label: string }> = [
@@ -43,22 +43,16 @@ const timeline: Array<{ id: RequestStatus; label: string }> = [
   { id: 'completed', label: 'Completed' },
 ];
 
-const AI_TIPS = [
-  'Pick the recommended host if dates and budget already fit.',
-  'Ask about early check-in before you book — many Lagos hosts can flex.',
-  'Compare rating and reason together, not price alone.',
-];
-
 function statusIndex(status: RequestStatus) {
   return timeline.findIndex((item) => item.id === status);
 }
 
 export function RequestDetailView({ requestId }: { requestId: string }) {
   const { getRequest, refreshRequests } = useMockStore();
-  const { consume } = usePlanStore();
   const cached = getRequest(requestId);
   const [remoteRequest, setRemoteRequest] = useState<AppRequest | null>(null);
   const [requestDetail, setRequestDetail] = useState<AppRequestDetail | null>(null);
+  const [board, setBoard] = useState<VendorBoard | null>(null);
   const [liveTimeline, setLiveTimeline] = useState<BuyerRequestTimeline | null>(null);
   const [timelineBusy, setTimelineBusy] = useState(false);
   const request = remoteRequest ?? cached;
@@ -71,11 +65,6 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
       return;
     }
     let cancelled = false;
-    void getRemoteBuyerRequest(client, requestId).then((result) => {
-      if (!cancelled && result.ok) {
-        setRemoteRequest(result.request);
-      }
-    });
     void getRemoteBuyerRequestDetail(client, requestId).then((result) => {
       if (!cancelled && result.ok) {
         setRequestDetail(result.detail);
@@ -94,29 +83,37 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
   useEffect(() => {
     void refreshRequests();
   }, [refreshRequests, requestId]);
-  const [compare, setCompare] = useState(false);
+
+  const refreshQuotes = useCallback(async () => {
+    const client = authClient();
+    if (!webSupabaseEnabled() || !client) return;
+    const [next, vendors] = await Promise.all([getRemoteBuyerRequest(client, requestId), loadBoard(requestId)]);
+    if (next.ok) setRemoteRequest(next.request);
+    if (vendors.ok) setBoard(vendors.data);
+  }, [requestId]);
+  const settled = request?.status === 'booked' || request?.status === 'completed';
+  useEffect(() => {
+    void refreshQuotes();
+    if (settled) return;
+    // New quotes appear by themselves while the page is open and in view.
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void refreshQuotes();
+    }, 20_000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void refreshQuotes();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [refreshQuotes, settled]);
   const [selected, setSelected] = useState<Quote | null>(null);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
-  const [aiTip, setAiTip] = useState<string | null>(null);
-  const [planNotice, setPlanNotice] = useState<string | null>(null);
   const [fulfilmentNotice, setFulfilmentNotice] = useState<string | null>(null);
   const [fulfilmentError, setFulfilmentError] = useState<string | null>(null);
-  const [reviewRating, setReviewRating] = useState(5);
-  const [reviewComment, setReviewComment] = useState('');
   const [fulfilmentBusy, setFulfilmentBusy] = useState(false);
   const [bookingState, setBookingState] = useState<'unknown' | 'none' | 'booking'>('unknown');
-
-  const sortedQuotes = useMemo(() => {
-    if (!request) {
-      return [];
-    }
-    return [...request.quotes].sort((a, b) => {
-      if (Number(b.recommended) !== Number(a.recommended)) {
-        return Number(b.recommended) - Number(a.recommended);
-      }
-      return a.priceMinor - b.priceMinor;
-    });
-  }, [request]);
 
   if (!request) {
     return (
@@ -136,46 +133,16 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
   const modeLabel =
     request.involvement && modeAvailable(request.involvement, modes) ? involvementLabel(request.involvement) : '';
 
-  if ((request.status === 'asking' || request.status === 'searching') && request.quotes.length === 0) {
-    const vendorCount = liveTimeline
-      ? liveTimeline.events.filter((e) => e.label?.toLowerCase().includes('ask')).length
-      : 0;
-    return (
-      <div>
-        <div className="lg:hidden">
-          <AppHeader title={request.title} subtitle="AskAlert is on it." />
-        </div>
-        <div className="hidden px-0 pb-4 pt-2 lg:block">
-          <p className="text-xs font-bold uppercase tracking-[0.16em] text-orange-text">{request.categoryName}</p>
-          <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-foreground">{request.title}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">AskAlert is on it.</p>
-        </div>
-        <div className="space-y-4 px-4 pt-5">
-          <RequestSummaryCard request={request} detail={requestDetail} />
-          <Timeline status={request.status} vendorCount={vendorCount} />
-          <SupportId id={requestDetail?.requestRef} />
-          <div aria-busy="true" aria-label="Searching for vendors" className="space-y-3">
-            <Skeleton className="h-24 w-full rounded-[1.5rem]" />
-            <Skeleton className="h-24 w-full rounded-[1.5rem]" />
-          </div>
-          <p className="text-center text-sm text-muted-foreground">
-            {request.status === 'searching'
-              ? 'Finding the best vendors for you…'
-              : 'Asking verified vendors — quotes will appear here.'}
-          </p>
-        </div>
-      </div>
-    );
-  }
-
   const headline = serviceHeadline(
     requestDetail?.services.map((s) => ({ ...s, phrase: quantityPhrase(requestDetail.category.slug, s.slug, s.quantity, s.name) })),
     request.title,
   );
   const booked = bookingState === 'booking' || request.status === 'booked' || request.status === 'completed';
   const chosenId = booked ? chosenQuoteId(request) : null;
-  const chosenQuote = chosenId ? (sortedQuotes.find((q) => q.id === chosenId) ?? null) : null;
-  const otherQuotes = sortedQuotes.filter((q) => q.id !== chosenId);
+  const chosenQuote = chosenId ? (request.quotes.find((q) => q.id === chosenId) ?? null) : null;
+  const cards = new Map((board?.cards ?? []).map((c) => [c.vendor_id, c]));
+  const cardOf = (quote: Quote) => (quote.vendorId ? cards.get(quote.vendorId) : undefined);
+  const otherQuotes = request.quotes.filter((q) => q.id !== chosenId);
 
   return (
     <div>
@@ -224,10 +191,6 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
             busy={fulfilmentBusy}
             notice={fulfilmentNotice}
             error={fulfilmentError}
-            rating={reviewRating}
-            comment={reviewComment}
-            onRating={setReviewRating}
-            onComment={setReviewComment}
             onConfirm={() => {
               const client = authClient();
               if (!client || !request.booking) return;
@@ -244,25 +207,9 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
                 if (next.ok) setRemoteRequest(next.request);
               });
             }}
-            onReview={() => {
-              const client = authClient();
-              if (!client || !request.booking) return;
-              setFulfilmentBusy(true);
-              setFulfilmentError(null);
-              void submitRemoteBuyerReview(client, {
-                bookingId: request.booking.id,
-                rating: reviewRating,
-                comment: reviewComment,
-              }).then(async (result) => {
-                setFulfilmentBusy(false);
-                if (!result.ok) {
-                  setFulfilmentError(result.error);
-                  return;
-                }
-                setFulfilmentNotice('Review saved. Thank you.');
-                const next = await getRemoteBuyerRequest(client, requestId);
-                if (next.ok) setRemoteRequest(next.request);
-              });
+            onRated={() => {
+              setFulfilmentNotice('Thank you. Your rating is saved.');
+              void refreshQuotes();
             }}
             onClaim={() => {
               const client = authClient();
@@ -361,122 +308,12 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
           </div>
         ) : null}
 
-        {planNotice ? (
-          <p className="rounded-2xl border border-orange-500/30 bg-orange-500/10 px-3 py-2 text-sm font-medium text-navy-950">
-            {planNotice}{' '}
-            <Link href="/app/plan" className="font-bold underline">
-              Your plan
-            </Link>
-          </p>
-        ) : null}
-
-        {aiTip ? (
-          <p className="rounded-2xl border border-border/70 bg-card px-3 py-3 text-sm text-foreground">
-            <span className="font-bold text-navy-950">AI tip: </span>
-            {aiTip}
-          </p>
-        ) : null}
-
-        <div className="flex flex-wrap gap-2">
-          <Button
-            type="button"
-            variant="secondary"
-            className="min-h-11"
-            onClick={() => {
-              void (async () => {
-                const entitlement = await consume('ai_suggestion');
-                if (entitlement.blocked && entitlement.decision.outcome === 'block') {
-                  setPlanNotice(`${entitlement.decision.reason} ${entitlement.decision.nextStep}`);
-                  return;
-                }
-                if (entitlement.decision.outcome === 'warn_at_80') {
-                  setPlanNotice(`${entitlement.decision.reason} ${entitlement.decision.nextStep}`);
-                } else {
-                  setPlanNotice(null);
-                }
-                const hash = request.id.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
-                const current = aiTip ? AI_TIPS.indexOf(aiTip) : -1;
-                const next = (current >= 0 ? current + 1 : hash) % AI_TIPS.length;
-                setAiTip(AI_TIPS[next] ?? AI_TIPS[0]!);
-              })();
-            }}
-          >
-            Get AI tip
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            className="min-h-11"
-            onClick={() => {
-              void (async () => {
-                const entitlement = await consume('send_whatsapp');
-                if (entitlement.blocked && entitlement.decision.outcome === 'block') {
-                  setPlanNotice(`${entitlement.decision.reason} ${entitlement.decision.nextStep}`);
-                  return;
-                }
-                setPlanNotice(
-                  'WhatsApp chat is unlocked on your plan. Keep using in-app chat for now.',
-                );
-              })();
-            }}
-          >
-            Continue on WhatsApp
-          </Button>
-        </div>
-
-        {!booked ? <div className="flex items-center justify-between gap-3">
-          <h2 className="text-sm font-bold text-foreground">Quotes</h2>
-          <Button variant="ghost" onClick={() => setCompare((value) => !value)}>
-            {compare ? 'Hide compare' : 'Compare'}
-          </Button>
-        </div> : null}
-
-        {compare && !booked ? (
-          <div className="overflow-x-auto rounded-2xl border border-border bg-card">
-            <table className="w-full min-w-[28rem] text-left text-sm">
-              <thead className="bg-card-muted text-xs uppercase tracking-wide text-muted-foreground">
-                <tr>
-                  <th className="px-3 py-2">Vendor</th>
-                  <th className="px-3 py-2">Kind</th>
-                  <th className="px-3 py-2">Price</th>
-                  <th className="px-3 py-2">Valid</th>
-                  <th className="px-3 py-2">Rating</th>
-                </tr>
-              </thead>
-              <tbody>
-                {sortedQuotes.map((quote) => (
-                  <tr key={quote.id} className="border-t border-border">
-                    <td className="px-3 py-3 font-semibold">{quote.vendorAlias}</td>
-                    <td className="px-3 py-3 capitalize">
-                      {(quote.quoteKind ?? quote.kind ?? 'custom').replace(/_/g, ' ')}
-                    </td>
-                    <td className="px-3 py-3">{formatNaira(createMoney(quote.priceMinor))}</td>
-                    <td className="px-3 py-3 text-xs text-muted-foreground">
-                      {quote.validUntil
-                        ? new Date(quote.validUntil).toLocaleString('en-NG', {
-                            day: 'numeric',
-                            month: 'short',
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          })
-                        : '—'}
-                    </td>
-                    <td className="px-3 py-3">
-                      {quote.rating != null ? quote.rating.toFixed(1) : 'New'}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : null}
-
         {booked ? (
           <>
             {chosenQuote ? (
               <section aria-label="Your quote" className="space-y-2">
                 <h2 className="text-sm font-bold text-foreground">Your quote</h2>
-                <QuoteCard quote={chosenQuote} disabled chosen onBook={() => undefined} />
+                <QuoteCard quote={chosenQuote} vendor={cardOf(chosenQuote)} />
               </section>
             ) : null}
             {otherQuotes.length > 0 ? (
@@ -486,46 +323,35 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
                 </summary>
                 <div className="mt-3 grid gap-3 sm:grid-cols-2">
                   {otherQuotes.map((quote) => (
-                    <QuoteCard key={quote.id} quote={quote} disabled onBook={() => undefined} />
+                    <QuoteCard key={quote.id} quote={quote} vendor={cardOf(quote)} disabled />
                   ))}
                 </div>
               </details>
             ) : null}
           </>
         ) : (
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-2">
-            {sortedQuotes.map((quote) => (
-              <QuoteCard
-                key={quote.id}
-                quote={quote}
-                disabled={false}
-                onBook={(q) => {
-                  setSelected(q);
-                  setCheckoutOpen(true);
-                }}
-              />
-            ))}
-          </div>
+          <QuotesBoard
+            requestId={requestId}
+            quotes={request.quotes}
+            board={board}
+            onBoard={setBoard}
+            onSelect={(q) => {
+              setSelected(q);
+              setCheckoutOpen(true);
+            }}
+          />
         )}
         </div>
 
         <aside className="hidden space-y-4 lg:sticky lg:top-24 lg:block">
           {!booked ? (
           <div className="rounded-[1.5rem] border border-border/60 bg-card p-5 shadow-sm">
-            <p className="text-xs font-bold uppercase tracking-wide text-orange-text">Checkout summary</p>
-            <p className="mt-2 text-sm text-muted-foreground">
-              Pick a quote, then confirm your booking.
-            </p>
-            <Button
-              className="mt-4 w-full"
-              disabled={!sortedQuotes[0] || request.status === 'booked' || request.status === 'completed'}
-              onClick={() => {
-                setSelected(sortedQuotes[0] ?? null);
-                setCheckoutOpen(true);
-              }}
-            >
-              {request.status === 'booked' || request.status === 'completed' ? 'Already booked' : 'Book best price'}
-            </Button>
+            <p className="text-xs font-bold uppercase tracking-wide text-orange-text">What happens next</p>
+            <ol className="mt-2 list-decimal space-y-1.5 pl-4 text-sm text-muted-foreground">
+              <li>Look at each vendor&apos;s work, ratings and price.</li>
+              <li>Chat first if you have a question.</li>
+              <li>Select one. You see the full cost before you pay.</li>
+            </ol>
           </div>
           ) : null}
         </aside>
@@ -556,24 +382,16 @@ function JobFulfilmentCard({
   busy,
   notice,
   error,
-  rating,
-  comment,
-  onRating,
-  onComment,
   onConfirm,
-  onReview,
+  onRated,
   onClaim,
 }: {
   booking: AppBooking;
   busy: boolean;
   notice: string | null;
   error: string | null;
-  rating: number;
-  comment: string;
-  onRating: (value: number) => void;
-  onComment: (value: string) => void;
   onConfirm: () => void;
-  onReview: () => void;
+  onRated: () => void;
   onClaim: () => void;
 }) {
   const paidOrDone = booking.status === 'paid' || booking.status === 'completed';
@@ -605,18 +423,7 @@ function JobFulfilmentCard({
         </Button>
       ) : null}
       {booking.status === 'completed' && !booking.hasReview ? (
-        <div className="space-y-2">
-          <Input
-            label="Rating (1–5)"
-            inputMode="numeric"
-            value={String(rating)}
-            onChange={(event) => onRating(Math.min(5, Math.max(1, Number(event.target.value) || 1)))}
-          />
-          <Input label="Comment (optional)" value={comment} onChange={(event) => onComment(event.target.value)} />
-          <Button className="min-h-11 w-full" loading={busy} onClick={onReview}>
-            Leave a review
-          </Button>
-        </div>
+        <RatingForm target={{ bookingId: booking.id }} onSaved={onRated} />
       ) : null}
       {booking.status === 'completed' && booking.warrantyEndsAt ? (
         <Button variant="secondary" className="min-h-11 w-full" loading={busy} onClick={onClaim}>
@@ -629,10 +436,10 @@ function JobFulfilmentCard({
   );
 }
 
-function Timeline({ status, vendorCount }: { status: RequestStatus; vendorCount?: number }) {
+function Timeline({ status }: { status: RequestStatus }) {
   const active = statusIndex(status);
   const labels: Record<string, string> = {
-    asking: vendorCount ? `Asking ${vendorCount} vendors` : 'Asking vendors',
+    asking: 'Asking vendors',
   };
   return (
     <ol className="grid grid-cols-5 gap-2 rounded-[1.35rem] border border-border/60 bg-card p-3 shadow-sm">

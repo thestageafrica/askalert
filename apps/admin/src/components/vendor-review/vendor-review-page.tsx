@@ -22,6 +22,7 @@ import { DecisionSection } from './decision-section';
 import { FilesSection } from './files-section';
 import { IdentitySection } from './identity-section';
 import { ProfileSection } from './profile-section';
+import { WorkPhotosSection } from './work-photos-section';
 
 /** One vendor, start to finish: profile, identity, files, checklist, decision. */
 export function VendorReviewPage({ vendorId }: { vendorId: string }) {
@@ -113,6 +114,7 @@ export function VendorReviewPage({ vendorId }: { vendorId: string }) {
       <ProfileSection detail={detail} />
       <IdentitySection detail={detail} role={role} onChanged={load} />
       {filesAllowed ? <FilesSection files={files} error={filesError} /> : null}
+      <WorkPhotosSection vendorId={vendorId} />
       <ChecklistSection detail={detail} role={role} userId={user?.id ?? null} onChanged={load} />
       <DecisionSection detail={detail} role={role} onChanged={load} />
 

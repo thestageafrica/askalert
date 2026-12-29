@@ -17,6 +17,7 @@ describe('media being checked', () => {
   it('says what it is and why it waits', () => {
     expect(html(photo)).toContain('Photo from a vendor, in a chat');
     expect(html(photo)).toContain('It shows a QR code');
+    expect(html({ ...photo!, place: 'portfolio' })).toContain('Photo from a vendor, for their work photos');
     expect(html(voice)).toContain('Voice note from a buyer, in a chat, 12 seconds');
   });
   it('a voice note with no transcript cannot be approved before the words are written', () => {
