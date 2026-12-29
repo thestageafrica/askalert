@@ -318,3 +318,17 @@ a one-way hash of it to recognise them, and an encrypted copy so that we can rep
 - [Finance staff can read support messages about payments. The Privacy Policy's list of who sees what should say so.]
 - [Reply times (8 hours for the first answer, 24 for the next) are internal targets. Nothing in the app promises them. Tell us before
   they are shown to people.]
+
+# Invites and rewards (Phase 16, both Plug switches are OFF)
+
+What the product does: a person shares a code. A new person who joins with it is counted as their friend. Rewards are AskAlert credit,
+money off a plan or a free plan month. They cannot be turned into money.
+
+- [An opened invite link sets one cookie, `aa_invite`, for 30 days. It has a random ID and no name, number or code, and scripts cannot
+  read it. Does it need a line in the cookie notice, or consent before it is set? Draft: "If you open a friend's invite, we remember it
+  in this browser for 30 days so that it counts when you sign up."]
+- [We keep a one-way hash of each verified WhatsApp number or user ID with no end date, also after the account is deleted, so that one
+  number cannot be brought in twice. Is that allowed under the NDPA, and for how long?]
+- [Rewards end after a set time, and are taken back when the friend's job is refunded or lost in a dispute. Credit already spent is
+  never charged. Reward terms are needed before the switch goes on.]
+- [A friend's first name is shown to the person who invited them only if the friend turned that on.]

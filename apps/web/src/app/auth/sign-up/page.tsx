@@ -10,10 +10,12 @@ import { AuthShell } from '../../../components/auth/auth-shell';
 import { GoogleGlyph } from '../../../components/auth/auth-icons';
 import { ConsentFields, defaultConsentState } from '../../../components/auth/consent-fields';
 import { PasswordField } from '../../../components/auth/password-field';
+import { useReferralCode } from '../../../components/auth/referral-code-field';
 import { useAuth } from '../../../lib/auth/auth-provider';
 import { checkEmailRoute, handOffEmail } from '../../../lib/auth/email-handoff';
 import { phoneHintError } from '../../../lib/auth/phone';
 import { safeNextPath, withNext } from '../../../lib/auth/safe-next';
+import { keepTicket, signUpSide } from '../../../lib/plug/referral-code';
 
 type Busy = 'signup' | 'google' | null;
 
@@ -22,6 +24,7 @@ function SignUpForm() {
   const router = useRouter();
   const next = safeNextPath(useSearchParams().get('next'));
   const captcha = useTurnstile(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY);
+  const referral = useReferralCode(signUpSide(next));
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -56,6 +59,9 @@ function SignUpForm() {
       setError('Accept the Terms and Privacy Policy to continue.');
       return;
     }
+    setBusy('signup');
+    const plugTicket = await referral.ticket();
+    setBusy(null);
     const result = await captcha.run(
       (captchaToken) =>
         signUp({
@@ -66,6 +72,7 @@ function SignUpForm() {
           consents,
           next,
           captchaToken,
+          plugTicket,
         }),
       () => setBusy('signup'),
     );
@@ -89,6 +96,7 @@ function SignUpForm() {
   const onGoogle = async () => {
     setError(null);
     setBusy('google');
+    keepTicket(await referral.ticket());
     const result = await signInWithGoogle(next !== '/app/' ? next : undefined);
     if (result.error) {
       setBusy(null);
@@ -140,6 +148,7 @@ function SignUpForm() {
           showStrength
           autoComplete="new-password"
         />
+        {referral.field}
         <ConsentFields value={consents} onChange={setConsents} />
         {error ? (
           <p className="rounded-2xl border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">

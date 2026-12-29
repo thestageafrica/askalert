@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { authClient } from '../../../lib/auth/supabase-auth';
 import { callbackNextPath, withNext } from '../../../lib/auth/safe-next';
+import { claimKeptTicket } from '../../../lib/plug/referral-code';
 
 async function wait(ms: number) {
   await new Promise((resolve) => window.setTimeout(resolve, ms));
@@ -49,6 +50,7 @@ export default function AuthCallbackPage() {
             router.replace('/auth/reset-password/');
             return;
           }
+          await claimKeptTicket();
           router.replace(nextUrl);
           return;
         }
@@ -81,6 +83,7 @@ export default function AuthCallbackPage() {
         router.replace('/auth/reset-password/');
         return;
       }
+      if (data.session) await claimKeptTicket();
       router.replace(data.session ? nextUrl : withNext('/auth/sign-in/', nextUrl));
     }
 

@@ -17,6 +17,7 @@ import { useNotificationsStore } from '../../lib/app/notifications-store';
 import { ConfirmNumberChange } from '../auth/confirm-number-change';
 import { WhatsAppVerifyCard } from '../auth/whatsapp-verify-card';
 import { WhatsAppNumberSection } from '../auth/whatsapp-number-section';
+import { LateCodeCard } from './late-code-card';
 import {
   getPushPermissionState,
   pushStateLabel,
@@ -485,6 +486,7 @@ function AccountViewInner({
               ) : null}
             </div>
           </section>
+          {supabaseConfigured ? <LateCodeCard /> : null}
           </>
         ) : null}
 

@@ -64,6 +64,7 @@ type AuthContextValue = {
     consents: ConsentInput[];
     next?: string;
     captchaToken?: string;
+    plugTicket?: string | null;
   }) => Promise<{ error: string | null; outcome?: SignUpOutcome | null; signedIn?: boolean }>;
   /** Save WhatsApp phone on the profile (used after Google signup). */
   completePhone: (phone: string) => Promise<{ error: string | null }>;
@@ -290,7 +291,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               : await emailLinkSignIn(calls(), email, callbackUrl(input.next), input.captchaToken);
         return { error: error?.message ?? null };
       },
-      async signUp({ email, password, displayName, phone, consents, next, captchaToken }) {
+      async signUp({ email, password, displayName, phone, consents, next, captchaToken, plugTicket }) {
         if (!client) {
           return fail('Supabase is not configured yet.');
         }
@@ -305,6 +306,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           phoneE164,
           redirectTo: callbackUrl(next),
           captchaToken,
+          plugTicket,
         });
         if (result.error) {
           return { error: result.error };

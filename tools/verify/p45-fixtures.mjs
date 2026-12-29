@@ -91,3 +91,15 @@ export async function placed(ctx, ref, status, mode = 'buyer') {
   return who;
 }
 export const refresh = (ctx, who, mode = 'buyer') => ctx.admin.query('select public.plug_refresh($1, $2)', [who.userId, mode]);
+/** What the plug-code function and the link server ask the database for. */
+export const ticketFor = (ctx, code, { source = 'TYPED', mode = 'buyer' } = {}) =>
+  source === 'TYPED'
+    ? service(ctx, 'select public.plug_ticket($1, null, $2, $3) as r', [code, source, mode])
+    : service(ctx, 'select public.plug_ticket(null, (public.plug_link_open($1)->>\'id\')::uuid, $2, $3) as r', [code, source, mode]);
+/** A WhatsApp identity with no account. Give `userId` for someone known only by a WhatsApp user ID. */
+export async function sender(ctx, { bsuid = null } = {}) {
+  const key = bsuid ? `+999${String(randomInt(1_000_000, 9_999_999))}${String(randomInt(1_000, 9_999))}` : phone();
+  const id = (await ctx.admin.query('insert into public.whatsapp_identities (phone_e164, phone_hash, bsuid_hash, last_inbound_at) values ($1, $2, $3, now()) returning id', [key, bsuid ? null : randomUUID(), bsuid])).rows[0].id;
+  return { id, key };
+}
+export const join = (ctx, identityId, code) => service(ctx, 'select public.plug_join_from_whatsapp($1, $2) as r', [identityId, code]);

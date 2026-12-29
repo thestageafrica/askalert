@@ -80,17 +80,6 @@ export function interpolateTemplate(
 }
 
 /**
- * Detects a referral code in the user's first messages:
- * e.g. "PLUG ABC123", "Hi! PLUG-XYZ987", "ref: ABC123", or wa.me prefill.
- */
-export function detectReferralCode(text: string | undefined): string | null {
-  if (!text) return null;
-  const match = /\b(?:PLUG|REF|CODE)\b[\s:=-]*([A-Z0-9]{4,16})\b/i.exec(text);
-  if (!match?.[1]) return null;
-  return match[1].toUpperCase();
-}
-
-/**
  * Rules-first check for "status" / "my requests" intent (no LLM call).
  */
 export function detectStatusIntent(text: string | undefined): boolean {

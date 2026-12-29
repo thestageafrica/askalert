@@ -34,6 +34,12 @@ const ESCROW_BANNED_PATTERNS = [
 /** Wording we withdrew because it is untrue. Banned whatever the escrow flags say. */
 const RETIRED_PATTERNS = [/\bhelps? vendors stay realistic\b/i];
 
+/** Referral copy never promises money (Phase 16). Banned everywhere, whatever the flags say. */
+const REFERRAL_PATTERNS = [/\bfree money\b/i, /\bearn cash\b/i, /\bguaranteed\b/i];
+/** The invite and Plug Track screens may not use these at all. */
+const PLUG_FILE = /[\\/](?:plug|invite)[\\/]|[\\/](?:plug|invite|referral|late-code)[a-z-]*\.tsx?$/;
+const PLUG_BANNED_PATTERNS = [/\bcash\b/i, /\bwithdraw/i, /\bescrow\b/i, /\bprotected\b/i, /\bjust won\b/i, /\bdays? left\b/i];
+
 const SCAN_ROOTS = [
   'apps/web/src',
   'apps/admin/src',
@@ -174,6 +180,7 @@ async function walk(dir) {
 
 async function main() {
   const banned = [
+    ...REFERRAL_PATTERNS,
     ...(escrowWordingAllowed() ? RETIRED_PATTERNS : [...ESCROW_BANNED_PATTERNS, ...RETIRED_PATTERNS]),
   ];
 
@@ -202,7 +209,7 @@ async function main() {
         }
         const emailRoot = EMAIL_ROOTS.some((r) => rel === r);
         const landingRoot = LANDING_ROOTS.some((r) => rel === r);
-        const extra = emailRoot ? EMAIL_BANNED_PATTERNS : landingRoot ? LANDING_BANNED_PATTERNS : [];
+        const extra = emailRoot ? EMAIL_BANNED_PATTERNS : landingRoot ? LANDING_BANNED_PATTERNS : PLUG_FILE.test(file) ? PLUG_BANNED_PATTERNS : [];
         for (const pattern of [...banned, ...extra]) {
           if (pattern.test(snippet.text)) {
             hits.push({

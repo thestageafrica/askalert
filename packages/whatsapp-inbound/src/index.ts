@@ -47,7 +47,6 @@ export {
   advanceVendorIntake,
   buildReturningMenuOutbound,
   buildWelcomeOutbound,
-  detectReferralCode,
   detectStatusIntent,
   formatOpenRequestsStatus,
   interpolateTemplate,

@@ -3,13 +3,13 @@ import {
   DEFAULT_FIRST_CONTACT_CONFIG,
   FIRST_CONTACT_BUTTONS,
   createMemoryStore,
-  detectReferralCode,
   detectStatusIntent,
   processWhatsAppWebhookJob,
   type OpenRequestSummary,
   type VendorIntakeDraft,
   type WhatsAppInboundConfig,
 } from './index';
+import { detectPlugJoin } from './plug-join';
 
 const fcConfig: WhatsAppInboundConfig = {
   phoneNumberId: '1001001001',
@@ -116,11 +116,8 @@ function createFirstContactStore(options?: {
         if (id.id === identityId) id.identityState = state;
       }
     },
-    async recordReferralAttribution(identityId: string, code: string) {
+    async plugJoin({ identityId, code }: { identityId: string; code: string }) {
       referrals.set(identityId, code);
-      for (const id of base.identities.values()) {
-        if (id.id === identityId) id.referralCodeAttributed = code;
-      }
     },
     async incrementFreeRequestsUsed(identityId: string) {
       for (const id of base.identities.values()) {
@@ -184,19 +181,28 @@ function createFirstContactStore(options?: {
 }
 
 describe('Prompt 78: WhatsApp first-contact flow', () => {
-  it('detects referral codes and rules-first status intents', () => {
-    expect(detectReferralCode('Hi! PLUG ABC123')).toBe('ABC123');
-    expect(detectReferralCode('ref: KOLA99')).toBe('KOLA99');
-    expect(detectReferralCode('Hello there')).toBeNull();
+  it('reads an invite code only when it is the whole message', () => {
+    expect(detectPlugJoin('JOIN K7M3QAB9')).toBe('K7M3QAB9');
+    expect(detectPlugJoin(' join k7m3-qab9 ')).toBe('K7M3QAB9');
+    for (const text of ['Hello there', 'JOIN', 'JOIN IVY CLUB IC-7K3M9QAB', 'JOIN K7M3QAB', 'JOIN K7M3QAB0', 'code 1234', 'please JOIN K7M3QAB9 today', undefined]) {
+      expect(detectPlugJoin(text)).toBeNull();
+    }
+  });
+
+  it('knows a status question without asking the assistant', () => {
     expect(detectStatusIntent('status')).toBe(true);
     expect(detectStatusIntent('  My Requests ')).toBe(true);
     expect(detectStatusIntent('I need a plumber')).toBe(false);
   });
 
-  it('new buyer with referral code gets welcome with four choices, stores attribution, and meters outbound', async () => {
+  it('new buyer with an invite code gets the same welcome as anyone, and the code is kept nowhere', async () => {
     const { store, usageEvents, referrals } = createFirstContactStore();
+    const cleared: string[][] = [];
+    const logged: unknown[] = [];
+    store.clearWebhookPayloads = async (ids) => { cleared.push(ids); };
+    store.log = (line) => { logged.push(line); };
     const res = await processWhatsAppWebhookJob({
-      payload: makeTextPayload('2348031000001', 'wamid.fc.1', 'Hi! PLUG ADA777'),
+      payload: makeTextPayload('2348031000001', 'wamid.fc.1', 'JOIN K7M3QAB9'),
       eventIds: ['evt-1'],
       store,
       config: fcConfig,
@@ -215,8 +221,12 @@ describe('Prompt 78: WhatsApp first-contact flow', () => {
       FIRST_CONTACT_BUTTONS.VENDOR,
       FIRST_CONTACT_BUTTONS.HUMAN,
     ]);
-    expect([...referrals.values()]).toEqual(['ADA777']);
+    expect([...referrals.values()]).toEqual(['K7M3QAB9']);
     expect(usageEvents.length).toBe(1);
+    expect(cleared).toEqual([['evt-1']]);
+    const kept = JSON.stringify([[...store.messages.values()], [...store.outbox.values()], logged]);
+    expect(kept).toContain('[invite code]');
+    expect(kept).not.toContain('K7M3');
   });
 
   it('new vendor completes category -> state -> area -> business name and receives web onboarding claim link', async () => {

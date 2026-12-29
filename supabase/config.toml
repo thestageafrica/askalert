@@ -120,3 +120,7 @@ verify_jwt = false
 # bearer token), then the 1-per-30-seconds and 10-per-hour limits in the database.
 [functions.send-test-push]
 verify_jwt = false
+
+# Public by design: a new person has no session. Turnstile, the limits and the link server's secret are checked inside.
+[functions.plug-code]
+verify_jwt = false

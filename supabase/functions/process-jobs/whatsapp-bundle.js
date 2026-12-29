@@ -12614,12 +12614,6 @@ var DEFAULT_FIRST_CONTACT_CONFIG = {
 function interpolateTemplate(template, vars) {
   return template.replace(/\{\{(\w+)\}\}/g, (_match, key) => vars[key] ?? "");
 }
-function detectReferralCode(text3) {
-  if (!text3) return null;
-  const match = /\b(?:PLUG|REF|CODE)\b[\s:=-]*([A-Z0-9]{4,16})\b/i.exec(text3);
-  if (!match?.[1]) return null;
-  return match[1].toUpperCase();
-}
 function detectStatusIntent(text3) {
   if (!text3) return false;
   const normalized = text3.trim().toLowerCase().replace(/\s+/g, " ");
@@ -13485,6 +13479,13 @@ The group is for club news. Do not share phone numbers, bank details or payment 
   }
 }
 
+// packages/whatsapp-inbound/src/plug-join.ts
+var PLUG_CODE_STORED_AS = "[invite code]";
+function detectPlugJoin(text3) {
+  const match = /^\s*JOIN[\s:]+([A-HJKMNP-Z2-9]{4})[\s-]?([A-HJKMNP-Z2-9]{4})\s*[.!]?\s*$/i.exec(text3 ?? "");
+  return match?.[1] && match[2] ? (match[1] + match[2]).toUpperCase() : null;
+}
+
 // packages/whatsapp-inbound/src/chat-media-copy.ts
 var noun = (kind) => kind === "voice" ? "voice note" : "photo";
 var VOICE_PAID_COPY = "Voice notes are part of paid plans. Please type your message instead.";
@@ -13782,6 +13783,8 @@ async function processInboundEventInner(event, config, baseStore, ctx, claude, m
     await store.recordRefusedContact({ reason: refused, ...detectCommandKeyword(event.text) === "stop" ? { stopPhone: phoneE164, stopUserIdHash: userIdHash } : { stopPhone: null } });
     return { outbox: 0, refused: true };
   }
+  const plugCode = detectPlugJoin(event.text);
+  if (plugCode) event = { ...event, text: "Hello" };
   const phoneHash = isUsernameAccountKey(phoneE164) ? null : await hashPhoneE164(phoneE164, config.phoneHashSecret);
   const inboundAt = new Date(event.timestamp * 1e3).toISOString();
   const { identity, created } = await store.upsertIdentity({
@@ -13949,7 +13952,7 @@ async function processInboundEventInner(event, config, baseStore, ctx, claude, m
     }
     const loginCode = store.signIn ? detectLoginCode(event.text) : null;
     const clubCode = detectClubJoinCode(event.text);
-    const rawBody = (loginCode ? "[sign-in code]" : clubCode ? CLUB_CODE_STORED_AS : event.text) ?? (event.kind === "unsupported" ? "[unsupported]" : event.kind === "audio" ? "[voice note]" : null);
+    const rawBody = (loginCode ? "[sign-in code]" : clubCode ? CLUB_CODE_STORED_AS : plugCode ? PLUG_CODE_STORED_AS : event.text) ?? (event.kind === "unsupported" ? "[unsupported]" : event.kind === "audio" ? "[voice note]" : null);
     let storedBody = rawBody;
     let filtered = false;
     if (storedBody) {
@@ -14001,6 +14004,7 @@ async function processInboundEventInner(event, config, baseStore, ctx, claude, m
         humanControlled: Boolean(thread.humanControlled)
       });
     }
+    if (plugCode) await store.plugJoin?.({ identityId: identity.id, code: plugCode });
     if (store.signIn && !identity.blocked && !refused) {
       const answer = loginCode || event.replyId ? null : /^\s*([12])\s*$/.exec(event.text ?? "")?.[1];
       const aboutChat = Boolean(event.contextWamid && store.isVendorMessage && await store.isVendorMessage(identity.id, event.contextWamid));
@@ -14816,11 +14820,6 @@ Open: ${link}`,
       if (pending.kind === "vendor_lead_pick" && leadPick) {
       }
     }
-    const detectedReferral = detectReferralCode(event.text);
-    if (detectedReferral && !identity.referralCodeAttributed && store.recordReferralAttribution) {
-      await store.recordReferralAttribution(identity.id, detectedReferral, inboundAt);
-      identity.referralCodeAttributed = detectedReferral;
-    }
     if (keyword === "human" || event.replyId === FIRST_CONTACT_BUTTONS.HUMAN) {
       if (store.setHumanControlled) {
         await store.setHumanControlled(thread.id, true);
@@ -15462,7 +15461,7 @@ async function processWhatsAppWebhookJob(input) {
     inboundProcessed += 1;
     outboxWritten += result.outbox;
     if (result.retry) retryCode = result.errorCode ?? "stt_upstream";
-    if (result.refused || result.clearPayload) refusedAny = true;
+    if (result.refused || result.clearPayload || detectPlugJoin(event.text)) refusedAny = true;
   }
   if (retryCode) {
     return {

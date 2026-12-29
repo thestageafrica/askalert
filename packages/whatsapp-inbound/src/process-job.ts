@@ -49,7 +49,6 @@ import {
   advanceVendorIntake,
   buildReturningMenuOutbound,
   buildWelcomeOutbound,
-  detectReferralCode,
   detectStatusIntent,
   formatOpenRequestsStatus,
   interpolateTemplate,
@@ -64,6 +63,7 @@ import { decideEntitlementGate } from './entitlement-gate';
 import { handleBankButton, handleBankText, redactAccountNumbers, type BankInboundDeps } from './bank-inbound';
 import { handleBookingButton, handleBookingText, handleQuoteButton, handleQuoteText, type BookingInboundDeps, type BookingReply } from './booking-inbound';
 import { CLUB_CODE_STORED_AS, clubJoinReply, detectClubJoinCode, type ClubJoinResult } from './club-join';
+import { PLUG_CODE_STORED_AS, detectPlugJoin } from './plug-join';
 import { assertLogSafe } from './log-safe';
 import { inboundEventToCapture } from './map-capture';
 import { initialOutboxStatus } from './outbox-status';
@@ -204,11 +204,8 @@ export type WhatsAppStore = {
   clubJoin?: (input: { senderPhoneE164: string; code: string; wamid: string; identityId: string | null }) => Promise<ClubJoinResult>;
   loadFirstContactConfig?: () => Promise<FirstContactConfig>;
   updateIdentityState?: (identityId: string, state: IdentityState) => Promise<void>;
-  recordReferralAttribution?: (
-    identityId: string,
-    code: string,
-    at: string,
-  ) => Promise<void>;
+  /** "JOIN <code>" from a friend's invite. Says nothing back: the sender never learns whether a code exists. */
+  plugJoin?: (input: { identityId: string; code: string }) => Promise<void>;
   incrementFreeRequestsUsed?: (identityId: string) => Promise<void>;
   createClaimToken?: (input: {
     identityId: string;
@@ -850,6 +847,10 @@ async function processInboundEventInner(
     return { outbox: 0, refused: true };
   }
 
+  // An invite code: noted for later, then the message is an ordinary hello. The code goes no further than this.
+  const plugCode = detectPlugJoin(event.text);
+  if (plugCode) event = { ...event, text: 'Hello' };
+
   const phoneHash = isUsernameAccountKey(phoneE164) ? null : await hashPhoneE164(phoneE164, config.phoneHashSecret);
   const inboundAt = new Date(event.timestamp * 1000).toISOString();
 
@@ -1044,7 +1045,7 @@ async function processInboundEventInner(
     const clubCode = detectClubJoinCode(event.text);
     // A sign-in or join code is a secret: staff reading the chat never see it.
     const rawBody =
-      (loginCode ? '[sign-in code]' : clubCode ? CLUB_CODE_STORED_AS : event.text) ??
+      (loginCode ? '[sign-in code]' : clubCode ? CLUB_CODE_STORED_AS : plugCode ? PLUG_CODE_STORED_AS : event.text) ??
       (event.kind === 'unsupported'
         ? '[unsupported]'
         : event.kind === 'audio'
@@ -1116,6 +1117,8 @@ async function processInboundEventInner(
         humanControlled: Boolean(thread.humanControlled),
       });
     }
+
+    if (plugCode) await store.plugJoin?.({ identityId: identity.id, code: plugCode });
 
     // Sign-in comes before the menus, a staff takeover and quiet hours: the person is waiting at the screen.
     if (store.signIn && !identity.blocked && !refused) {
@@ -2063,17 +2066,6 @@ async function processInboundEventInner(
       }
     }
 
-    // Prompt 78: detect referral attribution (e.g. "PLUG ABC123") on first messages.
-    const detectedReferral = detectReferralCode(event.text);
-    if (
-      detectedReferral &&
-      !identity.referralCodeAttributed &&
-      store.recordReferralAttribution
-    ) {
-      await store.recordReferralAttribution(identity.id, detectedReferral, inboundAt);
-      identity.referralCodeAttributed = detectedReferral;
-    }
-
     if (keyword === 'human' || event.replyId === FIRST_CONTACT_BUTTONS.HUMAN) {
       if (store.setHumanControlled) {
         await store.setHumanControlled(thread.id, true);
@@ -2844,7 +2836,7 @@ export async function processWhatsAppWebhookJob(
     outboxWritten += result.outbox;
     if (result.retry) retryCode = result.errorCode ?? 'stt_upstream';
     // The stored webhook still holds a join code: it goes with the refused ones.
-    if (result.refused || result.clearPayload) refusedAny = true;
+    if (result.refused || result.clearPayload || detectPlugJoin(event.text)) refusedAny = true;
   }
 
   if (retryCode) {

@@ -234,15 +234,9 @@ export function createSupabaseWhatsAppStore(
         .eq('id', identityId);
     },
 
-    async recordReferralAttribution(identityId: string, code: string, at: string) {
-      await client
-        .from('whatsapp_identities')
-        .update({
-          referral_code_attributed: code,
-          referral_attributed_at: at,
-        })
-        .eq('id', identityId)
-        .is('referral_code_attributed', null);
+    async plugJoin(input: { identityId: string; code: string }) {
+      const { error } = await client.rpc('plug_join_from_whatsapp', { p_identity: input.identityId, p_code: input.code });
+      if (error) log({ event: 'plug_join_error', code: error.code ?? 'unknown' });
     },
 
     async incrementFreeRequestsUsed(identityId: string) {
