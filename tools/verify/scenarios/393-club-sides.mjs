@@ -26,6 +26,7 @@ export const tests = [
     name: 'each side charges its own wallet and shows in its own usage; the other wallet cannot pay',
     async run(ctx) {
       const sup = await club.staff(ctx, 'admin_super');
+      await club.flip(ctx, 'club_whatsapp_join', false);
       await fee(ctx, sup, 'import', 20000);
       await fee(ctx, sup, 'export', 30000);
       await club.flip(ctx, 'usage_history', true);
@@ -55,6 +56,7 @@ export const tests = [
       await fee(ctx, sup, 'import', 0);
       await fee(ctx, sup, 'export', 0);
       await club.flip(ctx, 'usage_history', false);
+      await club.flip(ctx, 'club_whatsapp_join', true);
       await club.flip(ctx, 'club_enabled', false);
     },
   },

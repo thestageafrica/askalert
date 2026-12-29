@@ -8,12 +8,15 @@ const CHAIN = ['20261211000360_club_shell', '20261211000361_club_products', '202
   '20261211000418_club_privacy_fixes', '20261211000419_club_images_requests',
   '20261211000420_club_product_pages', '20261211000421_club_reviews',
   '20261211000422_club_savings_claims', '20261211000423_club_staff_tools',
-  '20261211000424_club_dollar_payments', '20261211000425_club_staff_reads'];
+  '20261211000424_club_dollar_payments', '20261211000425_club_staff_reads', '20261211000430_club_join_codes',
+  '20261211000431_club_group_links', '20261211000432_club_leave'];
 
 export const tests = [
   {
     name: 'milestones go in order, a pickup code works once, and collecting makes a member',
     async run(ctx) {
+      // Collecting makes a member only where joining needs no WhatsApp code.
+      await club.flip(ctx, 'club_whatsapp_join', false);
       const me = await club.buyer(ctx);
       const made = await club.openBatch(ctx, { target: 1 }, [me]);
       const order = await club.checkout(ctx, me, made.batchId);
@@ -37,6 +40,7 @@ export const tests = [
       await club.one(ctx, made.sup, "select public.admin_club_claims($1, 'refunded', 500000) as r", [claim.id]);
       const refunds = await ctx.admin.query('select amount_minor, kind from public.refunds where payment_id = $1', [order.payment_id]);
       assert.deepEqual(refunds.rows, [{ amount_minor: 500000, kind: 'partial' }]);
+      await club.flip(ctx, 'club_whatsapp_join', true);
     },
   },
   {

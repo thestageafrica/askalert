@@ -8,8 +8,9 @@ export const tests = [
     name: 'with the club off, no member function answers and no picture opens',
     async run(ctx) {
       const rows = (await ctx.admin.query("select key, enabled from public.feature_switches where key like 'club%' order by key")).rows;
-      assert.deepEqual(rows.map((r) => r.key), ['club_dollar_payments', 'club_enabled', 'club_payments', 'club_savings_claims']);
-      assert.ok(rows.every((r) => !r.enabled), JSON.stringify(rows));
+      assert.deepEqual(rows.map((r) => r.key), ['club_dollar_payments', 'club_enabled', 'club_payments', 'club_savings_claims', 'club_whatsapp_join']);
+      // Joining by code is on from the start, but does nothing until the club itself is.
+      assert.deepEqual(rows.filter((r) => r.enabled).map((r) => r.key), ['club_whatsapp_join']);
       await club.scannerOn(ctx);
       const made = await club.makeBatch(ctx);
       const pic = await club.picture(ctx, made.sup, 'product', made.productId);
@@ -20,6 +21,7 @@ export const tests = [
         ['select public.club_my_requests() as r', []], ["select public.club_request_product('Fan', '', 1) as r", []], ['select public.club_wish($1, true) as r', [made.productId]],
         ['select public.club_product_reviews($1) as r', [made.productId]], ["select public.club_save_review($1, 5, '') as r", [id]], ['select public.club_dollar_quote($1) as r', [id]],
         ['select public.club_choose_dollars($1, true) as r', [id]], ["select public.club_checkout($1, 1, 'preorder-v1') as r", [made.batchId]],
+        ["select public.club_join_code_start('import', 'club_group_v1', $1) as r", [id]], ["select public.my_club_group('import') as r", []],
       ]) assert.match((await club.refusedFor(ctx, me, sql, params)) ?? 'allowed', /club_off/, sql);
       assert.equal(await club.opens(ctx, me, pic.path), false);
       assert.deepEqual(await club.one(ctx, me, 'select public.my_club_access() as r', []), { import: false, export: false });

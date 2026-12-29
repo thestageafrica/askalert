@@ -10,6 +10,8 @@ export const tests = [
   {
     name: 'an export holds only the listed columns, and its rows are the list’s rows',
     async run(ctx) {
+      // Collecting makes a member only where joining needs no WhatsApp code.
+      await club.flip(ctx, 'club_whatsapp_join', false);
       const { me, sup, batchId, order } = await club.delivered(ctx);
       const ops = await club.staff(ctx, 'admin_operations');
       const seen = await list(ctx, sup, 'orders', { batch: batchId });
@@ -24,6 +26,7 @@ export const tests = [
       assert.deepEqual([Object.keys(row).sort(), row.orders], [['joined_at', 'level', 'orders', 'side', 'user_id'], 1]);
       const log = await ctx.admin.query("select payload from public.audit_log where action = 'club_exported' and actor = $1", [ops.userId]);
       assert.equal(log.rowCount, 2);
+      await club.flip(ctx, 'club_whatsapp_join', true);
     },
   },
   {
