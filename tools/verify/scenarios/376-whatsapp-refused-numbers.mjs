@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { newNumber, waConfig, waPhone } from '../wa-client.mjs';
 
-/** Migration 445 replaced a function made here, so it comes off first and goes back on after. */
-const later = (dir, ext) => readFileSync(new URL(`../../../supabase/${dir}/20261211000445_whatsapp_user_ids${ext}`, import.meta.url), 'utf8');
+/** Migrations 445 and 507 changed functions made before them, so they come off first, newest first, and go back on after. */
+const LATER = ['445_whatsapp_user_ids', '507_whatsapp_window'];
+const later = (name, dir, ext) => readFileSync(new URL(`../../../supabase/${dir}/20261211000${name}${ext}`, import.meta.url), 'utf8');
 const sql = (dir, ext) => readFileSync(new URL(`../../../supabase/${dir}/20261211000315_whatsapp_refused_numbers${ext}`, import.meta.url), 'utf8');
 
 export const title = 'A WhatsApp number that cannot be answered leaves a count and nothing else';
@@ -75,12 +76,19 @@ export const tests = [
     name: 'migration 315 rolls back and applies again',
     async run(ctx) {
       const has = async () => (await ctx.admin.query("select to_regclass('public.whatsapp_refused_daily') is not null as yes")).rows[0].yes;
-      await ctx.admin.query(later('rollbacks', '.down.sql'));
+      // Migration 481 has a trigger on a column of 445. It steps aside, and goes back exactly as the database had it.
+      const kept = async () => (await ctx.admin.query("select pg_get_triggerdef(oid) as def, tgenabled as state from pg_trigger where tgname = 'plug_remember_user_id' and tgrelid = 'public.whatsapp_identities'::regclass")).rows;
+      const trigger = await kept();
+      assert.equal(trigger.length, 1);
+      await ctx.admin.query('drop trigger plug_remember_user_id on public.whatsapp_identities');
+      for (const name of [...LATER].reverse()) await ctx.admin.query(later(name, 'rollbacks', '.down.sql'));
       await ctx.admin.query(sql('rollbacks', '.down.sql'));
       assert.equal(await has(), false);
       await ctx.admin.query(sql('migrations', '.sql'));
-      await ctx.admin.query(later('migrations', '.sql'));
+      for (const name of LATER) await ctx.admin.query(later(name, 'migrations', '.sql'));
+      await ctx.admin.query(trigger[0].def);
       assert.equal(await has(), true);
+      assert.deepEqual(await kept(), trigger);
     },
   },
 ];
