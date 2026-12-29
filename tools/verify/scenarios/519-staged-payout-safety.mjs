@@ -17,6 +17,9 @@ const balanced = async (ctx, paymentId) => {
   assert.equal(l.d, l.c);
 };
 
+/** The two-part payment fee that went back: a refund line of its own (migration 500). */
+const feeBack = async (ctx, x) => (await row(ctx, "select coalesce(sum(amount_minor), 0)::int as n from public.refunds where payment_id = $1 and covers = 'two_part_fee'", [x.payment.payment_id])).n;
+
 export const tests = [
   {
     name: 'switched off half way: a paid booking keeps its parts to the end; a quote not yet paid becomes one payment',
@@ -73,7 +76,7 @@ export const tests = [
       assert.ok(s.refunds_minor > JOB * 0.58 && s.refunds_minor < JOB * 0.62, `about the last 60 percent, got ${s.refunds_minor}`);
       assert.deepEqual((await partRows(ctx, x.bookingId)).map((p) => p.state), ['paid', 'cancelled']);
       assert.equal((await row(ctx, "select coalesce(sum(vendor_recovery_minor), 0)::int as n from public.refunds where payment_id = $1", [x.payment.payment_id])).n, 0);
-      const fee = await row(ctx, "select coalesce(sum(amount_minor), 0)::int as n from public.refunds where payment_id = $1 and covers <> 'price'", [x.payment.payment_id]);
+      const fee = await row(ctx, "select coalesce(sum(amount_minor), 0)::int as n from public.refunds where payment_id = $1 and covers = 'processing_fee'", [x.payment.payment_id]);
       assert.equal(fee.n, 0, 'the provider charge is not paid by AskAlert');
       await balanced(ctx, x.payment.payment_id);
     },
@@ -88,8 +91,8 @@ export const tests = [
       await paidOut(ctx, finance, a.id);
       const claim = await dispute(ctx, x);
       await withSetting(ctx, 'staged_refund_sent_parts', 2, () => resolve(ctx, x.ops, claim, 'refund_full'));
-      assert.equal((await state(ctx, x)).refunds_minor, JOB + TWO_FEE);
-      assert.equal((await row(ctx, 'select vendor_recovery_minor as n from public.refunds where payment_id = $1', [x.payment.payment_id])).n, a.amount_minor);
+      assert.deepEqual([(await state(ctx, x)).refunds_minor, await feeBack(ctx, x)], [JOB, TWO_FEE]);
+      assert.equal((await row(ctx, "select vendor_recovery_minor as n from public.refunds where payment_id = $1 and covers = 'price'", [x.payment.payment_id])).n, a.amount_minor);
     },
   },
   {
@@ -115,7 +118,7 @@ export const tests = [
       const x = await partsJob(ctx);
       await rpc(ctx, x.ops, "select public.refund_booking_payment($1, 'vendor_cancelled', 'The vendor cannot come') as r", [x.payment.payment_id]);
       const s = await state(ctx, x);
-      assert.deepEqual([s.stage, s.refunds_minor], ['cancelled', JOB + TWO_FEE], 'everything the buyer paid except the processing fee');
+      assert.deepEqual([s.stage, s.refunds_minor, await feeBack(ctx, x)], ['cancelled', JOB, TWO_FEE], 'everything the buyer paid except the processing fee');
       assert.deepEqual((await partRows(ctx, x.bookingId)).map((p) => p.state), ['cancelled', 'cancelled']);
       await balanced(ctx, x.payment.payment_id);
     },

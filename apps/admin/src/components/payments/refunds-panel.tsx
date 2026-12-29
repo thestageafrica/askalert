@@ -93,6 +93,7 @@ export function RefundsPanel() {
                     <p className="text-sm font-extrabold tabular-nums">
                       <Link href={paymentHref(row.payment_id)} className="inline-flex min-h-11 items-center underline">{formatNairaFromKobo(row.amount_minor)}</Link>
                       {row.fee_minor > 0 ? <span className="font-normal text-muted-foreground"> (includes {formatNairaFromKobo(row.fee_minor)} processing fee)</span> : null}
+                      {row.two_part_minor ? <span className="font-normal text-muted-foreground"> (includes {formatNairaFromKobo(row.two_part_minor)} two-part payment fee)</span> : null}
                     </p>
                     <StatusBadge tone={row.state === 'sending' ? 'accent' : 'warning'}>{row.state === 'sending' ? 'Sending' : 'Approved'}</StatusBadge>
                   </div>

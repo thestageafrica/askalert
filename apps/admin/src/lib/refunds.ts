@@ -12,6 +12,8 @@ export const refundQueueSchema = z.object({
       payment_ref: z.string().nullable(),
       amount_minor: z.number(),
       fee_minor: z.number(),
+      // Older databases do not send it.
+      two_part_minor: z.number().optional(),
       approved_at: z.string(),
       state: z.enum(['approved', 'sending']),
       attempt_id: z.string().nullable(),

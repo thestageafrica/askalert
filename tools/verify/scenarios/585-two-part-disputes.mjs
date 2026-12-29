@@ -28,13 +28,13 @@ const after = async (ctx, x) => {
 
 export const tests = [
   {
-    name: 'refund in full: the price of the part that was kept back goes to the buyer; part 1 and the fee stay; nothing to recover',
+    name: 'refund in full: the price of the part that was kept back goes to the buyer with the fee on it; part 1 stays; nothing to recover',
     async run(ctx) {
       const x = await halfSent(ctx);
       assert.equal((await partRows(ctx, x.bookingId))[1].state, 'paused');
       await resolve(ctx, x.ops, x.claim, 'refund_full');
       const r = await after(ctx, x);
-      assert.deepEqual([r.stage, r.parts, r.recover, r.feeBack], ['cancelled', ['paid', 'cancelled'], 0, 0]);
+      assert.deepEqual([r.stage, r.parts, r.recover, r.feeBack], ['cancelled', ['paid', 'cancelled'], 0, FEE]);
       assert.ok(Math.abs(r.refunded - PRICE * 0.6) <= 2, `the last 60 percent, got ${r.refunded}`);
     },
   },
@@ -44,7 +44,7 @@ export const tests = [
       const x = await halfSent(ctx);
       await resolve(ctx, x.ops, x.claim, 'refund_partial', { amount: 1000000 });
       const r = await after(ctx, x);
-      assert.deepEqual([r.stage, r.refunded, r.parts, r.recover, r.feeBack], ['done', 1000000, ['paid', 'due'], 0, 0]);
+      assert.deepEqual([r.stage, r.refunded, r.parts, r.recover, r.feeBack], ['done', 1000000, ['paid', 'due'], 0, FEE / 6]);
       assert.equal(r.amounts[0], x.first.amount_minor);
     },
   },
@@ -54,7 +54,7 @@ export const tests = [
       const x = await halfSent(ctx);
       await resolve(ctx, x.ops, x.claim, 'split', { amount: 8000000 });
       const r = await after(ctx, x);
-      assert.deepEqual([r.stage, r.refunded, r.parts, r.feeBack], ['done', 8000000, ['paid', 'cancelled'], 0]);
+      assert.deepEqual([r.stage, r.refunded, r.parts, r.feeBack], ['done', 8000000, ['paid', 'cancelled'], FEE]);
       assert.ok(r.recover > 0, 'the extra comes from part 1');
     },
   },
@@ -97,13 +97,13 @@ export const tests = [
       const x = await partsJob(ctx, { start: 40, amount: PRICE });
       await rpc(ctx, x.ops, "select public.refund_booking_payment($1, 'vendor_cancelled', 'The vendor cannot come') as r", [x.payment.payment_id]);
       const r = await after(ctx, x);
-      assert.deepEqual([r.refunded, r.parts, r.feeBack], [PRICE + FEE, ['cancelled', 'cancelled'], FEE]);
+      assert.deepEqual([r.refunded, r.parts, r.feeBack], [PRICE, ['cancelled', 'cancelled'], FEE], 'the fee is a line of its own');
       const y = await partsJob(ctx, { start: 40, amount: PRICE });
       const boss = await staff(ctx, 'admin_super');
       await rpc(ctx, boss, "select public.refund_booking_payment($1, 'admin_goodwill', 'A first part of it', 4000000) as r", [y.payment.payment_id]);
       await rpc(ctx, boss, "select public.refund_booking_payment($1, 'vendor_cancelled', 'The vendor cannot come') as r", [y.payment.payment_id]);
       const two = await after(ctx, y);
-      assert.deepEqual([two.refunded, two.feeBack], [PRICE + FEE, FEE], 'two refunds return the fee once');
+      assert.deepEqual([two.refunded, two.feeBack], [PRICE, FEE], 'two refunds return the fee once');
       await partsOff(ctx);
     },
   },

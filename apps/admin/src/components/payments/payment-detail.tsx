@@ -344,7 +344,7 @@ export function PaymentDetail() {
           <ul className="space-y-1 text-sm">
             {list.map((f) => (
               <li key={f.id}>
-                {money(f.amount_minor)}{f.covers === 'processing_fee' ? ' (processing fee)' : ''} · {statusLabel(f.status)} · approved by {f.approved_by} on {when(f.approved_at)}
+                {money(f.amount_minor)}{f.covers === 'processing_fee' ? ' (processing fee)' : f.covers === 'two_part_fee' ? ' (two-part payment fee)' : ''} · {statusLabel(f.status)} · approved by {f.approved_by} on {when(f.approved_at)}
               </li>
             ))}
           </ul>
