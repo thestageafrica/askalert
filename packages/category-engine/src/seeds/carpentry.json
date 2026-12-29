@@ -6,7 +6,7 @@
   "pricing_mode": "quote",
   "negotiation": "assisted",
   "autopilot_max_rounds": 1,
-  "commission_pct": 10,
+  "commission_pct": 0,
   "escrow": {
     "mode": "none",
     "default_hold_pct": 0,

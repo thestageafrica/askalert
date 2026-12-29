@@ -1,42 +1,20 @@
-'use client';
+import { Card, Section } from '@askalert/ui';
 
-import { useMemo } from 'react';
-import { buildDirectSplitCheckout, createMoney, formatNaira } from '@askalert/payments/browser';
-import { Card, Section, cn } from '@askalert/ui';
-import {
-  DEMO_COMMISSION_PCT,
-  DEMO_FEE_BEARER,
-  DEMO_PROCESSING_FEE_MINOR,
-  DEMO_TOTAL_MINOR,
-} from '../../lib/app/mock-data';
+/** No amounts here: an example with the vendor's share in it would show the commission rate to a buyer. */
+const STEPS = [
+  { title: 'You see the full price first', text: 'The invoice shows the job, any fee and VAT before you pay.' },
+  { title: 'You pay AskAlert once', text: 'Card, bank transfer or USSD, through Flutterwave.' },
+  { title: 'The vendor does the work', text: 'You confirm it in the app when the job is done.' },
+  { title: 'AskAlert pays the vendor', text: 'If something goes wrong, open a dispute and a person looks at it.' },
+];
 
 export function ProtectSlider() {
-  const split = useMemo(
-    () =>
-      buildDirectSplitCheckout({
-        totalMinor: DEMO_TOTAL_MINOR,
-        currency: 'NGN',
-        commissionPct: DEMO_COMMISSION_PCT,
-        processingFeeMinor: DEMO_PROCESSING_FEE_MINOR,
-        feeBearer: DEMO_FEE_BEARER,
-        vendorSubaccountId: 'RS_demo_landing',
-        txRef: 'landing_demo',
-        redirectUrl: 'https://www.askalert.com/app/payment/return/',
-        customer: { email: 'demo@askalert.ng' },
-      }),
-    [],
-  );
-
-  const total = createMoney(DEMO_TOTAL_MINOR);
-  const commission = createMoney(split.commissionMinor);
-  const vendorShare = createMoney(split.vendorShareMinor);
-
   return (
     <Section
       id="protect"
       eyebrow="Payments"
       title="Pay once. Vendors get paid fairly."
-      description="You pay AskAlert through Flutterwave. AskAlert keeps its commission and pays the vendor their share. AskAlert is not a bank."
+      description="You pay AskAlert through Flutterwave. AskAlert pays the vendor. AskAlert is not a bank."
       className="scroll-mt-24"
     >
       <div className="grid gap-6 lg:grid-cols-[0.95fr_1.05fr] lg:items-stretch">
@@ -55,7 +33,7 @@ export function ProtectSlider() {
             <ul className="mt-5 space-y-3 text-sm text-surface/80">
               {[
                 'One checkout — no surprise fees in the browser',
-                'The vendor’s share and our commission are worked out the same way every time',
+                'A receipt for every payment, kept in your account',
                 'Your contact stays private until payment',
               ].map((item) => (
                 <li key={item} className="flex gap-2">
@@ -65,50 +43,21 @@ export function ProtectSlider() {
               ))}
             </ul>
           </Card>
-
-          <div className="grid gap-3 sm:grid-cols-3">
-            {[
-              { label: 'You pay', value: formatNaira(total), tone: 'bg-card' },
-              {
-                label: 'Vendor share',
-                value: formatNaira(vendorShare),
-                tone: 'bg-success/10 border-success/25',
-              },
-              {
-                label: 'AskAlert commission',
-                value: formatNaira(commission),
-                tone: 'bg-orange-500/10 border-orange-500/25',
-              },
-            ].map((item) => (
-              <Card key={item.label} className={cn('border p-4', item.tone)}>
-                <p className="text-xs font-semibold text-muted-foreground">{item.label}</p>
-                <p className="mt-2 text-lg font-extrabold tracking-tight text-foreground">
-                  {item.value}
-                </p>
-              </Card>
-            ))}
-          </div>
         </div>
 
         <Card className="flex flex-col p-6 sm:p-8">
-          <p className="text-sm font-bold text-foreground">Example</p>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Example job total {formatNaira(total)}
-          </p>
-          <dl className="mt-8 space-y-3 text-sm">
-            <div className="flex justify-between gap-3">
-              <dt className="text-muted-foreground">Total charged</dt>
-              <dd className="font-semibold">{formatNaira(total)}</dd>
-            </div>
-            <div className="flex justify-between gap-3">
-              <dt className="text-muted-foreground">Vendor share</dt>
-              <dd className="font-semibold">{formatNaira(vendorShare)}</dd>
-            </div>
-            <div className="flex justify-between gap-3">
-              <dt className="text-muted-foreground">AskAlert commission</dt>
-              <dd className="font-semibold">{formatNaira(commission)}</dd>
-            </div>
-          </dl>
+          <p className="text-sm font-bold text-foreground">How it works</p>
+          <ol className="mt-5 space-y-5">
+            {STEPS.map((step, i) => (
+              <li key={step.title} className="flex gap-4">
+                <span className="grid size-9 shrink-0 place-items-center rounded-full bg-orange-500 text-sm font-extrabold text-navy-950" aria-hidden>{i + 1}</span>
+                <div>
+                  <p className="font-bold text-foreground">{step.title}</p>
+                  <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{step.text}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
         </Card>
       </div>
     </Section>

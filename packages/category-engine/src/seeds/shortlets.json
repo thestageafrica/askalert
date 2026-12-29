@@ -6,7 +6,7 @@
   "pricing_mode": "rate_card",
   "negotiation": "assisted",
   "autopilot_max_rounds": 2,
-  "commission_pct": 10,
+  "commission_pct": 0,
   "escrow": {
     "mode": "buyer_selectable",
     "default_hold_pct": 60,
