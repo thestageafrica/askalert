@@ -44,6 +44,8 @@ type AdminAuthContextValue = {
   user: AdminUser | null;
   role: AdminUiRole | null;
   supabaseConfigured: boolean;
+  /** False until the second step was looked at for this sign-in. */
+  mfaChecked: boolean;
   mfaRequired: boolean;
   mfaVerified: boolean;
   pendingMfaFactorId: string | null;
@@ -87,6 +89,7 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
   const [user, setUser] = useState<AdminUser | null>(null);
   const [role, setRole] = useState<AdminUiRole | null>(null);
+  const [mfaChecked, setMfaChecked] = useState(false);
   const [mfaRequired, setMfaRequired] = useState(false);
   const [mfaVerified, setMfaVerified] = useState(false);
   const [pendingMfaFactorId, setPendingMfaFactorId] = useState<string | null>(null);
@@ -136,7 +139,7 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
     return picked;
   }, [client]);
 
-  const evaluateMfa = useCallback(async () => {
+  const checkMfa = useCallback(async () => {
     if (!client) {
       setMfaRequired(false);
       setMfaVerified(true);
@@ -176,12 +179,17 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
     }
     setMfaVerified(Boolean(ok));
   }, [client]);
+  const evaluateMfa = useCallback(async () => {
+    await checkMfa();
+    setMfaChecked(true);
+  }, [checkMfa]);
 
   const signOut = useCallback(
     async (everywhere = false) => {
       clearIdleTimer();
       setUser(null);
       setRole(null);
+      setMfaChecked(false);
       setMfaVerified(false);
       setMfaRequired(false);
       setPendingMfaFactorId(null);
@@ -226,6 +234,7 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
       if (!nextUser) {
         setUser(null);
         setRole(null);
+        setMfaChecked(false);
         setMfaVerified(false);
         return;
       }
@@ -269,6 +278,7 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
         return { error: 'Supabase is not configured for admin yet.' };
       }
       try {
+        setMfaChecked(false);
         const { data, error } = await client.auth.signInWithPassword({
           email: email.trim(),
           password,
@@ -368,6 +378,7 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
       user,
       role,
       supabaseConfigured: Boolean(client),
+      mfaChecked,
       mfaRequired,
       mfaVerified,
       pendingMfaFactorId,
@@ -388,6 +399,7 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
     [
       client,
       enrollState,
+      mfaChecked,
       mfaRequired,
       mfaVerified,
       pendingMfaFactorId,

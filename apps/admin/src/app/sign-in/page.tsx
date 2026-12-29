@@ -15,6 +15,7 @@ function AdminSignInForm() {
     ready,
     user,
     role,
+    mfaChecked,
     mfaRequired,
     mfaVerified,
     pendingMfaFactorId,
@@ -47,7 +48,8 @@ function AdminSignInForm() {
   const [sent, setSent] = useState(false);
 
   useEffect(() => {
-    if (!ready || !user || !role) {
+    // Going on before the check is done would load every page without the second step.
+    if (!ready || !user || !role || !mfaChecked) {
       return;
     }
     if (mfaRequired && !mfaVerified) {
@@ -57,7 +59,7 @@ function AdminSignInForm() {
     if ((!mfaRequired || mfaVerified) && !recoveryCodes) {
       router.replace(next);
     }
-  }, [mfaRequired, mfaVerified, next, ready, recoveryCodes, role, router, user]);
+  }, [mfaChecked, mfaRequired, mfaVerified, next, ready, recoveryCodes, role, router, user]);
 
   useEffect(() => {
     if (step === 'mfa' && !emailCodeNeeded && !pendingMfaFactorId && !enrollState) {

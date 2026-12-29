@@ -4,38 +4,25 @@ import Link from 'next/link';
 import { useEffect, type ReactNode } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useAdminAuth } from '../lib/admin-auth';
+import { adminAccess } from '../lib/admin-access';
 import { mayOpenPage } from '../lib/roles';
 
 export function RequireAdminAuth({ children }: { children: ReactNode }) {
-  const { ready, user, role, mfaRequired, mfaVerified, supabaseConfigured } = useAdminAuth();
+  const { ready, user, role, mfaChecked, mfaRequired, mfaVerified, supabaseConfigured } = useAdminAuth();
+  const access = adminAccess({ ready, configured: supabaseConfigured, user: user !== null, role: role !== null, mfaChecked, mfaRequired, mfaVerified });
   const router = useRouter();
   const pathname = usePathname() || '/';
 
   useEffect(() => {
-    if (!ready) {
-      return;
-    }
-    if (!supabaseConfigured) {
-      // Local/mock mode: allow shell without Supabase (role defaults in store).
-      return;
-    }
-    if (!user || !role) {
-      const next = encodeURIComponent(pathname);
-      router.replace(`/sign-in/?next=${next}`);
-      return;
-    }
-    if (mfaRequired && !mfaVerified) {
-      const next = encodeURIComponent(pathname);
-      router.replace(`/sign-in/?next=${next}`);
-    }
-  }, [mfaRequired, mfaVerified, pathname, ready, role, router, supabaseConfigured, user]);
+    if (access === 'sign_in' || access === 'second_step') router.replace(`/sign-in/?next=${encodeURIComponent(pathname)}`);
+  }, [access, pathname, router]);
 
   // The dashboard is not a money screen: finance starts on Payments.
   useEffect(() => {
     if (ready && role === 'finance' && pathname === '/') router.replace('/payments/');
   }, [pathname, ready, role, router]);
 
-  if (!ready) {
+  if (access === 'wait') {
     return (
       <div className="flex min-h-screen items-center justify-center bg-navy-950 text-sm text-surface/70">
         Checking your session…
@@ -43,7 +30,7 @@ export function RequireAdminAuth({ children }: { children: ReactNode }) {
     );
   }
 
-  if (supabaseConfigured && (!user || !role || (mfaRequired && !mfaVerified))) {
+  if (access !== 'open') {
     return (
       <div className="flex min-h-screen items-center justify-center bg-navy-950 text-sm text-surface/70">
         Redirecting to sign in…
