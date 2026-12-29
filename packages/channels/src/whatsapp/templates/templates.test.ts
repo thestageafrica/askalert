@@ -5,7 +5,8 @@ import { lintTemplateContent } from './lint';
 import { isInQuietHours } from './quiet-hours';
 import { resolveTemplateWithFallback, routeWhatsAppNotification } from './route';
 import { sanitizeTemplateVariable, sanitizeVariableMap } from './sanitize';
-import { collectMetaTemplates, parseMetaTemplateSync, shouldDisableAfterTemplateErrors, unregisteredTemplateNames, type MetaTemplatePage } from './sync';
+import { sanitizeTemplateVariable } from './sanitize';
+import { collectMetaTemplates, parseLiveTemplates, parseMetaTemplateSync, shouldDisableAfterTemplateErrors, unregisteredTemplateNames, type MetaTemplatePage } from './sync';
 import { planTemplateTestSend } from './test-send';
 import { EVENT_TO_TEMPLATE, type WhatsAppTemplateRecord } from './types';
 
@@ -210,6 +211,26 @@ describe('meta sync', () => {
     ]);
     expect(patches.map((p) => p.name)).toEqual(['a_one', 'a_two']);
     expect(unregisteredTemplateNames(patches, [{ name: 'a_one', languageCode: 'en' }, { name: 'a_two', languageCode: 'en' }])).toEqual(['a_one']);
+  });
+
+  it('lets a link to our own page be longer than 60 characters, and nothing else', () => {
+    const id = '3f1c2a4e-7b5d-4c1e-9a86-2d0f6b8e4c17';
+    expect(sanitizeTemplateVariable(`https://www.askalert.com/app/chat/open/?id=${id}`).ok).toBe(true);
+    expect(sanitizeTemplateVariable(`https://www.askalert.com.evil.example/app/chat/open/?id=${id}`).ok).toBe(false);
+    expect(sanitizeTemplateVariable('x'.repeat(61)).ok).toBe(false);
+  });
+
+  it('keeps the live text, category, buttons and variable style', () => {
+    const [a, b, c] = parseLiveTemplates([
+      { name: 'a_one', language: 'en', status: 'APPROVED', category: 'MARKETING', id: '7', rejected_reason: 'NONE', parameter_format: 'POSITIONAL',
+        components: [{ type: 'BODY', text: 'Request {{1}} is saved.' }, { type: 'BUTTONS', buttons: [{ type: 'URL', text: 'Open', url: 'https://www.askalert.com/x/?id={{1}}' }, { type: 'QUICK_REPLY', text: 'No' }] }] },
+      { name: 'a_two', language: 'en_US', status: 'SOMETHING_NEW', category: 'UTILITY', components: [{ type: 'BODY', text: 'Hi {{name}}.' }] },
+      { name: 'a_three', status: 'APPROVED' },
+    ]);
+    expect(a).toEqual({ name: 'a_one', language: 'en', category: 'MARKETING', status: 'approved', body: 'Request {{1}} is saved.', variable_style: 'numbered', meta_template_id: '7', rejection_reason: null,
+      buttons: [{ type: 'url', text: 'Open', url: 'https://www.askalert.com/x/?id={{1}}' }, { type: 'quick_reply', text: 'No' }] });
+    expect([b?.status, b?.variable_style, b?.language]).toEqual(['paused', 'named', 'en_US']);
+    expect([c?.variable_style, c?.body, c?.buttons]).toEqual(['none', null, []]);
   });
 
   it('disables after repeated template errors', () => {

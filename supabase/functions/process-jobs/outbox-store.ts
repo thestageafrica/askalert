@@ -316,6 +316,9 @@ export function createSupabaseOutboxStore(
       const variableNames = (data.variable_names as string[]) ?? [];
       const values = input.payload.templateValues as Record<string, unknown>;
 
+      // The button Meta has decides whether an id goes with it. Before the first sync that is not known, and ours is used.
+      const { data: live } = await client.from('whatsapp_live_templates').select('buttons').eq('name', preferredName).eq('language', 'en').maybeSingle();
+
       const { buildTemplateComponents } = await import('./template-build.ts');
       const built = buildTemplateComponents(
         {
@@ -326,7 +329,7 @@ export function createSupabaseOutboxStore(
         },
         values,
         // A link that needs an id is refused without one.
-        { buttons: data.buttons, value: input.payload.templateButtonValue },
+        { buttons: live?.buttons ?? data.buttons, value: input.payload.templateButtonValue },
       );
       if (!built.ok) {
         log({ event: 'template_build_failed', error: built.error });

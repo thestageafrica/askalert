@@ -44,7 +44,8 @@ export function buildTemplateComponents(
     const raw = values[name];
     if (raw == null) return { ok: false, error: `${name}:missing_variable` };
     let value = String(raw).replace(/[\r\n\t]+/g, ' ').replace(/ {2,}/g, ' ').trim();
-    if (!value || value.length > 60) {
+    // A link to one of our own pages with an id in it is longer than a name or an amount.
+    if (!value || value.length > (/^https:\/\/www\.askalert\.com\/\S*$/.test(value) ? 200 : 60)) {
       return { ok: false, error: `${name}:invalid_variable` };
     }
     positional.push(value);

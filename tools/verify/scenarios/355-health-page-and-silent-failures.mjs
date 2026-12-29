@@ -25,7 +25,7 @@ const webhook = (ctx, txRef) =>
     [JSON.stringify({ event: 'charge.completed', data: { status: 'successful', tx_ref: txRef } })],
   );
 
-const AREAS = ['jobs', 'schedules', 'push', 'email', 'whatsapp', 'webhooks', 'payments', 'payouts', 'moderator', 'auth_email'];
+const AREAS = ['jobs', 'schedules', 'push', 'email', 'whatsapp', 'whatsapp_templates', 'webhooks', 'payments', 'payouts', 'moderator', 'auth_email'];
 
 export const tests = [
   {

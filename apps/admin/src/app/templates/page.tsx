@@ -25,6 +25,8 @@ import {
   type TemplateTestSendResult,
   type VendorCopySwitch,
 } from '../../lib/whatsapp-templates-admin';
+import { liveFlags, loadLiveTemplates, type LiveTemplates } from '../../lib/live-templates';
+import { LiveTemplate, UnknownLiveTemplates } from '../../components/live-templates';
 import { useAdminStore } from '../../lib/admin-store';
 import { canManageSettings } from '../../lib/roles';
 
@@ -53,7 +55,7 @@ export default function WhatsAppTemplatesPage() {
   const [healthSummary, setHealthSummary] = useState<AdminTemplateHealth | null>(null);
   const [processHealth, setProcessHealth] = useState<ProcessHealthSnapshot | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const [unregistered, setUnregistered] = useState<string[] | null>(null);
+  const [live, setLive] = useState<LiveTemplates | null>(null);
   const [busy, setBusy] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [filter, setFilter] = useState<'all' | 'needs_attention' | 'approved'>('all');
@@ -68,12 +70,14 @@ export default function WhatsAppTemplatesPage() {
   const [testResult, setTestResult] = useState<TemplateTestSendResult | null>(null);
 
   const refresh = useCallback(async () => {
-    const [templates, summary, health, copySwitches] = await Promise.all([
+    const [templates, summary, health, copySwitches, liveNow] = await Promise.all([
       loadWhatsAppTemplates(),
       loadTemplateHealthSummary(),
       loadWhatsAppProcessHealth(),
       loadVendorCopySwitches(),
+      loadLiveTemplates(),
     ]);
+    setLive(liveNow);
     setRows(templates);
     setSwitches(Object.fromEntries(copySwitches.map((item) => [item.name, item])));
     setHealthSummary(summary);
@@ -112,11 +116,11 @@ export default function WhatsAppTemplatesPage() {
     if (filter === 'approved') return rows.filter((row) => row.status === 'approved');
     if (filter === 'needs_attention') {
       return rows.filter((row) =>
-        ['submitted', 'draft', 'rejected', 'disabled', 'paused'].includes(row.status),
+        ['submitted', 'draft', 'rejected', 'disabled', 'paused'].includes(row.status) || (live?.templates[row.name] ? liveFlags(live.templates[row.name]!).length > 0 : false),
       );
     }
     return rows;
-  }, [rows, filter]);
+  }, [rows, filter, live]);
 
   const selectedTestTemplate = useMemo(
     () => rows.find((r) => r.name === testTemplateName) ?? null,
@@ -146,7 +150,6 @@ export default function WhatsAppTemplatesPage() {
     setMessage(null);
     const result = await syncWhatsAppTemplatesNow();
     setSyncing(false);
-    if (result.ok) setUnregistered(result.unregistered ?? []);
     setMessage(
       result.ok
         ? `Synced ${result.updated ?? 0} templates from Meta.${result.complete === false ? ' Meta has more pages than were read; run Sync now again.' : ''}`
@@ -257,21 +260,7 @@ export default function WhatsAppTemplatesPage() {
         </p>
       ) : null}
 
-      {unregistered ? (
-        <section aria-label="In Meta but not in the registry" className="rounded-[1.5rem] border border-border/70 bg-card p-5 sm:p-6">
-          <h2 className="text-base font-extrabold text-foreground">In Meta but not in the registry</h2>
-          <p className="text-xs text-muted-foreground">Names only, from the last Sync now. AskAlert cannot send these until a registry row exists.</p>
-          {unregistered.length === 0 ? (
-            <p className="mt-3 text-sm text-muted-foreground">None. Every template Meta returned has a registry row.</p>
-          ) : (
-            <div className="mt-3 flex flex-wrap gap-1.5">
-              {unregistered.map((name) => (
-                <span key={name} className="rounded-xl border border-border/70 bg-surface-subtle px-2.5 py-1 text-xs font-medium text-foreground">{name}</span>
-              ))}
-            </div>
-          )}
-        </section>
-      ) : null}
+      {live ? <UnknownLiveTemplates data={live} /> : null}
 
       {/* Template health panel (Prompt 79) */}
       <section
@@ -559,6 +548,8 @@ export default function WhatsAppTemplatesPage() {
             <p className="mt-4 line-clamp-4 flex-1 text-sm leading-relaxed text-muted-foreground">
               {row.body}
             </p>
+
+            <LiveTemplate row={live?.templates[row.name]} />
 
             {row.rejectionReason ? (
               <p className="mt-3 rounded-xl bg-red-500/10 px-3 py-2 text-xs font-medium text-red-700 dark:text-red-300">

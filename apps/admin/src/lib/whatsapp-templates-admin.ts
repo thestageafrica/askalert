@@ -338,8 +338,6 @@ export async function loadWhatsAppProcessHealth(): Promise<ProcessHealthSnapshot
 export async function syncWhatsAppTemplatesNow(): Promise<{
   ok: boolean;
   updated?: number;
-  /** Names Meta has that the registry has no row for. Names only. */
-  unregistered?: string[];
   complete?: boolean;
   error?: string;
 }> {
@@ -354,7 +352,6 @@ export async function syncWhatsAppTemplatesNow(): Promise<{
     const body = (await res.json().catch(() => null)) as {
       ok?: boolean;
       updated?: number;
-      unregistered?: unknown;
       complete?: boolean;
       error?: string;
     } | null;
@@ -364,7 +361,6 @@ export async function syncWhatsAppTemplatesNow(): Promise<{
     return {
       ok: true,
       updated: Number(body.updated ?? 0),
-      unregistered: Array.isArray(body.unregistered) ? body.unregistered.map((n) => String(n)).filter((n) => /^[a-z0-9_]{1,512}$/.test(n)) : [],
       complete: body.complete !== false,
     };
   } catch {

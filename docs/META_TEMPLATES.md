@@ -1,210 +1,187 @@
 # WhatsApp messages and Meta templates
 
-Every WhatsApp message the system can send, read from the code. Nothing here has been submitted to Meta, and the live database and the
-Meta account were not read.
+What is live in Meta, what is missing, and which message uses which template. The live list is the one copied from WhatsApp Manager on
+29 December 2026: **43 templates, all Active** (42 named `askalert_` and `hello_world`). WhatsApp Manager was not read by a program.
 
 WhatsApp allows normal text only within 24 hours of the person's last message. After that only a template that Meta approved can go.
 
-| | Messages |
+| | Templates |
 |---|---|
-| Sent only as an answer, inside 24 hours | 20 |
-| Can go later, and has a template | 22 |
-| Can go later, template MISSING | 20 |
-| Has a template but nothing sends it on WhatsApp | 4 |
-| **Total** | **66** |
+| Live, and a message uses it | 21 |
+| Live and in our registry, but no message uses it yet | 11 |
+| Live, stopped: Meta changed its category to Marketing | 1 (`askalert_account_link_reminder`) |
+| Live, unknown to the code | 10 |
+| **Live in total** | **43** |
+| Not live, to submit | 12 |
 
-The 20 MISSING messages need 13 templates, because some share one.
+## How a live template is filled
 
-**Approval.** It is recorded in `whatsapp_templates.status` (Admin, WhatsApp templates). In the migrations `askalert_vendor_lead` and
-`askalert_request_received` are `submitted` and all others are `draft`. None is `approved`. Check Admin for the live state: until a
-row says approved, no message outside the 24 hours is sent.
+The live texts use numbered variables. The registry (`whatsapp_templates`) keeps the same text with a name in each place, and
+`variable_names` gives the order: the first name is `{{1}}`, the second `{{2}}`. The sender builds the list in that order and sends it by
+position, with no parameter names. Extra values are ignored, and a missing one stops the send. A template with *named* variables in Meta
+would be refused, so **always submit numbered variables**.
 
-**Category.** Every template and draft here is Utility, in English (`en`). None is Marketing. None is Authentication: sign-in and number
-codes are started by the person on WhatsApp, so no code is ever sent first.
+- Buttons: the paste does not show them. After the first **Sync now** the sender follows the buttons Meta has. Until then it uses ours.
+- A value may be 60 characters. A link to one of our own pages may be 200.
 
-## Problems found while reading
+## Checks that run by themselves (migration 499)
 
-**Problems 1 to 4 were fixed on 29 December 2026** (migration 433, scenario 504) and are kept here as they were found. The tables below still
-describe the state before the fix: payout alerts and the free quote notice now go as normal text inside 24 hours, the STOP confirmation
-arrives, and a notice the sender drops is recorded as skipped with the reason. A dropped notice still does not reach WhatsApp until its template is approved.
+- **Sync now** (Admin, WA templates) stores each live text, category, status, buttons and variable style. The page shows them next to ours, with
+  "Differs from our text" and a category flag, and lists the live templates the code does not use.
+- If the live category is not ours, the template is switched off, nobody can switch it on by hand, and Admin, Health turns red. When Meta puts the
+  category back, the next sync switches it on again.
+- After a full sync, a template Meta no longer has goes back to draft.
+- An approved template still obeys the pilot settings: with `WHATSAPP_REPLY_MODE=allowlist` it goes only to numbers on `WHATSAPP_ALLOWLIST`
+  (scenario 587).
 
-**Problems 5 and 6 were fixed the same day** (migration 434, scenarios 505 and 506). Booking and chat messages in quiet hours wait until those
-hours end, and are dropped with a reason after the longest wait set in Usage costs and limits (12 hours). A message with no approved template
-is now marked failed with the reason `no_template` (the tables below still say `skipped_no_template`), and Admin, Health shows how many messages
-were not delivered, by reason. People without an account still get nothing until the templates in rows 32 to 35 are approved.
+## Missing: the submit-only list
 
-**Problems 7 and 8 were fixed the same day** (migration 435, scenario 507). Every button now opens the request, booking or page it talks about, and
-`{{1}}` in a link is the id. A vendor is never sent a template that opens a buyer page. A message that needs an id is not sent without one.
-`payout.paid` and `payment.refund` no longer list WhatsApp: a payout is told in the app and by push, and a booking refund already has its
-own WhatsApp message (row 54). The nine templates nothing ever sent, and the vendor copy of the referral one, were removed from the registry.
-`askalert_request_received` was marked submitted with the old link, so it is a draft again and must be sent to Meta again.
+Submit these 12 and nothing else. Texts and samples are in [META_TEMPLATE_SUBMISSION.md](META_TEMPLATE_SUBMISSION.md).
 
-1. **A template ignores the test settings.** The check for the 24 hours comes before the check for live, shadow or allowlist. With an
-   approved template, a message outside the 24 hours goes to a real person even when `WHATSAPP_REPLY_MODE` is `shadow` or `allowlist`, or
-   `WHATSAPP_LIVE_ENABLED` is false. Leads and quotes check the settings earlier, but booking, plan, account and payout-account messages do not.
-   Confirmed with a fake Meta. **Fix this before any template is marked approved.** (`packages/channels/src/whatsapp/send-gate.ts`)
-2. **The payout-account alert fails when the vendor wrote in the last 24 hours.** The queued row has `templateName`, but the sender looks
-   for `name` and fills it in only outside the window. The row fails with `template_name_invalid`. The one free quote notice for a buyer with
-   no allowance left has the same shape. Confirmed for the payout alert with a fake Meta.
-3. **The STOP confirmation never arrives.** The opt-out is saved first, then the sender skips the confirmation as `opted_out`. The opt-out
-   itself works.
-4. **Silently dropped, but recorded as sent.** Request and job updates are queued as normal text with no template. The delivery is marked
-   `sent` when it is queued, then the sender skips it as `skipped_no_template`. Rows with "finding 4" below are affected, and so is the quotes
-   notice while its template is not approved.
-5. **Quiet hours.** Quotes and request updates wait until morning. Booking messages that are not urgent, and chat messages, are
-   not sent on WhatsApp later: they are skipped, and the person has the app and push notices only.
-6. **No other notice at all.** Waiting-request messages and the account link reminder go to people without an account, so when they are skipped
-   nobody is told.
-7. **Buttons that open the wrong place.** Many registered buttons open `https://www.askalert.com/app`, not the request or booking.
+- In the registry: `askalert_chat_media`, `askalert_plan_ending`, `askalert_plan_ended`, `askalert_security_notice`, and
+  `askalert_request_saved`, the Utility replacement for `askalert_account_link_reminder`.
+- Not in the registry yet, so each also needs a registry row and code: `askalert_chat_message`, `askalert_booking_update`, `askalert_booking_cancelled`, `askalert_refund_update`, `askalert_waiting_detail`, `askalert_staff_reply`, `askalert_request_update`.
 
-8. **Notices that list WhatsApp but never use it.** `payout.paid` and `payment.refund` name WhatsApp as a channel, and no code sends them there.
-   The notice settings also name `askalert_refund`, `askalert_payment_received`, `askalert_booking_paid` and `askalert_plan_active`, which are
-   not in the registry.
+Do not redraft or submit again anything that is live.
 
-## Every message
+## Every message that can be due after 24 hours
 
-"Yes" means it can be due more than 24 hours after the person last wrote. All of them stop after STOP, and staff taking over a chat stops
-automatic messages in it.
-
-### Answers to a message the person has just sent
-
-| # | Message | Who gets it | What triggers it | After 24 hours? | Template | Today, with no approved template |
-|---|---|---|---|---|---|---|
-| 1 | Welcome and menu | Anyone | First message, or "menu" | No: it answers a message | Not needed | Sent as normal text |
-| 2 | Guided request: each question and the summary | Buyer | Answers to the assistant | No: it answers a message | Not needed | Sent as normal text |
-| 3 | Vendor sign-up questions | Vendor | "I offer a service" | No: it answers a message | Not needed | Sent as normal text |
-| 4 | Offer to create or link an account | Buyer | Finishing a request without an account | No: it answers a message | Not needed | Sent as normal text |
-| 5 | Phone number check: result of the code | Buyer, vendor | Sending a verification code | No: it answers a message | Not needed | Sent as normal text |
-| 6 | Sign-in check ("Reply 1 to allow, 2 to block") and its answers | Buyer, vendor | Sending a sign-in code | No: it answers a message | Not needed | Sent as normal text |
-| 7 | Password reset steps and link | Buyer, vendor | Asking to reset a password in WhatsApp | No: it answers a message | Not needed | Sent as normal text |
-| 8 | Voice note read back ("I heard ...") | Buyer | Sending a voice note | No: it answers a message | Not needed | Sent as normal text |
-| 9 | Which chat or lead is this about? | Buyer, vendor | A message that fits more than one chat | No: it answers a message | Not needed | Sent as normal text |
-| 10 | "Sent" confirmation for a chat message, photo or voice note, with what it used | Buyer, vendor | Sending in a chat | No: it answers a message | Not needed | Sent as normal text |
-| 11 | "Being checked", delivered or not accepted, for a photo or voice note | Buyer, vendor | The check of a photo or voice note ends | No: it answers a message | Not needed | Sent as normal text |
-| 12 | A photo on a request was not accepted | Buyer | The check of a request photo | No: it answers a message | Not needed | Sent as normal text |
-| 13 | Chat message could not reach the other side on WhatsApp | Buyer, vendor | The other side cannot get WhatsApp now | No: it answers a message | Not needed | Sent as normal text |
-| 14 | Vendor quote steps: price, what is included, confirmation | Vendor | Tapping Quote, Ask or Decline | No: it answers a message | Not needed | Sent as normal text |
-| 15 | Bank account steps ("add bank") | Vendor | Sending bank details to set up payouts | No: it answers a message | Not needed | Sent as normal text |
-| 16 | Booking buttons: the answer after a tap | Buyer, vendor | Tapping a booking button | No: it answers a message | Not needed | Sent as normal text |
-| 17 | Waiting for a person; too many messages; not understood | Anyone | HUMAN, many messages, or unclear text | No: it answers a message | Not needed | Sent as normal text |
-| 18 | Out-of-hours reply from the desk | Buyer, vendor | A chat waits for staff while the desk is closed | No: it answers a message | Not needed | Sent as normal text |
-| 19 | STOP confirmation | Anyone | STOP or UNSUBSCRIBE | No: it answers a message | Not needed | **Never delivered.** The person is marked as opted out first, then the sender skips opted-out people. See finding 3. |
-| 20 | START confirmation | Anyone | START or SUBSCRIBE | No: it answers a message | Not needed | Sent as normal text |
+The answers to a message someone just sent (menu, questions, codes, STOP and START) are normal text and need no template. They are rows 1 to 20
+of the earlier list and are left out here.
 
 ### Requests and quotes, to the buyer
 
-| # | Message | Who gets it | What triggers it | After 24 hours? | Template | Today, with no approved template |
-|---|---|---|---|---|---|---|
-| 21 | First quote, several quotes, shortlist ready, counter-offer update | Buyer | A quote or a counter-offer comes in | Yes: something else starts it | `askalert_quotes_ready` | Not sent. In the app, push and email have their own notices. The delivery is still recorded as sent (finding 4). |
-| 22 | A vendor sent a quote, an updated quote or an inspection offer | Buyer | Vendor sends or changes an offer | Yes: something else starts it | `askalert_vendor_offer` | Not sent, with the reason `template_not_approved` on the delivery. App and push notices still go. |
-| 23 | Request received | Buyer | Request created | Yes: something else starts it | **MISSING**: [draft](META_TEMPLATE_SUBMISSION.md#askalert_request_update) | Silently dropped (finding 4). In-app notice only. |
-| 24 | Vendors contacted | Buyer | Request sent to vendors | Yes: something else starts it | **MISSING**: [draft](META_TEMPLATE_SUBMISSION.md#askalert_request_update) | Silently dropped (finding 4). App, push and email go. |
-| 25 | Deal agreed | Buyer | Buyer accepts a quote | Yes: something else starts it | **MISSING**: [draft](META_TEMPLATE_SUBMISSION.md#askalert_request_update) | Silently dropped (finding 4). App, push and email go. |
-| 26 | On-site quote ready to approve | Buyer | Vendor sends the on-site quote | Yes: something else starts it | **MISSING**: [draft](META_TEMPLATE_SUBMISSION.md#askalert_inspection_quote_ready) | Silently dropped (finding 4). App, push and email go. |
-| 27 | Inspection scheduled | Buyer | Visit time set on a request | Yes: something else starts it | **MISSING**: [draft](META_TEMPLATE_SUBMISSION.md#askalert_inspection_scheduled) | Silently dropped (finding 4). App, push and email go. |
-| 28 | Check-in code ready | Buyer | Visit code created | Yes: something else starts it | **MISSING**: [draft](META_TEMPLATE_SUBMISSION.md#askalert_booking_update) | Silently dropped (finding 4). App, push and email go. |
-| 29 | Job started; job completed | Buyer | Vendor starts or ends the job | Yes: something else starts it | **MISSING**: [draft](META_TEMPLATE_SUBMISSION.md#askalert_booking_update) | Silently dropped (finding 4). App, push and email go. |
-| 30 | Review request | Buyer | Job completed | Yes: something else starts it | **MISSING**: [draft](META_TEMPLATE_SUBMISSION.md#askalert_review_request) | Silently dropped (finding 4). App, push and email go. |
-| 31 | Claim update | Buyer | Staff change the state of a claim | Yes: something else starts it | **MISSING**: [draft](META_TEMPLATE_SUBMISSION.md#askalert_claim_update) | Silently dropped (finding 4). App, push and email go. |
-| 32 | Waiting request: one detail is still needed | Buyer | Account linked, but the service is not known | Yes: something else starts it | **MISSING**: [draft](META_TEMPLATE_SUBMISSION.md#askalert_waiting_detail) | Not sent; the send is marked `skipped_no_template`. Nothing else tells the buyer, and the request keeps waiting. |
-| 33 | Waiting request: should we still send it? | Buyer | Account linked more than 48 hours after the request | Yes: something else starts it | `askalert_waiting_confirm` | Not sent, marked `skipped_no_template`. Nothing else tells the buyer. |
-| 34 | Waiting request expired | Buyer | No account linked in time | Yes: something else starts it | `askalert_waiting_expired` | Not sent, marked `skipped_no_template`. Nothing else tells the buyer: there is no account to notify. |
-| 35 | Account link reminder | Buyer | 24 and 72 hours after a request with no account | Yes: something else starts it | `askalert_account_link_reminder` | Not sent, marked `skipped_no_template`. Almost every one falls outside the window, so in practice none arrive. |
+| # | Message | Who gets it | What triggers it | Template | State |
+|---|---|---|---|---|---|
+| 21 | First quote, several quotes, shortlist ready, counter-offer update | Buyer | A quote or a counter-offer comes in | `askalert_quotes_ready` | **Live** and used |
+| 22 | A vendor sent a quote, an updated quote or an inspection offer | Buyer | Vendor sends or changes an offer | `askalert_vendor_offer` | **Live** and used |
+| 23 | Request received | Buyer | Request created | `askalert_request_received` | **Live**, but no message uses it yet: needs code |
+| 24 | Vendors contacted | Buyer | Request sent to vendors | `askalert_request_update` | Not live. Submit, then a registry row and code |
+| 25 | Deal agreed | Buyer | Buyer accepts a quote | `askalert_request_update` | Not live. Submit, then a registry row and code |
+| 26 | On-site quote ready to approve | Buyer | Vendor sends the on-site quote | `askalert_inspection_quote_ready` | **Live**, but no message uses it yet: needs code |
+| 27 | Inspection scheduled | Buyer | Visit time set on a request | `askalert_inspection_scheduled` | **Live**, but no message uses it yet: needs code |
+| 28 | Check-in code ready | Buyer | Visit code created | `askalert_booking_update` | Not live. Submit, then a registry row and code |
+| 29 | Job started; job completed | Buyer | Vendor starts or ends the job | `askalert_booking_update` | Not live. Submit, then a registry row and code |
+| 30 | Review request | Buyer | Job completed | `askalert_review_request` | **Live**, but no message uses it yet: needs code |
+| 31 | Claim update | Buyer | Staff change the state of a claim | `askalert_claim_update` | **Live**, but no message uses it yet: needs code |
+| 32 | Waiting request: one detail is still needed | Buyer | Account linked, but the service is not known | `askalert_waiting_detail` | Not live. Submit, then a registry row and code |
+| 33 | Waiting request: should we still send it? | Buyer | Account linked more than 48 hours after the request | `askalert_waiting_confirm` | **Live** and used |
+| 34 | Waiting request expired | Buyer | No account linked in time | `askalert_waiting_expired` | **Live** and used |
+| 35 | Account link reminder | Buyer | 24 and 72 hours after a request with no account | `askalert_request_saved` | Not live. Submit; the code is ready |
 
 ### Leads and quotes, to the vendor
 
-| # | Message | Who gets it | What triggers it | After 24 hours? | Template | Today, with no approved template |
-|---|---|---|---|---|---|---|
-| 36 | New lead | Vendor | A request matches the vendor | Yes: something else starts it | `askalert_vendor_lead` | Not queued (`no_approved_template`). Push, then email, are used instead. |
-| 37 | Quote accepted | Vendor | Buyer accepts a quote | Never sent on WhatsApp | None: the registration was removed (migration 435) | In-app, push or email notices only |
-| 38 | Lead reminder; daily list of open leads | Vendor | None in the code | Never sent on WhatsApp | None: the registration was removed (migration 435) | In-app, push or email notices only |
+| # | Message | Who gets it | What triggers it | Template | State |
+|---|---|---|---|---|---|
+| 36 | New lead | Vendor | A request matches the vendor | `askalert_vendor_lead` | **Live** and used |
+| 37 | Quote accepted | Vendor | Buyer accepts a quote | None | Never sent on WhatsApp |
+| 38 | Lead reminder; daily list of open leads | Vendor | None in the code | None | Never sent on WhatsApp |
 
 ### Chat between buyer and vendor
 
-| # | Message | Who gets it | What triggers it | After 24 hours? | Template | Today, with no approved template |
-|---|---|---|---|---|---|---|
-| 39 | Chat message or vendor question | Buyer, vendor | The other side writes in the chat | Yes: something else starts it | **MISSING**: [draft](META_TEMPLATE_SUBMISSION.md#askalert_chat_message) | Not queued (`window_closed_or_unavailable`). The person sees it in the app and by push. Someone who wrote from WhatsApp is told their message waits in the app. |
-| 40 | Photo or voice note in a chat | Buyer, vendor | The other side sends a photo or voice note | Yes: something else starts it | `askalert_chat_media` | Not queued. App and push notices go. |
-| 41 | A reply typed by staff in the WhatsApp desk | Buyer, vendor | Staff press Send | Yes: something else starts it | **MISSING**: [draft](META_TEMPLATE_SUBMISSION.md#askalert_staff_reply) | The reply is marked `skipped_no_template` in the desk. Staff see it only if they look at the message state. |
+| # | Message | Who gets it | What triggers it | Template | State |
+|---|---|---|---|---|---|
+| 39 | Chat message or vendor question | Buyer, vendor | The other side writes in the chat | `askalert_chat_message` | Not live. Submit, then a registry row and code |
+| 40 | Photo or voice note in a chat | Buyer, vendor | The other side sends a photo or voice note | `askalert_chat_media` | Not live. Submit; the code is ready |
+| 41 | A reply typed by staff in the WhatsApp desk | Buyer, vendor | Staff press Send | `askalert_staff_reply` | Not live. Submit, then a registry row and code |
 
 ### Bookings and payments
 
-| # | Message | Who gets it | What triggers it | After 24 hours? | Template | Today, with no approved template |
-|---|---|---|---|---|---|---|
-| 42 | Payment due (inspection fee, job price, next payment) | Buyer | Booking opened, price agreed, or fee unpaid | Yes: something else starts it | `askalert_payment_due` | Marked `skipped_no_template`. App and push have their own notices. |
-| 43 | Inspection can be skipped: your answer | Buyer, vendor | Either side asks to skip the inspection | Yes: something else starts it | `askalert_inspection_choice` (vendor copy `askalert_inspection_choice_vendor`) | Marked `skipped_no_template`. App and push go. |
-| 44 | Job price, fixed price or counter-offer to answer | Buyer, vendor | Price sent, or countered | Yes: something else starts it | `askalert_job_price_ready` (vendor copy `askalert_job_price_ready_vendor`) | Marked `skipped_no_template`. App and push go. |
-| 45 | Inspection fee received | Buyer | Inspection fee paid | Yes: something else starts it | `askalert_inspection_fee_receipt` | Marked `skipped_no_template`. App and push go. |
-| 46 | Job payment received, booking confirmed | Buyer | Job paid | Yes: something else starts it | `askalert_booking_confirmed` | Marked `skipped_no_template`. App and push go. |
-| 47 | Booking paid | Vendor | Buyer pays | Yes: something else starts it | `askalert_payment_received_vendor` | Marked `skipped_no_template`. App and push go. |
-| 48 | Extra work to approve | Buyer | Vendor asks for more money for extra work | Yes: something else starts it | `askalert_change_request` | Marked `skipped_no_template`. App and push go. |
-| 49 | Job marked done: please confirm | Buyer | Vendor marks the job done, and the reminder | Yes: something else starts it | `askalert_job_done_confirm` | Marked `skipped_no_template`. App and push go. |
-| 50 | Inspection reminder and new visit time | Buyer, vendor | Visit set or moved; 24 h, 2 h, 1 h before and at the time | Yes: something else starts it | `askalert_inspection_reminder` (vendor copy `askalert_inspection_reminder_vendor`) | Marked `skipped_no_template`. App and push go. |
-| 51 | The visit is late | Buyer | Vendor has not checked in | Yes: something else starts it | `askalert_visit_late_buyer` | Marked `skipped_no_template`. App and push go. |
-| 52 | The buyer is waiting for you | Vendor | Vendor has not checked in | Yes: something else starts it | `askalert_visit_late_vendor` | Marked `skipped_no_template`. App and push go. |
-| 53 | Photo of who is coming | Buyer | Vendor sends the visit photo | Yes: something else starts it | `askalert_visit_photo_ready` | Marked `skipped_no_template`. App and push go. |
-| 54 | Refund notice | Buyer | A payment is refunded | Yes: something else starts it | **MISSING**: [draft](META_TEMPLATE_SUBMISSION.md#askalert_refund_update) | Not queued: "info" messages are skipped outside the window. App and push go. |
-| 55 | Booking cancelled | Buyer, vendor | Booking cancelled | Yes: something else starts it | **MISSING**: [draft](META_TEMPLATE_SUBMISSION.md#askalert_booking_cancelled) | Not queued. Only the in-app notice goes, with no push. |
-| 56 | Missed visit, or a visit under review | Buyer, vendor | No-show, no evidence, or two different accounts | Yes: something else starts it | **MISSING**: [draft](META_TEMPLATE_SUBMISSION.md#askalert_booking_update) | Not queued. App and push go. |
-| 57 | Visit change asked for or declined; vendor arrived; viewing marked; new date offered | Buyer, vendor | Those booking steps | Yes: something else starts it | **MISSING**: [draft](META_TEMPLATE_SUBMISSION.md#askalert_booking_update) | Not queued. App and push go. |
-| 58 | Extra work approved or declined; visit done; buyer ready; photo needed or refused | Vendor | Those booking steps | Yes: something else starts it | **MISSING**: [draft](META_TEMPLATE_SUBMISSION.md#askalert_booking_update) | Not queued. App and push go. |
-| 59 | Payout sent | Vendor | Payout paid to the bank | Never sent on WhatsApp | None: the registration was removed (migration 435) | In-app, push or email notices only |
-| 60 | Payout account changed | Vendor | Bank account changed | Yes: something else starts it | `askalert_bank_changed` | Marked `skipped_no_template`; the alert itself is recorded as done. App and push go. **Inside** the window it fails too (finding 2). |
-| 61 | Result of the bank account check | Vendor | Staff approve or refuse an account sent on WhatsApp | Yes: something else starts it | **MISSING**: [draft](META_TEMPLATE_SUBMISSION.md#askalert_bank_review_result) | Waits until the vendor writes again, then goes. App and push go at once. |
+| # | Message | Who gets it | What triggers it | Template | State |
+|---|---|---|---|---|---|
+| 42 | Payment due (inspection fee, job price, next payment) | Buyer | Booking opened, price agreed, or fee unpaid | `askalert_payment_due` | **Live** and used |
+| 43 | Inspection can be skipped: your answer | Buyer, vendor | Either side asks to skip the inspection | `askalert_inspection_choice` (vendor copy `askalert_inspection_choice_vendor`) | **Live** and used |
+| 44 | Job price, fixed price or counter-offer to answer | Buyer, vendor | Price sent, or countered | `askalert_job_price_ready` (vendor copy `askalert_job_price_ready_vendor`) | **Live** and used |
+| 45 | Inspection fee received | Buyer | Inspection fee paid | `askalert_inspection_fee_receipt` | **Live** and used |
+| 46 | Job payment received, booking confirmed | Buyer | Job paid | `askalert_booking_confirmed` | **Live** and used |
+| 47 | Booking paid | Vendor | Buyer pays | `askalert_payment_received_vendor` | **Live** and used |
+| 48 | Extra work to approve | Buyer | Vendor asks for more money for extra work | `askalert_change_request` | **Live** and used |
+| 49 | Job marked done: please confirm | Buyer | Vendor marks the job done, and the reminder | `askalert_job_done_confirm` | **Live** and used |
+| 50 | Inspection reminder and new visit time | Buyer, vendor | Visit set or moved; 24 h, 2 h, 1 h before and at the time | `askalert_inspection_reminder` (vendor copy `askalert_inspection_reminder_vendor`) | **Live** and used |
+| 51 | The visit is late | Buyer | Vendor has not checked in | `askalert_visit_late_buyer` | **Live** and used |
+| 52 | The buyer is waiting for you | Vendor | Vendor has not checked in | `askalert_visit_late_vendor` | **Live** and used |
+| 53 | Photo of who is coming | Buyer | Vendor sends the visit photo | `askalert_visit_photo_ready` | **Live** and used |
+| 54 | Refund notice | Buyer | A payment is refunded | `askalert_refund_update` | Not live. Submit, then a registry row and code |
+| 55 | Booking cancelled | Buyer, vendor | Booking cancelled | `askalert_booking_cancelled` | Not live. Submit, then a registry row and code |
+| 56 | Missed visit, or a visit under review | Buyer, vendor | No-show, no evidence, or two different accounts | `askalert_booking_update` | Not live. Submit, then a registry row and code |
+| 57 | Visit change asked for or declined; vendor arrived; viewing marked; new date offered | Buyer, vendor | Those booking steps | `askalert_booking_update` | Not live. Submit, then a registry row and code |
+| 58 | Extra work approved or declined; visit done; buyer ready; photo needed or refused | Vendor | Those booking steps | `askalert_booking_update` | Not live. Submit, then a registry row and code |
+| 59 | Payout sent | Vendor | Payout paid to the bank | None | Never sent on WhatsApp |
+| 60 | Payout account changed | Vendor | Bank account changed | `askalert_bank_changed` | **Live** and used |
+| 61 | Result of the bank account check | Vendor | Staff approve or refuse an account sent on WhatsApp | `askalert_bank_review_result` | **Live**, but no message uses it yet: needs code |
 
 ### Account and plan
 
-| # | Message | Who gets it | What triggers it | After 24 hours? | Template | Today, with no approved template |
-|---|---|---|---|---|---|---|
-| 62 | Plan ends soon | Buyer, vendor | Plan reminder days | Yes: something else starts it | `askalert_plan_ending` | Not queued. App and email go. |
-| 63 | Plan ended | Buyer, vendor | Plan end date passes | Yes: something else starts it | `askalert_plan_ended` | Not queued. App and email go. |
-| 64 | Two-factor turned on or off; two-factor reset waiting | Buyer, vendor, staff | Security change | Yes: something else starts it | **MISSING**: [draft](META_TEMPLATE_SUBMISSION.md#askalert_security_notice) | Not queued. Email goes. |
-| 65 | Password changed ("Not you? Reply BLOCK") | Buyer, vendor | Password reset completed on WhatsApp | Yes: something else starts it | **MISSING**: [draft](META_TEMPLATE_SUBMISSION.md#askalert_security_notice) | Not queued. Email goes. |
-| 66 | Number verified; vendor approved; more details needed; document expires soon; referral reward | Buyer, vendor | None on WhatsApp | Never sent on WhatsApp | None: the registration was removed (migration 435) | In-app, push or email notices only |
-
-## Drafts for the MISSING messages
-
-The drafts are in [META_TEMPLATE_SUBMISSION.md](META_TEMPLATE_SUBMISSION.md), in the order to submit them.
-
-## Templates the code uses today
-
-| Template | For | Status in the code | Body | Samples | Buttons |
+| # | Message | Who gets it | What triggers it | Template | State |
 |---|---|---|---|---|---|
-| `askalert_account_link_reminder` | buyer | draft | Hi {{name}}, request {{request_ref}} is saved and will go to vendors once your account is linked. Create your account: {{claim_url}}. Reply STOP to stop messages. | name: Ada; claim_url: https://www.askalert.com/auth/claim/?token=Qm7xT2vK9dLpR4sW; request_ref: WA-99YVPZ | None |
-| `askalert_bank_changed` | vendor | draft | Hi {{name}}, the payout account on your AskAlert profile was changed to one ending {{last4}}. Payouts are paused until {{until}} as a safety check. If this was not you, open AskAlert now to review it. | name: Chidi; last4: 4821; until: 14 Dec, 10:00 AM | Link: "Review account", https://www.askalert.com/vendor/account/payout/ |
-| `askalert_booking_confirmed` | buyer | draft | Your AskAlert booking {{booking_ref}} is confirmed: {{service}} on {{date}} in {{location}}. Open the request to see the details and what happens next. | date: 20 Dec; service: catering; location: Lekki Phase 1; booking_ref: BK-100 | Link: "View booking", https://www.askalert.com/app/request/open/?id={{1}} |
-| `askalert_change_request` | buyer | draft | Hi {{name}}, {{vendor_first_name}} asks for {{amount}} more for extra work on {{service}}. Open the request to approve or decline. | name: Ada; amount: NGN 8,000; service: AC servicing; vendor_first_name: Chidi | Link: "Review request", https://www.askalert.com/app/request/open/?id={{1}} |
-| `askalert_chat_media` | both | draft | You have a new {{kind}} from {{name}} in your AskAlert chat. Open it here: {{chat_url}}. Reply STOP to stop messages. | kind: photo; name: Ada; chat_url: https://www.askalert.com/app/chat/open/?id=3f1c2a4e-0000-4000-8000-000000000000 | None |
-| `askalert_inspection_choice` | both | draft | Hi {{name}}, about your {{service}} booking: the inspection step can be skipped if you both agree. Open the request to answer. | name: Ada; service: AC servicing | Link: "Open request", https://www.askalert.com/app/request/open/?id={{1}} |
-| `askalert_inspection_choice_vendor` | vendor | draft | Hi {{name}}, about the {{service}} booking: the inspection step can be skipped if you both agree. Open the booking to answer. | name: Fakecool Services; service: AC servicing | Link: "Open booking", https://www.askalert.com/vendor/bookings/detail/?id={{1}} |
-| `askalert_inspection_fee_receipt` | buyer | draft | Hi {{name}}, we received your inspection fee of {{amount}} for booking {{booking_ref}} ({{service}}). Your inspection with {{vendor_first_name}} is set for {{visit_when}}. Open the request to see the details. | name: Ada; amount: NGN 5,000; service: AC servicing; visit_when: 13 Dec at 10:00 AM; booking_ref: BK-936324; vendor_first_name: Chidi | Link: "View booking", https://www.askalert.com/app/request/open/?id={{1}} |
-| `askalert_inspection_reminder` | both | draft | Hi {{name}}, a reminder: your inspection for {{service}} is on {{visit_date}} at {{visit_time}}. Open the request to see the details. | name: Ada; service: AC servicing; visit_date: 10 Dec; visit_time: 10:00 AM | Link: "Open request", https://www.askalert.com/app/request/open/?id={{1}} |
-| `askalert_inspection_reminder_vendor` | vendor | draft | Hi {{name}}, a reminder: you have an inspection for {{service}} on {{visit_date}} at {{visit_time}}. Open the booking to see the details. | name: Fakecool Services; service: AC servicing; visit_date: 10 Dec; visit_time: 10:00 AM | Link: "Open booking", https://www.askalert.com/vendor/bookings/detail/?id={{1}} |
-| `askalert_job_done_confirm` | buyer | draft | Hi {{name}}, {{vendor_first_name}} marked your {{service}} job as done. Please confirm it, or report an issue, in the app. | name: Ada; service: AC servicing; vendor_first_name: Chidi | Link: "Confirm or report", https://www.askalert.com/app/request/open/?id={{1}} |
-| `askalert_job_price_ready` | buyer | draft | Hi {{name}}, {{vendor_first_name}} sent a job price of {{amount}} for {{service}}. Open the request to accept, negotiate or decline. | name: Ada; amount: NGN 45,000; service: AC servicing; vendor_first_name: Chidi | Link: "See job price", https://www.askalert.com/app/request/open/?id={{1}} |
-| `askalert_job_price_ready_vendor` | vendor | draft | Hi {{name}}, the customer replied about your job price for {{service}}. Open the booking to review it. | name: Fakecool Services; service: AC servicing | Link: "Open booking", https://www.askalert.com/vendor/bookings/detail/?id={{1}} |
-| `askalert_payment_due` | buyer | draft | Hi {{name}}, a payment of {{amount}} for {{service}} is due. Check the breakdown and pay on AskAlert. | name: Ada; amount: NGN 5,000; service: AC servicing | Link: "Pay now", https://www.askalert.com/app/request/open/?id={{1}} |
-| `askalert_payment_received_vendor` | vendor | draft | Payment received for booking {{booking_ref}} ({{amount}}). Open your vendor hub to view the booking schedule and next steps. | amount: NGN 45,000; booking_ref: BK-100 | Link: "View booking", https://www.askalert.com/vendor/bookings/detail/?id={{1}} |
-| `askalert_plan_ended` | both | draft | Hi {{name}}, your AskAlert {{plan_name}} plan ended on {{end_date}}. To renew, open {{plan_url}}. Reply STOP to stop messages. | name: Ada; end_date: 12 Jan 2027; plan_url: https://www.askalert.com/app/plan/; plan_name: Starter | None |
-| `askalert_plan_ending` | both | draft | Hi {{name}}, your AskAlert {{plan_name}} plan ends on {{end_date}}. It does not renew automatically. To renew, open {{plan_url}}. Reply STOP to stop messages. | name: Ada; end_date: 12 Jan 2027; plan_url: https://www.askalert.com/app/plan/; plan_name: Starter | None |
-| `askalert_quotes_ready` | buyer | draft | Hi {{name}}, {{count}} vendors have replied to your request {{request_ref}}. Review and compare their quotes in the app. | name: Ada; count: 3; request_ref: WA-99YVPZ | Link: "Review quotes", https://www.askalert.com/app/request/open/?id={{1}} |
-| `askalert_vendor_lead` | vendor | submitted | New AskAlert lead {{lead_ref}}: a buyer needs {{service}} for {{quantity_text}} in {{location}}. Please reply below to quote, use your rate card, or decline this lead. | service: catering; lead_ref: LEAD-100; location: Lekki Phase 1; quantity_text: 250 guests | Quick reply: "Quote"; Quick reply: "Use my rate card"; Quick reply: "Decline" |
-| `askalert_vendor_offer` | buyer | draft | Update on your AskAlert request {{request_title}}: {{vendor_name}} has sent a {{offer_kind}} for {{total}}. Open AskAlert to review it. | total: ₦45,000; offer_kind: quote; vendor_name: Fakecool Services; request_title: Generator repair | Link: "View request", https://www.askalert.com/app/request/open/?id={{1}} |
-| `askalert_visit_late_buyer` | buyer | draft | Hi {{name}}, {{vendor_first_name}} has not checked in yet for your {{service}} inspection set for {{visit_time}}. You can ask them where they are on AskAlert chat. Nothing is cancelled automatically. | name: Ada; service: AC servicing; visit_time: 10:00 AM; vendor_first_name: Chidi | Link: "Open request", https://www.askalert.com/app/request/open/?id={{1}} |
-| `askalert_visit_late_vendor` | vendor | draft | Hi {{name}}, the buyer is waiting for your {{service}} inspection that was set for {{visit_time}}. Please check in on AskAlert, or message the buyer to say when you will arrive. | name: Chidi; service: AC servicing; visit_time: 10:00 AM | Link: "Open booking", https://www.askalert.com/vendor/bookings/detail/?id={{1}} |
-| `askalert_visit_photo_ready` | buyer | draft | Hi {{name}}, {{vendor_first_name}} sent a photo of who is coming for {{service}}, booking {{booking_ref}}. Open the booking to check it before they arrive. | name: Ada; service: AC servicing; booking_ref: BK-936324; vendor_first_name: Chidi | Link: "See who is coming", https://www.askalert.com/app/request/open/?id={{1}} |
-| `askalert_waiting_confirm` | buyer | draft | Hi {{name}}, your AskAlert account is linked. Request {{request_ref}} has been saved for a while. Should we still send it to vendors? Reply YES or NO. | name: Ada; request_ref: WA-99YVPZ | None |
-| `askalert_waiting_expired` | buyer | draft | Hi {{name}}, request {{request_ref}} was not sent to vendors because no account was linked in time, so it has expired. Message us again if you still need it. | name: Ada; request_ref: WA-99YVPZ | None |
+| 62 | Plan ends soon | Buyer, vendor | Plan reminder days | `askalert_plan_ending` | Not live. Submit; the code is ready |
+| 63 | Plan ended | Buyer, vendor | Plan end date passes | `askalert_plan_ended` | Not live. Submit; the code is ready |
+| 64 | Two-factor turned on or off; two-factor reset waiting | Buyer, vendor, staff | Security change | `askalert_security_notice` | Not live. Submit, then code |
+| 65 | Password changed ("Not you? Reply BLOCK") | Buyer, vendor | Password reset completed on WhatsApp | `askalert_security_notice` | Not live. Submit, then code |
+| 66 | Number verified; vendor approved; more details needed; document expires soon; referral reward | Buyer, vendor | None on WhatsApp | None | Never sent on WhatsApp |
 
-The texts Meta usually refuses were changed by migration 435. The vendor copies are used only after a super admin marks them approved: see `docs/vendor-whatsapp-template-copies.md`.
+## Live and used
 
-## Registered, but no WhatsApp message uses them
+| Template | For | Live text | Variables, in order |
+|---|---|---|---|
+| `askalert_bank_changed` | vendor | Hi {{1}}, the payout account on your AskAlert profile was changed to one ending {{2}}. Payouts are paused until {{3}} as a safety check. If this was not you, open AskAlert now to review it. | 1 name, 2 last4, 3 until |
+| `askalert_booking_confirmed` | buyer | Booking {{1}} is confirmed: {{2}} on {{3}} in {{4}}. Open your booking for details. | 1 booking_ref, 2 service, 3 date, 4 location |
+| `askalert_change_request` | buyer | Hi {{1}}, {{2}} asks for {{3}} more for extra work on {{4}}. Open the request to approve or decline. | 1 name, 2 vendor_first_name, 3 amount, 4 service |
+| `askalert_inspection_choice` | buyer | Hi {{1}}, about your {{2}} booking: the inspection step can be skipped if you both agree. Open the request to answer. | 1 name, 2 service |
+| `askalert_inspection_choice_vendor` | vendor | Hi {{1}}, about the {{2}} booking: the inspection step can be skipped if you both agree. Open the booking to answer. | 1 name, 2 service |
+| `askalert_inspection_fee_receipt` | buyer | Hi {{1}}, we received your inspection fee of {{2}} for booking {{3}} ({{4}}). Your inspection with {{5}} is set for {{6}}. Review booking | 1 name, 2 amount, 3 booking_ref, 4 service, 5 vendor_first_name, 6 visit_when |
+| `askalert_inspection_reminder` | buyer | Hi {{1}}, a reminder: your inspection for {{2}} is on {{3}} at {{4}}. See details. | 1 name, 2 service, 3 visit_date, 4 visit_time |
+| `askalert_inspection_reminder_vendor` | vendor | Hi {{1}}, a reminder: you have an inspection for {{2}} on {{3}} at {{4}}. Review Now! | 1 name, 2 service, 3 visit_date, 4 visit_time |
+| `askalert_job_done_confirm` | buyer | Hi {{1}}, {{2}} marked your {{3}} job as done. Please confirm it, or report an issue, in the app. | 1 name, 2 vendor_first_name, 3 service |
+| `askalert_job_price_ready` | buyer | Hi {{1}}, {{2}} sent a job price of {{3}} for {{4}}. Open the request to accept, negotiate or decline. | 1 name, 2 vendor_first_name, 3 amount, 4 service |
+| `askalert_job_price_ready_vendor` | vendor | Hi {{1}}, the customer replied about your job price for {{2}}. Open the booking to review it. | 1 name, 2 service |
+| `askalert_payment_due` | buyer | Hi {{1}}, a payment of {{2}} for {{3}} is due. Check the breakdown and pay on AskAlert. | 1 name, 2 amount, 3 service |
+| `askalert_payment_received_vendor` | vendor | Payment received for booking {{1}} ({{2}}). Open your vendor hub to view the booking schedule and next steps. | 1 booking_ref, 2 amount |
+| `askalert_quotes_ready` | buyer | Hi {{1}}, {{2}} vendors have replied to your request {{3}}. Review and compare their quotes in the app. | 1 name, 2 count, 3 request_ref |
+| `askalert_vendor_lead` | vendor | New AskAlert lead {{1}}: a buyer needs {{2}} for {{3}} in {{4}}. Please reply below to quote, use your rate card, or decline this lead. | 1 lead_ref, 2 service, 3 quantity_text, 4 location |
+| `askalert_vendor_offer` | buyer | Update on your AskAlert request {{1}}: {{2}} has sent a {{3}} for {{4}}. Open AskAlert to review it. | 1 request_title, 2 vendor_name, 3 offer_kind, 4 total |
+| `askalert_visit_late_buyer` | buyer | Hi {{1}}, {{2}} has not checked in yet for your {{3}} inspection set for {{4}}. You can ask them where they are on AskAlert chat. Nothing is cancelled automatically. | 1 name, 2 vendor_first_name, 3 service, 4 visit_time |
+| `askalert_visit_late_vendor` | vendor | Hi {{1}}, the buyer is waiting for your {{2}} inspection that was set for {{3}}. Please check in on AskAlert, or message the buyer to say when you will arrive. | 1 name, 2 service, 3 visit_time |
+| `askalert_visit_photo_ready` | buyer | Hi {{1}}, {{2}} sent a photo of who is coming for {{3}}, booking {{4}}. Open the booking to check it before they arrive. | 1 name, 2 vendor_first_name, 3 service, 4 booking_ref |
+| `askalert_waiting_confirm` | buyer | Your account is linked. Request {{1}} was saved on {{2}}. Should we still send it to vendors? | 1 request_ref, 2 saved_on |
+| `askalert_waiting_expired` | buyer | Your request {{1}} has expired and was not sent to vendors, because no account was linked in time. | 1 request_ref |
 
-| Template | For | Status in the code | Body | Samples | Buttons |
-|---|---|---|---|---|---|
-| `askalert_balance_due` | buyer | draft | Hi {{name}}, a balance payment of {{amount}} is due for booking {{booking_ref}} ({{service}}) by {{due_date}}. Complete it safely in the app. | name: Ada; amount: NGN 30,000; service: catering; due_date: 18 Dec; booking_ref: BK-100 | Link: "Pay balance", https://www.askalert.com/app/request/open/?id={{1}} |
-| `askalert_job_reminder` | buyer | draft | Reminder: your {{service}} is scheduled for {{date}} at {{time}}. The booking number is {{booking_ref}}. Open AskAlert to see the details. | date: 20 Dec; time: 14:00; service: catering; booking_ref: BK-100 | None |
-| `askalert_payment_update` | buyer | draft | Update on booking {{booking_ref}}: {{status_text}}. Open the request to see the payment. | booking_ref: BK-100; status_text: Payment received | Link: "View booking", https://www.askalert.com/app/request/open/?id={{1}} |
-| `askalert_request_expired` | buyer | draft | Hi {{name}}, we did not receive vendor replies yet for request {{request_ref}} ({{service}}). You can widen your search area or edit the request in the app. | name: Ada; service: plumbing; request_ref: WA-99YVPZ | Link: "Update request", https://www.askalert.com/app/request/open/?id={{1}} |
-| `askalert_request_received` | buyer | submitted | Hi {{name}}, we have received your request {{request_ref}} for {{service}} in {{location}}. We are contacting vendors now and will update you here. Reply STOP to stop messages. | name: Ada; service: catering; location: Lekki Phase 1; request_ref: WA-99YVPZ | Link: "View request", https://www.askalert.com/app/request/open/?id={{1}} |
-| `askalert_signin_link` | buyer | draft | Update on your AskAlert account request {{request_ref}}: your access link is ready for {{name}}. Open the app to view your account details. | name: Ada; request_ref: ACC-1042 | Link: "View account", https://www.askalert.com/app/account/ |
+The three vendor copies are used only while a super admin has their switch on: see `docs/vendor-whatsapp-template-copies.md`.
+
+## Live and registered, but no message uses it yet
+
+| Template | For | Live text | Variables, in order |
+|---|---|---|---|
+| `askalert_balance_due` | buyer | Hi {{1}}, a balance payment of {{2}} is due for booking {{3}} ({{4}}) by {{5}}. Complete it safely in the app. | 1 name, 2 amount, 3 booking_ref, 4 service, 5 due_date |
+| `askalert_bank_review_result` | vendor | Hi {{1}}, we checked the payout account ending {{2}} that you sent on WhatsApp. Result: {{3}}. Open AskAlert to finish setting it up or to try another account. | 1 name, 2 last4, 3 result |
+| `askalert_claim_update` | buyer | Update on claim {{1}}: {{2}}. Open the claim for next steps. | 1 claim_ref, 2 status_text |
+| `askalert_inspection_quote_ready` | buyer | Hi {{1}}, {{2}} has submitted the on-site quote of {{3}} for request {{4}}. Review and approve or decline it in the app. | 1 name, 2 vendor_first_name, 3 amount, 4 request_ref |
+| `askalert_inspection_scheduled` | buyer | Hi {{1}}, your site inspection with {{2}} for {{3}} is scheduled for {{4}} at {{5}}. Share your check-in code in the app when they arrive. | 1 name, 2 vendor_first_name, 3 service, 4 visit_date, 5 visit_time |
+| `askalert_job_reminder` | buyer | Reminder from AskAlert: your {{1}} job is scheduled for {{2}} at {{3}}. Your booking reference is {{4}}. Follow up. | 1 service, 2 date, 3 time, 4 booking_ref |
+| `askalert_payment_update` | buyer | Update on your AskAlert booking {{1}}: {{2}}. Open the booking in the app for the latest details. | 1 booking_ref, 2 status_text |
+| `askalert_request_expired` | buyer | Hi {{1}}, we did not receive vendor replies yet for request {{2}} ({{3}}). You can widen your search area or edit the request in the app. | 1 name, 2 request_ref, 3 service |
+| `askalert_request_received` | buyer | Hi {{1}}, we have received your request {{2}} for {{3}} in {{4}}. We are contacting vendors now and will update you here. | 1 name, 2 request_ref, 3 service, 4 location |
+| `askalert_review_request` | buyer | Hi {{1}}, how did {{2}} do on booking {{3}}? Tap below to leave a quick rating and help other buyers. | 1 name, 2 vendor_first_name, 3 booking_ref |
+| `askalert_signin_link` | buyer | Update on your AskAlert account request {{1}}: your access link is ready for {{2}}. Open the app to view your account details. | 1 request_ref, 2 name |
+
+## Live, category changed by Meta, do not use
+
+`askalert_account_link_reminder` is **Marketing** in Meta: "Your request {{1}} is saved and will go to vendors once your account is linked." The code never sends it.
+The reminder uses `askalert_request_saved` once that is approved. Until then it goes only inside 24 hours, as normal text.
+
+## Live, but unknown to the code
+
+Nothing sends these. They can stay in Meta.
+
+| Template | Live text |
+|---|---|
+| `askalert_vendor_lead_digest` | AskAlert vendor status update for {{1}}: you have {{2}} assigned open tickets in {{3}} pending a response. Check your active queue in the vendor portal. |
+| `askalert_plug_reward_earned` | Hi {{1}}, your referral reward of {{2}} has been credited to your AskAlert account. Open the app to view your balance. |
+| `askalert_vendor_document_expiring` | Hi {{1}}, your {{2}} on AskAlert expires on {{3}}. Upload a renewed copy to keep receiving leads. |
+| `askalert_payout_sent` | A payout of {{1}} for booking {{2}} has been sent to your bank account ending in {{3}}. Tap below to view payouts. |
+| `askalert_quote_accepted` | Good news {{1}}, your quote for {{2}} was accepted. Booking reference: {{3}} for {{4}} in {{5}}. Tap below to view booking. |
+| `askalert_vendor_needs_info` | Hi {{1}}, we need one more detail to finish reviewing your AskAlert vendor profile: {{2}}. Open your onboarding checklist to update it. |
+| `askalert_vendor_approved` | Congratulations {{1}}, your AskAlert vendor profile is approved. You can now receive buyer leads in {{2}} and nearby. |
+| `askalert_account_verified` | Hi {{1}}, your WhatsApp number is now verified on AskAlert. Open the app to track your requests or start a new one. |
+| `askalert_vendor_lead_reminder` | Update on your open AskAlert lead {{1}}: the buyer still needs {{2}} in {{3}}. This lead remains open until {{4}}. Reply below to send a quote or decline. |
+| `hello_world` | Welcome and congratulations!! This message demonstrates your ability to send a WhatsApp message notification from the Cloud API, hosted by Meta. Thank you for taking the time to test with us. |

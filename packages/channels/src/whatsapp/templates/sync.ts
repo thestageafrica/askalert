@@ -6,7 +6,13 @@ export type MetaTemplateNode = {
   status?: string;
   id?: string;
   rejected_reason?: string;
+  category?: string;
+  parameter_format?: string;
+  components?: Array<{ type?: string; text?: string; buttons?: Array<{ type?: string; text?: string; url?: string }> }>;
 };
+
+/** What a sync asks Meta for: the text, the category, the buttons and how the variables are written, besides the status. */
+export const META_TEMPLATE_FIELDS = 'id,name,language,status,category,rejected_reason,parameter_format,components';
 
 function mapMetaStatus(raw: string | undefined): TemplateStatus | null {
   const value = (raw ?? '').toUpperCase();
@@ -31,6 +37,46 @@ function normalizeLang(code: string): string {
   const lower = code.toLowerCase().replace('_', '-');
   if (lower.startsWith('en')) return 'en';
   return lower;
+}
+
+/** A template as Meta has it, for the page that compares it with ours. */
+export type LiveTemplate = {
+  name: string;
+  /** Exactly as Meta writes it, such as en or en_US. */
+  language: string;
+  category: string | null;
+  status: TemplateStatus;
+  body: string | null;
+  buttons: Array<{ type: string; text: string; url?: string }>;
+  variable_style: 'numbered' | 'named' | 'none';
+  meta_template_id: string | null;
+  rejection_reason: string | null;
+};
+
+/** The whole of each template. One with a status we do not know counts as paused, so it is shown and never sent. */
+export function parseLiveTemplates(nodes: MetaTemplateNode[]): LiveTemplate[] {
+  return nodes.flatMap((node) => {
+    if (!node.name) return [];
+    const parts = node.components ?? [];
+    const body = parts.find((c) => c.type?.toUpperCase() === 'BODY')?.text ?? null;
+    const buttons = (parts.find((c) => c.type?.toUpperCase() === 'BUTTONS')?.buttons ?? []).map((b) => ({
+      type: (b.type ?? 'unknown').toLowerCase(),
+      text: b.text ?? '',
+      ...(b.url ? { url: b.url } : {}),
+    }));
+    const names = [...(body ?? '').matchAll(/\{\{\s*(\w+)\s*\}\}/g)].map((m) => m[1] ?? '');
+    return [{
+      name: node.name,
+      language: node.language ?? 'en',
+      category: node.category?.toUpperCase() ?? null,
+      status: mapMetaStatus(node.status) ?? 'paused',
+      body,
+      buttons,
+      variable_style: names.length === 0 ? 'none' as const : node.parameter_format?.toUpperCase() === 'NAMED' || names.some((n) => !/^\d+$/.test(n)) ? 'named' as const : 'numbered' as const,
+      meta_template_id: node.id ?? null,
+      rejection_reason: node.rejected_reason && node.rejected_reason !== 'NONE' ? node.rejected_reason : null,
+    }];
+  });
 }
 
 /** Parse Graph GET /{waba-id}/message_templates response into registry patches. */

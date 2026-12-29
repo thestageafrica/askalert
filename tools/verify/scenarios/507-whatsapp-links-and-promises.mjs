@@ -127,13 +127,18 @@ export const tests = [
   {
     name: 'the rollback puts everything back',
     async run({ admin }) {
-      const sql = (kind, end) => readFileSync(join(repo, `supabase/${kind}/20261211000435_whatsapp_links_and_promises${end}`), 'utf8');
+      const read = (name) => (kind, end) => readFileSync(join(repo, `supabase/${kind}/${name}${end}`), 'utf8');
+      const sql = read('20261211000435_whatsapp_links_and_promises');
+      // 499 set these texts to the live ones after 435, so it comes off first and goes on last.
+      const live = read('20261211000499_whatsapp_live_templates');
       const state = async () => (await admin.query("select md5(string_agg(name || body || buttons::text || audience, ',' order by name)) as h from public.whatsapp_templates")).rows[0].h;
       const after = await state();
+      await admin.query(live('rollbacks', '.down.sql'));
       await admin.query(sql('rollbacks', '.down.sql'));
       assert.equal((await admin.query('select 1 from public.whatsapp_templates where name = any($1)', [REMOVED])).rowCount, 10);
       assert.equal((await admin.query("select 1 from public.notification_templates where channels ? 'whatsapp'")).rowCount, 2);
       await admin.query(sql('migrations', '.sql'));
+      await admin.query(live('migrations', '.sql'));
       assert.equal(await state(), after);
     },
   },

@@ -3,6 +3,9 @@ export type SanitizeResult =
   | { ok: false; error: string };
 
 const MAX_VAR_LENGTH = 60;
+/** A link to one of our own pages with an id in it is longer than a name or an amount. */
+const MAX_OWN_LINK_LENGTH = 200;
+const OWN_LINK = /^https:\/\/www\.askalert\.com\/\S*$/;
 
 /** Fail closed: strip newlines/tabs, collapse spaces, enforce max length. */
 export function sanitizeTemplateVariable(
@@ -20,7 +23,7 @@ export function sanitizeTemplateVariable(
     value = value.replace(/[\r\n\t]+/g, ' ');
   }
   value = value.replace(/ {2,}/g, ' ').trim();
-  const max = options?.maxLength ?? MAX_VAR_LENGTH;
+  const max = options?.maxLength ?? (OWN_LINK.test(value) ? MAX_OWN_LINK_LENGTH : MAX_VAR_LENGTH);
   if (value.length > max) {
     return { ok: false, error: 'variable_too_long' };
   }

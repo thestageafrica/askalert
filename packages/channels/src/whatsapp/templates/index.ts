@@ -37,6 +37,8 @@ export {
 } from './health';
 export {
   applySyncPatches,
+  META_TEMPLATE_FIELDS,
+  parseLiveTemplates,
   parseMetaTemplateSync,
   collectMetaTemplates,
   unregisteredTemplateNames,

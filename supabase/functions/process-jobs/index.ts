@@ -24,6 +24,8 @@ import {
   buildTemplateMessage,
   buildTextMessage,
   getPhoneNumberHealth,
+  META_TEMPLATE_FIELDS,
+  parseLiveTemplates,
   parseMetaTemplateSync,
   collectMetaTemplates,
   unregisteredTemplateNames,
@@ -813,28 +815,16 @@ Deno.serve(async (request) => {
         return {};
       }
       return body ?? {};
-    }, `https://graph.facebook.com/${graphVersion}/${wabaId}/message_templates?limit=100`);
+    }, `https://graph.facebook.com/${graphVersion}/${wabaId}/message_templates?fields=${META_TEMPLATE_FIELDS}&limit=100`);
     if (metaError) return json({ ok: false, error: metaError }, 200, request);
     const patches = parseMetaTemplateSync(collected.nodes);
     // Only rows that exist are counted as updated; a Meta template with no registry row is reported by name instead.
     const { data: registryRows } = await client.from('whatsapp_templates').select('name, language_code');
     const registry = (registryRows ?? []).map((r: { name: string; language_code: string }) => ({ name: String(r.name), languageCode: String(r.language_code) }));
     const unregistered = unregisteredTemplateNames(patches, registry);
-    let updated = 0;
-    for (const patch of patches) {
-      if (unregistered.includes(patch.name)) continue;
-      const { error } = await client
-        .from('whatsapp_templates')
-        .update({
-          status: patch.status,
-          meta_template_id: patch.metaTemplateId,
-          rejection_reason: patch.rejectionReason,
-          last_synced_at: patch.lastSyncedAt,
-        })
-        .eq('name', patch.name)
-        .eq('language_code', patch.languageCode);
-      if (!error) updated += 1;
-    }
+    // Keeps every live text, category, button and variable style, and sets our statuses. A changed category stops the template.
+    const { data: updated, error: saveError } = await client.rpc('record_live_templates', { p_rows: parseLiveTemplates(collected.nodes), p_complete: collected.complete });
+    if (saveError) return json({ ok: false, error: 'live_templates_not_saved' }, 200, request);
     return json({ ok: true, updated, patches: patches.length, pages: collected.pages, complete: collected.complete, unregistered }, 200, request);
   }
 

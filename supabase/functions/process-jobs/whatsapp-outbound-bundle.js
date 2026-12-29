@@ -6320,6 +6320,8 @@ function lintTemplateContent(input) {
 
 // packages/channels/src/whatsapp/templates/sanitize.ts
 var MAX_VAR_LENGTH = 60;
+var MAX_OWN_LINK_LENGTH = 200;
+var OWN_LINK = /^https:\/\/www\.askalert\.com\/\S*$/;
 function sanitizeTemplateVariable(raw, options) {
   if (raw == null) {
     return options?.allowEmpty ? { ok: true, value: "" } : { ok: false, error: "missing_variable" };
@@ -6332,7 +6334,7 @@ function sanitizeTemplateVariable(raw, options) {
     value = value.replace(/[\r\n\t]+/g, " ");
   }
   value = value.replace(/ {2,}/g, " ").trim();
-  const max = options?.maxLength ?? MAX_VAR_LENGTH;
+  const max = options?.maxLength ?? (OWN_LINK.test(value) ? MAX_OWN_LINK_LENGTH : MAX_VAR_LENGTH);
   if (value.length > max) {
     return { ok: false, error: "variable_too_long" };
   }
@@ -6502,6 +6504,7 @@ function parseGraphPhoneHealth(payload) {
 }
 
 // packages/channels/src/whatsapp/templates/sync.ts
+var META_TEMPLATE_FIELDS = "id,name,language,status,category,rejected_reason,parameter_format,components";
 function mapMetaStatus(raw) {
   const value = (raw ?? "").toUpperCase();
   if (value === "APPROVED" || value === "ACTIVE") return "approved";
@@ -6515,6 +6518,30 @@ function normalizeLang(code) {
   const lower = code.toLowerCase().replace("_", "-");
   if (lower.startsWith("en")) return "en";
   return lower;
+}
+function parseLiveTemplates(nodes) {
+  return nodes.flatMap((node) => {
+    if (!node.name) return [];
+    const parts = node.components ?? [];
+    const body = parts.find((c) => c.type?.toUpperCase() === "BODY")?.text ?? null;
+    const buttons = (parts.find((c) => c.type?.toUpperCase() === "BUTTONS")?.buttons ?? []).map((b) => ({
+      type: (b.type ?? "unknown").toLowerCase(),
+      text: b.text ?? "",
+      ...b.url ? { url: b.url } : {}
+    }));
+    const names = [...(body ?? "").matchAll(/\{\{\s*(\w+)\s*\}\}/g)].map((m) => m[1] ?? "");
+    return [{
+      name: node.name,
+      language: node.language ?? "en",
+      category: node.category?.toUpperCase() ?? null,
+      status: mapMetaStatus(node.status) ?? "paused",
+      body,
+      buttons,
+      variable_style: names.length === 0 ? "none" : node.parameter_format?.toUpperCase() === "NAMED" || names.some((n) => !/^\d+$/.test(n)) ? "named" : "numbered",
+      meta_template_id: node.id ?? null,
+      rejection_reason: node.rejected_reason && node.rejected_reason !== "NONE" ? node.rejected_reason : null
+    }];
+  });
 }
 function parseMetaTemplateSync(nodes, now = /* @__PURE__ */ new Date()) {
   const syncedAt = now.toISOString();
@@ -7726,6 +7753,7 @@ function vendorAlertTemplatePayload(input) {
 }
 export {
   BOOKING_BUTTON_TTL_MS,
+  META_TEMPLATE_FIELDS,
   bookingInteractivePayload,
   bookingRulesFor,
   bookingTemplateFor,
@@ -7756,6 +7784,7 @@ export {
   parseAllowlist,
   parseAskQuestionButtonReply,
   parseGraphPhoneHealth,
+  parseLiveTemplates,
   parseMetaTemplateSync,
   parseReplyMode,
   planTemplateTestSend,
