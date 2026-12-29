@@ -1,14 +1,16 @@
 # Block and report in chat
 
-Migration 436. Scenarios 508 (block), 509 (WhatsApp words), 510 (staff queue), 512 (bookings are not touched).
+Migrations 436 and 480. Scenarios 508 (block), 509 (WhatsApp words), 510 (staff queue), 512 (bookings are not touched), 562 (no new leads or quotes).
 
 ## What a block does
 
 - It is between two people, not one chat. It covers every buyer and vendor chat they have together.
 - Stopped: chat messages, photos and voice notes in both directions, messages the assistant writes for the buyer, and every push, in-app notice and
   WhatsApp message a chat message causes. A message still waiting for the morning (quiet hours) is dropped.
-- Not touched: bookings, payments, refunds, payouts, claims and their notices. A new request from a blocked buyer can still reach a vendor as a lead,
-  because a lead does not say who the buyer is.
+- Stopped too, whichever side made the block (migration 480): matching, leads, quotes, changed quotes, choosing a quote and counter offers between the two,
+  with every notice they cause in the app, by push, by email and on WhatsApp. Leads already open leave the vendor's list and come back if the block is lifted.
+  Each side only sees the ordinary answers ("lead not found", "quote can no longer be chosen"). Staff who try to add the vendor by hand are told there is a block.
+- Not touched: existing bookings, payments, refunds, payouts, claims and their notices.
 - A message sent before the block stays in the chat.
 
 | Who | What they see |
