@@ -1,0 +1,2 @@
+# Migrations compare text with functions in the database, so a checkout on Windows must not change their line endings.
+*.sql text eol=lf
