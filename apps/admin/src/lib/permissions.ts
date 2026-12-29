@@ -115,7 +115,7 @@ export const ACTIONS = {
   admin_prize_cancel: SUPER,
   admin_prize_confirm_draw: SUPER,
   // The server lets finance do cash prizes only, and operations the others only.
-  admin_prize_details: OPS_FINANCE,
+  admin_prize_details: SUPER,
   admin_prize_draw_without: SUPER,
   admin_prize_forfeit: SUPER,
   admin_prize_fulfil: OPS_FINANCE,

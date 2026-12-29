@@ -22,16 +22,19 @@ sign-off is recorded.
 
 ### Limits to know about
 
-- **The public number.** The server checks that drand's answer is for the announced round and that the number is the SHA-256 of its
-  signature. If both drand servers answer, they must agree; if only one answers, that one is used. The signature itself (BLS) is **not**
-  checked, because that needs a new library. Anyone can compare the number with api.drand.sh.
+- **The public number.** The server checks that drand's answer is for the announced round, that the drand network signed it (BLS,
+  scheme bls-unchained-g1-rfc9380, with the public key of the sealed chain) and that the number is the SHA-256 of that signature. A
+  number that fails any of these is not used. If both drand servers answer, they must agree; if only one answers, that one is used.
+  The library is @noble/curves 1.9.7 (MIT). Anyone can compare the number with api.drand.sh.
 - **What this proves.** The seed is fixed and its hash published before the first ticket, and the public number does not exist when the
   tickets freeze. So nobody can choose the result through the app. A person with direct access to the production database is outside
   this proof: they could read the seed. They still could not know the public number in advance.
 - **A draw without the public number** ("reduced verifiability") can be known in advance by someone who has read the seed. It needs
   three failed tries, one hour, a super admin and a reason, and the results page says so for good.
-- **Winner details** are encrypted, but the key is worked out inside the same database. This protects a copied table or backup of that
-  one table, not a copy of the whole database.
+- **Winner details** are locked by the Edge Function `prize-details` before they reach the database. The key is the Edge secret
+  PRIZE_WINNER_KEY and is not in the database, so a copy of the whole database does not open them. Someone who holds both the
+  database and the Edge secrets can. Only a super admin who entered a code in the last 10 minutes can open them, and each time is
+  recorded.
 - **WhatsApp.** A winner is told in the app and by email. No WhatsApp message is sent: there is no approved template for it.
 - **Cash.** Staff pay by hand and record the amount, bank reference and tax note in `prize_fulfilments`. The app moves no money and no
   wallet changes. It is a separate record and does not appear in the finance ledger pages.

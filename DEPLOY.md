@@ -491,6 +491,27 @@ Without `functions_auth_bearer`, `pg_cron` calls to `process-jobs` return `401 U
 4. Before turning `club_enabled` on: make one WhatsApp group per side by hand, and paste each invite link in Admin, Ivy Club, WhatsApp groups. Without a link, new members are told it will arrive soon.
 5. The club stays off until the wording in `docs/LEGAL_WORDING_NEEDED.md` is approved. During the WhatsApp pilot, a number outside the allowlist can join with a code but gets no WhatsApp reply; the club page shows the group link.
 
+### Key for the prize winners' details
+
+A winner's name, address or bank account is locked with a key that lives only in the Edge Function secrets. No draw can go live until it
+is set, and the Prize Draw page in Admin says so. Do this when you prepare the first draw, after `prize-details` and `process-jobs` are
+deployed.
+
+1. In your password manager, make a password of 64 letters and digits. Save it there as "AskAlert PRIZE_WINNER_KEY". A shorter one than
+   40 characters is refused.
+2. Run this in PowerShell from the repo folder. What you paste is not shown and is not kept in the command history.
+
+```powershell
+$s = Read-Host "Paste PRIZE_WINNER_KEY" -AsSecureString; $p = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($s); npx supabase secrets set "PRIZE_WINNER_KEY=$([Runtime.InteropServices.Marshal]::PtrToStringBSTR($p))" --project-ref krrvatcjgytdbsiyvqyh; [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($p); Remove-Variable s, p
+```
+
+3. Wait a few minutes, then open Admin, Prize Draw. The warning about the key must be gone.
+
+**To change the key:** leave the old one, and run the same command with the name `PRIZE_WINNER_KEY_2` (then `_3`, up to `_9`). New details
+use the highest number. `process-jobs` writes older details again with it by itself. Remove the old secret only a day later, and only if
+the Prize Draw page shows no warning about details that cannot be opened. If a key is lost, what it locked cannot be opened by anyone:
+ask those winners to send their details again.
+
 ### WhatsApp send fixes
 
 Apply migration 433, then deploy `process-jobs`. Do this before any template is marked approved: the older function sends an approved

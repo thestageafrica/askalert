@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { row, rpc, staff as createAdmin } from '../p44-fixtures.mjs';
-import { person, plugOn, referrer } from '../p45-fixtures.mjs';
+import { person, plugOn, referrer, service } from '../p45-fixtures.mjs';
 import { boss as makeBoss, campaign, lagosDay, liveCampaign, picture, save, setDraw, signOff } from '../p46-fixtures.mjs';
 
 export const title = 'Prize Draw: campaigns, checks before going live, and what nobody can change';
@@ -50,6 +50,8 @@ export const tests = [
     async run(ctx) {
       const refused = async (id, ...need) => assert.rejects(live(ctx, ctx.boss, id), (e) => { assert.deepEqual(e.message.replace('not_ready: ', '').split(','), need); return true; });
       const id = await save(ctx, ctx.boss, { terms_text: '' });
+      await refused(id, 'image', 'key', 'legal', 'seed', 'terms');
+      await service(ctx, "select public.service_prize_key_seen('k1') as r");
       await refused(id, 'image', 'legal', 'seed', 'terms');
       await signOff(ctx, ctx.boss);
       await refused(id, 'image', 'seed', 'terms');

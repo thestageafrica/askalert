@@ -3,11 +3,10 @@
 /** Running a draw and giving the prize. Nothing here can choose or change a ticket. */
 import { useRef, useState } from 'react';
 import { Button, Input } from '@askalert/ui';
-import { adminRpc } from '../lib/admin-rpc';
 import type { AdminRole } from '../lib/roles';
 import { IMAGE_TYPES, uploadClubImage } from '../lib/club-media';
 import { can } from '../lib/permissions';
-import { DETAIL, STEPS, WINNER_STATUS, prizeProblem, stepName, type PrizeCampaign, type PrizeDraw, type PrizeWinner } from '../lib/prize-admin';
+import { DETAIL, STEPS, WINNER_STATUS, openDetails, stepName, type PrizeCampaign, type PrizeDraw, type PrizeWinner } from '../lib/prize-admin';
 import { adminBrowserClient } from '../lib/supabase-browser';
 import { Notice, Panel } from './admin-ui';
 import type { Ask } from './prize-admin-view';
@@ -19,7 +18,7 @@ const PROOF: Record<string, string> = { clean: 'Photo scanned and safe.', scanni
 /** Whether this role may give this kind of prize. The server checks it again. */
 export const mayGive = (role: AdminRole, type: PrizeCampaign['prize_type']) => can(role, 'admin_prize_fulfil') && (role === 'super_admin' || (type === 'CASH' ? role === 'finance' : role === 'operations'));
 
-function Give({ campaign: c, winner: w, call, reload }: { campaign: PrizeCampaign; winner: PrizeWinner; call: PrizeCall; reload: () => Promise<void> }) {
+function Give({ campaign: c, winner: w, mayOpen, call, reload }: { campaign: PrizeCampaign; winner: PrizeWinner; mayOpen: boolean; call: PrizeCall; reload: () => Promise<void> }) {
   const [reason, setReason] = useState('');
   const [details, setDetails] = useState<Record<string, string> | null>(null);
   const [bankRef, setBankRef] = useState('');
@@ -30,9 +29,9 @@ function Give({ campaign: c, winner: w, call, reload }: { campaign: PrizeCampaig
   const open = async () => {
     const client = adminBrowserClient();
     if (!client) return;
-    const { data, error } = await adminRpc<Record<string, string>>(client, 'admin_prize_details', { p_winner: w.id, p_reason: reason.trim() });
-    setProblem(error ? prizeProblem(error.message) : null);
-    setDetails(error ? null : data);
+    const reply = await openDetails(client, w.id, reason.trim());
+    setProblem(reply.problem);
+    setDetails(reply.details);
   };
   const send = async (file: File) => {
     setPercent(0);
@@ -44,7 +43,8 @@ function Give({ campaign: c, winner: w, call, reload }: { campaign: PrizeCampaig
   const paid = c.prize_type === 'CASH';
   return (
     <div className="space-y-3 rounded-xl border border-border p-3">
-      {w.has_details ? (
+      {w.has_details && !mayOpen ? <p>Only a super admin can open the winner’s details. Ask one to give you what you need.</p> : null}
+      {w.has_details && mayOpen ? (
         details ? (
           <>
             <dl className="grid gap-1 sm:grid-cols-2">{Object.entries(details).filter(([, value]) => value).map(([key, value]) => <div key={key}><dt className="text-xs text-muted-foreground">{DETAIL[key] ?? key}</dt><dd className="break-words font-semibold">{value}</dd></div>)}</dl>
@@ -52,7 +52,7 @@ function Give({ campaign: c, winner: w, call, reload }: { campaign: PrizeCampaig
           </>
         ) : (
           <div className="flex flex-wrap items-end gap-2">
-            <Input label="Why do you need the details?" hint="At least 5 characters. Opening them is recorded." value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} />
+            <Input label="Why do you need the details?" hint="At least 5 characters. Opening them is recorded, and needs a code entered in the last 10 minutes." value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} />
             <Button type="button" variant="secondary" className="min-h-11" disabled={reason.trim().length < 5} onClick={() => void open()}>Open the details</Button>
           </div>
         )
@@ -114,7 +114,7 @@ export function PrizeDrawDesk({ campaign: c, draw: d, role, call, reload, onAsk 
             <li key={w.id} className="space-y-2">
               <p>Ticket {w.ticket}: {WINNER_STATUS[w.status]}.{w.status === 'NOTIFIED' ? ` Until ${when(w.claim_by)}.` : ''}{w.status === 'FORFEITED' && w.reason ? ` ${w.reason}` : ''}</p>
               {w.steps.length ? <ol className="text-muted-foreground">{w.steps.map((step) => <li key={`${step.step}${step.at}`}>{stepName(step.step)}, {when(step.at)}{step.payment_ref ? `, reference ${step.payment_ref}` : ''}{step.tax_note ? `. ${step.tax_note}` : ''}</li>)}</ol> : null}
-              {w.status === 'VERIFIED' && mayGive(role, c.prize_type) ? <Give campaign={c} winner={w} call={call} reload={reload} /> : null}
+              {w.status === 'VERIFIED' && mayGive(role, c.prize_type) ? <Give campaign={c} winner={w} mayOpen={can(role, 'admin_prize_details')} call={call} reload={reload} /> : null}
               {boss && ['NOTIFIED', 'VERIFIED'].includes(w.status) ? <Button type="button" variant="ghost" className="min-h-11" onClick={() => ask({ title: 'Pass the prize on?', text: `Ticket ${w.ticket} loses the prize. It goes to the next ticket by the published rule. This cannot be undone.`, fn: 'admin_prize_forfeit', args: { p_winner: w.id }, label: 'Pass it on', done: 'Passed on.', danger: true })}>Pass the prize on</Button> : null}
             </li>
           ))}</ul>

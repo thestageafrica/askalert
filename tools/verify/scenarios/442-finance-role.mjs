@@ -35,7 +35,7 @@ const MONEY = [
   'admin_decide_dispute_proposal', 'admin_stuck_disputes', 'admin_get_staged_payout', 'admin_make_part_due',
   'admin_support_queue', 'admin_support_note',
   // Finance gives the prizes out (Prompt 166).
-  'admin_prize_details', 'admin_prize_fulfil',
+  'admin_prize_fulfil',
 ];
 
 /** What this caller gets: 'ran', or the error. Whatever the call changes is rolled back. */

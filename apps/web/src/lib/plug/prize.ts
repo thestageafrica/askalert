@@ -44,12 +44,22 @@ const PROBLEMS: readonly [string, string][] = [
   ['adult_required', 'You must be 18 or older and have read the terms.'], ['terms_changed', 'The terms have changed. Reload the page and read them again.'], ['entry_closed', 'Entries are closed.'],
   ['not_eligible', 'You cannot take part in this draw. You need a checked WhatsApp number, and AskAlert staff cannot take part.'], ['already_entered', 'You already used your free entry.'], ['entry_cap', 'You already have the most tickets one person can have.'],
   ['fields_invalid', 'Check each box. A phone number has 10 to 15 digits and an account number has 10.'], ['prize_locked', 'The time to confirm is over, or you already did.'],
+  ['key_missing', 'We cannot take your details safely right now. Your prize is safe. Please try again later today.'],
 ];
 const said = (error: string | null) => (error === null ? null : (PROBLEMS.find(([code]) => error.includes(code))?.[1] ?? 'That did not work. Please try again.'));
 /** Each returns what went wrong, or null. */
 export const claimTickets = async (prize: PrizeCard) => said((await call('my_prize_claim', { p_campaign: prize.id, p_adult: true, p_terms_version: prize.terms_version })).error);
 export const enterFree = async (prize: PrizeCard) => said((await call('my_prize_free_entry', { p_campaign: prize.id, p_adult: true, p_terms_version: prize.terms_version })).error);
-export const confirmPrize = async (winner: string, showName: boolean, details: Record<string, string>) => said((await call('my_prize_confirm', { p_winner: winner, p_name_consent: showName, p_details: details })).error);
+/** The details go to our server, which locks them before they reach the database. */
+export async function confirmPrize(winner: string, showName: boolean, details: Record<string, string>): Promise<string | null> {
+  const client = authClient() as unknown as SupabaseClient | null;
+  if (!client) return said('offline');
+  const { data, error } = await client.functions.invoke('prize-details', { body: { action: 'confirm', winner, show_name: showName, details } }).then((r) => r, () => ({ data: null, error: null }));
+  if ((data as { ok?: unknown } | null)?.ok === true) return null;
+  const context = (error as { context?: unknown } | null)?.context;
+  const reply = context instanceof Response ? await context.json().catch(() => null) : data;
+  return said(String((reply as { code?: unknown } | null)?.code ?? 'offline'));
+}
 
 export const drawPage = (id?: string) => (id ? `/prize-draw/?id=${id}` : '/prize-draw/');
 const count = (value: number, one: string) => `${value.toLocaleString('en-NG')} ${one}${value === 1 ? '' : 's'}`;

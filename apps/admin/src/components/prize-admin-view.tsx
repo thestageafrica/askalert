@@ -7,7 +7,7 @@ import { useAdminStore } from '../lib/admin-store';
 import { formatNairaFromKobo } from '../lib/format-naira';
 import { can } from '../lib/permissions';
 import { featureName } from '../lib/phase14';
-import { PRIZE_SIDE, PRIZE_STATUS, PRIZE_TYPE, drawSchema, prizeProblem, prizeSchema, type PrizeCampaign, type PrizeData, type PrizeDraw } from '../lib/prize-admin';
+import { PRIZE_SIDE, PRIZE_STATUS, PRIZE_TYPE, drawSchema, keyWords, prizeProblem, prizeSchema, type PrizeCampaign, type PrizeData, type PrizeDraw } from '../lib/prize-admin';
 import { adminBrowserClient } from '../lib/supabase-browser';
 import { ConfirmDialog, LoadingRows, Notice, PageHeader, Panel, StatusBadge } from './admin-ui';
 import { LongText } from './club-form';
@@ -117,6 +117,7 @@ export function PrizeAdminView() {
       {data === null ? <LoadingRows rows={4} /> : (
         <>
           <Notice>{featureName('prize_draw_enabled')} is {data.on ? 'on. People see a live draw.' : 'off. Nobody outside staff sees any of this.'} The switch is under Service switches, Features.</Notice>
+          {keyWords(data.key) ? <Notice tone="warning">{keyWords(data.key)}</Notice> : null}
           {editing === 'new' ? <PrizeEditor key={copy?.id ?? 'new'} copy={copy} call={call} onClose={() => setEditing(null)} /> : null}
           {data.campaigns.map((c) => editing === c.id
             ? <PrizeEditor key={c.id} campaign={c} call={call} onClose={() => setEditing(null)} />

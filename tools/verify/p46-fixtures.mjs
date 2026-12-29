@@ -2,6 +2,9 @@
 import { row, rpc, scannerOn, staff as createAdmin } from './p44-fixtures.mjs';
 import { service } from './p45-fixtures.mjs';
 
+/** The same curve library that process-jobs loads (the version is fixed in its deno.json). */
+export const { bls12_381 } = await import(new URL('../../node_modules/.pnpm/@noble+curves@1.9.7/node_modules/@noble/curves/esm/bls12-381.js', import.meta.url));
+
 export const setDraw = (ctx, on) => ctx.admin.query("update public.feature_switches set enabled = $1 where key = 'prize_draw_enabled'", [on]);
 export const lagosDay = async (ctx, add = 0) => (await row(ctx, "select ((now() at time zone 'Africa/Lagos')::date + $1::int)::text as d", [add])).d;
 export const fields = async (ctx, more = {}) => ({
@@ -21,7 +24,8 @@ export async function picture(ctx, who, owner, { kind = 'prize', answer = 'clean
 }
 /** A campaign that is live, with everything the checklist asks for. */
 export async function liveCampaign(ctx, boss, more = {}) {
-  if (!(await row(ctx, 'select 1 as y from public.legal_signoffs limit 1'))) await signOff(ctx, boss);
+  if (!(await row(ctx, "select 1 as y from public.legal_signoffs where scope = 'prize_draw' limit 1"))) await signOff(ctx, boss);
+  await service(ctx, "select public.service_prize_key_seen('k1') as r");
   const id = await save(ctx, boss, more);
   await rpc(ctx, boss, 'select public.admin_prize_make_seed($1) as r', [id]);
   await picture(ctx, boss, id);

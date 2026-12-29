@@ -66,6 +66,10 @@ verify_jwt = false
 [functions.visit-photo]
 verify_jwt = false
 
+# Preflight carries no token; the caller is checked inside (verifyUser, then the database under their token).
+[functions.prize-details]
+verify_jwt = false
+
 # Verifies cron secret, service-role key, or admin JWT internally.
 [functions.process-jobs]
 verify_jwt = false

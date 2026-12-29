@@ -63,6 +63,7 @@ import { sendAccountMail } from '../_shared/account-mail-send.ts';
 import { fetchJson, runPrizeDraws } from '../_shared/prize-draw.ts';
 import { bls12_381 } from '@noble/curves/bls12-381';
 import { drandVerifier } from '../_shared/drand-verify.ts';
+import { readKeys, tendPrizeKeys } from '../_shared/prize-vault.ts';
 import { signInHook } from './sign-in-hook.ts';
 
 const SITE_URL = publicSiteUrl(
@@ -456,6 +457,11 @@ async function runDeskMaintenance(client: JobClient): Promise<Record<string, unk
     summary.prizeDraws = await runPrizeDraws({ rpc: (name, args) => client.rpc(name, args), get: fetchJson, signed: drandVerifier(bls12_381), mail: (to) => sendAccountMail(to, 'prize_winner') });
   } catch {
     summary.prizeDraws = { ok: false };
+  }
+  try {
+    summary.prizeKeys = await tendPrizeKeys((name, args) => client.rpc(name, args), readKeys((name) => Deno.env.get(name)));
+  } catch {
+    summary.prizeKeys = { ok: false };
   }
   try {
     summary.retiredSecrets = await reportRetiredSecrets(client as never, (name) => Deno.env.get(name));

@@ -1,9 +1,12 @@
 /** Scenario 582: the draw itself, worked out again from what is published, and giving the prize. */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { row, rpc, staff as createAdmin } from '../p44-fixtures.mjs';
+import { readFileSync } from 'node:fs';
+import { fresh, row, rpc, staff as createAdmin } from '../p44-fixtures.mjs';
 import { person, placed, plugOn, referrer, service } from '../p45-fixtures.mjs';
-import { agree, boss as makeBoss, campaign, card, clean, liveCampaign, picture, run, setDraw, tickets, toEnd } from '../p46-fixtures.mjs';
+import { agree, bls12_381, boss as makeBoss, campaign, card, clean, liveCampaign, picture, run, save, setDraw, tickets, toEnd } from '../p46-fixtures.mjs';
+import { DRAND_CHAIN, DRAND_KEY, drandVerifier } from '../../../supabase/functions/_shared/drand-verify.ts';
+import { handlePrizeDetails, readKeys, seal, tendPrizeKeys, unseal } from '../../../supabase/functions/_shared/prize-vault.ts';
 import { publicNumber, readRound, runPrizeDraws } from '../../../supabase/functions/_shared/prize-draw.ts';
 
 export const title = 'Prize Draw: two super admins, the public number, the result anyone can check, and the prize';
@@ -12,15 +15,28 @@ export const setup = async (ctx) => { await plugOn(ctx); return { boss: await ma
 // A real round of the public network. Its number is the SHA-256 of its signature.
 const REAL = { round: 1000000, signature: '83ad29e4c409f9470fc2ef02f90214df49e02b441a1a241a82d622d9f608ef98fd8b11a029f1bee9d9e83b45088abe72', randomness: 'b22aad4794f7451896f7a371aa46106fd84d919f3f569acd5b2fddf1d1440af3' };
 const sha = (text) => createHash('sha256').update(text).digest('hex');
-const fake = (round) => { const signature = sha(`a${round}`) + sha(`b${round}`).slice(0, 32); return { round, signature, randomness: createHash('sha256').update(Buffer.from(signature, 'hex')).digest('hex') }; };
+const drand = drandVerifier(bls12_381);
+/** A small drand of our own: rounds signed with a test key, in the same way. */
+const TEST_KEY = '11'.repeat(32);
+const TEST_PUBLIC = Buffer.from(bls12_381.getPublicKeyForShortSignatures(TEST_KEY)).toString('hex');
+const testDrand = drandVerifier(bls12_381, TEST_PUBLIC);
+const rounds = new Map();
+const fake = (round) => {
+  if (!rounds.has(round)) {
+    const number = Buffer.alloc(8);
+    number.writeBigUInt64BE(BigInt(round));
+    const signature = Buffer.from(bls12_381.signShortSignature(createHash('sha256').update(number).digest(), TEST_KEY, { DST: 'BLS_SIG_BLS12381G1_XMD:SHA-256_SSWU_RO_NUL_' })).toString('hex');
+    rounds.set(round, { round, signature, randomness: createHash('sha256').update(Buffer.from(signature, 'hex')).digest('hex') });
+  }
+  return rounds.get(round);
+};
 const roundOf = (url) => Number(url.split('/').at(-1));
 /** The server job, with the outside world replaced. */
-const work = (ctx, { get = async (url) => fake(roundOf(url)), mail = async () => true } = {}) => runPrizeDraws({
-  rpc: async (name, args = {}) => {
-    const keys = Object.keys(args);
-    try { return { data: await service(ctx, `select public.${name}(${keys.map((k, i) => `${k} => $${i + 1}`).join(', ')}) as r`, Object.values(args)), error: null }; } catch (error) { return { data: null, error }; }
-  }, get, mail,
-});
+const asServer = (ctx) => async (name, args = {}) => {
+  const keys = Object.keys(args);
+  try { return { data: await service(ctx, `select public.${name}(${keys.map((k, i) => `${k} => $${i + 1}`).join(', ')}) as r`, Object.values(args)), error: null }; } catch (error) { return { data: null, error }; }
+};
+const work = (ctx, { get = async (url) => fake(roundOf(url)), mail = async () => true } = {}) => runPrizeDraws({ rpc: asServer(ctx), get, signed: testDrand, mail });
 const ask = (ctx, who, id) => rpc(ctx, who, 'select public.admin_prize_ask_draw($1) as r', [id]);
 const confirm = (ctx, who, id) => rpc(ctx, who, 'select public.admin_prize_confirm_draw($1) as r', [id]);
 const shown = async (ctx, id) => (await ctx.as({ role: 'anon' }, (c) => c.query('select public.prize_public($1) as r', [id]))).rows[0].r[0];
@@ -53,24 +69,48 @@ async function drawn(ctx, n, more) {
   return { ...x, w, who: x.people.find((p) => p.userId === w.user_id) };
 }
 const details = { name: 'Ada Winner', phone: '08030000000', way: 'deliver', address: '12 Admiralty Way, Lekki' };
-const sayYes = (ctx, who, w, d = details, consent = false) => rpc(ctx, who, 'select public.my_prize_confirm($1, $2, $3) as r', [w.id, consent, JSON.stringify(d)]);
+const secrets = { PRIZE_WINNER_KEY: 'a first test key, long enough to be used 1' };
+const keysOf = (from = secrets) => readKeys((name) => from[name]);
+const vault = async (ctx, who, body, { keys = keysOf(), call = fresh } = {}) => {
+  const { body: out } = await handlePrizeDetails(body, {
+    userId: who.userId, keys, service: asServer(ctx),
+    asCaller: async (name, args) => { try { return { data: await call(ctx, who, `select public.${name}($1, $2) as r`, Object.values(args)), error: null }; } catch (error) { return { data: null, error }; } },
+  });
+  if (!out.ok) throw new Error(out.code);
+  return out.details;
+};
+const sayYes = (ctx, who, w, d = details, consent = false, more = {}) => vault(ctx, who, { action: 'confirm', winner: w.id, show_name: consent, details: d }, more);
+const openAs = (ctx, who, w, reason = 'To arrange delivery', more = {}) => vault(ctx, who, { action: 'open', winner: w.id, reason }, more);
 const step = (ctx, who, w, name, ref = null, tax = null) => rpc(ctx, who, 'select public.admin_prize_fulfil($1, $2, $3, $4) as r', [w.id, name, ref, tax]);
 
 export const tests = [
   {
     name: 'the public number is used only when it is for the round, fits its signature, and the servers agree',
     async run() {
-      assert.equal(await readRound(REAL, 1000000), REAL.randomness, 'a real one');
-      assert.equal(await readRound(REAL, 1000001), null);
-      assert.equal(await readRound({ ...REAL, randomness: 'a'.repeat(64) }, 1000000), null);
-      assert.equal(await readRound(null, 1), null);
+      // The key belongs to the chain: the chain's name is the hash of its period, start, key, first seed and name.
+      const [period, start] = [Buffer.alloc(4), Buffer.alloc(8)];
+      period.writeUInt32BE(3);
+      start.writeBigInt64BE(1692803367n);
+      assert.equal(createHash('sha256').update(Buffer.concat([period, start, Buffer.from(DRAND_KEY, 'hex'), Buffer.from('f477d5c89f21a17c863a7f937c6a6d15859414d2be09cd448d4279af331c5d3e', 'hex'), Buffer.from('quicknet')])).digest('hex'), DRAND_CHAIN);
+      assert.equal(await readRound(REAL, 1000000, drand), REAL.randomness, 'a real one');
+      assert.equal(await readRound(REAL, 1000001, drand), null);
+      assert.equal(await readRound({ ...REAL, round: 1000001 }, 1000001, drand), null, 'a real signature for another round');
+      assert.equal(await readRound({ ...REAL, randomness: 'a'.repeat(64) }, 1000000, drand), null);
+      assert.equal(await readRound(null, 1, drand), null);
+      // The number fits its signature each time, so only the signature check can refuse these.
+      for (const signature of [REAL.signature.replace(/2$/, '3'), REAL.signature.replace(/^83/, 'a3'), 'ab'.repeat(48), fake(1000000).signature]) {
+        const made = { round: 1000000, signature, randomness: createHash('sha256').update(Buffer.from(signature, 'hex')).digest('hex') };
+        assert.equal(await readRound(made, 1000000, drand), null, 'made up');
+      }
+      assert.ok(await readRound(fake(5), 5, testDrand) && !(await readRound(fake(5), 5, drand)), 'signed, but not by drand');
+      assert.match(readFileSync(new URL('../../../supabase/functions/process-jobs/index.ts', import.meta.url), 'utf8'), /signed: drandVerifier\(bls12_381\)/);
+      assert.match(readFileSync(new URL('../../../supabase/functions/process-jobs/deno.json', import.meta.url), 'utf8'), /npm:@noble\/curves@1\.9\.7\//);
       const by = (first, second) => (url) => (url.includes('api.drand') ? first : second);
       const down = () => Promise.reject(new Error('down'));
-      assert.equal(await publicNumber(async () => REAL, 1000000), REAL.randomness);
-      assert.equal(await publicNumber((url) => (url.includes('api.drand') ? down() : Promise.resolve(REAL)), 1000000), REAL.randomness, 'one server is enough');
-      assert.equal(await publicNumber(down, 1000000), null);
-      const other = { ...fake(1), round: 1000000 };
-      assert.equal(await publicNumber(async (url) => by(REAL, other)(url), 1000000), null, 'two answers that differ');
+      assert.equal(await publicNumber(async () => REAL, 1000000, drand), REAL.randomness);
+      assert.equal(await publicNumber((url) => (url.includes('api.drand') ? down() : Promise.resolve(REAL)), 1000000, drand), REAL.randomness, 'one server is enough');
+      assert.equal(await publicNumber(down, 1000000, drand), null);
+      assert.equal(await publicNumber(async (url) => by(REAL, fake(1000000))(url), 1000000, async () => true), null, 'two answers that differ');
     },
   },
   {
@@ -186,13 +226,11 @@ export const tests = [
       await assert.rejects(sayYes(ctx, other, w), /not_found/);
       for (const bad of [{ ...details, phone: 'call me' }, { ...details, way: 'drone' }, { ...details, address: 'Lekki' }, { ...details, name: '' }]) await assert.rejects(sayYes(ctx, who, w, bad), /fields_invalid/);
       await sayYes(ctx, who, w, { ...details, bank: 'Not needed' }, true);
-      const sealed = await row(ctx, "select encode(sealed, 'escape') as s from public.prize_winner_details where winner_id = $1", [w.id]);
-      for (const word of ['Ada', '0803', 'Admiralty']) assert.ok(!sealed.s.includes(word));
       const ops = await createAdmin(ctx, 'admin_operations');
-      const open = (staff, why = 'To arrange delivery') => rpc(ctx, staff, 'select public.admin_prize_details($1, $2) as r', [w.id, why]);
-      await assert.rejects(open(await createAdmin(ctx, 'admin_support')), /permission_denied/);
-      await assert.rejects(open(ops, ''), /reason_required/);
-      assert.deepEqual(await open(ops), details, 'what is not needed was not kept');
+      for (const role of ['admin_support', 'admin_operations', 'admin_finance']) await assert.rejects(openAs(ctx, await createAdmin(ctx, role), w), /permission_denied/);
+      await assert.rejects(openAs(ctx, ctx.boss, w, ''), /reason_required/);
+      await assert.rejects(openAs(ctx, ctx.boss, w, 'To arrange delivery', { call: rpc }), /fresh_code_required/, 'a code entered just now is needed');
+      assert.deepEqual(await openAs(ctx, ctx.boss, w), details, 'what is not needed was not kept');
       for (const { payload } of (await ctx.admin.query("select payload from public.audit_log where record_id::text = $1", [id])).rows) assert.ok(!/Ada|0803|Admiralty/.test(JSON.stringify(payload)));
       await assert.rejects(step(ctx, ops, w, 'PAID', 'REF123'), /step_invalid/);
       await step(ctx, ops, w, 'READY');
@@ -212,6 +250,63 @@ export const tests = [
     },
   },
   {
+    name: 'the database holds no key: with everything in it, the details cannot be opened; a new key takes over by itself',
+    async run(ctx) {
+      const { w, who } = await drawn(ctx, 1);
+      const none = { keys: [] };
+      await assert.rejects(sayYes(ctx, who, w, details, false, none), /key_missing/);
+      assert.deepEqual(keysOf({ PRIZE_WINNER_KEY: 'too short' }), []);
+      assert.equal((await row(ctx, 'select status from public.prize_winners where id = $1', [w.id])).status, 'NOTIFIED', 'nothing was lost');
+      await sayYes(ctx, who, w);
+      const kept = () => row(ctx, 'select key_id, sealed from public.prize_winner_details where winner_id = $1', [w.id]);
+      const first = await kept();
+      assert.equal(first.key_id, 'k1');
+      for (const text of [first.sealed, Buffer.from(first.sealed, 'base64').toString('latin1')]) for (const word of ['Ada', '0803', 'Admiralty', secrets.PRIZE_WINNER_KEY]) assert.ok(!text.includes(word));
+      // Every text the database holds or can work out, tried as the key.
+      const known = [(await row(ctx, 'select value from public.plug_secrets')).value, (await row(ctx, "select public.plug_hash('prize_details', $1) as v", [w.id])).v, first.sealed];
+      for (const { t, c } of (await ctx.admin.query("select table_name as t, column_name as c from information_schema.columns where table_schema = 'public' and (table_name ~ '^(prize|plug)_' or table_name ~ 'secret|setting|config|key') and data_type in ('text', 'character varying')")).rows) {
+        known.push(...(await ctx.admin.query(`select distinct "${c}" as v from public."${t}" where char_length("${c}") >= 16 limit 200`)).rows.map((x) => x.v));
+      }
+      assert.ok(known.length > 5);
+      for (const secret of new Set(known)) assert.equal(await unseal([{ id: 'k1', secret }], 'k1', w.id, first.sealed), null);
+      assert.equal((await ctx.admin.query("select count(*)::int as n from pg_proc where pronamespace = 'public'::regnamespace and proname ~ 'prize' and prosrc ~ 'pgp_sym|decrypt|PRIZE_WINNER_KEY'")).rows[0].n, 0, 'no function opens or locks anything');
+      await assert.rejects(ctx.as({ role: 'authenticated', sub: ctx.boss.userId }, (c) => c.query('select * from public.prize_winner_details')), /permission denied/);
+      await assert.rejects(ctx.as({ role: 'authenticated', sub: ctx.boss.userId }, (c) => c.query('select public.service_prize_old_details($1)', ['k2'])), /permission denied/);
+      // Moved to another winner, or changed by one letter, it does not open.
+      assert.equal(await unseal(keysOf(), 'k1', ctx.boss.userId, first.sealed), null);
+      assert.equal(await unseal(keysOf(), 'k1', w.id, `${first.sealed[0] === 'A' ? 'B' : 'A'}${first.sealed.slice(1)}`), null);
+
+      const both = keysOf({ ...secrets, PRIZE_WINNER_KEY_2: 'a second test key, long enough to be used 2' });
+      assert.deepEqual(both.map((k) => k.id), ['k2', 'k1']);
+      assert.deepEqual(await openAs(ctx, ctx.boss, w, 'Before it is written again', { keys: both }), details, 'the old key still opens it');
+      assert.deepEqual(await tendPrizeKeys(asServer(ctx), both), { ready: true, rewritten: 1, unreadable: 0 });
+      assert.equal((await kept()).key_id, 'k2');
+      assert.deepEqual(await openAs(ctx, ctx.boss, w, 'After the old key is gone', { keys: [both[0]] }), details);
+      assert.deepEqual(await tendPrizeKeys(asServer(ctx), both), { ready: true, rewritten: 0, unreadable: 0 });
+      await ctx.admin.query("update public.prize_winner_details set key_id = 'k1', sealed = $2 where winner_id = $1", [w.id, await seal({ id: 'k1', secret: 'a key that nobody has any more, long enough' }, w.id, details)]);
+      assert.deepEqual(await tendPrizeKeys(asServer(ctx), both), { ready: true, rewritten: 0, unreadable: 1 });
+      await assert.rejects(openAs(ctx, ctx.boss, w, 'The key is gone', { keys: both }), /cannot_open/);
+    },
+  },
+  {
+    name: 'no draw goes live while the server has no key, or stopped reporting it',
+    async run(ctx) {
+      const id = await liveCampaign(ctx, ctx.boss, { eligible_mode: 'vendor', prize_type: 'VOUCHER' });
+      const ready = async () => { const s = await rpc(ctx, ctx.boss, 'select public.admin_prize_campaigns() as r'); return [s.key.ready, s.campaigns.find((c) => c.id === id).checks.key]; };
+      assert.deepEqual(await ready(), [true, true]);
+      assert.deepEqual(await tendPrizeKeys(asServer(ctx), []), { ready: false, rewritten: 0, unreadable: 0 });
+      assert.deepEqual(await ready(), [false, false]);
+      await rpc(ctx, ctx.boss, "select public.admin_prize_cancel($1, 'Only a test draw') as r", [id]);
+      const next = await save(ctx, ctx.boss, { eligible_mode: 'vendor' });
+      await assert.rejects(rpc(ctx, ctx.boss, "select public.admin_prize_go_live($1, 'Everything is ready') as r", [next]), /not_ready: .*key/);
+      await tendPrizeKeys(asServer(ctx), keysOf());
+      assert.deepEqual((await ready())[0], true);
+      await ctx.admin.query("update public.prize_key_state set seen_at = seen_at - interval '61 minutes'");
+      assert.deepEqual((await ready())[0], false);
+      await rpc(ctx, ctx.boss, "select public.admin_prize_cancel($1, 'Only a test draw') as r", [next]);
+    },
+  },
+  {
     name: 'cash: one payment by hand, recorded with its reference and tax note; no wallet moves',
     async run(ctx) {
       const { id, w, who } = await drawn(ctx, 1, { prize_type: 'CASH', prize_value_kobo: 10000000 });
@@ -220,8 +315,7 @@ export const tests = [
       await assert.rejects(sayYes(ctx, who, w, { name: 'Ada Winner', bank: 'Test Bank', account: '123' }), /fields_invalid/);
       await sayYes(ctx, who, w, { name: 'Ada Winner', bank: 'Test Bank', account: '0123456789' });
       const [money, ops] = [await createAdmin(ctx, 'admin_finance'), await createAdmin(ctx, 'admin_operations')];
-      await assert.rejects(rpc(ctx, ops, "select public.admin_prize_details($1, 'Looking around') as r", [w.id]), /permission_denied/);
-      assert.equal((await rpc(ctx, money, "select public.admin_prize_details($1, 'To pay the prize') as r", [w.id])).account, '0123456789');
+      assert.deepEqual(await openAs(ctx, ctx.boss, w, 'To pay the prize'), { name: 'Ada Winner', bank: 'Test Bank', account: '0123456789' });
       await assert.rejects(step(ctx, ops, w, 'PAID', 'TRF-1'), /permission_denied/);
       await assert.rejects(step(ctx, money, w, 'PAID'), /payment_ref_required/);
       await step(ctx, money, w, 'PAID', 'TRF-0001', 'Ask the accountant about tax on this prize');

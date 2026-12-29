@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { readSetting } from './usage-settings';
 
 const count = z.number().int();
-export const CHECKS = ['legal', 'terms', 'image', 'seed', 'dates', 'alone'] as const;
+export const CHECKS = ['legal', 'key', 'terms', 'image', 'seed', 'dates', 'alone'] as const;
 const campaignSchema = z.object({
   id: z.string(), title: z.string(), description: z.string(), prize_type: z.enum(['PHYSICAL', 'CASH', 'VOUCHER']), prize_value_kobo: count, period_months: count, starts_on: z.string(), ends_at: z.string(), closes_at: z.string(),
   status: z.enum(['DRAFT', 'LIVE', 'CLOSED', 'DRAWN', 'FULFILLED', 'CANCELLED']), max_entries_per_user: count, min_job_value_kobo: count, entries_per_referrals: count, eligible_mode: z.enum(['buyer', 'vendor', 'both']),
@@ -12,17 +12,26 @@ const campaignSchema = z.object({
 });
 export const prizeSchema = z.object({
   on: z.boolean(),
+  key: z.object({ ready: z.boolean(), seen_at: z.string().nullable(), unreadable: count }),
   signoffs: z.array(z.object({ id: z.string(), at: z.string(), note: z.string(), document: z.string().nullable() })),
   campaigns: z.array(campaignSchema),
 });
 export type PrizeData = z.infer<typeof prizeSchema>;
 export type PrizeCampaign = z.infer<typeof campaignSchema>;
 
+/** What staff must know about the key, or null when all is well. The key itself is never sent here. */
+export const keyWords = (key: PrizeData['key']): string | null => {
+  if (!key.ready) return key.seen_at === null || Date.now() - Date.parse(key.seen_at) < 3_600_000
+    ? 'The secret PRIZE_WINNER_KEY is not set on the server. No draw can go live and no winner can send details until it is. The steps are in DEPLOY.md.'
+    : 'The server has not reported its key for over an hour, so no draw can go live. Check on the Health page that the jobs are running.';
+  return key.unreadable > 0 ? `${key.unreadable} winners’ details were locked with a key that is no longer on the server. Put that key back, or ask those winners again.` : null;
+};
 export const PRIZE_TYPE = { PHYSICAL: 'An item', CASH: 'Cash', VOUCHER: 'A voucher' } as const;
 export const PRIZE_SIDE = { buyer: 'Buyers', vendor: 'Vendors', both: 'Buyers and vendors' } as const;
 export const PRIZE_STATUS = { DRAFT: 'Draft', LIVE: 'Live', CLOSED: 'Closed', DRAWN: 'Drawn', FULFILLED: 'Prize given', CANCELLED: 'Cancelled' } as const;
 export const CHECK_WORDS: Record<(typeof CHECKS)[number], [string, string]> = {
   legal: ['Legal sign-off recorded', 'Record the lawyer’s written answer first.'],
+  key: ['Key for winners’ details set', 'Set the secret PRIZE_WINNER_KEY on the server. The steps are in DEPLOY.md.'],
   terms: ['Terms written', 'Write the terms of this draw.'],
   image: ['Picture scanned and described', 'Send a picture, wait for the scan and describe it.'],
   seed: ['Seed made', 'Make the seed. Only its hash is shown.'],
@@ -69,8 +78,20 @@ const PROBLEMS: readonly [string, string][] = [
   ['second_admin_required', 'Another super admin must confirm. You asked for this draw.'], ['already_asked', 'This draw was already asked for.'], ['already_drawn', 'This draw was already run.'], ['too_early', 'Wait for three tries and one hour first.'],
   ['proof_required', 'Send a photo of the handover and wait for the scan.'], ['payment_ref_required', 'Write the bank reference.'], ['prize_mismatch', 'The seed or the ticket list does not match what was published. Nothing was drawn.'], ['not_found', 'There is nothing to open.'],
   ['fields_invalid', 'Something in the form is not allowed. Check each box.'], ['not_ready', 'The checklist is not complete.'], ['legal_signoff_required', 'Record the legal sign-off first.'],
+  ['fresh_code_required', 'Sign in again with your authenticator code, then open the details within 10 minutes.'], ['key_missing', 'The secret PRIZE_WINNER_KEY is not set on the server. The steps are in DEPLOY.md.'],
+  ['cannot_open', 'These details were locked with a key that is no longer on the server.'],
 ];
 export const prizeProblem = (message: string): string => PROBLEMS.find(([code]) => message.includes(code))?.[1] ?? 'That did not work. Try again.';
+
+/** Opens one winner's details on the server. Only the fields this prize needs come back. */
+export async function openDetails(client: { functions: { invoke: (name: string, options: { body: Record<string, unknown> }) => Promise<{ data: unknown; error: unknown }> } }, winner: string, reason: string): Promise<{ details: Record<string, string> | null; problem: string | null }> {
+  const { data, error } = await client.functions.invoke('prize-details', { body: { action: 'open', winner, reason } }).catch(() => ({ data: null, error: null }));
+  const good = z.object({ ok: z.literal(true), details: z.record(z.string()) }).safeParse(data);
+  if (good.success) return { details: good.data.details, problem: null };
+  const context = (error as { context?: unknown } | null)?.context;
+  const reply = context instanceof Response ? await context.json().catch(() => null) : data;
+  return { details: null, problem: prizeProblem(String((reply as { code?: unknown } | null)?.code ?? '')) };
+}
 
 export const drawSchema = z.array(z.object({
   campaign_id: z.string(), status: z.enum(['ASKED', 'APPROVED', 'DRAWN', 'NO_ENTRIES']), mine: z.boolean(), asked_at: z.string(), approved_at: z.string().nullable(), run_at: z.string().nullable(), tries: count, can_reduce: z.boolean(),
