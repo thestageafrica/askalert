@@ -8,6 +8,7 @@ import { can } from '../lib/permissions';
 import { useAdminStore } from '../lib/admin-store';
 import { clubAdminCall } from './club-admin-shared';
 import { ClubBatchPanel } from './club-batch-panel';
+import { ClubGroupsPanel } from './club-groups';
 import { ClubLists } from './club-lists';
 import { ClubProducts } from './club-products';
 import { ClubFigures, ClubRate, ClubSettings, ClubTesters } from './club-settings-panels';
@@ -17,14 +18,14 @@ import { EmptyState, ErrorState, FilterChips, LoadingRows, Notice, PageHeader, P
 import { Gate } from './gate';
 
 type Side = 'import' | 'export';
-type Part = 'shipments' | 'products' | 'orders' | 'requests' | 'reviews' | 'members' | 'interest' | 'settings';
-const NAMES: Record<Part, string> = { shipments: 'Shipments', products: 'Products', orders: 'Orders', requests: 'Requests', reviews: 'Reviews and problems', members: 'Members', interest: 'Interest', settings: 'Settings' };
+type Part = 'shipments' | 'products' | 'orders' | 'requests' | 'reviews' | 'members' | 'groups' | 'interest' | 'settings';
+const NAMES: Record<Part, string> = { shipments: 'Shipments', products: 'Products', orders: 'Orders', requests: 'Requests', reviews: 'Reviews and problems', members: 'Members', groups: 'WhatsApp groups', interest: 'Interest', settings: 'Settings' };
 
 /** The parts a role gets. Finance sees the money of shipments and orders, and no shop pages. */
 export function clubParts(role: Parameters<typeof can>[0], side: Side): Part[] {
   if (role === 'finance') return side === 'import' ? ['shipments', 'orders', 'settings'] : [];
   const boss: Part[] = can(role, 'admin_save_club_settings') ? ['settings'] : [];
-  return side === 'import' ? ['shipments', 'products', 'orders', 'requests', 'reviews', 'members', ...boss] : ['products', 'interest', 'members', ...boss];
+  return side === 'import' ? ['shipments', 'products', 'orders', 'requests', 'reviews', 'members', 'groups', ...boss] : ['products', 'interest', 'members', 'groups', ...boss];
 }
 
 function Shipments({ data, onChange }: { data: ClubBatches; onChange: () => Promise<void> }) {
@@ -103,6 +104,7 @@ export function ClubAdminView() {
         {(['import', 'export'] as const).map((s) => <Button key={s} type="button" aria-pressed={side === s} variant={side === s ? 'primary' : 'secondary'} onClick={() => { setOverview(null); setSide(s); }}>{s === 'import' ? 'Import' : 'Export'}</Button>)}
       </div>
       {parts.length > 1 && now ? <FilterChips label="Part of the club" value={now} onChange={setPart} options={parts.map((value) => ({ value, label: NAMES[value] }))} /> : null}
+      {overview && overview.waiting_for_link > 0 && parts.includes('groups') ? <Notice tone="warning">Members waiting for a group link: {overview.waiting_for_link}. Add a link under WhatsApp groups.</Notice> : null}
       {error ? <ErrorState message={error} onRetry={() => void load()} /> : null}
       {!data || !overview ? (error ? null : <LoadingRows />) : (
         <div key={`${side}:${now}`} className="space-y-5">
@@ -110,6 +112,7 @@ export function ClubAdminView() {
           {now === 'shipments' ? <Shipments data={data} onChange={load} /> : null}
           {now === 'products' ? <ClubProducts side={side} data={data} onChange={load} /> : null}
           {now === 'orders' || now === 'members' ? <ClubLists kind={now} data={data} side={side} /> : null}
+          {now === 'groups' ? <ClubGroupsPanel side={side} onChange={load} /> : null}
           {now === 'requests' ? <><ClubRequestsPanel />{can(role, 'admin_verify_club_business') ? <ClubBusinessesPanel /> : null}</> : null}
           {now === 'reviews' ? <><ClubClaimsPanel /><ClubReviewsPanel /></> : null}
           {now === 'interest' ? (

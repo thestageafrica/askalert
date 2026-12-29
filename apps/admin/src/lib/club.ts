@@ -9,6 +9,7 @@ export const overviewSchema = z.object({
   members: z.number().int(),
   testers: z.number().int(),
   /** Import only, and only for the roles that may change them. */
+  waiting_for_link: z.number().default(0),
   pickup_info: z.string().nullish(),
   refund_reserve_pct: z.coerce.number().nullish(),
   export_interest: z.array(z.object({ role: z.string(), category: z.string(), state: z.string(), people: z.number().int() })),
@@ -130,6 +131,8 @@ const ERRORS: [RegExp, string][] = [
   [/window_still_open/, 'Close the payment window first.'],
   [/evidence_required/, 'Give the price, what it was compared with, a note of at least 10 characters, and a date that is not in the future.'],
   [/reason_required/, 'Write a reason of at least 5 characters.'],
+  [/group_link_invalid/, 'Use a WhatsApp group invite link that starts with https://chat.whatsapp.com/.'],
+  [/group_invalid/, 'Check the name and notes. The link itself must not be in them.'],
   [/rule_refused/, 'That is not possible here: the window can be extended once, and the other choices need at least one paid unit.'],
   [/transition_refused/, 'That change is not possible from here. Refresh and try again.'],
   [/photo_limit/, 'That is the most pictures this can have.'],
@@ -157,3 +160,15 @@ export function moved<T>(list: readonly T[], from: number, to: number): T[] {
   next.splice(to, 0, ...next.splice(from, 1));
   return next;
 }
+
+export const groupsSchema = z.object({
+  groups: z.array(z.object({ id: z.string(), label: z.string(), status: z.enum(['active', 'full', 'retired']), notes: z.string(), created_at: z.string(), masked: z.string(), members: z.number() })),
+  joined: z.number(),
+  given: z.number(),
+  waiting: z.number(),
+  left: z.array(z.object({ id: z.string(), code: z.string().nullable(), left_at: z.string(), group: z.string().nullable() })),
+});
+export type ClubGroups = z.infer<typeof groupsSchema>;
+/** WhatsApp adds a tracking part when a link is copied. Only the link itself is kept. */
+export const cleanGroupLink = (typed: string): string => typed.trim().split(/[?#]/)[0] ?? '';
+export const isGroupLink = (link: string): boolean => /^https:\/\/chat\.whatsapp\.com\/[A-Za-z0-9_-]{10,60}$/.test(link);

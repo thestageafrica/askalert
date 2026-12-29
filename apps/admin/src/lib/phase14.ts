@@ -17,6 +17,7 @@ const SWITCH_NAMES: Record<string, string> = {
   assist_reads_images: 'Assist and Autopilot read photos (needs approved consent wording; not built)',
   assist_reads_voice: 'Assist and Autopilot read voice notes (needs approved consent wording; not built)',
   club_payments: 'Ivy Business Club payments (sandbox only)',
+  club_whatsapp_join: 'Ivy Club: join with a WhatsApp code and get the group link (off: join in the app, no link)',
   club_savings_claims: 'Ivy Club: show price comparisons (needs approved wording; each needs stored evidence)',
   club_dollar_payments: 'Ivy Club: pay in dollars (test mode only; needs legal approval)',
 };

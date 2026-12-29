@@ -182,3 +182,22 @@ Built. The three parts marked OFF stay off until the wording is approved.
   without losing the chat. Draft: "May the AskAlert assistant look at the photos [listen to the voice notes] in this chat to help
   you? They are sent to [AI provider] in [country]. You can change this in Settings." [Does the other person in the chat have to
   agree too, when the photo or voice is theirs?]
+
+---
+
+# Ivy Club: joining on WhatsApp and the WhatsApp group
+
+Live as plain text as soon as the club is on. Each member record keeps the time and the wording version (`club_group_v1`). If the
+words change, give them a new version.
+
+- The tick box, version `club_group_v1`: "I understand that joining the club's WhatsApp group shows my WhatsApp number to the other
+  members of that group, and that the group is not run by AskAlert's bot."
+- [Is one tick box enough for both joining the club and being shown the group link, or must the group be a separate choice? Today
+  a person can join the club and not open the group link.]
+- [On the join screen and in the WhatsApp reply: "The group is for club news. Do not share phone numbers, bank details or payment
+  details there." Is a set of group rules needed, and who enforces them?]
+- [Sending the code verifies the WhatsApp number and links it to the account. Draft: "Sending the code also links this WhatsApp
+  number to your AskAlert account." Is that enough notice?]
+- [Leaving: "You must leave the WhatsApp group yourself." AskAlert staff may also remove the person by hand. How long may the record
+  "left but may still be in the group" be kept? It has no end date today.]
+- [Goods a member paid for and did not collect within 14 days: what happens to them is not decided and not built.]

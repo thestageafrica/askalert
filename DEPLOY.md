@@ -483,6 +483,14 @@ on conflict (key) do update set value = excluded.value;
 
 Without `functions_auth_bearer`, `pg_cron` calls to `process-jobs` return `401 UNAUTHORIZED_NO_AUTH_HEADER` and WhatsApp jobs sit unprocessed.
 
+### Ivy Club release
+
+1. Apply the migrations first (club: 418 to 425 and 430 to 432).
+2. Then deploy `initiate-payment` (it reads the dollar choice from migration 424) and `process-jobs` (it calls the join functions from 430 and 431).
+3. Then the web and admin builds.
+4. Before turning `club_enabled` on: make one WhatsApp group per side by hand, and paste each invite link in Admin, Ivy Club, WhatsApp groups. Without a link, new members are told it will arrive soon.
+5. The club stays off until the wording in `docs/LEGAL_WORDING_NEEDED.md` is approved. During the WhatsApp pilot, a number outside the allowlist can join with a code but gets no WhatsApp reply; the club page shows the group link.
+
 ### Feature flag
 
 Set on Pages (and local `.env.local`) when ready:

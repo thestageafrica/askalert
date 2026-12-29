@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { createElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import * as React from 'react';
+import { cleanGroupLink, isGroupLink } from '../lib/club';
 
 vi.stubGlobal('React', React);
 vi.mock('../lib/admin-store', () => ({ useAdminStore: () => ({ role: 'operations' }) }));
@@ -19,7 +20,7 @@ describe('club admin screens', () => {
     expect(clubParts('finance', 'import')).toEqual(['shipments', 'orders', 'settings']);
     expect(clubParts('finance', 'export')).toEqual([]);
     expect(clubParts('support', 'import')).not.toContain('settings');
-    expect(clubParts('super_admin', 'export')).toEqual(['products', 'interest', 'members', 'settings']);
+    expect(clubParts('super_admin', 'export')).toEqual(['products', 'interest', 'members', 'groups', 'settings']);
   });
   it('the uploader lists pictures in order with cover, words, moves, replace and delete', () => {
     const html = renderToStaticMarkup(createElement(ImageManager, { kind: 'product', owner: 'p', images: [image('a', true), image('b', false, 'review')], onChange: async () => undefined }));
@@ -28,6 +29,10 @@ describe('club admin screens', () => {
     expect(html.match(/checked=""/g)).toHaveLength(1);
     for (const text of ['Replace', 'Delete', 'Needs a description', 'Needs a decision', 'Approve']) expect(html).toContain(text);
     expect(html).toContain('accept="image/jpeg,image/png,image/webp"');
+  });
+  it('takes a group link without its tracking part, and nothing else', () => {
+    expect(cleanGroupLink(' https://chat.whatsapp.com/AbCdEf123456?mode=ac_t ')).toBe('https://chat.whatsapp.com/AbCdEf123456');
+    expect([isGroupLink('https://chat.whatsapp.com/AbCdEf123456'), isGroupLink('https://chat.whatsapp.com.evil.test/AbCdEf123456'), isGroupLink('http://chat.whatsapp.com/AbCdEf123456')]).toEqual([true, false, false]);
   });
   it('says what is wrong with a product', () => {
     expect(productErrors(product)).toEqual([]);

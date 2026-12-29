@@ -13,6 +13,9 @@ export const clubSchema = z.object({
   join_fee_minor: z.number().int(),
   joined: z.boolean(),
   level: z.string().nullable(),
+  /** Joining takes a one-time code sent on WhatsApp. */
+  by_code: z.boolean().default(false),
+  code_minutes: z.number().default(15),
   interest: z.array(z.object({
     role: z.enum(['producer', 'exporter']),
     categories: z.array(z.string()),
@@ -22,6 +25,12 @@ export const clubSchema = z.object({
   })),
 });
 export type Club = z.infer<typeof clubSchema>;
+
+export const joinCodeSchema = z.object({ code: z.string(), expires_at: z.string() });
+export type JoinCode = z.infer<typeof joinCodeSchema>;
+/** The group link lives in memory only: never in storage, an address of ours, or a log. */
+export const groupSchema = z.object({ status: z.enum(['off', 'waiting', 'ready']), link: z.string().startsWith('https://chat.whatsapp.com/').nullable() });
+export type ClubGroup = z.infer<typeof groupSchema>;
 
 export const imageSchema = z.object({
   id: z.string(),
@@ -210,13 +219,16 @@ export function countdownText(seconds: number): string {
 const MESSAGES: Record<string, string> = {
   insufficient_credits: 'Your credit in this mode is not enough for the joining fee.',
   club_off: 'Ivy Club is not open yet.',
+  already_joined: 'You are already a member.',
+  join_in_app: 'Joining changed. Refresh the page and try again.',
+  join_by_code: 'Joining changed. Refresh the page and try again.',
   payments_closed: 'Payment is not open yet.',
   window_closed: 'This payment window has closed.',
   priority_only: 'The first hours are for members who showed interest. Please try again later.',
   sold_out: 'Not enough units are left.',
   units_invalid: 'That number of units is not allowed.',
   interest_closed: 'Interest is closed for this shipment.',
-  rate_limited: 'Too many changes. Please try again later.',
+  rate_limited: 'Too many tries. Please try again later.',
   consent_required: 'Tick the box so we may contact you.',
   interest_invalid: 'Check the form and try again.',
   claim_closed: 'Claims close 48 hours after pickup.',
