@@ -169,9 +169,9 @@ The three vendor copies are used only while a super admin has their switch on: s
 `askalert_account_link_reminder` is **Marketing** in Meta: "Your request {{1}} is saved and will go to vendors once your account is linked." The code never sends it.
 The reminder uses `askalert_request_saved` once that is approved. Until then it goes only inside 24 hours, as normal text.
 
-## Live, but unknown to the code
+## In Meta, not used by the code
 
-Nothing sends these. They can stay in Meta.
+Nothing sends these, and nothing deletes them. The admin page "WhatsApp templates" lists them under this title, with category, text and the time of the last sync.
 
 | Template | Live text |
 |---|---|
@@ -185,3 +185,36 @@ Nothing sends these. They can stay in Meta.
 | `askalert_account_verified` | Hi {{1}}, your WhatsApp number is now verified on AskAlert. Open the app to track your requests or start a new one. |
 | `askalert_vendor_lead_reminder` | Update on your open AskAlert lead {{1}}: the buyer still needs {{2}} in {{3}}. This lead remains open until {{4}}. Reply below to send a quote or decline. |
 | `hello_world` | Welcome and congratulations!! This message demonstrates your ability to send a WhatsApp message notification from the Cloud API, hosted by Meta. Thank you for taking the time to test with us. |
+
+### Why nine of them were dropped
+
+All nine once had a row in our registry. No sender ever sent one. Migration 435 removed the rows, because each was registered and never sent. The table says what covers each one today.
+Eight came with the second template pack; `askalert_vendor_lead_reminder` came earlier, with migration 20260341.
+
+| Template | Ever sent by code | Why it was dropped |
+|---|---|---|
+| `askalert_vendor_lead_digest` | No | Each lead has its own alert; no daily digest was built |
+| `askalert_plug_reward_earned` | No | Plug Track rewards show in the app |
+| `askalert_vendor_document_expiring` | No | No expiry reminder was ever built. Nothing warns a vendor today that a document is about to expire |
+| `askalert_payout_sent` | No | The vendor is told by app, push and email |
+| `askalert_quote_accepted` | No | The vendor is told by app, push and email |
+| `askalert_vendor_needs_info` | No | The review result goes to the app and by email |
+| `askalert_vendor_approved` | No | The review result goes to the app and by email |
+| `askalert_account_verified` | No | The bot answers the code in the same chat, inside 24 hours |
+| `askalert_vendor_lead_reminder` | No | The first lead alert covers it; no second reminder was built |
+
+## Not in the registry at all
+
+No code names these seven. They appear only in this document and in META_TEMPLATE_SUBMISSION.md (`staff_reply` is also named in a test). Each is for a message due after 24 hours. None is submitted.
+
+| Template | What it would be used for |
+|---|---|
+| `askalert_chat_message` | A chat message or a vendor's question |
+| `askalert_booking_update` | Check-in code, job started or finished, a missed or changed visit, answers about extra work |
+| `askalert_booking_cancelled` | A cancelled booking, to both sides |
+| `askalert_refund_update` | A refund, to the buyer |
+| `askalert_waiting_detail` | A waiting request that still needs a detail |
+| `askalert_staff_reply` | A reply typed by staff in the WhatsApp desk |
+| `askalert_request_update` | Vendors contacted, or a price agreed |
+
+The five drafts (`askalert_chat_media`, `askalert_plan_ending`, `askalert_plan_ended`, `askalert_security_notice`, `askalert_request_saved`) stay drafts.

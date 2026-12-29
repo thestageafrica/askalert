@@ -1,4 +1,5 @@
 import { liveFlags, type LiveTemplateRow, type LiveTemplates } from '../lib/live-templates';
+import { UNUSED_LIVE } from '../lib/wording/live-templates';
 import { StatusBadge } from './admin-ui';
 
 /** The live side of one template: status, category, text, and what differs from ours. */
@@ -20,14 +21,14 @@ export function LiveTemplate({ row }: { row: LiveTemplateRow | undefined }) {
 /** Live in Meta, but nothing in the code sends them. */
 export function UnknownLiveTemplates({ data }: { data: LiveTemplates }) {
   return (
-    <section aria-label="Live in Meta, not used by code" className="rounded-[1.5rem] border border-border/70 bg-card p-5 sm:p-6">
-      <h2 className="text-base font-extrabold text-foreground">Live in Meta, not used by code ({data.unknown.length})</h2>
-      <p className="text-xs text-muted-foreground">{data.synced_at ? 'From the last Sync now.' : 'From the list copied from WhatsApp Manager on 29 December 2026. Press Sync now to read Meta itself.'} AskAlert never sends these.</p>
+    <section aria-label={UNUSED_LIVE.title} className="rounded-[1.5rem] border border-border/70 bg-card p-5 sm:p-6">
+      <h2 className="text-base font-extrabold text-foreground">{UNUSED_LIVE.title} ({data.unknown.length})</h2>
+      <p className="text-xs text-muted-foreground">{data.synced_at ? UNUSED_LIVE.fromSync : UNUSED_LIVE.fromList} {UNUSED_LIVE.never}</p>
       <ul className="mt-3 space-y-2">
         {data.unknown.map((t) => (
           <li key={`${t.name}:${t.language}`} className="rounded-2xl border border-border p-3 text-xs">
             <p className="break-all font-bold text-foreground">{t.name}</p>
-            <p className="text-muted-foreground">{t.status}, {(t.category ?? 'category not known').toLowerCase()}, {t.language}. Not used by code.</p>
+            <p className="text-muted-foreground">{(t.category ?? 'category not known').toLowerCase()}, {t.status}, {t.language}. {t.synced_at ? UNUSED_LIVE.readAt(t.synced_at) : UNUSED_LIVE.notRead}</p>
             {t.body ? <p className="mt-1 leading-relaxed text-muted-foreground">{t.body}</p> : null}
           </li>
         ))}

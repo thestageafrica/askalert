@@ -18,7 +18,7 @@ const template = z.object({
 export const liveTemplatesSchema = z.object({
   synced_at: z.string().nullable(),
   templates: z.record(template),
-  unknown: z.array(z.object({ name: z.string(), language: z.string(), category: z.string().nullable(), status: z.string(), body: z.string().nullable() })),
+  unknown: z.array(z.object({ name: z.string(), language: z.string(), category: z.string().nullable(), status: z.string(), body: z.string().nullable(), synced_at: z.string().nullable().optional() })),
 });
 export type LiveTemplates = z.infer<typeof liveTemplatesSchema>;
 export type LiveTemplateRow = z.infer<typeof template>;
