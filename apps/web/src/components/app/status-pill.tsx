@@ -11,7 +11,7 @@ const labels: Record<RequestStatus, string> = {
 
 const tones: Record<RequestStatus, string> = {
   searching: 'bg-navy-950/8 text-navy-900 dark:bg-surface/10 dark:text-surface',
-  asking: 'bg-orange-500/15 text-orange-700',
+  asking: 'bg-orange-500/15 text-orange-text',
   quotes_ready: 'bg-success/15 text-navy-900 dark:bg-success/20 dark:text-surface',
   booked: 'bg-navy-950 text-surface',
   completed: 'bg-success/25 text-navy-900 dark:bg-success/30 dark:text-surface',
@@ -28,7 +28,7 @@ export function StatusPill({ status, underReview = false, awaitingPayment = fals
   }
   if (awaitingPayment) {
     return (
-      <span className={cn('inline-flex items-center gap-1.5 rounded-full bg-orange-500/15 px-2.5 py-1 text-[11px] font-bold text-orange-700', className)}>
+      <span className={cn('inline-flex items-center gap-1.5 rounded-full bg-orange-500/15 px-2.5 py-1 text-[11px] font-bold text-orange-text', className)}>
         <span className="size-1.5 rounded-full bg-orange-500" aria-hidden />
         Awaiting payment
       </span>

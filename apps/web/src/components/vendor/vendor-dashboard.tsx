@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { leadsUnlocked } from '@askalert/db';
 import { Button, cn } from '@askalert/ui';
@@ -14,6 +14,9 @@ import { EarningsSnapshot } from './earnings-snapshot';
 import { authClient } from '../../lib/auth/supabase-auth';
 import { getVendorBankState } from '../../lib/vendor/vendor-bank-remote';
 import { placeName } from '../../lib/app/list-cards';
+import { useUnreadTotal } from '../../lib/app/use-unread-total';
+import { HomeHeading, HomeHero, HomeMeter, greeting, homeCard, homeRow } from '../app/home-parts';
+import { ClubHomeEntry } from '../club/home-entry';
 
 function timeAgo(iso: string): string {
   const diff = Date.now() - Date.parse(iso);
@@ -25,21 +28,6 @@ function timeAgo(iso: string): string {
   const days = Math.floor(hrs / 24);
   return `${days}d ago`;
 }
-
-function greeting(): string {
-  const h = new Date().getHours();
-  if (h < 12) return 'Good morning';
-  if (h < 17) return 'Good afternoon';
-  return 'Good evening';
-}
-
-type AvailabilityStatus = 'available' | 'busy' | 'away';
-
-const AVAILABILITY_OPTIONS: { value: AvailabilityStatus; label: string }[] = [
-  { value: 'available', label: 'Available now' },
-  { value: 'busy', label: 'Busy' },
-  { value: 'away', label: 'Away' },
-];
 
 export function VendorDashboard() {
   const {
@@ -58,7 +46,7 @@ export function VendorDashboard() {
   const { chatRemaining, chatLimit, chatLabel, chatCovered, leadRemaining, leadLimit, leadLabel } =
     useVendorPlanAllowances();
   const unlocked = leadsUnlocked(draft.status);
-  const [availability, setAvailability] = useState<AvailabilityStatus>('available');
+  const unreadChats = useUnreadTotal('vendor');
   // The payout account is confirmed on the server (name checked), not typed into the draft.
   const [bankConfirmed, setBankConfirmed] = useState(false);
   useEffect(() => {
@@ -72,16 +60,14 @@ export function VendorDashboard() {
   const needsReply = useMemo(
     () =>
       leads
-        .filter((lead) => lead.status === 'new' || lead.status === 'questioned' || lead.unread)
-        .slice(0, 4),
+        .filter((lead) => lead.status === 'new' || lead.status === 'questioned' || lead.unread),
     [leads],
   );
 
   const upcomingBookings = useMemo(
     () =>
       bookings
-        .filter((b) => b.status === 'upcoming' || b.status === 'awaiting_payment' || b.status === 'paid')
-        .slice(0, 4),
+        .filter((b) => b.status === 'upcoming' || b.status === 'awaiting_payment' || b.status === 'paid'),
     [bookings],
   );
 
@@ -129,7 +115,7 @@ export function VendorDashboard() {
   } else if (needsReply.length > 0) {
     const first = needsReply[0]!;
     nextActionHref = `/vendor/leads/?lead=${encodeURIComponent(first.id)}`;
-    nextActionLabel = `Reply to new lead`;
+    nextActionLabel = 'Reply to the first one';
   } else if (openCount > 0) {
     nextActionLabel = `Open leads (${openCount})`;
   }
@@ -139,13 +125,6 @@ export function VendorDashboard() {
     if (draft.status === 'pending_review') return 'Pending review';
     return 'Verification pending';
   })();
-
-  const verificationTone =
-    draft.status === 'approved'
-      ? 'text-success'
-      : draft.status === 'pending_review'
-        ? 'text-orange-text'
-        : 'text-muted-foreground';
 
   /* Profile strength */
   const profileChecklist = [
@@ -188,427 +167,175 @@ export function VendorDashboard() {
   const doneCount = profileChecklist.filter((c) => c.done).length;
   const strengthPct = Math.round((doneCount / profileChecklist.length) * 100);
 
+  const missing = profileChecklist.filter((item) => !item.done);
   const displayName = draft.displayName || 'Vendor';
 
   return (
-    <div className="space-y-5">
-      {/* ── a. Greeting + status ── */}
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="text-xs font-bold uppercase tracking-wide text-orange-text">
-            {greeting()},
+    <div className="space-y-6 lg:space-y-8">
+      <HomeHero className="rounded-3xl p-5 lg:p-8">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm font-semibold text-surface/85">
+          <p>{greeting(new Date().getHours())}, {displayName}</p>
+          <p className="flex flex-wrap gap-2 text-xs font-bold">
+            <span className="rounded-full border border-surface/25 px-3 py-1">{verificationLabel}</span>
+            {usingMockFallback ? <span className="rounded-full border border-surface/25 px-3 py-1">Demo mode</span> : null}
           </p>
-          <h1 className="mt-0.5 text-2xl font-extrabold tracking-tight text-foreground">
-            {displayName}
-          </h1>
-          <div className="mt-1.5 flex flex-wrap items-center gap-2">
-            <span className={cn('text-xs font-semibold', verificationTone)}>
-              {verificationLabel}
-            </span>
-            {usingMockFallback ? (
-              <span className="rounded-full border border-border/60 px-2 py-0.5 text-[10px] font-bold uppercase text-muted-foreground">
-                Demo mode
-              </span>
-            ) : null}
-          </div>
         </div>
-
-        {/* Availability toggle */}
-        {unlocked ? (
-          <div className="flex items-center gap-1 rounded-full border border-border/60 bg-card p-1">
-            {AVAILABILITY_OPTIONS.map(({ value, label }) => (
-              <button
-                key={value}
-                type="button"
-                className={cn(
-                  'min-h-8 rounded-full px-3 text-xs font-bold transition',
-                  availability === value
-                    ? value === 'available'
-                      ? 'bg-success/15 text-success'
-                      : value === 'busy'
-                        ? 'bg-orange-500/15 text-orange-700'
-                        : 'bg-card-muted text-muted-foreground'
-                    : 'text-muted-foreground hover:text-foreground',
-                )}
-                onClick={() => setAvailability(value)}
-                aria-pressed={availability === value}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        ) : null}
-      </div>
+        <h1 className="mt-3 max-w-2xl text-balance text-2xl font-extrabold tracking-tight lg:text-4xl">
+          {!unlocked
+            ? 'Finish your profile to open leads'
+            : needsReply.length > 0
+              ? `${needsReply.length} lead${needsReply.length === 1 ? ' is' : 's are'} waiting for your reply`
+              : openCount > 0
+                ? `${openCount} open lead${openCount === 1 ? '' : 's'} for you`
+                : 'You are all caught up'}
+        </h1>
+        <div className="mt-5 flex flex-wrap gap-3">
+          <Button href={nextActionHref}>{nextActionLabel}</Button>
+          {unlocked ? <Button href="/vendor/availability/" variant="ghost" className="border-surface/30 text-surface hover:bg-surface/10 dark:hover:bg-surface/10">Set your hours</Button> : null}
+        </div>
+      </HomeHero>
 
       <VendorStatusPanel />
 
       {deskError ? (
-        <div className="rounded-xl border border-border/60 bg-card px-3 py-3 text-sm" role="alert">
+        <div className={cn(homeCard, 'p-4 text-sm')} role="alert">
           <p className="font-semibold">{deskError}</p>
-          <Button className="mt-2 min-h-11" variant="secondary" onClick={() => void refreshDesk()}>
-            Retry
-          </Button>
+          <Button className="mt-2" variant="secondary" onClick={() => void refreshDesk()}>Retry</Button>
         </div>
       ) : null}
 
-      {/* ── b. Next action card ── */}
-      <section className="rounded-[1.5rem] border border-orange-500/35 bg-gradient-to-br from-orange-500/10 to-card p-5 shadow-sm">
-        <p className="text-xs font-bold uppercase tracking-wide text-orange-text">Next action</p>
-        <p className="mt-1 text-base font-extrabold text-foreground">
-          {needsReply.length > 0
-            ? `${needsReply.length} lead${needsReply.length === 1 ? '' : 's'} waiting for your reply`
-            : openCount > 0
-              ? `${openCount} open lead${openCount === 1 ? '' : 's'} available`
-              : unlocked
-                ? 'All caught up — keep your profile updated'
-                : 'Complete your profile to unlock leads'}
-        </p>
-        <Button href={nextActionHref} className="mt-4 min-h-11">
-          {nextActionLabel}
-        </Button>
-      </section>
+      <ul className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
+        <Figure label="Open leads" value={unlocked ? String(openCount) : 'Locked'} href="/vendor/leads/" accent={openCount > 0} />
+        <Figure label="Unread chats" value={unlocked ? String(unreadChats) : '—'} href="/vendor/chat/" accent={unreadChats > 0} />
+        <Figure label="Quotes sent" value={unlocked ? String(quotesSent) : '—'} href="/vendor/quotes/" />
+        <Figure label="Upcoming jobs" value={String(upcomingBookings.length)} href="/vendor/bookings/" />
+      </ul>
 
-      {/* ── c. KPI cards ── */}
-      <div className="grid grid-cols-2 gap-3">
-        <KpiCard
-          label="Open leads"
-          value={unlocked ? String(openCount) : 'Locked'}
-          href="/vendor/leads/"
-          accent={openCount > 0}
-        />
-        <KpiCard
-          label="Quotes sent"
-          value={unlocked ? String(quotesSent) : '—'}
-          href="/vendor/quotes/"
-        />
-        <KpiCard
-          label="Unread chats"
-          value={unlocked ? String(0) : '—'}
-          href="/vendor/chat/"
-          accent={false}
-        />
-        <KpiCard
-          label="Upcoming"
-          value={String(upcomingBookings.length)}
-          href="/vendor/bookings/"
-        />
+      <div className="grid gap-7 lg:grid-cols-[minmax(0,1fr)_21rem] lg:items-start lg:gap-8">
+        <div className="min-w-0 space-y-7">
+          <section aria-labelledby="leads-heading">
+            <HomeHeading id="leads-heading" title="Leads to answer" href={unlocked ? '/vendor/leads/' : undefined} />
+            {!unlocked ? (
+              <Quiet>Leads open once your account is approved.</Quiet>
+            ) : needsReply.length === 0 ? (
+              <Quiet>No lead is waiting for you.</Quiet>
+            ) : (
+              <ul className="space-y-2">
+                {needsReply.slice(0, 4).map((lead) => (
+                  <li key={lead.id}>
+                    <Link href={`/vendor/leads/?lead=${encodeURIComponent(lead.id)}`} className={homeRow}>
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-extrabold text-foreground">{askSummaryShortTitle(lead.summary, lead.categoryName || lead.title)}</span>
+                        <span className="mt-0.5 block text-xs text-muted-foreground">{placeName(lead.area) ?? lead.area}{lead.createdAt ? ` · ${timeAgo(lead.createdAt)}` : ''}</span>
+                      </span>
+                      <span className={cn('shrink-0 rounded-full px-3 py-1 text-xs font-bold', lead.status === 'new' || lead.unread ? 'bg-orange-500 text-navy-900' : 'bg-card-muted text-muted-foreground')}>
+                        {lead.status === 'new' ? 'New' : lead.unread ? 'Unread' : 'Question'}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section aria-labelledby="jobs-heading">
+            <HomeHeading id="jobs-heading" title="Upcoming jobs" href="/vendor/bookings/" />
+            {upcomingBookings.length === 0 ? <Quiet>No job is booked yet.</Quiet> : (
+              <ul className="space-y-2">
+                {upcomingBookings.slice(0, 4).map((booking) => (
+                  <li key={booking.id}>
+                    <Link href="/vendor/bookings/" className={homeRow}>
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-extrabold text-foreground">{booking.title}</span>
+                        <span className="mt-0.5 block text-xs text-muted-foreground">
+                          {booking.scheduledAt ? new Date(booking.scheduledAt).toLocaleString('en-NG', { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : booking.when} · {formatNaira(createMoney(booking.amountMinor))}
+                        </span>
+                      </span>
+                      <span className="shrink-0 rounded-full bg-card-muted px-3 py-1 text-xs font-bold text-muted-foreground">{JOB[booking.status] ?? booking.status.replaceAll('_', ' ')}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          {dashboardStats && unlocked && quotesSent > 0 ? (
+            <section aria-labelledby="results-heading">
+              <HomeHeading id="results-heading" title="How you are doing" />
+              <dl className={cn(homeCard, 'grid grid-cols-3 divide-x divide-border/60 py-4 text-center')}>
+                {([
+                  ['Leads opened', `${Math.round(dashboardStats.responseRate * 100)}%`],
+                  ['Quotes accepted', `${Math.round(dashboardStats.acceptanceRate * 100)}%`],
+                  ['First quote after', dashboardStats.timeToFirstQuoteMinutes == null ? '—' : duration(dashboardStats.timeToFirstQuoteMinutes)],
+                ] as const).map(([label, value]) => <div key={label} className="flex flex-col-reverse px-2"><dt className="mt-1 text-xs text-muted-foreground">{label}</dt><dd className="text-xl font-extrabold tabular-nums text-foreground">{value}</dd></div>)}
+              </dl>
+            </section>
+          ) : null}
+        </div>
+
+        <div className="min-w-0 space-y-7">
+          <section aria-labelledby="earnings-heading">
+            <HomeHeading id="earnings-heading" title="Earnings" href="/vendor/earnings/" />
+            <div className={cn(homeCard, 'p-4 pt-1')}><EarningsSnapshot /></div>
+          </section>
+
+          <section aria-labelledby="plan-heading">
+            <HomeHeading id="plan-heading" title="Your plan" href="/vendor/plan/" link="View plan" />
+            {planReady ? (
+              <div className={cn(homeCard, 'space-y-4 p-4')}>
+                <p className="text-sm font-bold text-orange-text">{planName}</p>
+                <Allowance label="Chat messages" text={chatLabel} used={chatLimit - chatRemaining} limit={chatLimit} note={chatCovered ? 'Credit pays for the next ones.' : null} />
+                <Allowance label="Lead alerts" text={leadLabel} used={leadLimit - leadRemaining} limit={leadLimit} note={null} />
+              </div>
+            ) : <div className="h-24 rounded-3xl bg-card-muted motion-safe:animate-pulse" aria-busy="true" />}
+          </section>
+
+          {missing.length ? (
+            <section aria-labelledby="profile-heading">
+              <HomeHeading id="profile-heading" title={`Profile ${strengthPct}% complete`} />
+              <div className={cn(homeCard, 'p-4')}>
+                <HomeMeter percent={strengthPct} label="Profile complete" done={strengthPct === 100} />
+                <ul className="mt-3 divide-y divide-border/60">
+                  {missing.map((item) => <li key={item.label}><Link href={item.href} className="flex min-h-11 items-center justify-between gap-3 text-sm font-semibold text-foreground">{item.label}<span className="font-bold text-orange-text">Add</span></Link></li>)}
+                </ul>
+              </div>
+            </section>
+          ) : null}
+        </div>
       </div>
-
-      {/* Stats row (approval only) */}
-      {dashboardStats && unlocked ? (
-        <div className="grid gap-3 sm:grid-cols-3">
-          <StatLine label="Response rate" value={`${Math.round(dashboardStats.responseRate * 100)}%`} />
-          <StatLine label="Acceptance rate" value={`${Math.round(dashboardStats.acceptanceRate * 100)}%`} />
-          <StatLine
-            label="Time to quote"
-            value={
-              dashboardStats.timeToFirstQuoteMinutes == null
-                ? '—'
-                : `${Math.round(dashboardStats.timeToFirstQuoteMinutes)} min`
-            }
-          />
-        </div>
-      ) : null}
-
-      {/* ── d. Leads needing reply ── */}
-      {unlocked ? (
-        <section className="rounded-[1.5rem] border border-border/60 bg-card p-5 shadow-sm">
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="text-sm font-extrabold text-foreground">Leads needing reply</h2>
-            <Link href="/vendor/leads/" className="text-sm font-bold text-orange-text">
-              See all
-            </Link>
-          </div>
-          {needsReply.length === 0 ? (
-            <div className="mt-4 flex flex-col items-start gap-2">
-              <p className="text-sm text-muted-foreground">All caught up! No leads waiting for a reply.</p>
-            </div>
-          ) : (
-            <ul className="mt-4 space-y-2">
-              {needsReply.map((lead) => (
-                <li key={lead.id}>
-                  <Link
-                    href={`/vendor/leads/?lead=${encodeURIComponent(lead.id)}`}
-                    className="flex min-h-[3.5rem] items-center gap-3 rounded-2xl border border-border/60 px-4 py-3 transition hover:border-orange-500/40"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-extrabold text-foreground">
-                        {askSummaryShortTitle(lead.summary, lead.categoryName || lead.title)}
-                      </p>
-                      <p className="mt-0.5 text-xs text-muted-foreground">
-                        {placeName(lead.area) ?? lead.area}
-                        {lead.createdAt ? ` · ${timeAgo(lead.createdAt)}` : ''}
-                      </p>
-                    </div>
-                    <span
-                      className={cn(
-                        'shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase',
-                        lead.status === 'new' || lead.unread
-                          ? 'bg-orange-500 text-navy-900'
-                          : 'bg-card-muted text-muted-foreground',
-                      )}
-                    >
-                      {lead.status === 'new' ? 'New' : lead.unread ? 'Unread' : lead.status}
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      ) : (
-        <section className="rounded-[1.5rem] border border-border/60 bg-card p-5 shadow-sm">
-          <h2 className="text-sm font-extrabold text-foreground">Leads</h2>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Leads open once your account is approved. Keep your profile up to date in the meantime.
-          </p>
-          <Button href="/vendor/profile/" variant="secondary" className="mt-3 min-h-11">
-            Go to Profile
-          </Button>
-        </section>
-      )}
-
-      {/* ── e. Today: bookings ── */}
-      <section className="rounded-[1.5rem] border border-border/60 bg-card p-5 shadow-sm">
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="text-sm font-extrabold text-foreground">Today &amp; upcoming</h2>
-          <Link href="/vendor/bookings/" className="text-sm font-bold text-orange-text">
-            All bookings
-          </Link>
-        </div>
-        {upcomingBookings.length === 0 ? (
-          <p className="mt-3 text-sm text-muted-foreground">No upcoming bookings.</p>
-        ) : (
-          <ul className="mt-3 space-y-2">
-            {upcomingBookings.map((booking) => (
-              <li key={booking.id}>
-                <Link
-                  href="/vendor/bookings/"
-                  className="flex min-h-11 items-center justify-between gap-3 rounded-xl border border-border/60 px-4 py-2.5 transition hover:border-orange-500/30"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-bold text-foreground">{booking.title}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {booking.scheduledAt
-                        ? new Date(booking.scheduledAt).toLocaleString('en-NG', {
-                            weekday: 'short',
-                            month: 'short',
-                            day: 'numeric',
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          })
-                        : booking.when}{' '}
-                      · {formatNaira(createMoney(booking.amountMinor))}
-                    </p>
-                  </div>
-                  <BookingStatusPill status={booking.status} />
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      {/* ── f. Earnings snapshot ── */}
-      <section className="rounded-[1.5rem] border border-border/60 bg-card p-5 shadow-sm">
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="text-sm font-extrabold text-foreground">Earnings</h2>
-          <Link href="/vendor/earnings/" className="text-sm font-bold text-orange-text">
-            View all
-          </Link>
-        </div>
-        <EarningsSnapshot />
-      </section>
-
-      {/* ── g. Plan card ── */}
-      {planReady ? (
-        <section className="overflow-hidden rounded-[1.5rem] border border-orange-500/25 bg-orange-500/8">
-          <Link
-            href="/vendor/plan/"
-            className="flex items-center justify-between gap-3 px-5 py-4 transition hover:bg-orange-500/12"
-          >
-            <div className="min-w-0">
-              <p className="text-[10px] font-black uppercase tracking-widest text-orange-400">Your plan</p>
-              <p className="mt-0.5 text-sm font-extrabold text-foreground">{planName}</p>
-            </div>
-            <span className="text-xs font-bold text-orange-text">Upgrade</span>
-          </Link>
-          <div className="grid grid-cols-2 divide-x divide-border/40 border-t border-border/40">
-            <PlanAllowanceTile label="Chat messages" remaining={chatRemaining} limit={chatLimit} label2={chatLabel} covered={chatCovered} />
-            <PlanAllowanceTile label="Lead alerts" remaining={leadRemaining} limit={leadLimit} label2={leadLabel} />
-          </div>
-        </section>
-      ) : (
-        <div className="h-24 animate-pulse rounded-2xl bg-card-muted" aria-busy="true" />
-      )}
-
-      {/* ── h. Profile strength ── */}
-      <section className="rounded-[1.5rem] border border-border/60 bg-card p-5 shadow-sm">
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="text-sm font-extrabold text-foreground">Profile strength</h2>
-          <span
-            className={cn(
-              'text-sm font-extrabold tabular-nums',
-              strengthPct === 100 ? 'text-success' : strengthPct >= 70 ? 'text-orange-text' : 'text-muted-foreground',
-            )}
-          >
-            {strengthPct}%
-          </span>
-        </div>
-        <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-card-muted">
-          <div
-            className={cn(
-              'h-full rounded-full transition-all',
-              strengthPct === 100 ? 'bg-success' : 'bg-orange-500',
-            )}
-            style={{ width: `${strengthPct}%` }}
-            role="progressbar"
-            aria-valuenow={strengthPct}
-            aria-valuemin={0}
-            aria-valuemax={100}
-          />
-        </div>
-        <ul className="mt-4 space-y-1">
-          {profileChecklist.map((item) => (
-            <li key={item.label}>
-              <Link
-                href={item.href}
-                className="flex min-h-10 items-center gap-3 rounded-xl px-2 py-1.5 transition hover:bg-card-muted"
-              >
-                <span
-                  className={cn(
-                    'flex size-5 shrink-0 items-center justify-center rounded-full text-[10px]',
-                    item.done ? 'bg-success/15 text-success' : 'bg-card-muted text-muted-foreground',
-                  )}
-                  aria-hidden
-                >
-                  {item.done ? '✓' : '○'}
-                </span>
-                <span className={cn('text-sm font-semibold', item.done ? 'text-muted-foreground line-through' : 'text-foreground')}>
-                  {item.label}
-                </span>
-                {!item.done ? (
-                  <span className="ml-auto text-xs font-bold text-orange-text">Add</span>
-                ) : null}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      {/* ── i. Reputation ── */}
-      <section className="rounded-[1.5rem] border border-border/60 bg-card p-5 shadow-sm">
-        <h2 className="text-sm font-extrabold text-foreground">Reputation</h2>
-        {dashboardStats ? (
-          <div className="mt-3 grid grid-cols-3 gap-3">
-            <ReputationTile label="Response rate" value={`${Math.round(dashboardStats.responseRate * 100)}%`} />
-            <ReputationTile label="Completion rate" value={`${Math.round(dashboardStats.acceptanceRate * 100)}%`} />
-            <ReputationTile label="Reviews" value="0" />
-          </div>
-        ) : (
-          <div className="mt-3">
-            <p className="text-sm text-muted-foreground">
-              Complete your first booking to start building your reputation.
-            </p>
-            <Button href="/vendor/leads/" variant="secondary" className="mt-3 min-h-11">
-              View leads
-            </Button>
-          </div>
-        )}
-      </section>
+      <ClubHomeEntry side="export" />
     </div>
   );
 }
 
-function KpiCard({
-  label,
-  value,
-  href,
-  accent = false,
-}: {
-  label: string;
-  value: string;
-  href: string;
-  accent?: boolean;
-}) {
+const JOB: Record<string, string> = { upcoming: 'Upcoming', paid: 'Paid', awaiting_payment: 'Waiting for payment' };
+
+function duration(minutes: number): string {
+  if (minutes < 60) return `${Math.round(minutes)} min`;
+  return minutes < 2880 ? `${Math.round(minutes / 60)} h` : `${Math.round(minutes / 1440)} days`;
+}
+
+function Quiet({ children }: { children: ReactNode }) {
+  return <p className="rounded-2xl border border-dashed border-border px-4 py-5 text-sm text-muted-foreground">{children}</p>;
+}
+
+function Figure({ label, value, href, accent = false }: { label: string; value: string; href: string; accent?: boolean }) {
   return (
-    <Link
-      href={href}
-      className={cn(
-        'rounded-[1.35rem] border p-4 shadow-sm transition hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-orange-500',
-        accent
-          ? 'border-orange-500/35 bg-gradient-to-br from-orange-500/12 to-card'
-          : 'border-border/60 bg-card',
-      )}
-    >
-      <p className="text-xs font-bold uppercase tracking-wide text-muted-foreground">{label}</p>
-      <p className="mt-2 text-2xl font-extrabold text-foreground">{value}</p>
-    </Link>
+    <li>
+      <Link href={href} className={cn(homeCard, 'flex h-full flex-col gap-1 p-4 transition hover:border-orange-500/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 motion-safe:hover:-translate-y-0.5', accent && 'border-orange-500/60')}>
+        <span className="text-2xl font-extrabold tabular-nums text-foreground lg:text-3xl">{value}</span>
+        <span className="flex items-center gap-2 text-sm text-muted-foreground">{accent ? <span aria-hidden className="size-2 rounded-full bg-orange-500" /> : null}{label}</span>
+      </Link>
+    </li>
   );
 }
 
-function StatLine({ label, value }: { label: string; value: string }) {
+function Allowance({ label, text, used, limit, note }: { label: string; text: string; used: number; limit: number; note: string | null }) {
   return (
-    <div className="rounded-[1.25rem] border border-border/60 bg-card px-4 py-3">
-      <p className="text-xs font-bold uppercase tracking-wide text-muted-foreground">{label}</p>
-      <p className="mt-1 text-lg font-extrabold text-foreground">{value}</p>
+    <div className="space-y-1.5">
+      <p className="flex justify-between gap-3 text-sm"><span className="text-muted-foreground">{label}</span><span className="font-bold tabular-nums text-foreground">{text}</span></p>
+      {limit > 0 ? <HomeMeter percent={(used / limit) * 100} label={`${label} used`} /> : null}
+      {note ? <p className="text-xs text-muted-foreground">{note}</p> : null}
     </div>
-  );
-}
-
-function PlanAllowanceTile({
-  label,
-  remaining,
-  limit,
-  label2,
-  covered = false,
-}: {
-  label: string;
-  remaining: number;
-  limit: number;
-  label2: string;
-  covered?: boolean;
-}) {
-  const pct = !covered && limit > 0 ? Math.round(((limit - remaining) / limit) * 100) : 0;
-  return (
-    <div className="px-5 py-3">
-      <p className="text-[10px] text-muted-foreground">{label}</p>
-      <p
-        className={cn(
-          'mt-0.5 text-sm font-bold tabular-nums',
-          pct >= 100 ? 'text-warning' : pct >= 80 ? 'text-orange-400' : 'text-foreground',
-        )}
-        aria-label={label2}
-      >
-        {remaining} <span className="font-normal text-muted-foreground">of {limit} left</span>
-      </p>
-    </div>
-  );
-}
-
-function ReputationTile({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-xl bg-card-muted px-3 py-2.5">
-      <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">{label}</p>
-      <p className="mt-1 text-lg font-extrabold text-foreground">{value}</p>
-    </div>
-  );
-}
-
-function BookingStatusPill({ status }: { status: string }) {
-  const styles: Record<string, string> = {
-    upcoming: 'bg-orange-500/12 text-orange-700',
-    paid: 'bg-success/12 text-success',
-    awaiting_payment: 'bg-warning/12 text-warning',
-  };
-  return (
-    <span
-      className={cn(
-        'shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase',
-        styles[status] ?? 'bg-card-muted text-muted-foreground',
-      )}
-    >
-      {status.replace('_', ' ')}
-    </span>
   );
 }

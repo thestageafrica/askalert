@@ -225,7 +225,7 @@ function DesktopBuyerHeader() {
 
         <Link
           href="/app/plan/"
-          className="hidden shrink-0 items-center gap-2 rounded-full border border-orange-500/25 bg-orange-500/10 px-3 py-2 text-xs font-bold text-orange-800 transition hover:bg-orange-500/15 xl:inline-flex"
+          className="hidden shrink-0 items-center gap-2 rounded-full border border-orange-500/25 bg-orange-500/10 px-3 py-2 text-xs font-bold text-orange-text transition hover:bg-orange-500/15 xl:inline-flex"
         >
           <span>{planName}</span>
           <span className="rounded-full bg-orange-500 px-2 py-0.5 text-[10px] text-navy-900">
