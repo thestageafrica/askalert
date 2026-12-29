@@ -5,6 +5,7 @@ import type { LiveTemplateRow } from '../lib/live-templates';
 
 vi.stubGlobal('React', React);
 const { LiveTemplate, UnknownLiveTemplates } = await import('./live-templates');
+const { UNUSED_LIVE } = await import('../lib/wording/live-templates');
 
 const row: LiveTemplateRow = { live_status: 'approved', live_category: 'UTILITY', live_body: 'Request {{1}} is saved.', live_buttons: null, variable_style: 'numbered', our_body: 'Request {{1}} is saved.', do_not_use: null, category_differs: false, differs: [] };
 const show = (change: Partial<LiveTemplateRow>) => renderToStaticMarkup(<LiveTemplate row={{ ...row, ...change }} />);
@@ -20,6 +21,6 @@ describe('live templates', () => {
   });
   it('lists the live ones the code does not know', () => {
     const out = renderToStaticMarkup(<UnknownLiveTemplates data={{ synced_at: null, templates: {}, unknown: [{ name: 'hello_world', language: 'en_US', category: 'UTILITY', status: 'approved', body: 'Welcome' }] }} />);
-    for (const text of ['hello_world', 'Not used by code', 'Press Sync now']) expect(out).toContain(text);
+    for (const text of ['hello_world', UNUSED_LIVE.title, 'Press Sync now']) expect(out).toContain(text);
   });
 });
