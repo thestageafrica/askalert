@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Button, cn } from '@askalert/ui';
+import { WhatsAppWindowPanel } from '../../components/whatsapp-window-panel';
 import {
   loadTemplateHealthSummary,
   loadWhatsAppProcessHealth,
@@ -213,6 +214,8 @@ export default function WhatsAppRolloutPage() {
           })}
         </ul>
       </section>
+
+      <WhatsAppWindowPanel />
     </div>
   );
 }

@@ -249,6 +249,16 @@ async function syncCatalogForWhatsApp(client: JobClient): Promise<void> {
   }
 }
 
+
+/** Tells the database who can get an answer, so the app never asks someone to write to a number that will not reply. */
+let lastReachSync = 0;
+async function syncReplyReach(client: JobClient, config: Awaited<ReturnType<typeof loadWhatsAppConfig>>): Promise<void> {
+  if (Date.now() - lastReachSync < 10 * 60_000) return;
+  const { error } = await client.rpc('record_whatsapp_reach', { p_mode: config.liveEnabled ? config.replyMode : 'off', p_keys: config.allowlist } as never);
+  if (error) safeLog({ event: 'reply_reach_error', code: error.code ?? 'unknown' });
+  else lastReachSync = Date.now();
+}
+
 function safeLog(fields: Record<string, unknown>): void {
   console.log(JSON.stringify(assertLogSafe(fields)));
 }
@@ -1099,6 +1109,7 @@ Deno.serve(async (request) => {
   const client = createClient(supabaseUrl, serviceKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
+  await syncReplyReach(client as never, await loadWhatsAppConfig());
 
   const { data: rows, error } = await client.rpc('claim_askalert_jobs', {
     p_batch_size: BATCH_SIZE,

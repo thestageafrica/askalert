@@ -2,7 +2,9 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { WINDOW_COPY } from '@askalert/core';
 import { Button, cn } from '@askalert/ui';
+import { useWhatsAppWindow } from '../../lib/app/whatsapp-window';
 import { authClient } from '../../lib/auth/supabase-auth';
 import { getPushPermissionState, pushStateLabel, subscribeToPush } from '../../lib/app/push-client';
 import {
@@ -88,6 +90,22 @@ function Switch({ checked, onChange, label, disabled }: { checked: boolean; onCh
         <span className={cn('absolute top-0.5 size-6 rounded-full bg-surface shadow transition', checked ? 'left-[1.35rem]' : 'left-0.5')} />
       </span>
     </button>
+  );
+}
+
+/** Stops the pull-up that asks for a new WhatsApp message. Shown only while that feature is on. */
+function WindowReminder({ mode }: { mode: NotificationMode }) {
+  const { window: w, tap } = useWhatsAppWindow(mode);
+  const [failed, setFailed] = useState(false);
+  if (!w?.enabled) return null;
+  return (
+    <div className="mt-2 flex min-h-12 items-center justify-between gap-3 border-t border-border/60 pt-2">
+      <div className="min-w-0">
+        <p className="text-sm font-medium text-foreground">{WINDOW_COPY.setting.title}</p>
+        <p role={failed ? 'alert' : undefined} className="text-xs text-muted-foreground">{failed ? WINDOW_COPY.setting.failed : WINDOW_COPY.setting.hint}</p>
+      </div>
+      <Switch checked={w.muted} label={WINDOW_COPY.setting.title} disabled={false} onChange={(next) => void tap(next ? 'mute' : 'unmute').then((ok) => setFailed(!ok))} />
+    </div>
   );
 }
 
@@ -239,6 +257,7 @@ export function NotificationSettingsView({ mode }: { mode: NotificationMode }) {
                 <Switch checked={masterOn} label={`${channel.title} notifications`} disabled={loaded !== 'ready'} onChange={(next) => toggle(channel.key, null, next)} />
               </div>
 
+              {channel.key === 'whatsapp' ? <WindowReminder mode={mode} /> : null}
               {hasGroups ? (
                 <ul className={cn('mt-2 divide-y divide-border/60 border-t border-border/60', !masterOn && 'opacity-50')}>
                   {PREF_GROUPS.map((group) => {

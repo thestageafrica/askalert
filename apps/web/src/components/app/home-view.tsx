@@ -9,6 +9,7 @@ import { Button, Input, cn, useKeptText } from '@askalert/ui';
 import { ClubHomeEntry } from '../club/home-entry';
 import { PlugBanner } from './plug-parts';
 import { UsedVendors } from './used-vendors';
+import { WhatsAppWindowCard } from './whatsapp-window';
 import { HomeHeading, HomeHero, HomeMeter, greeting, homeCard, homeRow } from './home-parts';
 import { CategoryGlyph } from './category-glyph';
 import { EmptyState } from './empty-state';
@@ -221,6 +222,8 @@ export function HomeView() {
           </nav>
         ) : null}
       </HomeHero>
+
+      <WhatsAppWindowCard side="buyer" />
 
       {searching ? categorySection : (
         <>

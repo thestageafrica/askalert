@@ -14,6 +14,7 @@ import { useVendorStore } from '../../lib/vendor/vendor-store';
 import { useVendorPlanAllowances } from '../../lib/vendor/use-vendor-plan-allowances';
 import { Chevron, MenuGroups, MenuHero, MenuShortcuts, MenuSignOut, ModeSwitch, type MenuSection } from '../app/menu-parts';
 import { WalletBalances } from '../app/wallet-balances';
+import { WhatsAppWindowChip } from '../app/whatsapp-window';
 import { SupportFab } from '../support/support-fab';
 
 export function VendorMenuView() {
@@ -71,6 +72,8 @@ export function VendorMenuView() {
         { href: '/vendor/bookings/', label: 'Bookings', icon: 'bookings' },
         { href: '/vendor/earnings/', label: 'Earnings', icon: 'money' },
       ]} />
+
+      <WhatsAppWindowChip side="vendor" />
 
       <section aria-label="Your plan" className="overflow-hidden rounded-3xl border border-border/60 bg-card shadow-sm">
         <Link href="/vendor/plan/" className="flex min-h-14 items-center justify-between gap-3 px-4 py-3 transition hover:bg-orange-500/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-orange-500">

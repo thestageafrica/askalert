@@ -18,6 +18,7 @@ import { useUnreadTotal } from '../../lib/app/use-unread-total';
 import { HomeHeading, HomeHero, HomeMeter, greeting, homeCard, homeRow } from '../app/home-parts';
 import { ClubHomeEntry } from '../club/home-entry';
 import { PlugBanner } from '../app/plug-parts';
+import { WhatsAppWindowCard } from '../app/whatsapp-window';
 
 function timeAgo(iso: string): string {
   const diff = Date.now() - Date.parse(iso);
@@ -195,6 +196,8 @@ export function VendorDashboard() {
           {unlocked ? <Button href="/vendor/availability/" variant="ghost" className="border-surface/30 text-surface hover:bg-surface/10 dark:hover:bg-surface/10">Set your hours</Button> : null}
         </div>
       </HomeHero>
+
+      <WhatsAppWindowCard side="vendor" />
 
       <VendorStatusPanel />
 

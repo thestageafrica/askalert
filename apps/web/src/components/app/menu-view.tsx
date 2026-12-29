@@ -10,6 +10,7 @@ import { useModeAvatar } from '../../lib/app/use-mode-avatar';
 import { SupportFab } from '../support/support-fab';
 import { useFeatureSwitches } from '../../lib/app/feature-switches';
 import { WalletBalances } from './wallet-balances';
+import { WhatsAppWindowChip } from './whatsapp-window';
 // The server says which side of the club this person may open.
 import { accessSchema, clubRead } from '../../lib/app/club';
 import { Chevron, MenuGroups, MenuHero, MenuIcon, MenuShortcuts, MenuSignOut, ModeSwitch, type MenuSection } from './menu-parts';
@@ -64,6 +65,8 @@ export function MenuView() {
         { href: '/app/notifications/', label: 'Alerts', icon: 'bell', badge: unreadCount },
         { href: '/app/services/', label: 'Services', icon: 'tools' },
       ]} />
+
+      <WhatsAppWindowChip side="buyer" />
 
       {switches?.credit_packs || switches?.usage_history ? <WalletBalances vendor={vendorCta.kind === 'enter'} /> : null}
 

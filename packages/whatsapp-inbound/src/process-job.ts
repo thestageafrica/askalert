@@ -11,7 +11,7 @@ import {
   type ReceiveChatMediaInput,
   isAllowlisted,
 } from '@askalert/channels';
-import { isUsernameAccountKey, parseAskQuestionButtonReply, parseChooseButtonReply, usernameAccountKey, webLinks } from '@askalert/core';
+import { isUsernameAccountKey, parseAskQuestionButtonReply, parseChooseButtonReply, usernameAccountKey, webLinks, WINDOW_COPY } from '@askalert/core';
 import {
   advanceCapture,
   buildCreateRequestRow,
@@ -201,6 +201,8 @@ export type WhatsAppStore = {
     vendorLinked?: boolean;
   }>;
   /** Join Ivy Club with a one-time code: verifies and links the number, then makes the account a member. */
+  /** True when "Hi" from this account only opens the 24-hour window (switch window_prompt_enabled). */
+  hiOpensWindow?: (identityId: string) => Promise<boolean>;
   clubJoin?: (input: { senderPhoneE164: string; code: string; wamid: string; identityId: string | null }) => Promise<ClubJoinResult>;
   loadFirstContactConfig?: () => Promise<FirstContactConfig>;
   updateIdentityState?: (identityId: string, state: IdentityState) => Promise<void>;
@@ -2185,6 +2187,16 @@ async function processInboundEventInner(
       store.log(assertLogSafe({ event: 'human_controlled_skip', threadId: thread.id }));
       if (await writeOutbox(store, config, identity, thread.id, `human-wait:${event.wamid}`, HUMAN_WAIT_COPY)) outbox += 1;
       return { outbox, quiet: 'human_handoff' };
+    }
+
+    // "Hi" from the app's "Reopen on WhatsApp" button: it only opens the window. A live chat had its turn above, and this
+    // comes before the vendor's leads, so a greeting is never sent to a buyer as a message about a lead.
+    if (
+      identity.userId && !draftClaims && !event.replyId && !keyword && identity.identityState !== 'vendor_intake'
+      && isSimpleGreeting(event.text) && (await store.hiOpensWindow?.(identity.id))
+    ) {
+      if (await writeOutbox(store, config, identity, thread.id, `window:${event.wamid}`, WINDOW_COPY.hiReply, { serviceWindowOnly: true })) outbox += 1;
+      return { outbox };
     }
 
     // Prompt 101: vendor free text → buyer_vendor when linked (after commands / human).
