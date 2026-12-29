@@ -13,7 +13,7 @@ export function PublicPlanCards({ mode, plans, onRetry }: { mode: 'buyer' | 'ven
 
   if (plans === 'loading') {
     return (
-      <div className="grid gap-3 md:grid-cols-2" aria-busy="true" aria-label="Loading plans">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2" aria-busy="true" aria-label="Loading plans">
         <div className="h-72 animate-pulse rounded-3xl bg-card-muted" />
         <div className="h-72 animate-pulse rounded-3xl bg-card-muted" />
       </div>

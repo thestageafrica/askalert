@@ -34,13 +34,13 @@ export function greeting(hour: number): string {
 }
 
 /** The dark panel at the top of both home screens. */
-export function HomeHero({ image, children, className }: { image?: string; children: ReactNode; className?: string }) {
+export function HomeHero({ image, flip = false, children, className }: { image?: string; /** Mirrors a photo whose person stands on the left, so the words do not cover them. */ flip?: boolean; children: ReactNode; className?: string }) {
   return (
     <section className={cn('relative overflow-hidden bg-navy-950 text-surface shadow-lg', className)}>
       {image ? (
         <>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={image} alt="" className="pointer-events-none absolute inset-0 size-full object-cover object-[78%_center]" />
+          <img src={image} alt="" className={`pointer-events-none absolute inset-0 size-full object-cover ${flip ? 'object-[35%_35%]' : 'object-[78%_center]'}${flip ? ' -scale-x-100' : ''}`} />
           <div aria-hidden className="pointer-events-none absolute inset-0 bg-gradient-to-r from-navy-950 via-navy-950/90 to-navy-950/40" />
         </>
       ) : null}

@@ -82,7 +82,7 @@ function RequestsListBody() {
             const rows = requests.filter((r) => group.statuses.includes(r.status));
             return (
               <ListSection key={group.title} title={group.title} count={rows.length}>
-                <ul className="grid gap-3 xl:grid-cols-2">
+                <ul className="grid grid-cols-1 gap-3 xl:grid-cols-2">
                   {rows.map((request) => (
                     <li key={request.id}>
                       <RequestRow request={request} />

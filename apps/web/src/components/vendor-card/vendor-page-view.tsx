@@ -47,7 +47,7 @@ export function VendorPageView({ vendorId }: { vendorId: string }) {
   return (
     <div className="mx-auto max-w-3xl">
       <div className="lg:hidden"><AppHeader title={page?.card.name ?? 'Vendor'} subtitle="Past work and ratings" /></div>
-      <div className="space-y-6 px-4 py-5 lg:px-0">
+      <div className="space-y-6 py-5">
         {error && !page ? <EmptyState title="We could not open this vendor" description={error} action={<Button type="button" variant="secondary" onClick={() => void load()}>Try again</Button>} /> : null}
         {!page && !error ? <div aria-busy="true" aria-label="Loading vendor"><VendorCardSkeleton /></div> : null}
         {page ? (

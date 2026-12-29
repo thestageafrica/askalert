@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createMoney, formatNaira } from '@askalert/payments/browser';
 import { Button, Chip, cn } from '@askalert/ui';
 import { AppHeader } from './app-header';
@@ -37,6 +37,7 @@ import { RatingForm } from '../vendor-card/rating-form';
 import { RequestPhotos } from '../request-flow/request-photos';
 import { RequestSent } from '../request-flow/request-sent';
 import { chosenQuoteId } from '../../lib/app/awaiting-payment';
+import { scrollToStep } from '../../lib/app/scroll-to-step';
 
 const timeline: Array<{ id: RequestStatus; label: string }> = [
   { id: 'searching', label: 'Searching' },
@@ -127,10 +128,34 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
   const [fulfilmentError, setFulfilmentError] = useState<string | null>(null);
   const [fulfilmentBusy, setFulfilmentBusy] = useState(false);
   const [bookingState, setBookingState] = useState<'unknown' | 'none' | 'booking'>('unknown');
+  /** The vendor the server has confirmed as accepted, before the page has caught up. */
+  const [acceptedId, setAcceptedId] = useState<string | null>(null);
+  /** Goes up to read the booking again at once, instead of waiting for its timer. */
+  const [panelTurn, setPanelTurn] = useState(0);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const journeyRef = useRef<HTMLDivElement>(null);
+  const goToBooking = useRef(false);
+  const visitOpen = checkoutOpen && selected?.kind === 'inspection';
+  // A visit opens under the quotes: go down to it.
+  useEffect(() => {
+    if (visitOpen) scrollToStep(journeyRef.current);
+  }, [visitOpen, selected?.id]);
+  // Once the booking exists, its next step is at the top of the page: go up to it.
+  useEffect(() => {
+    if (bookingState !== 'booking' || !goToBooking.current) return;
+    goToBooking.current = false;
+    setCheckoutOpen(false);
+    scrollToStep(panelRef.current);
+  }, [bookingState]);
+  const lookForBooking = useCallback(() => {
+    goToBooking.current = true;
+    setPanelTurn((n) => n + 1);
+    void refreshQuotes();
+  }, [refreshQuotes]);
 
   if (!request) {
     return (
-      <div className="p-4">
+      <div className="py-4">
         <AppHeader title="We cannot find that request" subtitle="It may have been removed, or it belongs to another account." />
         <div className="mt-6 rounded-2xl border border-dashed border-border bg-card p-5 text-center">
           <p className="text-sm text-muted-foreground">Check your list of requests.</p>
@@ -180,7 +205,7 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
         <p className="mt-1 text-sm text-muted-foreground">{modeLabel}</p>
       </div>
 
-      <div className="space-y-5 px-4 pt-5 lg:grid lg:grid-cols-[minmax(0,1.4fr)_minmax(17rem,0.7fr)] lg:items-start lg:gap-8 lg:space-y-0 lg:px-0">
+      <div className="space-y-5 pt-5 lg:grid lg:grid-cols-[minmax(0,1.4fr)_minmax(17rem,0.7fr)] lg:items-start lg:gap-8 lg:space-y-0">
         <div className="space-y-5">
         {justSent && !booked ? <RequestSent missed={justSent.missed} /> : null}
         <RequestSummaryCard request={request} detail={requestDetail} />
@@ -189,12 +214,15 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
         {bookingState !== 'booking' ? <SupportId id={requestDetail?.requestRef} /> : null}
 
         {webSupabaseEnabled() ? (
-          <BookingPanel
-            requestId={requestId}
-            vendorName={request.booking?.vendorName}
-            reference={requestDetail?.requestRef}
-            onBooking={setBookingState}
-          />
+          <div ref={panelRef} tabIndex={-1} className="scroll-mt-20 focus:outline-none">
+            <BookingPanel
+              turn={panelTurn}
+              requestId={requestId}
+              vendorName={request.booking?.vendorName}
+              reference={requestDetail?.requestRef}
+              onBooking={setBookingState}
+            />
+          </div>
         ) : null}
 
         {!booked ? (
@@ -203,9 +231,13 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
             quotes={request.quotes}
             board={board}
             onBoard={setBoard}
+            selectedId={checkoutOpen || acceptedId ? (acceptedId ?? selected?.id ?? null) : null}
+            acceptedId={acceptedId}
             onSelect={(q) => {
               setSelected(q);
               setCheckoutOpen(true);
+              // Tapped again while the visit is already open: go back down to it.
+              if (visitOpen && selected?.id === q.id) scrollToStep(journeyRef.current);
             }}
           />
         ) : null}
@@ -349,7 +381,7 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
                 <summary className="min-h-11 cursor-pointer text-sm font-bold text-foreground">
                   Other quotes ({otherQuotes.length})
                 </summary>
-                <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                   {otherQuotes.map((quote) => (
                     <QuoteCard key={quote.id} quote={quote} vendor={cardOf(quote)} disabled />
                   ))}
@@ -374,18 +406,27 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
         </aside>
       </div>
 
-      {checkoutOpen && selected?.kind === 'inspection' ? (
-        <div className="px-4 pb-8">
+      {visitOpen && selected ? (
+        <div ref={journeyRef} tabIndex={-1} className="scroll-mt-20 pb-8 pt-5 focus:outline-none">
           <InspectionJourney
             requestId={request.id}
             quote={selected}
+            onAccepted={() => {
+              setAcceptedId(selected.id);
+              lookForBooking();
+              scrollToStep(journeyRef.current);
+            }}
             onClose={() => setCheckoutOpen(false)}
           />
         </div>
       ) : (
         <CheckoutSheet
           open={checkoutOpen}
-          onOpenChange={setCheckoutOpen}
+          onOpenChange={(open) => {
+            setCheckoutOpen(open);
+            // Closed: if it was booked before the payment page opened, the pay step is at the top.
+            if (!open) lookForBooking();
+          }}
           request={request}
           quote={selected}
         />

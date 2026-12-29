@@ -25,7 +25,7 @@ export function SuccessBody({
   return (
     <div>
       <AppHeader title="You’re booked" subtitle="Your vendor has been told." />
-      <div className="space-y-5 px-4 pt-5">
+      <div className="space-y-5 pt-5">
         <div role="status" className="plans-rise rounded-[1.5rem] border border-success/30 bg-success/10 p-5">
           <h2 className="text-2xl font-extrabold tracking-tight text-foreground">
             {quote ? `Booked with ${quote.vendorAlias}` : 'Booking confirmed'}

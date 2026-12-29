@@ -71,7 +71,7 @@ export function PlugTrackBody({ track, mode, onShareName }: { track: Track; mode
     <>
       {track.paused ? <p role="status" className={cn(card, 'text-sm text-foreground')}>New invites are paused for now. What you have earned stays yours.</p> : null}
       {track.budget_used ? <p role="status" className={cn(card, 'text-sm text-foreground')}>The reward budget is used up for now. Your friends still count, and what you have earned stays yours.</p> : null}
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] lg:items-start">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] lg:items-start">
         <div className="space-y-4">
           <ol aria-label="Plug Track steps" className="space-y-3">
             {track.steps.map((step) => <Step key={step.step} step={step} next={step.step === track.next} />)}
@@ -131,7 +131,7 @@ export function PlugTrackView({ mode }: { mode: SignUpSide }) {
   return (
     <div>
       <AppHeader title="Plug Track" />
-      <div className="mx-auto max-w-5xl space-y-4 px-4 pb-8 pt-2">
+      <div className="mx-auto max-w-5xl space-y-4 pb-8 pt-2">
         {state.kind === 'loading' ? <div role="status" aria-label="Loading Plug Track" className="space-y-3"><Skeleton className="h-28 w-full" /><Skeleton className="h-28 w-full" /><Skeleton className="h-28 w-full" /></div> : null}
         {/* Shown here too, so that a person whose ticket was drawn can confirm while invites are off. */}
         {state.kind === 'off' ? <><p role="status" className={cn(card, 'text-sm text-muted-foreground')}>Plug Track is not open right now.</p><PrizeDrawCard mode={mode} /></> : null}

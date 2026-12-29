@@ -37,7 +37,7 @@ export type ChatScreenProps = {
 
 export function ChatScreen(p: ChatScreenProps) {
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-surface-subtle dark:bg-transparent lg:grid lg:h-[calc(100dvh-6rem)] lg:grid-cols-[minmax(18rem,24rem)_minmax(0,1fr)] lg:gap-4 lg:p-4">
+    <div className="flex h-full min-h-0 flex-col overflow-hidden bg-surface-subtle dark:bg-transparent lg:grid lg:h-[calc(100dvh-6rem)] lg:grid-cols-[minmax(18rem,24rem)_minmax(0,1fr)] lg:gap-4 lg:p-4">
       <aside aria-label="Your chats" className="aa-scroll hidden overflow-y-auto lg:block">{p.rail}</aside>
       <section aria-label={`Chat with ${p.title}`} className="flex min-h-0 flex-1 flex-col overflow-hidden bg-card lg:rounded-[1.5rem] lg:border lg:border-border/60">
         <header className="flex items-center gap-2 border-b border-border/70 px-3 pb-2.5 pt-[max(0.625rem,env(safe-area-inset-top))]">

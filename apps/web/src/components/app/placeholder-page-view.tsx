@@ -20,14 +20,14 @@ export function PlaceholderPageView({
 }) {
   return (
     <div>
-      <div className="px-4 pt-3 lg:hidden">
+      <div className="pt-3 lg:hidden">
         <p className="text-sm text-muted-foreground">{subtitle}</p>
       </div>
       <div className="hidden px-0 pb-4 pt-2 lg:block">
         <h1 className="text-3xl font-extrabold tracking-tight text-foreground">{title}</h1>
         <p className="mt-2 text-sm text-muted-foreground">{subtitle}</p>
       </div>
-      <div className="px-4 pt-3 lg:px-0">
+      <div className="pt-3">
         <EmptyState
           title={emptyTitle}
           description={emptyDescription}

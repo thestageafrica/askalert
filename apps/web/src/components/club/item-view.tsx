@@ -97,7 +97,7 @@ export function ItemBody({ item, onChange, preview = false }: { item: ClubItem; 
   const d = item.details;
   const buying = item.stage === 'open' && item.side === 'import' && (item.state === 'PAYMENT_OPEN' || item.state === 'INTEREST' || item.state === 'GATE_READY') && item.deadline?.seconds_left !== 0;
   return (
-    <div className="grid gap-5 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:items-start lg:gap-8">
+    <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:items-start lg:gap-8">
       <div className="lg:sticky lg:top-24"><Carousel images={item.images} name={item.name} /></div>
       <div className="space-y-5">
         <section className={cn(panel, 'space-y-4')}>
@@ -160,7 +160,7 @@ export function ClubItemView({ side }: { side: ClubSide }) {
   return (
     <div className="space-y-4 py-4 lg:py-0">
       <Link href={side === 'export' ? '/vendor/club/' : '/app/club/'} className="inline-flex min-h-11 items-center gap-1 text-sm font-bold text-orange-text"><span aria-hidden>‹</span> Ivy Club</Link>
-      {!state ? <div className="grid gap-5 lg:grid-cols-2" aria-busy="true"><Skeleton className="aspect-square w-full rounded-3xl" /><Skeleton className="h-80 w-full rounded-3xl" /></div> : null}
+      {!state ? <div className="grid grid-cols-1 gap-5 lg:grid-cols-2" aria-busy="true"><Skeleton className="aspect-square w-full rounded-3xl" /><Skeleton className="h-80 w-full rounded-3xl" /></div> : null}
       {state?.error ? <Problem text={state.error} onRetry={() => { setState(null); void load(); }} /> : null}
       {state?.data ? <ItemBody item={state.data} onChange={() => void load()} /> : null}
     </div>

@@ -240,7 +240,7 @@ export function LeadsInbox() {
           }
         />
       ) : (
-        <div className="grid gap-4 md:grid-cols-[minmax(0,0.95fr)_minmax(0,1.15fr)] md:items-start">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,0.95fr)_minmax(0,1.15fr)] md:items-start">
           <div className={cn(selected ? 'hidden md:block' : 'block')}>
             {filtered.length === 0 ? (
               <EmptyState

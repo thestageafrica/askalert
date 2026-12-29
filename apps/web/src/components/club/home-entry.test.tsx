@@ -10,10 +10,10 @@ describe('Ivy Club on the home screens', () => {
   it('shows nothing until the server says the club is on', () => {
     expect(renderToStaticMarkup(<ClubHomeEntry side="import" />)).toBe('');
   });
-  it('shows up to four open shipments, or how it works when none is open', () => {
+  it('shows every open shipment in a row under the card, or how it works when none is open', () => {
     const open = renderToStaticMarkup(<ClubHomePanel side="import" club={club} batches={['1', '2', '3', '4', '5'].map(batch)} />);
     expect(open).toContain('Import together');
-    expect(open.match(/<article/g)).toHaveLength(4);
+    expect(open.match(/<article/g)).toHaveLength(5);
     expect(open).toMatch(/href="\/app\/club\/?"/);
     expect(renderToStaticMarkup(<ClubHomePanel side="import" club={club} batches={[]} />)).toContain('Show interest in a product');
   });

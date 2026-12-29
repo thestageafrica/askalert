@@ -106,7 +106,7 @@ export function PortfolioManager({ categoryName }: { categoryName: (slug: string
               {p.status !== 'rejected' ? (
                 <>
                   <label className="block text-sm font-semibold text-foreground">What it shows<input className={field} maxLength={120} value={p.caption} onChange={(e) => change(p.id, { caption: e.target.value })} placeholder="New kitchen sink in Lekki Phase 1" /></label>
-                  <label className="block text-sm font-semibold text-foreground">Description for people who cannot see it<input className={field} maxLength={120} value={p.alt} onChange={(e) => change(p.id, { alt: e.target.value })} /></label>
+                  <label className="block text-sm font-semibold text-foreground">Description, shown when a buyer opens the photo<input className={field} maxLength={120} value={p.alt} onChange={(e) => change(p.id, { alt: e.target.value })} /></label>
                   <label className="block text-sm font-semibold text-foreground">Category
                     <select className={field} value={p.category ?? ''} onChange={(e) => change(p.id, { category: e.target.value || null })}>
                       <option value="">No category</option>

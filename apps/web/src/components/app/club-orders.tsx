@@ -129,7 +129,7 @@ export function ClubOrders() {
   return (
     <section id="orders" className={panel} aria-labelledby="club-orders">
       <h2 id="club-orders" className="mb-3 text-base font-extrabold text-foreground">Your orders</h2>
-      <ul className="grid gap-3 xl:grid-cols-2">{state.data.map((o) => <Order key={o.id} order={o} onChange={() => void load()} />)}</ul>
+      <ul className="grid grid-cols-1 gap-3 xl:grid-cols-2">{state.data.map((o) => <Order key={o.id} order={o} onChange={() => void load()} />)}</ul>
     </section>
   );
 }

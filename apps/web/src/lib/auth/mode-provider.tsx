@@ -40,7 +40,7 @@ export function ModeProvider({ children }: { children: ReactNode }) {
       mode,
       vendorCta,
       switchTo(next) {
-        if (next === 'vendor' && vendorCta.kind === 'become') {
+        if (next === 'vendor' && vendorCta.kind !== 'enter') {
           router.push(vendorCta.href);
           return;
         }

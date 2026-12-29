@@ -54,7 +54,7 @@ function Meter({ label, used, limit, covered }: { label: string; used: number; l
 
 function Skeleton() {
   return (
-    <div className="space-y-4 px-4 pt-2" aria-busy="true" aria-label="Loading your plan">
+    <div className="space-y-4 pt-2" aria-busy="true" aria-label="Loading your plan">
       {['h-48', 'h-32', 'h-64'].map((h) => (
         <div key={h} className={cn('animate-pulse rounded-3xl bg-card-muted', h)} />
       ))}
@@ -93,7 +93,7 @@ export function PlanHubView({ mode = 'buyer' }: { mode?: Mode }) {
     return (
       <div className="pb-10">
         {title}
-        <div className="space-y-3 px-4 pt-2">
+        <div className="space-y-3 pt-2">
           <p className={muted}>Your plan could not be loaded. Check your connection and that you are signed in.</p>
           <Button type="button" className="min-h-11" onClick={() => { setHub('loading'); void load(); }}>Try again</Button>
         </div>
@@ -171,7 +171,7 @@ export function PlanHubBody({ hub, extraPriceMinor: extraPrice, extraChatPriceMi
 
   return (
     <>
-      <div className="space-y-4 px-4 pt-2">
+      <div className="space-y-4 pt-2">
         <section className={card} aria-labelledby="current-plan">
           <div className="flex items-start justify-between gap-3">
             <div>

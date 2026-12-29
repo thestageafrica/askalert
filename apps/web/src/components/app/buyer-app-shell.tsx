@@ -12,6 +12,7 @@ import {
   type ReactNode,
 } from 'react';
 import { Logo, cn, keepText } from '@askalert/ui';
+import { CHAT_BODY, CHAT_LOCK } from '../../lib/chat/chat-lock';
 import { useAuth } from '../../lib/auth/auth-provider';
 import { useMode } from '../../lib/auth/mode-provider';
 import { useMockStore } from '../../lib/app/mock-store';
@@ -69,7 +70,7 @@ function BuyerAppShellInner({ children }: { children: ReactNode }) {
   const showMockBanner = webSupabaseEnabled() && mockSurfaces.length > 0;
 
   return (
-    <div className="relative min-h-screen overflow-x-hidden bg-surface-subtle lg:bg-[radial-gradient(90%_50%_at_50%_-10%,_color-mix(in_srgb,var(--orange-500)_10%,transparent),_transparent_55%),linear-gradient(180deg,var(--surface-subtle)_0%,color-mix(in_srgb,var(--navy-950)_3%,var(--surface-subtle))_100%)]">
+    <div className={cn('overflow-x-hidden bg-surface-subtle lg:bg-[radial-gradient(90%_50%_at_50%_-10%,_color-mix(in_srgb,var(--orange-500)_10%,transparent),_transparent_55%),linear-gradient(180deg,var(--surface-subtle)_0%,color-mix(in_srgb,var(--navy-950)_3%,var(--surface-subtle))_100%)]', chatThread ? CHAT_LOCK : 'relative min-h-screen')}>
       <OfflineBanner />
       <MockDataBanner active={showMockBanner} surfaces={mockSurfaces} />
       {/* Mobile / tablet: slim top bar (menu lives on /app/menu) */}
@@ -89,7 +90,7 @@ function BuyerAppShellInner({ children }: { children: ReactNode }) {
       <div
         className={cn(
           'mx-auto w-full',
-          chatThread ? 'min-h-dvh max-w-none' : 'min-h-screen max-w-lg px-4 pb-28',
+          chatThread ? CHAT_BODY : 'min-h-screen max-w-lg px-4 pb-28',
           'lg:max-w-[1280px] lg:px-8 lg:pb-16 lg:pt-8',
         )}
       >
@@ -269,47 +270,50 @@ function DesktopBuyerHeader() {
                 <p className="mt-0.5 text-xs text-muted-foreground">Buyer app</p>
               </div>
               <div className="p-2">
-                <p className="px-2 pb-1 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
-                  Mode
-                </p>
-                <div className="mb-2 flex gap-1 rounded-xl bg-surface-subtle p-1">
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className={cn(
-                      'min-h-9 flex-1 rounded-lg text-xs font-bold',
-                      mode === 'buyer' ? 'bg-navy-950 text-surface' : 'text-muted-foreground',
-                    )}
-                    onClick={() => {
-                      switchTo('buyer');
-                      setMenuOpen(false);
-                    }}
-                  >
-                    Buyer
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className={cn(
-                      'min-h-9 flex-1 rounded-lg text-xs font-bold',
-                      mode === 'vendor' ? 'bg-navy-950 text-surface' : 'text-muted-foreground',
-                    )}
-                    onClick={() => {
-                      switchTo('vendor');
-                      setMenuOpen(false);
-                      if (vendorCta.kind === 'become') {
-                        router.push(vendorCta.href);
-                      }
-                    }}
-                  >
-                    <span className="relative inline-flex items-center gap-1">
-                      Vendor
-                      {vendorUnread > 0 ? (
-                        <span className="size-2 rounded-full bg-orange-500" aria-label={`${vendorUnread} unread in vendor`} />
-                      ) : null}
-                    </span>
-                  </button>
-                </div>
+                {vendorCta.kind === 'enter' ? (
+                  <>
+                    <p className="px-2 pb-1 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
+                      Mode
+                    </p>
+                    <div className="mb-2 flex gap-1 rounded-xl bg-surface-subtle p-1">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className={cn(
+                          'min-h-9 flex-1 rounded-lg text-xs font-bold',
+                          mode === 'buyer' ? 'bg-navy-950 text-surface' : 'text-muted-foreground',
+                        )}
+                        onClick={() => {
+                          switchTo('buyer');
+                          setMenuOpen(false);
+                        }}
+                      >
+                        Buyer
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className={cn(
+                          'min-h-9 flex-1 rounded-lg text-xs font-bold',
+                          mode === 'vendor' ? 'bg-navy-950 text-surface' : 'text-muted-foreground',
+                        )}
+                        onClick={() => {
+                          switchTo('vendor');
+                          setMenuOpen(false);
+                        }}
+                      >
+                        <span className="relative inline-flex items-center gap-1">
+                          Vendor
+                          {vendorUnread > 0 ? (
+                            <span className="size-2 rounded-full bg-orange-500" aria-label={`${vendorUnread} unread in vendor`} />
+                          ) : null}
+                        </span>
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <MenuLink href={vendorCta.href} onClick={() => setMenuOpen(false)}>{vendorCta.label}</MenuLink>
+                )}
                 <MenuLink href="/app/account/" onClick={() => setMenuOpen(false)}>
                   Account
                 </MenuLink>

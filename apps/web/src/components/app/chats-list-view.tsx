@@ -29,7 +29,7 @@ export function BuyerChatList({ activeId }: { activeId?: string }) {
 
 export function ChatsListView() {
   return (
-    <div className="space-y-4 px-4 pb-6 pt-4 lg:mx-auto lg:max-w-2xl lg:px-0 lg:pt-2">
+    <div className="space-y-4 pb-6 pt-4 lg:mx-auto lg:max-w-2xl lg:pt-2">
       <header>
         <h1 className="text-2xl font-extrabold tracking-tight text-foreground lg:text-3xl">Messages</h1>
         <p className="mt-1 text-sm text-muted-foreground">Chats from the app and from WhatsApp are kept together.</p>

@@ -95,7 +95,7 @@ export function LegalPageView({ slug }: { slug: LegalSlug }) {
             </div>
           ) : null}
 
-          <div className="grid gap-10 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-14">
+          <div className="grid grid-cols-1 gap-10 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-14">
             <aside className="lg:sticky lg:top-24 lg:self-start">
               <p className="mb-3 text-[11px] font-bold uppercase tracking-[0.16em] text-orange-text">
                 On this page

@@ -44,7 +44,7 @@ export function PlanCompare({
           ))}
         </div>
       ) : null}
-      <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
         {plans.map((plan) => {
           const isCurrent = plan.id === currentId;
           const total = termPrice(plan.price_minor, months, pct);

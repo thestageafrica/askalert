@@ -64,17 +64,21 @@ export function canEnterVendorMode(roles: readonly UserRoleRecord[]): boolean {
   );
 }
 
+/** The vendor side opens from the menus only once the vendor account is approved. Before that there is one link, to join or to follow the application. */
 export function vendorModeCta(roles: readonly UserRoleRecord[]): {
-  kind: 'enter' | 'become';
+  kind: 'enter' | 'pending' | 'become';
   href: string;
   label: string;
 } {
-  if (canEnterVendorMode(roles)) {
+  if (hasActiveRole(roles, 'vendor')) {
     return { kind: 'enter', href: '/vendor/', label: 'Switch to vendor' };
+  }
+  if (canEnterVendorMode(roles)) {
+    return { kind: 'pending', href: '/vendor/', label: 'Your vendor application' };
   }
   return {
     kind: 'become',
-    href: '/vendor/onboarding/',
+    href: '/app/become-a-vendor/',
     label: 'Become a vendor',
   };
 }

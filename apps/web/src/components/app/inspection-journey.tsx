@@ -29,10 +29,13 @@ function eventId(prefix: string): string {
 export function InspectionJourney({
   requestId,
   quote,
+  onAccepted,
   onClose,
 }: {
   requestId: string;
   quote: Quote;
+  /** The server has recorded this vendor as accepted. */
+  onAccepted?: () => void;
   onClose: () => void;
 }) {
   const [booking, setBooking] = useState<RemoteInspectionBooking | null>(null);
@@ -86,6 +89,7 @@ export function InspectionJourney({
       return null;
     }
     setBooking(again.booking);
+    onAccepted?.();
     return again.booking;
   };
 
@@ -170,6 +174,10 @@ export function InspectionJourney({
       <p className="mt-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
         Status · {state.replaceAll('_', ' ')}
       </p>
+
+      {booking && state !== 'INSPECTION_REQUESTED' && state !== 'CLOSED' ? (
+        <p role="status" className="mt-3 rounded-2xl bg-success/15 px-3 py-3 text-sm font-bold text-foreground"><span aria-hidden>✓ </span>Vendor accepted{state === 'ACCEPTED' ? '. Next, choose the visit time.' : ''}</p>
+      ) : null}
 
       {!booking || state === 'INSPECTION_REQUESTED' || state === 'ACCEPTED' ? (
         <div className="mt-4 space-y-3">

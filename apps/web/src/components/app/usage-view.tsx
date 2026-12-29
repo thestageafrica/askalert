@@ -95,12 +95,12 @@ export function UsageView({ mode }: { mode: UsageMode }) {
   const choose = (preset: Preset) => setQuery((q) => ({ ...q, preset, from: undefined, to: undefined }));
   const title = mode === 'vendor' ? 'Vendor usage' : 'Buyer usage';
 
-  if (switches === null) return <div className="px-4 pt-4"><Skeleton className="h-40 w-full" /></div>;
+  if (switches === null) return <div className="pt-4"><Skeleton className="h-40 w-full" /></div>;
   if (!on) {
     return (
       <div>
         <AppHeader title={title} />
-        <div className="space-y-3 px-4">
+        <div className="space-y-3 ">
           <p className="text-sm text-muted-foreground">Usage history is not available yet.</p>
           <Button href={planHref} variant="secondary" className="min-h-11 w-full">Your plan</Button>
         </div>
@@ -112,7 +112,7 @@ export function UsageView({ mode }: { mode: UsageMode }) {
   return (
     <div>
       <AppHeader title={title} />
-      <div className="mx-auto max-w-5xl space-y-4 px-4 pt-2">
+      <div className="mx-auto max-w-5xl space-y-4 pt-2">
         {summary ? (
           <section className="rounded-[1.5rem] border border-border/60 bg-card p-5">
             <p className="text-xs font-semibold text-muted-foreground">{summary.plan.planName} · renews {lagosTime(summary.plan.endsAt)}</p>

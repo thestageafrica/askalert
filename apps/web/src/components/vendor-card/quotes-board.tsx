@@ -43,11 +43,14 @@ export function BoardStatus({ state, board }: { state: BoardState; board: Vendor
 }
 
 /** The quotes for one request: sort, filter, compare, shortlist, save, look at past work, chat, and select. */
-export function QuotesBoard({ requestId, quotes, board, onSelect, onBoard }: {
+export function QuotesBoard({ requestId, quotes, board, onSelect, onBoard, selectedId = null, acceptedId = null }: {
   requestId: string;
   quotes: readonly Quote[];
   board: VendorBoard | null;
   onSelect: (quote: Quote) => void;
+  /** The quote whose next step is open, and the one the server has recorded as accepted. */
+  selectedId?: string | null;
+  acceptedId?: string | null;
   /** The cards changed here (saved or shortlisted). */
   onBoard: (next: VendorBoard) => void;
 }) {
@@ -113,7 +116,7 @@ export function QuotesBoard({ requestId, quotes, board, onSelect, onBoard }: {
       ) : null}
       {error ? <p role="alert" className="text-sm font-semibold text-danger">{error}</p> : null}
       {quotes.length > 0 && shown.length === 0 ? <p className="rounded-2xl border border-dashed border-border p-5 text-center text-sm text-muted-foreground">No vendor fits these filters. <button type="button" className="min-h-11 font-bold text-orange-text underline" onClick={() => setFilters(new Set())}>Show all</button></p> : null}
-      <ul className="grid gap-3 sm:grid-cols-2">
+      <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {shown.map((quote) => {
           const card = quote.vendorId ? cards.get(quote.vendorId) : undefined;
           const ticked = picked.includes(quote.id);
@@ -122,7 +125,9 @@ export function QuotesBoard({ requestId, quotes, board, onSelect, onBoard }: {
               <QuoteCard quote={quote} vendor={card} onSave={card ? (on) => void mark(card, 'saved', on) : undefined}
                 actions={
                   <>
-                    <Button type="button" className="min-h-11 w-full" onClick={() => onSelect(quote)}>Select this vendor</Button>
+                    <Button type="button" className="min-h-11 w-full" variant={selectedId === quote.id ? 'secondary' : 'primary'} aria-pressed={selectedId === quote.id} disabled={acceptedId !== null && acceptedId !== quote.id} onClick={() => onSelect(quote)}>
+                      {acceptedId === quote.id ? '✓ Vendor accepted. See next step' : selectedId === quote.id ? '✓ Vendor selected. See next step' : 'Select this vendor'}
+                    </Button>
                     {card ? (
                       <div className="grid grid-cols-2 gap-2">
                         <Button type="button" variant="secondary" onClick={() => setWork(card)}>View work{card.work_photos ? ` (${card.work_photos})` : ''}</Button>

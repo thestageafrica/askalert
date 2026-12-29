@@ -53,7 +53,7 @@ export function CreditsView({ mode = 'buyer' }: { mode?: 'buyer' | 'vendor' }) {
   return (
     <div>
       <AppHeader title="Credits" subtitle="Spend credits when your monthly allowance runs out." />
-      <div className="space-y-4 px-4 pt-2">
+      <div className="space-y-4 pt-2">
         {usingMockFallback ? (
           <p className="rounded-2xl border border-border/60 bg-card-muted px-3 py-2 text-sm text-muted-foreground">
             Demo credits only. Connect Supabase for the live ledger.

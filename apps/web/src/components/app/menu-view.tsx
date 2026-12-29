@@ -1,216 +1,86 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { cn } from '@askalert/ui';
+import { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../../lib/auth/auth-provider';
 import { useMode } from '../../lib/auth/mode-provider';
 import { useMockStore } from '../../lib/app/mock-store';
 import { useNotificationsStore } from '../../lib/app/notifications-store';
+import { useModeAvatar } from '../../lib/app/use-mode-avatar';
 import { SupportFab } from '../support/support-fab';
 import { useFeatureSwitches } from '../../lib/app/feature-switches';
 import { WalletBalances } from './wallet-balances';
-// One side per mode: the server says which the person may open.
+// The server says which side of the club this person may open.
 import { accessSchema, clubRead } from '../../lib/app/club';
+import { Chevron, MenuGroups, MenuHero, MenuIcon, MenuShortcuts, MenuSignOut, ModeSwitch, type MenuSection } from './menu-parts';
 
-type MenuItem = {
-  href: string;
-  label: string;
-  badge?: number;
-};
-
+/** The buyer menu. The vendor menu is its own page. */
 export function MenuView() {
   const { profile, user, signOut } = useAuth();
-  const { mode, switchTo, vendorCta } = useMode();
+  const { switchTo, vendorCta } = useMode();
   const switches = useFeatureSwitches();
-  const usageItem = (href: string, label: string): MenuItem[] => (switches?.usage_history ? [{ href, label }] : []);
-  const [club, setClub] = useState({ import: false, export: false });
+  const { photoUrl } = useModeAvatar('buyer');
+  const [importer, setImporter] = useState(false);
   useEffect(() => {
-    void clubRead(accessSchema, 'my_club_access').then((found) => found && setClub(found));
+    void clubRead(accessSchema, 'my_club_access').then((found) => found && setImporter(found.import));
   }, []);
-  const clubItem = (on: boolean, href: string): MenuItem[] => (on ? [{ href, label: 'Ivy Club' }] : []);
-  const plugItem = (href: string): MenuItem[] => (switches?.plug_enabled ? [{ href, label: 'Plug Track' }] : []);
   const { chats, account } = useMockStore();
   const { unreadCount } = useNotificationsStore();
+  const unreadMessages = useMemo(() => chats.reduce((sum, chat) => sum + (chat.unreadCount || 0), 0), [chats]);
 
-  const unreadMessages = useMemo(
-    () => chats.reduce((sum, chat) => sum + (chat.unreadCount || 0), 0),
-    [chats],
-  );
-  const pendingActions = unreadCount > 0 ? 1 : 0;
-
-  const buyerSections: Array<{ title: string; items: MenuItem[] }> = [
+  const sections: MenuSection[] = [
     {
-      title: 'Activity',
+      title: 'Your activity',
       items: [
-        { href: '/app/requests/', label: 'My requests' },
-        { href: '/app/requests/', label: 'Bookings' },
-        { href: '/app/chats/', label: 'Messages', badge: unreadMessages },
-        { href: '/app/invoices/', label: 'Invoices and receipts' },
-        { href: '/app/disputes/', label: 'Dispute/Support' },
-        { href: '/app/notifications/', label: 'Notifications', badge: unreadCount || undefined },
+        { href: '/app/bookings/', label: 'Bookings', icon: 'bookings', note: 'Jobs and visits you have agreed' },
+        { href: '/app/invoices/', label: 'Invoices and receipts', icon: 'receipt', note: 'What you paid and when' },
+        { href: '/app/saved/', label: 'Saved vendors', icon: 'heart', note: 'People you want to use again' },
+        { href: '/app/disputes/', label: 'Dispute/Support', icon: 'support', note: 'Report a problem with a job' },
+        ...(importer ? [{ href: '/app/club/', label: 'Ivy Club', icon: 'club' as const, note: 'Shipments you can join' }] : []),
+        ...(switches?.plug_enabled ? [{ href: '/app/plug/', label: 'Plug Track', icon: 'plug' as const, note: 'Invite people and earn' }] : []),
       ],
     },
     {
-      title: 'Account',
+      title: 'Your account',
       items: [
-        { href: '/app/plan/', label: 'Plans and credits' },
-        ...usageItem('/app/usage/', 'Buyer usage'),
-        ...clubItem(club.import, '/app/club/'),
-        ...plugItem('/app/plug/'),
-        { href: '/app/saved/', label: 'Saved vendors' },
-        { href: '/app/help/', label: 'Help and support' },
-        { href: '/app/account/', label: 'Settings' },
-        { href: '/terms/', label: 'Legal' },
+        { href: '/app/plan/', label: 'Plans and credits', icon: 'plan', note: 'Your plan and what is left' },
+        ...(switches?.usage_history ? [{ href: '/app/usage/', label: 'Usage', icon: 'usage' as const, note: 'What your credit was spent on' }] : []),
+        { href: '/app/account/', label: 'Settings', icon: 'settings', note: 'Profile, sign-in and alerts' },
+        { href: '/app/help/', label: 'Help and support', icon: 'help', note: 'Answers and our team' },
+        { href: '/terms/', label: 'Legal', icon: 'legal', note: 'Terms and privacy' },
       ],
     },
   ];
 
-  const vendorSections: Array<{ title: string; items: MenuItem[] }> = [
-    {
-      title: 'Work',
-      items: [
-        { href: '/vendor/leads/', label: 'Leads', badge: pendingActions || undefined },
-        { href: '/vendor/quotes/', label: 'Quotes' },
-        { href: '/vendor/bookings/', label: 'Bookings' },
-        { href: '/vendor/earnings/', label: 'Earnings' },
-        { href: '/vendor/disputes/', label: 'Dispute/Support' },
-        { href: '/vendor/availability/', label: 'Availability' },
-        { href: '/vendor/rate-cards/', label: 'Rate cards' },
-        { href: '/vendor/profile/', label: 'Reviews' },
-        { href: '/vendor/profile/', label: 'Verification status' },
-      ],
-    },
-    {
-      title: 'Account',
-      items: [
-        { href: '/vendor/plan/', label: 'Plans and credits' },
-        ...usageItem('/vendor/usage/', 'Vendor usage'),
-        ...clubItem(club.export, '/vendor/club/'),
-        ...plugItem('/vendor/plug/'),
-        { href: '/app/help/', label: 'Help' },
-        { href: '/app/account/', label: 'Settings' },
-      ],
-    },
-  ];
-
-  const sections = mode === 'vendor' ? vendorSections : buyerSections;
-  const phone = profile?.phoneE164 || account.phone || 'Add phone';
-  const name = profile?.displayName || user?.email || 'Your account';
-
   return (
-    <div className="px-4 pb-6 pt-3">
-      <section className="overflow-hidden rounded-[1.5rem] border border-border/60 bg-card shadow-[0_12px_28px_color-mix(in_srgb,var(--navy-950)_7%,transparent)]">
-        <div className="bg-gradient-to-r from-navy-950 to-navy-900 px-4 py-5 text-surface">
-          <p className="text-xs font-semibold uppercase tracking-wide text-orange-400">
-            {mode === 'vendor' ? 'Vendor' : 'Buyer'}
-          </p>
-          <p className="mt-1 truncate text-lg font-extrabold">{name}</p>
-          <p className="mt-0.5 text-sm text-surface/70">{phone}</p>
-        </div>
-        <div className="flex gap-1 p-2">
-          <ModeButton
-            active={mode === 'buyer'}
-            label="Buyer"
-            onClick={() => switchTo('buyer')}
-          />
-          <ModeButton
-            active={mode === 'vendor'}
-            label="Vendor"
-            onClick={() => {
-              switchTo('vendor');
-              if (vendorCta.kind === 'become') {
-                window.location.href = vendorCta.href;
-              }
-            }}
-          />
-        </div>
-      </section>
+    <div className="space-y-6 pb-20">
+      <MenuHero eyebrow="Buyer" name={profile?.displayName || user?.email || 'Your account'} phone={profile?.phoneE164 || account.phone || 'Add your phone number'} photoUrl={photoUrl} profileHref="/app/account/">
+        {vendorCta.kind === 'enter' ? <ModeSwitch mode="buyer" onSwitch={switchTo} /> : null}
+      </MenuHero>
 
-      {switches?.credit_packs || switches?.usage_history ? <WalletBalances vendor={vendorCta.kind !== 'become'} /> : null}
+      <MenuShortcuts items={[
+        { href: '/app/requests/', label: 'Requests', icon: 'requests' },
+        { href: '/app/chats/', label: 'Chats', icon: 'chat', badge: unreadMessages },
+        { href: '/app/notifications/', label: 'Alerts', icon: 'bell', badge: unreadCount },
+        { href: '/app/services/', label: 'Services', icon: 'tools' },
+      ]} />
 
-      {(unreadMessages > 0 || pendingActions > 0) && mode === 'buyer' ? (
-        <p className="mt-3 text-xs font-semibold text-muted-foreground">
-          {[
-            unreadMessages > 0 ? `${unreadMessages} unread messages` : null,
-            pendingActions > 0 ? `${pendingActions} pending action` : null,
-          ]
-            .filter(Boolean)
-            .join(' · ')}
-        </p>
-      ) : null}
+      {switches?.credit_packs || switches?.usage_history ? <WalletBalances vendor={vendorCta.kind === 'enter'} /> : null}
 
-      <div className="mt-4 space-y-5">
-        {sections.map((section) => (
-          <section key={section.title}>
-            <h2 className="mb-2 px-1 text-xs font-bold uppercase tracking-wide text-muted-foreground">
-              {section.title}
-            </h2>
-            <ul className="overflow-hidden rounded-[1.35rem] border border-border/60 bg-card">
-              {section.items.map((item, index) => (
-                <li key={`${section.title}-${item.label}`}>
-                  <Link
-                    href={item.href}
-                    className={cn(
-                      'flex min-h-11 items-center justify-between gap-3 px-4 text-sm font-semibold text-foreground transition hover:bg-navy-950/5',
-                      index > 0 && 'border-t border-border/60',
-                    )}
-                  >
-                    <span>{item.label}</span>
-                    {item.badge && item.badge > 0 ? (
-                      <span className="inline-flex min-h-5 min-w-5 items-center justify-center rounded-full bg-orange-500 px-1.5 text-[10px] font-extrabold text-navy-900">
-                        {item.badge > 9 ? '9+' : item.badge}
-                      </span>
-                    ) : (
-                      <Chevron />
-                    )}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ))}
-      </div>
-
-      <button
-        type="button"
-        className="mt-5 flex min-h-11 w-full items-center justify-center rounded-[1.25rem] border border-border/70 bg-card text-sm font-bold text-danger transition hover:bg-danger/5"
-        onClick={() => void signOut(false)}
-      >
-        Sign out
-      </button>
-      <SupportFab href={mode === 'vendor' ? '/vendor/disputes/?new=1' : '/app/disputes/?new=1'} />
-    </div>
-  );
-}
-
-function ModeButton({
-  active,
-  label,
-  onClick,
-}: {
-  active: boolean;
-  label: string;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      className={cn(
-        'min-h-11 flex-1 rounded-xl text-sm font-bold transition',
-        active ? 'bg-navy-950 text-surface' : 'text-muted-foreground hover:bg-card-muted',
+      {vendorCta.kind === 'enter' ? null : (
+        <Link href={vendorCta.href} className="relative flex min-h-20 items-center gap-4 overflow-hidden rounded-3xl border border-orange-500/40 bg-orange-500/10 p-4 transition hover:bg-orange-500/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500">
+          <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-orange-500 text-navy-900"><MenuIcon name="store" size={24} /></span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-base font-extrabold text-foreground">{vendorCta.label}</span>
+            <span className="block text-sm text-muted-foreground">{vendorCta.kind === 'pending' ? 'See where your application is.' : 'Offer a service? Get matched buyers. Free to join.'}</span>
+          </span>
+          <Chevron />
+        </Link>
       )}
-      onClick={onClick}
-    >
-      {label}
-    </button>
-  );
-}
 
-function Chevron(): ReactNode {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden className="text-muted-foreground">
-      <path d="m9 6 6 6-6 6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
+      <MenuGroups sections={sections} />
+      <MenuSignOut onClick={() => void signOut(false)} />
+      <SupportFab href="/app/disputes/?new=1" />
+    </div>
   );
 }

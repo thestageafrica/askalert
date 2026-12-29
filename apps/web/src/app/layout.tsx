@@ -79,6 +79,8 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   themeColor: '#0F1545',
   colorScheme: 'light',
+  // The keyboard makes the page shorter instead of covering the box a person types in.
+  interactiveWidget: 'resizes-content',
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

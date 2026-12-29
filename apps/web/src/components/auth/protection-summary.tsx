@@ -16,7 +16,7 @@ export function ProtectionSummary({ checks }: { checks: Check[] }) {
           </Link>
         </p>
       ) : null}
-      <ul className="grid gap-2 sm:grid-cols-2">
+      <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {checks.map((check) => (
           <li key={check.key} className="flex min-h-6 items-center gap-2 text-sm text-foreground">
             {check.done === null ? (

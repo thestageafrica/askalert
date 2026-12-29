@@ -77,7 +77,7 @@ export function PlansPageView() {
               title="What chat means here"
               description="Two ways to talk. Each plan above says which it includes."
             >
-              <div className="grid gap-4 md:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div className="rounded-[1.75rem] border border-border/70 bg-card p-6 shadow-sm">
                   <p className="text-xs font-bold uppercase tracking-[0.16em] text-orange-700 dark:text-orange-400">
                     In the app

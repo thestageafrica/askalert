@@ -8,6 +8,7 @@ import { useEffect, useMemo } from 'react';
 import { Button, Input, cn, useKeptText } from '@askalert/ui';
 import { ClubHomeEntry } from '../club/home-entry';
 import { PlugBanner } from './plug-parts';
+import { UsedVendors } from './used-vendors';
 import { HomeHeading, HomeHero, HomeMeter, greeting, homeCard, homeRow } from './home-parts';
 import { CategoryGlyph } from './category-glyph';
 import { EmptyState } from './empty-state';
@@ -131,22 +132,6 @@ export function HomeView() {
     [requests],
   );
 
-  const recentVendors = useMemo(() => {
-    const seen = new Set<string>();
-    const vendors: Array<{ alias: string; requestId: string; categoryName: string }> = [];
-    for (const r of requests) {
-      if (r.booking) {
-        const key = r.booking.vendorName;
-        if (!seen.has(key)) {
-          seen.add(key);
-          vendors.push({ alias: r.booking.vendorName, requestId: r.id, categoryName: r.categoryName });
-        }
-      }
-      if (vendors.length >= 3) break;
-    }
-    return vendors;
-  }, [requests]);
-
   const isNewUser = storeReady && requests.length === 0;
   const showPlan = storeReady && !isNewUser;
   const firstName = profile?.displayName?.trim().split(/\s+/)[0];
@@ -189,7 +174,7 @@ export function HomeView() {
           {later.length ? (
             <div>
               <h3 className="mb-2 text-sm font-bold text-foreground">Coming soon</h3>
-              <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
                 {later.map((category) => {
                   const watching = notifyInterest.includes(category.slug);
                   return (
@@ -229,7 +214,7 @@ export function HomeView() {
           />
         </div>
         {!searching && liveChips.length ? (
-          <nav aria-label="Popular categories" className="-mx-4 mt-4 flex gap-2 overflow-x-auto px-4 pb-1 lg:mx-0 lg:flex-wrap lg:px-0">
+          <nav aria-label="Popular categories" className="-mx-4 mt-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:mx-0 lg:flex-wrap lg:px-0">
             {liveChips.map((category) => (
               <Link key={category.slug} href={`/app/new/${category.slug}/`} className="inline-flex min-h-11 shrink-0 items-center rounded-full border border-surface/25 bg-navy-950/50 px-4 text-sm font-bold text-surface transition hover:border-orange-400 hover:bg-orange-500 hover:text-navy-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500">
                 {category.name}
@@ -244,7 +229,7 @@ export function HomeView() {
           {isNewUser ? (
             <section aria-labelledby="start-heading">
               <HomeHeading id="start-heading" title="Your first ask takes a minute" />
-              <ol className="grid gap-3 md:grid-cols-3">
+              <ol className="grid grid-cols-1 gap-3 md:grid-cols-3">
                 {['Choose a category', 'Say what you need, in a few words', 'Compare the quotes that arrive here'].map((step, i) => (
                   <li key={step} className={cn(homeCard, 'flex items-center gap-3 p-4 text-sm font-bold text-foreground')}>
                     <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-orange-500 text-sm font-extrabold text-navy-900">{i + 1}</span>{step}
@@ -257,13 +242,13 @@ export function HomeView() {
           {attentionItems.length > 0 ? (
             <section aria-labelledby="attention-heading">
               <HomeHeading id="attention-heading" title="Needs your attention" />
-              <ul className="grid gap-3 lg:grid-cols-2">
+              <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">
                 {attentionItems.slice(0, 4).map((item) => (
                   <li key={item.id}>
                     <Link href={item.href} className={cn(homeRow, 'h-full border-l-4 py-4 shadow-sm', item.kind === 'confirm_job' ? 'border-l-success' : 'border-l-orange-500')}>
                       <span className="min-w-0">
                         <span className="block text-sm font-extrabold text-foreground">{item.title}</span>
-                        <span className="mt-0.5 block truncate text-sm text-muted-foreground">{item.body}</span>
+                        <span className="mt-0.5 line-clamp-2 break-words text-sm text-muted-foreground">{item.body}</span>
                       </span>
                       <span className="inline-flex min-h-9 shrink-0 items-center rounded-full bg-orange-500 px-4 text-sm font-extrabold text-navy-900">{item.cta}</span>
                     </Link>
@@ -274,7 +259,7 @@ export function HomeView() {
           ) : null}
 
           {latestRequest || showPlan ? (
-            <div className="grid gap-7 lg:grid-cols-[minmax(0,1fr)_21rem] lg:items-start lg:gap-8">
+            <div className="grid grid-cols-1 gap-7 lg:grid-cols-[minmax(0,1fr)_21rem] lg:items-start lg:gap-8">
               {latestRequest ? (
                 <section aria-labelledby="latest-request-heading" className="min-w-0">
                   <HomeHeading id="latest-request-heading" title="Your latest requests" href="/app/requests/" />
@@ -342,27 +327,13 @@ export function HomeView() {
           {travel.length ? (
             <section aria-labelledby="travel-heading">
               <HomeHeading id="travel-heading" title={TRAVEL_TOUR.name} />
-              <ul className="grid gap-2 lg:grid-cols-3">
+              <ul className="grid grid-cols-1 gap-2 lg:grid-cols-3">
                 {travel.map((link) => <li key={link.serviceSlug}><Link href={`/app/new/${link.categorySlug}/?linked=${link.serviceSlug}`} className={homeRow}><span className="text-sm font-extrabold text-foreground">{link.name}</span><span className="text-sm font-bold text-orange-text">Start</span></Link></li>)}
               </ul>
             </section>
           ) : null}
 
-          {recentVendors.length > 0 ? (
-            <section aria-labelledby="recent-vendors-heading">
-              <HomeHeading id="recent-vendors-heading" title="Vendors you have used" />
-              <ul className="grid gap-2 lg:grid-cols-3">
-                {recentVendors.map((vendor) => (
-                  <li key={vendor.requestId}>
-                    <Link href={requestHref(vendor.requestId)} className={cn(homeRow, 'justify-start')}>
-                      <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-full bg-navy-950 text-sm font-extrabold text-surface dark:bg-navy-700">{vendor.alias.slice(0, 2).toUpperCase()}</span>
-                      <span className="min-w-0"><span className="block truncate text-sm font-extrabold text-foreground">{vendor.alias}</span><span className="block truncate text-xs text-muted-foreground">{vendor.categoryName}</span></span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ) : null}
+          <UsedVendors requests={requests} />
 
           <section aria-labelledby="trust-heading">
             <HomeHeading id="trust-heading" title="Why ask here" />

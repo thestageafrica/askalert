@@ -18,7 +18,8 @@ export function AppHeader({
   return (
     <header
       className={cn(
-        'relative overflow-hidden rounded-b-[1.75rem] bg-navy-950 px-4 pb-6 pt-5 text-surface',
+        // The app shell pads every page by 4 on a phone. The banner goes to both edges of the screen.
+        'relative -mx-4 overflow-hidden rounded-b-[1.75rem] lg:mx-0 bg-navy-950 px-4 pb-6 pt-5 text-surface',
         'shadow-[0_18px_40px_color-mix(in_srgb,var(--navy-950)_28%,transparent)]',
       )}
     >

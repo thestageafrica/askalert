@@ -189,7 +189,7 @@ export function InvoicesView({ mode = 'buyer' }: { mode?: 'buyer' | 'vendor' }) 
   const backHref = mode === 'vendor' ? '/vendor/menu/' : '/app/menu/';
 
   return (
-    <div className="mx-auto max-w-2xl px-4 pb-10 pt-2 md:px-0">
+    <div className="mx-auto max-w-2xl pb-10 pt-2">
       {/* Header */}
       <div className="mb-6">
         <p className="text-xs font-bold uppercase tracking-widest text-orange-text">Billing</p>

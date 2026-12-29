@@ -86,7 +86,7 @@ export function PaymentReturnView({
 
   const { status, message, purpose } = state;
   return (
-    <div className="p-4">
+    <div className="py-4">
       <AppHeader title="Payment" subtitle="Checked on our server" />
       <div className="mt-6 space-y-4 rounded-2xl border border-border bg-card p-5">
         <p className="text-base font-extrabold text-foreground">

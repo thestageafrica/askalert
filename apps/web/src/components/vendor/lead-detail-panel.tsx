@@ -370,7 +370,7 @@ export function LeadDetailPanel({
         accepted={finished || detail.status === 'accepted' || detail.status === 'booked' || detail.activeQuote?.status === 'accepted'}
       />
 
-      <dl className="mt-4 grid gap-3 sm:grid-cols-2">
+      <dl className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Meta label="Area" value={placeName(detail.area) ?? detail.area} />
         <Meta label="Buyer" value={detail.buyerAlias ?? 'Buyer'} />
         <Meta

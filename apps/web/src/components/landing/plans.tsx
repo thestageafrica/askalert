@@ -34,7 +34,7 @@ export function Plans() {
       </div>
       <PublicPlanCards key={mode} mode={mode} plans={plans} onRetry={reload} />
 
-      <div className="mt-8 grid gap-4 md:grid-cols-2">
+      <div className="mt-8 grid grid-cols-1 gap-4 md:grid-cols-2">
         <ExplainerCard title={chatExplainer.inApp.title} body={chatExplainer.inApp.body} />
         <ExplainerCard title={chatExplainer.whatsapp.title} body={chatExplainer.whatsapp.body} />
       </div>

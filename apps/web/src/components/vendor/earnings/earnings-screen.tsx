@@ -77,7 +77,7 @@ export function EarningsContent({ rows, reload }: { rows: Earning[] | null | und
           </Button>
         </div>
       ) : (
-        <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
+        <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
           <div className="min-w-0 space-y-6">
             <section aria-label="Summary" className="relative overflow-hidden rounded-[1.75rem] bg-gradient-to-br from-navy-950 to-navy-900 p-5 text-surface shadow-[0_18px_40px_color-mix(in_srgb,var(--navy-950)_25%,transparent)] sm:p-7">
               <div className="pointer-events-none absolute -right-16 -top-20 size-64 rounded-full bg-[radial-gradient(circle,_var(--glow-orange-strong),_transparent_70%)]" aria-hidden />

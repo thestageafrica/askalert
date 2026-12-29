@@ -42,7 +42,7 @@ export function NewRequestStart() {
   return (
     <div>
       <div className="lg:hidden"><AppHeader title="New request" subtitle="Tell us once. We ask the vendors." /></div>
-      <div className="mx-auto max-w-2xl space-y-6 px-4 pt-4 lg:px-0">
+      <div className="mx-auto max-w-2xl space-y-6 pt-4">
         <h1 className="text-3xl font-extrabold tracking-tight text-foreground">What do you need done?</h1>
 
         {draft && draftCategory ? (

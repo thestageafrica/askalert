@@ -58,7 +58,7 @@ export function ClubImportView() {
     <div>
       <AppHeader title="Ivy Club" subtitle="Group shipments at one price for every member." />
       <div className="space-y-6 py-5">
-        {!state ? <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-busy="true">{[0, 1, 2].map((n) => <Skeleton key={n} className="h-80 w-full rounded-3xl" />)}</div> : null}
+        {!state ? <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-busy="true">{[0, 1, 2].map((n) => <Skeleton key={n} className="h-80 w-full rounded-3xl" />)}</div> : null}
         {error ? <Problem text={error} onRetry={() => { setState(null); void load(); }} /> : null}
         {club ? <ClubIntro club={club} onChange={() => void load()} /> : null}
         {open ? (
@@ -69,7 +69,7 @@ export function ClubImportView() {
                 <Watch on={open.watching} onChange={() => void load()} />
               </div>
               {open.batches.length ? (
-                <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{open.batches.map((b) => <li key={b.id}><BatchCard batch={b} /></li>)}</ul>
+                <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">{open.batches.map((b) => <li key={b.id}><BatchCard batch={b} /></li>)}</ul>
               ) : (
                 <div className={card}><p className="font-bold text-foreground">No shipment is open right now.</p><p className="text-sm text-muted-foreground">Ask for a product below, or let us tell you when one opens.</p></div>
               )}
@@ -83,7 +83,7 @@ export function ClubImportView() {
                 </ul>
               </section>
             ) : null}
-            <div className="grid gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] lg:items-start">
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] lg:items-start">
               <ProductRequests />
               <div className="space-y-5">
                 <Business saved={open.business} onChange={() => void load()} />

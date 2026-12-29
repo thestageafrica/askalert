@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { cn } from '@askalert/ui';
 import { authClient } from '../../lib/auth/supabase-auth';
 import { fetchMyPlanState } from '../../lib/app/plan-remote';
 import { money } from '../../lib/app/usage';
@@ -22,11 +23,11 @@ export function WalletBalances({ vendor }: { vendor: boolean }) {
 
   if (balances.length === 0) return null;
   return (
-    <div className="mt-3 grid grid-cols-2 gap-2">
+    <div className={cn('grid gap-2', balances.length > 1 ? 'grid-cols-2' : 'grid-cols-1')}>
       {balances.map((b) => (
-        <Link key={b.label} href={b.href} className="flex min-h-14 flex-col justify-center rounded-2xl border border-border/60 bg-card px-3">
+        <Link key={b.label} href={b.href} className="flex min-h-16 flex-col justify-center rounded-2xl border border-border/60 bg-card px-4 shadow-sm transition hover:border-orange-500/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500">
           <span className="text-xs font-semibold text-muted-foreground">{b.label}</span>
-          <span className="text-base font-extrabold tabular-nums text-foreground">{money(b.minor)}</span>
+          <span className="text-lg font-extrabold tabular-nums text-foreground">{money(b.minor)}</span>
         </Link>
       ))}
     </div>

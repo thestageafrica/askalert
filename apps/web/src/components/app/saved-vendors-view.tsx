@@ -38,11 +38,11 @@ export function SavedVendorsView() {
       {error ? <p role="alert" className="mt-5 rounded-2xl border border-danger/30 bg-danger/5 p-4 text-sm text-danger">{error}</p> : null}
       <div className="mt-6">
         {items === null ? (
-          <div className="grid gap-3 sm:grid-cols-2" aria-busy="true" aria-label="Loading saved vendors"><VendorCardSkeleton /><VendorCardSkeleton /></div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2" aria-busy="true" aria-label="Loading saved vendors"><VendorCardSkeleton /><VendorCardSkeleton /></div>
         ) : items.length === 0 && !error ? (
           <EmptyState title="No saved vendors yet" description="Tap the heart on a vendor you like and they will be here next time." action={<Button href="/app/">Browse categories</Button>} />
         ) : (
-          <ul className="grid gap-3 sm:grid-cols-2">
+          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {items.map((card) => (
               <li key={card.vendor_id}><VendorCard card={card} onSave={(on) => void save(card, on)} actions={<Button href={vendorHref(card.vendor_id)} variant="secondary" className="w-full">See work and ratings</Button>} /></li>
             ))}

@@ -260,7 +260,7 @@ function AccountViewInner({
         })}
       </div>
 
-      <div className="space-y-4 px-4 pt-4 lg:px-0" role="tabpanel" aria-labelledby={`account-tab-${tab}`}>
+      <div className="space-y-4 pt-4" role="tabpanel" aria-labelledby={`account-tab-${tab}`}>
         {tab === 'profile' ? (
           <>
           {/* Avatar + name header */}

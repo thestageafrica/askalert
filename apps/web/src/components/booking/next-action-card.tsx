@@ -252,7 +252,7 @@ export function NextActionCard({ plan, busy, error, notice, onRun }: Props) {
 
       {PRIMARY_BUTTON_KEYS.has(action.key) ? renderButton(action, copy.button ?? secondaryLabel(action), 'primary') : null}
       {secondary.length > 0 ? (
-        <div className="grid gap-2 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           {secondary.map((s) =>
             PRIMARY_BUTTON_KEYS.has(s.key) && !['accept_job_price', 'revise_job_quote', 'viewing_not_happened'].includes(s.key)
               ? renderButton(s, actionCopy(plan, s, wording).button ?? secondaryLabel(s), 'primary')

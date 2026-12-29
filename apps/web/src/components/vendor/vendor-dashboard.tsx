@@ -173,7 +173,7 @@ export function VendorDashboard() {
 
   return (
     <div className="space-y-6 lg:space-y-8">
-      <HomeHero className="rounded-3xl p-5 lg:p-8">
+      <HomeHero image="/brand/askalert-images-2.jpg" flip className="-mx-4 -mt-6 rounded-b-3xl px-4 pb-6 pt-6 md:mx-0 md:mt-0 md:rounded-3xl md:p-6 lg:p-8">
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm font-semibold text-surface/85">
           <p>{greeting(new Date().getHours())}, {displayName}</p>
           <p className="flex flex-wrap gap-2 text-xs font-bold">
@@ -212,7 +212,7 @@ export function VendorDashboard() {
         <Figure label="Upcoming jobs" value={String(upcomingBookings.length)} href="/vendor/bookings/" />
       </ul>
 
-      <div className="grid gap-7 lg:grid-cols-[minmax(0,1fr)_21rem] lg:items-start lg:gap-8">
+      <div className="grid grid-cols-1 gap-7 lg:grid-cols-[minmax(0,1fr)_21rem] lg:items-start lg:gap-8">
         <div className="min-w-0 space-y-7">
           <section aria-labelledby="leads-heading">
             <HomeHeading id="leads-heading" title="Leads to answer" href={unlocked ? '/vendor/leads/' : undefined} />

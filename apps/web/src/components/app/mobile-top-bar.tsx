@@ -14,6 +14,7 @@ const TITLES: Array<{ match: (path: string) => boolean; title: string }> = [
   { match: (path) => path.startsWith('/app/requests') || path.startsWith('/app/request'), title: 'Requests' },
   { match: (path) => path.startsWith('/app/chat'), title: 'Messages' },
   { match: (path) => path.startsWith('/app/notifications'), title: 'Notifications' },
+  { match: (path) => path.startsWith('/app/become-a-vendor'), title: 'Become a vendor' },
   { match: (path) => path.startsWith('/app/account'), title: 'Account' },
   { match: (path) => path.startsWith('/app/plan'), title: 'Plan' },
   { match: (path) => path.startsWith('/app/invoices'), title: 'Invoices' },

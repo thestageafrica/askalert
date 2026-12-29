@@ -416,7 +416,7 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
 
   if (engineLoading || !ready) {
     return (
-      <div className="p-4" aria-busy="true">
+      <div className="py-4" aria-busy="true">
         <AppHeader title="Loading…" subtitle="Preparing your ask." />
         <div className="mt-6 h-40 animate-pulse rounded-2xl bg-card-muted" />
       </div>
@@ -427,7 +427,7 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
 
   if (availability === 'back_soon') {
     return (
-      <div className="p-4">
+      <div className="py-4">
         <AppHeader
           title={CATEGORY_AVAILABILITY_MESSAGE.back_soon ?? 'Back soon'}
           subtitle="We have paused this category for now."
@@ -444,7 +444,7 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
 
   if (!catalogSeed || !tree || availability === 'hidden') {
     return (
-      <div className="p-4">
+      <div className="py-4">
         <AppHeader title="Category unavailable" subtitle="This category is not in the catalog yet." />
         <div className="mt-6 rounded-2xl border border-dashed border-border bg-card p-5 text-center">
           <p className="text-sm text-muted-foreground">
@@ -460,7 +460,7 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
 
   if (catalogSeed.status === 'archived') {
     return (
-      <div className="p-4">
+      <div className="py-4">
         <AppHeader title="Category moved" subtitle="This ask now lives under Auto services." />
         <div className="mt-6 rounded-2xl border border-dashed border-border bg-card p-5 text-center">
           <Button href="/app/new/auto-services" className="mt-2">
@@ -497,7 +497,7 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
         </p>
       </div>
 
-      <div className="space-y-5 px-4 pt-2 lg:grid lg:grid-cols-[minmax(0,1.4fr)_minmax(17rem,0.8fr)] lg:items-start lg:gap-8 lg:space-y-0 lg:px-0">
+      <div className="space-y-5 pt-2 lg:grid lg:grid-cols-[minmax(0,1.4fr)_minmax(17rem,0.8fr)] lg:items-start lg:gap-8 lg:space-y-0">
         <div className="space-y-5">
           <DirectVendorNote vendor={forVendor} onRemove={() => setForVendor(null)} />
           <div className="rounded-[1.5rem] border border-border/60 bg-[radial-gradient(90%_80%_at_0%_0%,_color-mix(in_srgb,var(--orange-500)_12%,transparent),_transparent_55%),var(--card)] p-4 shadow-sm sm:p-5">
@@ -750,7 +750,7 @@ function CategoryStep({
   return (
     <div>
       <StepIntro title="What do you need?" body="Start with a category." />
-      <div className="grid gap-2 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {seeds.map((seed) => (
           <button
             key={seed.category_slug}
@@ -788,7 +788,7 @@ function TypeStep({
         title={`Which ${typeLabel.toLowerCase()}?`}
         body="Pick the closest one."
       />
-      <div className="grid gap-2 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {types
           .filter((type) => type.status === 'active')
           .map((type) => (
@@ -909,7 +909,7 @@ function DetailsStep({
               <legend className="text-sm font-extrabold text-foreground">
                 Preferred date and time for {need === 'viewing' ? 'viewing' : 'inspection'}
               </legend>
-              <div className="mt-2 grid gap-3 sm:grid-cols-2">
+              <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <Input
                   label="Date"
                   type="date"
@@ -1296,7 +1296,7 @@ function ReviewAskStep({
         </ReviewBlock>
       ) : null}
 
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <ReviewBlock title="When" onEdit={() => onEdit('date')}>
           <p className="text-sm font-extrabold text-foreground">{whenLabel}</p>
         </ReviewBlock>
@@ -1311,7 +1311,7 @@ function ReviewAskStep({
         </ReviewBlock>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <ReviewBlock title="Budget" onEdit={() => onEdit('budget')}>
           <p className="text-sm font-extrabold text-foreground">{budgetLabel}</p>
           <p className="mt-1 text-xs text-muted-foreground">Vendors do not see this.</p>

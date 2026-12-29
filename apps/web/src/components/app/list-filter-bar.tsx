@@ -73,7 +73,7 @@ export function ListFilterBar({
   const active = hasActiveFilters(filters);
   return (
     <section aria-label="Filters" className={cn('space-y-2', className)}>
-      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
         <label className="flex flex-col gap-1 text-xs font-semibold text-muted-foreground sm:col-span-2 lg:col-span-1">
           Search
           <input

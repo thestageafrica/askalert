@@ -32,6 +32,9 @@ describe('account mode and roles', () => {
     expect(vendorModeCta([{ role: 'buyer', status: 'active', verifiedTier: 'none' }]).kind).toBe(
       'become',
     );
+    expect(vendorModeCta([{ role: 'vendor', status: 'pending', verifiedTier: 'none' }]).kind).toBe('pending');
+    expect(vendorModeCta([{ role: 'vendor', status: 'active', verifiedTier: 'none' }]).kind).toBe('enter');
+    expect(vendorModeCta([{ role: 'vendor', status: 'suspended', verifiedTier: 'none' }]).kind).toBe('become');
   });
 
   it('blocks self-dealing', () => {

@@ -83,7 +83,7 @@ export function WorkPhotos({ vendorId }: { vendorId: string }) {
       {photos.length < total ? <Button type="button" variant="secondary" className="w-full" loading={busy} onClick={() => void more(photos.length)}>Show more photos</Button> : null}
       {open ? (
         <ImageViewer startId={open} onClose={() => setOpen(null)}
-          images={photos.map((p, i) => ({ id: p.id, alt: photoAlt(p, i + 1), caption: p.caption || undefined, load: () => privateFileUrl(PORTFOLIO_BUCKET, p.path) }))} />
+          images={photos.map((p, i) => ({ id: p.id, alt: photoAlt(p, i + 1), caption: p.alt || p.caption || undefined, load: () => privateFileUrl(PORTFOLIO_BUCKET, p.path) }))} />
       ) : null}
     </div>
   );

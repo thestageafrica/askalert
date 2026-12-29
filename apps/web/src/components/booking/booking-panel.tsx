@@ -43,6 +43,8 @@ type Props = {
   reference?: string | null;
   /** Tells the page whether a booking exists, so it can hide the quote list and the autopilot card. */
   onBooking?: (state: 'none' | 'booking') => void;
+  /** Goes up when the page knows something changed, so the booking is read at once. */
+  turn?: number;
 };
 
 type Load =
@@ -56,7 +58,7 @@ type Load =
  * get_booking_plan (and the vendor card). It refetches whenever the booking's state version
  * changes (realtime) and on a slow timer, so a screen left open never shows an old state.
  */
-export function BookingPanel({ requestId, vendorName, reference, onBooking }: Props) {
+export function BookingPanel({ requestId, vendorName, reference, onBooking, turn = 0 }: Props) {
   const [load, setLoad] = useState<Load>({ status: 'loading' });
   const [card, setCard] = useState<VendorJobCard | null>(null);
   const [closed, setClosed] = useState<ClosedBooking | null>(null);
@@ -135,7 +137,7 @@ export function BookingPanel({ requestId, vendorName, reference, onBooking }: Pr
       document.removeEventListener('visibilitychange', onVisible);
       if (client && channel) void client.removeChannel(channel);
     };
-  }, [refresh, requestId]);
+  }, [refresh, requestId, turn]);
 
   useEffect(() => {
     // A cancelled or expired booking is closed. The request is not 'booked' any more, so the quotes

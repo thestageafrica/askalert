@@ -31,7 +31,7 @@ export function Trust() {
       title="Trust built in"
       description="Clear rules. Your choice. Less guessing."
     >
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {items.map((item) => (
           <Card key={item.title} className="h-full">
             <h3 className="text-lg font-bold text-foreground">{item.title}</h3>

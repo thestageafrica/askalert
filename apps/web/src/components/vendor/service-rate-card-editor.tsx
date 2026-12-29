@@ -379,7 +379,7 @@ export function ServiceRateCardEditor({ card, onChange, compact = false }: Props
       ) : null}
 
       {model === 'per_unit' || model === 'flat' ? (
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Input
             label={model === 'flat' ? 'Flat price (₦)' : 'Price per unit (₦)'}
             value={formatNairaInput(card.priceMinor ?? 0)}

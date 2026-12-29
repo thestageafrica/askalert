@@ -17,7 +17,7 @@ export function ProtectSlider() {
       description="You pay AskAlert through Flutterwave. AskAlert pays the vendor. AskAlert is not a bank."
       className="scroll-mt-24"
     >
-      <div className="grid gap-6 lg:grid-cols-[0.95fr_1.05fr] lg:items-stretch">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[0.95fr_1.05fr] lg:items-stretch">
         <div className="space-y-4">
           <Card className="bg-navy-950 text-surface dark:bg-navy-900">
             <p className="text-xs font-bold uppercase tracking-[0.16em] text-orange-400">

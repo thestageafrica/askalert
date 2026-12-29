@@ -83,7 +83,7 @@ function Showcase({ items }: { items: ExportItem[] }) {
   return (
     <section aria-labelledby="export-items">
       <h2 id="export-items" className="mb-3 text-base font-extrabold text-foreground">What Export will look like</h2>
-      <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {items.map((item) => (
           <li key={item.product_id} className="relative overflow-hidden rounded-3xl border border-border/60 bg-card shadow-sm">
             <ClubPicture image={item.cover} alt="" className="aspect-[4/3] w-full" />
@@ -117,7 +117,7 @@ export function ClubExportView() {
         {state?.error ? <Problem text={state.error} onRetry={() => void load()} /> : null}
         {club ? (
           <>
-            <div className="grid gap-5 lg:grid-cols-2 lg:items-start">
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 lg:items-start">
               <ClubIntro club={club} onChange={() => void load()} />
               <InterestForm saved={club.interest} onSaved={() => void load()} />
             </div>

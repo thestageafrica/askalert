@@ -50,7 +50,7 @@ export function BookVendor() {
   return (
     <div>
       <AppHeader title="Book a vendor" />
-      <div className="mx-auto max-w-2xl px-4 pb-8 pt-4">
+      <div className="mx-auto max-w-2xl pb-8 pt-4">
         {vendor === 'loading' || (loading && categories.length === 0) ? <div role="status" aria-label="Loading"><Skeleton className="h-40 w-full" /></div>
           : vendor === null ? <p role="status" className="text-sm text-foreground">We could not open this link. Check your connection and open it again.</p>
             : <BookVendorBody vendor={vendor} choices={categories.filter((c) => (c.status === 'live' || c.status === 'pilot') && vendor.categories.includes(c.slug)).map((c) => ({ slug: c.slug, name: c.name }))} />}

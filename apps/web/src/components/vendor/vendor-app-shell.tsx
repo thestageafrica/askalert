@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { leadsUnlocked } from '@askalert/db';
 import { Logo, cn } from '@askalert/ui';
 import { useMode } from '../../lib/auth/mode-provider';
+import { CHAT_BODY, CHAT_LOCK } from '../../lib/chat/chat-lock';
 import { useAuth } from '../../lib/auth/auth-provider';
 import { usePlanStore } from '../../lib/app/plan-store';
 import { useUnreadTotal } from '../../lib/app/use-unread-total';
@@ -113,7 +114,7 @@ export function VendorAppShell({ children }: { children: ReactNode }) {
   }, [moreOpen, avatarOpen]);
 
   return (
-    <div className="relative min-h-screen overflow-x-hidden bg-surface-subtle lg:bg-[radial-gradient(90%_50%_at_50%_-10%,_color-mix(in_srgb,var(--orange-500)_10%,transparent),_transparent_55%),linear-gradient(180deg,var(--surface-subtle)_0%,color-mix(in_srgb,var(--navy-950)_3%,var(--surface-subtle))_100%)]">
+    <div className={cn('overflow-x-hidden bg-surface-subtle lg:bg-[radial-gradient(90%_50%_at_50%_-10%,_color-mix(in_srgb,var(--orange-500)_10%,transparent),_transparent_55%),linear-gradient(180deg,var(--surface-subtle)_0%,color-mix(in_srgb,var(--navy-950)_3%,var(--surface-subtle))_100%)]', chatThread ? CHAT_LOCK : 'relative min-h-screen')}>
       <MockDataBanner active={showMockBanner} surfaces={mockSurfaces} />
 
       {!chatThread ? (
@@ -315,7 +316,7 @@ export function VendorAppShell({ children }: { children: ReactNode }) {
         className={cn(
           'mx-auto w-full',
           chatThread
-            ? 'min-h-dvh max-w-none px-0 py-0 pb-0'
+            ? CHAT_BODY
             : 'max-w-lg px-4 py-6 pb-28 md:max-w-3xl md:px-6 lg:max-w-5xl lg:px-8 lg:py-8 lg:pb-8',
         )}
       >

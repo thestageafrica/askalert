@@ -27,7 +27,7 @@ export function ServicesView() {
         <AppHeader title="All services" subtitle="Pick a service and start a request." />
       </div>
 
-      <div className="space-y-6 px-4 pt-4 lg:px-0 lg:pt-2">
+      <div className="space-y-6 pt-4 lg:pt-2">
         <div className="hidden lg:block">
           <h1 className="text-3xl font-extrabold tracking-tight text-foreground">All services</h1>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -82,7 +82,7 @@ export function ServicesView() {
                     {group.entries.length}
                   </span>
                 </h2>
-                <ul className="mt-3 grid gap-3 lg:grid-cols-2">
+                <ul className="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-2">
                   {group.entries.map((entry) => (
                     <li
                       key={entry.key}

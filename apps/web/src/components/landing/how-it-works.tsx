@@ -37,7 +37,7 @@ export function HowItWorks() {
       description="Three clear steps. No long forms."
       className="scroll-mt-24"
     >
-      <ol className="grid gap-4 md:grid-cols-3">
+      <ol className="grid grid-cols-1 gap-4 md:grid-cols-3">
         {shown.map((item) => (
           <li key={item.step}>
             <Card className="h-full">
