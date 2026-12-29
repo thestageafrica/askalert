@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   combinedTitleCount,
-  groupNotificationsByDay,
   insertNotification,
   maskNotificationText,
+  notificationDays,
   notificationHref,
   unreadForAdmin,
   type NotificationRow,
@@ -90,17 +90,12 @@ describe('masking', () => {
 });
 
 describe('grouping', () => {
-  it('splits today and earlier in Lagos', () => {
-    const now = new Date('2026-12-07T12:00:00.000Z');
-    const grouped = groupNotificationsByDay(
-      [
-        { createdAt: '2026-12-07T08:00:00.000Z' },
-        { createdAt: '2026-12-06T20:00:00.000Z' },
-      ],
-      now,
+  it('puts each notice under its Lagos day, across midnight', () => {
+    const days = notificationDays(
+      ['2026-12-07T08:00:00Z', '2026-12-06T23:30:00Z', '2026-12-06T20:00:00Z', '2026-12-01T09:00:00Z'].map((createdAt) => ({ createdAt })),
+      new Date('2026-12-07T12:00:00Z'),
       'Africa/Lagos',
     );
-    expect(grouped.today).toHaveLength(1);
-    expect(grouped.earlier).toHaveLength(1);
+    expect(days.map((d) => [d.label, d.items.length])).toEqual([['Today', 2], ['Yesterday', 1], ['Tuesday, 1 December 2026', 1]]);
   });
 });

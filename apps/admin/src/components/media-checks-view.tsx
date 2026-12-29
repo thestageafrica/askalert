@@ -9,6 +9,7 @@ import { can } from '../lib/permissions';
 import { adminBrowserClient } from '../lib/supabase-browser';
 import { LoadingRows, Notice, PageHeader, Panel } from './admin-ui';
 import { MediaThumb, OpenOriginal } from './support/admin-chat-photos';
+import { WorkPhotoPreview } from './work-photo-preview';
 
 const PLACE = {
   chat: { text: 'in a chat', bucket: 'chat-media' },
@@ -24,7 +25,7 @@ export function MediaCheckRow({ item, editable, decide }: { item: MediaCheck; ed
   const what = item.kind === 'voice' ? 'Voice note' : 'Photo';
   return (
     <li className="flex flex-wrap gap-4 rounded-xl border border-border p-3">
-      <MediaThumb kind={item.kind} thumb={item.thumb} bucket={PLACE[item.place].bucket} />
+      {item.place === 'portfolio' ? <WorkPhotoPreview id={item.id} thumb={item.thumb} /> : <MediaThumb kind={item.kind} thumb={item.thumb} bucket={PLACE[item.place].bucket} />}
       <div className="min-w-0 flex-1 space-y-2">
         <p className="text-sm font-semibold">
           {what} from a {item.from ?? 'user'}, {PLACE[item.place].text}
@@ -33,7 +34,7 @@ export function MediaCheckRow({ item, editable, decide }: { item: MediaCheck; ed
         <p className="text-xs text-muted-foreground">
           {WAITING_FOR[item.reason ?? ''] ?? 'Waiting for a check'}. Waiting {waitingAge(item.at)}. Sent from {item.source === 'whatsapp' ? 'WhatsApp' : 'the app'}.
         </p>
-        <OpenOriginal id={item.id} kind={item.kind} />
+        {item.place === 'portfolio' ? <p className="text-xs text-muted-foreground">Open the photo and look for phone numbers, emails, web addresses, account numbers and QR codes.</p> : <OpenOriginal id={item.id} kind={item.kind} />}
         {editable ? (
           <>
             {item.kind === 'voice' && item.status === 'review' ? (
@@ -81,6 +82,9 @@ export function MediaChecksView() {
   }, []);
   useEffect(() => {
     void load();
+    // Photos added while this page is open appear by themselves.
+    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void load(); }, 20_000);
+    return () => window.clearInterval(timer);
   }, [load]);
 
   const decide: Decide = (item, decision, extra = {}) => {

@@ -14,22 +14,17 @@ import {
   type NotificationEventType,
 } from '@askalert/channels';
 import { useAuth } from '../auth/auth-provider';
+import { useLiveNotices, useNoticeSound } from '../notifications/live';
+import { noticeKind } from '../notifications/kinds';
 import { webBrowserClient, webSupabaseEnabled } from '../supabase-browser';
 import {
   listRemoteNotifications,
   markAllRemoteNotificationsRead,
   markRemoteNotificationRead,
+  type RemoteAppNotification,
 } from './notifications-remote'; // buyer_list_notifications RPC
 
-export type AppNotification = {
-  id: string;
-  eventType: NotificationEventType;
-  title: string;
-  body: string;
-  url: string;
-  createdAt: string;
-  readAt?: string;
-};
+export type AppNotification = RemoteAppNotification;
 
 type NotificationsStore = {
   items: AppNotification[];
@@ -50,6 +45,8 @@ export function NotificationsStoreProvider({ children }: { children: ReactNode }
   const remoteOn = webSupabaseEnabled();
   const [items, setItems] = useState<AppNotification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
+  /** True once this person's own list has arrived: only later ones make a sound. */
+  const [loaded, setLoaded] = useState(false);
   const [ready, setReady] = useState(!remoteOn);
 
   const refresh = useCallback(async () => {
@@ -61,6 +58,7 @@ export function NotificationsStoreProvider({ children }: { children: ReactNode }
     if (!client || !user?.id) {
       setItems([]);
       setUnreadCount(0);
+      setLoaded(false);
       setReady(true);
       return;
     }
@@ -68,6 +66,7 @@ export function NotificationsStoreProvider({ children }: { children: ReactNode }
     if (result.ok) {
       setItems(result.items);
       setUnreadCount(result.unreadCount);
+      setLoaded(true);
     }
     setReady(true);
   }, [remoteOn, user?.id]);
@@ -76,12 +75,15 @@ export function NotificationsStoreProvider({ children }: { children: ReactNode }
     if (!authReady) return;
     void refresh();
   }, [authReady, refresh]);
+  useLiveNotices('buyer', user?.id, refresh);
+  useNoticeSound(items, loaded, user?.id);
 
   const addNotification = useCallback((eventType: NotificationEventType, url = '/app/') => {
     const payload = buildPushPayload({ eventType, url });
     const item: AppNotification = {
       id: `n_local_${Date.now()}`,
       eventType,
+      kind: noticeKind(eventType),
       title: payload.title,
       body: payload.body,
       url: payload.url,

@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from 'react';
 import { useAuth } from '../auth/auth-provider';
+import { useLiveNotices, useNoticeSound } from '../notifications/live';
 import { webBrowserClient, webSupabaseEnabled } from '../supabase-browser';
 import {
   listVendorNotifications,
@@ -34,6 +35,8 @@ export function VendorNotificationsStoreProvider({ children }: { children: React
   const remoteOn = webSupabaseEnabled();
   const [items, setItems] = useState<RemoteAppNotification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
+  /** True once this person's own list has arrived: only later ones make a sound. */
+  const [loaded, setLoaded] = useState(false);
   const [ready, setReady] = useState(!remoteOn);
 
   const refresh = useCallback(async () => {
@@ -45,6 +48,7 @@ export function VendorNotificationsStoreProvider({ children }: { children: React
     if (!client || !user?.id) {
       setItems([]);
       setUnreadCount(0);
+      setLoaded(false);
       setReady(true);
       return;
     }
@@ -52,6 +56,7 @@ export function VendorNotificationsStoreProvider({ children }: { children: React
     if (result.ok) {
       setItems(result.items);
       setUnreadCount(result.unreadCount);
+      setLoaded(true);
     }
     setReady(true);
   }, [remoteOn, user?.id]);
@@ -60,6 +65,8 @@ export function VendorNotificationsStoreProvider({ children }: { children: React
     if (!authReady) return;
     void refresh();
   }, [authReady, refresh]);
+  useLiveNotices('vendor', user?.id, refresh);
+  useNoticeSound(items, loaded, user?.id);
 
   useEffect(() => {
     const onNotify = (event: Event) => {

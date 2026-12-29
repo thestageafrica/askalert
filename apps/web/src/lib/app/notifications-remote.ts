@@ -2,10 +2,12 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { AskAlertSupabase } from '@askalert/db';
 import { z } from 'zod';
 import type { NotificationEventType } from '@askalert/channels';
+import { noticeKind, type NoticeKind } from '../notifications/kinds';
 
 export type RemoteAppNotification = {
   id: string;
   eventType: NotificationEventType;
+  kind: NoticeKind;
   title: string;
   body: string;
   url: string;
@@ -69,6 +71,7 @@ function toAppNotification(
   return {
     id: row.id,
     eventType: asEventType(row.event_type),
+    kind: noticeKind(row.event_type),
     title: row.title,
     body: row.body,
     url: modeAwareUrl(row.url, mode),

@@ -120,16 +120,21 @@ export function isSameDayInZone(iso: string, now: Date, timeZone: string): boole
   return fmt.format(created) === fmt.format(now);
 }
 
-export function groupNotificationsByDay<T extends { createdAt: string }>(
-  items: readonly T[],
-  now: Date,
-  timeZone: string,
-): { today: T[]; earlier: T[] } {
-  const today: T[] = [];
-  const earlier: T[] = [];
+/** Newest first, under Today, Yesterday or the full date, in the desk's own time. */
+export function notificationDays<T extends { createdAt: string }>(items: readonly T[], now: Date, timeZone: string): { label: string; items: T[] }[] {
+  const yesterday = new Date(now.getTime() - 86_400_000);
+  const days: { label: string; items: T[] }[] = [];
   for (const item of items) {
-    if (isSameDayInZone(item.createdAt, now, timeZone)) today.push(item);
-    else earlier.push(item);
+    const label = isSameDayInZone(item.createdAt, now, timeZone) ? 'Today'
+      : isSameDayInZone(item.createdAt, yesterday, timeZone) ? 'Yesterday'
+        : new Date(item.createdAt).toLocaleDateString('en-GB', { timeZone, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    const last = days.at(-1);
+    if (last?.label === label) last.items.push(item);
+    else days.push({ label, items: [item] });
   }
-  return { today, earlier };
+  return days;
+}
+
+export function notificationTime(iso: string, timeZone: string): string {
+  return new Date(iso).toLocaleTimeString('en-GB', { timeZone, hour: '2-digit', minute: '2-digit' });
 }

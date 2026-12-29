@@ -29,7 +29,8 @@ import {
   writeSoundPrefs,
   type SoundPrefs,
 } from '../lib/admin-sounds';
-import { combinedTitleCount, groupNotificationsByDay, notificationHref } from '../lib/notification-logic';
+import { combinedTitleCount, notificationDays, notificationHref, notificationTime } from '../lib/notification-logic';
+import { NotificationTypeIcon } from './notification-type-icon';
 
 type NotificationContextValue = {
   unread: number;
@@ -167,7 +168,7 @@ export function NotificationBell({ tone = 'default' }: { tone?: 'default' | 'hea
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
-  const grouped = groupNotificationsByDay(items, new Date(), 'Africa/Lagos');
+  const days = notificationDays(items, new Date(), 'Africa/Lagos');
   const headerTone = tone === 'header';
 
   useEffect(() => {
@@ -231,11 +232,12 @@ export function NotificationBell({ tone = 'default' }: { tone?: 'default' | 'hea
             onClick={() => setOpen(false)}
           />
           <div className="fixed inset-x-3 top-[4.25rem] z-[50] max-h-[min(70vh,28rem)] overflow-hidden rounded-2xl border border-border bg-card p-2 shadow-lg sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2 sm:max-h-none sm:w-[min(22rem,calc(100vw-2rem))]">
-            <div className="flex items-center justify-between gap-2 px-2 py-1">
-              <p className="text-sm font-extrabold text-foreground">Notifications</p>
+            <div className="flex items-center justify-between gap-2 border-b border-border px-2 pb-1">
+              <p className="text-base font-extrabold text-foreground">Notifications{unread > 0 ? <span className="ml-2 rounded-full bg-orange-500 px-2 py-0.5 text-xs font-extrabold text-navy-900">{unread} new</span> : null}</p>
               <button
                 type="button"
-                className="min-h-11 px-2 text-xs font-bold text-orange-700"
+                disabled={unread === 0}
+                className="min-h-11 rounded-lg px-2 text-sm font-bold text-orange-text disabled:text-muted-foreground"
                 onClick={() => {
                   void markAllNotificationsRead().then(() => refresh());
                 }}
@@ -247,15 +249,12 @@ export function NotificationBell({ tone = 'default' }: { tone?: 'default' | 'hea
               {items.length === 0 ? (
                 <p className="px-2 py-6 text-sm text-muted-foreground">You’re all caught up.</p>
               ) : (
-                <>
-                  <NotificationGroup label="Today" items={grouped.today} onOpen={openItem} />
-                  <NotificationGroup label="Earlier" items={grouped.earlier} onOpen={openItem} />
-                </>
+                days.map((day) => <NotificationGroup key={day.label} label={day.label} items={day.items} onOpen={openItem} />)
               )}
             </div>
             <Link
               href="/notifications"
-              className="mt-1 flex min-h-11 items-center justify-center rounded-xl text-sm font-bold text-navy-900 hover:bg-surface-subtle dark:text-surface"
+              className="mt-1 flex min-h-11 items-center justify-center rounded-xl border-t border-border text-sm font-bold text-foreground hover:bg-surface-subtle"
               onClick={() => setOpen(false)}
             >
               View all
@@ -267,53 +266,37 @@ export function NotificationBell({ tone = 'default' }: { tone?: 'default' | 'hea
   );
 }
 
-function NotificationGroup({
-  label,
-  items,
-  onOpen,
-}: {
+export function NotificationGroup({ label, items, onOpen, page = false }: {
   label: string;
   items: AdminNotificationItem[];
   onOpen: (item: AdminNotificationItem) => void;
+  /** The full page shows whole texts; the bell keeps them short. */
+  page?: boolean;
 }) {
   if (items.length === 0) return null;
   return (
-    <div className="mb-2">
-      <p className="px-2 py-1 text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
-        {label}
-      </p>
-      <ul>
-        {items.map((item) => (
-          <li key={item.id}>
-            <button
-              type="button"
-              className="flex min-h-11 w-full items-start gap-2 rounded-xl px-2 py-2 text-left hover:bg-surface-subtle"
-              onClick={() => onOpen(item)}
-            >
-              <SeverityDot severity={item.severity} />
-              <span className="min-w-0">
-                <span className={cn('block text-sm text-foreground', item.readAt ? 'font-medium' : 'font-extrabold')}>
-                  {item.title}
+    <section aria-label={label} className={page ? '' : 'mb-1'}>
+      <h2 className={cn('text-foreground', page ? 'mb-2 text-base font-extrabold' : 'sticky top-0 z-10 bg-card px-2 py-2 text-xs font-bold text-muted-foreground')}>{label}</h2>
+      <ul className={page ? 'overflow-hidden rounded-2xl border border-border bg-card' : 'space-y-0.5'}>
+        {items.map((item, index) => (
+          <li key={item.id} className={cn(page && index > 0 && 'border-t border-border')}>
+            <button type="button" onClick={() => onOpen(item)}
+              className={cn('flex w-full items-start gap-3 text-left transition hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-orange-500 dark:hover:bg-card-muted', page ? 'px-4 py-4' : 'rounded-xl px-2 py-2.5', !item.readAt && 'bg-orange-500/8')}>
+              <NotificationTypeIcon type={item.type} severity={item.severity} />
+              <span className="min-w-0 flex-1">
+                <span className="flex items-baseline justify-between gap-3">
+                  <span className={cn('min-w-0 text-sm text-foreground', item.readAt ? 'font-semibold' : 'font-extrabold')}>{item.title}</span>
+                  <time dateTime={item.createdAt} className="shrink-0 text-xs tabular-nums text-muted-foreground">{notificationTime(item.createdAt, 'Africa/Lagos')}</time>
                 </span>
-                <span className="mt-0.5 block text-xs text-muted-foreground">{item.body}</span>
+                <span className={cn('mt-0.5 block break-words text-muted-foreground', page ? 'text-sm' : 'line-clamp-2 text-xs')}>{item.body}</span>
+                {item.severity === 'info' ? null : <span className={cn('mt-1.5 inline-block rounded-full px-2 py-0.5 text-xs font-bold text-foreground', item.severity === 'critical' ? 'bg-danger/15' : 'bg-warning/15')}>{item.severity === 'critical' ? 'Critical' : 'Warning'}</span>}
               </span>
+              {item.readAt ? null : <span className="mt-1.5 size-2.5 shrink-0 rounded-full bg-orange-500"><span className="sr-only">Unread</span></span>}
             </button>
           </li>
         ))}
       </ul>
-    </div>
-  );
-}
-
-function SeverityDot({ severity }: { severity: AdminNotificationItem['severity'] }) {
-  return (
-    <span
-      className={cn(
-        'mt-1.5 size-2.5 shrink-0 rounded-full',
-        severity === 'critical' ? 'bg-danger' : severity === 'warn' ? 'bg-orange-500' : 'bg-navy-700',
-      )}
-      aria-hidden
-    />
+    </section>
   );
 }
 

@@ -3,13 +3,15 @@
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { Button, Select } from '@askalert/ui';
-import { useAdminNotifications } from '../../components/admin-notifications';
+import { NotificationGroup, useAdminNotifications } from '../../components/admin-notifications';
+import { LoadingRows, PageHeader } from '../../components/admin-ui';
 import {
   listAdminNotifications,
+  markAllNotificationsRead,
   markNotificationRead,
   type AdminNotificationItem,
 } from '../../lib/admin-notifications';
-import { notificationHref } from '../../lib/notification-logic';
+import { notificationDays, notificationHref } from '../../lib/notification-logic';
 
 const PAGE_SIZE = 20;
 
@@ -31,7 +33,7 @@ const TYPE_OPTIONS = [
 
 export default function NotificationsPage() {
   const router = useRouter();
-  const { refresh } = useAdminNotifications();
+  const { refresh, unread } = useAdminNotifications();
   const [items, setItems] = useState<AdminNotificationItem[]>([]);
   const [offset, setOffset] = useState(0);
   const [unreadOnly, setUnreadOnly] = useState(false);
@@ -54,9 +56,10 @@ export default function NotificationsPage() {
     setItems(result.items);
   }, [offset, unreadOnly, severity, type]);
 
+  // The bell already looks for new ones every few seconds. When its count changes, this list is read again.
   useEffect(() => {
     void load();
-  }, [load]);
+  }, [load, unread]);
 
   async function openItem(item: AdminNotificationItem) {
     if (!item.readAt) {
@@ -69,13 +72,12 @@ export default function NotificationsPage() {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-3xl font-extrabold tracking-tight">Notifications</h1>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Alerts for the Live WhatsApp desk. Phone numbers show the last 4 digits only.
-        </p>
+      <PageHeader title="Notifications" description="Everything that needs the desk: chats, photos to check, payments and system alerts. Times are in Lagos time." />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm font-semibold text-foreground">{unread > 0 ? `${unread} unread` : 'You are all caught up'}</p>
+        <Button variant="secondary" className="min-h-11" disabled={unread === 0} onClick={() => void markAllNotificationsRead().then(() => refresh()).then(() => load())}>Mark all as read</Button>
       </div>
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 rounded-2xl border border-border bg-card p-4 sm:grid-cols-3">
         <Select
           label="Show"
           value={unreadOnly ? 'unread' : 'all'}
@@ -113,27 +115,12 @@ export default function NotificationsPage() {
         />
       </div>
       {error ? <p className="text-sm font-semibold text-danger">{error}</p> : null}
-      <ul className="space-y-2">
-        {items.map((item) => (
-          <li key={item.id}>
-            <button
-              type="button"
-              className="flex min-h-11 w-full flex-col rounded-2xl border border-border bg-card px-4 py-3 text-left"
-              onClick={() => {
-                void openItem(item);
-              }}
-            >
-              <span className="text-sm font-extrabold text-foreground">{item.title}</span>
-              <span className="mt-1 text-sm text-muted-foreground">{item.body}</span>
-              <span className="mt-2 text-xs font-semibold uppercase tracking-wide text-orange-700">
-                {item.readAt ? 'Read' : 'Unread'} · {item.severity}
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
+      {loading && items.length === 0 ? <LoadingRows /> : null}
+      <div className="space-y-6">
+        {notificationDays(items, new Date(), 'Africa/Lagos').map((day) => <NotificationGroup key={day.label} page label={day.label} items={day.items} onOpen={(item) => void openItem(item)} />)}
+      </div>
       {!loading && items.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No notifications in this view.</p>
+        <p className="rounded-2xl border border-dashed border-border bg-card p-8 text-center text-sm text-muted-foreground">No notifications in this view.</p>
       ) : null}
       <div className="flex gap-2">
         <Button
