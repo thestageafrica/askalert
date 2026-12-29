@@ -24,16 +24,20 @@ export function SuccessBody({
 
   return (
     <div>
-      <AppHeader title="You’re booked" subtitle="Payment recorded for this demo." />
+      <AppHeader title="You’re booked" subtitle="Your vendor has been told." />
       <div className="space-y-5 px-4 pt-5">
-        <div className="rounded-[1.5rem] border border-success/30 bg-success/10 p-5">
-          <p className="text-sm font-semibold text-success">Success</p>
-          <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-foreground">
+        <div role="status" className="plans-rise rounded-[1.5rem] border border-success/30 bg-success/10 p-5">
+          <h2 className="text-2xl font-extrabold tracking-tight text-foreground">
             {quote ? `Booked with ${quote.vendorAlias}` : 'Booking confirmed'}
           </h2>
           <p className="mt-2 text-sm text-muted-foreground">
-            The later-release share you chose will go to the vendor after you confirm the job.
+            What happens now:
           </p>
+          <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-sm text-foreground">
+            <li>Agree the last details in the chat.</li>
+            <li>The vendor does the job.</li>
+            <li>You confirm it is done, then rate it.</li>
+          </ol>
         </div>
         <div className="flex flex-col gap-3">
           {request ? (

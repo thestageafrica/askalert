@@ -161,7 +161,7 @@ type ChatRow = {
   status: string; kind: 'image' | 'voice'; storage_path: string; mime_type: string | null; identity_id: string | null;
   uploader_user_id: string | null; thumb_path: string | null; thumb_status: string | null;
 };
-type RequestPhotoRow = { check_status: string | null; storage_bucket: string | null; storage_path: string | null; mime_type: string | null };
+type RequestPhotoRow = { media_kind: string; uploaded_by: string | null; check_status: string | null; storage_bucket: string | null; storage_path: string | null; mime_type: string | null };
 
 async function runChat(client: JobClient, id: string, last: boolean): Promise<Status | 'skipped' | null> {
   const { data, error } = await client
@@ -187,15 +187,24 @@ async function runChat(client: JobClient, id: string, last: boolean): Promise<St
   return found.status as Status;
 }
 
+/** A photo on a request, or a voice note the buyer recorded in the app to be written out. */
 async function runRequestPhoto(client: JobClient, id: string, last: boolean): Promise<Status | 'skipped'> {
-  const { data, error } = await client.from('message_media').select('check_status, storage_bucket, storage_path, mime_type').eq('id', id).maybeSingle();
+  const { data, error } = await client.from('message_media').select('media_kind, uploaded_by, check_status, storage_bucket, storage_path, mime_type').eq('id', id).maybeSingle();
   if (error) throw new Error('request_photo_lookup_failed');
   const row = data as RequestPhotoRow | null;
   if (!row || row.check_status !== 'scanning' || !row.storage_path) return 'skipped';
+  const voice = row.media_kind === 'audio';
   const found = await check(client, id, {
-    bucket: row.storage_bucket ?? 'message-media', kind: 'image', path: row.storage_path, mimeType: row.mime_type,
-    identityId: null, userId: null, thumbPath: null,
+    bucket: row.storage_bucket ?? 'message-media', kind: voice ? 'voice' : 'image', path: row.storage_path, mimeType: row.mime_type,
+    identityId: null, userId: voice ? row.uploaded_by : null, thumbPath: null,
   }, last);
+  if (voice) {
+    const { error: voiceError } = await client.rpc('record_request_voice', {
+      p_id: id, p_status: found.status, p_transcript: found.transcript ?? null, p_reason: found.reason ?? null,
+    });
+    if (voiceError) throw new Error('record_request_voice_failed');
+    return found.status as Status;
+  }
   const { error: recordError } = await client.rpc('record_request_photo_check', {
     p_id: id, p_status: found.status, p_qr: found.hasQr ?? null, p_text_flagged: found.textFlagged ?? null,
   });

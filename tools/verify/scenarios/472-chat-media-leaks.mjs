@@ -7,6 +7,9 @@ export const setup = (ctx) => mediaChat(ctx);
 export const teardown = (c) => c.close();
 
 const CAPTION = 'The pump. Call me on 0803 123 4567 or ada@example.com';
+/** A random record ID can hold the same digits as a phone number. */
+const noIds = (text) => text.replace(/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/gi, '');
+
 export const tests = [
   {
     name: 'a caption with a number, from the app and from WhatsApp',
@@ -22,7 +25,7 @@ export const tests = [
       }
       const all = JSON.stringify(await c.inbox('buyer'));
       assert.match(all, /The pump/);
-      assert.doesNotMatch(all, /0803|4567|ada@/);
+      assert.doesNotMatch(noIds(all), /0803|4567|ada@/);
     },
   },
   {
@@ -35,7 +38,7 @@ export const tests = [
       assert.doesNotMatch(notices, /90,?000|9000000|commission|budget|ceiling/i);
       assert.doesNotMatch(notices, /escrow|\bheld\b|\bhold\b|protected|safekeeping|paystack/i);
       const rows = JSON.stringify(await c.rows());
-      assert.doesNotMatch(rows, /pump|zebra|0803|ada@/i, 'the file rows have no words in them');
+      assert.doesNotMatch(noIds(rows), /pump|zebra|0803|ada@/i, 'the file rows have no words in them');
       const logs = JSON.stringify([c.phones.buyer.logs, c.phones.vendor.logs]);
       assert.doesNotMatch(logs, /pump|zebra|0803|ada@|\.jpg|\.ogg/i);
       const audit = JSON.stringify((await c.admin.query("select payload from public.audit_log where table_name = 'chat_attachments'")).rows);

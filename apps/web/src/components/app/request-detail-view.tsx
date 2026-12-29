@@ -33,6 +33,8 @@ import type { AppBooking, AppRequest, AppRequestDetail, AppRequestPayload, Quote
 import { loadBoard, type VendorBoard } from '../../lib/app/vendor-cards';
 import { QuotesBoard } from '../vendor-card/quotes-board';
 import { RatingForm } from '../vendor-card/rating-form';
+import { RequestPhotos } from '../request-flow/request-photos';
+import { RequestSent } from '../request-flow/request-sent';
 import { chosenQuoteId } from '../../lib/app/awaiting-payment';
 
 const timeline: Array<{ id: RequestStatus; label: string }> = [
@@ -108,6 +110,16 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
       document.removeEventListener('visibilitychange', onVisible);
     };
   }, [refreshQuotes, settled]);
+  const [justSent, setJustSent] = useState<{ missed: number } | null>(null);
+  useEffect(() => {
+    // Shown once: a refresh or a shared link does not celebrate again.
+    const query = new URLSearchParams(window.location.search);
+    if (query.get('sent') !== '1') return;
+    setJustSent({ missed: Math.min(20, Math.max(0, Number(query.get('missed')) || 0)) });
+    query.delete('sent');
+    query.delete('missed');
+    window.history.replaceState(null, '', `${window.location.pathname}?${query.toString()}`);
+  }, []);
   const [selected, setSelected] = useState<Quote | null>(null);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [fulfilmentNotice, setFulfilmentNotice] = useState<string | null>(null);
@@ -118,11 +130,11 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
   if (!request) {
     return (
       <div className="p-4">
-        <AppHeader title="Request not found" subtitle="That ask is not in this session." />
+        <AppHeader title="We cannot find that request" subtitle="It may have been removed, or it belongs to another account." />
         <div className="mt-6 rounded-2xl border border-dashed border-border bg-card p-5 text-center">
-          <p className="text-sm text-muted-foreground">Start a new ask from Home.</p>
-          <Button href="/app" className="mt-4">
-            Back home
+          <p className="text-sm text-muted-foreground">Check your list of requests.</p>
+          <Button href="/app/requests/" className="mt-4">
+            See my requests
           </Button>
         </div>
       </div>
@@ -169,6 +181,7 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
 
       <div className="space-y-5 px-4 pt-5 lg:grid lg:grid-cols-[minmax(0,1.4fr)_minmax(17rem,0.7fr)] lg:items-start lg:gap-8 lg:space-y-0 lg:px-0">
         <div className="space-y-5">
+        {justSent && !booked ? <RequestSent missed={justSent.missed} /> : null}
         <RequestSummaryCard request={request} detail={requestDetail} />
         {!booked ? <Timeline status={request.status} /> : null}
         {/* A booked request shows it under the booking's own progress bar. */}
@@ -182,6 +195,20 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
             onBooking={setBookingState}
           />
         ) : null}
+
+        {!booked ? (
+          <QuotesBoard
+            requestId={requestId}
+            quotes={request.quotes}
+            board={board}
+            onBoard={setBoard}
+            onSelect={(q) => {
+              setSelected(q);
+              setCheckoutOpen(true);
+            }}
+          />
+        ) : null}
+        {webSupabaseEnabled() ? <RequestPhotos requestId={requestId} open={!booked && !request.ended} /> : null}
 
         {webSupabaseEnabled() && !booked ? <AutopilotControls requestId={requestId} /> : null}
 
@@ -329,18 +356,7 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
               </details>
             ) : null}
           </>
-        ) : (
-          <QuotesBoard
-            requestId={requestId}
-            quotes={request.quotes}
-            board={board}
-            onBoard={setBoard}
-            onSelect={(q) => {
-              setSelected(q);
-              setCheckoutOpen(true);
-            }}
-          />
-        )}
+        ) : null}
         </div>
 
         <aside className="hidden space-y-4 lg:sticky lg:top-24 lg:block">

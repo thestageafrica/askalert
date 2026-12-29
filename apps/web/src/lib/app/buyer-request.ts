@@ -6,6 +6,7 @@ export const BUYER_REQUEST_STEPS = [
   'type',
   'services',
   'details',
+  'extras',
   'date',
   'location',
   'budget',
@@ -188,6 +189,9 @@ export function validateBuyerStep(
       if (!/^\d{4}-\d{2}-\d{2}$/.test(draft.startDate)) {
         return 'Pick a date.';
       }
+      if (draft.startDate < lagosToday()) {
+        return 'That day has passed. Pick another day.';
+      }
       if (draft.endDate && draft.endDate < draft.startDate) {
         return 'End date must be on or after the start date.';
       }
@@ -225,52 +229,5 @@ export function validateBuyerStep(
       return null;
     default:
       return null;
-  }
-}
-
-const DRAFT_KEY_PREFIX = 'askalert.buyer-request.draft.v1:';
-
-export function buyerDraftStorageKey(categorySlug: string): string {
-  return `${DRAFT_KEY_PREFIX}${categorySlug || 'any'}`;
-}
-
-export function readBuyerDraft(categorySlug: string): BuyerRequestDraft | null {
-  if (typeof window === 'undefined') {
-    return null;
-  }
-  try {
-    const raw = window.sessionStorage.getItem(buyerDraftStorageKey(categorySlug));
-    if (!raw) {
-      return null;
-    }
-    const parsed = JSON.parse(raw) as BuyerRequestDraft;
-    return emptyBuyerRequestDraft(parsed);
-  } catch {
-    return null;
-  }
-}
-
-export function writeBuyerDraft(draft: BuyerRequestDraft): void {
-  if (typeof window === 'undefined') {
-    return;
-  }
-  try {
-    window.sessionStorage.setItem(
-      buyerDraftStorageKey(draft.categorySlug || 'any'),
-      JSON.stringify({ ...draft, updatedAt: new Date().toISOString() }),
-    );
-  } catch {
-    // Ignore quota failures.
-  }
-}
-
-export function clearBuyerDraft(categorySlug: string): void {
-  if (typeof window === 'undefined') {
-    return;
-  }
-  try {
-    window.sessionStorage.removeItem(buyerDraftStorageKey(categorySlug));
-  } catch {
-    // Ignore.
   }
 }

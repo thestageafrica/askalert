@@ -301,3 +301,12 @@ a one-way hash of it to recognise them, and an encrypted copy so that we can rep
 - [May the hash of a STOP be kept with no end date?]
 - [When a person links a username account and we later receive their number, may we join the two without asking? Today we do, unless
   each belongs to a different account.]
+
+# New request in the app: draft, photos and voice
+
+- [An unfinished request is kept on our server for 14 days so the person can carry on. It can hold their address and budget. Only they
+  can read it. The Privacy Policy should say so.]
+- [Photos added to a request are checked, then shown to the vendors we ask. Draft shown to the person: "We check each photo before
+  vendors see it."]
+- [A voice note is turned into words by a speech service and the recording is deleted. Name the provider and the country. Draft shown
+  to the person: "We write down what you say. The recording is deleted."]

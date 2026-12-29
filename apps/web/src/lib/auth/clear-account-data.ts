@@ -4,6 +4,7 @@
  *
  * Kept on purpose: the push device id, dismissed prompts, the catalog copy and the sign-in attempt count.
  */
+import { forgetDraft } from '../app/request-draft';
 import { clearRuntimeCaches } from '../sw/cache-policy';
 
 const ACCOUNT_PREFIXES = ['askalert.mock', 'askalert.vendor.', 'askalert.buyer-request.', 'askalert.unmet-demand.'];
@@ -36,6 +37,7 @@ function clearStorage(storage: Storage | undefined): void {
 }
 
 export async function clearAccountData(stores: AccountStores = browserStores()): Promise<void> {
+  forgetDraft();
   clearStorage(stores.local);
   clearStorage(stores.session);
   try {

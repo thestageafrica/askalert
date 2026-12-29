@@ -38,6 +38,7 @@ import { LeadBookingCard } from './lead-booking-card';
 import { SupportId } from '../app/support-id';
 import { openLeadChat } from '../../lib/app/booking-links-remote';
 import { LeadPriceNote } from './lead-price-note';
+import { QuoteSent, type SentKind } from './quote-sent';
 
 type QuoteMode = 'send' | 'rate_card' | 'inspection_offer' | null;
 
@@ -63,6 +64,7 @@ export function LeadDetailPanel({
   const [showAsk, setShowAsk] = useState(false);
   const [askBody, setAskBody] = useState('');
   const [message, setMessage] = useState<string | null>(null);
+  const [sentNow, setSentNow] = useState<{ kind: SentKind; amountMinor: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -97,6 +99,7 @@ export function LeadDetailPanel({
   // vendor is typing, so this runs only when the lead id changes.
   useEffect(() => {
     setMessage(null);
+    setSentNow(null);
     setMode(null);
     setShowDecline(false);
     setShowAsk(false);
@@ -221,11 +224,7 @@ export function LeadDetailPanel({
     }
     setBusy(false);
     setMode(null);
-    setMessage(
-      revising
-        ? `Quote updated to ${formatNaira(createMoney(amountMinor))}. The buyer sees it as updated.`
-        : `Quote of ${formatNaira(createMoney(amountMinor))} sent.`,
-    );
+    setSentNow({ kind: revising ? 'price_updated' : 'price', amountMinor });
   };
 
   /** Inspection offer: the visit fee and a visit time. Separate from the job price. */
@@ -272,7 +271,7 @@ export function LeadDetailPanel({
     }
     setBusy(false);
     setMode(null);
-    setMessage(revising ? 'Inspection offer updated.' : 'Inspection offer sent.');
+    setSentNow({ kind: 'visit', amountMinor: quoteMinor });
   };
 
   const onWithdraw = async (target: { id: string }) => {
@@ -469,6 +468,8 @@ export function LeadDetailPanel({
           </ul>
         </div>
       ) : null}
+
+      {sentNow && mode === null ? <QuoteSent kind={sentNow.kind} amount={formatNaira(createMoney(sentNow.amountMinor))} chatId={detail.chatId} onClose={() => setSentNow(null)} /> : null}
 
       {message ? (
         <p className="mt-4 text-sm font-medium text-foreground" role="status">
