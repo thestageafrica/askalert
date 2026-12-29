@@ -8,6 +8,7 @@ import {
   applyArgs, decideWebhookApply, readFlwVerify, verifyUrlFor,
   type FlwReading, type FlwVerifyData,
 } from '../_shared/flw-verify.ts';
+import { notePayerCard } from '../_shared/plug-card.ts';
 import { sweepStuckPayments } from '../_shared/flw-sweep.ts';
 import { createSupabaseOutboxStore } from './outbox-store.ts';
 import {
@@ -510,6 +511,7 @@ async function handleFlutterwaveWebhookJob(
     // Re-verify via Flutterwave API — never trust webhook payload amounts. By numeric id when the
     // webhook has one, else by our own reference.
     let reading: FlwReading | null = null;
+    let verified: FlwVerifyData | undefined;
     const verifyUrl = verifyUrlFor(flwId, txRef);
 
     if (verifyUrl) {
@@ -533,7 +535,8 @@ async function handleFlutterwaveWebhookJob(
               status?: string;
               data?: FlwVerifyData;
             };
-            if (verifyJson.data) reading = readFlwVerify(verifyJson.data);
+            verified = verifyJson.data;
+            if (verified) reading = readFlwVerify(verified);
           }
         } catch {
           // FLW verify unreachable: no reading, handled below.
@@ -564,6 +567,7 @@ async function handleFlutterwaveWebhookJob(
     // A refusal (amount_mismatch, payment_not_found, flw_status_not_successful) used to vanish here.
     const result = (applied ?? {}) as { ok?: boolean; reason?: string };
     safeLog({ event: 'flw_webhook_applied', ok: result.ok === true, reason: result.reason ?? null, flw_status: decision.reading.status });
+    if (result.ok === true) await notePayerCard((name, args) => client.rpc(name, args), decision.txRef, verified);
     // Money was taken and nothing was marked paid: keep it on the Health page and tell an admin.
     if (result.ok !== true && ['successful', 'completed'].includes(String(decision.reading.status))) {
       await client.rpc('service_record_payment_mismatch', { p_tx_ref: decision.txRef, p_reason: result.reason ?? 'refused' });
@@ -691,6 +695,7 @@ Deno.serve(async (request) => {
         return { ok: true, status: res.status, data: j.data };
       },
       log: safeLog,
+      confirmed: (txRef, data) => notePayerCard((name, args) => sweepClient.rpc(name, args), txRef, data),
     });
     return json({ ok: true, ...result }, 200, request);
   }

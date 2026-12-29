@@ -20,6 +20,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 import { preflight, jsonCors } from '../_shared/cors.ts';
 import { verifyUser } from '../_shared/auth.ts';
 import { applyArgs, readFlwVerify, type FlwReading, type FlwVerifyData } from '../_shared/flw-verify.ts';
+import { notePayerCard } from '../_shared/plug-card.ts';
 
 function json(data: unknown, status = 200, req?: Request): Response {
   return jsonCors(data, status, req);
@@ -142,6 +143,7 @@ Deno.serve(async (request: Request) => {
   }
 
   let reading: FlwReading | null = null;
+  let verified: FlwVerifyData | undefined;
   let verifiedFlwId = flwTxId;
   let verifiedTxRef = txRef;
 
@@ -157,6 +159,7 @@ Deno.serve(async (request: Request) => {
 
     if (verifyRes.ok) {
       const verifyJson = (await verifyRes.json()) as FlwVerifyResponse;
+      verified = verifyJson.data;
       reading = readFlwVerify(verifyJson.data ?? {});
       verifiedFlwId = reading.flwTxId ?? verifiedFlwId;
       verifiedTxRef = reading.txRef ?? txRef;
@@ -208,6 +211,8 @@ Deno.serve(async (request: Request) => {
       message: reasonMessage(String(result.reason ?? '')),
     }, 200, request);
   }
+
+  await notePayerCard((name, args) => svc.rpc(name, args), verifiedTxRef, verified);
 
   // ── 8. Return updated status ──────────────────────────────────────────────
   const { data: updated } = await svc

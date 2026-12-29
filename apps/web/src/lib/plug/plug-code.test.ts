@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { SAME_TIME_MS, plugCode, sameSecret, type PlugDeps, type PlugInput } from '../../../../../supabase/functions/_shared/plug-code';
+import { cardParts, notePayerCard } from '../../../../../supabase/functions/_shared/plug-card';
+import { SAME_TIME_MS, networkRange, plugCode, sameSecret, type PlugDeps, type PlugInput } from '../../../../../supabase/functions/_shared/plug-code';
 
 const ID = '11111111-1111-4111-8111-111111111111';
 function setup(over: Partial<PlugDeps> = {}) {
@@ -23,6 +24,31 @@ function setup(over: Partial<PlugDeps> = {}) {
   return { ask, tried, waits, time: () => clock };
 }
 
+describe('network ranges', () => {
+  it('puts neighbouring addresses under one limit and leaves others apart', () => {
+    expect(networkRange('1.2.3.4')).toBe(networkRange('1.2.3.200'));
+    expect(networkRange('1.2.4.4')).not.toBe(networkRange('1.2.3.4'));
+    expect(networkRange('2001:0DB8:1:2::9')).toBe('2001:db8:1::/48');
+    expect(networkRange('2001:db8:1:ffff:1:2:3:4')).toBe('2001:db8:1::/48');
+    expect(networkRange('2001:db8::1')).toBe('2001:db8:0::/48');
+    expect(networkRange('')).toBe('');
+  });
+});
+
+describe('the mark of a payer card', () => {
+  it('needs all three parts, reads the same card the same way, and is skipped for anything else', async () => {
+    const card = { first_6digits: '553188', last_4digits: '2950', expiry: '09/32' };
+    expect(cardParts(card)).toBe(cardParts({ ...card, expiry: '0932' }));
+    expect(cardParts({ ...card, expiry: '' })).toBeNull();
+    expect(cardParts(undefined)).toBeNull();
+    const rpc = vi.fn(async () => undefined);
+    await notePayerCard(rpc, 'AA-1', { payment_type: 'banktransfer' });
+    expect(rpc).not.toHaveBeenCalled();
+    // No secret here, so no mark can be made: the payment must still go on.
+    await expect(notePayerCard(rpc, 'AA-1', { card })).resolves.toBeUndefined();
+  });
+});
+
 describe('checking a referral code', () => {
   it('gives a ticket for a good code, and one answer after one length of time for every other', async () => {
     const good = setup();
@@ -39,7 +65,7 @@ describe('checking a referral code', () => {
     expect(await ask({ captchaToken: '' })).toEqual({ ok: false, code: 'captcha' });
     expect(ticket).not.toHaveBeenCalled();
     await ask({});
-    expect(tried).toEqual([[['d:dev'], 'n:1.2.3.4']]);
+    expect(tried).toEqual([[['d:dev'], 'n:1.2.3.0/24']]);
     expect(await setup({ allowed: async () => false }).ask({})).toEqual({ ok: false, code: 'rate_limited' });
   });
 

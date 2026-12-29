@@ -332,3 +332,7 @@ money off a plan or a free plan month. They cannot be turned into money.
 - [Rewards end after a set time, and are taken back when the friend's job is refunded or lost in a dispute. Credit already spent is
   never charged. Reward terms are needed before the switch goes on.]
 - [A friend's first name is shown to the person who invited them only if the friend turned that on.]
+- [While invites are on, we keep a one-way mark of the card behind each payment, made from its first six and last four digits and its end
+  date. It is used only to see whether a person and the friend they brought pay with the same card. The digits are not kept. We also
+  compare bank account, address and checked identity between the two. The Privacy Policy should say so before the switch goes on.]
+- ["Book me on AskAlert": a vendor sends a link to customers they already have. The customer's request then goes to that vendor only.]

@@ -118,6 +118,8 @@ export type AppRequestPayload = {
   location: AppRequestLocation;
   budgetMinMinor: number | null;
   budgetMaxMinor: number | null;
+  /** The one vendor this goes to, when the buyer came by that vendor's link. */
+  forVendor?: string;
 };
 
 export type AppRequest = {

@@ -291,8 +291,8 @@ export const tests = [
       await db.query(source('supabase/rollbacks/20261211000293_health_and_silent_failures.down.sql'));
       assert.equal(await has(), false);
       // The payment function was renamed by 424, so the rollback, which works by name, leaves its alert in place.
-      // Two functions written after migration 293 (354 and 356) raise alerts of their own; the rollback only undoes what 293 added.
-      const left = await db.query("select proname from pg_proc where pronamespace = 'public'::regnamespace and prosrc like '%ops_alert(%' order by 1");
+      // Functions written after migration 293 (354, 356 and Plug Track) raise alerts of their own; the rollback only undoes what 293 added.
+      const left = await db.query("select proname from pg_proc where pronamespace = 'public'::regnamespace and prosrc like '%ops_alert(%' and proname !~ '^plug_' order by 1");
       assert.deepEqual(left.rows.map((r) => r.proname), ['give_welcome_credit', 'price_record_change', 'service_apply_flutterwave_charge_pre424']);
       await db.query(source('supabase/migrations/20261211000293_health_and_silent_failures.sql'));
       assert.equal(await has(), true);

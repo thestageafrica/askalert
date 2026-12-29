@@ -7,7 +7,7 @@ import { person, plugOff } from '../p45-fixtures.mjs';
 
 export const title = 'Plug Track: tables, settings and switches';
 
-const TABLES = ['plug_secrets', 'plug_invitee_identity_seen', 'plug_codes', 'plug_referrals', 'plug_track_progress', 'plug_rewards', 'plug_reward_events', 'plug_budget'];
+const TABLES = ['plug_secrets', 'plug_invitee_identity_seen', 'plug_codes', 'plug_referrals', 'plug_track_progress', 'plug_rewards', 'plug_reward_events', 'plug_budget', 'plug_reviews', 'plug_card_marks', 'request_direct_vendors'];
 const file = (name, down) => readFileSync(new URL(`../../../supabase/${down ? 'rollbacks' : 'migrations'}/20261211000${name}${down ? '.down' : ''}.sql`, import.meta.url), 'utf8');
 
 export const tests = [
@@ -18,7 +18,7 @@ export const tests = [
       assert.deepEqual(s, [{ key: 'plug_enabled', enabled: false }, { key: 'plug_referral_code_field', enabled: false }]);
       const boss = await createAdmin(ctx.admin, 'admin_super');
       const shown = (await rpc(ctx, boss, 'select public.admin_get_usage_settings() as r')).settings.filter((x) => x.group === 'plug');
-      assert.equal(shown.length, 20);
+      assert.equal(shown.length, 23);
       assert.ok(shown.every((x) => x.label && x.value >= x.min && x.value <= x.max));
       assert.equal(shown.find((x) => x.key === 'plug_invitee_bonus').value, 0);
       assert.equal(shown.find((x) => x.key === 'plug_late_days').value, 7);

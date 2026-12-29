@@ -515,6 +515,9 @@ export async function createRemoteBuyerRequest(
     if (error.message.includes('too_many_requests')) {
       return { ok: false, error: 'Too many asks just now. Please wait a bit and try again.' };
     }
+    if (error.message.includes('vendor_not_open')) {
+      return { ok: false, error: 'This vendor is not taking requests right now. You can still send it to other vendors.' };
+    }
     if (error.message.includes('mode_not_available')) {
       return { ok: false, error: 'That option is not available right now. Choose Match or Relay.' };
     }

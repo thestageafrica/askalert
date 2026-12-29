@@ -18,7 +18,7 @@ export type FlwVerifyData = {
   merchant_fee?: number;
   amount_settled?: number;
   payment_type?: string;
-  card?: { country?: string };
+  card?: { country?: string; first_6digits?: string; last_4digits?: string; expiry?: string };
   is_local?: boolean;
   stampduty_charge?: number;
 };
@@ -33,7 +33,7 @@ export type FlwReading = {
   appFeeMinor: number | null;
   merchantFeeMinor: number | null;
   settledMinor: number | null;
-  /** Only the class of the card's country ('NG' or 'XX'). Card digits, issuer and type are never read. */
+  /** Only the class of the card's country ('NG' or 'XX'). Card digits, issuer and type are never read here; plug-card.ts turns the digits into a one-way mark. */
   cardCountry: 'NG' | 'XX' | null;
   /** How it was paid, when that was not a card. */
   paymentType: string | null;

@@ -21,6 +21,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 import { preflight, jsonCors } from '../_shared/cors.ts';
 import { verifyUser } from '../_shared/auth.ts';
 import { applyArgs, readFlwVerify, type FlwReading, type FlwVerifyData } from '../_shared/flw-verify.ts';
+import { notePayerCard } from '../_shared/plug-card.ts';
 
 const STALE_ATTEMPT_SECONDS = 15 * 60; // 15 minutes
 
@@ -283,6 +284,7 @@ Deno.serve(async (request: Request) => {
     let flwAmountMinor = 0;
     let flwCurrency = 'NGN';
     let reading: FlwReading | null = null;
+    let verified: FlwVerifyData | undefined;
     let flwId: number | null = attempt.flw_tx_id ?? null;
     let flwTxRef = attempt.tx_ref;
     let flwHttpStatus = 0;
@@ -302,6 +304,7 @@ Deno.serve(async (request: Request) => {
         flwId          = vd.id ?? flwId;
         flwTxRef       = String(vd.tx_ref ?? attempt.tx_ref);
         reading        = readFlwVerify(vd);
+        verified       = vd;
         log('reconcile_flw_verify_ok', {
           payment_id: paymentId,
           tx_ref_suffix: attempt.tx_ref.slice(-16),
@@ -383,6 +386,7 @@ Deno.serve(async (request: Request) => {
       });
 
       if (r.ok) {
+        await notePayerCard((name, args) => svc.rpc(name, args), flwTxRef, verified);
         const { data: updated } = await svc
           .from('payments')
           .select('status, receipt_number, invoice_number, verified_at, provider_ref')

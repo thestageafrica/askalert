@@ -58,6 +58,8 @@ import { ExtrasStep } from '../request-flow/extras-step';
 import type { PickedPhoto } from '../request-flow/photo-picker';
 import { StepIntro } from '../request-flow/step-intro';
 import { AppHeader } from './app-header';
+import { DirectVendorNote } from './direct-vendor-note';
+import { loadDirectVendor, type DirectVendor } from '../../lib/app/direct-vendor';
 import { notifyFirstRequestCreated } from './push-prompt';
 
 export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
@@ -122,6 +124,13 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
       });
     }
   }, [loadedModes, draft.involvement]);
+
+  // Opened from a vendor's own link: the request goes to that vendor only.
+  const [forVendor, setForVendor] = useState<DirectVendor | null>(null);
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get('for');
+    if (id) void loadDirectVendor(id).then(setForVendor);
+  }, []);
 
   const started = useRef(false);
   useEffect(() => {
@@ -368,6 +377,7 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
       },
       budgetMinMinor: draft.budgetMinMinor,
       budgetMaxMinor: draft.budgetMaxMinor,
+      forVendor: forVendor?.open ? forVendor.id : undefined,
     };
 
     setSending('Sending your request');
@@ -489,6 +499,7 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
 
       <div className="space-y-5 px-4 pt-2 lg:grid lg:grid-cols-[minmax(0,1.4fr)_minmax(17rem,0.8fr)] lg:items-start lg:gap-8 lg:space-y-0 lg:px-0">
         <div className="space-y-5">
+          <DirectVendorNote vendor={forVendor} onRemove={() => setForVendor(null)} />
           <div className="rounded-[1.5rem] border border-border/60 bg-[radial-gradient(90%_80%_at_0%_0%,_color-mix(in_srgb,var(--orange-500)_12%,transparent),_transparent_55%),var(--card)] p-4 shadow-sm sm:p-5">
             <div
               className="h-2.5 overflow-hidden rounded-full bg-border/80"

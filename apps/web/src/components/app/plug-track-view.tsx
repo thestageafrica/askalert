@@ -6,6 +6,7 @@ import { Button, Skeleton, cn } from '@askalert/ui';
 import { AppHeader } from './app-header';
 import { PlugBar } from './plug-parts';
 import { PlugInvite } from './plug-invite';
+import { BookMeCard } from './book-me-card';
 import { nudgeMessage, waShare } from '../../lib/plug/my-code';
 import { FRIEND_STATUS, loadTrack, markSeen, requirement, rewardStatus, shareName, type Track, type TrackFriend, type TrackStep } from '../../lib/plug/track';
 import type { SignUpSide } from '../../lib/plug/referral-code';
@@ -75,6 +76,7 @@ export function PlugTrackBody({ track, mode, onShareName }: { track: Track; mode
         </ol>
         <div className="space-y-4">
           {track.paused ? null : <PlugInvite mode={mode} />}
+          {mode === 'vendor' ? <BookMeCard /> : null}
           <section aria-labelledby="plug-friends" className={cn(card, 'space-y-3')}>
             <h2 id="plug-friends" className="text-sm font-extrabold text-foreground">Your friends</h2>
             {track.friends.length ? (

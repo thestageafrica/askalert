@@ -18,6 +18,8 @@ export type SweepDeps = {
   /** One transaction by our reference. ok:false = no usable answer (network, 5xx); status 404 = Flutterwave does not know it. */
   verifyByReference: (txRef: string) => Promise<{ ok: boolean; status: number; data?: FlwVerifyData }>;
   log: (fields: Record<string, unknown>) => void;
+  /** Runs after a payment was confirmed. */
+  confirmed?: (txRef: string, data: FlwVerifyData) => Promise<void>;
 };
 
 export type SweepResult = {
@@ -74,6 +76,7 @@ export async function sweepStuckPayments(deps: SweepDeps): Promise<SweepResult> 
       const r = (applied.data ?? {}) as { ok?: boolean; reason?: string };
       if (r.ok) {
         confirmed = true;
+        await deps.confirmed?.(decision.txRef, res.data);
         break;
       }
       out.refused += 1;
