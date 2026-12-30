@@ -5,8 +5,8 @@
 | Round | Migrations | Commit | State |
 |---|---|---|---|
 | First | 481 to 504 | `70d6046` | The migrations are in production, as the owner reported |
-| Second | 505 to 514 | `8f2bf9361bf35452c6c7acacdb62453356e61561` | Next. Not pushed, applied or deployed. Its full database check is still to do |
-| Third | 515 to 519 | `f0e807f51345ce23cda0e9af713dafce7bbb47e5` | After the second. Not pushed, applied or deployed. The full database check passed on the same files |
+| Second | 505 to 514 | `09607d52415b81c5f5e7276d393b42db11b9d6ee` | Next. Not pushed, applied or deployed. The full database check gave 2,130 passed and 1 failed on `8f2bf93`. That one was a test fault, and only that test changed since |
+| Third | 515 to 519 | `38484ddc18d9e9c79f5f323c87407936de2361fe` | After the second. Not pushed, applied or deployed. The full database check passed on the same files |
 
 **GitHub main now:** `03253a20fd574b4a410fea9207b4c88e07bdf8fa` (the Ivy Club picture fix). The second round's commit comes after it, and the third round's comes after the second. Both are normal pushes: never force one.
 
@@ -164,9 +164,9 @@ select key, enabled from public.feature_switches order by key;
 
 # SECOND ROUND: migrations 505 to 514
 
-**After** the deploy above is live and its first hour was good. Nothing here is pushed, applied or deployed. On 30 December 2026 `pnpm build`, the mock scan and the bundle check passed on this commit, and so did 27 chosen scenario files (139 passed, 0 failed). **The full database check has not been run on it:** step 0 does it. Nothing in how buyers pay, vendors are paid or refunds work changes.
+**After** the deploy above is live and its first hour was good. Nothing here is pushed, applied or deployed. On 30 December 2026 `pnpm build`, the mock scan and the bundle check passed on `8f2bf93`, and the full database check gave 2,130 passed and 1 failed. The failure was a test that depended on a random id (scenario 568). It is corrected in this commit, which differs from `8f2bf93` in that one test file. The full check has not been run again: the owner decides when. Nothing in how buyers pay, vendors are paid or refunds work changes.
 
-- **Commit to deploy:** `8f2bf9361bf35452c6c7acacdb62453356e61561`. The app, packages, migrations, functions and rollbacks are the same as in `412f9bf`. Only the database check and one document changed
+- **Commit to deploy:** `09607d52415b81c5f5e7276d393b42db11b9d6ee`. The app, packages, migrations, functions and rollbacks are the same as in `412f9bf`. Only the database check and one document changed
 - **What is in it:** the "Confirm job done" rule, the WhatsApp window, photos into WhatsApp, admin tabs and menu numbers, and the vendor supply work. Everything new is off, except the tabs, the numbers and the "Confirm job done" rule.
 - **Production database:** at migration 504. Step 1 checks it.
 
@@ -265,7 +265,7 @@ All are created off, and stay off.
 
 **After** the second round is live and its first hour was good. Nothing here is pushed, applied or deployed. The full check passed on the same files (`d9dd613`) on 30 December 2026: 370 scenario files, 2,153 passed, 0 failed. The rest of step 0 (mock-guard, bundles, build, backup) is still to do. No payment, payout, refund or WhatsApp sending changes.
 
-- **Commit to deploy:** `f0e807f51345ce23cda0e9af713dafce7bbb47e5`. Every file is the same as in `d9dd613`, so the full check's result counts for it
+- **Commit to deploy:** `38484ddc18d9e9c79f5f323c87407936de2361fe`. Every file is the same as in `d9dd613`, so the full check's result counts for it. Its scenario 568 is still the older one, which fails about half the time by chance: the corrected one is on local main
 - **What is in it:** the Plan and usage fix, one permanent ID for each person, the Ivy Club membership ID, who is interested in a shipment, the two profile cards, and a grouped bell.
 - **Production database:** at migration 514. Step 1 checks it.
 
