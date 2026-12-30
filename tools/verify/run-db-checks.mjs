@@ -4,7 +4,9 @@
  * 1. Starts a throwaway Postgres on this machine.
  * 2. Adds small stand-ins for Supabase (roles, auth, storage, pg_cron, pg_net, pgmq).
  * 3. Replays every file in supabase/migrations, in order, as the postgres user.
- * 4. Runs the scenario files in ./scenarios against the result.
+ * 4. Runs the scenario files in ./scenarios against the result. A scenario that undoes or re-applies a migration gets its
+ *    own copy of the database: an old migration that goes off and on again takes later tables, switches and rights with it.
+ *    Every other scenario shares one database, and fails if it leaves the tables, functions, rights or switches different.
  *
  * Nothing here touches a real project. Run it with:  pnpm verify:db  (from the repo root)
  */
@@ -31,6 +33,7 @@ const PORT = await new Promise((resolve, reject) => {
   });
 });
 const DB = 'askalert_verify';
+const CLEAN = 'askalert_clean';
 const PASSWORD = 'verify-only';
 
 /**
@@ -70,6 +73,32 @@ const server = new EmbeddedPostgres({
 
 function connect(database) {
   return new pg.Client({ host: '127.0.0.1', port: PORT, user: 'postgres', password: PASSWORD, database });
+}
+
+async function settings(client, database) {
+  await client.query(`alter database ${database} set search_path = "$user", public, extensions`);
+  // Supabase runs in UTC. Several migrations compare timezone('utc', now()) with timestamptz columns,
+  // which only lines up in a UTC session. Without this, a machine on local time gives wrong answers.
+  await client.query(`alter database ${database} set timezone = 'UTC'`);
+}
+
+/** What the migrations made, as short lines: functions with their text and rights, tables, columns, policies, triggers, switches, jobs. */
+async function schemaOf(client) {
+  const { rows } = await client.query(`
+    select 'function ' || p.oid::regprocedure || ' ' || md5(p.prosrc) || ' anon=' || has_function_privilege('anon', p.oid, 'execute')
+           || ' signed_in=' || has_function_privilege('authenticated', p.oid, 'execute') as x
+      from pg_proc p where p.pronamespace = 'public'::regnamespace
+    union all select 'table ' || c.relname || ' ' || c.relkind || ' ' || coalesce(c.relacl::text, '') from pg_class c
+      where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'v')
+    union all select 'column ' || c.relname || '.' || a.attname from pg_attribute a join pg_class c on c.oid = a.attrelid
+      where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and a.attnum > 0 and not a.attisdropped
+    union all select 'policy ' || tablename || '.' || policyname from pg_policies where schemaname = 'public'
+    union all select 'trigger ' || c.relname || '.' || t.tgname || ' ' || t.tgenabled from pg_trigger t join pg_class c on c.oid = t.tgrelid
+      where c.relnamespace = 'public'::regnamespace and not t.tgisinternal
+    union all select 'switch ' || key from public.feature_switches
+    union all select 'setting ' || key from public.usage_settings
+    union all select 'job ' || jobname from cron.job`);
+  return new Set(rows.map((row) => row.x));
 }
 
 /** Run `fn` as a Supabase-style caller: a role plus JWT claims, in one transaction. */
@@ -122,10 +151,7 @@ try {
   admin = connect(DB);
   await admin.connect();
   await admin.query(readFileSync(join(here, 'sql', '00-supabase-stubs.sql'), 'utf8'));
-  await admin.query(`alter database ${DB} set search_path = "$user", public, extensions`);
-  // Supabase runs in UTC. Several migrations compare timezone('utc', now()) with timestamptz columns,
-  // which only lines up in a UTC session. Without this, a machine on local time gives wrong answers.
-  await admin.query(`alter database ${DB} set timezone = 'UTC'`);
+  await settings(admin, DB);
   await admin.end();
 
   admin = connect(DB);
@@ -171,19 +197,54 @@ try {
     .sort();
   let passed = 0;
   let failed = 0;
-  // A scenario that rolls an old migration back and on again leaves that migration's version of a function a later one
-  // changed. Every function is put back as the full set of migrations made it, so the next scenario tests today's code.
-  const definitions = async () => new Map((await admin.query(`select p.oid::regprocedure::text as name, pg_get_functiondef(p.oid) as def
-    from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prokind = 'f'`)).rows.map((row) => [row.name, row.def]));
-  const migrated = await definitions();
-  const restoreFunctions = async () => {
-    for (const [name, def] of await definitions()) {
-      if (migrated.has(name) && migrated.get(name) !== def) await admin.query(migrated.get(name));
+  // The untouched database that every copy is made from. Nothing connects to it, or Postgres refuses to copy it.
+  await admin.end();
+  const control = connect('postgres');
+  await control.connect();
+  await control.query(`create database ${CLEAN} template ${DB}`);
+  admin = connect(DB);
+  await admin.connect();
+  const before = await schemaOf(admin);
+
+  const isolated = (file) => /rollbacks|\.migration\(|export const ownDatabase = true/.test(readFileSync(join(scenarioDir, file), 'utf8'));
+  // A copy takes some seconds, mostly waiting for the disk, so the next ones are made while a scenario runs.
+  const queue = scenarioFiles.filter(isolated).map((file, i) => ({ file, name: `askalert_copy_${i}`, ready: null }));
+  const copies = new Map(queue.map((copy) => [copy.file, copy]));
+  let next = 0;
+  const makeAhead = (upTo) => {
+    for (; next < queue.length && next <= upTo; next += 1) {
+      const copy = queue[next];
+      copy.ready = (async () => {
+        const maker = connect('postgres');
+        await maker.connect();
+        try {
+          await maker.query(`create database ${copy.name} template ${CLEAN}`);
+          await settings(maker, copy.name);
+        } finally {
+          await maker.end();
+        }
+      })();
+      copy.ready.catch(() => {}); // reported when the scenario asks for its copy
     }
   };
+  makeAhead(2);
+  const shared = admin;
   for (const file of scenarioFiles) {
     const mod = await import(pathToFileURL(join(scenarioDir, file)).href);
     say(`# ${mod.title ?? file}`);
+    const copy = copies.get(file);
+    if (copy) {
+      makeAhead(queue.indexOf(copy) + 2);
+      try {
+        await copy.ready;
+      } catch (error) {
+        failed += mod.tests.length;
+        say(`  FAIL  setup: its own copy of the database could not be made: ${error.message}`);
+        continue;
+      }
+      admin = connect(copy.name);
+      await admin.connect();
+    }
     const baseContext = { admin, as: makeCaller(admin) };
     let extra = {};
     try {
@@ -191,9 +252,10 @@ try {
     } catch (error) {
       failed += mod.tests.length;
       say(`  FAIL  setup: ${error.message}`);
-      continue;
+      await admin.query('rollback').catch(() => {});
+      extra = null;
     }
-    for (const test of mod.tests) {
+    for (const test of extra ? mod.tests : []) {
       try {
         await test.run({ ...baseContext, ...extra });
         passed += 1;
@@ -205,10 +267,26 @@ try {
         await admin.query('rollback').catch(() => {});
       }
     }
-    await mod.teardown?.(extra);
-    if (/rollbacks/.test(readFileSync(join(scenarioDir, file), 'utf8'))) await restoreFunctions();
+    if (extra) await mod.teardown?.(extra);
+    if (copy) {
+      await admin.end();
+      admin = shared;
+      await control.query(`drop database ${copy.name} with (force)`);
+      continue;
+    }
+    const after = await schemaOf(admin);
+    const changed = [...before].filter((x) => !after.has(x)).concat([...after].filter((x) => !before.has(x)));
+    if (changed.length > 0) {
+      failed += 1;
+      say('  FAIL  the scenario leaves the shared database as the migrations made it');
+      say(`        ${changed.length} different: ${changed.slice(0, 5).join('; ')}`);
+      say('        Put it back, or give the file its own copy: export const ownDatabase = true');
+      before.clear();
+      for (const x of after) before.add(x);
+    }
   }
   say(`\n${passed} passed, ${failed} failed.`);
+  await control.end();
   if (failed > 0) {
     exitCode = 1;
   }

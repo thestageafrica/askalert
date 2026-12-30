@@ -64,10 +64,12 @@ export const tests = [
     name: 'the code by WhatsApp checks the vendor in, then visit done is offered',
     async run(ctx) {
       const x = await visitSoon(ctx);
-      assert.deepEqual(await wa(ctx, x, 'vendor_arrive'), { status: 'needs_input', prompt: 'visit_code' });
+      // Since migration 435 every answer names the page this person sees the booking on.
+      const page = `/vendor/bookings/detail/?id=${x.bookingId}`;
+      assert.deepEqual(await wa(ctx, x, 'vendor_arrive'), { status: 'needs_input', prompt: 'visit_code', page });
       const wrong = await wa(ctx, x, 'vendor_arrive', { code: x.code === '0000' ? '1111' : '0000' });
       assert.equal(wrong.status, 'wrong_code');
-      assert.deepEqual(await wa(ctx, x, 'vendor_arrive', { code: x.code }), { status: 'checked_in' });
+      assert.deepEqual(await wa(ctx, x, 'vendor_arrive', { code: x.code }), { status: 'checked_in', page });
       assert.ok(keys(await plan(ctx.as, x.vendor, x.bookingId)).includes('mark_visit_done'));
       assert.equal((await wa(ctx, x, 'mark_visit_done')).status, 'ok');
       assert.equal((await booking(ctx.admin, x.bookingId)).current_stage, 'job_price');

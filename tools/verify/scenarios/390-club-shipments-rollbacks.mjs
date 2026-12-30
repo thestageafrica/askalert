@@ -9,7 +9,10 @@ const CHAIN = ['20261211000360_club_shell', '20261211000361_club_products', '202
   '20261211000420_club_product_pages', '20261211000421_club_reviews',
   '20261211000422_club_savings_claims', '20261211000423_club_staff_tools',
   '20261211000424_club_dollar_payments', '20261211000425_club_staff_reads', '20261211000430_club_join_codes',
-  '20261211000431_club_group_links', '20261211000432_club_leave', '20261211000437_club_uncollected_goods'];
+  '20261211000431_club_group_links', '20261211000432_club_leave', '20261211000437_club_uncollected_goods',
+  // Later migrations that use the club tables: they come off first and go back last.
+  '20261211000493_prize_campaigns', '20261211000494_prize_admin', '20261211000495_prize_entries', '20261211000496_prize_draw',
+  '20261211000502_plug_card_privacy', '20261211000503_prize_details_key', '20261211000514_recruiter_rewards'];
 
 export const tests = [
   {

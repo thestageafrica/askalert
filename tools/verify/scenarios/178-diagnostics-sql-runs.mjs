@@ -38,6 +38,7 @@ export const tests = [
       assert.ok(files.length >= 15, `found ${files.length} files`);
       const paymentId = randomUUID();
       const done = [];
+      const job = (await admin.query("select schedule, command from cron.job where jobname = 'reconcile-stuck-payments'")).rows[0];
       try {
         for (const [, up] of STAND_INS) await admin.query(up);
         await admin.query("insert into pgmq.q_askalert_jobs (message) values ('{\"source\":\"flutterwave\",\"payload\":{\"data\":{\"tx_ref\":\"aa_x\"}}}')");
@@ -59,6 +60,7 @@ export const tests = [
         assert.equal(done.length, files.length);
       } finally {
         await admin.query("delete from cron.job where jobname = 'reconcile-stuck-payments'").catch(() => {});
+        if (job) await admin.query("select cron.schedule('reconcile-stuck-payments', $1, $2)", [job.schedule, job.command]);
         for (const [, , down] of [...STAND_INS].reverse()) await admin.query(down).catch(() => {});
       }
     },

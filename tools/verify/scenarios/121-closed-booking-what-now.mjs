@@ -142,7 +142,7 @@ export const tests = [
     },
   },
   {
-    name: 'one appeal for seven days after an admin decision; admins list it and close it with a note',
+    name: 'one appeal for each side, for seven days after an admin decision; admins list it and close it with a note',
     async run(ctx) {
       const x = await paidVisit(ctx);
       await ctx.admin.query('update public.bookings set visit_scheduled_at = $2 where id = $1', [x.bookingId, hoursFromNow(-25)]);
@@ -165,7 +165,10 @@ export const tests = [
       await assert.rejects(call(ctx.as, stranger, 'select public.booking_request_appeal($1, $2)', [x.bookingId, 'I think this was wrong']), /not_authorised/);
       const a = await one(ctx, x.vendor, 'select public.booking_request_appeal($1, $2) as r', [x.bookingId, 'I was at the address and have the photos']);
       assert.ok(a.appeal_id);
-      await assert.rejects(call(ctx.as, x.buyer, 'select public.booking_request_appeal($1, $2)', [x.bookingId, 'I also want to appeal this']), /already_appealed/);
+      await assert.rejects(call(ctx.as, x.vendor, 'select public.booking_request_appeal($1, $2)', [x.bookingId, 'I want to appeal this again']), /already_appealed/);
+      // Since migration 440 the other side has an appeal of its own.
+      const theirs = await one(ctx, x.buyer, 'select public.booking_request_appeal($1, $2) as r', [x.bookingId, 'I also want to appeal this']);
+      assert.notEqual(theirs.appeal_id, a.appeal_id);
       assert.equal((await summary(ctx, x.vendor, x)).appeal.sent, true);
       assert.ok((await ctx.admin.query("select 1 from public.admin_notifications where dedupe_key = $1", ['appeal_open:' + a.appeal_id])).rows.length);
 
@@ -175,7 +178,10 @@ export const tests = [
       const sup = await createAdmin(ctx.admin, 'admin_support');
       await assert.rejects(call(ctx.as, sup, 'select public.admin_close_booking_appeal($1,$2,$3)', [a.appeal_id, 'unchanged', 'Checked the photos, decision stands']), /permission_denied/);
       await assert.rejects(call(ctx.as, ops, 'select public.admin_close_booking_appeal($1,$2,$3)', [a.appeal_id, 'unchanged', 'no']), /reason_required/);
-      await one(ctx, ops, 'select public.admin_close_booking_appeal($1,$2,$3) as r', [a.appeal_id, 'unchanged', 'Checked the photos, decision stands']);
+      // Someone else reads the appeal, not the person who decided (migration 440).
+      await assert.rejects(call(ctx.as, ops, 'select public.admin_close_booking_appeal($1,$2,$3)', [a.appeal_id, 'unchanged', 'Checked the photos, decision stands']), /different_reviewer/);
+      const second = await createAdmin(ctx.admin, 'admin_operations');
+      await one(ctx, second, 'select public.admin_close_booking_appeal($1,$2,$3) as r', [a.appeal_id, 'unchanged', 'Checked the photos, decision stands']);
       const row = (await ctx.admin.query('select status, outcome from public.booking_appeals where id = $1', [a.appeal_id])).rows[0];
       assert.equal(row.status, 'closed');
       assert.equal(row.outcome, 'unchanged');
