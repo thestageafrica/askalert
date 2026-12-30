@@ -1,5 +1,7 @@
 'use client';
 
+import { peopleCount } from '@askalert/core';
+import { ClubInterestList } from './club-interest-list';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { z } from 'zod';
@@ -139,7 +141,7 @@ export function ClubBatchPanel({ batch, data, onClose, onChange }: { batch: Club
           <StatGrid>
             <StatTile label="Units paid" value={`${batch.paid_units} of ${batch.target_units}`} />
             <StatTile label="Price of one" value={batch.unit_total_minor === null ? 'Not set' : formatNairaFromKobo(batch.unit_total_minor)} />
-            {demand ? <StatTile label="Interested" value={`${demand.people} people`} hint={`${demand.units} units, ${demand.qualified_units} at this price`} /> : null}
+            {demand ? <StatTile label="Interested" value={peopleCount(demand.people)} hint={`${demand.units} units, ${demand.qualified_units} at this price`} /> : null}
             {demand ? <StatTile label="Ready for payment" value={demand.gate_open ? 'Yes' : 'Not yet'} hint={`Needs ${demand.needed_units} units${demand.supplier_confirmed ? '' : ' and the supplier’s yes'}`} tone={demand.gate_open ? 'success' : 'neutral'} /> : null}
           </StatGrid>
           {notice ? <Notice tone={notice.good ? 'success' : 'danger'}>{notice.text}</Notice> : null}
@@ -158,6 +160,7 @@ export function ClubBatchPanel({ batch, data, onClose, onChange }: { batch: Club
       {part === 'edit' ? <ShipmentEditor key={batch.id} batch={batch} products={data.products} onClose={() => setPart('none')} onSaved={async () => { setNotice({ text: 'Saved.', good: true }); await onChange(); setVersion((v) => v + 1); }} /> : null}
       {part === 'preview' ? <ClubPreview key={version} id={batch.id} onClose={() => setPart('none')} /> : null}
       {images ? <Panel title="Pictures of this shipment" description="Shown before the product’s own pictures. Optional."><ImageManager kind="batch" owner={batch.id} images={images} onChange={load} /></Panel> : null}
+      {role === 'finance' ? null : <ClubInterestList key={version} batchId={batch.id} />}
       {data.money ? <Money batchId={batch.id} version={version} act={act} /> : null}
     </div>
   );
