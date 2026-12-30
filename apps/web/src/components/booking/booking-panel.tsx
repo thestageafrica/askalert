@@ -114,7 +114,7 @@ export function BookingPanel({ requestId, vendorName, reference, onBooking, turn
   useEffect(() => {
     void refresh();
     const client = authClient() as unknown as SupabaseClient | null;
-    const timer = window.setInterval(() => void refresh(), 20_000);
+    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void refresh(); }, 20_000);
     const onVisible = () => {
       if (document.visibilityState === 'visible') void refresh();
     };

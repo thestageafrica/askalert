@@ -45,12 +45,16 @@ export function useChatLive(chatId: string | undefined): number {
       )
       .subscribe();
 
-    const poll = window.setInterval(() => {
-      setRevision((value) => value + 1);
-    }, 15_000);
+    // The live line does the work. This catches what it missed, and only while the chat is in view.
+    const look = () => {
+      if (document.visibilityState === 'visible') setRevision((value) => value + 1);
+    };
+    const poll = window.setInterval(look, 15_000);
+    document.addEventListener('visibilitychange', look);
 
     return () => {
       window.clearInterval(poll);
+      document.removeEventListener('visibilitychange', look);
       void client.removeChannel(channel);
     };
   }, [chatId]);
