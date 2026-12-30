@@ -15,6 +15,7 @@ import { statusLabel } from '../lib/status-tone';
 import { onceMore } from '../lib/once-more';
 import { offeredPlansSchema } from '../lib/plan-catalog';
 import { UserPlanPanel } from './user-plan-panel';
+import { PersonCards } from './person-cards';
 import { ConfirmDialog, DetailLayout, EmptyState, ErrorState, KeyFacts, Notice, PageHeader, Panel, StatusBadge, Timeline } from './admin-ui';
 import { whatsappAccount } from '../lib/whatsapp-account';
 
@@ -439,7 +440,7 @@ export function UserDetailPage({ userId }: { userId: string }) {
       title={displayName}
       description={
         <>
-          {email ? `${email} · ` : ''}
+          <RecordCode id={userId} className="select-all text-sm text-surface" /> {email ? `${email} · ` : ''}
           {phoneInfo?.active
             ? `Verified. ${whatsappAccount(phoneInfo.active.last4)}`
             : phoneE164
@@ -480,6 +481,7 @@ export function UserDetailPage({ userId }: { userId: string }) {
 
   const main = (
     <>
+      {UUID_RE.test(id) ? <PersonCards userId={id} whatsapp={phoneInfo?.active ? `Verified. ${whatsappAccount(phoneInfo.active.last4)}` : 'Not verified'} /> : null}
       <Panel
         id="plan"
         title="Plan & usage"
@@ -724,7 +726,6 @@ export function UserDetailPage({ userId }: { userId: string }) {
   return (
     <>
       <DetailLayout header={header} main={main} aside={aside} />
-      <p className="text-sm">Buyer ID <RecordCode id={userId} /></p>
       <PaymentsList kind="user" id={userId} />
       <ConfirmDialog
         open={confirm !== null}

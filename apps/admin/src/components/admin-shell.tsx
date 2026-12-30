@@ -7,6 +7,7 @@ import { Logo, cn } from '@askalert/ui';
 import { useAdminAuth } from '../lib/admin-auth';
 import { useAdminStore } from '../lib/admin-store';
 import { mayOpenPage, roleLabels } from '../lib/roles';
+import { FindById } from './find-by-id';
 import { AdminNotificationProvider, NotificationBell, useAdminNotifications } from './admin-notifications';
 import { FRESH_PAGES, menuCount, menuCountWords } from '../lib/menu-counts';
 import { MenuCountsProvider, useMenuCounts } from './menu-counts';
@@ -105,7 +106,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
 
 function AdminShellFrame({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const { attention, unread } = useAdminNotifications();
+  const { attention, groups } = useAdminNotifications();
   const { role } = useAdminStore();
   const { user, signOut, supabaseConfigured } = useAdminAuth();
   const emailLabel = user?.email?.split('@')[0] ?? 'Admin';
@@ -225,6 +226,7 @@ function AdminShellFrame({ children }: { children: ReactNode }) {
                 <CloseIcon />
               </button>
             </div>
+            <div className="relative px-3 pt-4 md:hidden"><FindById onFound={() => setMenuOpen(false)} /></div>
             <nav aria-label="Admin mobile" className="relative flex-1 overflow-y-auto px-3 py-4 aa-scroll">
               <NavGroup title="Marketplace" items={marketplace.filter(allowed).map(counted)} pathname={pathname} stacked />
               <hr className="my-4 border-surface/10" />
@@ -262,6 +264,7 @@ function AdminShellFrame({ children }: { children: ReactNode }) {
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
+            <div className="hidden md:block"><FindById /></div>
             <NotificationBell tone="header" />
             <div className="relative" ref={profileRef}>
               <button
@@ -305,9 +308,9 @@ function AdminShellFrame({ children }: { children: ReactNode }) {
                         <BellIcon />
                         Notifications
                       </span>
-                      {unread > 0 ? (
+                      {groups.length > 0 ? (
                         <span className="inline-flex min-h-5 min-w-5 items-center justify-center rounded-full bg-orange-500 px-1.5 text-[10px] font-extrabold text-navy-900">
-                          {unread > 99 ? '99+' : unread}
+                          {groups.length > 99 ? '99+' : groups.length}
                         </span>
                       ) : null}
                     </Link>
