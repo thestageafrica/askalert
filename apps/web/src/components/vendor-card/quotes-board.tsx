@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import { Button, Sheet, cn } from '@askalert/ui';
 import { FILTERS, SORTS, arrange, boardState, boardWords, chatWithVendor, saveVendor, shortlistVendor, type BoardState, type FilterKey, type SortKey, type VendorBoard, type VendorCardData } from '../../lib/app/vendor-cards';
+import { againHref } from '../../lib/app/request-again';
 import { chatHref, navigateStatic } from '../../lib/app/static-nav';
 import type { Quote } from '../../lib/app/types';
 import { QuoteCard } from '../booking/quote-card';
@@ -13,7 +14,7 @@ import { WorkPhotos } from './work-photos';
 const MAX_COMPARE = 3;
 
 /** Where the request stands, in one line and a bar. Counts only, never who. */
-export function BoardStatus({ state, board }: { state: BoardState; board: VendorBoard | null }) {
+export function BoardStatus({ requestId, state, board }: { requestId: string; state: BoardState; board: VendorBoard | null }) {
   const words = boardWords(state, board);
   const asked = board?.asked ?? 0;
   const live = state === 'searching' || state === 'waiting' || state === 'first' || state === 'some';
@@ -34,7 +35,7 @@ export function BoardStatus({ state, board }: { state: BoardState; board: Vendor
       {board && board.withdrew > 0 ? <p className="mt-2 text-sm text-muted-foreground">{board.withdrew === 1 ? 'One vendor took their quote back.' : `${board.withdrew} vendors took their quotes back.`} You have paid nothing to them.</p> : null}
       {state === 'expired' || state === 'none' ? (
         <div className="mt-3 flex flex-wrap gap-2">
-          <Button href="/app/new/">{state === 'expired' ? 'Send it again' : 'Change the request'}</Button>
+          <Button href={againHref(requestId)}>{state === 'expired' ? 'Send it again' : 'Try another date'}</Button>
           <Button href="/app/saved/" variant="secondary">Ask a saved vendor</Button>
         </div>
       ) : null}
@@ -90,7 +91,7 @@ export function QuotesBoard({ requestId, quotes, board, onSelect, onBoard, selec
 
   return (
     <div className="space-y-4">
-      <BoardStatus state={state} board={board} />
+      <BoardStatus requestId={requestId} state={state} board={board} />
       {quotes.length === 0 && (state === 'searching' || state === 'waiting') ? <><VendorCardSkeleton /><VendorCardSkeleton /></> : null}
       {quotes.length > 1 ? (
         <div className="space-y-3">

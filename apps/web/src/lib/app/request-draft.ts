@@ -26,6 +26,7 @@ const draftSchema = z.object({
   involvement: z.enum(['match', 'relay', 'assist', 'autopilot']),
   currentStep: z.enum(BUYER_REQUEST_STEPS),
   updatedAt: z.string(),
+  startedAt: z.string().optional(),
 });
 
 let kept: { userId: string; draft: BuyerRequestDraft } | null = null;

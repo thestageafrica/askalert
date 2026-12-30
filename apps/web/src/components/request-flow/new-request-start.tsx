@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { findCatalogSeedBySlug } from '@askalert/catalog';
 import { Button, Input, useKeptText } from '@askalert/ui';
 import { AppHeader } from '../app/app-header';
 import { CategoryGlyph } from '../app/category-glyph';
@@ -48,10 +49,10 @@ export function NewRequestStart() {
         {draft && draftCategory ? (
           <section aria-label="Unfinished request" className="rounded-[1.5rem] border border-orange-500/40 bg-orange-500/10 p-4">
             <p className="text-base font-extrabold text-foreground">Carry on where you stopped?</p>
-            <p className="mt-1 text-sm text-foreground">{draftTitle(draft, draftCategory.name)}</p>
-            <div className="mt-3 flex flex-wrap gap-2">
+            <p className="mt-1 text-sm text-foreground">{draftTitle(draft, draftCategory.name, (slug) => findCatalogSeedBySlug(draft.categorySlug)?.services.find((s) => s.slug === slug)?.name)}</p>
+            <div className="mt-3 grid grid-cols-2 gap-2">
               <Button href={`/app/new/${draft.categorySlug}/`} className="min-h-11">Carry on</Button>
-              <Button type="button" variant="ghost" className="min-h-11" onClick={() => { setDraft(null); if (user) void dropDraft(user.id); }}>Start fresh</Button>
+              <Button type="button" variant="secondary" className="min-h-11" onClick={() => { setDraft(null); if (user) void dropDraft(user.id); }}>Start fresh</Button>
             </div>
           </section>
         ) : null}

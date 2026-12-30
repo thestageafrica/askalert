@@ -1,5 +1,6 @@
 import type { GeoNode } from '@askalert/geo';
 import { lagosToday, type BuyerRequestDraft } from './buyer-request';
+import { shortDate } from './list-cards';
 
 /** Places people ask for most at launch. Only the ones in the published list of places are shown. */
 const POPULAR = ['Lekki Phase 1', 'Victoria Island', 'Ikoyi', 'Ajah', 'Chevron', 'Ikate', 'Oniru', 'Osapa'];
@@ -41,4 +42,11 @@ export function encouragement(index: number, total: number): string {
   return index >= total / 2 ? 'More than half way.' : 'Good start.';
 }
 
-export const draftTitle = (draft: BuyerRequestDraft, categoryName: string): string => `${categoryName}${draft.items.length > 0 ? `, ${draft.items.length} ${draft.items.length === 1 ? 'service' : 'services'}` : ''}`;
+/** "Deep cleaning and Fumigation · started 24 Dec". The category stands in until a service is picked. */
+export function draftTitle(draft: BuyerRequestDraft, categoryName: string, serviceName: (slug: string) => string | undefined): string {
+  const names = draft.items.map((item) => serviceName(item.serviceSlug)).filter((name): name is string => Boolean(name));
+  const more = names.length - 2;
+  const what = names.length === 0 ? categoryName : names.length === 2 ? names.join(' and ') : `${names.slice(0, 2).join(', ')}${more > 0 ? ` and ${more} more` : ''}`;
+  const started = shortDate(draft.startedAt ?? draft.updatedAt);
+  return started ? `${what} · started ${started}` : what;
+}

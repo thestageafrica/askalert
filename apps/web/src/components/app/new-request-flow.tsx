@@ -2,34 +2,27 @@
 
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import {
-  buildRequestSchema,
   bookingKindOf,
   buildSnapshotFromSeed,
   isServiceOffered,
   CATALOG_STRUCTURE_VERSION,
   CATEGORY_AVAILABILITY_MESSAGE,
   categoryAvailability,
-  dimensionLabel,
   findCatalogSeedBySlug,
   listLiveCatalogSeeds,
   quantityPhrase,
   quantityRules,
   resolveCatalogTree,
-  type CatalogCategorySeed,
   type ResolvedCatalogTree,
 } from '@askalert/catalog';
 import { buildGeoLookup, findNode, listGeoSeedNodes, type LocationRule } from '@askalert/geo';
-import { createMoney, formatNaira, formatNairaInput, parseNairaInput } from '@askalert/payments/browser';
-import { Button, Input, LocationSelect, cn } from '@askalert/ui';
+import { createMoney, formatNaira } from '@askalert/payments/browser';
+import { Button, Input, LocationSelect } from '@askalert/ui';
 import {
   attributesToSend,
-  BUYER_REQUEST_STEPS,
   emptyBuyerRequestDraft,
   inspectionNeed,
-  lagosToday,
-  nextBuyerStep,
-  previousBuyerStep,
-  validateBuyerStep,
+  type InspectionNeed,
   wantsInspection,
   type BuyerRequestDraft,
   type BuyerRequestStepId,
@@ -40,29 +33,33 @@ import {
 } from '../../lib/app/buyer-matching';
 import { webSupabaseEnabled } from '../../lib/supabase-browser';
 import { involvementOptions } from '../../lib/app/involvement';
-import { AGENT_MODES_OFF, effectiveInvolvement, modeAvailable, type AgentModes } from '../../lib/app/agent-modes';
+import { AGENT_MODES_OFF, effectiveInvolvement } from '../../lib/app/agent-modes';
 import { useAgentModes } from '../../lib/app/use-agent-modes';
 import { useMockStore } from '../../lib/app/mock-store';
 import { usePlanStore } from '../../lib/app/plan-store';
 import { draftFromServicePrefill, readServicePrefill } from '../../lib/app/service-search';
 import { navigateStatic, requestHref } from '../../lib/app/static-nav';
-import type { AppRequestPayload, InvolvementMode } from '../../lib/app/types';
+import { chosenServices, dayLabel, detailFields, flowSteps, isScheduled, stepAfter, stepBefore, stepProblem, withViewingDay, wordsAsked, type RequestPlan } from '../../lib/app/request-plan';
+import { draftFromPast, type AgainDraft } from '../../lib/app/request-again';
+import type { AppRequest, AppRequestPayload, InvolvementMode } from '../../lib/app/types';
 import { useCatalogVersion } from '../../lib/catalog/catalog-sync';
 import { useCategory } from '../../lib/use-categories';
 import { dropDraft, keepDraft, loadDraft, saveDraft } from '../../lib/app/request-draft';
 import { addRequestPhoto } from '../../lib/app/request-media';
-import { QUICK_TIMES, encouragement, popularAreas, quickDays } from '../../lib/app/request-steps';
+import { encouragement, popularAreas } from '../../lib/app/request-steps';
 import { useAuth } from '../../lib/auth/auth-provider';
-import { Choice, QuickPick } from '../request-flow/choice';
+import { QuickPick } from '../request-flow/choice';
 import { ExtrasStep } from '../request-flow/extras-step';
 import type { PickedPhoto } from '../request-flow/photo-picker';
 import { StepIntro } from '../request-flow/step-intro';
+import { BudgetStep, CategoryStep, DateStep, DetailsStep, InvolvementStep, ServicesStep, TypeStep, VisitDay } from '../request-flow/steps';
 import { AppHeader } from './app-header';
 import { DirectVendorNote } from './direct-vendor-note';
 import { loadDirectVendor, type DirectVendor } from '../../lib/app/direct-vendor';
 import { notifyFirstRequestCreated } from './push-prompt';
 
-export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
+/** With `again` it is a past request sent once more: it opens on the review, and never reads or writes the unfinished request. */
+export function NewRequestFlow({ categorySlug, again }: { categorySlug: string; again?: AppRequest }) {
   const { createRequest } = useMockStore();
   const { user } = useAuth();
   const userId = user?.id ?? null;
@@ -106,6 +103,8 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
     }),
   );
   const [ready, setReady] = useState(false);
+  /** What changed since last time, and the steps still to ask. Only for a request sent again. */
+  const [past, setPast] = useState<Pick<AgainDraft, 'changes' | 'ask'> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [photos, setPhotos] = useState<PickedPhoto[]>([]);
   /** What the send button says while it works; null when idle. */
@@ -132,8 +131,24 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
     if (id) void loadDirectVendor(id).then(setForVendor);
   }, []);
 
+  const locationRule: LocationRule =
+    (engineCategory as { location_rule?: LocationRule } | null)?.location_rule ?? 'specific';
+  const plan = useMemo(
+    (): RequestPlan | null => (tree && snapshot ? { tree, snapshot, locationRule, presetCategory: true } : null),
+    [tree, snapshot, locationRule],
+  );
+
   const started = useRef(false);
   useEffect(() => {
+    if (again) {
+      if (started.current || !plan || engineLoading) return;
+      started.current = true;
+      const { draft: copy, ...rest } = draftFromPast(again, plan);
+      setDraft(copy);
+      setPast(rest);
+      setReady(true);
+      return;
+    }
     // "Start request" on a service opens the flow with that service already picked.
     const prefill = catalogSeed ? readServicePrefill(window.location.search, tree) : null;
     if (catalogSeed && prefill) {
@@ -176,11 +191,11 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
     return () => {
       live = false;
     };
-  }, [categorySlug, catalogSeed, tree, userId]);
+  }, [categorySlug, catalogSeed, tree, userId, again, plan, engineLoading]);
 
   const sent = useRef(false);
   useEffect(() => {
-    if (!ready || !userId || sent.current) return;
+    if (!ready || !userId || sent.current || again) return;
     // Kept in memory at once; sent to the server when the typing stops, or when the person leaves the page.
     keepDraft(userId, draft);
     const save = () => void saveDraft(userId, draft);
@@ -193,21 +208,7 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
       window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', leaving);
     };
-  }, [draft, ready, userId]);
-
-  const locationRule: LocationRule =
-    (engineCategory as { location_rule?: LocationRule } | null)?.location_rule ?? 'specific';
-
-  const requestSchema = useMemo(() => {
-    if (!snapshot || !draft.typeSlug || draft.items.length === 0) {
-      return null;
-    }
-    return buildRequestSchema(
-      snapshot,
-      draft.typeSlug,
-      draft.items.map((item) => item.serviceSlug),
-    );
-  }, [snapshot, draft.typeSlug, draft.items]);
+  }, [draft, ready, userId, again]);
 
   const matchPreview = useMemo(() => {
     if (!tree || !draft.typeSlug || draft.items.length === 0 || !draft.locationSlug) {
@@ -234,13 +235,8 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
     });
   }, [tree, draft, geoNodes]);
 
-  const scheduled = bookingKindOf(draft.categorySlug, draft.items[0]?.serviceSlug) === 'scheduled_service';
-
-  const inspection = inspectionNeed(
-    draft.items
-      .map((item) => tree?.types.flatMap((type) => type.services).find((s) => s.slug === item.serviceSlug))
-      .filter((service): service is NonNullable<typeof service> => Boolean(service)),
-  );
+  const scheduled = isScheduled(draft);
+  const inspection = inspectionNeed(tree ? chosenServices(tree, draft) : []);
 
   const step = draft.currentStep;
   const shownStep = useRef(step);
@@ -250,11 +246,19 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
     shownStep.current = step;
     card.current?.querySelector<HTMLElement>('[data-step-heading]')?.focus();
   }, [step, ready]);
-  const stepNumber = BUYER_REQUEST_STEPS.indexOf(step) + 1;
-  const progress = (stepNumber / BUYER_REQUEST_STEPS.length) * 100;
+  const steps = useMemo(() => (plan ? flowSteps(plan, draft) : []), [plan, draft]);
+  const stepNumber = Math.max(1, steps.indexOf(step) + 1);
+  const progress = (stepNumber / Math.max(1, steps.length)) * 100;
+  // A saved draft can stand on a step its services no longer have.
+  useEffect(() => {
+    if (ready && steps.length > 0 && !steps.includes(step)) setDraft((d) => ({ ...d, currentStep: stepAfter(steps, d.currentStep) ?? 'review' }));
+  }, [ready, steps, step]);
 
   const patchDraft = (patch: Partial<BuyerRequestDraft>) => {
-    setDraft((current) => ({ ...current, ...patch, updatedAt: new Date().toISOString() }));
+    setDraft((current) => {
+      const next = { ...current, ...patch, updatedAt: new Date().toISOString() };
+      return tree ? withViewingDay({ tree }, next) : next;
+    });
   };
 
   const areas = useMemo(() => (locationRule === 'none' ? [] : popularAreas(geoNodes)), [geoNodes, locationRule]);
@@ -266,16 +270,20 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
   };
 
   const goNext = () => {
-    const message = validateBuyerStep(step, draft, {
-      locationRequired: locationRule !== 'none',
-      inspection,
-      scheduled,
-    });
+    const message = plan ? stepProblem(plan, step, draft) : null;
     if (message) {
       setError(message);
       return;
     }
     setError(null);
+    if (again && past) {
+      // Only what is missing is asked, then the review.
+      const left = past.ask.filter((s) => s !== step && steps.includes(s) && steps.indexOf(s) > steps.indexOf(step));
+      const needsMore = left[0] ?? steps.find((s) => s !== 'review' && s !== 'date' && plan && stepProblem(plan, s, draft) !== null);
+      setFromReview(false);
+      patchDraft({ currentStep: needsMore ?? 'review' });
+      return;
+    }
     if (fromReview) {
       // Another type starts with no service, so the summary would have a gap: go on step by step instead.
       setFromReview(false);
@@ -284,7 +292,7 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
         return;
       }
     }
-    const next = nextBuyerStep(step);
+    const next = stepAfter(steps, step);
     if (next) {
       patchDraft({ currentStep: next });
     }
@@ -297,32 +305,26 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
       patchDraft({ currentStep: 'review' });
       return;
     }
-    const prev = previousBuyerStep(step);
-    if (prev === 'category' && catalogSeed) {
-      // Category came from the URL — stay on type.
-      return;
-    }
-    if (prev) {
-      patchDraft({ currentStep: prev });
-    }
+    const prev = stepBefore(steps, step);
+    if (prev) patchDraft({ currentStep: prev });
+    // The first question: back to the list of services, or to the request this one is a copy of.
+    else navigateStatic(again ? requestHref(again.id) : '/app/new/');
   };
 
   const onSubmit = async () => {
     if (!tree || !catalogSeed || sending) {
       return;
     }
-    for (const item of BUYER_REQUEST_STEPS) {
-      if (item === 'review') {
-        continue;
-      }
-      const message = validateBuyerStep(item, draft, {
-        locationRequired: locationRule !== 'none',
-        inspection,
-        scheduled,
-      });
+    for (const item of plan ? steps : []) {
+      const message = plan ? stepProblem(plan, item, draft) : null;
       if (message) {
         setError(message);
-        patchDraft({ currentStep: item });
+        // Sent again, the day and the time stand on the review itself.
+        const here = again && (item === 'date' || (item === 'details' && /date|day/i.test(message)));
+        if (!here) {
+          setFromReview(true);
+          patchDraft({ currentStep: item });
+        }
         return;
       }
     }
@@ -398,7 +400,7 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
       });
 
       sent.current = true;
-      if (userId) void dropDraft(userId);
+      if (userId && !again) void dropDraft(userId);
       let missed = 0;
       for (const [index, photo] of photos.entries()) {
         setSending(`Adding photo ${index + 1} of ${photos.length}`);
@@ -480,27 +482,28 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
           title={tree.categoryName}
           subtitle={
             CATEGORY_AVAILABILITY_MESSAGE[availability] ??
-            encouragement(stepNumber - 1, BUYER_REQUEST_STEPS.length)
+            (again ? 'The same request, with a new date.' : encouragement(stepNumber - 1, steps.length))
           }
         />
       </div>
 
       <div className="hidden px-0 pb-4 pt-2 lg:block">
         <p className="text-xs font-bold uppercase tracking-[0.16em] text-orange-text">
-          New request
+          {again ? 'Send it again' : 'New request'}
         </p>
         <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-foreground">
           {tree.categoryName}
         </h1>
         <p className="mt-2 max-w-xl text-sm text-muted-foreground">
-          {encouragement(stepNumber - 1, BUYER_REQUEST_STEPS.length)}
+          {(again ? 'The same request, with a new date.' : encouragement(stepNumber - 1, steps.length))}
         </p>
       </div>
 
       <div className="space-y-5 pt-2 lg:grid lg:grid-cols-[minmax(0,1.4fr)_minmax(17rem,0.8fr)] lg:items-start lg:gap-8 lg:space-y-0">
         <div className="space-y-5">
           <DirectVendorNote vendor={forVendor} onRemove={() => setForVendor(null)} />
-          <div className="rounded-[1.5rem] border border-border/60 bg-[radial-gradient(90%_80%_at_0%_0%,_color-mix(in_srgb,var(--orange-500)_12%,transparent),_transparent_55%),var(--card)] p-4 shadow-sm sm:p-5">
+          {past && past.changes.length > 0 ? <WhatChanged changes={past.changes} /> : null}
+          {again ? null : <div className="rounded-[1.5rem] border border-border/60 bg-[radial-gradient(90%_80%_at_0%_0%,_color-mix(in_srgb,var(--orange-500)_12%,transparent),_transparent_55%),var(--card)] p-4 shadow-sm sm:p-5">
             <div
               className="h-2.5 overflow-hidden rounded-full bg-border/80"
               role="progressbar"
@@ -508,7 +511,7 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
               aria-valuemin={0}
               aria-valuemax={100}
               aria-label="Request progress"
-              aria-valuetext={`Step ${stepNumber} of ${BUYER_REQUEST_STEPS.length}`}
+              aria-valuetext={`Step ${stepNumber} of ${steps.length}`}
             >
               <div
                 className="h-full rounded-full bg-gradient-to-r from-orange-500 to-orange-400 motion-safe:transition-[width] motion-safe:duration-500 motion-safe:ease-out"
@@ -517,13 +520,13 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
             </div>
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs font-semibold text-muted-foreground">
-                Step {stepNumber} of {BUYER_REQUEST_STEPS.length}
+                Step {stepNumber} of {steps.length}
               </p>
               <p className="rounded-full border border-orange-500/25 bg-orange-500/10 px-2.5 py-1 text-xs font-bold text-foreground">
                 {labelForStep(step, typeLabel)}
               </p>
             </div>
-          </div>
+          </div>}
 
           <form ref={card} noValidate onSubmit={onForm} className="rounded-[1.5rem] border border-border/60 bg-card p-5 shadow-sm lg:p-7">
             <div key={step} className="plans-rise">
@@ -594,12 +597,10 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
               />
             ) : null}
 
-            {step === 'details' && requestSchema ? (
+            {step === 'details' && plan ? (
               <DetailsStep
-                tree={tree}
+                fields={detailFields(plan, draft)}
                 draft={draft}
-                dimensionQuestions={requestSchema.dimensionQuestions}
-                attributeQuestions={requestSchema.attributeQuestions}
                 onQuantity={(serviceSlug, quantity) =>
                   patchDraft({
                     items: draft.items.map((item) =>
@@ -617,6 +618,7 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
 
             {step === 'extras' ? (
               <ExtrasStep
+                askWords={!plan || !wordsAsked(plan, draft)}
                 words={String(draft.attributes.problem ?? '')}
                 photos={photos}
                 onWords={(problem) => patchDraft({ attributes: { ...draft.attributes, problem } })}
@@ -628,6 +630,7 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
               <DateStep
                 draft={draft}
                 scheduled={scheduled}
+                dayWords={plan ? dayLabel(plan, draft) : null}
                 onChange={(patch) => patchDraft(patch)}
               />
             ) : null}
@@ -683,6 +686,7 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
 
             {step === 'review' ? (
               <ReviewAskStep
+                again={again ? { ask: (patch) => patchDraft(patch), scheduled, need: inspection, dayWords: plan ? dayLabel(plan, draft) : null } : null}
                 tree={tree}
                 draft={draft}
                 matchPreview={matchPreview}
@@ -704,7 +708,7 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
                 variant="ghost"
                 className="min-h-11 flex-1"
                 onClick={goBack}
-                disabled={sending !== null || step === 'type' || (step === 'category' && Boolean(catalogSeed))}
+                disabled={sending !== null}
               >
                 Back
               </Button>
@@ -714,11 +718,12 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
                 </Button>
               ) : (
                 <Button type="submit" className="min-h-11 flex-[2]">
-                  {fromReview ? 'Save and go back' : step === 'extras' && photos.length === 0 && !draft.attributes.problem ? 'Skip' : 'Continue'}
+                  {fromReview ? 'Save and go back' : step === 'extras' && photos.length === 0 && (!draft.attributes.problem || (plan && wordsAsked(plan, draft))) ? 'Skip' : 'Continue'}
                 </Button>
               )}
             </div>
-            {userId && step !== 'review' ? <p className="mt-3 text-center text-xs text-muted-foreground">Your answers are saved as you go. Only you can see them. Photos are added when you send.</p> : null}
+            {again && step === 'review' ? <p className="mt-3 text-center text-xs text-muted-foreground">Sending it uses 1 of your requests, like any new request.</p> : null}
+            {userId && !again && step !== 'review' ? <p className="mt-3 text-center text-xs text-muted-foreground">Your answers are saved as you go. Only you can see them. Photos are added when you send.</p> : null}
           </form>
         </div>
 
@@ -738,415 +743,17 @@ export function NewRequestFlow({ categorySlug }: { categorySlug: string }) {
   );
 }
 
-function CategoryStep({
-  seeds,
-  selected,
-  onSelect,
-}: {
-  seeds: readonly CatalogCategorySeed[];
-  selected: string;
-  onSelect: (slug: string) => void;
-}) {
+function WhatChanged({ changes }: { changes: readonly string[] }) {
   return (
-    <div>
-      <StepIntro title="What do you need?" body="Start with a category." />
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-        {seeds.map((seed) => (
-          <button
-            key={seed.category_slug}
-            type="button"
-            className={cn(
-              'min-h-11 rounded-2xl border px-4 py-3 text-left text-sm font-bold',
-              selected === seed.category_slug
-                ? 'border-orange-500 bg-orange-500/10'
-                : 'border-border bg-card-muted',
-            )}
-            onClick={() => onSelect(seed.category_slug)}
-          >
-            {seed.category_name}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function TypeStep({
-  typeLabel,
-  types,
-  selected,
-  onSelect,
-}: {
-  typeLabel: string;
-  types: ResolvedCatalogTree['types'];
-  selected: string;
-  onSelect: (slug: string) => void;
-}) {
-  return (
-    <div>
-      <StepIntro
-        title={`Which ${typeLabel.toLowerCase()}?`}
-        body="Pick the closest one."
-      />
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-        {types
-          .filter((type) => type.status === 'active')
-          .map((type) => (
-            <Choice key={type.slug} on={selected === type.slug} onPick={() => onSelect(type.slug)}>
-              {type.name}
-            </Choice>
-          ))}
-      </div>
-    </div>
-  );
-}
-
-function ServicesStep({
-  tree,
-  typeSlug,
-  selected,
-  onToggle,
-}: {
-  tree: ResolvedCatalogTree;
-  typeSlug: string;
-  selected: string[];
-  onToggle: (slug: string) => void;
-}) {
-  const type = tree.types.find((item) => item.slug === typeSlug);
-  const services = type?.services.filter((service) => service.status === 'active') ?? [];
-
-  return (
-    <div>
-      <StepIntro
-        title="What should they do?"
-        body="Pick one or more."
-      />
-      <div className="space-y-2">
-        {services.map((service) => {
-          const on = selected.includes(service.slug);
-          return (
-            <Choice key={service.slug} on={on} onPick={() => onToggle(service.slug)}
-              note={<>{dimensionLabel(service.dimension)}{service.min_value != null ? ` · from ${service.min_value}` : ''}</>}>
-              {service.name}
-            </Choice>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-function DetailsStep({
-  tree,
-  draft,
-  dimensionQuestions,
-  attributeQuestions,
-  onQuantity,
-  onAttribute,
-}: {
-  tree: ResolvedCatalogTree;
-  draft: BuyerRequestDraft;
-  dimensionQuestions: ReturnType<typeof buildRequestSchema>['dimensionQuestions'];
-  attributeQuestions: ReturnType<typeof buildRequestSchema>['attributeQuestions'];
-  onQuantity: (serviceSlug: string, quantity: number) => void;
-  onAttribute: (key: string, value: string | number | boolean) => void;
-}) {
-  // Date and area belong in their own steps — skip them here.
-  const extraAttributes = attributeQuestions.filter(
-    (attr) => attr.type !== 'date' && attr.type !== 'area',
-  );
-  const selectedServices = draft.items
-    .map((item) => tree.types.flatMap((type) => type.services).find((row) => row.slug === item.serviceSlug))
-    .filter((service): service is NonNullable<typeof service> => Boolean(service));
-  const need = inspectionNeed(selectedServices);
-  const needsInspection = need === 'required' || need === 'viewing';
-  const inspecting = wantsInspection(draft.attributes, need);
-
-  return (
-    <div className="space-y-5">
-      <StepIntro
-        title={needsInspection ? 'Tell us about the job' : 'How much for each service?'}
-        body={
-          need === 'viewing'
-            ? 'Say what you are looking for and when you can view it.'
-            : needsInspection
-              ? 'Describe the problem. You can add photos on the next step.'
-              : 'Enter the quantity. Date and location come next.'
-        }
-      />
-      {need !== 'none' ? (
-        <div className="space-y-3 rounded-2xl border border-border/60 bg-background/70 p-4">
-          <label className="block text-sm font-extrabold text-foreground" htmlFor="problem">
-            {need === 'viewing' ? 'What are you looking for?' : 'What is wrong, or what do you want done?'}
-          </label>
-          <textarea
-            id="problem"
-            className="min-h-24 w-full rounded-xl border border-border bg-card px-3 py-2 text-sm text-foreground"
-            maxLength={500}
-            value={String(draft.attributes.problem ?? '')}
-            onChange={(event) => onAttribute('problem', event.target.value)}
-          />
-          {need !== 'viewing' ? (
-            <div>
-              <p className="text-xs text-muted-foreground">
-                {need === 'required'
-                  ? 'This service usually needs an inspection before the vendor can give a job price. Untick if you do not want one; the vendor may still ask for it.'
-                  : 'Some jobs need an inspection before the vendor can give a job price. Tick if you would like one.'}
-              </p>
-              <label className="mt-1 flex min-h-11 items-center gap-3 text-sm font-bold text-foreground">
-                <input
-                  type="checkbox"
-                  className="h-5 w-5 accent-orange-500"
-                  checked={inspecting}
-                  onChange={(event) => onAttribute('inspection_requested', event.target.checked)}
-                />
-                I would like an inspection first
-              </label>
-            </div>
-          ) : null}
-          {inspecting ? (
-            <fieldset>
-              <legend className="text-sm font-extrabold text-foreground">
-                Preferred date and time for {need === 'viewing' ? 'viewing' : 'inspection'}
-              </legend>
-              <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <Input
-                  label="Date"
-                  type="date"
-                  min={lagosToday()}
-                  value={String(draft.attributes.inspection_date ?? '')}
-                  onChange={(event) => onAttribute('inspection_date', event.target.value)}
-                />
-                <Input
-                  label="Time"
-                  type="time"
-                  value={String(draft.attributes.inspection_time ?? '')}
-                  onChange={(event) => onAttribute('inspection_time', event.target.value)}
-                />
-              </div>
-              <p className="mt-2 text-xs text-muted-foreground">
-                This is your preference. The vendor confirms the time before you pay any fee.
-              </p>
-            </fieldset>
-          ) : null}
-        </div>
-      ) : null}
-      {dimensionQuestions.map((question) => {
-        const serviceForQuestion = selectedServices.find((service) => service.slug === question.scopeSlug);
-        if (
-          quantityRules(draft.categorySlug, question.scopeSlug).mode === 'none' ||
-          serviceForQuestion?.inspection_mode === 'required'
-        ) {
-          return null;
-        }
-        const item = draft.items.find((row) => row.serviceSlug === question.scopeSlug);
-        const rules = quantityRules(draft.categorySlug, question.scopeSlug);
-        return (
-          <div key={question.key} className="rounded-2xl border border-border/60 bg-background/70 p-4">
-            <p className="text-sm font-extrabold text-foreground">{question.label}</p>
-            <Input
-              className="mt-3"
-              type="number"
-              inputMode="numeric"
-              value={item?.quantity ?? ''}
-              onChange={(event) => {
-                const raw = event.target.value;
-                onQuantity(question.scopeSlug, raw === '' ? 0 : Math.min(Number(raw), rules.max ?? Number.MAX_SAFE_INTEGER));
-              }}
-              hint={
-                rules.max != null
-                  ? `Up to ${rules.max}`
-                  : rules.plural
-                    ? `In ${rules.plural}`
-                    : undefined
-              }
-            />
-          </div>
-        );
-      })}
-      {extraAttributes.length > 0 ? (
-        <div className="space-y-3">
-          <p className="text-xs font-bold uppercase tracking-[0.14em] text-muted-foreground">
-            Extra details
-          </p>
-          {extraAttributes.map((attr) => (
-            <Input
-              key={attr.key}
-              label={attr.label}
-              value={
-                draft.attributes[attr.key] === undefined
-                  ? ''
-                  : String(draft.attributes[attr.key])
-              }
-              onChange={(event) => onAttribute(attr.key, event.target.value)}
-            />
-          ))}
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-function DateStep({
-  draft,
-  scheduled,
-  onChange,
-}: {
-  scheduled: boolean;
-  draft: BuyerRequestDraft;
-  onChange: (patch: Partial<BuyerRequestDraft>) => void;
-}) {
-  return (
-    <div className="space-y-4">
-      <StepIntro title="When do you need this?" body={scheduled ? 'Pick the day and the time.' : 'Pick the day. Add an end date if it takes longer than one day.'} />
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Quick days">
-        {quickDays().map((day) => <QuickPick key={day.label} on={draft.startDate === day.date} onPick={() => onChange({ startDate: day.date })}>{day.label}</QuickPick>)}
-      </div>
-      <Input
-        label="Date"
-        type="date"
-        min={lagosToday()}
-        value={draft.startDate}
-        onChange={(event) => onChange({ startDate: event.target.value })}
-      />
-      {scheduled ? null : (
-        <Input
-          label="End date (optional)"
-          type="date"
-          min={draft.startDate || lagosToday()}
-          value={draft.endDate}
-          onChange={(event) => onChange({ endDate: event.target.value })}
-        />
-      )}
-      {scheduled ? null : (
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Quick times">
-          {QUICK_TIMES.map((slot) => <QuickPick key={slot.label} on={draft.startTime === slot.time} onPick={() => onChange({ startTime: draft.startTime === slot.time ? '' : slot.time })}>{slot.label}</QuickPick>)}
-        </div>
-      )}
-      <Input
-        label={scheduled ? 'Pickup time' : 'Time (optional)'}
-        type="time"
-        value={draft.startTime}
-        onChange={(event) => onChange({ startTime: event.target.value })}
-      />
-      {scheduled ? (
-        <>
-          <Input
-            label="Pickup place"
-            value={draft.venueText}
-            maxLength={240}
-            onChange={(event) => onChange({ venueText: event.target.value })}
-            hint="For example the airport and terminal. Private until payment."
-          />
-          <Input
-            label="Flight number (optional)"
-            value={String(draft.items[0]?.attributes.flight_number ?? '')}
-            maxLength={8}
-            onChange={(event) =>
-              onChange({
-                items: draft.items.map((item) => ({
-                  ...item,
-                  attributes: { ...item.attributes, flight_number: event.target.value.toUpperCase() },
-                })),
-              })
-            }
-          />
-        </>
-      ) : null}
-    </div>
-  );
-}
-
-function BudgetStep({
-  draft,
-  onChange,
-}: {
-  draft: BuyerRequestDraft;
-  onChange: (patch: Partial<BuyerRequestDraft>) => void;
-}) {
-  return (
-    <div className="space-y-4">
-      <StepIntro
-        title="Do you have a budget in mind?"
-        body="You can leave this blank."
-      />
-      <p className="flex items-center gap-3 rounded-2xl border border-border bg-card-muted px-4 py-3 text-sm font-semibold text-foreground">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden className="shrink-0 text-orange-text"><path d="M7 10V8a5 5 0 0 1 10 0v2M6 10h12v10H6z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" /></svg>
-        Only you see this. Vendors are never shown your budget.
-      </p>
-      <Input
-        label="Minimum (₦)"
-        inputMode="decimal"
-        value={
-          draft.budgetMinMinor === null ? '' : formatNairaInput(draft.budgetMinMinor)
-        }
-        onChange={(event) => {
-          const raw = event.target.value;
-          onChange({
-            budgetMinMinor: raw === '' ? null : (parseNairaInput(raw) ?? null),
-          });
-        }}
-      />
-      <Input
-        label="Maximum (₦)"
-        inputMode="decimal"
-        value={
-          draft.budgetMaxMinor === null ? '' : formatNairaInput(draft.budgetMaxMinor)
-        }
-        onChange={(event) => {
-          const raw = event.target.value;
-          onChange({
-            budgetMaxMinor: raw === '' ? null : (parseNairaInput(raw) ?? null),
-          });
-        }}
-      />
-    </div>
-  );
-}
-
-function InvolvementStep({
-  value,
-  onChange,
-  modes,
-}: {
-  value: InvolvementMode;
-  onChange: (value: InvolvementMode) => void;
-  modes: AgentModes;
-}) {
-  return (
-    <div>
-      <StepIntro
-        title="How involved should AskAlert be?"
-        body="Choose how much of the chase you want us to handle."
-      />
-      <div className="space-y-2">
-        {involvementOptions
-          .filter((option) => modeAvailable(option.id, modes))
-          .map((option) => (
-          <button
-            key={option.id}
-            type="button"
-            className={cn(
-              'w-full min-h-11 rounded-2xl border px-4 py-3 text-left',
-              value === option.id
-                ? 'border-orange-500 bg-orange-500/10'
-                : 'border-border bg-card-muted',
-            )}
-            onClick={() => onChange(option.id)}
-          >
-            <p className="text-sm font-extrabold text-foreground">
-              {option.title}{' '}
-              <span className="font-semibold text-orange-text">({option.label})</span>
-            </p>
-            <p className="mt-1 text-sm text-muted-foreground">{option.blurb}</p>
-          </button>
-        ))}
-      </div>
+    <div role="status" className="rounded-[1.5rem] border border-orange-500/40 bg-orange-500/10 p-4">
+      <p className="text-base font-extrabold text-foreground">Something changed since last time</p>
+      <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-foreground">{changes.map((line) => <li key={line}>{line}</li>)}</ul>
     </div>
   );
 }
 
 function ReviewAskStep({
+  again,
   tree,
   draft,
   matchPreview,
@@ -1154,6 +761,8 @@ function ReviewAskStep({
   photoCount,
   onEdit,
 }: {
+  /** Sent again: the day and the time are asked here. */
+  again: { ask: (patch: Partial<BuyerRequestDraft>) => void; scheduled: boolean; need: InspectionNeed; dayWords: string | null } | null;
   tree: ResolvedCatalogTree;
   draft: BuyerRequestDraft;
   matchPreview: ReturnType<typeof matchBuyerRequest> | null;
@@ -1172,7 +781,11 @@ function ReviewAskStep({
   const budgetLabel =
     draft.budgetMinMinor === null && draft.budgetMaxMinor === null
       ? 'No budget set'
-      : `${draft.budgetMinMinor != null ? formatNaira(createMoney(draft.budgetMinMinor)) : '—'} – ${draft.budgetMaxMinor != null ? formatNaira(createMoney(draft.budgetMaxMinor)) : '—'}`;
+      : draft.budgetMinMinor === null
+        ? `Up to ${formatNaira(createMoney(draft.budgetMaxMinor ?? 0))}`
+        : draft.budgetMaxMinor === null
+          ? `From ${formatNaira(createMoney(draft.budgetMinMinor))}`
+          : `${formatNaira(createMoney(draft.budgetMinMinor))} – ${formatNaira(createMoney(draft.budgetMaxMinor))}`;
 
   const need = inspectionNeed(
     draft.items
@@ -1200,7 +813,7 @@ function ReviewAskStep({
           {typeName} · {tree.categoryName}
         </h2>
         <p className="mt-2 text-sm text-muted-foreground">
-          Have a quick look. Tap Edit to change anything.
+          {again ? 'Only the date and time are new. Tap Edit to change anything else.' : 'Have a quick look. Tap Edit to change anything.'}
         </p>
         {draft.items.some((item) => {
           const service = tree.types.flatMap((type) => type.services).find((row) => row.slug === item.serviceSlug);
@@ -1253,6 +866,15 @@ function ReviewAskStep({
         )}
       </div>
 
+      {again ? (
+        <section aria-label="Date and time" className="space-y-4 rounded-2xl border border-orange-500/40 bg-card p-4 shadow-sm">
+          {wantsInspection(draft.attributes, again.need) ? (
+            <VisitDay need={again.need} draft={draft} onAttribute={(key, value) => again.ask({ attributes: { ...draft.attributes, [key]: value } })} />
+          ) : null}
+          {again.need === 'viewing' ? null : <DateStep draft={draft} scheduled={again.scheduled} dayWords={again.dayWords} onChange={again.ask} />}
+        </section>
+      ) : null}
+
       <ReviewBlock title="What you need" onEdit={() => onEdit('services')}>
         <p className="text-sm font-semibold text-muted-foreground">{typeName}</p>
         <ul className="mt-3 space-y-2">
@@ -1290,23 +912,25 @@ function ReviewAskStep({
         <p className="text-sm font-extrabold text-foreground">{photoCount === 0 ? 'None added' : `${photoCount} ${photoCount === 1 ? 'photo' : 'photos'}`}</p>
       </ReviewBlock>
 
-      {inspectionLabel ? (
+      {inspectionLabel && !again ? (
         <ReviewBlock title={need === 'viewing' ? 'Viewing' : 'Inspection'} onEdit={() => onEdit('details')}>
           <p className="text-sm font-extrabold text-foreground">{inspectionLabel}</p>
         </ReviewBlock>
       ) : null}
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <ReviewBlock title="When" onEdit={() => onEdit('date')}>
-          <p className="text-sm font-extrabold text-foreground">{whenLabel}</p>
-        </ReviewBlock>
+        {again || need === 'viewing' ? null : (
+          <ReviewBlock title="When" onEdit={() => onEdit('date')}>
+            <p className="text-sm font-extrabold text-foreground">{whenLabel}</p>
+          </ReviewBlock>
+        )}
         <ReviewBlock title="Where" onEdit={() => onEdit('location')}>
           <p className="text-sm font-extrabold capitalize text-foreground">{locationLabel}</p>
           <p className="mt-1 text-xs text-muted-foreground">{stateLabel}</p>
           {draft.venueText ? (
             <p className="mt-2 text-sm text-muted-foreground">Venue: {draft.venueText}</p>
           ) : (
-            <p className="mt-2 text-xs text-muted-foreground">No private venue text</p>
+            <p className="mt-2 text-xs text-muted-foreground">No address added</p>
           )}
         </ReviewBlock>
       </div>

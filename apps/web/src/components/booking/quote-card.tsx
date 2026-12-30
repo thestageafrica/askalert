@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useState, type ReactNode } from 'react';
-import { Button } from '@askalert/ui';
 import { visitWhen } from '@askalert/core';
 import { authClient } from '../../lib/auth/supabase-auth';
 import { webSupabaseEnabled } from '../../lib/supabase-browser';
@@ -83,17 +82,18 @@ export function QuoteTerms({ quote }: { quote: Quote }) {
 }
 
 /** One quote: the vendor's card with their price in it. */
-export function QuoteCard({ quote, vendor, actions, onSave, disabled = false }: {
+export function QuoteCard({ quote, vendor, actions, onSave, disabled = false, disabledLabel = 'Not chosen' }: {
   quote: Quote;
   vendor?: VendorCardData;
   actions?: ReactNode;
   onSave?: (on: boolean) => void;
-  /** A quote the buyer did not choose. */
+  /** A quote the buyer did not choose, or one on a request that has ended. */
   disabled?: boolean;
+  disabledLabel?: string;
 }) {
   return (
     <VendorCard card={vendor ?? plainCard(quote)} link={Boolean(vendor)} onSave={vendor ? onSave : undefined} highlight={vendor?.shortlisted}
-      actions={disabled ? <Button className="min-h-11 w-full" disabled>Not chosen</Button> : actions}>
+      actions={disabled ? <p className="flex min-h-11 items-center justify-center rounded-full bg-card-muted px-4 text-sm font-bold text-muted-foreground">{disabledLabel}</p> : actions}>
       <QuoteTerms quote={quote} />
     </VendorCard>
   );

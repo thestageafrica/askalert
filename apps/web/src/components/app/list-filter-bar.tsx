@@ -17,7 +17,7 @@ import {
  * shared. The search text is kept in memory only, because it can hold names. The page that uses this must
  * sit inside a Suspense boundary.
  */
-export function useListFilters(): { filters: ListFilters; setFilter: (key: keyof ListFilters, value: string) => void; clear: () => void } {
+export function useListFilters(): { filters: ListFilters; setFilter: (key: keyof ListFilters, value: string) => void; /** Keeps the open tab unless told otherwise. */ clear: (tabToo?: unknown) => void } {
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
@@ -35,9 +35,9 @@ export function useListFilters(): { filters: ListFilters; setFilter: (key: keyof
   return {
     filters,
     setFilter: (key, value) => (key === 'q' ? setQ(value) : go({ ...filters, [key]: value })),
-    clear: () => {
+    clear: (tabToo) => {
       setQ('');
-      go({ q: '', service: '', status: '', range: '', tab: filters.tab });
+      go({ q: '', service: '', status: '', range: '', tab: tabToo === true ? '' : filters.tab });
     },
   };
 }

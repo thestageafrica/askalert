@@ -42,6 +42,8 @@ import { RatingForm } from '../vendor-card/rating-form';
 import { RequestPhotos } from '../request-flow/request-photos';
 import { RequestSent } from '../request-flow/request-sent';
 import { chosenQuoteId } from '../../lib/app/awaiting-payment';
+import { againHref } from '../../lib/app/request-again';
+import { shortDate } from '../../lib/app/list-cards';
 import { scrollToStep } from '../../lib/app/scroll-to-step';
 
 const timeline: Array<{ id: RequestStatus; label: string }> = [
@@ -192,6 +194,8 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
   const cards = new Map((board?.cards ?? []).map((c) => [c.vendor_id, c]));
   const cardOf = (quote: Quote) => (quote.vendorId ? cards.get(quote.vendorId) : undefined);
   const otherQuotes = request.quotes.filter((q) => q.id !== chosenId);
+  /** Ended, or done: it can be sent again. */
+  const over = Boolean(request.ended) || request.status === 'completed';
 
   return (
     <div>
@@ -220,6 +224,7 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
         <div className="space-y-5">
         {justSent && !booked ? <RequestSent missed={justSent.missed} /> : null}
         <RequestSummaryCard request={request} detail={requestDetail} />
+        {over ? <EndedCard request={request} /> : null}
         {!booked ? <Timeline status={request.status} /> : null}
         {webSupabaseEnabled() && !booked && !request.ended ? <MatchCard requestId={requestId} /> : null}
         {/* A booked request shows it under the booking's own progress bar. */}
@@ -255,7 +260,7 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
         ) : null}
         {webSupabaseEnabled() ? <RequestPhotos requestId={requestId} open={!booked && !request.ended} /> : null}
 
-        {webSupabaseEnabled() && !booked ? <AutopilotControls requestId={requestId} /> : null}
+        {webSupabaseEnabled() && !booked && !request.ended ? <AutopilotControls requestId={requestId} /> : null}
 
         {webSupabaseEnabled() && request.booking && bookingState === 'none' && request.booking.status !== 'cancelled' ? (
           <JobFulfilmentCard
@@ -385,17 +390,17 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
             {chosenQuote ? (
               <section aria-label="Your quote" className="space-y-2">
                 <h2 className="text-sm font-bold text-foreground">Your quote</h2>
-                <QuoteCard quote={chosenQuote} vendor={cardOf(chosenQuote)} />
+                <QuoteCard quote={chosenQuote} vendor={cardOf(chosenQuote)} disabled={Boolean(request.ended)} disabledLabel="No longer available" />
               </section>
             ) : null}
             {otherQuotes.length > 0 ? (
               <details className="rounded-[1.5rem] border border-border/70 bg-card p-4">
                 <summary className="min-h-11 cursor-pointer text-sm font-bold text-foreground">
-                  Other quotes ({otherQuotes.length})
+                  {request.ended ? 'Quotes you had' : 'Other quotes'} ({otherQuotes.length})
                 </summary>
                 <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                   {otherQuotes.map((quote) => (
-                    <QuoteCard key={quote.id} quote={quote} vendor={cardOf(quote)} disabled />
+                    <QuoteCard key={quote.id} quote={quote} vendor={cardOf(quote)} disabled disabledLabel={request.ended ? 'No longer available' : undefined} />
                   ))}
                 </div>
               </details>
@@ -444,6 +449,25 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
         />
       )}
     </div>
+  );
+}
+
+/** What to do with a request that is over: send it once more, or ask a vendor already saved. */
+function EndedCard({ request }: { request: AppRequest }) {
+  const words = request.ended === 'expired'
+    ? { title: 'This request has ended', body: 'It ran out of time, so its quotes can no longer be chosen.' }
+    : request.ended
+      ? { title: request.ended === 'refunded' ? 'Cancelled, with a full refund' : 'This request was cancelled', body: 'Its quotes can no longer be chosen.' }
+      : { title: 'Need this again?', body: 'We kept the details. You only pick a new date.' };
+  return (
+    <section aria-label={words.title} className="rounded-[1.5rem] border border-border/70 bg-card p-4 shadow-sm">
+      <p className="text-base font-extrabold text-foreground">{words.title}</p>
+      <p className="mt-1 text-sm text-muted-foreground">{words.body}</p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Button href={againHref(request.id)} className="min-h-11">Send it again</Button>
+        <Button href="/app/saved/" variant="secondary" className="min-h-11">Ask a saved vendor</Button>
+      </div>
+    </section>
   );
 }
 
@@ -570,7 +594,7 @@ function RequestSummaryCard({ request, detail }: { request: AppRequest; detail?:
 
   if (detail) {
     if (detail.location.areaName) details.push({ label: 'Location', value: detail.location.areaName });
-    const when = [detail.startDate, detail.startTime].filter(Boolean).join(' · ');
+    const when = [shortDate(detail.startDate), detail.startTime].filter(Boolean).join(' · ');
     if (when) details.push({ label: 'When', value: when });
     const fmt = (v: number) =>
       new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', maximumFractionDigits: 0 }).format(v / 100);
@@ -590,7 +614,7 @@ function RequestSummaryCard({ request, detail }: { request: AppRequest; detail?:
       .map((s) => (s as string).replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()))
       .join(', ');
     if (loc) details.push({ label: 'Location', value: loc });
-    const when = [p.startDate, p.startTime].filter(Boolean).join(' · ');
+    const when = [shortDate(p.startDate), p.startTime].filter(Boolean).join(' · ');
     if (when) details.push({ label: 'When', value: when });
     const budget = formatBudget(p);
     if (budget) details.push({ label: 'Budget', value: budget });
@@ -624,11 +648,11 @@ function RequestSummaryCard({ request, detail }: { request: AppRequest; detail?:
         <Chip
           className={cn(
             'shrink-0 capitalize',
-            (request.status === 'booked' || request.status === 'completed') && 'bg-green-500/15 text-green-700 dark:text-green-400',
+            !request.ended && (request.status === 'booked' || request.status === 'completed') && 'bg-green-500/15 text-green-700 dark:text-green-400',
             request.underReview && 'bg-warning/20 text-navy-900 dark:text-surface',
           )}
         >
-          {request.underReview ? 'under review' : request.ended ?? request.status.replace('_', ' ')}
+          {request.underReview ? 'under review' : request.ended === 'expired' ? 'ended' : request.ended ?? request.status.replace('_', ' ')}
         </Chip>
       </div>
       {details.length > 0 ? (

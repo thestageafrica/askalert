@@ -74,6 +74,8 @@ type SendChatResult = {
 type MockStore = {
   ready: boolean;
   requests: AppRequest[];
+  /** 'loading' until the first answer; 'failed' when there is none to show. */
+  requestsState: 'loading' | 'ready' | 'failed';
   chats: ChatThread[];
   account: AccountSettings;
   notifyInterest: string[];
@@ -142,6 +144,7 @@ export function MockStoreProvider({
 }) {
   const [ready, setReady] = useState(false);
   const [requests, setRequests] = useState<AppRequest[]>([]);
+  const [requestsState, setRequestsState] = useState<MockStore['requestsState']>('loading');
   const [chats, setChats] = useState<ChatThread[]>([]);
   const { user, supabaseConfigured } = useAuth();
   const [account, setAccount] = useState<AccountSettings>(defaultAccount);
@@ -214,9 +217,8 @@ export function MockStoreProvider({
       return;
     }
     const result = await listRemoteBuyerRequests(client);
-    if (result.ok) {
-      setRequests(result.requests);
-    }
+    if (result.ok) setRequests(result.requests);
+    setRequestsState((now) => (result.ok ? 'ready' : now === 'ready' ? now : 'failed'));
   }, [supabaseConfigured, user]);
 
   useEffect(() => {
@@ -224,13 +226,17 @@ export function MockStoreProvider({
     void (async () => {
       const client = authClient();
       if (!supabaseConfigured || !client || !user) {
-        if (!cancelled) setRequests([]);
+        if (!cancelled) {
+          setRequests([]);
+          // Without a server there is nothing to wait for; signed out, the answer comes after signing in.
+          if (!supabaseConfigured) setRequestsState('ready');
+        }
         return;
       }
       const result = await listRemoteBuyerRequests(client);
-      if (!cancelled && result.ok) {
-        setRequests(result.requests);
-      }
+      if (cancelled) return;
+      if (result.ok) setRequests(result.requests);
+      setRequestsState(result.ok ? 'ready' : 'failed');
     })();
     return () => {
       cancelled = true;
@@ -505,6 +511,7 @@ export function MockStoreProvider({
     () => ({
       ready,
       requests,
+      requestsState,
       chats,
       account,
       notifyInterest,
@@ -526,6 +533,7 @@ export function MockStoreProvider({
     [
       ready,
       requests,
+      requestsState,
       chats,
       account,
       notifyInterest,

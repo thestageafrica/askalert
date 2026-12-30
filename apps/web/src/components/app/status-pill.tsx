@@ -1,5 +1,5 @@
 import { cn } from '@askalert/ui';
-import type { RequestStatus } from '../../lib/app/types';
+import type { RequestEnding, RequestStatus } from '../../lib/app/types';
 
 const labels: Record<RequestStatus, string> = {
   searching: 'Searching',
@@ -17,7 +17,9 @@ const tones: Record<RequestStatus, string> = {
   completed: 'bg-success/25 text-navy-900 dark:bg-success/30 dark:text-surface',
 };
 
-export function StatusPill({ status, underReview = false, ended, awaitingPayment = false, className }: { status: RequestStatus; underReview?: boolean; ended?: 'refunded' | 'cancelled'; awaitingPayment?: boolean; className?: string }) {
+const ENDED_LABELS: Record<RequestEnding, string> = { refunded: 'Refunded', cancelled: 'Cancelled', expired: 'Ended' };
+
+export function StatusPill({ status, underReview = false, ended, awaitingPayment = false, className }: { status: RequestStatus; underReview?: boolean; ended?: RequestEnding; awaitingPayment?: boolean; className?: string }) {
   if (underReview) {
     return (
       <span className={cn('inline-flex items-center gap-1.5 rounded-full bg-warning/20 px-2.5 py-1 text-[11px] font-bold text-navy-900 dark:text-surface', className)}>
@@ -30,7 +32,7 @@ export function StatusPill({ status, underReview = false, ended, awaitingPayment
     return (
       <span className={cn('inline-flex items-center gap-1.5 rounded-full bg-card-muted px-2.5 py-1 text-[11px] font-bold text-foreground', className)}>
         <span className="size-1.5 rounded-full bg-muted-foreground" aria-hidden />
-        {ended === 'refunded' ? 'Refunded' : 'Cancelled'}
+        {ENDED_LABELS[ended]}
       </span>
     );
   }

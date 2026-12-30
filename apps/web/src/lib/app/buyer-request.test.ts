@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   emptyBuyerRequestDraft,
-  nextBuyerStep,
-  previousBuyerStep,
   validateBuyerStep,
 } from './buyer-request';
 import {
@@ -18,12 +16,6 @@ import {
 import { listGeoSeedNodes } from '@askalert/geo';
 
 describe('buyer request steps', () => {
-  it('orders category through review', () => {
-    expect(nextBuyerStep('category')).toBe('type');
-    expect(nextBuyerStep('review')).toBeNull();
-    expect(previousBuyerStep('type')).toBe('category');
-  });
-
   it('validates multi-service details and location', () => {
     const draft = emptyBuyerRequestDraft({
       categorySlug: 'events',

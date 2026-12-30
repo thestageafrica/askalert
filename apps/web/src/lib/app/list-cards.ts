@@ -11,22 +11,6 @@ export function requestStep(status: AppRequest['status']): number {
   return { searching: 0, asking: 1, quotes_ready: 2, booked: 3, completed: 4 }[status];
 }
 
-export function requestNote(request: Pick<AppRequest, 'status' | 'quotes'>): string {
-  const n = request.quotes.length;
-  switch (request.status) {
-    case 'searching':
-      return 'We are finding vendors for you.';
-    case 'asking':
-      return 'Vendors are being asked. Quotes appear here.';
-    case 'quotes_ready':
-      return n > 0 ? `${n} quote${n === 1 ? '' : 's'} ready. Compare and choose.` : 'Quotes are ready. Compare and choose.';
-    case 'booked':
-      return 'Booked. Open to follow the job.';
-    case 'completed':
-      return 'Job completed.';
-  }
-}
-
 /** Null when the lead has ended and there is no progress to show. */
 export function leadStep(status: VendorLead['status'], closed?: VendorLead['closed']): number | null {
   if (status === 'completed' || closed === 'completed') return 4;
@@ -66,6 +50,26 @@ export function placeName(slug: string | null | undefined): string | null {
     .replace(/^[a-z]+:/, '')
     .replace(/-/g, ' ')
     .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+/** "asked today", "asked 6 days ago", and a date once that says more. Counted in Lagos days. */
+export function askedAgo(iso: string, now: Date = new Date()): string {
+  const at = Date.parse(iso);
+  if (Number.isNaN(at)) return '';
+  const day = (ms: number) => Math.floor((ms + 3_600_000) / 86_400_000);
+  const days = day(now.getTime()) - day(at);
+  if (days <= 0) return 'asked today';
+  if (days === 1) return 'asked yesterday';
+  return days <= 30 ? `asked ${days} days ago` : `asked on ${shortDate(iso)}`;
+}
+
+/** The one thing to do next on a request, as the card says it. */
+export function requestAction(r: Pick<AppRequest, 'status' | 'ended' | 'underReview' | 'quotes'>, awaitingPayment: boolean): { text: string; yours: boolean } {
+  if (r.underReview) return { text: 'AskAlert is looking into it', yours: false };
+  if (r.ended) return { text: { refunded: 'Cancelled, with a full refund', cancelled: 'This request was cancelled', expired: 'It ran out of time' }[r.ended], yours: false };
+  if (awaitingPayment) return { text: 'Pay to confirm your booking', yours: true };
+  if (r.status === 'quotes_ready') return { text: r.quotes.length > 0 ? `Compare ${r.quotes.length} quote${r.quotes.length === 1 ? '' : 's'}` : 'See your quotes', yours: true };
+  return { text: { searching: 'We are finding vendors', asking: 'Waiting for quotes', booked: 'Follow the job', completed: 'Job completed' }[r.status], yours: false };
 }
 
 /** A date or timestamp as "17 Dec". Null when there is none. */

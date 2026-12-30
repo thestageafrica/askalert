@@ -9,7 +9,9 @@ import { VoiceToWords } from './voice-to-words';
 const LONGEST = 500;
 
 /** Optional: photos, and anything else the vendor should know, typed or spoken. */
-export function ExtrasStep({ words, photos, onWords, onPhotos }: {
+export function ExtrasStep({ askWords = true, words, photos, onWords, onPhotos }: {
+  /** Off when the step before already asked for them. */
+  askWords?: boolean;
   words: string;
   photos: readonly PickedPhoto[];
   onWords: (next: string) => void;
@@ -26,22 +28,22 @@ export function ExtrasStep({ words, photos, onWords, onPhotos }: {
     };
   }, []);
   return (
-    <ExtrasStepView words={words} photos={photos} options={options} onWords={onWords} onPhotos={onPhotos} />
+    <ExtrasStepView askWords={askWords} words={words} photos={photos} options={options} onWords={onWords} onPhotos={onPhotos} />
   );
 }
 
-export function ExtrasStepView({ words, photos, options, onWords, onPhotos }: Parameters<typeof ExtrasStep>[0] & { options: RequestMediaOptions | null }) {
+export function ExtrasStepView({ askWords = true, words, photos, options, onWords, onPhotos }: Parameters<typeof ExtrasStep>[0] & { options: RequestMediaOptions | null }) {
   return (
     <div className="space-y-5">
-      <StepIntro title="Want to show or tell us more?" body="You can skip this. A photo or a few words often gets you a better price the first time." />
+      <StepIntro title={askWords ? 'Want to show or tell us more?' : 'Want to add photos?'} body={askWords ? 'You can skip this. A photo or a few words often gets you a better price the first time.' : 'You can skip this. A photo often gets you a better price the first time.'} />
       {options ? <PhotoPicker photos={photos} max={options.photos} onChange={onPhotos} /> : <div className="h-24 rounded-2xl bg-card-muted motion-safe:animate-pulse" aria-label="Loading" />}
-      <div>
+      {askWords ? <div>
         <label htmlFor="request-words" className="text-sm font-extrabold text-foreground">Anything vendors should know?</label>
         <textarea id="request-words" value={words} maxLength={LONGEST} onChange={(event) => onWords(event.target.value)}
           className="mt-2 min-h-28 w-full rounded-xl border border-border bg-card px-3 py-2 text-base text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
           placeholder="For example: second floor, no lift" />
-      </div>
-      {options?.voice ? <VoiceToWords maxSeconds={options.voice_seconds} onWords={(said) => onWords(addWords(words, said, LONGEST))} /> : null}
+      </div> : null}
+      {askWords && options?.voice ? <VoiceToWords maxSeconds={options.voice_seconds} onWords={(said) => onWords(addWords(words, said, LONGEST))} /> : null}
     </div>
   );
 }

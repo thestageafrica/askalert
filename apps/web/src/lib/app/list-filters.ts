@@ -79,10 +79,21 @@ export function requestServiceOptions(requests: AppRequest[]): Option[] {
   return distinctOptions(requests.map((r) => [r.categorySlug, r.categoryName]));
 }
 
+/** The part of the list a request belongs to. */
+export type RequestGroup = 'waiting' | 'active' | 'booked' | 'ended';
+export function requestGroup(r: Pick<AppRequest, 'status' | 'ended' | 'underReview'>): RequestGroup {
+  // While AskAlert looks into a problem the job is not over.
+  if (r.underReview) return 'booked';
+  if (r.ended || r.status === 'completed') return 'ended';
+  if (r.status === 'quotes_ready') return 'waiting';
+  return r.status === 'booked' ? 'booked' : 'active';
+}
+
 export function filterRequests(requests: AppRequest[], f: ListFilters, now: number): AppRequest[] {
   return requests.filter((r) => {
     if (f.service && r.categorySlug !== f.service) return false;
-    if (f.status && r.status !== f.status) return false;
+    if (f.status && (r.ended ? 'ended' : r.status) !== f.status) return false;
+    if (f.tab && requestGroup(r) !== f.tab) return false;
     if (!inRange(r.createdAt, f.range, now)) return false;
     const items = (r.payload?.items ?? []).map((i) => i.serviceName);
     return matchesSearch(f.q, [r.title, r.categoryName, ...items]);

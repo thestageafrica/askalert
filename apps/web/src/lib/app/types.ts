@@ -125,6 +125,9 @@ export type AppRequestPayload = {
   forVendor?: string;
 };
 
+/** How a request ended without the job being done. 'expired': it ran out of time. */
+export type RequestEnding = 'refunded' | 'cancelled' | 'expired';
+
 export type AppRequest = {
   id: string;
   categorySlug: string;
@@ -134,7 +137,7 @@ export type AppRequest = {
   /** A dispute on this request's booking is open or being reviewed. */
   underReview?: boolean;
   /** What a decided dispute, or a cancellation, left behind. Shown instead of the usual status. */
-  ended?: 'refunded' | 'cancelled';
+  ended?: RequestEnding;
   involvement: InvolvementMode;
   answers: Record<string, unknown>;
   payload?: AppRequestPayload;

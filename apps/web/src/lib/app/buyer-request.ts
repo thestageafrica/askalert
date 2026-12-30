@@ -41,6 +41,8 @@ export type BuyerRequestDraft = {
   involvement: InvolvementMode;
   currentStep: BuyerRequestStepId;
   updatedAt: string;
+  /** When the first answer was given. Missing on a draft kept before this was added. */
+  startedAt?: string;
 };
 
 export const buyerRequestItemSchema = z.object({
@@ -132,24 +134,9 @@ export function emptyBuyerRequestDraft(
     involvement: 'match',
     currentStep: 'category',
     updatedAt: now,
+    startedAt: now,
     ...partial,
   };
-}
-
-export function stepIndex(step: BuyerRequestStepId): number {
-  return BUYER_REQUEST_STEPS.indexOf(step);
-}
-
-export function nextBuyerStep(step: BuyerRequestStepId): BuyerRequestStepId | null {
-  const index = stepIndex(step);
-  return index >= 0 && index < BUYER_REQUEST_STEPS.length - 1
-    ? BUYER_REQUEST_STEPS[index + 1]!
-    : null;
-}
-
-export function previousBuyerStep(step: BuyerRequestStepId): BuyerRequestStepId | null {
-  const index = stepIndex(step);
-  return index > 0 ? BUYER_REQUEST_STEPS[index - 1]! : null;
 }
 
 export function validateBuyerStep(

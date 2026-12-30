@@ -159,6 +159,19 @@ After the second round (migrations 509 to 514). The first four need no switch. F
 | U13 | Ivy Club, a shipment, "Who is interested" | Super admin, then Operations | Open it and compare the total with the top of the card | The same total, "1 person" for one. The price is there for the super admin only | Both |
 | U14 | The bell | Super admin | Open it. Mark one kind as read, then all | Notices of the same kind are one line with a number. The badge counts kinds, and goes | Before and after |
 
+## Requests (8 steps, round 4)
+
+| No. | Open | Account | Do this | You must see | Shot |
+|---|---|---|---|---|---|
+| R01 | `/app/requests/` on a phone | A buyer with old requests | Look at the first screen, then tap each chip | Search, Filters, chips with counts, then cards. No sideways scrolling | List |
+| R02 | The same page, Filters | The same | Pick a service and tap Show | The number on the button is the number of cards | Sheet |
+| R03 | An ended request | The same | Look at its old quotes | "No longer available". No button to select | Page |
+| R04 | The same, Send it again | The same | Check the review, pick a day and send | Its own service, details and area, then the new request. No other draft | Review |
+| R05 | `/app/new/` | The same | Start a Shortlets request and leave it. Open the page again | "Carry on where you stopped?" names the service and the day it was started | Card |
+| R06 | New request, Shortlets, Monthly stay | The same | Go from the first step to the last | No empty step. The step count is right | None |
+| R07 | New request, Tailoring | The same | Tap Continue without choosing who supplies the fabric | A message that names the question | Message |
+| R08 | Supabase SQL editor | You | Run the query in `docs/REQUEST_FLOW_AUDIT.md` | No rows, or the services to fix in Admin, Catalog | Result |
+
 ## If a step fails
 
 Write down the step number, the time, the account type (not the name), and what you saw. Take the screenshot. Do not retry a payment.

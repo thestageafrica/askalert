@@ -148,6 +148,7 @@ function mapStatus(
     ['completed', 'COMPLETED', 'WARRANTY', 'CLOSED'].includes(bookingStatus ?? '') ||
     lifecycle === 'COMPLETED' ||
     lifecycle === 'CANCELLED' ||
+    lifecycle === 'EXPIRED' ||
     lifecycle === 'CLOSED'
   ) {
     return 'completed';
@@ -216,6 +217,12 @@ function fromStructured(raw: Record<string, unknown>, areaSlug: string): AppRequ
       venueText: str(location.venueText) || str(raw.venueText) || undefined,
     },
   };
+}
+
+function endingOf(row: RemoteBuyerRequest): AppRequest['ended'] {
+  if (row.under_review === true) return undefined;
+  if (row.lifecycle === 'CANCELLED') return row.dispute_result === 'refunded' ? 'refunded' : 'cancelled';
+  return row.lifecycle === 'EXPIRED' ? 'expired' : undefined;
 }
 
 export function remoteRequestToAppRequest(row: RemoteBuyerRequest): AppRequest {
@@ -308,7 +315,7 @@ export function remoteRequestToAppRequest(row: RemoteBuyerRequest): AppRequest {
     title,
     status: mapStatus(row.status, row.mission_status, row.lifecycle, quotes.length > 0, row.booking?.status),
     underReview: row.under_review === true,
-    ended: row.under_review === true || row.lifecycle !== 'CANCELLED' ? undefined : row.dispute_result === 'refunded' ? 'refunded' : 'cancelled',
+    ended: endingOf(row),
     involvement: readInvolvement(payload),
     answers:
       typeof payload.answers === 'object' && payload.answers !== null
@@ -662,6 +669,7 @@ export async function acceptRemoteBuyerQuote(
     p_quote_id: quoteId,
   });
   if (error) {
+    if (error.message.includes('request_ended')) return { ok: false, error: 'This request has ended. You can send it again.' };
     if (error.message.includes('already_booked') || error.message.includes('quote_not_acceptable')) {
       return { ok: false, error: 'This quote is no longer available.' };
     }

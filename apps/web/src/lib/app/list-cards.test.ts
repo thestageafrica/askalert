@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { bookingStep, leadNote, leadStep, placeName, requestNote, shortDate } from './list-cards';
+import { askedAgo, bookingStep, leadNote, leadStep, placeName, requestAction, shortDate } from './list-cards';
+import { requestGroup } from './list-filters';
 import { attributesToSend, inspectionNeed, wantsInspection } from './buyer-request';
 
 describe('list cards', () => {
@@ -18,11 +19,21 @@ describe('list cards', () => {
     expect(bookingStep({ status: 'cancelled', currentStage: 'cancelled' })).toBeNull();
   });
 
-  it('formats places, dates and request notes', () => {
+  it('formats places and dates', () => {
     expect(placeName('lagos:lekki-phase-1')).toBe('Lekki Phase 1');
     expect(shortDate('2026-12-17')).toBe('17 Dec');
     expect(shortDate('')).toBeNull();
-    expect(requestNote({ status: 'booked', quotes: [] })).toContain('Booked');
+  });
+
+  it('groups a request, says its age, and one next action', () => {
+    const now = new Date('2026-12-30T10:00:00Z');
+    expect([askedAgo('2026-12-30T08:00:00Z', now), askedAgo('2026-12-29T22:59:00Z', now), askedAgo('2026-12-24T12:00:00Z', now), askedAgo('2026-11-01T12:00:00Z', now), askedAgo('', now)]).toEqual(['asked today', 'asked yesterday', 'asked 6 days ago', 'asked on 1 Nov', '']);
+    expect((['searching', 'asking', 'quotes_ready', 'booked', 'completed'] as const).map((status) => requestGroup({ status }))).toEqual(['active', 'active', 'waiting', 'booked', 'ended']);
+    expect(requestGroup({ status: 'completed', ended: 'expired' })).toBe('ended');
+    expect(requestGroup({ status: 'completed', underReview: true })).toBe('booked');
+    expect(requestAction({ status: 'quotes_ready', quotes: [{} as never] }, false)).toEqual({ text: 'Compare 1 quote', yours: true });
+    expect(requestAction({ status: 'completed', ended: 'expired', quotes: [] }, false)).toEqual({ text: 'It ran out of time', yours: false });
+    expect(requestAction({ status: 'booked', quotes: [] }, true).yours).toBe(true);
   });
 });
 
