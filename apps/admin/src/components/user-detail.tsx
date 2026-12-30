@@ -1,11 +1,12 @@
 'use client';
 
-import { RecordCode } from './record-code';
+import { PERSON_ID_WORDS } from '@askalert/core';
+import { useRecordCodes } from './record-code';
 import { Gate } from './gate';
 import { PaymentsList } from './payments/payment-links';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Button, Input, Select } from '@askalert/ui';
+import { Button, IdChip, Input, Select } from '@askalert/ui';
 import { adminRpc } from '../lib/admin-rpc';
 import { useAdminStore } from '../lib/admin-store';
 import { useOpsStore } from '../lib/ops-store';
@@ -15,7 +16,7 @@ import { statusLabel } from '../lib/status-tone';
 import { onceMore } from '../lib/once-more';
 import { offeredPlansSchema } from '../lib/plan-catalog';
 import { UserPlanPanel } from './user-plan-panel';
-import { PersonCards } from './person-cards';
+import { Avatar, PersonCards, type PersonCardsData } from './person-cards';
 import { ConfirmDialog, DetailLayout, EmptyState, ErrorState, KeyFacts, Notice, PageHeader, Panel, StatusBadge, Timeline } from './admin-ui';
 import { whatsappAccount } from '../lib/whatsapp-account';
 
@@ -205,6 +206,9 @@ export function UserDetailPage({ userId }: { userId: string }) {
   const [roleReason, setRoleReason] = useState('');
   const [roleNotice, setRoleNotice] = useState<string | null>(null);
 
+  const [person, setPerson] = useState<PersonCardsData | null>(null);
+  const codeOf = useRecordCodes([userId]);
+  useEffect(() => setPerson(null), [userId]);
   const [phoneInfo, setPhoneInfo] = useState<UserPhoneInfo | null>(null);
   const [releaseReason, setReleaseReason] = useState('');
   const [releaseNotice, setReleaseNotice] = useState<string | null>(null);
@@ -416,8 +420,6 @@ export function UserDetailPage({ userId }: { userId: string }) {
   const phoneE164 = user?.phoneE164 ?? '';
   const currentMeters = resetMode === 'buyer' ? BUYER_METERS : VENDOR_METERS;
 
-  const initials = (displayName.match(/[A-Za-z0-9]/g) ?? ['?']).slice(0, 2).join('').toUpperCase();
-
   const planNoticeView = (text: string | null, notifId: string | null, suppressed = false) =>
     text ? (
       <Notice tone="info">
@@ -432,15 +434,26 @@ export function UserDetailPage({ userId }: { userId: string }) {
       </Notice>
     ) : null;
 
+  const userCode = person?.buyer.user_code ?? codeOf(userId);
+  const joined = person?.buyer.joined_at ?? user?.createdAt;
   const header = (
     <PageHeader
       hero
       back={{ href: '/users/', label: 'Back to users' }}
       eyebrow="User"
-      title={displayName}
+      title={
+        <span className="flex items-center gap-3">
+          <Avatar name={person?.buyer.name || displayName} url={person?.buyer.photo_url ?? null} />
+          <span className="min-w-0 break-words">{displayName}</span>
+        </span>
+      }
       description={
         <>
-          <RecordCode id={userId} className="select-all text-sm text-surface" /> {email ? `${email} · ` : ''}
+          <span className="mb-2 flex min-h-7 flex-wrap items-center gap-2">
+            {userCode ? <IdChip dark label={PERSON_ID_WORDS.staffUser} code={userCode} /> : null}
+            {person?.buyer.club_code ? <IdChip dark label={PERSON_ID_WORDS.staffClub} code={person.buyer.club_code} /> : null}
+          </span>
+          {email ? `${email} · ` : ''}
           {phoneInfo?.active
             ? `Verified. ${whatsappAccount(phoneInfo.active.last4)}`
             : phoneE164
@@ -450,9 +463,7 @@ export function UserDetailPage({ userId }: { userId: string }) {
       }
       badges={
         <>
-          <span aria-hidden className="grid size-7 place-items-center rounded-full bg-orange-500 text-[11px] font-extrabold text-navy-900">
-            {initials}
-          </span>
+          {person ? <StatusBadge tone={person.buyer.deleted || person.buyer.suspended ? 'danger' : 'success'} className="!bg-surface/15 !text-surface">{person.buyer.deleted ? 'Account deleted' : person.buyer.suspended ? 'Suspended' : 'Active'}</StatusBadge> : null}
           {user && user.roles.length > 0 ? (
             user.roles.map((r) => (
               <StatusBadge key={r} tone="info" className="!bg-surface/15 !text-surface">
@@ -470,7 +481,7 @@ export function UserDetailPage({ userId }: { userId: string }) {
         onDark
         columns={3}
         items={[
-          { label: 'Joined', value: user?.createdAt ? new Date(user.createdAt).toLocaleDateString('en-NG') : '—' },
+          { label: 'Joined', value: joined ? new Date(joined).toLocaleDateString('en-NG', { timeZone: 'Africa/Lagos' }) : '—' },
           { label: 'Buyer wallet', value: buyerPlan ? formatMinor(buyerPlan.walletBalanceMinor) : '—' },
           { label: 'Vendor wallet', value: vendorPlan && hasVendorProfile ? formatMinor(vendorPlan.walletBalanceMinor) : '—' },
         ]}
@@ -481,7 +492,7 @@ export function UserDetailPage({ userId }: { userId: string }) {
 
   const main = (
     <>
-      {UUID_RE.test(id) ? <PersonCards userId={id} whatsapp={phoneInfo?.active ? `Verified. ${whatsappAccount(phoneInfo.active.last4)}` : 'Not verified'} /> : null}
+      {UUID_RE.test(id) ? <PersonCards userId={id} onLoaded={setPerson} whatsapp={phoneInfo?.active ? `Verified. ${whatsappAccount(phoneInfo.active.last4)}` : 'Not verified'} /> : null}
       <Panel
         id="plan"
         title="Plan & usage"

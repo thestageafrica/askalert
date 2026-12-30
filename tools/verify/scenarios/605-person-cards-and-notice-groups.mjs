@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { createAdmin, createVendor } from '../helpers.mjs';
 import { newBuyer } from '../p13x-fixtures.mjs';
@@ -16,6 +17,23 @@ export const setup = async ({ admin }) => {
 };
 
 export const tests = [
+  {
+    name: 'the membership ID is there only while the person is in the club, and migration 522 rolls back and applies again',
+    async run(ctx) {
+      const id = await newBuyer(ctx.admin);
+      const club = async () => (await cards(ctx, ctx.staff.admin_support, id)).buyer.club_code;
+      assert.equal(await club(), null);
+      await ctx.admin.query("insert into public.club_members (user_id, side) values ($1, 'import')", [id]);
+      assert.match(await club(), /^IVY-/);
+      const file = (dir, end) => readFileSync(new URL(`../../../supabase/${dir}/20261211000522_person_cards_membership_id${end}`, import.meta.url), 'utf8');
+      await ctx.admin.query(file('rollbacks', '.down.sql'));
+      assert.equal(await club(), undefined);
+      await ctx.admin.query(file('migrations', '.sql'));
+      assert.match(await club(), /^IVY-/);
+      await ctx.admin.query('delete from public.club_members where user_id = $1', [id]);
+      assert.equal(await club(), null);
+    },
+  },
   {
     name: 'the shape of the reported account: a buyer with two WhatsApp numbers and an application that was never sent',
     async run(ctx) {

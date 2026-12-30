@@ -12,7 +12,7 @@ import { ErrorState, KeyFacts, LoadingRows, Panel, StatusBadge } from './admin-u
 const planSchema = z.object({ name: z.string(), ends_at: z.string().nullable() }).nullable();
 export const personCardsSchema = z.object({
   buyer: z.object({
-    name: z.string(), user_code: z.string(), old_code: z.string(), joined_at: z.string(), deleted: z.boolean(), email_verified: z.boolean().nullable(), photo_url: z.string().nullable(), plan: planSchema,
+    name: z.string(), user_code: z.string(), club_code: z.string().nullish(), old_code: z.string(), joined_at: z.string(), deleted: z.boolean(), email_verified: z.boolean().nullable(), photo_url: z.string().nullable(), plan: planSchema,
     requests: z.number(), bookings: z.number(), disputes: z.number(), suspended: z.boolean(), blocked_in_chat: z.number(), last_active_at: z.string().nullable(),
   }),
   vendor: z.object({
@@ -31,7 +31,7 @@ const plan = (p: z.infer<typeof planSchema>) => (p ? `${p.name}${p.ends_at ? `, 
 const some = (list: string[], none: string) => (list.length === 0 ? none : list.length > 4 ? `${list.slice(0, 4).join(', ')} and ${list.length - 4} more` : list.join(', '));
 
 /** The approved photo, or the first letters of the name. */
-function Avatar({ name, url }: { name: string; url: string | null }) {
+export function Avatar({ name, url }: { name: string; url: string | null }) {
   const letters = name.split(/\s+/).map((word) => word[0] ?? '').slice(0, 2).join('').toUpperCase() || '?';
   return url
     // eslint-disable-next-line @next/next/no-img-element -- a public, approved photo of any size
@@ -100,7 +100,7 @@ export function PersonCardsView({ data, whatsapp }: { data: PersonCardsData; wha
 }
 
 /** Both cards of one person. Nothing here can be changed. */
-export function PersonCards({ userId, whatsapp }: { userId: string; whatsapp: string }) {
+export function PersonCards({ userId, whatsapp, onLoaded }: { userId: string; whatsapp: string; onLoaded?: (data: PersonCardsData) => void }) {
   const [data, setData] = useState<PersonCardsData | null | 'failed'>(null);
   const load = useCallback(async () => {
     const client = adminBrowserClient();
@@ -109,7 +109,8 @@ export function PersonCards({ userId, whatsapp }: { userId: string; whatsapp: st
     const res = await onceMore(() => adminRpc(client, 'admin_person_cards', { p_user_id: userId }));
     const parsed = personCardsSchema.safeParse(res.data);
     setData(parsed.success ? parsed.data : 'failed');
-  }, [userId]);
+    if (parsed.success) onLoaded?.(parsed.data);
+  }, [onLoaded, userId]);
   useEffect(() => {
     void load();
   }, [load]);

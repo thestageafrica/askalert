@@ -1,7 +1,7 @@
 'use client';
 
 /** The 24 hours in which AskAlert may write to this person on WhatsApp. The server decides what shows; this file only counts down. */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
 import { z } from 'zod';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { WindowSide, WindowState } from '@askalert/core';
@@ -67,7 +67,13 @@ export function windowView(w: Pick<WhatsAppWindow, 'closesAt' | 'endingHours'>, 
   };
 }
 
-export const closingTime = (at: number): string => new Date(at).toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', hour12: true });
+const lagosDay = (at: number): string => new Date(at).toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' });
+
+/** "3:52 pm", or "3:52 pm tomorrow" when it ends on the next day in Lagos. A window lasts 24 hours, so there is no later day. */
+export function closingTime(at: number, now: number): string {
+  const time = new Date(at).toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Africa/Lagos' });
+  return lagosDay(at) === lagosDay(now) ? time : `${time} tomorrow`;
+}
 
 const codeSchema = z.object({ code: z.string().regex(/^[2-9A-Z]{5}$/), expires_at: z.string(), server_now: z.string() });
 
@@ -97,6 +103,19 @@ export function useWindowCode(side: WindowSide, open: boolean): { code: string |
     return () => { live = false; window.clearTimeout(timer); };
   }, [open, retry, round, side]);
   return { ...state, retry };
+}
+
+/** What the card looked like last time on this phone, so its place is kept while the server answers. A word only: none, line or full. */
+export function useShownBefore(side: WindowSide, card: WhatsAppWindow['card'] | null): WhatsAppWindow['card'] {
+  const [seen, setSeen] = useState<WhatsAppWindow['card']>('none');
+  useLayoutEffect(() => {
+    const kept = window.localStorage.getItem(`aa_window_card_${side}`);
+    if (kept === 'line' || kept === 'full') setSeen(kept);
+  }, [side]);
+  useEffect(() => {
+    if (card) window.localStorage.setItem(`aa_window_card_${side}`, card);
+  }, [card, side]);
+  return seen;
 }
 
 export type WindowTap = 'dismissed' | 'opened' | 'mute' | 'unmute';

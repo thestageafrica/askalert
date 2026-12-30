@@ -24,7 +24,7 @@ export function StepUpDialog({ open, onClose, intro, confirmLabel, danger = fals
   }, []);
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange} title="Check it is you">
+    <Sheet open={open} onOpenChange={onOpenChange} title="Check it's you">
       <form
         className="space-y-3"
         onSubmit={(event) => {

@@ -17,7 +17,7 @@ vi.mock('../../lib/auth/auth-provider', () => ({ useAuth: () => ({ user: null })
 const html = renderToStaticMarkup;
 const nothing = () => undefined;
 
-describe('Check it is you', () => {
+describe('Check it\'s you', () => {
   it('has six numeric boxes, the first taking the autofilled code', () => {
     const out = html(<CodeBoxes label="Code" value="12" onChange={nothing} />);
     expect(out.match(/inputMode="numeric"/g)).toHaveLength(6);
@@ -56,7 +56,7 @@ describe('Check it is you', () => {
     const dialog = (open: boolean) =>
       html(<StepUpDialog open={open} onClose={nothing} intro="Why." confirmLabel="Remove number" danger busy={false} notice={null} onConfirm={nothing}>x</StepUpDialog>);
     expect(dialog(false)).toBe('');
-    expect(dialog(true)).toMatch(/role="dialog" aria-modal="true" aria-label="Check it is you"/);
+    expect(dialog(true)).toMatch(/role="dialog" aria-modal="true" aria-label="Check it&#x27;s you"/);
     expect(dialog(true)).toContain('items-end');
     expect(dialog(true)).not.toMatch(/type="submit"[^>]*from-orange-500/);
   });

@@ -56,6 +56,17 @@ export function MethodSwitch({ methods, value, onChange, disabled }: { methods: 
   );
 }
 
+/** Too many wrong codes. The server decides when it takes one again; the button only lets the person try. */
+function LockedOut({ onAgain }: { onAgain: () => void }) {
+  return (
+    <div role="alert" className="space-y-1 rounded-2xl border border-warning bg-warning/10 p-4 text-center">
+      <p className="text-sm font-extrabold text-foreground">Too many wrong codes</p>
+      <p className="text-sm text-foreground">To keep the account safe we take no codes for a while, usually 15 minutes. Then try again.</p>
+      <button type="button" className={QUIET} onClick={onAgain}>Try again</button>
+    </div>
+  );
+}
+
 export function TwoFactorChallenge({ need, whatsapp, onPassed, onSignOut }: { need: 'totp' | 'code' | 'frozen'; whatsapp?: boolean; onPassed: () => void; onSignOut: () => void }) {
   const { user } = useAuth();
   const [state, dispatch] = useReducer(challengeReducer, need === 'totp' ? 'totp' : 'code', startChallenge);
@@ -123,14 +134,17 @@ export function TwoFactorChallenge({ need, whatsapp, onPassed, onSignOut }: { ne
   const message = problem ? securityMessage(problem.code) : null;
   const help =
     state.recovery ? 'Enter one of your recovery codes.'
-    : state.method === 'totp' ? 'Enter the 6-digit code from your authenticator app.'
+    : state.method === 'totp' ? 'Enter the 6-digit code from your authenticator app'
     : state.method === 'whatsapp' ? 'Confirm on WhatsApp.'
     : emailed ? `We sent a code to ${maskEmail(user?.email)}. It works for 10 minutes.`
     : `Your password was right. We can email a code to ${maskEmail(user?.email)}.`;
 
   return (
-    <SecondStepShell title="Check it is you">
-      <p className="text-center text-sm text-muted-foreground">{help}</p>
+    <SecondStepShell title="Check it's you">
+      <div className="space-y-2 text-center">
+        <p className="text-sm text-muted-foreground">{help}</p>
+        {user?.email ? <p className="mx-auto w-fit max-w-full truncate rounded-full bg-card-muted px-3 py-1 text-xs font-semibold text-foreground">{maskEmail(user.email)}</p> : null}
+      </div>
       {passed ? (
         <div role="status" className="flex min-h-64 flex-col items-center justify-center gap-3 text-foreground">
           <span className="flex size-14 items-center justify-center rounded-full bg-success/15">
@@ -150,7 +164,7 @@ export function TwoFactorChallenge({ need, whatsapp, onPassed, onSignOut }: { ne
               dispatch({ type: 'method', method });
             }}
           />
-          <div className="min-h-64 space-y-3">
+          <div className={need === 'totp' ? 'space-y-3' : 'min-h-64 space-y-3'}>
             {state.method === 'email' && !emailed ? (
               <>
                 <Button type="button" className="min-h-11 w-full" loading={busy} disabled={wait > 0} onClick={() => void sendEmail()}>
@@ -170,15 +184,16 @@ export function TwoFactorChallenge({ need, whatsapp, onPassed, onSignOut }: { ne
                 {state.recovery ? (
                   <>
                     <CodeField label="Recovery code" value={state.code} onChange={(value) => dispatch({ type: 'code', value })} recovery />
-                    <p role="alert" className="min-h-6 text-sm font-semibold text-notice-danger-text">{message}</p>
+                    <p role="alert" className="min-h-6 text-sm font-semibold text-notice-danger-text">{locked ? null : message}</p>
                   </>
                 ) : (
                   <CodeBoxes
                     key={state.method}
-                    label="Code"
+                    label="6-digit code"
+                    hideLabel
                     autoFocus
                     disabled={busy || locked}
-                    error={message}
+                    error={locked ? null : message}
                     value={state.code}
                     onChange={(value) => {
                       setProblem(null);
@@ -188,13 +203,9 @@ export function TwoFactorChallenge({ need, whatsapp, onPassed, onSignOut }: { ne
                   />
                 )}
                 <Button type="submit" className="min-h-11 w-full" loading={busy} disabled={locked}>
-                  Continue
+                  Verify
                 </Button>
-                {locked ? (
-                  <button type="button" className={`${QUIET} w-full`} onClick={() => setProblem(null)}>
-                    Try again
-                  </button>
-                ) : null}
+                {locked ? <LockedOut onAgain={() => setProblem(null)} /> : null}
               </form>
             ) : null}
             {/* Kept once opened: switching back and forth must not spend another code. */}
@@ -217,7 +228,7 @@ export function TwoFactorChallenge({ need, whatsapp, onPassed, onSignOut }: { ne
         </>
       )}
       {need === 'totp' && !passed ? (
-        <>
+        <div className="flex flex-wrap items-center justify-center gap-x-6">
           <button
             type="button"
             className={QUIET}
@@ -228,17 +239,14 @@ export function TwoFactorChallenge({ need, whatsapp, onPassed, onSignOut }: { ne
           >
             {state.recovery ? 'Use my authenticator app' : 'Use a recovery code'}
           </button>
-          <p className="text-center text-sm text-muted-foreground">
-            Lost your app and your codes?{' '}
-            <Link href="/contact/" className="font-semibold underline underline-offset-2">
-              Contact support
-            </Link>
-          </p>
-        </>
+          <Link href="/contact/" className={QUIET}>
+            Lost your device?
+          </Link>
+        </div>
       ) : null}
       <p className="flex items-center justify-center gap-2 text-center text-xs text-muted-foreground">
         <LockGlyph />
-        This extra step helps keep your account yours.
+        AskAlert never asks for this code by message.
       </p>
       {signOut}
     </SecondStepShell>

@@ -60,7 +60,7 @@ export function FreshCheckFields({ value, onChange, heading = true }: { value: P
       {heading ? (
         <p className="flex items-center gap-2 text-sm font-extrabold text-foreground">
           <LockGlyph />
-          Check it is you
+          Check it&apos;s you
         </p>
       ) : null}
       {hasPassword === null ? <p role="status" className="min-h-11 text-sm text-muted-foreground">Loading…</p> : null}

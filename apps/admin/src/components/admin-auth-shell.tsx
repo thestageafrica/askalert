@@ -9,7 +9,8 @@ const formCardClassName = [
   'lg:border-transparent lg:shadow-[0_32px_90px_rgba(0,0,0,0.5)]',
   '[&_input]:bg-surface [&_input]:text-navy-900 [&_input]:placeholder:text-navy-900/40',
   'dark:[&_input]:bg-surface dark:[&_input]:text-navy-900 dark:[&_input]:placeholder:text-navy-900/40',
-  '[&_label]:text-navy-900',
+  // The card is light in both themes, so what sits on it must not follow the dark theme.
+  '[&_label]:text-navy-900 [&_legend]:text-navy-900 [&_[role=alert]]:text-danger',
 ].join(' ');
 
 export function AdminAuthShell({
@@ -18,7 +19,7 @@ export function AdminAuthShell({
   children,
 }: {
   title: string;
-  subtitle: string;
+  subtitle: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -43,7 +44,7 @@ export function AdminAuthShell({
             <h1 className="mt-6 text-2xl font-extrabold tracking-tight text-navy-900 sm:text-3xl">
               {title}
             </h1>
-            <p className="mt-2 text-sm leading-relaxed text-navy-900/65">{subtitle}</p>
+            <div className="mt-2 text-sm leading-relaxed text-navy-900/75">{subtitle}</div>
             <div className="mt-6">{children}</div>
           </div>
 

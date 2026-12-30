@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { z } from 'zod';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { PERSON_ID_WORDS as W } from '@askalert/core';
-import { cn } from '@askalert/ui';
+import { IdChip, cn } from '@askalert/ui';
 import { useAuth } from '../../lib/auth/auth-provider';
 import { authClient } from '../../lib/auth/supabase-auth';
 import { CopyButton } from '../auth/copy-button';
@@ -25,22 +25,21 @@ async function loadMyIds(userId: string, kind: keyof Ids): Promise<Ids | null> {
   return parsed.data;
 }
 
-export function MyIdView({ code, kind = 'user', look = 'card' }: { code: string; kind?: keyof Ids; look?: 'card' | 'dark' | 'line' }) {
+export function MyIdView({ code, kind = 'user', look = 'card' }: { code: string; kind?: keyof Ids; look?: 'card' | 'line' }) {
   const title = kind === 'club' ? W.clubTitle : W.userTitle;
-  const dark = look === 'dark';
   return (
-    <div className={cn('flex flex-wrap items-center gap-x-2', look === 'card' && 'rounded-2xl border border-border/60 bg-card px-4 py-3', dark && 'mt-4 rounded-2xl border border-surface/15 bg-surface/10 px-3 py-1')}>
-      <p className={cn('text-sm', dark ? 'text-surface/80' : 'text-muted-foreground')}>
-        {title}: <span className={cn('select-all whitespace-nowrap font-mono font-extrabold', dark ? 'text-surface' : 'text-foreground')}>{code}</span>
+    <div className={cn('flex flex-wrap items-center gap-x-2', look === 'card' && 'rounded-2xl border border-border/60 bg-card px-4 py-3')}>
+      <p className="text-sm text-muted-foreground">
+        {title}: <span className="select-all whitespace-nowrap font-mono font-extrabold text-foreground">{code}</span>
       </p>
-      <CopyButton text={code} label={W.copy} className={cn('px-3 text-sm', dark && '!text-surface hover:!bg-surface/10')} />
-      <p className={cn('w-full pb-1 text-xs', dark ? 'text-surface/75' : 'text-muted-foreground')}>{kind === 'club' ? W.clubHint : W.userHint}</p>
+      <CopyButton text={code} label={W.copy} className="px-3 text-sm" />
+      <p className="w-full pb-1 text-xs text-muted-foreground">{kind === 'club' ? W.clubHint : W.userHint}</p>
     </div>
   );
 }
 
 /** The signed-in person's own ID. Nothing for a visitor, while loading, or when it cannot be read. */
-export function MyId({ kind = 'user', look }: { kind?: keyof Ids; look?: 'card' | 'dark' | 'line' }) {
+export function MyId({ kind = 'user', look }: { kind?: keyof Ids; look?: 'card' | 'line' }) {
   const { user } = useAuth();
   const userId = user?.id ?? null;
   const [mine, setMine] = useState<{ userId: string; code: string | null } | null>(null);
@@ -53,4 +52,32 @@ export function MyId({ kind = 'user', look }: { kind?: keyof Ids; look?: 'card' 
     };
   }, [kind, userId]);
   return mine?.code && mine.userId === userId ? <MyIdView code={mine.code} kind={kind} look={look} /> : null;
+}
+
+/** Both IDs as small chips on the dark menu header. The line keeps its height while they load, so nothing below moves. */
+export function MyIdChipsView({ ids }: { ids: Ids | null }) {
+  return (
+    <div className="mt-2">
+      <div className="flex min-h-7 flex-wrap items-center gap-2" aria-busy={ids === null}>
+        {ids?.user ? <IdChip dark label={W.chipUser} code={ids.user} /> : ids === null ? <span aria-hidden className="h-7 w-40 rounded-full bg-surface/10 motion-safe:animate-pulse" /> : null}
+        {ids?.club ? <IdChip dark label={W.chipClub} code={ids.club} /> : null}
+      </div>
+      <p className="mt-1.5 text-xs text-surface/70">{W.userHint}</p>
+    </div>
+  );
+}
+
+export function MyIdChips() {
+  const { user } = useAuth();
+  const userId = user?.id ?? null;
+  const [mine, setMine] = useState<{ userId: string; ids: Ids } | null>(null);
+  useEffect(() => {
+    if (!userId) return undefined;
+    let live = true;
+    void loadMyIds(userId, 'user').then((ids) => live && setMine({ userId, ids: ids ?? { user: null, club: null } }));
+    return () => {
+      live = false;
+    };
+  }, [userId]);
+  return userId ? <MyIdChipsView ids={mine?.userId === userId ? mine.ids : null} /> : null;
 }

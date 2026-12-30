@@ -167,3 +167,15 @@
 .dark .google-maps-mark {
   color: #ffffff;
 }
+
+/* A wrong code: the six boxes shake once. */
+@keyframes code-shake {
+  20%,
+  60% {
+    transform: translateX(-6px);
+  }
+  40%,
+  80% {
+    transform: translateX(6px);
+  }
+}

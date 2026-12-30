@@ -4,6 +4,9 @@ export const PERSON_ID_WORDS = {
   userHint: 'Quote this ID if you contact support.',
   clubTitle: 'Your membership ID',
   clubHint: 'Quote this ID if you ask us about an Ivy Club order.',
+  /** On the small chips. */
+  chipUser: 'ID',
+  chipClub: 'Club ID',
   copy: 'Copy',
   copied: 'Copied',
   notSecret: 'It is not a password and nobody can sign in with it.',

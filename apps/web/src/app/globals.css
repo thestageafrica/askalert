@@ -17,6 +17,16 @@
   to { transform: none; }
 }
 
+@keyframes window-pop {
+  from { transform: scale(0.6); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+
+@keyframes window-tick {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+
 @keyframes bob {
   0%,
   100% {

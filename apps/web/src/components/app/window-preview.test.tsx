@@ -15,7 +15,7 @@ describe('the preview of the WhatsApp card', () => {
       for (const state of ['open', 'ending', 'closed'] as const) {
         const html = renderToStaticMarkup(<WindowPreview side={side} start={state} />);
         expect(html).toContain(WINDOW_COPY.card[state].title);
-        expect(html).toContain(WINDOW_COPY.cardText[side][state]);
+        expect(html).toContain(WINDOW_COPY.cardText[side][state].replace("'", '&#x27;'));
         expect(html).toContain('Nothing is saved or sent');
         expect(html).not.toContain('wa.me');
       }

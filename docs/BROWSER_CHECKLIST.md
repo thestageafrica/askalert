@@ -134,7 +134,7 @@ After the second round (migrations 509 to 514). The first four need no switch. F
 | No. | Open | Account | Do this | You must see | Shot |
 |---|---|---|---|---|---|
 | W01 | `/app/?window_preview=open` | Super admin, signed in to the app with the authenticator code | Press "Open", "Ending soon" and "Closed" | The three cards, with the line "Preview. Only you see this. Nothing is saved or sent." No switch is needed | Each card |
-| W02 | The same page | Super admin | Press "Show the pull-up", then its green or orange button, then "Not now" | The pull-up slides up. The button only closes it: WhatsApp does not open | Pull-up |
+| W02 | The same page | Super admin | Press "Show the pull-up", then "Open WhatsApp". Then press "Show the success" | Three steps and the message that will be sent. The button only closes it: WhatsApp does not open. The success has a tick and the time left | Both |
 | W03 | `/vendor/?window_preview=closed` | Super admin who is also a vendor | Look | The same card with the vendor's words | Card |
 | W04 | `/app/?window_preview=open` | Any other person, or signed out | Look | The normal home page. No preview | Page |
 | W05 | `docs/TEST_CONFIRM_BUTTON.md` | You and a test buyer | Run its query, then look at each case | The button on case C only | Case C and D |

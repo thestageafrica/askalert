@@ -1,6 +1,9 @@
 export { cn } from './lib/cn';
 export { ThemeProvider, useTheme } from './theme-provider';
 export { Button } from './button';
+export { CodeBoxes } from './code-boxes';
+export { CODE_LENGTH, eraseDigit, typeDigits } from './code-digits';
+export { IdChip } from './id-chip';
 export { Chip } from './chip';
 export { Badge } from './badge';
 export { Card } from './card';

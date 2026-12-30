@@ -387,6 +387,7 @@ Every switch behind a legal question stays off, and nothing here changes how mon
 | No. | Part | What it does | To undo it | What does not come back |
 |---|---|---|---|---|
 | 521 | G1 | One-time codes for the WhatsApp pull-up. Seconds to cancel a chat message typed on WhatsApp. Setting `relay_undo_seconds` (10, from 0 to 30) | Rollback file | Unused codes, and the record of taps that opened a window |
+| 522 | G2 | The staff page of one person also gets the membership ID | Rollback file | Nothing is lost |
 
 ## Functions and apps
 
@@ -395,6 +396,7 @@ Every switch behind a legal question stays off, and nothing here changes how mon
 | `process-jobs` | G1 | Reads the code, holds the message, and waits for it. It also holds the allowlist fix of the Plug follow-up, part 2 |
 | Web | G1 | The pull-up asks for a code and opens WhatsApp with the new message |
 | Admin | G1 | Settings, WhatsApp first contact: the text of "You're all set" |
+| Web and admin | G2 | The WhatsApp card and pull-up, the ID chips, "Check it's you". They work before 522 too: the membership ID just does not show in Admin |
 
 - **Between the steps:** with 521 applied and the old `process-jobs`, chat works as today. With the new `process-jobs` and no 521, chat works as today and the pull-up's message is answered with "That link has expired".
 - **Deploy `process-jobs` before the web app.** The old bot does not know the new message and would pass it on to a chat.
