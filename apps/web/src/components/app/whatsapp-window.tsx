@@ -127,8 +127,8 @@ export function WhatsAppWindowCard({ side }: { side: WindowSide }) {
   const { window: w, now, tap } = useWhatsAppWindow(side);
   const pull = usePullUp(w, true);
   const preview = useWindowPreview();
-  if (preview) return <WindowPreview side={side} start={preview} />;
   const seen = useShownBefore(side, w ? w.card : null);
+  if (preview) return <WindowPreview side={side} start={preview} />;
   if (isWhatsAppPlaceholder()) return null;
   // The place is kept from the first paint for someone who had the card last time, so the page does not jump.
   if (!w) return seen === 'none' ? null : <div aria-hidden data-testid="window-place" className={cn(seen === 'full' ? cn(homeCard, FULL_HEIGHT, 'bg-card-muted motion-safe:animate-pulse') : 'min-h-11')} />;
