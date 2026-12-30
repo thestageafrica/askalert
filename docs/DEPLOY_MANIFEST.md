@@ -7,6 +7,7 @@
 | First | 481 to 504 | `70d6046` | The migrations are in production, as the owner reported |
 | Second | 505 to 514 | `09607d52415b81c5f5e7276d393b42db11b9d6ee` | Next. Not pushed, applied or deployed. The full database check gave 2,130 passed and 1 failed on `8f2bf93`. That one was a test fault, and only that test changed since |
 | Third | 515 to 519 | `38484ddc18d9e9c79f5f323c87407936de2361fe` | After the second. Not pushed, applied or deployed. The full database check passed on the same files |
+| Plug follow-up | 520 | On local main, in neither commit above | Later. Must be applied before `plug_enabled` is ever switched on |
 
 **GitHub main now:** `03253a20fd574b4a410fea9207b4c88e07bdf8fa` (the Ivy Club picture fix). The second round's commit comes after it, and the third round's comes after the second. Both are normal pushes: never force one.
 
@@ -125,7 +126,7 @@ Also in Supabase, Database, Publications: `supabase_realtime` must list the `not
 
 | Switch | State | What it waits for |
 |---|---|---|
-| `plug_enabled` | **OFF** | The lawyer, the privacy sentence published and recorded, `PLUG_LINK_SECRET` |
+| `plug_enabled` | **OFF** | The lawyer, the privacy sentence published and recorded, `PLUG_LINK_SECRET`, and migration 520 (the "Plug follow-up" section) |
 | `plug_referral_code_field` | **OFF** | The same |
 | `prize_draw_enabled` | **OFF** | The lawyer's sign-off, `PRIZE_WINNER_KEY` |
 | `staged_payout` | **OFF** | Approved wording, your yes to the fee, a test payment |
@@ -310,3 +311,36 @@ Undo from the highest number down. Never one in the middle.
 7. Supabase, database logs: no error that repeats and names `my_person_ids`, `admin_record_people` or `get_plan_state_for_user`.
 
 **Go back** (web and admin first, in Cloudflare) if new people cannot sign up, or a page does not open for many people. If sign-up itself fails after 516, that is the one reason to take 516 off: first 519, 518 and 517, then 516.
+
+# PLUG FOLLOW-UP: migration 520
+
+**Apply it before `plug_enabled` is ever switched on.** It is not in the second or the third round's commit, and neither round needs it. Nothing here is pushed, applied or deployed.
+
+**Do not mix the rounds.** Local main holds 520, so `pnpm db:push` from local main would apply it together with everything before it. Run the second and third rounds only from a copy of their own commits.
+
+| No. | What it does | To undo it | What does not come back |
+|---|---|---|---|
+| 520 | One order for reward credit: the oldest reward first, then the lower step, then the id. Spending, taking back and ending follow it. No reward and no balance changes when it is applied | Rollback file | Nothing |
+
+- Edge functions, workers, secrets, settings, switches, web and admin: **none**.
+
+## The order, Plug follow-up
+
+1. `select max(version) from supabase_migrations.schema_migrations;` must say `20261211000519`.
+2. Run this in the SQL editor. It only reads. All four answers must be `true`. Any `false`: do not push.
+
+   ```sql
+   select position('order by vested_at, id for update loop' in pg_get_functiondef('public.plug_reward_spend()'::regprocedure)) > 0 as spend_ready,
+          position('x(step, kind, value, needs, friends) order by 1, 2 desc' in pg_get_functiondef('public.plug_refresh(uuid, text)'::regprocedure)) > 0 as take_back_ready,
+          position('order by expires_at limit greatest(p_limit, 1)' in pg_get_functiondef('public.plug_run(integer)'::regprocedure)) > 0 as end_ready,
+          not enabled as plug_is_off
+     from public.feature_switches where key = 'plug_enabled';
+   ```
+
+3. `pnpm db:push` from a copy of the commit that holds 520.
+4. Run this. Both answers must be `true`.
+
+   ```sql
+   select position('order by vested_at, step, id for update loop' in pg_get_functiondef('public.plug_reward_spend()'::regprocedure)) > 0 as spend_done,
+          position('order by expires_at, vested_at, step, id' in pg_get_functiondef('public.plug_run(integer)'::regprocedure)) > 0 as end_done;
+   ```

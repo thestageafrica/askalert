@@ -332,6 +332,7 @@ money off a plan or a free plan month. They cannot be turned into money.
   number cannot be brought in twice. Is that allowed under the NDPA, and for how long?]
 - [Rewards end after a set time, and are taken back when the friend's job is refunded or lost in a dispute. Credit already spent is
   never charged. Reward terms are needed before the switch goes on.]
+- [Order of reward credit, for the reward terms. Draft: "We use reward credit before credit you bought. The oldest reward is used first; if two came at the same moment, the one from the lower step is used first. Rewards are taken back in the same order."]
 - [A friend's first name is shown to the person who invited them only if the friend turned that on.]
 - [While invites are on, we keep a one-way mark of the card behind each payment, made from its first six and last four digits and its end
   date. It is used only to see whether a person and the friend they brought pay with the same card. The digits are not kept. We also
