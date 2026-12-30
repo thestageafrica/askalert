@@ -16,7 +16,7 @@ import {
   openRemoteWarrantyClaim,
   type RemoteInspectionBooking,
 } from '../../lib/app/buyer-remote';
-import { InvoicePullUp } from './invoice-pull-up';
+import { CheckoutFlow } from './checkout-flow';
 import { RatingForm } from '../vendor-card/rating-form';
 import { authClient } from '../../lib/auth/supabase-auth';
 import { webSupabaseEnabled } from '../../lib/supabase-browser';
@@ -129,7 +129,7 @@ export function InspectionJourney({
       setError(started.error);
       return;
     }
-    // Step 2: the checkout pull-up first; its button leads to the invoice.
+    // Step 2: the checkout sheet shows the invoice, with the Pay button.
     setPullUpPaymentId(started.paymentId);
   };
 
@@ -148,7 +148,7 @@ export function InspectionJourney({
 
   return (
     <section className="rounded-[1.5rem] border border-border/70 bg-card p-4 shadow-sm">
-      <InvoicePullUp paymentId={pullUpPaymentId} onClose={() => setPullUpPaymentId(null)} />
+      <CheckoutFlow target={pullUpPaymentId ? { paymentId: pullUpPaymentId } : null} onClose={() => setPullUpPaymentId(null)} />
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-xs font-bold uppercase tracking-wide text-orange-text">Inspection</p>

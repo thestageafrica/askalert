@@ -44,9 +44,10 @@ describe('refund rules before paying', () => {
     expect(rules).toBeLessThan(page.indexOf('onClick={() => void handlePay()}\n'.trim()));
   });
 
-  it('both payment pull-ups pass them to the sheet, which draws them before its button', () => {
-    expect(read('./invoice-pull-up.tsx')).toContain('<RefundRules target={paymentId ? { paymentId } : null} />');
-    expect(read('./checkout-sheet.tsx')).toContain('<RefundRules target={open ? { quoteId: quote.id } : null} />');
+  it('both steps of the checkout sheet have them, and the sheet draws them before its button', () => {
+    const flow = read('./checkout-flow.tsx');
+    expect(flow).toContain('<RefundRules target={{ paymentId }} />');
+    expect(flow).toContain("<RefundRules target={target && 'quoteId' in target ? { quoteId: target.quoteId } : null} />");
     const sheet = read('./payment-pull-up.tsx');
     expect(sheet.indexOf('{children}')).toBeGreaterThan(-1);
     expect(sheet.indexOf('{children}')).toBeLessThan(sheet.indexOf('onClick={onConfirm}'));

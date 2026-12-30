@@ -17,9 +17,11 @@ import {
   type BookingPlan,
   type VendorJobCard,
 } from '../../lib/app/booking-plan';
+import { NO_PAYMENT_FAILURE, describeCheckoutFailure } from '../../lib/app/checkout-start';
 import { StageBar } from './stage-bar';
-import { InvoicePullUp } from '../app/invoice-pull-up';
-import { BookingPlanCheck, PayoutPartsCard } from './payout-parts';
+import { CheckoutFlow, type CheckoutStart, type CheckoutTarget } from '../app/checkout-flow';
+import { chooseSplit } from '../../lib/app/payout-parts';
+import { PayoutPartsCard } from './payout-parts';
 import { SupportId } from '../app/support-id';
 import { NextActionCard } from './next-action-card';
 import { BookingTimeline } from './booking-timeline';
@@ -65,8 +67,10 @@ export function BookingPanel({ requestId, vendorName, reference, onBooking, turn
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [pullUpPaymentId, setPullUpPaymentId] = useState<string | null>(null);
-  const [planCheckId, setPlanCheckId] = useState<string | null>(null);
+  /** What the one checkout sheet is open for. It is drawn beside the page below, so a refresh of the page never touches it. */
+  const [checkout, setCheckout] = useState<CheckoutTarget | null>(null);
+  const planRef = useRef<BookingPlan | null>(null);
+  const running = useRef(false);
   const bookingIdRef = useRef<string | null>(null);
   const versionRef = useRef<number | null>(null);
 
@@ -97,6 +101,7 @@ export function BookingPanel({ requestId, vendorName, reference, onBooking, turn
       return;
     }
     versionRef.current = result.plan.state_version;
+    planRef.current = result.plan;
     setLoad({ status: 'ready', plan: result.plan });
     const isClosed = result.plan.current_stage === 'cancelled' || result.plan.current_stage === 'expired';
     if (isClosed && result.plan.caller_role !== 'admin') {
@@ -151,8 +156,10 @@ export function BookingPanel({ requestId, vendorName, reference, onBooking, turn
   const run = useCallback(
     async (action: BookingAction, input: ActionInput) => {
       const client = authClient();
-      if (!client || load.status !== 'ready') return;
+      // One at a time: a second tap in the same moment does nothing.
+      if (!client || load.status !== 'ready' || running.current) return;
       const plan = load.plan;
+      running.current = true;
       setBusy(true);
       setError(null);
       setNotice(null);
@@ -163,15 +170,16 @@ export function BookingPanel({ requestId, vendorName, reference, onBooking, turn
       } else {
         result = await runBookingAction(client, plan, action, input);
       }
+      running.current = false;
       setBusy(false);
       if (result.ok) {
         if ('checkFirst' in result && result.checkFirst) {
           await refresh();
-          setPlanCheckId(plan.booking_id);
+          setCheckout({ bookingId: plan.booking_id });
           return;
         }
         if ('paymentId' in result && result.paymentId) {
-          setPullUpPaymentId(result.paymentId);
+          setCheckout({ paymentId: result.paymentId });
           return;
         }
         if ('message' in result && result.message) setNotice(result.message);
@@ -185,79 +193,111 @@ export function BookingPanel({ requestId, vendorName, reference, onBooking, turn
     [load, refresh],
   );
 
-  if (load.status === 'loading') {
-    return (
-      <div aria-busy="true" aria-label="Loading booking" className="space-y-3">
-        <Skeleton className="h-16 w-full rounded-[1.35rem]" />
-        <Skeleton className="h-28 w-full rounded-[1.5rem]" />
-      </div>
-    );
-  }
-  if (load.status === 'none') return null;
-  if (load.status === 'error') {
-    return (
-      <div role="alert" className="rounded-[1.5rem] border border-border bg-card p-4 text-sm">
-        <p className="font-semibold text-foreground">{load.message}</p>
-        <Button type="button" variant="secondary" className="mt-3 min-h-11" onClick={() => void refresh()}>
-          Try again
-        </Button>
-      </div>
-    );
-  }
-
-  const { plan } = load;
-  /** Chosen: the pay button makes the invoice. */
-  const payAfterPlan = () => {
-    setPlanCheckId(null);
-    if (plan.next_action) void run(plan.next_action, { splitChosen: true });
+  /** Keeps the buyer's choice, then makes the invoice for it, or finds the one that is there. */
+  const startJob = async (startPct: number): Promise<CheckoutStart> => {
+    const client = authClient();
+    const plan = planRef.current;
+    const pay = plan?.next_action;
+    if (!client) return { ok: false, failure: describeCheckoutFailure('not_signed_in') };
+    if (!plan || !pay || !['pay_balance', 'pay_service'].includes(pay.key)) {
+      return { ok: false, failure: { code: 'payment_not_due', text: 'This payment is not due any more. Close this and check your booking.', action: 'none' } };
+    }
+    if (!(await chooseSplit(client, plan.booking_id, startPct))) {
+      return { ok: false, failure: describeCheckoutFailure('plan_changed') };
+    }
+    const result = await runBookingAction(client, plan, pay, { splitChosen: true });
+    if (result.ok) return 'paymentId' in result && result.paymentId ? { ok: true, paymentId: result.paymentId } : { ok: false, failure: NO_PAYMENT_FAILURE };
+    if (result.stale) void refresh();
+    return { ok: false, failure: { code: 'not_started', text: result.error, action: 'continue' } };
   };
-  if (closed) {
+
+  const sheet = (
+    <CheckoutFlow
+      target={checkout}
+      onClose={() => {
+        setCheckout(null);
+        void refresh();
+      }}
+      heading="Before you pay"
+      start={startJob}
+    />
+  );
+
+  return (
+    <>
+      {page()}
+      {sheet}
+    </>
+  );
+
+  function page() {
+    if (load.status === 'loading') {
+      return (
+        <div aria-busy="true" aria-label="Loading booking" className="space-y-3">
+          <Skeleton className="h-16 w-full rounded-[1.35rem]" />
+          <Skeleton className="h-28 w-full rounded-[1.5rem]" />
+        </div>
+      );
+    }
+    if (load.status === 'none') return null;
+    if (load.status === 'error') {
+      return (
+        <div role="alert" className="rounded-[1.5rem] border border-border bg-card p-4 text-sm">
+          <p className="font-semibold text-foreground">{load.message}</p>
+          <Button type="button" variant="secondary" className="mt-3 min-h-11" onClick={() => void refresh()}>
+            Try again
+          </Button>
+        </div>
+      );
+    }
+
+    const { plan } = load;
+    if (closed) {
+      return (
+        <div className="space-y-4">
+          {plan.caller_role === 'vendor' ? <SupportId id={plan.support_id} /> : null}
+          <ClosedBookingCard bookingId={plan.booking_id} closed={closed} onChanged={() => void refresh()} />
+          {webSupabaseEnabled() ? <BookingLinksCard plan={plan} /> : null}
+          <BookingTimeline plan={plan} vendorName={vendorName} />
+        </div>
+      );
+    }
     return (
       <div className="space-y-4">
-        {plan.caller_role === 'vendor' ? <SupportId id={plan.support_id} /> : null}
-        <ClosedBookingCard bookingId={plan.booking_id} closed={closed} onChanged={() => void refresh()} />
+        <StageBar plan={plan} />
+        <SupportId id={plan.caller_role === 'vendor' ? plan.support_id : (reference ?? plan.support_id)} />
+        {plan.viewing && plan.caller_role === 'buyer' ? (
+          <p role="note" className="rounded-[1.5rem] border border-orange-500/40 bg-orange-500/10 p-4 text-sm font-semibold text-foreground">
+            {RENT_NOTICE}
+          </p>
+        ) : null}
+        {plan.visit_case_open ? (
+          <p role="status" className="rounded-[1.5rem] border border-orange-500/40 bg-orange-500/10 p-4 text-sm font-semibold text-foreground">
+            AskAlert is reviewing this visit. Nothing was cancelled or refunded. Our team will contact you to check what happened.
+          </p>
+        ) : null}
+        {plan.price_case || plan.refund_awaiting_minor ? (
+          <p role="status" className="rounded-[1.5rem] border border-orange-500/40 bg-orange-500/10 p-4 text-sm font-semibold text-foreground">
+            {plan.refund_awaiting_minor
+              ? plan.caller_role === 'vendor'
+                ? 'AskAlert is checking a refund on this booking. Your earnings on it are paused until it is decided.'
+                : `Your refund of ${money(plan.refund_awaiting_minor)} is being checked by our team. It goes back to the way you paid.`
+              : 'AskAlert is checking this booking. Our team will contact you. Nothing has been refunded yet.'}
+          </p>
+        ) : null}
+        <VisitCard plan={plan} />
+        {webSupabaseEnabled() ? <VisitPhotoCard plan={plan} onChanged={() => void refresh()} /> : null}
+        <ArrivalCodeCard plan={plan} />
+        {showsCheckIn(plan) ? <VendorCheckInCard plan={plan} busy={busy} error={error} onRun={(a, i) => void run(a, i)} /> : null}
+        {plan.review ? plan.caller_role === 'vendor' ? <ReviewCard review={plan.review} role={plan.caller_role} /> : <OwnRating bookingId={plan.booking_id} /> : null}
+        <NextActionCard plan={plan} busy={busy} error={showsCheckIn(plan) ? null : error} notice={notice} onRun={(a, i) => void run(a, i)} />
+        <PayoutPartsCard bookingId={plan.booking_id} version={plan.state_version} />
+        <JobTimeCard plan={plan} />
+        <JobQuoteCard plan={plan} />
+        {plan.caller_role === 'vendor' && card ? <VendorJobCardView plan={plan} card={card} /> : null}
         {webSupabaseEnabled() ? <BookingLinksCard plan={plan} /> : null}
         <BookingTimeline plan={plan} vendorName={vendorName} />
       </div>
     );
   }
-  return (
-    <div className="space-y-4">
-      <InvoicePullUp paymentId={pullUpPaymentId} onClose={() => setPullUpPaymentId(null)} />
-      <BookingPlanCheck bookingId={planCheckId} onClose={() => setPlanCheckId(null)} onConfirmed={payAfterPlan} />
-      <StageBar plan={plan} />
-      <SupportId id={plan.caller_role === 'vendor' ? plan.support_id : (reference ?? plan.support_id)} />
-      {plan.viewing && plan.caller_role === 'buyer' ? (
-        <p role="note" className="rounded-[1.5rem] border border-orange-500/40 bg-orange-500/10 p-4 text-sm font-semibold text-foreground">
-          {RENT_NOTICE}
-        </p>
-      ) : null}
-      {plan.visit_case_open ? (
-        <p role="status" className="rounded-[1.5rem] border border-orange-500/40 bg-orange-500/10 p-4 text-sm font-semibold text-foreground">
-          AskAlert is reviewing this visit. Nothing was cancelled or refunded. Our team will contact you to check what happened.
-        </p>
-      ) : null}
-      {plan.price_case || plan.refund_awaiting_minor ? (
-        <p role="status" className="rounded-[1.5rem] border border-orange-500/40 bg-orange-500/10 p-4 text-sm font-semibold text-foreground">
-          {plan.refund_awaiting_minor
-            ? plan.caller_role === 'vendor'
-              ? 'AskAlert is checking a refund on this booking. Your earnings on it are paused until it is decided.'
-              : `Your refund of ${money(plan.refund_awaiting_minor)} is being checked by our team. It goes back to the way you paid.`
-            : 'AskAlert is checking this booking. Our team will contact you. Nothing has been refunded yet.'}
-        </p>
-      ) : null}
-      <VisitCard plan={plan} />
-      {webSupabaseEnabled() ? <VisitPhotoCard plan={plan} onChanged={() => void refresh()} /> : null}
-      <ArrivalCodeCard plan={plan} />
-      {showsCheckIn(plan) ? <VendorCheckInCard plan={plan} busy={busy} error={error} onRun={(a, i) => void run(a, i)} /> : null}
-      {plan.review ? plan.caller_role === 'vendor' ? <ReviewCard review={plan.review} role={plan.caller_role} /> : <OwnRating bookingId={plan.booking_id} /> : null}
-      <NextActionCard plan={plan} busy={busy} error={showsCheckIn(plan) ? null : error} notice={notice} onRun={(a, i) => void run(a, i)} />
-      <PayoutPartsCard bookingId={plan.booking_id} version={plan.state_version} />
-      <JobTimeCard plan={plan} />
-      <JobQuoteCard plan={plan} />
-      {plan.caller_role === 'vendor' && card ? <VendorJobCardView plan={plan} card={card} /> : null}
-      {webSupabaseEnabled() ? <BookingLinksCard plan={plan} /> : null}
-      <BookingTimeline plan={plan} vendorName={vendorName} />
-    </div>
-  );
 }

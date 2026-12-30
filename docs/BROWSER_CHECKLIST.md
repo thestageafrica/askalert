@@ -199,6 +199,21 @@ After the second round (migrations 509 to 514). The first four need no switch. F
 | R13 | An ended request, Ask a saved vendor | The buyer | Tap Send to <vendor> | A new request opens, sent to that vendor only | Page |
 | R14 | A vendor's Work and ratings | The buyer | Open each tab and one photo | No "[number hidden]". Ask <vendor> stays at the bottom | Page |
 
+## The checkout sheet (8 steps, round 4)
+
+On a real phone, with a booking that is ready to pay and paying in two parts on. Do not finish a real payment in step 7 unless you mean to.
+
+| # | Do | You must see |
+|---|---|---|
+| 1 | Open the booking, tap the Pay button | One sheet, "Check your payment" |
+| 2 | Turn on "Pay in two parts", choose 30%, then wait one minute with the sheet open | Nothing flickers or jumps. The switch and 30% stay |
+| 3 | Scroll up and down inside, and tap on the text several times | The sheet stays open, and the page behind does not move |
+| 4 | Tap the percent box so the keyboard opens | The box and the X stay in view. Typing works |
+| 5 | Tap X. Then "Stay here". Do the same with a swipe down on the top bar, and with a tap on the dark area above | "Leave without paying?" each time, and your choice is still there after "Stay here" |
+| 6 | Tap "Continue to invoice" | The same sheet now says "Your invoice", with Back and one Pay button. No second sheet |
+| 7 | Tap Back, change to 40%, continue, then tap Pay twice quickly | The new parts on the invoice. Flutterwave opens once, with the same total as on the button |
+| 8 | On Flutterwave press the browser's Back button | The invoice, with a Pay button that works again |
+
 ## Admin: Health, notices and the bell (after 527 and 528)
 
 | Step | Page | Who | Do | You should see | Screenshot |

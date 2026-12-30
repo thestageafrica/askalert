@@ -63,10 +63,8 @@ describe('every place a payment starts goes through the pull-up', () => {
   it('only the invoice page, the pull-up components, plans and credits, club orders, the return screens and read-only invoice links name /checkout/?id=', () => {
     expect(hits).toEqual([
       'app/checkout/page.tsx', // the invoice page itself
-      'components/app/checkout-sheet.tsx', // the Book pull-up itself leads to the invoice
       'components/app/club-orders.tsx', // the same, for an order still to pay
       'components/app/credits-view.tsx', // a credit top-up keeps its own flow, as plans do
-      'components/app/invoice-pull-up.tsx', // the pull-up for an existing payment (named in its comment)
       'components/app/invoices-view.tsx', // opens an existing invoice to read it
       'components/app/payment-return-view.tsx', // back from paying: reads the invoice
       'components/app/plan-hub.tsx', // plans and credits keep their own flow
@@ -78,11 +76,14 @@ describe('every place a payment starts goes through the pull-up', () => {
     ]);
   });
 
-  it('the booking stages, the inspection journey and the quote Book button all open a pull-up', () => {
+  it('the booking stages, the inspection journey and the quote Book button all use the one checkout sheet, once each', () => {
     const read = (f: string) => readFileSync(join(root, f), 'utf8');
-    expect(read('components/booking/booking-panel.tsx')).toContain('InvoicePullUp');
-    expect(read('components/app/inspection-journey.tsx')).toContain('InvoicePullUp');
-    expect(read('components/app/checkout-sheet.tsx')).toContain('PaymentPullUp');
+    for (const f of ['components/booking/booking-panel.tsx', 'components/app/inspection-journey.tsx', 'components/app/checkout-sheet.tsx']) {
+      expect(read(f).match(/<CheckoutFlow\b/g), f).toHaveLength(1);
+    }
+    // Nothing else draws a checkout sheet of its own.
+    const drawing = files(root).filter((f) => /<PaymentPullUp\b/.test(readFileSync(f, 'utf8'))).map((f) => relative(root, f).replace(/\\/g, '/'));
+    expect(drawing).toEqual(['components/app/checkout-flow.tsx']);
     expect(read('lib/app/booking-plan.ts')).not.toMatch(/redirectUrl: `\/checkout/);
   });
 });

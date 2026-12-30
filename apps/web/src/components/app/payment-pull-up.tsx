@@ -8,13 +8,17 @@ import { modeBadge } from '../../lib/app/payment-mode';
 import type { PaymentCheck } from '../../lib/app/payout-parts';
 
 /**
- * The one checkout pull-up. Every payment that is not a plan or credits opens it first; its button
- * leads to the invoice, and the invoice has the Pay button. It shows only what the buyer pays: never
- * the commission or the vendor's share.
+ * What the checkout sheet looks like, at every step. CheckoutFlow decides the step and draws this once, so moving on changes
+ * what is inside the sheet and never opens another. It shows only what the buyer pays: never the commission or the vendor's share.
  */
 export function PaymentPullUp({
   open,
   onOpenChange,
+  title = 'Checkout',
+  onBack,
+  overlay,
+  lines = null,
+  footer = null,
   heading,
   subheading,
   amountMinor,
@@ -29,6 +33,15 @@ export function PaymentPullUp({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** The name of the step. */
+  title?: string;
+  /** To the step before. */
+  onBack?: () => void;
+  overlay?: ReactNode;
+  /** The invoice's own lines, in place of the short list. */
+  lines?: ReactNode;
+  /** Under the button. */
+  footer?: ReactNode;
   heading: string;
   subheading?: string | null;
   amountMinor: number | null;
@@ -45,7 +58,12 @@ export function PaymentPullUp({
 }) {
   const badge = modeBadge(sandbox);
   return (
-    <Sheet open={open} onOpenChange={onOpenChange} title="Checkout" className="sm:max-w-3xl">
+    <Sheet open={open} onOpenChange={onOpenChange} title={title} overlay={overlay} className="sm:max-w-3xl">
+      {onBack ? (
+        <button type="button" onClick={onBack} disabled={busy} className="mb-3 inline-flex min-h-11 items-center gap-2 text-sm font-bold text-foreground disabled:opacity-40">
+          <span aria-hidden>←</span> Back
+        </button>
+      ) : null}
       <div className="mx-auto w-full max-w-3xl space-y-5 lg:grid lg:grid-cols-2 lg:items-start lg:gap-6 lg:space-y-0">
         <div className="space-y-5">
           <div className="rounded-2xl bg-navy-950 p-4 text-surface lg:p-5">
@@ -60,23 +78,21 @@ export function PaymentPullUp({
             <p className="inline-flex rounded-full bg-orange-500 px-3 py-1 text-xs font-extrabold text-navy-950">{badge}</p>
           ) : null}
 
-          <div className="rounded-2xl border border-border bg-card p-4 text-sm">
-            <p className="font-bold text-foreground">How payment works</p>
-            <p className="mt-2 text-muted-foreground">
-              You pay the full amount now. The booking only moves forward after the payment is checked on our server.
-            </p>
-          </div>
+          {/* Said once, on the first step. */}
+          {onBack ? null : (
+            <div className="rounded-2xl border border-border bg-card p-4 text-sm">
+              <p className="font-bold text-foreground">How payment works</p>
+              <p className="mt-2 text-muted-foreground">
+                You pay the full amount now. The booking only moves forward after the payment is checked on our server.
+              </p>
+            </div>
+          )}
           {children}
-          {error ? (
-            <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-foreground">
-              {error}
-            </p>
-          ) : null}
         </div>
 
         <div className="space-y-4 rounded-2xl border border-border bg-card p-4 lg:p-5">
           <h3 className="text-sm font-bold text-foreground">Breakdown</h3>
-          <dl className="space-y-2 text-sm">
+          {lines ?? <dl className="space-y-2 text-sm">
             {check
               ? ([['Price', check.price_minor], ['VAT', check.vat_minor], [TWO_PART_COPY.fee, (check.split?.fee_minor ?? 0) + (check.split?.fee_vat_minor ?? 0)], ['Payment processing fee', check.processing_fee_minor]] as const)
                   .filter(([label, minor]) => label === 'Price' || minor > 0)
@@ -94,10 +110,17 @@ export function PaymentPullUp({
               <dt className="text-muted-foreground">Total</dt>
               <dd className="font-semibold">{amountMinor != null ? formatNaira(createMoney(amountMinor)) : '…'}</dd>
             </div>
-          </dl>
-          <Button className="mt-4 w-full min-h-11" loading={busy} disabled={disabled} onClick={onConfirm}>
+          </dl>}
+          {/* Next to the button, so the reason is on the screen when a tap did not work. */}
+          {error ? (
+            <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-foreground">
+              {error}
+            </p>
+          ) : null}
+          <Button className="mt-4 w-full min-h-11" loading={busy} disabled={disabled || busy} onClick={onConfirm}>
             {busy ? 'Please wait…' : confirmLabel}
           </Button>
+          {footer}
           <p className="text-xs text-muted-foreground">
             Refreshing the page will not charge you twice. Pending payments can be retried.
           </p>

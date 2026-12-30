@@ -11,7 +11,8 @@
     "lint": "next lint",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:e2e:signed-in": "playwright test --config playwright.signed-in.config.ts"
   },
   "dependencies": {
     "@askalert/catalog": "workspace:*",

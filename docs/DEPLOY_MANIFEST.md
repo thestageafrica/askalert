@@ -376,14 +376,14 @@ Two separate things. Neither needs the other.
 
 ---
 
-# ROUND 4: G1 to G7 and G9, migrations 520 to 530
+# ROUND 4: G1 to G9, migrations 520 to 530
 
 Everything on local main after the third round. Nothing here is pushed, applied or deployed. Nothing here changes how money moves.
 
-- **Commit to deploy:** the commit that added migration 530. This prints it:
+- **Commit to deploy:** the commit with the one checkout sheet (G8), right after the one with migration 530. This prints it:
 
   ```powershell
-  git log -1 --format=%H -- supabase/migrations/20261211000530_calmer_jobs_and_retention.sql
+  git log -1 --diff-filter=A --format=%H -- apps/web/playwright.signed-in.config.ts
   ```
 
 - **GitHub main now:** `38484ddc18d9e9c79f5f323c87407936de2361fe`. The new commit comes after it: a normal push, never a forced one.

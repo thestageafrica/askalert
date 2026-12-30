@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-const src = readFileSync(new URL('./checkout-sheet.tsx', import.meta.url), 'utf8');
+const read = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8');
+// The quote's own part, and the sheet that shows it.
+const src = read('./checkout-sheet.tsx') + read('./checkout-flow.tsx');
 
 describe('checkout sheet start handling', () => {
   it('never shows the generic sentence and has no setError left', () => {

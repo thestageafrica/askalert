@@ -6,11 +6,9 @@ import { PAYOUT_PARTS_COPY as COPY, TWO_PART_COPY as TWO } from '@askalert/core'
 import { authClient } from '../../lib/auth/supabase-auth';
 import { money } from '../../lib/app/booking-plan';
 import {
-  agreePart, chooseSplit, fetchPaymentCheck, fetchPayoutParts, markPartReady, partStateText, readPct, splitAmounts, triggerText,
+  agreePart, fetchPaymentCheck, fetchPayoutParts, markPartReady, partStateText, readPct, splitAmounts, triggerText,
   type PaymentCheck, type PayoutParts, type PayoutPlan,
 } from '../../lib/app/payout-parts';
-import { PaymentPullUp } from '../app/payment-pull-up';
-import { usePaymentSandbox } from '../../lib/app/payment-mode';
 
 const box = 'rounded-2xl border border-border bg-card p-4 text-sm';
 
@@ -118,36 +116,7 @@ export function usePaymentCheck(target: { quoteId: string } | { bookingId: strin
     };
   }, [key, startPct, round]);
   const chooser: ReactNode = check?.split ? <SplitChooser priceMinor={check.price_minor} maxPct={check.split.max_pct} on={split.on} pct={split.pct} onChange={setSplit} /> : null;
-  return { check, startPct, chooser, failed, ready: check !== null && (check.split?.start_pct ?? 0) === startPct, reload: () => setRound((n) => n + 1) };
-}
-
-/** The check before the invoice for a booking whose job price was agreed after a visit or a skipped visit. */
-export function BookingPlanCheck({ bookingId, onClose, onConfirmed }: { bookingId: string | null; onClose: () => void; onConfirmed: () => void }) {
-  const sandbox = usePaymentSandbox();
-  const { check, startPct, chooser, failed, ready, reload } = usePaymentCheck(bookingId ? { bookingId } : null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => setError(null), [bookingId]);
-  const confirm = async () => {
-    const client = authClient();
-    if (!client || !bookingId) return;
-    setBusy(true);
-    setError(null);
-    const ok = !check?.split || (await chooseSplit(client, bookingId, startPct));
-    setBusy(false);
-    if (ok) {
-      onConfirmed();
-      return;
-    }
-    setError('The amounts changed. Check them again, then continue.');
-    reload();
-  };
-  return (
-    <PaymentPullUp open={bookingId !== null} onOpenChange={(o) => (o ? undefined : onClose())} heading="Before you pay" amountMinor={check?.total_minor ?? null} check={check}
-      sandbox={sandbox} busy={busy} error={error ?? (failed ? 'We could not load this payment. Close this and try again.' : null)} disabled={!ready} onConfirm={() => void confirm()}>
-      {chooser}
-    </PaymentPullUp>
-  );
+  return { check, startPct, chooser, choosing: split.on, failed, ready: check !== null && (check.split?.start_pct ?? 0) === startPct, reload: () => setRound((n) => n + 1) };
 }
 
 /** The parts of a booking that is already paid, for both sides. It shows whatever the switch says now: a running booking keeps its parts. */
