@@ -34,7 +34,7 @@ export const tests = [
       const buyer = await phone(admin, as, { ...p.buyerSide, draft: true });
       await say(admin, as, p.conversationId, 'vendor', 'Friday?');
       await relayWamid(admin, p.buyerSide.identityId, `wamid.v.${p.conversationId}`);
-      assert.match(await buyer.text('Friday works', `wamid.v.${p.conversationId}`), /^Sent to .+ for .+ ✓/);
+      assert.match(await buyer.text('Friday works', `wamid.v.${p.conversationId}`), /^Sen(t|ding) to .+ for .+/);
       assert.equal((await msgs(admin, p.conversationId)).at(-1).body, 'Friday works');
       const before = (await msgs(admin, p.conversationId)).length;
       await buyer.text('no idea', 'wamid.our.own.question');
@@ -109,10 +109,10 @@ export const tests = [
       const p = await pair(admin, as);
       const buyer = await phone(admin, as, p.buyerSide);
       await say(admin, as, p.conversationId, 'vendor', 'Hello');
-      assert.match(await buyer.text('Wrong person'), /^Sent to .+ for .+ ✓/);
+      assert.match(await buyer.text('Wrong person'), /^Sen(t|ding) to .+ for .+/);
       const [cancel] = buttons(buyer);
       assert.equal(cancel.title, 'Not for them? Cancel');
-      assert.match(await buyer.tap(cancel.id), /^Cancelled\./);
+      assert.match(await buyer.tap(cancel.id), /^Cancelled, nothing was sent/);
       assert.ok(!(await msgs(admin, p.conversationId)).some((m) => m.body === 'Wrong person'));
       const id = cancel.id.split(':')[2];
       assert.equal((await admin.query('select status from public.whatsapp_outbox where idempotency_key = $1', [`relay:${id}`])).rows[0].status, 'skipped');
@@ -129,7 +129,7 @@ export const tests = [
       const send = async (text) => { await buyer.text(text); return buttons(buyer)[0].id; };
       const sent = await send('one');
       await admin.query("update public.whatsapp_outbox set status = 'sent' where idempotency_key = $1", [`relay:${sent.split(':')[2]}`]);
-      assert.match(await buyer.tap(sent), /already left for their WhatsApp/);
+      assert.match(await buyer.tap(sent), /already went to them/);
       const read = await send('two');
       await admin.query('update public.messages set read_at = now() where id = $1', [read.split(':')[2]]);
       assert.match(await buyer.tap(read), /already been delivered/);

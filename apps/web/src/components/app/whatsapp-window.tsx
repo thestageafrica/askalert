@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { WINDOW_COPY as COPY, type WindowSide, type WindowState } from '@askalert/core';
 import { Button, Sheet, cn } from '@askalert/ui';
-import { closingTime, useWhatsAppWindow, windowView, type WhatsAppWindow, type WindowTap, type WindowView } from '../../lib/app/whatsapp-window';
+import { closingTime, useWhatsAppWindow, useWindowCode, windowView, type WhatsAppWindow, type WindowTap, type WindowView } from '../../lib/app/whatsapp-window';
 import { useWindowPreview } from '../../lib/app/window-preview';
 import { getWhatsAppUrl, isWhatsAppPlaceholder } from '../../lib/site';
 import { homeCard } from './home-parts';
@@ -37,6 +37,7 @@ function WindowSheet({ side, open, view, window: w, onClose, tap, preview = fals
   side: WindowSide; open: boolean; view: WindowView; window: WhatsAppWindow; onClose: () => void; tap: (action: WindowTap) => Promise<boolean>; preview?: boolean;
 }) {
   const words = COPY.sheet[side];
+  const { code, failed, retry } = useWindowCode(side, open && !preview);
   const status = view.state !== 'closed' && w.closesAt !== null ? COPY.sheet.openUntil(closingTime(w.closesAt)) : view.closedHours === null ? COPY.sheet.never : COPY.sheet.closedAgo(view.closedHours);
   const notNow = () => {
     // Only a "no" to a closed window counts towards the waiting time.
@@ -53,8 +54,11 @@ function WindowSheet({ side, open, view, window: w, onClose, tap, preview = fals
         <p className="text-sm leading-relaxed text-foreground">{words.text}</p>
         <p role="status" className="text-xs font-semibold text-muted-foreground">{status}</p>
         {preview
-          ? <Button className="w-full" onClick={onClose}>{COPY.sheet.button[view.state]}</Button>
-          : <Button href={getWhatsAppUrl(COPY.prefill)} target="_blank" rel="noopener noreferrer" className="w-full" onClick={() => void tap('opened')}>{COPY.sheet.button[view.state]}</Button>}
+          ? <Button className="w-full" onClick={onClose}>{COPY.sheet.button}</Button>
+          : code
+            ? <Button href={getWhatsAppUrl(COPY.prefill(code))} target="_blank" rel="noopener noreferrer" className="w-full" onClick={() => void tap('opened')}>{COPY.sheet.button}</Button>
+            : <Button className="w-full" disabled={!failed} onClick={retry}>{failed ? COPY.sheet.retry : COPY.sheet.getting}</Button>}
+        {failed ? <p role="alert" className="text-sm text-danger">{COPY.sheet.failed}</p> : null}
         <p className="text-xs text-muted-foreground">{COPY.sheet.from}</p>
         <button type="button" onClick={notNow} className="min-h-11 w-full rounded-full text-sm font-bold text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500">{COPY.sheet.notNow}</button>
       </div>

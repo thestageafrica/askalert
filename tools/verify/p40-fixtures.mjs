@@ -42,6 +42,7 @@ export const client = ({ admin, as }) => ({
           keys.map((k) => (row[k] !== null && typeof row[k] === 'object' ? JSON.stringify(row[k]) : row[k])));
         return { error: null };
       },
+      insert: (row) => q.upsert(row),
       async maybeSingle() {
         const values = [];
         const bind = (v) => `$${values.push(v)}`;

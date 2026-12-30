@@ -69,6 +69,36 @@ export function windowView(w: Pick<WhatsAppWindow, 'closesAt' | 'endingHours'>, 
 
 export const closingTime = (at: number): string => new Date(at).toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', hour12: true });
 
+const codeSchema = z.object({ code: z.string().regex(/^[2-9A-Z]{5}$/), expires_at: z.string(), server_now: z.string() });
+
+/**
+ * The one-time code in the message WhatsApp opens with. Asked for while the pull-up is open, so the button is a plain link the phone lets
+ * through, and asked for again before it runs out. `failed` when the server did not give one.
+ */
+export function useWindowCode(side: WindowSide, open: boolean): { code: string | null; failed: boolean; retry: () => void } {
+  const [state, setState] = useState<{ code: string | null; failed: boolean }>({ code: null, failed: false });
+  const [round, setRound] = useState(0);
+  const retry = useCallback(() => setRound((n) => n + 1), []);
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    let timer: number | undefined;
+    setState({ code: null, failed: false });
+    void (async () => {
+      const client = authClient() as unknown as SupabaseClient | null;
+      const answer = client ? await client.rpc('whatsapp_window_code', { p_side: side }) : null;
+      if (!live) return;
+      const parsed = codeSchema.safeParse(answer?.data);
+      if (!parsed.success) return setState({ code: null, failed: true });
+      setState({ code: parsed.data.code, failed: false });
+      const left = Date.parse(parsed.data.expires_at) - Date.parse(parsed.data.server_now);
+      timer = window.setTimeout(retry, Math.max(30_000, left - 4 * 60_000));
+    })();
+    return () => { live = false; window.clearTimeout(timer); };
+  }, [open, retry, round, side]);
+  return { ...state, retry };
+}
+
 export type WindowTap = 'dismissed' | 'opened' | 'mute' | 'unmute';
 
 /** Null until the server has answered. Read again when their message arrives, when the app comes back into view, and every 30 seconds. */

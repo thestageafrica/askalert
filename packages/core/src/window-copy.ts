@@ -6,9 +6,12 @@ export type WindowSide = 'buyer' | 'vendor';
 export type WindowState = 'open' | 'ending' | 'closed';
 
 export const WINDOW_COPY = {
-  /** The text WhatsApp opens with. The person sends it themself. */
-  prefill: 'Hi',
-  /** The bot's answer to that, when no chat is waiting for one. */
+  /** The text WhatsApp opens with. The person sends it themself. `detectWindowCode` below reads it back. */
+  prefill: (code: string) => `Keep my AskAlert alerts on · ${code}`,
+  /** The bot's answer to a used, old or wrong code. The answer to a good one is written in Admin, Settings. */
+  codeExpired: 'That link has expired. Open AskAlert and tap again.',
+  setReply: "You're all set ✓ AskAlert can message you here for the next 24 hours.",
+  /** The bot's answer to a bare "Hi", when no chat is waiting for one. */
   hiReply: "You're set. We'll message you here.",
   card: {
     open: { title: 'WhatsApp is open', button: 'Top up to 24 hours' },
@@ -32,16 +35,19 @@ export const WINDOW_COPY = {
   sheet: {
     vendor: {
       title: 'Want leads on WhatsApp?',
-      text: 'WhatsApp only lets us write to you for 24 hours after your last message. Send "Hi" and the 24 hours start again. It is free and takes one tap.',
+      text: 'WhatsApp only lets us write to you for 24 hours after your last message. Send the message we write for you and the 24 hours start again. It is free and takes one tap.',
     },
     buyer: {
       title: 'Want updates on WhatsApp?',
-      text: 'WhatsApp only lets us write to you for 24 hours after your last message. Send "Hi" and the 24 hours start again. It is free and takes one tap.',
+      text: 'WhatsApp only lets us write to you for 24 hours after your last message. Send the message we write for you and the 24 hours start again. It is free and takes one tap.',
     },
     closedAgo: (hours: number) => (hours < 1 ? 'Window closed less than an hour ago' : `Window closed ${hours} hour${hours === 1 ? '' : 's'} ago`),
     never: 'You have not written to us on WhatsApp yet',
     openUntil: (time: string) => `Window open until ${time}`,
-    button: { open: 'Send "Hi" on WhatsApp', ending: 'Send "Hi" on WhatsApp', closed: 'Send "Hi" on WhatsApp' },
+    button: 'Open WhatsApp',
+    getting: 'Getting your message ready...',
+    failed: 'Could not get your message ready. Try again.',
+    retry: 'Try again',
     from: 'Use the WhatsApp number on your account.',
     notNow: 'Not now',
     close: 'Close',
@@ -65,3 +71,17 @@ export const WINDOW_COPY = {
     settings: 'The waiting times are under Usage costs and limits, WhatsApp window.',
   },
 } as const;
+
+/**
+ * The pull-up message, read back from WhatsApp: in any case, with other spaces, and with "AskAlert" or "alerts" changed by autocorrect. Null:
+ * another message. A code of null: the message without a readable code. Both kinds are kept away from every chat.
+ */
+export function detectWindowCode(text: string | undefined): { code: string | null } | null {
+  const match = /^([\s\S]*?)\bkeep\b[^a-z0-9]*(?:my|me)?[^a-z0-9]*ask[^a-z0-9]*al[a-z]{2,5}[^a-z0-9]*al[a-z]{2,6}(?:[^a-z0-9]s)?[^a-z0-9]*on\b([\s\S]*)$/i.exec((text ?? '').normalize('NFKC').slice(0, 300));
+  if (!match) return null;
+  const [before, after] = [match[1], match[2]].map((part) => (part ?? '').replace(/[^a-z0-9]/gi, ''));
+  // A sentence around it is a person writing, not our message.
+  if ((before?.length ?? 0) > 12 || (after?.length ?? 0) > 12) return null;
+  const code = (after ?? '').slice(0, 5).toUpperCase();
+  return { code: /^[2-9A-HJKMNP-Z]{5}$/.test(code) ? code : null };
+}

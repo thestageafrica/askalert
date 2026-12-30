@@ -3,6 +3,7 @@
  */
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 import { createClaudeFreeTextClient } from './claude-client.ts';
+import { sendHeldRelays } from './undo-drain.ts';
 import { createSupabaseWhatsAppStore } from './supabase-store.ts';
 import {
   applyArgs, decideWebhookApply, readFlwVerify, verifyUrlFor,
@@ -1400,6 +1401,7 @@ Deno.serve(async (request) => {
 
   // Prompt 52: drain WhatsApp outbox (send / shadow / skip)
   let outbox: unknown = null;
+  let drainAgain: (() => Promise<unknown>) | null = null;
   try {
     const gate = await loadSendGateAndGraph();
     const { data: userIdSend } = await client.from('feature_switches').select('enabled').eq('key', 'whatsapp_bsuid_send').maybeSingle();
@@ -1415,12 +1417,13 @@ Deno.serve(async (request) => {
       ? { ...outboxStore, preparePayload: (row: { payload: Record<string, unknown> }) => outboundMedia.preparePayload(row) }
       : outboxStore;
     if (gate.graph.accessToken && gate.graph.phoneNumberId) {
-      outbox = await processWhatsAppOutboxBatch(sendingStore, {
+      drainAgain = () => processWhatsAppOutboxBatch(sendingStore, {
         liveEnabled: gate.liveEnabled,
         replyMode: gate.replyMode,
         allowlist: gate.allowlist,
         graph: gate.graph,
       });
+      outbox = await drainAgain();
     } else {
       outbox = { skipped: true, reason: 'whatsapp_credentials_missing' };
     }
@@ -1513,6 +1516,19 @@ Deno.serve(async (request) => {
 
   // The Health page reads this: the worker got to the end.
   await client.rpc('service_heartbeat', { p_name: 'process-jobs' });
+
+  // Chat messages in their seconds to cancel: this run waits for them after it has answered.
+  if (drainAgain) {
+    const held = sendHeldRelays({
+      drain: drainAgain,
+      nextDue: async () => {
+        const { data, error } = await client.rpc('whatsapp_relay_next_due');
+        return error || typeof data !== 'number' ? null : data;
+      },
+    }).catch(() => safeLog({ event: 'held_relays_error' }));
+    if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(held);
+    else await held;
+  }
 
   return json({
     ok: true,

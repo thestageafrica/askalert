@@ -4689,9 +4689,12 @@ var replaceWhatsAppUserIds = (text3, mask) => text3.replace(USER_ID_IN_TEXT, mas
 
 // packages/core/dist/window-copy.js
 var WINDOW_COPY = {
-  /** The text WhatsApp opens with. The person sends it themself. */
-  prefill: "Hi",
-  /** The bot's answer to that, when no chat is waiting for one. */
+  /** The text WhatsApp opens with. The person sends it themself. `detectWindowCode` below reads it back. */
+  prefill: (code) => `Keep my AskAlert alerts on \xB7 ${code}`,
+  /** The bot's answer to a used, old or wrong code. The answer to a good one is written in Admin, Settings. */
+  codeExpired: "That link has expired. Open AskAlert and tap again.",
+  setReply: "You're all set \u2713 AskAlert can message you here for the next 24 hours.",
+  /** The bot's answer to a bare "Hi", when no chat is waiting for one. */
   hiReply: "You're set. We'll message you here.",
   card: {
     open: { title: "WhatsApp is open", button: "Top up to 24 hours" },
@@ -4715,16 +4718,19 @@ var WINDOW_COPY = {
   sheet: {
     vendor: {
       title: "Want leads on WhatsApp?",
-      text: 'WhatsApp only lets us write to you for 24 hours after your last message. Send "Hi" and the 24 hours start again. It is free and takes one tap.'
+      text: "WhatsApp only lets us write to you for 24 hours after your last message. Send the message we write for you and the 24 hours start again. It is free and takes one tap."
     },
     buyer: {
       title: "Want updates on WhatsApp?",
-      text: 'WhatsApp only lets us write to you for 24 hours after your last message. Send "Hi" and the 24 hours start again. It is free and takes one tap.'
+      text: "WhatsApp only lets us write to you for 24 hours after your last message. Send the message we write for you and the 24 hours start again. It is free and takes one tap."
     },
     closedAgo: (hours) => hours < 1 ? "Window closed less than an hour ago" : `Window closed ${hours} hour${hours === 1 ? "" : "s"} ago`,
     never: "You have not written to us on WhatsApp yet",
     openUntil: (time) => `Window open until ${time}`,
-    button: { open: 'Send "Hi" on WhatsApp', ending: 'Send "Hi" on WhatsApp', closed: 'Send "Hi" on WhatsApp' },
+    button: "Open WhatsApp",
+    getting: "Getting your message ready...",
+    failed: "Could not get your message ready. Try again.",
+    retry: "Try again",
     from: "Use the WhatsApp number on your account.",
     notNow: "Not now",
     close: "Close",
@@ -4748,6 +4754,16 @@ var WINDOW_COPY = {
     settings: "The waiting times are under Usage costs and limits, WhatsApp window."
   }
 };
+function detectWindowCode(text3) {
+  const match = /^([\s\S]*?)\bkeep\b[^a-z0-9]*(?:my|me)?[^a-z0-9]*ask[^a-z0-9]*al[a-z]{2,5}[^a-z0-9]*al[a-z]{2,6}(?:[^a-z0-9]s)?[^a-z0-9]*on\b([\s\S]*)$/i.exec((text3 ?? "").normalize("NFKC").slice(0, 300));
+  if (!match)
+    return null;
+  const [before, after] = [match[1], match[2]].map((part) => (part ?? "").replace(/[^a-z0-9]/gi, ""));
+  if ((before?.length ?? 0) > 12 || (after?.length ?? 0) > 12)
+    return null;
+  const code = (after ?? "").slice(0, 5).toUpperCase();
+  return { code: /^[2-9A-HJKMNP-Z]{5}$/.test(code) ? code : null };
+}
 
 // packages/core/dist/money-read.js
 var MAX_NAIRA = 21e6;
@@ -13692,11 +13708,13 @@ function isDownloadableKind(kind) {
 }
 var RELAY_CANCEL = /^relay:cancel:([0-9a-f-]{36})$/i;
 var CANCEL_TITLE = "Not for them? Cancel";
+var WINDOW_CODE_STORED_AS = "[turned WhatsApp alerts on]";
 var CANCEL_COPY = {
-  cancelled: "Cancelled. It was not delivered, and they will not see it in the chat.",
+  cancelled: "Cancelled, nothing was sent.",
+  withdrawn: "Cancelled. It was taken out of the app chat.",
   already: "That message is already cancelled.",
   delivered: "It has already been delivered, so it cannot be cancelled.",
-  sent: "It has already left for their WhatsApp, so it cannot be cancelled.",
+  sent: "It already went to them, so it cannot be cancelled.",
   too_late: "The 2 minutes to cancel have passed, so it stays sent.",
   not_found: "I could not find a message to cancel."
 };
@@ -13731,6 +13749,7 @@ var relayResultReply = (result, party) => {
   return text3;
 };
 var sentLine = (to, title, filtered) => `Sent to ${to}${title ? ` for ${title}` : ""} \u2713${filtered ? " We hid contact details." : ""}`;
+var sendingLine = (sent, seconds) => sent.replace(/^Sent to ([\s\S]+?) ✓/, (_all, to) => `Sending to ${to} in ${seconds} s.`);
 var HUMAN_WAIT_COPY = "A member of the AskAlert team is handling your support chat, so the assistant is paused. Send menu to go back to the assistant.";
 var STAFF_HOLDING_COPY = "Thanks. A member of the AskAlert team has your message and will reply here.";
 var DRAFT_OPEN_COPY = "You have an unfinished request. Reply Continue, Cancel or Menu.";
@@ -13902,8 +13921,10 @@ async function processInboundEventInner(event, config, baseStore, ctx, claude, m
       return `the ${fallback}`;
     };
     let outbox = 0;
-    const confirmSent = async (key, body, messageId, delivery) => {
-      if (!messageId || !store.cancelRelay || delivery === "review") {
+    const confirmSent = async (key, sent, messageId, delivery, undo) => {
+      const seconds = undo?.state === "held" ? undo.seconds ?? 0 : 0;
+      const body = seconds > 0 ? sendingLine(sent, seconds) : sent;
+      if (!messageId || !store.cancelRelay || delivery === "review" || undo?.state === "off") {
         if (await writeOutbox(store, config, identity, thread.id, key, body)) outbox += 1;
         return;
       }
@@ -13911,7 +13932,14 @@ async function processInboundEventInner(event, config, baseStore, ctx, claude, m
         identityId: identity.id,
         threadId: thread.id,
         idempotencyKey: key,
-        payload: { channel: "whatsapp", kind: "buttons", body, buttons: [{ id: `relay:cancel:${messageId}`, title: CANCEL_TITLE }] },
+        payload: {
+          channel: "whatsapp",
+          kind: "buttons",
+          body,
+          buttons: [{ id: `relay:cancel:${messageId}`, title: CANCEL_TITLE }],
+          // The database starts the seconds when this has gone, and sends `sentLine` when the message itself has gone.
+          ...seconds > 0 ? { undoFor: messageId, undoSeconds: seconds, sentLine: sent } : {}
+        },
         status: initialOutboxStatus(config, identity.phoneE164)
       });
       if (res.inserted) outbox += 1;
@@ -14016,7 +14044,8 @@ async function processInboundEventInner(event, config, baseStore, ctx, claude, m
     }
     const loginCode = store.signIn ? detectLoginCode(event.text) : null;
     const clubCode = detectClubJoinCode(event.text);
-    const rawBody = (loginCode ? "[sign-in code]" : clubCode ? CLUB_CODE_STORED_AS : plugCode ? PLUG_CODE_STORED_AS : event.text) ?? (event.kind === "unsupported" ? "[unsupported]" : event.kind === "audio" ? "[voice note]" : null);
+    const windowCode = event.replyId ? null : detectWindowCode(event.text);
+    const rawBody = (loginCode ? "[sign-in code]" : clubCode ? CLUB_CODE_STORED_AS : windowCode ? WINDOW_CODE_STORED_AS : plugCode ? PLUG_CODE_STORED_AS : event.text) ?? (event.kind === "unsupported" ? "[unsupported]" : event.kind === "audio" ? "[voice note]" : null);
     let storedBody = rawBody;
     let filtered = false;
     if (storedBody) {
@@ -14089,6 +14118,14 @@ async function processInboundEventInner(event, config, baseStore, ctx, claude, m
         serviceWindowOnly: true,
         ...reply.linkSide ? { clubGroupLink: reply.linkSide } : {}
       })) outbox += 1;
+      return { outbox, clearPayload: true };
+    }
+    if (windowCode && !identity.blocked) {
+      const used = windowCode.code && store.useWindowCode ? await store.useWindowCode({ identityId: identity.id, code: windowCode.code, wamid: event.wamid }) : { outcome: "expired" };
+      store.log(assertLogSafe({ event: "window_code_result", outcome: used.outcome }));
+      if (used.outcome === "again") return { outbox, quiet: "duplicate", clearPayload: true };
+      const reply = used.outcome === "opened" && "body" in used && used.body ? used.body : WINDOW_COPY.codeExpired;
+      if (await writeOutbox(store, config, identity, thread.id, `window-set:${event.wamid}`, reply, { serviceWindowOnly: true })) outbox += 1;
       return { outbox, clearPayload: true };
     }
     const heard = /^voice:(yes|no)$/.exec(event.replyId ?? "")?.[1];
@@ -14692,7 +14729,7 @@ Open: ${link}`,
       if (picked.role === "vendor") await enterVendorMode();
       ctx.conversationId = picked.conversationId ?? pickedChat[1];
       ctx.outcome = picked.status === "sent" ? "routed" : picked.status === "refused" ? "refused" : "failed";
-      await confirmSent(`relay-pick-send:${event.wamid}`, relayResultReply(picked, await partyFor(picked.conversationId, picked.role === "vendor" ? "buyer" : "vendor")), sentId(picked), picked.delivery);
+      await confirmSent(`relay-pick-send:${event.wamid}`, relayResultReply(picked, await partyFor(picked.conversationId, picked.role === "vendor" ? "buyer" : "vendor")), sentId(picked), picked.delivery, picked.undo);
       return { outbox };
     }
     const leadAction = event.replyId ? parseLeadActionButtonReply(event.replyId) : null;
@@ -14751,7 +14788,7 @@ Open: ${link}`,
           });
           await store.clearPendingAction(identity.id);
           const body = relayed.ok ? sentLine(await partyFor(relayed.conversationId, "buyer"), await titleFor(relayed.conversationId), Boolean(relayed.filtered) || await wasHidden(pendingBody, relayed.conversationId)) : relayFailureReply(relayed, "Could not send. Try again in the app.");
-          await confirmSent(`lead-pick-send:${event.wamid}`, body, relayed.ok ? relayed.messageId : void 0);
+          await confirmSent(`lead-pick-send:${event.wamid}`, body, relayed.ok ? relayed.messageId : void 0, void 0, relayed.ok ? relayed.undo : void 0);
           return { outbox };
         }
         if (store.setPendingAction) {
@@ -14813,7 +14850,7 @@ Open: ${link}`,
       if (result.role === "vendor") await enterVendorMode();
       ctx.conversationId = result.conversationId ?? (String(pending.payload.conversationId ?? "") || null);
       ctx.outcome = result.status === "sent" ? "routed" : result.status === "refused" ? "refused" : "failed";
-      await confirmSent(`relay-reply-send:${event.wamid}`, relayResultReply(result, await partyFor(result.conversationId, result.role === "vendor" ? "buyer" : "vendor")), sentId(result), result.delivery);
+      await confirmSent(`relay-reply-send:${event.wamid}`, relayResultReply(result, await partyFor(result.conversationId, result.role === "vendor" ? "buyer" : "vendor")), sentId(result), result.delivery, result.undo);
       return { outbox };
     }
     if (pending && store.relayAskMessage && store.clearPendingAction) {
@@ -14829,7 +14866,7 @@ Open: ${link}`,
           });
           await store.clearPendingAction(identity.id);
           const body = relayed.ok ? sentLine(await partyFor(relayed.conversationId, "vendor"), await titleFor(relayed.conversationId), Boolean(relayed.filtered) || await wasHidden(inboundText, relayed.conversationId)) : relayFailureReply(relayed, "Could not send that question. Try again in the app.");
-          await confirmSent(`buyer-ask-send:${event.wamid}`, body, relayed.ok ? relayed.messageId : void 0);
+          await confirmSent(`buyer-ask-send:${event.wamid}`, body, relayed.ok ? relayed.messageId : void 0, void 0, relayed.ok ? relayed.undo : void 0);
           return { outbox };
         }
       }
@@ -14846,7 +14883,7 @@ Open: ${link}`,
           });
           await store.clearPendingAction(identity.id);
           const body = relayed.ok ? sentLine(await partyFor(relayed.conversationId, "buyer"), await titleFor(relayed.conversationId), Boolean(relayed.filtered) || await wasHidden(inboundText, relayed.conversationId)) : relayFailureReply(relayed, "Could not send. Try again in the app.");
-          await confirmSent(`vendor-ask-send:${event.wamid}`, body, relayed.ok ? relayed.messageId : void 0);
+          await confirmSent(`vendor-ask-send:${event.wamid}`, body, relayed.ok ? relayed.messageId : void 0, void 0, relayed.ok ? relayed.undo : void 0);
           return { outbox };
         }
         if (store.listOpenVendorLeads) {
@@ -14958,13 +14995,13 @@ Open: ${link}`,
         const lead = await store.resolveLeadContext({ leadId: result.leadId, identityId: identity.id });
         const relayed = lead ? await store.relayAskMessage({ requestId: lead.requestId, vendorProfileId: lead.vendorProfileId, body: inboundText, senderRole: "vendor" }) : null;
         const body = !relayed ? "That request is no longer open." : relayed.ok ? sentLine(await partyFor(relayed.conversationId, "buyer"), await titleFor(relayed.conversationId), Boolean(relayed.filtered) || await wasHidden(inboundText, relayed.conversationId)) : relayFailureReply(relayed, "Could not send. Try again in the app.");
-        await confirmSent(`lead-swipe:${event.wamid}`, body, relayed?.ok ? relayed.messageId : void 0);
+        await confirmSent(`lead-swipe:${event.wamid}`, body, relayed?.ok ? relayed.messageId : void 0, void 0, relayed?.ok ? relayed.undo : void 0);
         return { outbox };
       }
       if (result.status !== "none") {
         if (result.role === "vendor") await enterVendorMode();
         ctx.outcome = result.status === "sent" ? "routed" : result.status === "refused" ? "refused" : result.status === "human_controlled" ? "human_handoff" : "failed";
-        await confirmSent(`relay-text:${event.wamid}`, relayResultReply(result, await partyFor(result.conversationId, result.role === "vendor" ? "buyer" : "vendor")), sentId(result), result.delivery);
+        await confirmSent(`relay-text:${event.wamid}`, relayResultReply(result, await partyFor(result.conversationId, result.role === "vendor" ? "buyer" : "vendor")), sentId(result), result.delivery, result.undo);
         return { outbox };
       }
       vendorText = result.isVendor === true;
@@ -15014,15 +15051,8 @@ Open: ${link}`,
         return { outbox };
       }
       if (routed.status === "attached") {
-        const inserted = await writeOutbox(
-          store,
-          config,
-          identity,
-          thread.id,
-          `vendor-route:${event.wamid}`,
-          routed.refused ? MESSAGE_REFUSED_COPY : sentLine(await partyFor(routed.conversationId, "buyer"), await titleFor(routed.conversationId), Boolean(routed.filtered) || await wasHidden(inboundText, routed.conversationId))
-        );
-        if (inserted) outbox += 1;
+        const line = routed.refused ? MESSAGE_REFUSED_COPY : sentLine(await partyFor(routed.conversationId, "buyer"), await titleFor(routed.conversationId), Boolean(routed.filtered) || await wasHidden(inboundText, routed.conversationId));
+        await confirmSent(`vendor-route:${event.wamid}`, line, routed.undo ? routed.messageId : void 0, void 0, routed.undo);
         return { outbox };
       }
     }

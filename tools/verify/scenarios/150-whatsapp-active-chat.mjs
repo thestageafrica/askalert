@@ -144,8 +144,8 @@ export const msgs = async (admin, conversationId) =>
   (await admin.query("select sender_role as r, body from public.messages where conversation_id = $1 and sender_role in ('buyer','vendor') order by seq", [conversationId])).rows;
 const outcomes = async (admin, identityId) =>
   (await admin.query('select outcome, route from public.whatsapp_inbound_outcomes where identity_id = $1 order by created_at, id', [identityId])).rows;
-const SENT_BUYER = /^Sent to (the buyer|[^\n]+?) for .+ ✓/;
-const SENT_VENDOR = /^Sent to (the vendor|[^\n]+?) for .+ ✓/;
+const SENT_BUYER = /^Sen(?:t|ding) to (the buyer|[^\n]+?) for .+/;
+const SENT_VENDOR = /^Sen(?:t|ding) to (the vendor|[^\n]+?) for .+/;
 
 export const tests = [
   {
@@ -231,12 +231,12 @@ export const tests = [
       assert.equal((await msgs(admin, second.conversationId)).filter((m) => m.r === 'vendor').length, 0);
 
       const answer = await vendor.tap(`relay:pick:${second.conversationId}`);
-      assert.match(answer, /^Sent to .+ for Generator repair ✓/);
+      assert.match(answer, /^Sending to .+ for Generator repair/);
       assert.deepEqual((await msgs(admin, second.conversationId)).at(-1), { r: 'vendor', body: 'Yes, I can' });
       assert.equal((await msgs(admin, first.conversationId)).filter((m) => m.r === 'vendor').length, 0);
 
       // The pick is the active chat until another counterpart message arrives: the next plain text goes there, no question.
-      assert.match(await vendor.text('See you'), /^Sent to .+ for Generator repair ✓/);
+      assert.match(await vendor.text('See you'), /^Sending to .+ for Generator repair/);
 
       // The hold runs out after 10 minutes: the held text is not sent, and the vendor is told.
       await say(admin, as, first.conversationId, 'buyer', 'And us?');
@@ -500,7 +500,7 @@ export const tests = [
       assert.ok(!/\+?234\d{8,}/.test(JSON.stringify(payload)), 'no phone number in the question');
 
       const answer = await buyer.tap(`relay:pick:${secondConversation}`);
-      assert.match(answer, /^Sent to Bolt Electric for Generator repair ✓/);
+      assert.match(answer, /^Sen(t|ding) to Bolt Electric for Generator repair/);
       assert.deepEqual((await msgs(admin, secondConversation)).filter((m) => m.r === 'buyer').map((m) => m.body), ['Thursday works']);
       assert.equal((await msgs(admin, p.conversationId)).filter((m) => m.r === 'buyer').length, 0);
     },
@@ -526,7 +526,7 @@ export const tests = [
       assert.ok(!/Obi|Bello|\+?234\d{8,}/.test(JSON.stringify(vendor.out().at(-1).payload)), 'first names only, no phone numbers');
 
       const answer = await vendor.tap(`relay:pick:${second.conversationId}`);
-      assert.match(answer, /^Sent to Tunde for Generator repair in Lekki ✓/);
+      assert.match(answer, /^Sending to Tunde for Generator repair in Lekki/);
       assert.deepEqual((await msgs(admin, second.conversationId)).filter((m) => m.r === 'vendor').map((m) => m.body), ['Yes, I can come']);
       assert.equal((await msgs(admin, first.conversationId)).filter((m) => m.r === 'vendor').length, 0);
     },
@@ -544,7 +544,7 @@ export const tests = [
       await admin.query("update public.whatsapp_outbox set provider_wamid = 'wamid.p150.swipe' where identity_id = $1 and payload->>'conversationId' = $2", [first.vendorSide.identityId, first.conversationId]);
 
       const answer = await vendor.text('Friday is fine', 'wamid.p150.swipe');
-      assert.match(answer, /^Sent to Ada for .+ ✓/);
+      assert.match(answer, /^Sending to Ada for /);
       assert.deepEqual((await msgs(admin, first.conversationId)).filter((m) => m.r === 'vendor').map((m) => m.body), ['Friday is fine']);
       assert.equal((await msgs(admin, second.conversationId)).filter((m) => m.r === 'vendor').length, 0);
       assert.ok(!vendor.out().some((o) => /Which chat/.test(JSON.stringify(o.payload))), 'no question was asked');
@@ -609,7 +609,7 @@ export const tests = [
       assert.match(await vendor.text('Please send me the menu'), SENT_BUYER);
       assert.match(await vendor.text('I need help with the address'), SENT_BUYER);
       assert.equal(await buyerMessages(), 3);
-      assert.doesNotMatch(await vendor.text('menu'), /Sent to/);
+      assert.doesNotMatch(await vendor.text('menu'), /Sen(t|ding) to/);
       assert.match(await vendor.text('help'), /AskAlert on WhatsApp/);
       assert.equal(await buyerMessages(), 3, 'menu and help were not relayed');
 

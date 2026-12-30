@@ -3,6 +3,7 @@
 import { Gate } from './gate';
 import { useEffect, useState } from 'react';
 import { Button, Input } from '@askalert/ui';
+import { WINDOW_COPY } from '@askalert/core';
 import { adminRpc } from '../lib/admin-rpc';
 import { adminBrowserClient } from '../lib/supabase-browser';
 
@@ -13,6 +14,7 @@ type FirstContactSettingsPayload = {
     returning_menu_body?: string;
     link_out_body?: string;
     claim_offer_body?: string;
+    window_set_body?: string;
   };
 };
 
@@ -22,6 +24,7 @@ export function WhatsAppFirstContactPanel({ locked }: { locked: boolean }) {
   const [returningMenuBody, setReturningMenuBody] = useState('');
   const [linkOutBody, setLinkOutBody] = useState('');
   const [claimOfferBody, setClaimOfferBody] = useState('');
+  const [windowSetBody, setWindowSetBody] = useState<string>(WINDOW_COPY.setReply);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -38,6 +41,7 @@ export function WhatsAppFirstContactPanel({ locked }: { locked: boolean }) {
       setReturningMenuBody(data.texts?.returning_menu_body ?? '');
       setLinkOutBody(data.texts?.link_out_body ?? '');
       setClaimOfferBody(data.texts?.claim_offer_body ?? '');
+      setWindowSetBody(data.texts?.window_set_body || WINDOW_COPY.setReply);
     });
   }, []);
 
@@ -60,6 +64,7 @@ export function WhatsAppFirstContactPanel({ locked }: { locked: boolean }) {
           : {}),
         ...(linkOutBody.trim() ? { link_out_body: linkOutBody.trim() } : {}),
         ...(claimOfferBody.trim() ? { claim_offer_body: claimOfferBody.trim() } : {}),
+        ...(windowSetBody.trim() ? { window_set_body: windowSetBody.trim() } : {}),
       },
     });
     setBusy(false);
@@ -116,6 +121,14 @@ export function WhatsAppFirstContactPanel({ locked }: { locked: boolean }) {
         value={claimOfferBody}
         disabled={locked || busy}
         onChange={(event) => setClaimOfferBody(event.target.value)}
+      />
+
+      <Input
+        label="Answer when someone turns WhatsApp alerts on (a line about their open request is added)"
+        value={windowSetBody}
+        maxLength={600}
+        disabled={locked || busy}
+        onChange={(event) => setWindowSetBody(event.target.value)}
       />
 
       {notice ? <p className="text-sm font-medium text-foreground">{notice}</p> : null}

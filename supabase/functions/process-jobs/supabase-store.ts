@@ -29,6 +29,8 @@ export type IdentityRecord = {
 
 const OPTIN_VERSION = 'wa_optin_v1';
 
+type RelayUndo = { state: 'held' | 'app' | 'off'; seconds?: number };
+
 async function hubConversationForThread(
   client: AnyClient,
   threadId: string,
@@ -102,6 +104,12 @@ export function createSupabaseWhatsAppStore(
   client: AnyClient,
   log: (fields: Record<string, unknown>) => void,
 ) {
+  /** Sends to another person and starts the seconds to cancel in one step. A database without migration 521 sends as before. */
+  const relayWithUndo = async (way: 'reply' | 'ask' | 'lead', args: Record<string, unknown>, before: () => ReturnType<AnyClient['rpc']>): ReturnType<AnyClient['rpc']> => {
+    const answer = await client.rpc('whatsapp_relay_with_undo', { p_way: way, p_args: args });
+    return answer.error && ['PGRST202', '42883'].includes(answer.error.code ?? '') ? before() : answer;
+  };
+
   const leases = new Map<string, string>();
   return {
     /**
@@ -135,6 +143,15 @@ export function createSupabaseWhatsAppStore(
     async hiOpensWindow(identityId: string) {
       const { data, error } = await client.rpc('whatsapp_hi_opens_window', { p_identity_id: identityId });
       return !error && data === true;
+    },
+
+    async useWindowCode(input: { identityId: string; code: string; wamid: string }) {
+      const { data, error } = await client.rpc('whatsapp_window_code_use', { p_identity_id: input.identityId, p_code: input.code, p_wamid: input.wamid });
+      if (error) {
+        log({ event: 'window_code_error', code: error.code ?? 'unknown' });
+        return { outcome: 'expired' as const };
+      }
+      return data as { outcome: 'opened' | 'expired' | 'again'; body?: string };
     },
 
     async clubJoin(input: { senderPhoneE164: string; code: string; wamid: string; identityId: string | null }) {
@@ -483,12 +500,14 @@ export function createSupabaseWhatsAppStore(
     },
 
     async relayReply(input: { identityId: string; body: string; contextWamid?: string | null; conversationId?: string | null }) {
-      const { data, error } = await client.rpc('whatsapp_relay_inbound', {
+      const { data, error } = await relayWithUndo('reply', {
+        identity_id: input.identityId, body: input.body, context_wamid: input.contextWamid ?? null, conversation_id: input.conversationId ?? null,
+      }, () => client.rpc('whatsapp_relay_inbound', {
         p_identity_id: input.identityId,
         p_body: input.body,
         p_context_wamid: input.contextWamid ?? null,
         p_conversation_id: input.conversationId ?? null,
-      });
+      }));
       if (error) {
         // A system failure must not look like "nothing to do": throw, so the job retries and then dead-letters.
         log({ event: 'relay_reply_error', code: error.code ?? 'unknown' });
@@ -506,12 +525,14 @@ export function createSupabaseWhatsAppStore(
         title?: string;
         error?: string;
         options?: { conversation_id?: string; title?: string }[];
+        undo?: RelayUndo;
       } | null;
       return {
         status: (row?.status ?? 'none') as 'sent' | 'refused' | 'failed' | 'closed' | 'none' | 'lead' | 'ask' | 'human_controlled',
         ...(row?.lead_id ? { leadId: row.lead_id } : {}),
         ...(row?.conversation_id ? { conversationId: row.conversation_id } : {}),
         ...(row?.message_id ? { messageId: row.message_id } : {}),
+        ...(row?.undo ? { undo: row.undo } : {}),
         ...(row?.delivery ? { delivery: row.delivery as 'whatsapp' | 'app' | 'review' } : {}),
         ...(row?.title ? { title: row.title } : {}),
         ...(row?.error ? { error: row.error } : {}),
@@ -555,7 +576,7 @@ export function createSupabaseWhatsAppStore(
         log({ event: 'relay_cancel_error', code: error.code ?? 'unknown' });
         throw new Error('relay_cancel_failed');
       }
-      return data as 'cancelled' | 'already' | 'delivered' | 'sent' | 'too_late' | 'not_found';
+      return data as 'cancelled' | 'withdrawn' | 'already' | 'delivered' | 'sent' | 'too_late' | 'not_found';
     },
 
     async leadForWamid(identityId: string, wamid: string) {
@@ -658,13 +679,15 @@ export function createSupabaseWhatsAppStore(
       body: string;
       senderRole: 'buyer' | 'vendor';
     }) {
-      const { data, error } = await client.rpc('service_relay_ask_message', {
+      const { data, error } = await relayWithUndo('ask', {
+        request_id: input.requestId, vendor_profile_id: input.vendorProfileId, body: input.body, sender_role: input.senderRole,
+      }, () => client.rpc('service_relay_ask_message', {
         p_request_id: input.requestId,
         p_vendor_profile_id: input.vendorProfileId,
         p_body: input.body,
         p_sender_role: input.senderRole,
         p_channel: 'whatsapp',
-      });
+      }));
       if (error) {
         return { ok: false as const, error: error.message, message: error.message };
       }
@@ -672,6 +695,7 @@ export function createSupabaseWhatsAppStore(
         ok?: boolean;
         conversation_id?: string;
         send?: { filtered?: boolean; message_id?: string };
+        undo?: RelayUndo;
         error?: string;
         message?: string;
       } | null;
@@ -687,6 +711,7 @@ export function createSupabaseWhatsAppStore(
         conversationId: String(row.conversation_id),
         filtered: Boolean(row.send?.filtered),
         ...(row.send?.message_id ? { messageId: String(row.send.message_id) } : {}),
+        ...(row.undo ? { undo: row.undo } : {}),
       };
     },
 
@@ -818,11 +843,11 @@ export function createSupabaseWhatsAppStore(
       const context: Record<string, unknown> = {};
       if (input.leadId) context.lead_id = input.leadId;
       if (input.requestId) context.request_id = input.requestId;
-      const { data, error } = await client.rpc('conversation_route_vendor_inbound', {
+      const { data, error } = await relayWithUndo('lead', { identity_id: input.identityId, body: input.body, context }, () => client.rpc('conversation_route_vendor_inbound', {
         p_identity_id: input.identityId,
         p_body: input.body,
         p_context: context,
-      });
+      }));
       if (error || !data || typeof data !== 'object') {
         return { status: 'unrouted' as const, reason: error?.message ?? 'rpc_failed' };
       }
@@ -841,12 +866,15 @@ export function createSupabaseWhatsAppStore(
         };
       }
       if (row.status === 'attached') {
-        const sent = (data as { message?: { ok?: boolean; error?: string; send?: { filtered?: boolean } } }).message;
+        const { message: sent, undo, undo_message_id: messageId } = data as {
+          message?: { ok?: boolean; error?: string; send?: { filtered?: boolean } }; undo?: RelayUndo; undo_message_id?: string;
+        };
         return {
           status: 'attached' as const,
           conversationId: row.conversation_id,
           refused: sent?.ok === false && sent.error === 'moderator_blocked',
           filtered: Boolean(sent?.send?.filtered),
+          ...(undo && messageId ? { undo, messageId } : {}),
         };
       }
       return { status: 'unrouted' as const, reason: row.reason };

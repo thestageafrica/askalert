@@ -372,3 +372,37 @@ Two separate things. Neither needs the other.
 - **Go back:** deploy `process-jobs` from the second round's commit. Nothing is lost.
 - **Until then:** write each tester's number both ways in `WHATSAPP_ALLOWLIST`, with and without the plus.
 - **If the third round goes out later:** it does not deploy `process-jobs`, so the fix stays. Do not deploy `process-jobs` from the second or third round's commit again: that takes the fix out.
+
+---
+
+# ROUND 4: G1 to G6
+
+Separate from the second round (505 to 514), the third round (515 to 519) and the Plug follow-up (520). Nothing here is pushed, applied or deployed.
+Every switch behind a legal question stays off, and nothing here changes how money moves.
+
+**Order for the whole round:** migrations, then functions, then the web and admin apps. 515 to 520 must be applied first.
+
+## Migrations
+
+| No. | Part | What it does | To undo it | What does not come back |
+|---|---|---|---|---|
+| 521 | G1 | One-time codes for the WhatsApp pull-up. Seconds to cancel a chat message typed on WhatsApp. Setting `relay_undo_seconds` (10, from 0 to 30) | Rollback file | Unused codes, and the record of taps that opened a window |
+
+## Functions and apps
+
+| What | Part | Why |
+|---|---|---|
+| `process-jobs` | G1 | Reads the code, holds the message, and waits for it. It also holds the allowlist fix of the Plug follow-up, part 2 |
+| Web | G1 | The pull-up asks for a code and opens WhatsApp with the new message |
+| Admin | G1 | Settings, WhatsApp first contact: the text of "You're all set" |
+
+- **Between the steps:** with 521 applied and the old `process-jobs`, chat works as today. With the new `process-jobs` and no 521, chat works as today and the pull-up's message is answered with "That link has expired".
+- **Deploy `process-jobs` before the web app.** The old bot does not know the new message and would pass it on to a chat.
+- **An app left open from before** still sends "Hi" until it is opened again. That behaves as today.
+
+## Settings to look at
+
+| Setting | Where | Default |
+|---|---|---|
+| Time to cancel a WhatsApp message before it goes | Admin, Usage costs and limits, Chat | 10 seconds. 0 means it goes at once, with no Cancel button |
+| Answer when someone turns WhatsApp alerts on | Admin, Settings, WhatsApp first contact | "You're all set ✓ AskAlert can message you here for the next 24 hours." |
