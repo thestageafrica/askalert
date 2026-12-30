@@ -251,7 +251,7 @@ All are created off, and stay off.
 
 **After** the second round is live and its first hour was good. Nothing here is pushed, applied or deployed. The full check has not been run on this commit: step 0 does it. No payment, payout, refund or WhatsApp sending changes.
 
-- **Commit to deploy:** `f2169f595da3ce06dab062cbe272c549736bf997`
+- **Commit to deploy:** `d9dd61372dbad1635b741c797622b58dab2c165d`. The app, the migrations and the functions are the same as in `f2169f5`. Only the database check changed
 - **What is in it:** the Plan and usage fix, one permanent ID for each person, the Ivy Club membership ID, who is interested in a shipment, the two profile cards, and a grouped bell.
 - **Production database:** at migration 514. Step 1 checks it.
 

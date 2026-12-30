@@ -43,7 +43,7 @@ PowerShell, one at a time. Go on only if the one before ended without an error.
 6. Make sure no filter is left over. A run with a filter does not count before a deploy.
 
    ```powershell
-   Remove-Item Env:VERIFY_ONLY, Env:VERIFY_SKIP_MIGRATIONS, Env:VERIFY_SKIP_BUNDLE_CHECK -ErrorAction SilentlyContinue
+   Remove-Item Env:VERIFY_ONLY, Env:VERIFY_SKIP_MIGRATIONS, Env:VERIFY_SKIP_BUNDLE_CHECK, Env:VERIFY_OWN_COPY -ErrorAction SilentlyContinue
    ```
 
 7. Run the check.
@@ -57,7 +57,12 @@ PowerShell, one at a time. Go on only if the one before ended without an error.
 | Step | Time |
 |---|---|
 | 4 | About 1 minute, 207 MB on disk. Measured on this computer on 30 December 2026: 58 seconds. Another try was slower and was stopped after 110 seconds, so allow 3 minutes |
-| 3, 5 and 7 | Not measured for this page |
+| 3 and 5 | Up to 28 minutes together with step 4 on 30 December 2026, while other checks used the same disk |
+| 7 | About 1 hour for 370 scenario files, on the same day |
+
+A scenario that undoes or reapplies a migration, or needs untouched settings, gets its own copy of the database. The others share one,
+and a scenario fails if it leaves the shared tables, functions, rights or switches different. To see if a failure comes from an earlier
+scenario, run that file with `VERIFY_OWN_COPY=1`: if it passes, it does.
 
 `pnpm verify:setup` does the same as step 4 with `npm install`. `npm ci` is better here: it installs exactly the versions in
 `tools/verify/package-lock.json` and never changes that file.
