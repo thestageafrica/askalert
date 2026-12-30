@@ -392,6 +392,8 @@ Every switch behind a legal question stays off, and nothing here changes how mon
 | 524 | G4 | Ask one vendor: the request goes to that vendor only, and the buyer can open it to others later. Setting `direct_request_prompt_hours` (12, from 1 to 72). A job every 10 minutes, `askalert-direct-requests`, sends the one notice | Rollback file | Which requests were for one vendor only, so they become normal requests |
 | 525 | G5 | The admin vendor list and page: one light list with counts, a summary, the vendor's own payments, leads, requests and bookings, internal notes, and history. An index on bookings by vendor | Rollback file | The staff notes. Copy `vendor_notes` first if they matter |
 | 526 | G6 | The admin dashboard: a small table of counts per day, two jobs that fill it (each hour at minute 7, each night at 23:40 UTC), eight date indexes, and the read function. It fills the last 60 days once while it is applied | Rollback file | Only counts, which can be counted again |
+| 527 | G7 | The Health page answers again: it keeps a short note of each scheduled job's last run (`schedule_runs`) and no longer reads the whole history. One broken area no longer blanks the page. Failure notices say what failed, how often, when and why, and repeats are one notice. The list of failed messages. A lighter list behind the bell | Rollback file | The page stops loading again. The count and first time on failure notices |
+| 528 | G7 | A job, `askalert-run-history-cleanup`, every 5 minutes from 3:00 to 3:55 in Lagos. It deletes the scheduler's run history and network replies over 2 days old, 5,000 at a time | Rollback file | The old log rows. Apply 527 first, so Health keeps its own note |
 
 ## Functions and apps
 
@@ -401,6 +403,9 @@ Every switch behind a legal question stays off, and nothing here changes how mon
 | Web | G1 | The pull-up asks for a code and opens WhatsApp with the new message |
 | Admin | G1 | Settings, WhatsApp first contact: the text of "You're all set" |
 | Web and admin | G2 | The WhatsApp card and pull-up, the ID chips, "Check it's you". They work before 522 too: the membership ID just does not show in Admin |
+| `process-jobs` | G7 | Keeps the number WhatsApp gives with an error we do not know. The same deploy as G1 |
+| Admin | G7 | The Health page, the failed messages, the notices, and a bell that looks every 45 seconds and not every 5. **Apply 527 first.** Without it, a tapped reason says "Could not read this part" |
+| Web | G7 | An open booking and an open chat stop asking while the tab is hidden |
 | Admin | G6 | The new dashboard, now also open to finance with money figures only. **Apply 526 first** |
 | Admin | G5 | The new vendor list and page. **Apply 525 first.** Without it they say they did not load |
 | Web | G4 | Saved vendors, "Ask <vendor>", "Send to more vendors" and the vendor page. **Apply 524 first.** Without it the Ask buttons say "Not available now" |

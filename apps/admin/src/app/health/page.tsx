@@ -1,6 +1,7 @@
 'use client';
 
 import { HealthAreas } from '../../components/ops/health-areas';
+import { PartGuard } from '../../components/ops/health-part';
 import { HealthView } from '../../components/ops/health-view';
 import { PlacesUsagePanel } from '../../components/ops/places-usage';
 import { UndeliveredWhatsApp } from '../../components/ops/undelivered-whatsapp';
@@ -11,10 +12,10 @@ export default function HealthPage() {
     <SectionTabs
       label="Health sections"
       sections={[
-        { id: 'areas', label: 'Areas', content: <HealthAreas /> },
-        { id: 'whatsapp', label: 'WhatsApp not delivered', content: <UndeliveredWhatsApp /> },
-        { id: 'places', label: 'Google Places', content: <PlacesUsagePanel /> },
-        { id: 'watchdogs', label: 'Watchdogs and runbooks', content: <HealthView /> },
+        { id: 'areas', label: 'Areas', content: <PartGuard><HealthAreas /></PartGuard> },
+        { id: 'whatsapp', label: 'WhatsApp not delivered', content: <PartGuard><UndeliveredWhatsApp /></PartGuard> },
+        { id: 'places', label: 'Google Places', content: <PartGuard><PlacesUsagePanel /></PartGuard> },
+        { id: 'watchdogs', label: 'Watchdogs and runbooks', content: <PartGuard><HealthView /></PartGuard> },
       ]}
     />
   );

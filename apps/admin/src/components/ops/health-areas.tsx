@@ -1,7 +1,7 @@
 'use client';
 
 import { Gate } from '../gate';
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Button } from '@askalert/ui';
 import { adminRpc } from '../../lib/admin-rpc';
 import {
@@ -9,17 +9,26 @@ import {
   STATE_WORDS,
   THRESHOLD_FIELDS,
   detailText,
+  healthOverviewSchema,
   plainName,
   thresholdProblem,
-  type HealthOverview,
   type HealthRow,
 } from '../../lib/health';
 import { adminBrowserClient } from '../../lib/supabase-browser';
-import { ErrorState, FILTER_FIELD_CLASS, LoadingRows, Notice, Panel, StatusBadge } from '../admin-ui';
+import { FILTER_FIELD_CLASS, LoadingRows, Notice, Panel, StatusBadge } from '../admin-ui';
+import { PartFailed, useHealthPart } from './health-part';
 
 const when = (value: string | null) => (value ? new Date(value).toLocaleString('en-NG') : 'None yet');
 
-function AreaRow({ row }: { row: HealthRow }) {
+function AreaRow({ row, onRetry }: { row: HealthRow; onRetry: () => void }) {
+  if (row.unread) {
+    return (
+      <li className="rounded-2xl border border-border/70 bg-card p-4">
+        <h3 className="mb-2 font-extrabold">{row.label}</h3>
+        <PartFailed code={row.code ?? 'UNKNOWN'} onRetry={onRetry} />
+      </li>
+    );
+  }
   return (
     <li className="rounded-2xl border border-border/70 bg-card p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -115,23 +124,9 @@ function Thresholds({ settings, onSaved }: { settings: Record<string, number>; o
 }
 
 export function HealthAreas() {
-  const [overview, setOverview] = useState<HealthOverview | null>(null);
-  const [failed, setFailed] = useState(false);
+  const { data: overview, code, busy, reload } = useHealthPart(healthOverviewSchema, 'admin_health_overview');
 
-  const load = useCallback(async () => {
-    const client = adminBrowserClient();
-    if (!client) return;
-    const { data, error } = await adminRpc<HealthOverview>(client, 'admin_health_overview');
-    setFailed(Boolean(error));
-    if (!error && data) setOverview(data);
-  }, []);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  if (failed) return <ErrorState message="Health could not be read." onRetry={() => void load()} />;
-  if (!overview) return <LoadingRows label="Checking health" />;
+  if (!overview) return code ? <PartFailed code={code} onRetry={reload} /> : <LoadingRows label="Checking health" />;
 
   const red = overview.rows.filter((r) => r.state === 'red').length;
   return (
@@ -143,16 +138,17 @@ export function HealthAreas() {
             {red === 0 ? 'Nothing is red.' : `${red} ${red === 1 ? 'area needs' : 'areas need'} attention.`} Checked {when(overview.checked_at)}.
           </p>
         </div>
-        <Button type="button" variant="secondary" className="min-h-11" onClick={() => void load()}>
+        <Button type="button" variant="secondary" className="min-h-11" loading={busy} onClick={reload}>
           Check again
         </Button>
       </header>
+      {code ? <PartFailed code={code} onRetry={reload} /> : null}
       <ul className="grid gap-3 lg:grid-cols-2">
         {overview.rows.map((row) => (
-          <AreaRow key={row.area} row={row} />
+          <AreaRow key={row.area} row={row} onRetry={reload} />
         ))}
       </ul>
-      {overview.can_edit ? <Thresholds settings={overview.settings} onSaved={() => void load()} /> : null}
+      {overview.can_edit ? <Thresholds settings={overview.settings} onSaved={reload} /> : null}
     </div>
   );
 }

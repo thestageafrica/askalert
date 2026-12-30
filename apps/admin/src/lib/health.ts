@@ -1,34 +1,20 @@
-// Words and limits for the Health page. No imports, so tests can load it directly.
+// Words and limits for the Health page.
+import { z } from 'zod';
 
 export type HealthState = 'green' | 'amber' | 'red';
 
-export type HealthDetail = {
-  name: string;
-  waiting?: number;
-  stuck?: number;
-  failed?: number;
-  count?: number;
-  bad?: boolean;
-  last_good_at?: string | null;
-};
-
-export type HealthRow = {
-  area: string;
-  label: string;
-  state: HealthState;
-  problems: number;
-  last_good_at: string | null;
-  red_since: string | null;
-  summary: string;
-  details: HealthDetail[];
-};
-
-export type HealthOverview = {
-  checked_at: string;
-  rows: HealthRow[];
-  settings: Record<string, number>;
-  can_edit: boolean;
-};
+const healthDetailSchema = z.object({
+  name: z.string(), waiting: z.number().optional(), stuck: z.number().optional(), failed: z.number().optional(), count: z.number().optional(), bad: z.boolean().optional(), last_good_at: z.string().nullish(),
+});
+const healthRowSchema = z.object({
+  area: z.string(), label: z.string(), state: z.enum(['green', 'amber', 'red']), problems: z.number(), last_good_at: z.string().nullable(), red_since: z.string().nullable(), summary: z.string(),
+  details: z.array(healthDetailSchema),
+  /** Set when this area could not be read; code says why. The others are still right. */
+  unread: z.boolean().optional(), code: z.string().optional(),
+});
+export const healthOverviewSchema = z.object({ checked_at: z.string(), rows: z.array(healthRowSchema), settings: z.record(z.string(), z.number()), can_edit: z.boolean() });
+export type HealthDetail = z.infer<typeof healthDetailSchema>;
+export type HealthRow = z.infer<typeof healthRowSchema>;
 
 export const STATE_WORDS: Record<HealthState, string> = { green: 'Working', amber: 'Check', red: 'Problem' };
 

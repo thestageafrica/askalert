@@ -35,6 +35,9 @@ import {
 import { combinedTitleCount, notificationDays, notificationHref, notificationTime } from '../lib/notification-logic';
 import { NotificationTypeIcon } from './notification-type-icon';
 
+/** How often the bell looks for new notices while the tab is in view. */
+export const BELL_EVERY_MS = 45_000;
+
 type NotificationContextValue = {
   unread: number;
   /** Unread notices, one entry for each kind. The bell counts these. */
@@ -95,12 +98,11 @@ export function AdminNotificationProvider({ children }: { children: ReactNode })
   useEffect(() => {
     if (!user) return;
     void refresh();
-    const id = window.setInterval(() => {
-      void refresh();
-    }, 5000);
+    // Nothing is read while the tab is hidden. Coming back reads at once.
     const onVisible = () => {
       if (document.visibilityState === 'visible') void refresh();
     };
+    const id = window.setInterval(onVisible, BELL_EVERY_MS);
     document.addEventListener('visibilitychange', onVisible);
     return () => {
       window.clearInterval(id);
@@ -119,8 +121,9 @@ export function AdminNotificationProvider({ children }: { children: ReactNode })
   useEffect(() => {
     if (soundUnlocked() || soundPromptDismissed()) return;
     const onPointer = () => setShowPrompt(true);
-    window.addEventListener('pointerdown', onPointer, { once: true });
-    return () => window.removeEventListener('pointerdown', onPointer);
+    // After the tap is done. On pointerdown the prompt could open under the finger and take the tap.
+    window.addEventListener('click', onPointer, { once: true });
+    return () => window.removeEventListener('click', onPointer);
   }, []);
 
   const applySoundPrefs = useCallback((prefs: SoundPrefs) => {
@@ -219,9 +222,12 @@ export function NotificationBell({ tone = 'default' }: { tone?: 'default' | 'hea
             ? 'border-surface/20 bg-surface/10 text-surface lg:border-border lg:bg-surface lg:text-foreground'
             : 'border-border bg-surface text-foreground',
         )}
-        aria-label={unread > 0 ? `Notifications, ${unread} unread of ${groups.length} ${groups.length === 1 ? 'kind' : 'kinds'}` : 'Notifications'}
+        aria-label={groups.length > 0 ? `Notifications, ${groups.length} new` : 'Notifications'}
         aria-expanded={open}
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => {
+          if (!open) void refresh();
+          setOpen(!open);
+        }}
       >
         <BellGlyph />
         {groups.length > 0 ? (
@@ -240,7 +246,9 @@ export function NotificationBell({ tone = 'default' }: { tone?: 'default' | 'hea
           />
           <div className="fixed inset-x-3 top-[4.25rem] z-[50] max-h-[min(70vh,28rem)] overflow-hidden rounded-2xl border border-border bg-card p-2 shadow-lg sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2 sm:max-h-none sm:w-[min(22rem,calc(100vw-2rem))]">
             <div className="flex items-center justify-between gap-2 border-b border-border px-2 pb-1">
-              <p className="text-base font-extrabold text-foreground">Notifications{unread > 0 ? <span className="ml-2 rounded-full bg-orange-500 px-2 py-0.5 text-xs font-extrabold text-navy-900">{unread} new</span> : null}</p>
+              <p className="text-base font-extrabold text-foreground">Notifications{groups.length > 0 ? <span className="ml-2 rounded-full bg-orange-500 px-2 py-0.5 text-xs font-extrabold text-navy-900">{groups.length} new</span> : null}
+                {unread > groups.length ? <span className="block text-xs font-normal text-muted-foreground">{unread.toLocaleString('en-NG')} notices. The same kind is shown once.</span> : null}
+              </p>
               <button
                 type="button"
                 disabled={unread === 0}
@@ -311,7 +319,8 @@ export function NotificationGroup({ label, items, onOpen, page = false }: {
                   <span className={cn('min-w-0 text-sm text-foreground', item.readAt ? 'font-semibold' : 'font-extrabold')}>{item.title}</span>
                   <time dateTime={item.createdAt} className="shrink-0 text-xs tabular-nums text-muted-foreground">{notificationTime(item.createdAt, 'Africa/Lagos')}</time>
                 </span>
-                <span className={cn('mt-0.5 block break-words text-muted-foreground', page ? 'text-sm' : 'line-clamp-2 text-xs')}>{item.body}</span>
+                <span className={cn('mt-0.5 block break-words text-muted-foreground', page ? 'text-sm' : 'line-clamp-3 text-xs')}>{item.body}</span>
+                {item.deepLink?.startsWith('/health/?tab=whatsapp') ? <span className="mt-1 block text-sm font-bold text-orange-text underline">See the failed messages</span> : null}
                 <RecordPeople id={item.entityId} />
                 {item.severity === 'info' ? null : <span className={cn('mt-1.5 inline-block rounded-full px-2 py-0.5 text-xs font-bold text-foreground', item.severity === 'critical' ? 'bg-danger/15' : 'bg-warning/15')}>{item.severity === 'critical' ? 'Critical' : 'Warning'}</span>}
               </span>

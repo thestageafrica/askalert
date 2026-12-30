@@ -33,7 +33,7 @@ const TYPE_OPTIONS = [
 
 export default function NotificationsPage() {
   const router = useRouter();
-  const { refresh, unread } = useAdminNotifications();
+  const { refresh, unread, groups } = useAdminNotifications();
   const [items, setItems] = useState<AdminNotificationItem[]>([]);
   const [offset, setOffset] = useState(0);
   const [unreadOnly, setUnreadOnly] = useState(false);
@@ -56,7 +56,7 @@ export default function NotificationsPage() {
     setItems(result.items);
   }, [offset, unreadOnly, severity, type]);
 
-  // The bell already looks for new ones every few seconds. When its count changes, this list is read again.
+  // The bell already looks for new ones. When its count changes, this list is read again.
   useEffect(() => {
     void load();
   }, [load, unread]);
@@ -74,7 +74,7 @@ export default function NotificationsPage() {
     <div className="space-y-5">
       <PageHeader title="Notifications" description="Everything that needs the desk: chats, photos to check, payments and system alerts. Times are in Lagos time." />
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm font-semibold text-foreground">{unread > 0 ? `${unread} unread` : 'You are all caught up'}</p>
+        <p className="text-sm font-semibold text-foreground">{unread > 0 ? `${groups.length} new${unread > groups.length ? ` (${unread.toLocaleString('en-NG')} notices, the same kind counted once)` : ''}` : 'You are all caught up'}</p>
         <Button variant="secondary" className="min-h-11" disabled={unread === 0} onClick={() => void markAllNotificationsRead().then(() => refresh()).then(() => load())}>Mark all as read</Button>
       </div>
       <div className="grid gap-3 rounded-2xl border border-border bg-card p-4 sm:grid-cols-3">

@@ -132,7 +132,7 @@ export const tests = [
       const rows = (await admin.query("select severity, title, body, entity_type, entity_id, type from public.admin_notifications where dedupe_key like 'job-alert:p156queue:%'")).rows;
       assert.equal(rows.length, 1);
       assert.equal(rows[0].severity, 'critical');
-      assert.equal(rows[0].body, 'Queue p156queue reported unknown_job_type.');
+      assert.match(rows[0].body, /^2 times\. First .* Code: p156queue\/unknown_job_type\.$/);
       assert.equal(rows[0].entity_id, 'p156queue');
       await assert.rejects(() => as({ role: 'authenticated', sub: randomUUID() }, (c) => c.query("select public.ops_raise_job_alert('x', 'y')")), /service_role_only|permission denied/);
       await admin.query("delete from public.admin_notifications where dedupe_key like 'job-alert:p156queue:%'");

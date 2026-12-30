@@ -2,8 +2,9 @@
 
 import { formatNairaFromKobo } from '../../lib/format-naira';
 import { SKU_NAMES, placesUsageSchema, type PlacesUsage } from '../../lib/places';
-import { DataTable, Panel, StatusBadge, type Column } from '../admin-ui';
-import { Loaded, day, useSupplyRead } from '../supply/parts';
+import { DataTable, LoadingRows, Panel, StatusBadge, type Column } from '../admin-ui';
+import { day } from '../supply/parts';
+import { PartFailed, useHealthPart } from './health-part';
 
 type Sku = PlacesUsage['skus'][number];
 type Day = PlacesUsage['days'][number];
@@ -35,10 +36,11 @@ export function PlacesUsageView({ data }: { data: PlacesUsage }) {
 }
 
 export function PlacesUsagePanel() {
-  const data = useSupplyRead(placesUsageSchema, 'admin_places_usage');
+  const { data, code, reload } = useHealthPart(placesUsageSchema, 'admin_places_usage');
   return (
     <Panel title="Google Places" description="Requests we sent to Google this month. Caps and prices are in Usage costs and limits, Google Places. The cost leaves out Google’s free requests, so the bill can be lower.">
-      <Loaded data={data}>{(d) => <PlacesUsageView data={d} />}</Loaded>
+      {code ? <PartFailed code={code} onRetry={reload} /> : null}
+      {data ? <PlacesUsageView data={data} /> : code ? null : <LoadingRows label="Reading Google Places" />}
     </Panel>
   );
 }

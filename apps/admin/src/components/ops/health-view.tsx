@@ -1,63 +1,36 @@
 'use client';
 
 import { Gate } from '../gate';
-import { useEffect, useState } from 'react';
-import type { AdminRpcClient } from '@askalert/db';
+import { useState } from 'react';
+import { z } from 'zod';
 import { Button } from '@askalert/ui';
+import { adminRpc } from '../../lib/admin-rpc';
 import { adminBrowserClient } from '../../lib/supabase-browser';
+import { PartFailed, partCode, useHealthPart } from './health-part';
 
-type Health = {
-  ok: boolean;
-  checked_at: string;
-  dead_letters_24h: number;
-  outbox_failed_24h: number;
-  outbox_sending: number;
-  webhook_age_seconds: number | null;
-  payments_pending: number;
-  bookings_unpaid: number;
-  last_watchdog: Record<string, unknown> | null;
-  providers: Record<string, string>;
-  runbooks: Array<{ title: string; href: string }>;
-};
-
-function rpcClient(): AdminRpcClient | null {
-  return adminBrowserClient() as unknown as AdminRpcClient | null;
-}
+const watchSchema = z.object({
+  checked_at: z.string(), dead_letters_24h: z.number(), outbox_failed_24h: z.number(), outbox_sending: z.number(), webhook_age_seconds: z.number().nullable(), payments_pending: z.number(),
+  bookings_unpaid: z.number(), last_watchdog: z.record(z.string(), z.unknown()).nullable(), providers: z.record(z.string(), z.string()).nullish(),
+  runbooks: z.array(z.object({ title: z.string(), href: z.string() })).nullish(),
+});
 
 export function HealthView() {
-  const [health, setHealth] = useState<Health | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { data: health, code, reload } = useHealthPart(watchSchema, 'admin_loop_health');
   const [busy, setBusy] = useState(false);
-
-  const load = () => {
-    const client = rpcClient();
-    if (!client) return;
-    void client.rpc('admin_loop_health').then((result) => {
-      if (result.error) {
-        setError(result.error.message);
-        return;
-      }
-      setHealth(result.data as Health);
-    });
-  };
-
-  useEffect(() => {
-    load();
-  }, []);
+  const [notRun, setNotRun] = useState<string | null>(null);
 
   const runWatchdogs = async () => {
-    const client = rpcClient();
+    const client = adminBrowserClient();
     if (!client) return;
     setBusy(true);
-    await client.rpc('admin_run_watchdogs');
+    const { error } = await adminRpc(client, 'admin_run_watchdogs');
     setBusy(false);
-    load();
+    setNotRun(error ? partCode(error) : null);
+    if (!error) reload();
   };
 
-  if (error) {
-    return <p className="text-sm text-muted-foreground">{error}</p>;
-  }
   if (!health) {
+    if (code) return <PartFailed code={code} onRetry={reload} />;
     return <div className="h-40 animate-pulse rounded-[1.75rem] bg-card-muted" aria-busy />;
   }
 
@@ -75,6 +48,7 @@ export function HealthView() {
 
   return (
     <div className="space-y-6">
+      {code ? <PartFailed code={code} onRetry={reload} /> : null}
       <header className="rounded-[1.75rem] border border-border/60 bg-card p-6">
         <h2 className="text-xl font-extrabold tracking-tight">Watchdogs and runbooks</h2>
         <p className="mt-2 text-sm text-muted-foreground">
@@ -88,6 +62,7 @@ export function HealthView() {
         >
           Run watchdogs now
         </Button></Gate>
+        {notRun ? <p role="alert" className="mt-3 text-sm">The watchdogs did not run. Reason code: {notRun}</p> : null}
       </header>
 
       <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

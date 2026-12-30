@@ -99,11 +99,13 @@ export const tests = [
     async run(ctx) {
       const sup = await admin(ctx, 'admin_super');
       await ctx.admin.query(`create table if not exists cron.job_run_details
-        (jobid bigint, status text, start_time timestamptz, end_time timestamptz)`);
-      await ctx.admin.query(`insert into cron.job_run_details select jobid, 'succeeded', now(), now() from cron.job`);
+        (runid bigserial primary key, jobid bigint, status text, start_time timestamptz, end_time timestamptz)`);
+      await ctx.admin.query(`insert into cron.job_run_details (jobid, status, start_time, end_time) select jobid, 'succeeded', now(), now() from cron.job`);
+      await ctx.admin.query('select public.schedule_runs_note()');
       assert.equal((await area(ctx, sup, 'schedules')).state, 'green');
-      await ctx.admin.query(`insert into cron.job_run_details
+      await ctx.admin.query(`insert into cron.job_run_details (jobid, status, start_time, end_time)
         select jobid, 'failed', now() + interval '1 second', now() from cron.job where jobname = 'askalert-release-payouts'`);
+      await ctx.admin.query('select public.schedule_runs_note()');
       const row = await area(ctx, sup, 'schedules');
       assert.deepEqual([row.state, row.problems], ['red', 1]);
       assert.equal(row.details.find((d) => d.name === 'askalert-release-payouts').bad, true);

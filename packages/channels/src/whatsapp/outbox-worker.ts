@@ -377,7 +377,8 @@ export async function processWhatsAppOutboxBatch(
         });
       }
       await store.markStatus(row.id, mapped.retry ? 'queued' : 'failed', {
-        errorCode: mapped.type,
+        // Meta's own number is kept when we do not know it, so staff can look it up.
+        errorCode: mapped.type === 'unknown_provider_error' && mapped.code !== null ? `${mapped.type}_${mapped.code}` : mapped.type,
         releaseLease: true,
       });
       if (mapped.retry) {
