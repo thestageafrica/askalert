@@ -150,7 +150,7 @@ select key, enabled from public.feature_switches order by key;
 
 # SECOND ROUND: migrations 505 to 514
 
-**After** the deploy above is live and its first hour was good. Nothing here is pushed, applied or deployed. The full check has not been run on this commit: step 0 does it. Nothing in how buyers pay, vendors are paid or refunds work changes.
+**After** the deploy above is live and its first hour was good. Nothing here is pushed, applied or deployed. The full check has not passed on this commit. **It cannot pass here as it is:** this commit still has the old database check, which fails on out-of-date tests and stops part-way. The fixes are in `d9dd613`, which also holds the third round. Nothing in how buyers pay, vendors are paid or refunds work changes.
 
 - **Commit to deploy:** `412f9bfa41b67db9cad1be8c3a246c9cec72ff0f`
 - **What is in it:** the "Confirm job done" rule, the WhatsApp window, photos into WhatsApp, admin tabs and menu numbers, and the vendor supply work. Everything new is off, except the tabs, the numbers and the "Confirm job done" rule.
@@ -249,7 +249,7 @@ All are created off, and stay off.
 
 # THIRD ROUND: migrations 515 to 519
 
-**After** the second round is live and its first hour was good. Nothing here is pushed, applied or deployed. The full check has not been run on this commit: step 0 does it. No payment, payout, refund or WhatsApp sending changes.
+**After** the second round is live and its first hour was good. Nothing here is pushed, applied or deployed. The full check passed on this commit on 30 December 2026: 370 scenario files, 2,153 passed, 0 failed. The rest of step 0 (mock-guard, bundles, build, backup) is still to do. No payment, payout, refund or WhatsApp sending changes.
 
 - **Commit to deploy:** `d9dd61372dbad1635b741c797622b58dab2c165d`. The app, the migrations and the functions are the same as in `f2169f5`. Only the database check changed
 - **What is in it:** the Plan and usage fix, one permanent ID for each person, the Ivy Club membership ID, who is interested in a shipment, the two profile cards, and a grouped bell.
