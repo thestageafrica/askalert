@@ -1,7 +1,7 @@
 'use client';
 
 import { RecordPayments } from '../payments/payment-links';
-import { RecordCode } from '../record-code';
+import { RecordCode, RecordPeople } from '../record-code';
 import { Gate } from '../gate';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -380,6 +380,7 @@ function CasePane({
           items={[
             { label: 'Opened by', value: <span className="capitalize">{item.opened_by}</span> },
             { label: 'Opened', value: when(item.created_at) },
+            { label: 'User IDs', value: <RecordPeople id={item.booking_id ?? item.id} className="break-words" /> },
             { label: 'About', value: item.job_title ?? '—' },
             { label: 'Job reference', value: item.job_ref ?? '—' },
             ...(item.money ? [{ label: item.money.kind === 'payout' ? 'Payout' : 'Payment', value: `${formatNairaFromKobo(item.money.amount_minor)} · ${statusWord(item.money.status)}` }] : []),

@@ -1,6 +1,6 @@
 'use client';
 
-import { RecordCode } from './record-code';
+import { RecordCode, RecordPeople } from './record-code';
 import { Gate } from './gate';
 import { useCallback, useEffect, useState } from 'react';
 import { Button, Input } from '@askalert/ui';
@@ -287,7 +287,7 @@ export function VisitPhotoReportsDesk({ onCounts }: { onCounts?: (counts: { wait
                     items={[
                       { label: 'Visit', value: w.visit_at ? fmtWhen(w.visit_at) : 'Job in progress' },
                       { label: 'Photo sent', value: w.sent_at ? fmtWhen(w.sent_at) : '—' },
-                      { label: 'Booking', value: <RecordCode id={w.booking_id} /> },
+                      { label: 'Booking', value: <><RecordCode id={w.booking_id} /> <RecordPeople id={w.booking_id} /></> },
                     ]}
                   />
                   <div className="flex flex-wrap gap-2">
@@ -367,7 +367,7 @@ export function VisitPhotoReportsDesk({ onCounts }: { onCounts?: (counts: { wait
                     columns={2}
                     items={[
                       { label: 'Reported', value: r.reported_at ? fmtWhen(r.reported_at) : '—' },
-                      { label: 'Booking', value: <RecordCode id={r.booking_id} /> },
+                      { label: 'Booking', value: <><RecordCode id={r.booking_id} /> <RecordPeople id={r.booking_id} /></> },
                     ]}
                   />
                   <label className="block text-sm font-medium">

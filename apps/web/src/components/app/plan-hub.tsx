@@ -1,6 +1,7 @@
 'use client';
 
 /** "Plans and credits" for one side (buyer or vendor). The two sides share this screen and never share a wallet. */
+import { MyId } from './my-id';
 import { useCallback, useEffect, useState } from 'react';
 import { formatNaira } from '@askalert/payments/browser';
 import { Button, Sheet, cn } from '@askalert/ui';
@@ -104,6 +105,7 @@ export function PlanHubView({ mode = 'buyer' }: { mode?: Mode }) {
   return (
     <div className="pb-10">
       {title}
+      <MyId />
       <PlanHubBody
         hub={hub}
         extraPriceMinor={mode === 'vendor' ? leadPrice : (prices?.buyer_extra_request_minor ?? null)}

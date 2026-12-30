@@ -1,7 +1,7 @@
 'use client';
 
 import { RecordPayments } from './payment-links';
-import { RecordCode } from '../record-code';
+import { RecordCode, RecordPeople } from '../record-code';
 import { Gate } from '../gate';
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -151,7 +151,7 @@ export function BookingAppealsDesk() {
                   >
                     Open the booking
                   </Link>
-                    <RecordCode id={a.booking_id} />
+                    <RecordCode id={a.booking_id} /> <RecordPeople id={a.booking_id} />
                     <RecordPayments kind="booking" id={a.booking_id} />
                   {waiting ? (
                     <Button type="button" variant="secondary" onClick={() => setOpenId(openId === a.id ? null : a.id)}>

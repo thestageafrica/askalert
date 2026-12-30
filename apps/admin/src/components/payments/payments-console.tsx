@@ -38,7 +38,7 @@ import {
 } from '../admin-ui';
 import { OnThisPage } from '../on-this-page';
 import { RefundsPanel } from './refunds-panel';
-import { RecordCode } from '../record-code';
+import { RecordCode, RecordPeople } from '../record-code';
 
 function rpcClient(): AdminRpcClient | null {
   return adminBrowserClient() as unknown as AdminRpcClient | null;
@@ -69,7 +69,7 @@ const COLUMNS: ReadonlyArray<Column<PaymentRow>> = [
       r.buyer_name || r.vendor_name ? (
         <span>
           {r.buyer_name ? <span className="block">{r.buyer_name} <RecordCode id={r.buyer_user_id} /></span> : null}
-          {r.vendor_name ? <span className="block">{r.vendor_name} <RecordCode id={r.vendor_profile_id} /></span> : null}
+          {r.vendor_name ? <span className="block">{r.vendor_name} <RecordCode id={r.vendor_profile_id} /> <RecordPeople id={r.vendor_profile_id} /></span> : null}
         </span>
       ) : '—' },
   { key: 'request', header: 'Request', cell: (r) => r.request_ref ?? '—' },

@@ -1,5 +1,6 @@
 'use client';
 
+import { RecordPeople } from '../record-code';
 import { Gate } from '../gate';
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -101,7 +102,7 @@ export function BookingDetail() {
       back={{ href: '/bookings/', label: 'Back to bookings' }}
       eyebrow="Booking"
       title={stageText(b.current_stage)}
-      description={<span className="font-mono text-xs">{b.id}</span>}
+      description={<span className="flex flex-col font-mono text-xs">{b.id}<RecordPeople id={b.id} className="text-surface/80" /></span>}
       badges={
         <>
           <StatusBadge status={b.current_stage}>{stageText(b.current_stage)}</StatusBadge>

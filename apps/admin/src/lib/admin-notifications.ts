@@ -18,10 +18,14 @@ export type AdminNotificationItem = {
   readAt: string | null;
 };
 
+/** Unread notices of one kind: the newest one, and how many there are. */
+export type NoticeGroup = AdminNotificationItem & { kind: string; count: number };
+
 export type NotificationList = {
   unread: number;
   attention: number;
   items: AdminNotificationItem[];
+  groups: NoticeGroup[];
   error: string | null;
 };
 
@@ -52,6 +56,20 @@ function parseItem(value: unknown): AdminNotificationItem | null {
   };
 }
 
+function parseGroups(value: unknown): NoticeGroup[] {
+  return (Array.isArray(value) ? value : []).flatMap((raw) => {
+    const item = parseItem(raw);
+    const row = asRecord(raw);
+    return item && typeof row?.kind === 'string' ? [{ ...item, kind: row.kind, count: Number(row.count) || 1 }] : [];
+  });
+}
+
+export async function markNoticeKindRead(kind: string): Promise<{ ok: boolean }> {
+  const client = adminBrowserClient();
+  if (!client) return { ok: false };
+  return { ok: !(await adminRpc(client, 'admin_mark_notice_kind_read', { p_kind: kind })).error };
+}
+
 export async function listAdminNotifications(input?: {
   limit?: number;
   offset?: number;
@@ -59,7 +77,7 @@ export async function listAdminNotifications(input?: {
   severity?: string | null;
   type?: string | null;
 }): Promise<NotificationList> {
-  const empty: NotificationList = { unread: 0, attention: 0, items: [], error: null };
+  const empty: NotificationList = { unread: 0, attention: 0, items: [], groups: [], error: null };
   const client = adminBrowserClient();
   if (!client) return { ...empty, error: 'Supabase is not configured.' };
 
@@ -81,6 +99,7 @@ export async function listAdminNotifications(input?: {
       const parsed = parseItem(item);
       return parsed ? [parsed] : [];
     }),
+    groups: parseGroups(payload?.groups),
     error: null,
   };
 }

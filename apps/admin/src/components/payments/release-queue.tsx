@@ -1,6 +1,6 @@
 'use client';
 
-import { RecordCode } from '../record-code';
+import { RecordCode, RecordPeople } from '../record-code';
 import { Gate } from '../gate';
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -121,7 +121,7 @@ function Row({ row, approvals, lockedUntil, handled, mode, transfersAllowed, def
     <li id={`payout-${row.id}`} className="min-w-0 rounded-2xl border border-border/70 bg-card p-4 shadow-sm">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="truncate font-extrabold">{row.vendor_name ?? 'Vendor'} <RecordCode id={row.vendor_profile_id} /></p>
+          <p className="truncate font-extrabold">{row.vendor_name ?? 'Vendor'} <RecordCode id={row.vendor_profile_id} /> <RecordPeople id={row.vendor_profile_id} /></p>
           <p className="text-xs capitalize text-muted-foreground">{row.stage?.replaceAll('_', ' ') ?? 'payout'}</p>
           {(row.part_count ?? 1) > 1 ? <p className="text-xs font-semibold">Part {row.part_no} of {row.part_count}: {row.part_name}</p> : null}
         </div>

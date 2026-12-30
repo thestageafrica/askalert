@@ -1,5 +1,6 @@
 'use client';
 
+import { RecordPeople } from '../../components/record-code';
 import {
   useCallback,
   useEffect,
@@ -806,6 +807,7 @@ export default function LiveWhatsAppPage() {
                         </span>
                         <span className="mt-1.5 flex flex-wrap items-center gap-1">
                           <StatusBadge tone={deskTone(thread.deskStatus)}>{deskStatusLabel(thread.deskStatus)}</StatusBadge>
+                          <RecordPeople id={thread.id} />
                           {isVendor ? <StatusBadge tone="accent">Vendor</StatusBadge> : null}
                           {thread.waitingForAccount ? <StatusBadge tone="warning">Waiting for account</StatusBadge> : null}
                           {urgent ? <StatusBadge tone="danger">Waiting {formatWaiting(thread.waitingMs)}</StatusBadge> : null}
@@ -848,7 +850,7 @@ export default function LiveWhatsAppPage() {
                   />
                   <div className="min-w-0 flex-1">
                     <h2 className="truncate text-base font-extrabold leading-tight text-foreground">
-                      {selected.profileName || whatsappAccount(selected.phoneLast4)}
+                      {selected.profileName || whatsappAccount(selected.phoneLast4)} <RecordPeople id={selected.id} />
                     </h2>
                     <p className="truncate text-xs text-muted-foreground">
                       {whatsappAccount(selected.phoneLast4)} · {selected.partyRole === 'vendor' ? 'Vendor' : 'Buyer'} · step {selected.captureStep ?? '—'}

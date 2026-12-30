@@ -23,7 +23,7 @@ export const tests = [
       assert.deepEqual([forOps.id, 'total_minor' in forOps, 'payment_id' in forOps], [order.order_id, false, false]);
       const members = await list(ctx, ops, 'members', { level: 'ivy' }, 1, true);
       const row = members.rows.find((m) => m.user_id === me.userId);
-      assert.deepEqual([Object.keys(row).sort(), row.orders], [['joined_at', 'level', 'orders', 'side', 'user_id'], 1]);
+      assert.deepEqual([Object.keys(row).sort(), row.orders, row.name], [['joined_at', 'level', 'member_code', 'name', 'orders', 'side', 'user_code', 'user_id'], 1, null]);
       const log = await ctx.admin.query("select payload from public.audit_log where action = 'club_exported' and actor = $1", [ops.userId]);
       assert.equal(log.rowCount, 2);
       await club.flip(ctx, 'club_whatsapp_join', true);

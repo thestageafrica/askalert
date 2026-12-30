@@ -1,5 +1,6 @@
 'use client';
 
+import { RecordPeople } from './record-code';
 import { Gate } from './gate';
 import { useCallback, useEffect, useState } from 'react';
 import { Button } from '@askalert/ui';
@@ -144,6 +145,7 @@ export function ModerationQueue() {
                     {item.state === 'pending_model' ? 'With the checker' : item.overdue ? 'Overdue' : 'Needs a person'}
                   </StatusBadge>
                   <span className="text-sm font-semibold text-foreground">From the {item.sender_role}</span>
+                  <RecordPeople id={item.id} />
                   <span className="text-xs text-muted-foreground">Sent {whenText(item.created_at)} · due {whenText(item.due_at)}</span>
                   {item.flags.map((f) => (
                     <StatusBadge key={f} tone="warning">{FLAG_TEXT[f] ?? f}</StatusBadge>

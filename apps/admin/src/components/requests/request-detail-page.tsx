@@ -1,6 +1,6 @@
 'use client';
 
-import { RecordCode } from '../record-code';
+import { RecordCode, RecordPeople } from '../record-code';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Button } from '@askalert/ui';
 import {
@@ -197,7 +197,7 @@ export function RequestDetailPage({ requestId }: { requestId: string }) {
                 key={candidate.vendor_profile_id}
                 left={
                   <>
-                    <p className="font-semibold">{candidate.vendor_name} <RecordCode id={candidate.vendor_profile_id} /></p>
+                    <p className="font-semibold">{candidate.vendor_name} <RecordCode id={candidate.vendor_profile_id} /> <RecordPeople id={candidate.vendor_profile_id} /></p>
                     <p className="text-xs text-muted-foreground">
                       {candidateStatusLabel(candidate.status)}
                       {candidate.match_score !== null ? ` · match score ${candidate.match_score.toFixed(2)}` : ''}
@@ -392,7 +392,7 @@ export function RequestDetailPage({ requestId }: { requestId: string }) {
                 left={
                   <>
                     <p className="font-semibold">
-                      {booking.vendor_name} · {formatNairaFromKobo(booking.total_minor)} <RecordCode id={booking.id} />
+                      {booking.vendor_name} · {formatNairaFromKobo(booking.total_minor)} <RecordCode id={booking.id} /> <RecordPeople id={booking.id} only="vendor" />
                     </p>
                     <p className="text-xs text-muted-foreground">{labelForSlug(booking.status)}</p>
                   </>

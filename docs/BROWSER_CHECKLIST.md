@@ -140,6 +140,25 @@ After the second round (migrations 509 to 514). The first four need no switch. F
 | W05 | `docs/TEST_CONFIRM_BUTTON.md` | You and a test buyer | Run its query, then look at each case | The button on case C only | Case C and D |
 | W06 | `docs/TEST_PHOTO_RELAY.md` **[SWITCH: chat_media_into_whatsapp]** | Two phones on the allowlist | Do the eight steps and turn the switch off | As written there | Both phones |
 
+## User IDs, profiles and notices (14 steps, after the third round)
+
+| No. | Open | Account | Do this | You must see | Shot |
+|---|---|---|---|---|---|
+| U01 | `/users/detail/`, Plan and usage | Super admin | Open the person whose plan did not load. Open the browser console | The plan shows. No repeated red 500 lines | Panel |
+| U02 | The same panel | Super admin | Turn the network off and open the panel | After one more try: a plain message and a Retry button. No endless loading | Message |
+| U03 | `/app/menu/`, then `/vendor/menu/` | A vendor who also buys | Compare the ID in both. Tap Copy | The same AK- ID in both, and "Quote this ID if you contact support." | Both |
+| U04 | `/app/account/`, `/vendor/profile/`, `/app/help/`, `/app/plan/`, `/contact/` | The same person | Look for the ID. Then open `/contact/` signed out | The ID on each page. Nothing on Contact when signed out | One, and signed out |
+| U05 | The public home page | Signed in | Open the round account button | The ID and Copy under the name | Menu |
+| U06 | A chat, a quote and a booking | Buyer, then vendor | Look for the other person's ID | It is nowhere | None |
+| U07 | `/users/` | Support | Read the User ID column. Search by an AK- ID in small letters without dashes, then by an old BY- code | Both find the person | List |
+| U08 | Any admin page, "Find by ID" in the header (on a phone: top of the menu) | Support | Try a user ID, a membership ID, a request, a booking and a payment reference, then nonsense | Each opens its page. Nonsense says nothing has this ID | One, and the message |
+| U09 | `/users/detail/` | Support | Open a buyer without a vendor application, then a vendor | Two cards. The first says "This person has no vendor application." The old code is labelled | Both |
+| U10 | Requests, Bookings, Payments, Payouts, Refunds, Disputes, Visit photos, Media checks, Audit log | Super admin | Open each | A user ID beside each person | Two pages |
+| U11 | `/app/club/` | Club member | Look under the headline | "Your membership ID" with Copy | Card |
+| U12 | Ivy Club, Members | Operations | Search by a membership ID. Download the CSV and open it | Name and both IDs on screen. IDs only in the file: no names, phones or emails | List and file |
+| U13 | Ivy Club, a shipment, "Who is interested" | Super admin, then Operations | Open it and compare the total with the top of the card | The same total, "1 person" for one. The price is there for the super admin only | Both |
+| U14 | The bell | Super admin | Open it. Mark one kind as read, then all | Notices of the same kind are one line with a number. The badge counts kinds, and goes | Before and after |
+
 ## If a step fails
 
 Write down the step number, the time, the account type (not the name), and what you saw. Take the screenshot. Do not retry a payment.

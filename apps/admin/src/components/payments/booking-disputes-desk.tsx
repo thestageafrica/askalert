@@ -1,7 +1,7 @@
 'use client';
 
 import { RecordPayments } from './payment-links';
-import { RecordCode } from '../record-code';
+import { RecordCode, RecordPeople } from '../record-code';
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Button } from '@askalert/ui';
@@ -75,7 +75,7 @@ export function BookingDisputesDesk() {
             <ul className="mt-2 space-y-2">
               {stuck.map((b) => (
                 <li key={b.booking_id} className="flex flex-wrap items-center gap-2">
-                  <RecordCode id={b.booking_id} />
+                  <RecordCode id={b.booking_id} /> <RecordPeople id={b.booking_id} />
                   <Gate rpc="admin_open_stuck_dispute">
                     <Button type="button" variant="secondary" onClick={() => void openStuck(b.booking_id)}>
                       Open a case
@@ -119,7 +119,7 @@ export function BookingDisputesDesk() {
                     >
                       Open the booking
                     </Link>
-                      <RecordCode id={row.booking_id} />
+                      <RecordCode id={row.booking_id} /> <RecordPeople id={row.booking_id} />
                     <RecordPayments kind="booking" id={row.booking_id} />
                     <Button type="button" variant="secondary" aria-expanded={openId === row.id} onClick={() => setOpenId(openId === row.id ? null : row.id)}>
                       {openId === row.id ? 'Hide' : waiting ? 'Decide' : 'See the decision'}

@@ -1,5 +1,6 @@
 'use client';
 
+import { MyId } from '../app/my-id';
 import { useEffect, useState } from 'react';
 import { Button, Container } from '@askalert/ui';
 import { getSeedSitePage, type ContactPageContent, type PublicPageHeader } from '@askalert/db';
@@ -60,6 +61,7 @@ export function ContactPageView() {
             {page.paragraphs.map((paragraph) => (
               <p key={paragraph}>{paragraph}</p>
             ))}
+            <MyId />
             {placeholder ? (
               <p className="rounded-2xl border border-warning/40 bg-warning/15 px-4 py-3 text-sm font-semibold text-foreground">
                 WhatsApp number is still the placeholder in this environment. Set{' '}

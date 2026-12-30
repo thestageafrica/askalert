@@ -1,7 +1,7 @@
 'use client';
 
 import { RecordPayments } from '../../components/payments/payment-links';
-import { RecordCode } from '../../components/record-code';
+import { RecordCode, RecordPeople } from '../../components/record-code';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { paymentHref } from '../../lib/payment-links';
@@ -99,8 +99,8 @@ export default function AuditPage() {
               <RecordPayments kind="refund_attempt" id={row.recordId} />
             ) : null}
             <p className="mt-1 text-muted-foreground">
-              {row.actor} · {row.tableName}
-              {row.recordId ? ` · ${row.recordId}` : ''} <RecordCode id={row.recordId} />
+              {row.actor} <RecordPeople id={row.actor} /> · {row.tableName}
+              {row.recordId ? ` · ${row.recordId}` : ''} <RecordCode id={row.recordId} /> <RecordPeople id={row.recordId} />
             </p>
             <pre className="mt-2 overflow-x-auto rounded-xl bg-surface-subtle p-2 text-xs">
               {JSON.stringify(maskedPayload(row.action, row.payload), null, 2)}

@@ -406,3 +406,16 @@ To decide or confirm:
 - [Whether a paid recruiter needs a registration or a written contract. Lawyer.]
 - [Whether the fraud checks in 8 need a line in the privacy notice. Lawyer.]
 - [How long reward records are kept. They are money records, so they are not deleted today.]
+
+## User ID and membership ID (migration 516)
+
+For the privacy notice. Not published. The owner or a lawyer decides:
+
+> **Your AskAlert ID.** Every account has a short ID, for example AK-7H3-Q9M. An Ivy Club member also has a membership ID, for example
+> IVY-4K7Q2. You can give this ID to our support team so they find your account quickly. The ID is not a secret and it is not a login:
+> nobody can sign in with it, and we never use it to check who you are. You and our staff can see it. The people you chat with, buy from
+> or sell to cannot.
+
+To decide or confirm:
+
+- [After an account is deleted, we keep its ID and the internal account number it belonged to, without a name or contact details, so the ID is never given to somebody else. Lawyer: is a line about this needed in the part about deletion?]

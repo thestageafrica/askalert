@@ -69,8 +69,6 @@ export const tests = [
       const a = await referrer(ctx);
       await placed(ctx, a, 'ACTIVE');
       await refresh(ctx, a);
-      // Reward credit is spent oldest first. Both rewards came in one go here, and then a random id decides, so make one older.
-      await ctx.admin.query("update public.plug_rewards set vested_at = vested_at - interval '1 day' where user_id = $1 and step = 1", [a.userId]);
       const add = (type, n) => ctx.admin.query("select public.credit_ledger_apply($1, 'buyer', $2, $3, 'For this test', $4)", [a.userId, type, n, `${type}:${a.userId}`]);
       await add('grant', 70000);
       await add('spend', 25000);

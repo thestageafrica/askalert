@@ -1,5 +1,6 @@
 'use client';
 
+import { MyId } from './my-id';
 import { useState } from 'react';
 import { Button } from '@askalert/ui';
 import { clubCall, type Club } from '../../lib/app/club';
@@ -15,7 +16,7 @@ export function ClubIntro({ club, onChange }: { club: Club; onChange: () => void
     <section className={card}>
       <h2 className="text-lg font-extrabold text-foreground">{club.headline}</h2>
       <p className="text-sm text-muted-foreground">{club.intro}</p>
-      {club.joined ? <ClubMember club={club} onChange={onChange} /> : club.by_code ? <JoinByCode club={club} onChange={onChange} /> : <PlainJoin club={club} onChange={onChange} />}
+      {club.joined ? <><MyId kind="club" /><ClubMember club={club} onChange={onChange} /></> : club.by_code ? <JoinByCode club={club} onChange={onChange} /> : <PlainJoin club={club} onChange={onChange} />}
     </section>
   );
 }

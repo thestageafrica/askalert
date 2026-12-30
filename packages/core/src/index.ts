@@ -1,3 +1,4 @@
+export { PERSON_ID_WORDS, peopleCount } from './person-id-words';
 export {
   PLAN_CATALOGUE,
   defaultPlanForAudience,

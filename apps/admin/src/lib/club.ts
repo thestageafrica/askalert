@@ -156,7 +156,7 @@ export const clubError = (raw: string): string => ERRORS.find(([code]) => code.t
 export function clubCsv(kind: 'orders' | 'members', rows: ClubList['rows']): string {
   const columns: [string, string][] = kind === 'orders'
     ? [['id', 'Order'], ['product', 'Product'], ['option', 'Option'], ['units', 'Units'], ['status', 'Status'], ['ordered_at', 'Ordered'], ['paid_at', 'Paid'], ['collected_at', 'Collected'], ['uncollected', 'Days past the last day'], ['total_minor', 'Total'], ['payment_id', 'Payment']]
-    : [['user_id', 'Member ID'], ['side', 'Side'], ['level', 'Level'], ['joined_at', 'Joined'], ['orders', 'Paid orders']];
+    : [['member_code', 'Membership ID'], ['user_code', 'User ID'], ['user_id', 'Account'], ['side', 'Side'], ['level', 'Level'], ['joined_at', 'Joined'], ['orders', 'Paid orders']];
   const used = columns.filter(([key]) => rows.some((r) => r[key] !== undefined && r[key] !== null));
   const cell = (key: string, value: unknown) => csvCell(value === undefined || value === null ? '' : key === 'total_minor' ? formatNairaFromKobo(Number(value)) : key === 'uncollected' ? String(uncollectedSchema.safeParse(value).data?.days ?? '') : String(value));
   return [used.map(([, name]) => csvCell(name)).join(','), ...rows.map((r) => used.map(([key]) => cell(key, r[key])).join(','))].join('\r\n');
