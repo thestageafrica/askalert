@@ -61,7 +61,9 @@ export const tests = [
       const needles = [String(CEILING), String(TARGET), '91,377', '91377', '72,113', '72113'];
       const leaks = [];
       const scan = (label, text) => {
-        if (needles.some((n) => text.includes(n))) leaks.push(label);
+        // A random ID can hold these digits, so an ID, or a longer run of letters and digits around them, does not count.
+        const plain = text.replace(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/g, '');
+        if (needles.some((n) => new RegExp(`(?<![0-9a-z.])${n}(?![0-9a-z])`, 'i').test(plain))) leaks.push(label);
       };
 
       // Positive control: the same scan must find the figures where the buyer is allowed to read them.

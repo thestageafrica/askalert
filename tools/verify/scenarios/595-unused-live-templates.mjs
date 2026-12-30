@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict';
 import { rpc, staff } from '../p44-fixtures.mjs';
 
+/** It needs settings and rows as the migrations made them. Earlier scenarios change those, and it then fails. */
+export const ownDatabase = true;
 export const title = 'Unused live templates: the nine are listed with category, text and sync time; the drafts stay drafts';
 
 const NINE = ['vendor_lead_digest', 'plug_reward_earned', 'vendor_document_expiring', 'payout_sent', 'quote_accepted', 'vendor_needs_info', 'vendor_approved', 'account_verified', 'vendor_lead_reminder'].map((n) => `askalert_${n}`);

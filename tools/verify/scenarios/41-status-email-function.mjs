@@ -172,8 +172,9 @@ export const tests = [
       assert.ok(sent.body.html.includes('#0f1545'), 'navy text on the button');
       assert.ok(sent.body.html.includes('See your status'));
       assert.ok(sent.body.html.includes('We are checking your details'));
-      assert.ok(sent.body.html.includes('href="https://www.askalert.com/vendor/"'));
-      assert.ok(sent.body.text.includes('https://www.askalert.com/vendor/'));
+      // Since 4f41db9 the button opens the page for this result, not the notice's stored link.
+      assert.ok(sent.body.html.includes('href="https://www.askalert.com/vendor/onboarding/"'));
+      assert.ok(sent.body.text.includes('https://www.askalert.com/vendor/onboarding/'));
       assert.equal(row.status, 'sent');
       assert.equal(row.attempts, 1);
       assert.equal(row.last_note, 'sent_resend');
@@ -194,7 +195,7 @@ export const tests = [
     },
   },
   {
-    name: 'needs info: the button says Fix this and goes to the right step. The admin message is not in the email',
+    name: 'needs info: the button says Fix this and goes to the page that shows the steps. The admin message is not in the email',
     async run(ctx) {
       const { mail, as, support } = ctx;
       const v = await arrange(ctx);
@@ -207,7 +208,7 @@ export const tests = [
       const needsInfo = mail.resend.requests.find((r) => r.body.subject === 'We need a bit more from you');
       assert.ok(needsInfo, 'the needs-info email went out');
       assert.ok(needsInfo.body.html.includes('Fix this'));
-      assert.ok(needsInfo.body.html.includes('https://www.askalert.com/vendor/onboarding/?step=documents'));
+      assert.ok(needsInfo.body.html.includes('href="https://www.askalert.com/vendor/onboarding/"'));
       for (const r of mail.resend.requests) {
         assert.ok(!r.body.html.includes('SECRET-ADMIN-NOTE'));
         assert.ok(!r.body.text.includes('SECRET-ADMIN-NOTE'));
@@ -215,7 +216,7 @@ export const tests = [
     },
   },
   {
-    name: 'a link that is not a vendor page is replaced with the vendor home, never followed',
+    name: 'a link that is not a vendor page is never followed',
     async run(ctx) {
       const { admin, mail } = ctx;
       const v = await arrange(ctx);
@@ -223,7 +224,7 @@ export const tests = [
       await mail.run();
       assert.equal(mail.resend.requests.length, 1);
       assert.ok(!mail.resend.requests[0].body.html.includes('evil.test'));
-      assert.ok(mail.resend.requests[0].body.html.includes('href="https://www.askalert.com/vendor/"'));
+      assert.ok(mail.resend.requests[0].body.html.includes('href="https://www.askalert.com/vendor/onboarding/"'));
     },
   },
 

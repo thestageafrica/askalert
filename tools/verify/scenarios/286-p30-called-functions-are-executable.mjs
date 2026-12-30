@@ -18,9 +18,7 @@ function quotedNames(dir, names = new Set()) {
 }
 
 // Quoted words that match a function name but are not calls, each with the reason.
-const NOT_A_CALL = new Set([
-  'visit_photo_required', // an error code the screens translate; the function itself runs inside the database
-]);
+const NOT_A_CALL = new Set(Object.keys(JSON.parse(readFileSync(new URL('../security/server-only-names.json', import.meta.url), 'utf8'))));
 
 async function refused(admin, names, role) {
   const rows = await admin.query(

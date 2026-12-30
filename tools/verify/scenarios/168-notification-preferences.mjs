@@ -6,6 +6,8 @@ import { call } from '../p13x-fixtures.mjs';
 import { world } from './144-moderator-whatsapp-path.mjs';
 import { drainClient, loadDrain } from './158-buyer-delivery-drain.mjs';
 
+/** It re-applies migration 110, which opens a function that a later one closes. */
+export const ownDatabase = true;
 export const title = 'Notification preferences: defaults on, one group off blocks that channel and mode only, locked messages still send, the drain and the vendor lead alert skip with pref_off';
 
 const repo = join(import.meta.dirname, '..', '..', '..');

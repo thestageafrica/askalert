@@ -4,6 +4,8 @@ import { createVendor, setLocked } from '../helpers.mjs';
 import { makeWorld } from '../p13x-fixtures.mjs';
 import { row, rpc, staff } from '../p44-fixtures.mjs';
 
+/** It needs settings and rows as the migrations made them. Earlier scenarios change those, and it then fails. */
+export const ownDatabase = true;
 export const title = 'Unmet demand: a board with budget bands, tasks where vendors are missing, and waiting requests tried again for a new vendor';
 const on = (ctx, key, enabled = true) => ctx.admin.query('update public.feature_switches set enabled = $2 where key = $1', [key, enabled]);
 const run = (ctx) => ctx.admin.query('select public.supply_demand_run() as r').then((r) => r.rows[0].r);

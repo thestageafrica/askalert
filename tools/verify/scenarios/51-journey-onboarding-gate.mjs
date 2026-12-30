@@ -12,6 +12,8 @@ import {
   tickAll,
 } from '../helpers.mjs';
 
+/** It needs settings and rows as the migrations made them. Earlier scenarios change those, and it then fails. */
+export const ownDatabase = true;
 export const title = 'Phase 8 gate, Journeys A and C: onboarding to approval, and the failure paths (database and functions)';
 
 const NOT_ALLOWED = /not_authorised|permission denied/;
