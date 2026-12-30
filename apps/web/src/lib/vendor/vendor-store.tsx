@@ -55,6 +55,7 @@ import {
 } from './vendor-remote';
 import { browserSafeDraft } from '../privacy/browser-safe';
 import { serviceRateCardKey } from './vendor-catalog';
+import { claimInvite } from './vendor-invite';
 
 const STORAGE_KEY = 'askalert.vendor.v2';
 const LEGACY_STORAGE_KEY = 'askalert.vendor.v1';
@@ -552,6 +553,7 @@ export function VendorStoreProvider({ children }: { children: ReactNode }) {
       savedStamp.current = snapshot.updatedAt;
       profileIdRef.current = result.profileId;
       setProfileId(result.profileId);
+      void claimInvite(client as unknown as Parameters<typeof claimInvite>[0]);
       setSaveError(null);
       setSaveState('saved');
       setLocalCleared(true);

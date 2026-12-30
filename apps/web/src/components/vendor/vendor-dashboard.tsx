@@ -17,6 +17,7 @@ import { placeName } from '../../lib/app/list-cards';
 import { useUnreadTotal } from '../../lib/app/use-unread-total';
 import { HomeHeading, HomeHero, HomeMeter, greeting, homeCard, homeRow } from '../app/home-parts';
 import { ClubHomeEntry } from '../club/home-entry';
+import { InviteColleagues } from './invite-colleagues';
 import { PlugBanner } from '../app/plug-parts';
 import { WhatsAppWindowCard } from '../app/whatsapp-window';
 
@@ -307,6 +308,7 @@ export function VendorDashboard() {
           ) : null}
         </div>
       </div>
+      {unlocked ? <InviteColleagues /> : null}
       <PlugBanner mode="vendor" />
       <ClubHomeEntry side="export" />
     </div>

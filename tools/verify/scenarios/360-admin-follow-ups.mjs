@@ -33,6 +33,8 @@ async function refused(ctx, who, sql) {
     });
   } catch (error) {
     if (error === undo) return false;
+    // Asked for a new code: the role itself was accepted.
+    if (/fresh_code_required/.test(error.message)) return false;
     return error.code === '42501' || REFUSAL.test(error.message);
   }
   return false;

@@ -70,6 +70,7 @@ const operations: { title: string; items: NavItem[] }[] = [
     { href: '/cost', label: 'Cost', icon: <CostIcon /> },
   ] },
   { title: 'Growth', items: [
+    { href: '/supply', label: 'Finding vendors', icon: <UsersIcon /> },
     { href: '/club', label: 'Ivy Club', icon: <UsersIcon /> },
     { href: '/plug', label: 'Plug Track', icon: <UsersIcon /> },
     { href: '/prize-draw', label: 'Prize Draw', icon: <UsersIcon /> },
