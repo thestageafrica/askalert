@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { createVendor, setLocked } from '../helpers.mjs';
 import { makeWorld } from '../p13x-fixtures.mjs';
 import { row, rpc, staff } from '../p44-fixtures.mjs';
+import { requestDetailSchema } from '../../../packages/db/src/request-admin.ts';
 import { pushEventByKey, pushEventFor } from '../../../supabase/functions/_shared/push-events.ts';
 
 export const title = 'Match by hand: the button, the queue, the reasons, the rules nobody can set aside, kept leads, and no budget to a vendor';
@@ -32,6 +33,21 @@ async function vendorFor(ctx, w, { areas = ['lagos:lekki'], cat = w.cat, svc = w
 const reasons = async (ctx, who, w, v, related = null) => (await rpc(ctx, who, 'select public.admin_match_candidates($1, $2) as r', [w.id, related])).vendors.find((x) => x.id === v.profileId);
 
 export const tests = [
+  {
+    name: 'A request whose search never started opens for staff',
+    async run(ctx) {
+      await on(ctx);
+      const w = await waiting(ctx);
+      await ctx.admin.query('delete from public.missions where request_id = $1', [w.id]);
+      await ctx.admin.query('set session_replication_role = replica');
+      await ctx.admin.query("update public.requests set lifecycle = 'SUBMITTED' where id = $1", [w.id]);
+      await ctx.admin.query('set session_replication_role = origin');
+      const support = await staff(ctx, 'admin_support');
+      assert.ok((await rpc(ctx, support, 'select public.admin_match_queue() as r')).rows.some((r) => r.id === w.id));
+      const detail = requestDetailSchema.parse(await rpc(ctx, support, 'select public.admin_get_request($1) as r', [w.id]));
+      assert.deepEqual([detail.mission, detail.is_waiting], [null, false]);
+    },
+  },
   {
     name: 'Off, nothing happens. On, the watchdog tells the right staff once, in the app, by push and by email, and never on WhatsApp',
     async run(ctx) {

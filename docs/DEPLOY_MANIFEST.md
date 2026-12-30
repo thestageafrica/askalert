@@ -406,6 +406,7 @@ Every switch behind a legal question stays off, and nothing here changes how mon
 | Web and admin | G2 | The WhatsApp card and pull-up, the ID chips, "Check it's you". They work before 522 too: the membership ID just does not show in Admin |
 | `process-jobs` | G7 | Keeps the number WhatsApp gives with an error we do not know. The same deploy as G1 |
 | Admin | G7 | The Health page, the failed messages, the notices, and a bell that looks every 45 seconds and not every 5. **Apply 527 first.** Without it, a tapped reason says "Could not read this part" |
+| Admin | After G7 | A request whose search never started opens, and the whole row in Needs a match is a link. No migration needed |
 | Web | G7 | An open booking and an open chat stop asking while the tab is hidden |
 | Admin | G6 | The new dashboard, now also open to finance with money figures only. **Apply 526 first** |
 | Admin | G5 | The new vendor list and page. **Apply 525 first.** Without it they say they did not load |

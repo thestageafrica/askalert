@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import { BAND_NAMES } from '../../lib/supply';
 import { WHY_NAMES, matchQueueSchema, matchStatsSchema, type MatchRow } from '../../lib/match';
 import { DataTable, Notice, StatGrid, StatTile, StatusBadge, type Column } from '../admin-ui';
@@ -14,7 +13,7 @@ export function MatchQueue() {
   const stats = useSupplyRead(matchStatsSchema, 'admin_match_stats', { p_days: 30 });
   const serviceName = (r: MatchRow) => places.services(r.category).find((s) => s.value === r.service)?.label ?? places.categoryName(r.category);
   const columns: Column<MatchRow>[] = [
-    { key: 'what', header: 'Request', primary: true, cell: (r) => <Link className="font-semibold underline-offset-4 hover:underline" href={`/requests/detail/?id=${r.id}`}>{serviceName(r)}<span className="block text-xs font-normal text-muted-foreground">{r.ref}</span></Link> },
+    { key: 'what', header: 'Request', primary: true, cell: (r) => <>{serviceName(r)}<span className="block text-xs font-normal text-muted-foreground">{r.ref}</span></> },
     { key: 'area', header: 'Area', cell: (r) => places.areaName(r.area) },
     { key: 'state', header: 'State', cell: (r) => (
       <span className="flex flex-wrap gap-1.5">
@@ -42,7 +41,7 @@ export function MatchQueue() {
       <Loaded data={data}>{(d) => (
         <>
           {d.on ? null : <Notice>Matching by hand is off. You can read this list; a super admin turns it on in Settings, Features.</Notice>}
-          {d.rows.length === 0 ? <Notice>Nobody is waiting too long.</Notice> : <DataTable caption="Requests that need a match" columns={columns} rows={d.rows} rowKey={(r) => r.id} />}
+          {d.rows.length === 0 ? <Notice>Nobody is waiting too long.</Notice> : <DataTable caption="Requests that need a match" columns={columns} rows={d.rows} rowKey={(r) => r.id} rowHref={(r) => `/requests/detail/?id=${encodeURIComponent(r.id)}`} />}
         </>
       )}</Loaded>
     </div>

@@ -459,7 +459,8 @@ export const requestDetailSchema = z.object({
   inspection_state: z.string().nullish().transform((v) => v ?? null),
   buyer_last4: z.string().nullish().transform((v) => v ?? null),
   waiting_since: z.string().nullable(),
-  is_waiting: z.boolean(),
+  /** Empty when the search never started, so there is nobody to wait for. */
+  is_waiting: z.boolean().nullable().transform((v) => v ?? false),
   budget_min_minor: z.number().int().nullable(),
   budget_max_minor: z.number().int().nullable(),
   currency: z.string(),
@@ -751,7 +752,8 @@ export async function getRequestDetail(
       : data,
   );
   if (!parsed.success) {
-    return { ok: false, error: 'The request came back in a shape we did not expect.' };
+    // The name of the field only, never what is in it.
+    return { ok: false, error: `This request could not be read. Reason code: ${parsed.error.issues[0]?.path.join('.') || 'reply'}` };
   }
   return { ok: true, value: parsed.data };
 }

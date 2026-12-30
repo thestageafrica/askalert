@@ -424,6 +424,23 @@ describe('reading from the database', () => {
     expect((await getInspectionFunnel(fakeClient({ data: {} }).client, { from: null, to: null })).ok).toBe(false);
   });
 
+  it('opens a request whose search never started, and names the field when one cannot be read', async () => {
+    const detail = {
+      id: ID, reference: 'REQ-1', source: 'whatsapp', category_slug: 'plumbing', type_slug: null, service_slugs: [], area_slug: 'lekki', status: 'active', request_status: 'active',
+      created_at: '2026-12-04T10:00:00Z', last_activity_at: null, quotes: 0, inspection_state: null, buyer_last4: null, waiting_since: null, is_waiting: null,
+      budget_min_minor: null, budget_max_minor: null, currency: 'NGN', need: {}, catalog_version: null, catalog_version_in_request: null, mission: null,
+      can_message_in_app: false, desk_thread_id: null, leads_live: true, vendor_cap: 4,
+      candidates: [], leads: [], quote_list: [], inspections: [], bookings: [], claims: [], actions: [], unmet_demand: [], timeline: [],
+    };
+    const reply = (data: unknown) => ({ rpc: async (name: string) => ({ data: name === 'admin_get_request' ? data : null, error: null }) });
+    const opened = await getRequestDetail(reply(detail), ID);
+    expect(opened.ok && [opened.value.is_waiting, opened.value.mission]).toEqual([false, null]);
+    expect(await getRequestDetail(reply({ ...detail, quotes: 'secret' }), ID)).toEqual({
+      ok: false,
+      error: 'This request could not be read. Reason code: quotes',
+    });
+  });
+
   it('reads the summary and funnel, and says why a call failed', async () => {
     const summary = {
       requests_today: 3,
