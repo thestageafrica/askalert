@@ -9,6 +9,7 @@ import { useAdminStore } from '../lib/admin-store';
 import { adminRpc } from '../lib/admin-rpc';
 import { adminBrowserClient } from '../lib/supabase-browser';
 import { LoadingRows, Notice, PageHeader, Panel } from './admin-ui';
+import { SectionTabs } from './section-tabs';
 import { CreditPacksPanel } from './credit-packs-panel';
 import { Gate } from './gate';
 import { PlanCatalogEditor } from './plan-catalog-editor';
@@ -95,8 +96,9 @@ export function PricingView() {
       {notice ? <Notice tone={notice.startsWith('Saved') ? 'success' : 'warning'}>{notice}</Notice> : null}
       {editable ? <Input label="Reason for the change" hint="At least 10 characters. Write it, then press Save." value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} /> : <Notice tone="warning">Only a super admin can change prices.</Notice>}
       {pricing === null ? <LoadingRows rows={4} label="Loading prices" /> : (
-        <>
-          {catalog ? <PlanCatalogEditor catalog={catalog} editable={editable} ready={reason.trim().length >= 10} change={(fn, args) => void change(fn, args)} /> : null}
+        <SectionTabs label="Pricing sections" sections={[
+          { id: 'plans', label: 'Plans', content: <>{catalog ? <PlanCatalogEditor catalog={catalog} editable={editable} ready={reason.trim().length >= 10} change={(fn, args) => void change(fn, args)} /> : null}{versions.length > 0 ? <PlanVersionsPanel versions={versions} editable={editable} ready={reason.trim().length >= 10} change={(fn, args) => void change(fn, args)} /> : null}</> },
+          { id: 'prices', label: 'Requests and leads', content: <>
           <Panel title="Extra buyer request">
             <div className="space-y-2">
               {section(['buyer_extra_request'])}
@@ -127,8 +129,9 @@ export function PricingView() {
               <p className="text-sm text-muted-foreground">What a vendor sees in their history: Welcome credit, {money('welcome_credit')}.</p>
             </div>
           </Panel>
-          {can(role, 'admin_save_credit_pack') ? <CreditPacksPanel /> : null}
-          {versions.length > 0 ? <PlanVersionsPanel versions={versions} editable={editable} ready={reason.trim().length >= 10} change={(fn, args) => void change(fn, args)} /> : null}
+          </> },
+          ...(can(role, 'admin_save_credit_pack') ? [{ id: 'packs', label: 'Credit packs', content: <CreditPacksPanel /> }] : []),
+          { id: 'history', label: 'Change history', content: (
           <Panel title="Change history">
             {pricing.history.length === 0 ? <p className="text-sm text-muted-foreground">No change yet.</p> : (
               <ul className="space-y-2">
@@ -141,7 +144,8 @@ export function PricingView() {
               </ul>
             )}
           </Panel>
-        </>
+          ) },
+        ]} />
       )}
     </div>
   );

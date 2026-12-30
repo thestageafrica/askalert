@@ -20,7 +20,7 @@ export function StagedPayoutBody({ data }: { data: StagedPayout }) {
             <div><dt className="text-muted-foreground">Two-part payment fee</dt><dd className="font-extrabold">{data.fee_pct}% of the part released after the job, plus VAT</dd></div>
             <div><dt className="text-muted-foreground">Largest early share</dt><dd className="font-extrabold">{data.max_pct}%</dd></div>
           </dl>
-          <p>Turn it on or off under <Link className="font-bold underline" href="/settings/">Settings, Features</Link>. A super admin changes the two settings under <Link className="font-bold underline" href="/usage-costs/">Usage costs and limits</Link>.</p>
+          <p>Turn it on or off under <Link className="font-bold underline" href="/settings/?tab=features">Settings, Features</Link>. A super admin changes the two settings under <Link className="font-bold underline" href="/usage-costs/">Usage costs and limits</Link>.</p>
           {data.wording_on && !data.on ? <Notice tone="warning">The public wording about paying in stages is on, but paying in parts is off. Turn the wording off, or this on.</Notice> : null}
         </div>
       </Panel>

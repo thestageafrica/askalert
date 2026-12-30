@@ -36,6 +36,7 @@ import {
   StatusBadge,
   type Column,
 } from '../admin-ui';
+import { OnThisPage } from '../on-this-page';
 import { RefundsPanel } from './refunds-panel';
 import { RecordCode } from '../record-code';
 
@@ -218,6 +219,7 @@ export function PaymentsConsole() {
         {adminLedgerHoldWarning()}
       </Notice>
 
+      <OnThisPage>
       <RefundsPanel />
 
       <Panel
@@ -271,8 +273,9 @@ export function PaymentsConsole() {
             </li>
           ))}
         </ul>
-        <p className="mt-3 text-sm">{PARTS_SWITCH.elsewhere} <Link className="font-bold underline" href="/settings/">{PARTS_SWITCH.link}</Link>.</p>
+        <p className="mt-3 text-sm">{PARTS_SWITCH.elsewhere} <Link className="font-bold underline" href="/settings/?tab=features">{PARTS_SWITCH.link}</Link>.</p>
       </Panel>}
+      </OnThisPage>
 
       <ConfirmDialog
         open={asking !== null}

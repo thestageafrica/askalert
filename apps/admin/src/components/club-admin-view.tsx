@@ -42,6 +42,8 @@ function Shipments({ data, onChange }: { data: ClubBatches; onChange: () => Prom
     if (!res.error) await onChange();
   };
   const stages = ['all', ...new Set(data.batches.map((b) => b.stage))];
+  // A demonstration product never reaches a member who is not on the Testers list, whatever its stage.
+  const demos = new Set(data.products.filter((p) => p.demo).map((p) => p.id));
   const rows = data.batches.filter((b) => stage === 'all' || b.stage === stage);
   return (
     <>
@@ -56,7 +58,7 @@ function Shipments({ data, onChange }: { data: ClubBatches; onChange: () => Prom
                   <div className="min-w-0 space-y-1 text-sm">
                     <p className="font-extrabold">{b.product_name}</p>
                     <p className="text-muted-foreground">{b.paid_units} of {b.target_units} units paid{b.unit_total_minor === null ? '' : ` · ${formatNairaFromKobo(b.unit_total_minor)} each`}</p>
-                    <p className="flex flex-wrap gap-2"><StatusBadge tone="accent">{STATE_NAMES[b.state] ?? b.state}</StatusBadge>{b.hidden ? <StatusBadge tone="warning">Not shown</StatusBadge> : null}{b.window_ended ? <StatusBadge tone="danger">Window ended, decide now</StatusBadge> : null}</p>
+                    <p className="flex flex-wrap gap-2"><StatusBadge tone="accent">{STATE_NAMES[b.state] ?? b.state}</StatusBadge>{b.hidden ? <StatusBadge tone="warning">Not shown</StatusBadge> : null}{demos.has(b.product_id) ? <StatusBadge tone="warning">Demonstration: only testers see it</StatusBadge> : null}{b.window_ended ? <StatusBadge tone="danger">Window ended, decide now</StatusBadge> : null}</p>
                   </div>
                   <div className="flex flex-wrap gap-2"><Button type="button" variant="secondary" onClick={() => setOpen(b.id)}>Open</Button><Gate rpc="admin_duplicate_club"><Button type="button" variant="ghost" onClick={() => void copy(b)}>Duplicate</Button></Gate></div>
                 </li>
@@ -97,7 +99,7 @@ export function ClubAdminView() {
 
   return (
     <div className="space-y-6">
-      <PageHeader eyebrow="Members" title="Ivy Club" description="Import is bought in buyer mode. Export is vendor mode. Turn the club on under Service switches.">
+      <PageHeader eyebrow="Members" title="Ivy Club" description="Import is bought in buyer mode. Export is vendor mode. Turn the club on under Settings, Features.">
         {overview ? <p className="text-sm font-semibold">{overview.members} members. Joining is {overview.join_fee_minor === 0 ? 'free' : formatNairaFromKobo(overview.join_fee_minor)}.</p> : null}
       </PageHeader>
       <div role="group" aria-label="Side" className="flex gap-2">

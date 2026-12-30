@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { Button, cn } from '@askalert/ui';
+import { OnThisPage } from './on-this-page';
 import { statusLabel, toneForStatus, type Tone } from '../lib/status-tone';
 
 /* ------------------------------------------------------------------ */
@@ -609,10 +610,12 @@ export function DetailLayout({
   return (
     <div className="space-y-5">
       {header}
-      <div className={cn('grid gap-5', aside ? 'xl:grid-cols-[minmax(0,1fr)_22rem]' : null)}>
-        <div className="min-w-0 space-y-5">{main}</div>
-        {aside ? <aside className="min-w-0 space-y-5 xl:sticky xl:top-4 xl:self-start">{aside}</aside> : null}
-      </div>
+      <OnThisPage>
+        <div className={cn('grid gap-5', aside ? 'xl:grid-cols-[minmax(0,1fr)_22rem]' : null)}>
+          <div className="min-w-0 space-y-5">{main}</div>
+          {aside ? <aside className="min-w-0 space-y-5 xl:sticky xl:top-4 xl:self-start">{aside}</aside> : null}
+        </div>
+      </OnThisPage>
     </div>
   );
 }

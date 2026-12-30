@@ -8,6 +8,7 @@ import {
   type AgentAdminSnapshot,
 } from '../lib/agent-admin';
 import { ClaudeConfigPanel } from './claude-config-panel';
+import { SectionTabs } from './section-tabs';
 import { useAdminStore } from '../lib/admin-store';
 import { canManageSettings } from '../lib/roles';
 
@@ -85,6 +86,8 @@ export function AgentAdminView() {
         </p>
       </div>
 
+      <SectionTabs label="Agent sections" sections={[
+      { id: 'switch', label: 'Kill switch', content: <>
       <section className="rounded-[1.5rem] border border-border bg-card p-5 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -151,7 +154,8 @@ export function AgentAdminView() {
           </div>
         ))}
       </section>
-
+      </> },
+      { id: 'cost', label: 'Cost per conversation', content: (
       <section className="overflow-hidden rounded-[1.5rem] border border-border bg-card shadow-sm">
         <div className="flex items-center justify-between border-b border-border/70 px-5 py-3">
           <p className="text-sm font-extrabold">Cost per conversation</p>
@@ -182,7 +186,8 @@ export function AgentAdminView() {
           )}
         </ul>
       </section>
-
+      ) },
+      { id: 'decisions', label: 'Recent decisions', content: (
       <section className="overflow-hidden rounded-[1.5rem] border border-border bg-card shadow-sm">
         <div className="flex items-center justify-between border-b border-border/70 px-5 py-3">
           <p className="text-sm font-extrabold">Recent decisions</p>
@@ -224,7 +229,9 @@ export function AgentAdminView() {
           )}
         </div>
       </section>
-      <ClaudeConfigPanel canEdit={canEdit} />
+      ) },
+      { id: 'models', label: 'Models, prices and caps', content: <ClaudeConfigPanel canEdit={canEdit} /> },
+      ]} />
     </div>
   );
 }

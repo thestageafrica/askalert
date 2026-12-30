@@ -3,7 +3,7 @@
 import { PageHeader, Notice } from '../../components/admin-ui';
 import { ServiceSwitchesPanel } from '../../components/service-switches-panel';
 import { useAdminStore } from '../../lib/admin-store';
-import { FeatureSwitchesPanel } from '../../components/feature-switches-panel';
+import Link from 'next/link';
 
 export default function ServiceSwitchesPage() {
   const { role } = useAdminStore();
@@ -14,7 +14,8 @@ export default function ServiceSwitchesPage() {
         title="Service switches"
         description="A service that is off is hidden and takes no new requests. Requests already made carry on."
       />
-      {role === 'super_admin' ? <><FeatureSwitchesPanel /><ServiceSwitchesPanel /></> : <Notice tone="warning">Only a super admin can open this page.</Notice>}
+      <p className="text-sm">Looking for a feature, such as paying in parts or credit packs? It is under <Link className="font-bold underline" href="/settings/?tab=features">Settings, Features</Link>.</p>
+      {role === 'super_admin' ? <ServiceSwitchesPanel /> : <Notice tone="warning">Only a super admin can open this page.</Notice>}
     </div>
   );
 }

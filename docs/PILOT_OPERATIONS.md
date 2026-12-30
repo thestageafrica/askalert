@@ -584,7 +584,7 @@ at least 10 characters, type the new figure and press Save. Each field refuses a
 
 - Past charges and wallet balances never change. Each credit history row keeps the amount it was charged.
 - Every change is listed on the page and in the audit log, and all super admins get a notice that shows no amounts.
-- **Lead pricing is off.** Turn it on under Service switches. A vendor then pays once per lead, when they first send a
+- **Lead pricing is off.** Turn it on under Settings, Features. A vendor then pays once per lead, when they first send a
   quote on it; a vendor without enough credit cannot send that quote. Quotes the system sends for them are not charged.
 - Which category is in which lead price group is set on the same page. A new category starts under Home trades.
 - A signed-in buyer on WhatsApp is still stopped at the allowance; the extra request price applies in the app.

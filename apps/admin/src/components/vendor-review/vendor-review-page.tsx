@@ -17,6 +17,7 @@ import {
 import { useAdminAuth } from '../../lib/admin-auth';
 import { useAdminStore } from '../../lib/admin-store';
 import { daysWaitingText, statusChipClass, vendorReviewClient } from '../../lib/vendor-review';
+import { OnThisPage } from '../on-this-page';
 import { ChecklistSection } from './checklist-section';
 import { DecisionSection } from './decision-section';
 import { FilesSection } from './files-section';
@@ -110,6 +111,7 @@ export function VendorReviewPage({ vendorId }: { vendorId: string }) {
         </p>
       </div>
 
+      <OnThisPage>
       <PaymentsList kind="vendor" id={vendorId} />
       <ProfileSection detail={detail} />
       <IdentitySection detail={detail} role={role} onChanged={load} />
@@ -117,6 +119,7 @@ export function VendorReviewPage({ vendorId }: { vendorId: string }) {
       <WorkPhotosSection vendorId={vendorId} />
       <ChecklistSection detail={detail} role={role} userId={user?.id ?? null} onChanged={load} />
       <DecisionSection detail={detail} role={role} onChanged={load} />
+      </OnThisPage>
 
       <Button href="/vendors/" variant="secondary">
         Back to the queue

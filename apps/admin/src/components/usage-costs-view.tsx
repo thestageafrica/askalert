@@ -9,6 +9,7 @@ import { adminRpc } from '../lib/admin-rpc';
 import { adminBrowserClient } from '../lib/supabase-browser';
 import { LoadingRows, Notice, PageHeader, Panel } from './admin-ui';
 import { PlugSwitches } from './plug-switches';
+import { SectionTabs } from './section-tabs';
 
 const when = (iso: string) => new Date(iso).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Africa/Lagos' });
 const UNIT_LABEL: Record<UsageSetting['unit'], string> = {
@@ -90,9 +91,10 @@ export function UsageCostsView() {
       {editable ? <Input label="Reason for the change" hint="At least 10 characters. Do not write a person's name or number. Then press Save." value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} />
         : <Notice tone="warning">Only a super admin can change these. You can read them.</Notice>}
       {data === null ? <LoadingRows rows={6} label="Loading settings" /> : (
-        <>
-          {USAGE_GROUPS.map(([group, name]) => (
-            <Panel key={group} title={name}>
+        <SectionTabs label="Kinds of setting" search="Find a setting" sections={[
+          ...USAGE_GROUPS.map(([group, name]) => ({
+            id: group, label: name, finds: data.settings.filter((s) => s.group === group && !OLD_SETTINGS.has(s.key)).map((s) => s.label), content: (
+            <Panel title={name}>
               {group === 'plug' ? <PlugSwitches /> : null}
               <div className="space-y-2">
                 {data.settings.filter((s) => s.group === group && !OLD_SETTINGS.has(s.key)).map((s) => (
@@ -102,7 +104,8 @@ export function UsageCostsView() {
                 ))}
               </div>
             </Panel>
-          ))}
+          ) })),
+          { id: 'history', label: 'Change history', content: (
           <Panel title="Change history">
             {data.history.length === 0 ? <p className="text-sm text-muted-foreground">No change yet.</p> : (
               <ul className="space-y-2">
@@ -119,7 +122,8 @@ export function UsageCostsView() {
               </ul>
             )}
           </Panel>
-        </>
+          ) },
+        ]} />
       )}
     </div>
   );

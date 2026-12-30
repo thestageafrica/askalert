@@ -116,7 +116,7 @@ export function PrizeAdminView() {
       {notice ? <Notice tone={notice.ok ? 'success' : 'warning'}>{notice.text}</Notice> : null}
       {data === null ? <LoadingRows rows={4} /> : (
         <>
-          <Notice>{featureName('prize_draw_enabled')} is {data.on ? 'on. People see a live draw.' : 'off. Nobody outside staff sees any of this.'} The switch is under Service switches, Features.</Notice>
+          <Notice>{featureName('prize_draw_enabled')} is {data.on ? 'on. People see a live draw.' : 'off. Nobody outside staff sees any of this.'} The switch is under Settings, Features, Features.</Notice>
           {keyWords(data.key) ? <Notice tone="warning">{keyWords(data.key)}</Notice> : null}
           {editing === 'new' ? <PrizeEditor key={copy?.id ?? 'new'} copy={copy} call={call} onClose={() => setEditing(null)} /> : null}
           {data.campaigns.map((c) => editing === c.id

@@ -45,7 +45,7 @@ For the other four, every screen is open except **Staff**, which only a super ad
 | WA templates, WA rollout | Edit | Edit where offered | Sync templates | View |
 | Profile photos | Decide | Decide | Decide | View queue counts |
 | Agent, Agent modes, Service switches | Models, prices, caps, autopilot, assist, modes, switches | Kill switch, autopilot takeover | Autopilot takeover | View |
-| Settings | Every panel, including fees, rates, policies, two-factor reset, account freeze | Desk hours, first contact, abuse limits, leads switch | Desk hours | View |
+| Settings (tabs: Features, Desk and sounds, WhatsApp, Messages and quiet hours, Money, Bookings and visits, Safety limits, Security) | Every panel, including features on and off, fees, rates, policies, two-factor reset, account freeze | Desk hours, first contact, abuse limits, leads switch | Desk hours | View |
 | Audit log | View | View | View | View |
 
 **Fixed with this work:** before migrations 331 and 332, any of the four roles, read-only included, could give any

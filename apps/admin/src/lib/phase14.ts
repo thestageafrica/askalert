@@ -28,6 +28,8 @@ const SWITCH_NAMES: Record<string, string> = {
   prize_draw_enabled: 'Prize Draw (cannot go on before the legal sign-off is recorded)',
   plug_referral_code_field: 'Plug Track: referral code box on the sign-up page',
 };
+/** The names shown on the Features tab, for its search. */
+export const FEATURE_NAMES: readonly string[] = Object.values(SWITCH_NAMES);
 export const featureName = (key: string): string => SWITCH_NAMES[key] ?? key.replaceAll('_', ' ');
 
 export const creditPacksSchema = z.array(z.object({

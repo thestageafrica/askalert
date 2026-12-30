@@ -10,7 +10,8 @@ import { ChatReportsDesk } from '../../components/support/chat-reports-desk';
 import { MistakeReportsDesk } from '../../components/support/mistake-reports-desk';
 import { SupportInboxDesk } from '../../components/support/support-inbox-desk';
 import { LoadingRows } from '../../components/admin-ui';
-import { cn } from '@askalert/ui';
+import { TabStrip } from '../../components/section-tabs';
+import { useMenuCounts } from '../../components/menu-counts';
 import { useUrlFilter } from '../../components/url-filters';
 import { useAdminStore } from '../../lib/admin-store';
 
@@ -31,25 +32,11 @@ function Desks() {
   // Finance reads support messages about money. The other desks refuse that role.
   const inboxOnly = useAdminStore().role === 'finance';
   const tab: Tab = !inboxOnly && TABS.some((t) => t.value === raw) ? (raw as Tab) : 'inbox';
+  const { counts } = useMenuCounts();
   return (
     <div className="space-y-5">
-      <div role="tablist" aria-label="Desks" className="-mx-1 flex gap-1.5 overflow-x-auto px-1 aa-scroll">
-        {(inboxOnly ? [] : TABS).map((t) => (
-          <button
-            key={t.value}
-            type="button"
-            role="tab"
-            aria-selected={tab === t.value}
-            onClick={() => setTab(t.value === 'inbox' ? '' : t.value)}
-            className={cn(
-              'inline-flex min-h-11 shrink-0 items-center rounded-full border px-4 text-sm font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500',
-              tab === t.value ? 'border-orange-400/40 bg-orange-500 text-navy-900' : 'border-border bg-card hover:bg-surface-subtle',
-            )}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+      {inboxOnly ? null : <TabStrip label="Desks" idBase="desk" value={tab} onChange={(id) => setTab(id === 'inbox' ? '' : id)} tabs={TABS.map((t) => ({ id: t.value, label: t.label, count: counts.disputes[t.value] ?? 0 }))} />}
+      <div role="tabpanel" id={`desk-panel-${tab}`} aria-labelledby={`desk-tab-${tab}`}>
       {tab === 'inbox' ? <SupportInboxDesk /> : null}
       {tab === 'issues' ? <BookingDisputesDesk /> : null}
       {tab === 'claims' ? <ClaimsDesk /> : null}
@@ -58,6 +45,7 @@ function Desks() {
       {tab === 'appeals' ? <BookingAppealsDesk /> : null}
       {tab === 'chat-reports' ? <ChatReportsDesk /> : null}
       {tab === 'mistakes' ? <MistakeReportsDesk /> : null}
+      </div>
     </div>
   );
 }
