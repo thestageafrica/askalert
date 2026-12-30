@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { clearTestCatalog } from '../p13x-fixtures.mjs';
 import { newNumber, waConfig, waPhone } from '../wa-client.mjs';
 
 /** Migrations 445 and 507 changed functions made before them, so they come off first, newest first, and go back on after. */
@@ -9,7 +10,9 @@ const sql = (dir, ext) => readFileSync(new URL(`../../../supabase/${dir}/2026121
 
 export const title = 'A WhatsApp number that cannot be answered leaves a count and nothing else';
 
-export async function setup() {
+export async function setup({ admin: db }) {
+  // Other scenarios leave a catalogue of made-up services published; this one asks for a real one.
+  await clearTestCatalog(db);
   return {};
 }
 

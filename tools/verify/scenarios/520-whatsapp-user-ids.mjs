@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { signedIn } from '../helpers.mjs';
-import { newBuyer } from '../p13x-fixtures.mjs';
+import { clearTestCatalog, newBuyer } from '../p13x-fixtures.mjs';
 import { answerCapture, newNumber, serviceConnection, waPhone } from '../wa-client.mjs';
 
 export const title = 'WhatsApp accounts that hide their number: known by a hashed user ID, linked by code, joined to a number safely';
 
-export async function setup() {
+export async function setup({ admin: db }) {
+  // Other scenarios leave a catalogue of made-up services published; this one asks for a real one.
+  await clearTestCatalog(db);
   return {};
 }
 

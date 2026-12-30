@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createAdmin, signedIn } from '../helpers.mjs';
-import { newBuyer } from '../p13x-fixtures.mjs';
+import { clearTestCatalog, newBuyer } from '../p13x-fixtures.mjs';
 import { answerCapture, newNumber, waPhone } from '../wa-client.mjs';
 
 const sql = (dir, ext) => readFileSync(new URL(`../../../supabase/${dir}/20261211000313_one_whatsapp_link_step${ext}`, import.meta.url), 'utf8');
 
 export const title = 'Linking a WhatsApp number: one set of steps for both paths, and only on a verified number';
 
-export async function setup() {
+export async function setup({ admin: db }) {
+  // Other scenarios leave a catalogue of made-up services published; this one asks for a real one.
+  await clearTestCatalog(db);
   return {};
 }
 

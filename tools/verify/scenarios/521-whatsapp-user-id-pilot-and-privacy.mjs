@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { clearTestCatalog } from '../p13x-fixtures.mjs';
 import { createAdmin, signedIn } from '../helpers.mjs';
 import { answerCapture, newNumber, supabaseClient, serviceConnection, waConfig, waPhone } from '../wa-client.mjs';
 
@@ -11,7 +12,9 @@ const load = (file) => import(pathToFileURL(join(dirname(fileURLToPath(import.me
 
 export const title = 'WhatsApp user IDs: the pilot list, STOP, the 90-day deletion, the send switch, masking and what staff see';
 
-export async function setup() {
+export async function setup({ admin: db }) {
+  // Other scenarios leave a catalogue of made-up services published; this one asks for a real one.
+  await clearTestCatalog(db);
   return {};
 }
 
@@ -185,10 +188,17 @@ export const tests = [
       await assert.rejects(ctx.admin.query(sql('rollbacks', '.down.sql')), /username_accounts_exist/);
       await ctx.admin.query("update public.whatsapp_identities set phone_hash = 'gone:' || id::text where phone_hash is null");
       await ctx.admin.query("update public.verified_phones set released_at = now() where phone_e164 like '+999%'");
+      // 507 changed a function of 445 and 481 has a trigger on its column. Both step aside, and go back as they were.
+      const window = (dir, ext) => readFileSync(new URL(`../../../supabase/${dir}/20261211000507_whatsapp_window${ext}`, import.meta.url), 'utf8');
+      const trigger = await one(ctx, "select pg_get_triggerdef(oid) as def from pg_trigger where tgname = 'plug_remember_user_id' and tgrelid = 'public.whatsapp_identities'::regclass");
+      await ctx.admin.query('drop trigger plug_remember_user_id on public.whatsapp_identities');
+      await ctx.admin.query(window('rollbacks', '.down.sql'));
       await ctx.admin.query(sql('rollbacks', '.down.sql'));
       const old = await waPhone(ctx.admin);
       assert.equal((await one(ctx, "select count(*)::int n from information_schema.columns where table_name = 'whatsapp_identities' and column_name like 'bsuid%'")).n, 0);
       await ctx.admin.query(sql('migrations', '.sql'));
+      await ctx.admin.query(window('migrations', '.sql'));
+      await ctx.admin.query(trigger.def);
       await old.say('hi');
       assert.ok(await old.identity());
       await old.close();

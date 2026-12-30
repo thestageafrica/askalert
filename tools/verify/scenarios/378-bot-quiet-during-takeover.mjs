@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { clearTestCatalog } from '../p13x-fixtures.mjs';
 import { createAdmin, signedIn } from '../helpers.mjs';
 import { answerCapture, waPhone } from '../wa-client.mjs';
 
@@ -7,7 +8,9 @@ const sql = (dir, ext) => readFileSync(new URL(`../../../supabase/${dir}/2026121
 
 export const title = 'While staff hold a WhatsApp chat, the buyer gets what staff write and nothing the bot writes';
 
-export async function setup() {
+export async function setup({ admin: db }) {
+  // Other scenarios leave a catalogue of made-up services published; this one asks for a real one.
+  await clearTestCatalog(db);
   return {};
 }
 

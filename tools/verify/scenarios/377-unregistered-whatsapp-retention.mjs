@@ -1,13 +1,21 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { newBuyer } from '../p13x-fixtures.mjs';
+import { clearTestCatalog, newBuyer } from '../p13x-fixtures.mjs';
 import { answerCapture, waPhone } from '../wa-client.mjs';
 
 const sql = (dir, ext) => readFileSync(new URL(`../../../supabase/${dir}/20261211000316_unregistered_whatsapp_retention${ext}`, import.meta.url), 'utf8');
 
 export const title = 'A number that never makes an account is deleted after 90 days, and its STOP is still respected';
 
-export async function setup() {
+export async function setup({ admin: db }) {
+  // Other scenarios leave a catalogue of made-up services published; this one asks for a real one.
+  await clearTestCatalog(db);
+  // Numbers that other scenarios left behind would be counted here.
+  for (let i = 0; i < 20; i += 1) {
+    const { rows } = await db.query("select (public.whatsapp_purge_unregistered(now() + interval '400 days') ->> 'deleted')::integer as n");
+    if (!rows[0].n) break;
+  }
+  await db.query('delete from public.whatsapp_purge_daily');
   return {};
 }
 

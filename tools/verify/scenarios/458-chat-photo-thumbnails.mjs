@@ -14,14 +14,21 @@ const one = async (as, who, sql, params) => (await call(as, who, sql, params)).r
 // The chat media migrations build on this one, so they come off first and go on again last.
 const CHAIN = ['398_chat_photo_thumbnails', '404_chat_media_store', '405_chat_media_whatsapp', '406_request_photos_checked', '407_photos_before_payment',
   '434_whatsapp_quiet_hold_and_undelivered', '435_whatsapp_links_and_promises', '436_chat_block_and_report',
-  '442_vendor_portfolio', '443_vendor_cards', '446_request_flow'];
-// The settings of 444 use a unit that 407 brought, so they stand aside while 407 is off, as they do when 444 itself comes off first.
+  '442_vendor_portfolio', '443_vendor_cards', '446_request_flow', '508_photo_relay_whatsapp'];
+// The settings of 444 and later ones use a unit that 407 brought, so they stand aside while 407 is off, as they do when 444 itself comes off first.
+// The triggers of 504 on these tables step aside in the same way.
+let waiting = [];
 const apply = async (admin, down) => {
-  if (down) await admin.query("create temp table staged_aside as select * from public.price_settings where grp = 'staged'; delete from public.price_settings where grp = 'staged'");
+  if (down) {
+    waiting = (await admin.query("select tgname, tgrelid::regclass::text as rel, pg_get_triggerdef(oid) as def from pg_trigger where tgname like 'media_waiting_%'")).rows;
+    for (const t of waiting) await admin.query(`drop trigger ${t.tgname} on ${t.rel}`);
+  }
+  if (down) await admin.query("create temp table staged_aside as select * from public.price_settings where grp = 'staged' or unit = 'choice'; delete from public.price_settings where grp = 'staged' or unit = 'choice'");
   for (const name of down ? [...CHAIN].reverse() : CHAIN) {
     await admin.query(readFileSync(new URL(`../../../supabase/${down ? 'rollbacks' : 'migrations'}/20261211000${name}${down ? '.down' : ''}.sql`, import.meta.url), 'utf8'));
   }
-  if (!down) await admin.query('insert into public.price_settings select * from staged_aside; drop table staged_aside');
+  if (!down) await admin.query('insert into public.price_settings select * from staged_aside on conflict (key) do nothing; drop table staged_aside');
+  if (!down) for (const t of waiting) await admin.query(t.def);
   if (!down) await photoRule(admin);
 };
 const SMALL = { mimetype: 'image/jpeg', size: 20000 };

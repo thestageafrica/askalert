@@ -36,6 +36,10 @@ const MONEY = [
   'admin_support_queue', 'admin_support_note',
   // Finance gives the prizes out (Prompt 166).
   'admin_prize_fulfil',
+  // The numbers on their own menu, what recruiting costs, and recruiter rewards, which finance pays (Prompt D).
+  'admin_menu_counts', 'admin_supply_report', 'admin_list_recruit_sources', 'admin_recruiter_books', 'admin_recruiter_pay', 'admin_recruiter_rewards', 'admin_recruiter_setup',
+  // A person's ID on the money screens, and "Find by ID" (Prompt F). Neither returns a name.
+  'admin_person_codes', 'admin_find_by_id',
 ];
 
 /** What this caller gets: 'ran', or the error. Whatever the call changes is rolled back. */

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createAdmin, signedIn } from '../helpers.mjs';
-import { newBuyer } from '../p13x-fixtures.mjs';
+import { clearTestCatalog, newBuyer } from '../p13x-fixtures.mjs';
 import { answerCapture, waPhone } from '../wa-client.mjs';
 
 const sql = (dir, ext) => readFileSync(new URL(`../../../supabase/${dir}/20261211000312_requests_wait_for_account${ext}`, import.meta.url), 'utf8');
@@ -11,7 +11,9 @@ export const title = 'WhatsApp request from a number with no account: saved and 
 /** The number steps 1 to 4 follow. */
 const shared = {};
 
-export async function setup() {
+export async function setup({ admin: db }) {
+  // Other scenarios leave a catalogue of made-up services published; this one asks for a real one.
+  await clearTestCatalog(db);
   return {};
 }
 

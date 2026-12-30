@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createVendor } from '../helpers.mjs';
-import { newBuyer } from '../p13x-fixtures.mjs';
+import { clearTestCatalog, newBuyer } from '../p13x-fixtures.mjs';
 import { answerCapture, waPhone } from '../wa-client.mjs';
 
 const sql = (dir, ext) => readFileSync(new URL(`../../../supabase/${dir}/20261211000314_whatsapp_account_offer${ext}`, import.meta.url), 'utf8');
 
 export const title = 'A new WhatsApp number is offered an account; after linking, the saved request reaches vendors';
 
-export async function setup() {
+export async function setup({ admin: db }) {
+  // Other scenarios leave a catalogue of made-up services published; this one asks for a real one.
+  await clearTestCatalog(db);
   return {};
 }
 
