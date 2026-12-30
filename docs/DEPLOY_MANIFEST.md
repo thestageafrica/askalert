@@ -8,7 +8,7 @@ Everything on local main after `baf360a`. Nothing here has been pushed, deployed
 
 ## The order
 
-0. In a clean copy of the commit: `pnpm verify:db`, `pnpm mock-guard`, `node scripts/check-bundles.mjs`, `pnpm build`. All must pass. Take a database backup.
+0. In a clean copy of the commit, set up as in [VERIFY_FRESH_COPY.md](VERIFY_FRESH_COPY.md): `pnpm verify:db`, `pnpm mock-guard`, `node scripts/check-bundles.mjs`, `pnpm build`. All must pass. Take a database backup.
 1. In the Supabase SQL editor run the line below. It must say `20261211000480`. If it does not, stop: the preflight was made for 480.
 
    ```sql
@@ -160,7 +160,7 @@ select key, enabled from public.feature_switches order by key;
 
 ## The order, second round
 
-0. In a clean copy of the commit: `pnpm verify:db`, `pnpm mock-guard`, `node scripts/check-bundles.mjs`, `pnpm build`. Take a database backup.
+0. In a clean copy of the commit, set up as in [VERIFY_FRESH_COPY.md](VERIFY_FRESH_COPY.md): `pnpm verify:db`, `pnpm mock-guard`, `node scripts/check-bundles.mjs`, `pnpm build`. Take a database backup.
 1. `select max(version) from supabase_migrations.schema_migrations;` must say `20261211000504`.
 2. Run `docs/PREFLIGHT_505_TO_514.sql` in the SQL editor. The first line must say `112 yes, 0 no`. It covers all 22 existing functions these migrations change. Any "no": do not push.
 3. Choose a quiet hour. Do steps 4 to 6 without a pause.
@@ -261,7 +261,7 @@ If people report the plan fault before you get here, 515 stands on its own. Ask 
 
 ## The order, third round
 
-0. In a clean copy of the commit: `pnpm verify:db`, `pnpm mock-guard`, `node scripts/check-bundles.mjs`, `pnpm build`. Take a database backup.
+0. In a clean copy of the commit, set up as in [VERIFY_FRESH_COPY.md](VERIFY_FRESH_COPY.md): `pnpm verify:db`, `pnpm mock-guard`, `node scripts/check-bundles.mjs`, `pnpm build`. Take a database backup.
 1. `select max(version) from supabase_migrations.schema_migrations;` must say `20261211000514`.
 2. Run `docs/PREFLIGHT_515_TO_519.sql` in the SQL editor. The first line must say `25 yes, 0 no`. It covers all 8 existing functions these migrations change. Any "no": do not push.
 3. `pnpm db:push`. 516 gives an ID to every account in one go, and new sign-ups wait while it runs. Choose a quiet hour.
