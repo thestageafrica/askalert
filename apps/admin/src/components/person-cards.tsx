@@ -31,12 +31,13 @@ const plan = (p: z.infer<typeof planSchema>) => (p ? `${p.name}${p.ends_at ? `, 
 const some = (list: string[], none: string) => (list.length === 0 ? none : list.length > 4 ? `${list.slice(0, 4).join(', ')} and ${list.length - 4} more` : list.join(', '));
 
 /** The approved photo, or the first letters of the name. */
-export function Avatar({ name, url }: { name: string; url: string | null }) {
+export function Avatar({ name, url, large = false }: { name: string; url: string | null; large?: boolean }) {
+  const size = large ? 'size-20' : 'size-14';
   const letters = name.split(/\s+/).map((word) => word[0] ?? '').slice(0, 2).join('').toUpperCase() || '?';
   return url
     // eslint-disable-next-line @next/next/no-img-element -- a public, approved photo of any size
-    ? <img src={url} alt="" className="size-14 shrink-0 rounded-full object-cover" />
-    : <span aria-hidden className="grid size-14 shrink-0 place-items-center rounded-full bg-orange-500 text-lg font-extrabold text-navy-900">{letters}</span>;
+    ? <img src={url} alt="" className={`${size} shrink-0 rounded-full object-cover`} />
+    : <span aria-hidden className={`grid ${size} shrink-0 place-items-center rounded-full bg-orange-500 ${large ? 'text-2xl' : 'text-lg'} font-extrabold text-navy-900`}>{letters}</span>;
 }
 
 export function PersonCardsView({ data, whatsapp }: { data: PersonCardsData; whatsapp: string }) {

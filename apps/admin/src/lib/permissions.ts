@@ -15,6 +15,7 @@ const OPS_FINANCE: readonly AdminRole[] = ['super_admin', 'operations', 'finance
 export const ACTIONS = {
   admin_accept_visit_recommendation: OPS,
   admin_add_request_vendor: OPS,
+  admin_add_vendor_note: STAFF,
   admin_cancel_request: OPS,
   admin_check_payment_flag: STAFF,
   admin_close_booking_appeal: OPS,

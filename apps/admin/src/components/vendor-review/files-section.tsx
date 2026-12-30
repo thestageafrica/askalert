@@ -1,5 +1,7 @@
 'use client';
 
+import type { Tone } from '../../lib/status-tone';
+import { StatusBadge } from '../admin-ui';
 import { Gate } from '../gate';
 import { useState } from 'react';
 import { Button, cn } from '@askalert/ui';
@@ -14,16 +16,16 @@ import {
 import { adminBrowserClient } from '../../lib/supabase-browser';
 import { fileKindLabel, fileSizeText, fileStatusClass } from '../../lib/vendor-review';
 
-function expiryText(expiresAt: string | null): string | null {
+function expiryBadge(expiresAt: string | null): { text: string; tone: Tone } | null {
   const reminder = expiryReminder(expiresAt, new Date());
   switch (reminder.state) {
     case 'none':
       return null;
     case 'ok':
     case 'soon':
-      return `Expires in ${reminder.daysLeft} ${reminder.daysLeft === 1 ? 'day' : 'days'}`;
+      return { text: `Expires in ${reminder.daysLeft} ${reminder.daysLeft === 1 ? 'day' : 'days'}`, tone: reminder.state === 'soon' ? 'warning' : 'neutral' };
     case 'expired':
-      return `Expired ${reminder.daysAgo} ${reminder.daysAgo === 1 ? 'day' : 'days'} ago`;
+      return { text: `Expired ${reminder.daysAgo} ${reminder.daysAgo === 1 ? 'day' : 'days'} ago`, tone: 'danger' };
   }
 }
 
@@ -77,7 +79,7 @@ export function FilesSection({ files, error }: { files: VendorFileRow[] | null; 
         <ul className="mt-3 space-y-3">
           {files.map((file) => {
             const scan = documentScanDetail(file.status, file.scan_result);
-            const expiry = expiryText(file.expires_at);
+            const expiry = expiryBadge(file.expires_at);
             return (
               <li
                 key={file.id}
@@ -101,7 +103,7 @@ export function FilesSection({ files, error }: { files: VendorFileRow[] | null; 
                     >
                       {scan.label}
                     </span>
-                    {expiry ? <span className="text-xs text-muted-foreground">{expiry}</span> : null}
+                    {expiry ? <StatusBadge tone={expiry.tone}>{expiry.text}</StatusBadge> : null}
                   </p>
                   {scan.reason ? <p className="text-xs text-muted-foreground">{scan.reason}</p> : null}
                 </div>

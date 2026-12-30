@@ -159,6 +159,17 @@ After the second round (migrations 509 to 514). The first four need no switch. F
 | U13 | Ivy Club, a shipment, "Who is interested" | Super admin, then Operations | Open it and compare the total with the top of the card | The same total, "1 person" for one. The price is there for the super admin only | Both |
 | U14 | The bell | Super admin | Open it. Mark one kind as read, then all | Notices of the same kind are one line with a number. The badge counts kinds, and goes | Before and after |
 
+## Admin vendor pages (6 steps, round 4)
+
+| No. | Open | Account | Do this | You must see | Shot |
+|---|---|---|---|---|---|
+| V01 | `/vendors/` on a phone, then on a computer | Operations | Tap each status. Search a name, a VN number and a user ID | Cards on the phone, a table on the computer. The numbers on the statuses follow the search | Both |
+| V02 | The same, Filters | Operations | Choose a category and "Waiting at least 7 days" | Only those vendors | Drawer |
+| V03 | A vendor waiting for review | Operations | Read the banner and tap its button. Open every tab | The right tab opens. The tabs stay on top when you scroll | Page |
+| V04 | The same | Super admin, then Operations | Look for "Paid out" | Only the super admin sees it | Both |
+| V05 | The same, Notes | Support | Add a note | Your name and the time. "Note added" under Decision and history | Notes |
+| V06 | The same, Leads, See all | Support | Open it, then Clear the filter | Only this vendor's leads, then all requests | List |
+
 ## Requests (14 steps, round 4)
 
 | No. | Open | Account | Do this | You must see | Shot |

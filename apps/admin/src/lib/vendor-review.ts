@@ -8,7 +8,8 @@ export function vendorReviewClient(): VendorReviewClient | null {
 
 /** "victoria-island" becomes "Victoria island". For slugs shown to people. */
 export function labelForSlug(slug: string): string {
-  const spaced = slug.replace(/[-_]+/g, ' ').trim();
+  // An area may carry its state in front, as in "lagos:lekki".
+  const spaced = slug.replace(/^[a-z-]+:/, '').replace(/[-_]+/g, ' ').trim();
   return spaced.length === 0 ? slug : spaced.charAt(0).toUpperCase() + spaced.slice(1);
 }
 

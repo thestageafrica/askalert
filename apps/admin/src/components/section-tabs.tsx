@@ -12,6 +12,8 @@ export type PageSection = {
   label: string;
   /** How many things wait inside. Nothing is shown at 0. */
   count?: number;
+  /** How many there are inside, in a quiet colour: nothing has to be done about them. */
+  total?: number | string;
   /** What a person may look for in here: the headings and setting names. */
   finds?: readonly string[];
   content: ReactNode;
@@ -27,10 +29,14 @@ export function CountPill({ value, on = false }: { value: number; on?: boolean }
 }
 
 /** The row of tabs. Arrow keys move between them; every tab stays in view because the row wraps. */
-export function TabStrip({ label, tabs, value, onChange, idBase }: {
-  label: string; tabs: readonly { id: string; label: string; count?: number }[]; value: string; onChange: (id: string) => void; idBase: string;
+export function TabStrip({ label, tabs, value, onChange, idBase, sticky = false }: {
+  label: string; tabs: readonly { id: string; label: string; count?: number; total?: number | string }[]; value: string; onChange: (id: string) => void; idBase: string;
+  /** One row that stays on top and scrolls sideways, for a page with many tabs. */ sticky?: boolean;
 }) {
   const row = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (sticky) row.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [sticky, value]);
   const onKey = (event: KeyboardEvent) => {
     const at = tabs.findIndex((t) => t.id === value);
     const last = tabs.length - 1;
@@ -42,12 +48,14 @@ export function TabStrip({ label, tabs, value, onChange, idBase }: {
     row.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[to]?.focus();
   };
   return (
-    <div ref={row} role="tablist" aria-label={label} className="flex flex-wrap gap-1.5" onKeyDown={onKey}>
+    <div ref={row} role="tablist" aria-label={label} id={sticky ? `${idBase}-strip` : undefined} onKeyDown={onKey}
+      className={sticky ? 'sticky top-16 z-10 -mx-1 scroll-mt-20 flex gap-1.5 overflow-x-auto border-b border-border/60 bg-background/95 px-1 py-2 backdrop-blur aa-scroll' : 'flex flex-wrap gap-1.5'}>
       {tabs.map((t) => (
         <button key={t.id} type="button" role="tab" id={`${idBase}-tab-${t.id}`} aria-controls={`${idBase}-panel-${t.id}`} aria-selected={t.id === value}
           tabIndex={t.id === value ? 0 : -1} onClick={() => onChange(t.id)} className={pill(t.id === value)}>
           {t.label}
           <CountPill value={t.count ?? 0} on={t.id === value} />
+          {t.total !== undefined ? <span className={cn('rounded-full px-1.5 text-xs tabular-nums', t.id === value ? 'bg-navy-900/15' : 'bg-card-muted')}>{t.total}</span> : null}
         </button>
       ))}
     </div>
@@ -55,7 +63,7 @@ export function TabStrip({ label, tabs, value, onChange, idBase }: {
 }
 
 /** Splits a long page into tabs. The open tab is in the address, so a link or a reload comes back to it. */
-export function SectionTabs(props: { label: string; sections: readonly PageSection[]; param?: string; search?: string }) {
+export function SectionTabs(props: { label: string; sections: readonly PageSection[]; param?: string; search?: string; sticky?: boolean }) {
   return (
     <Suspense fallback={<LoadingRows rows={3} />}>
       <Tabs {...props} />
@@ -63,7 +71,7 @@ export function SectionTabs(props: { label: string; sections: readonly PageSecti
   );
 }
 
-function Tabs({ label, sections, param = 'tab', search }: { label: string; sections: readonly PageSection[]; param?: string; search?: string }) {
+function Tabs({ label, sections, param = 'tab', search, sticky }: { label: string; sections: readonly PageSection[]; param?: string; search?: string; sticky?: boolean }) {
   const [raw, setRaw] = useUrlFilter(param);
   const first = sections[0]?.id ?? '';
   const now = sections.some((s) => s.id === raw) ? raw : first;
@@ -104,7 +112,7 @@ function Tabs({ label, sections, param = 'tab', search }: { label: string; secti
           ))}
         </ul>
       ) : null}
-      {sections.length > 1 ? <TabStrip label={label} tabs={sections} value={now} onChange={open} idBase={param} /> : null}
+      {sections.length > 1 ? <TabStrip label={label} tabs={sections} value={now} onChange={open} idBase={param} sticky={sticky} /> : null}
       {sections.filter((s) => s.id === now || opened.includes(s.id)).map((s) => (
         <div key={s.id} role="tabpanel" id={`${param}-panel-${s.id}`} aria-labelledby={`${param}-tab-${s.id}`} hidden={s.id !== now} className="space-y-5">
           {s.content}
