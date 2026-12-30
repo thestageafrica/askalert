@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { PERSON_ID_WORDS as W } from '@askalert/core';
 import { Button, Input, Select } from '@askalert/ui';
 import { clubCsv, clubError, listSchema, type ClubBatches, type ClubList } from '../lib/club';
 import { formatNairaFromKobo } from '../lib/format-naira';
@@ -17,7 +18,7 @@ const ORDER = [['reserved', 'Waiting for payment'], ['paid', 'Paid'], ['collecte
 
 /** Orders or members with filters, a page at a time, and the same rows as a file. The server decides which columns a role gets. */
 export function ClubLists({ kind, data, side }: { kind: 'orders' | 'members'; data: ClubBatches; side: 'import' | 'export' }) {
-  const blank: Record<string, string> = kind === 'orders' ? { batch: '', status: '', from: '', to: '' } : { side, level: '' };
+  const blank: Record<string, string> = kind === 'orders' ? { batch: '', status: '', from: '', to: '' } : { side, level: '', search: '' };
   const [filter, setFilter] = useState(blank);
   const [page, setPage] = useState(1);
   const [state, setState] = useState<{ list: ClubList | null; error: string | null } | null>(null);
@@ -68,7 +69,9 @@ export function ClubLists({ kind, data, side }: { kind: 'orders' | 'members'; da
     ] : []),
     { key: 'id', header: 'Order', cell: (r) => <code className="select-all break-all text-xs">{String(r.id)}</code> },
   ] : [
-    { key: 'id', header: 'Member ID', primary: true, cell: (r) => <code className="select-all break-all text-xs">{String(r.user_id)}</code> },
+    { key: 'name', header: 'Name', primary: true, cell: (r) => <Link className="inline-flex min-h-11 items-center underline" href={`/users/detail/?id=${String(r.user_id)}`}>{String(r.name ?? 'No name')}</Link> },
+    { key: 'club', header: W.staffClub, cell: (r) => <code className="select-all whitespace-nowrap text-xs">{String(r.member_code ?? '')}</code> },
+    { key: 'user', header: W.staffUser, cell: (r) => <code className="select-all whitespace-nowrap text-xs">{String(r.user_code ?? '')}</code> },
     { key: 'level', header: 'Level', cell: (r) => (r.level === 'ivy' ? 'Ivy Club Member' : 'Member') },
     { key: 'joined', header: 'Joined', cell: (r) => day(r.joined_at) },
     { key: 'orders', header: 'Paid orders', align: 'right', cell: (r) => String(r.orders) },
@@ -84,10 +87,10 @@ export function ClubLists({ kind, data, side }: { kind: 'orders' | 'members'; da
             <Input label="From" type="date" value={filter.from} onChange={(event) => change('from', event.target.value)} />
             <Input label="To" type="date" value={filter.to} onChange={(event) => change('to', event.target.value)} />
           </>
-        ) : <Select label="Level" value={filter.level} onChange={(event) => change('level', event.target.value)} options={[{ value: '', label: 'All' }, { value: 'member', label: 'Member' }, { value: 'ivy', label: 'Ivy Club Member' }]} />}
+        ) : <><Input label="Membership ID or user ID" value={filter.search} maxLength={40} autoComplete="off" onChange={(event) => change('search', event.target.value)} /><Select label="Level" value={filter.level} onChange={(event) => change('level', event.target.value)} options={[{ value: '', label: 'All' }, { value: 'member', label: 'Member' }, { value: 'ivy', label: 'Ivy Club Member' }]} /></>}
       </FilterBar>
       {notice ? <Notice>{notice}</Notice> : null}
-      <Panel title={kind === 'orders' ? 'Orders' : 'Members'} description="No names, phone numbers or emails, here or in the file." actions={<Button type="button" variant="secondary" disabled={!list?.total} onClick={() => void download()}>Download CSV</Button>}>
+      <Panel title={kind === 'orders' ? 'Orders' : 'Members'} description={kind === 'orders' ? 'No names, phone numbers or emails, here or in the file.' : 'Names are on this screen only. The file has IDs: no names, phone numbers or emails.'} actions={<Button type="button" variant="secondary" disabled={!list?.total} onClick={() => void download()}>Download CSV</Button>}>
         {!state ? <LoadingRows /> : state.error ? <ErrorState message={state.error} onRetry={() => void ask(false).then(setState)} /> : !list?.rows.length ? <EmptyState title="Nothing found" /> : <DataTable caption={kind} columns={columns} rows={list.rows} rowKey={(r) => String(r.id ?? `${String(r.user_id)}:${String(r.side)}`)} />}
         {pages > 1 ? <nav aria-label="Pages" className="flex items-center justify-between gap-3 pt-4"><Button type="button" variant="secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</Button><span className="text-sm">Page {page} of {pages}</span><Button type="button" variant="secondary" disabled={page >= pages} onClick={() => setPage(page + 1)}>Next</Button></nav> : null}
       </Panel>

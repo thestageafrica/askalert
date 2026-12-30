@@ -12,9 +12,11 @@ import { useOpsStore } from '../lib/ops-store';
 import { canSuspendUsers } from '../lib/roles';
 import { adminBrowserClient } from '../lib/supabase-browser';
 import { statusLabel } from '../lib/status-tone';
+import { onceMore } from '../lib/once-more';
 import { offeredPlansSchema } from '../lib/plan-catalog';
 import { UserPlanPanel } from './user-plan-panel';
-import { ConfirmDialog, DetailLayout, EmptyState, KeyFacts, Notice, PageHeader, Panel, StatusBadge, Timeline } from './admin-ui';
+import { PersonCards } from './person-cards';
+import { ConfirmDialog, DetailLayout, EmptyState, ErrorState, KeyFacts, Notice, PageHeader, Panel, StatusBadge, Timeline } from './admin-ui';
 import { whatsappAccount } from '../lib/whatsapp-account';
 
 type PhoneHistoryItem = {
@@ -210,7 +212,7 @@ export function UserDetailPage({ userId }: { userId: string }) {
 
   const [buyerPlan, setBuyerPlan] = useState<PlanState | null>(null);
   const [vendorPlan, setVendorPlan] = useState<PlanState | null>(null);
-  const [planLoadError, setPlanLoadError] = useState<string | null>(null);
+  const [planLoadFailed, setPlanLoadFailed] = useState(false);
 
   // Plan grant/revoke — only offer vendor mode if the vendor profile is active.
   const availableModes = hasActiveVendor ? (['buyer', 'vendor'] as const) : (['buyer'] as const);
@@ -295,27 +297,12 @@ export function UserDetailPage({ userId }: { userId: string }) {
   const loadPlans = useCallback(async () => {
     const client = adminBrowserClient();
     if (!client || !UUID_RE.test(id)) return;
-    setPlanLoadError(null);
-    const [buyerRes, vendorRes] = await Promise.all([
-      adminRpc<PlanState>(client, 'get_plan_state_for_user', {
-        p_user_id: id,
-        p_mode: 'buyer',
-      }),
-      adminRpc<PlanState>(client, 'get_plan_state_for_user', {
-        p_user_id: id,
-        p_mode: 'vendor',
-      }),
-    ]);
-    if (buyerRes.error) {
-      setPlanLoadError(buyerRes.error.message);
-    } else if (buyerRes.data) {
-      setBuyerPlan(buyerRes.data as unknown as PlanState);
-    }
-    if (vendorRes.error) {
-      if (!buyerRes.error) setPlanLoadError(vendorRes.error.message);
-    } else if (vendorRes.data) {
-      setVendorPlan(vendorRes.data as unknown as PlanState);
-    }
+    setPlanLoadFailed(false);
+    const read = (mode: 'buyer' | 'vendor') => onceMore(() => adminRpc<PlanState>(client, 'get_plan_state_for_user', { p_user_id: id, p_mode: mode }));
+    const [buyerRes, vendorRes] = await Promise.all([read('buyer'), read('vendor')]);
+    if (buyerRes.data) setBuyerPlan(buyerRes.data);
+    if (vendorRes.data) setVendorPlan(vendorRes.data);
+    setPlanLoadFailed(Boolean(buyerRes.error || vendorRes.error));
   }, [id]);
 
   useEffect(() => {
@@ -453,7 +440,7 @@ export function UserDetailPage({ userId }: { userId: string }) {
       title={displayName}
       description={
         <>
-          {email ? `${email} · ` : ''}
+          <RecordCode id={userId} className="select-all text-sm text-surface" /> {email ? `${email} · ` : ''}
           {phoneInfo?.active
             ? `Verified. ${whatsappAccount(phoneInfo.active.last4)}`
             : phoneE164
@@ -494,6 +481,7 @@ export function UserDetailPage({ userId }: { userId: string }) {
 
   const main = (
     <>
+      {UUID_RE.test(id) ? <PersonCards userId={id} whatsapp={phoneInfo?.active ? `Verified. ${whatsappAccount(phoneInfo.active.last4)}` : 'Not verified'} /> : null}
       <Panel
         id="plan"
         title="Plan & usage"
@@ -503,8 +491,8 @@ export function UserDetailPage({ userId }: { userId: string }) {
           </Button>
         }
       >
-        {planLoadError ? (
-          <Notice tone="danger">{planLoadError}</Notice>
+        {planLoadFailed ? (
+          <ErrorState message="The plan and usage did not load. Nothing was changed." onRetry={() => void loadPlans()} />
         ) : (
           <div className="grid gap-4 lg:grid-cols-2">
             {buyerPlan ? (
@@ -738,7 +726,6 @@ export function UserDetailPage({ userId }: { userId: string }) {
   return (
     <>
       <DetailLayout header={header} main={main} aside={aside} />
-      <p className="text-sm">Buyer ID <RecordCode id={userId} /></p>
       <PaymentsList kind="user" id={userId} />
       <ConfirmDialog
         open={confirm !== null}

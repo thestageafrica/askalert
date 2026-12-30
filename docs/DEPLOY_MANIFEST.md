@@ -8,7 +8,7 @@ Everything on local main after `baf360a`. Nothing here has been pushed, deployed
 
 ## The order
 
-0. In a clean copy of the commit: `pnpm verify:db`, `pnpm mock-guard`, `node scripts/check-bundles.mjs`, `pnpm build`. All must pass. Take a database backup.
+0. In a clean copy of the commit, set up as in [VERIFY_FRESH_COPY.md](VERIFY_FRESH_COPY.md): `pnpm verify:db`, `pnpm mock-guard`, `node scripts/check-bundles.mjs`, `pnpm build`. All must pass. Take a database backup.
 1. In the Supabase SQL editor run the line below. It must say `20261211000480`. If it does not, stop: the preflight was made for 480.
 
    ```sql
@@ -152,7 +152,7 @@ select key, enabled from public.feature_switches order by key;
 
 **After** the deploy above is live and its first hour was good. Nothing here is pushed, applied or deployed. The full check has not been run on this commit: step 0 does it. Nothing in how buyers pay, vendors are paid or refunds work changes.
 
-- **Commit to deploy:** `COMMIT_ROUND_2`
+- **Commit to deploy:** `412f9bfa41b67db9cad1be8c3a246c9cec72ff0f`
 - **What is in it:** the "Confirm job done" rule, the WhatsApp window, photos into WhatsApp, admin tabs and menu numbers, and the vendor supply work. Everything new is off, except the tabs, the numbers and the "Confirm job done" rule.
 - **Production database:** at migration 504. Step 1 checks it.
 
@@ -160,7 +160,7 @@ select key, enabled from public.feature_switches order by key;
 
 ## The order, second round
 
-0. In a clean copy of the commit: `pnpm verify:db`, `pnpm mock-guard`, `node scripts/check-bundles.mjs`, `pnpm build`. Take a database backup.
+0. In a clean copy of the commit, set up as in [VERIFY_FRESH_COPY.md](VERIFY_FRESH_COPY.md): `pnpm verify:db`, `pnpm mock-guard`, `node scripts/check-bundles.mjs`, `pnpm build`. Take a database backup.
 1. `select max(version) from supabase_migrations.schema_migrations;` must say `20261211000504`.
 2. Run `docs/PREFLIGHT_505_TO_514.sql` in the SQL editor. The first line must say `112 yes, 0 no`. It covers all 22 existing functions these migrations change. Any "no": do not push.
 3. Choose a quiet hour. Do steps 4 to 6 without a pause.
@@ -246,3 +246,53 @@ All are created off, and stay off.
 8. After ten minutes: `select jobname, status from cron.job_run_details d join cron.job j using (jobid) where jobname in ('askalert-prospects', 'askalert-supply-demand', 'askalert-recruiter-rewards') order by start_time desc limit 5;` shows no "failed".
 
 **Go back** (web and admin first, in Cloudflare) if a request does not reach vendors, a page does not open for many people, or the WhatsApp worker stops. Go back in the database only for a fault that comes from it, from 514 down.
+
+# THIRD ROUND: migrations 515 to 519
+
+**After** the second round is live and its first hour was good. Nothing here is pushed, applied or deployed. The full check has not been run on this commit: step 0 does it. No payment, payout, refund or WhatsApp sending changes.
+
+- **Commit to deploy:** `f2169f595da3ce06dab062cbe272c549736bf997`
+- **What is in it:** the Plan and usage fix, one permanent ID for each person, the Ivy Club membership ID, who is interested in a shipment, the two profile cards, and a grouped bell.
+- **Production database:** at migration 514. Step 1 checks it.
+
+**Do not mix the rounds.** For the second round run `pnpm db:push` from a copy of that round's commit, where 515 and later do not exist yet.
+
+If people report the plan fault before you get here, 515 stands on its own. Ask for it as a separate small deploy.
+
+## The order, third round
+
+0. In a clean copy of the commit, set up as in [VERIFY_FRESH_COPY.md](VERIFY_FRESH_COPY.md): `pnpm verify:db`, `pnpm mock-guard`, `node scripts/check-bundles.mjs`, `pnpm build`. Take a database backup.
+1. `select max(version) from supabase_migrations.schema_migrations;` must say `20261211000514`.
+2. Run `docs/PREFLIGHT_515_TO_519.sql` in the SQL editor. The first line must say `25 yes, 0 no`. It covers all 8 existing functions these migrations change. Any "no": do not push.
+3. `pnpm db:push`. 516 gives an ID to every account in one go, and new sign-ups wait while it runs. Choose a quiet hour.
+4. Push the commit, so web and admin build. Never the web first: the pages call the new functions.
+5. Do the first-hour checks, then steps U01 to U14 of `docs/BROWSER_CHECKLIST.md`.
+
+## Migrations, third round (5)
+
+| No. | What it does | To undo it | What does not come back |
+|---|---|---|---|
+| 515 | Plan and usage opens for a person with two WhatsApp numbers. The WhatsApp worker reads that person's plan again too | Rollback file | Nothing |
+| 516 | The user ID and the membership ID, made for everybody, and the staff search | Rollback file. **Avoid it once people have seen their ID** | **Every ID.** Putting 516 back gives everybody a new one. Export `person_codes` first |
+| 517 | Members with both IDs, search, and who is interested | Rollback file | Nothing |
+| 518 | The two profile cards | Rollback file | Nothing |
+| 519 | The bell groups notices of the same kind | Rollback file | Nothing |
+
+Undo from the highest number down. Never one in the middle.
+
+## Functions, secrets and switches, third round
+
+- Edge functions: **none**. Workers: none. Secrets: none. New library: none.
+- Settings: none. Switches: none are added and none change. Everything in the lists of the first and second rounds stays as it says there.
+
+## The first hour, third round
+
+1. `select max(version) from supabase_migrations.schema_migrations;` says `20261211000519`.
+2. Everybody has an ID, and no two are the same. Both numbers must be equal: `select count(*), count(distinct user_code) from public.profiles;`
+3. Every member has one: `select count(*) from public.club_members m where not exists (select 1 from public.person_codes c where c.kind = 'club' and c.user_id = m.user_id);` says 0.
+4. A new test account signs up and has an ID at once.
+5. Admin, Users, the person whose plan did not load: Plan and usage opens.
+6. A message from a phone on the allowlist is still answered.
+7. Supabase, database logs: no error that repeats and names `my_person_ids`, `admin_record_people` or `get_plan_state_for_user`.
+
+**Go back** (web and admin first, in Cloudflare) if new people cannot sign up, or a page does not open for many people. If sign-up itself fails after 516, that is the one reason to take 516 off: first 519, 518 and 517, then 516.

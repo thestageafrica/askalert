@@ -47,6 +47,24 @@ type OpsStore = {
   }) => Promise<{ ok: true } | { ok: false; error: string }>;
 };
 
+const userRow = (row: Record<string, unknown>): AdminUserRow => ({
+  userId: String(row.user_id),
+  email: String(row.email ?? ''),
+  displayName: String(row.display_name ?? ''),
+  phoneE164: String(row.phone_e164 ?? ''),
+  roles: (row.roles as string[]) ?? [],
+  createdAt: String(row.created_at ?? ''),
+  vendorState: (row.vendor_state as string | null) ?? null,
+});
+
+/** The store keeps the newest 100 people. This looks among everybody: a name, email, phone, or any ID. */
+export async function searchUsers(query: string): Promise<AdminUserRow[]> {
+  const client = adminBrowserClient();
+  if (!client) return [];
+  const { data, error } = await adminRpc<Array<Record<string, unknown>>>(client, 'admin_list_users', { p_query: query });
+  return error ? [] : (data ?? []).map(userRow);
+}
+
 const OpsStoreContext = createContext<OpsStore | null>(null);
 
 export function OpsStoreProvider({ children }: { children: ReactNode }) {
@@ -75,17 +93,7 @@ export function OpsStoreProvider({ children }: { children: ReactNode }) {
       if (userRes.error) {
         setLoadError(userRes.error.message);
       } else {
-        setUsers(
-          (userRes.data ?? []).map((row) => ({
-            userId: String(row.user_id),
-            email: String(row.email ?? ''),
-            displayName: String(row.display_name ?? ''),
-            phoneE164: String(row.phone_e164 ?? ''),
-            roles: (row.roles as string[]) ?? [],
-            createdAt: String(row.created_at ?? ''),
-            vendorState: (row.vendor_state as string | null) ?? null,
-          })),
-        );
+        setUsers((userRes.data ?? []).map(userRow));
       }
       if (!auditRes.error) {
         setAudit(

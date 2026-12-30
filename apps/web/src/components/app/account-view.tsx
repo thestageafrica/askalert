@@ -1,5 +1,6 @@
 'use client';
 
+import { MyId } from './my-id';
 import { useEffect, useRef, useState } from 'react';
 import { Button, Input, cn, useTheme, type Theme } from '@askalert/ui';
 import { AppHeader } from './app-header';
@@ -263,6 +264,7 @@ function AccountViewInner({
       <div className="space-y-4 pt-4" role="tabpanel" aria-labelledby={`account-tab-${tab}`}>
         {tab === 'profile' ? (
           <>
+          <MyId />
           {/* Avatar + name header */}
           <section className="overflow-hidden rounded-[1.5rem] border border-border/60 bg-card shadow-[0_10px_24px_color-mix(in_srgb,var(--navy-950)_6%,transparent)]">
             <div className="flex flex-col items-center gap-4 px-5 py-6">

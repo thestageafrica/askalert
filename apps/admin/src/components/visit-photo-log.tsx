@@ -1,6 +1,6 @@
 'use client';
 
-import { RecordCode } from './record-code';
+import { RecordCode, RecordPeople } from './record-code';
 import { useCallback, useEffect, useState } from 'react';
 import { Button } from '@askalert/ui';
 import { z } from 'zod';
@@ -112,8 +112,8 @@ export function VisitPhotoLog() {
                 <KeyFacts
                   columns={3}
                   items={[
-                    { label: 'Buyer', value: r.buyer_name ?? '—' },
-                    { label: 'Vendor', value: r.vendor_name ?? '—' },
+                    { label: 'Buyer', value: <>{r.buyer_name ?? '—'} <RecordPeople id={r.booking_id} only="buyer" /></> },
+                    { label: 'Vendor', value: <>{r.vendor_name ?? '—'} <RecordPeople id={r.booking_id} only="vendor" /></> },
                     { label: 'Person coming', value: `${r.visitor_first_name}${r.is_owner ? ' (owner)' : ''}` },
                     { label: r.visit_kind === 'inspection' ? 'Inspection visit' : 'Job visit', value: when(r.visit_at) },
                     { label: 'Photo taken', value: when(r.taken_at) },

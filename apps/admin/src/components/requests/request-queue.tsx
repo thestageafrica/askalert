@@ -1,5 +1,6 @@
 'use client';
 
+import { RecordPeople } from '../record-code';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Button, Input, Select } from '@askalert/ui';
 import {
@@ -112,6 +113,7 @@ export function RequestQueue() {
       cell: (row) => (
         <span className="flex flex-col">
           <span>{row.reference}</span>
+          <RecordPeople id={row.id} />
           <span className="text-xs font-normal text-muted-foreground">
             {labelForSlug(row.category_slug)}
             {row.type_slug ? ` · ${labelForSlug(row.type_slug)}` : ''}

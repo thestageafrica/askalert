@@ -1,9 +1,10 @@
 'use client';
 
-import { RecordCode, useRecordCodes } from '../../components/record-code';
-import { useMemo, useState } from 'react';
+import { PERSON_ID_WORDS as W } from '@askalert/core';
+import { RecordCode } from '../../components/record-code';
+import { useEffect, useMemo, useState } from 'react';
 import { useAdminStore } from '../../lib/admin-store';
-import { useOpsStore, type AdminUserRow } from '../../lib/ops-store';
+import { searchUsers, useOpsStore, type AdminUserRow } from '../../lib/ops-store';
 import { canManageUsers } from '../../lib/roles';
 import { statusLabel } from '../../lib/status-tone';
 import {
@@ -37,11 +38,12 @@ const COLUMNS: ReadonlyArray<Column<AdminUserRow>> = [
     primary: true,
     cell: (u) => (
       <span className="flex flex-col">
-        <span>{u.displayName || u.email || u.userId.slice(0, 8)} <RecordCode id={u.userId} /></span>
+        <span>{u.displayName || u.email || u.userId.slice(0, 8)}</span>
         {u.displayName && u.email ? <span className="break-all text-xs font-normal text-muted-foreground">{u.email}</span> : null}
       </span>
     ),
   },
+  { key: 'id', header: W.staffUser, cell: (u) => <RecordCode id={u.userId} className="text-xs text-foreground" /> },
   {
     key: 'roles',
     header: 'Roles',
@@ -77,20 +79,34 @@ export default function UsersPage() {
   const [query, setQuery] = useState('');
   const [group, setGroup] = useState<Group>('all');
   const canManage = canManageUsers(role);
-  const codeOf = useRecordCodes(users.map((u) => u.userId));
+  const [found, setFound] = useState<{ query: string; rows: AdminUserRow[] }>({ query: '', rows: [] });
+  const typed = query.trim();
+  // The page holds the newest people. Anybody else comes from the server, a moment after typing stops.
+  useEffect(() => {
+    if (typed.length < 3) return;
+    let live = true;
+    const timer = setTimeout(() => void searchUsers(typed).then((rows) => live && setFound({ query: typed, rows })), 350);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [typed]);
 
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return users.filter(
+    const q = typed.toLowerCase();
+    const more = found.query === typed ? found.rows : [];
+    const isMore = new Set(more.map((u) => u.userId));
+    const known = new Set(users.map((u) => u.userId));
+    return [...users, ...more.filter((u) => !known.has(u.userId))].filter(
       (user) =>
         matchesGroup(user, group) &&
         (!q ||
           user.email.toLowerCase().includes(q) ||
           user.displayName.toLowerCase().includes(q) ||
           user.phoneE164.toLowerCase().includes(q) ||
-          (codeOf(user.userId) ?? '').toLowerCase().includes(q)),
+          isMore.has(user.userId)),
     );
-  }, [group, query, users, codeOf]);
+  }, [found, group, typed, users]);
 
   const count = (g: Group) => users.filter((u) => matchesGroup(u, g)).length;
   const active = query !== '' || group !== 'all';
@@ -110,7 +126,7 @@ export default function UsersPage() {
       </StatGrid>
       {!canManage ? <Notice tone="info">Read-only for your role. You can browse, not suspend.</Notice> : null}
       <FilterBar
-        summary={loading ? 'Loading…' : `Showing ${filtered.length} of ${users.length}`}
+        summary={loading ? 'Loading…' : `Showing ${filtered.length}`}
         onClear={
           active
             ? () => {

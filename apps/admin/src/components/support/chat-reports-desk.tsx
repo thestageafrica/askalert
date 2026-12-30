@@ -1,5 +1,6 @@
 'use client';
 
+import { RecordPeople } from '../record-code';
 import { Gate } from '../gate';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
@@ -305,6 +306,7 @@ function ReportCard({
 
       {open ? (
         <div className="space-y-4 border-t border-border/60 px-4 py-4">
+          <RecordPeople id={row.conversation_id} />
           {row.source === 'auto' ? null : <ReporterBlock row={row} mayOpen={mayAct} />}
           {row.reported_known ? <ReportedPerson row={row} mayAct={mayAct} onChanged={onChanged} /> : null}
           {!opened && mayAct ? <OpenWithReason label="Show the messages (recorded)" initialReason="report" onOpen={openMessages} /> : null}

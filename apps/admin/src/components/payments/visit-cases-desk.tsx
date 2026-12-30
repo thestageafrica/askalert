@@ -1,7 +1,7 @@
 'use client';
 
 import { RecordPayments } from './payment-links';
-import { RecordCode } from '../record-code';
+import { RecordCode, RecordPeople } from '../record-code';
 import { Gate } from '../gate';
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -28,7 +28,7 @@ function when(iso: string | null | undefined): string {
 function Person({ label, name, phone, id }: { label: string; name?: string | null; phone?: string | null; id?: string | null }) {
   return (
     <p>
-      {label}: <strong>{name ?? 'Unknown'}</strong> <RecordCode id={id} />
+      {label}: <strong>{name ?? 'Unknown'}</strong> <RecordPeople id={id} />
       {phone ? (
         <>
           {' · '}

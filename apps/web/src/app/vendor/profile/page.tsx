@@ -1,5 +1,6 @@
 'use client';
 
+import { MyId } from '../../../components/app/my-id';
 import { areaDisplayName } from '@askalert/db';
 import { Button } from '@askalert/ui';
 import { createMoney, formatNaira } from '@askalert/payments/browser';
@@ -27,6 +28,7 @@ export default function VendorProfilePreviewPage() {
           : 'Individual vendor'}{' '}
         · Lagos Nigeria
       </p>
+      <div className="mt-4"><MyId /></div>
 
       <div className="mt-6 overflow-hidden rounded-[1.75rem] border border-border/60 bg-card shadow-sm">
         <div className="bg-gradient-to-r from-navy-950 to-navy-900 px-5 py-6 text-surface">

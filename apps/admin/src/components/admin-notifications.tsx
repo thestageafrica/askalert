@@ -1,5 +1,6 @@
 'use client';
 
+import { RecordPeople } from './record-code';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -17,8 +18,10 @@ import { useAdminAuth } from '../lib/admin-auth';
 import {
   listAdminNotifications,
   markAllNotificationsRead,
+  markNoticeKindRead,
   markNotificationRead,
   type AdminNotificationItem,
+  type NoticeGroup,
 } from '../lib/admin-notifications';
 import {
   dismissSoundPrompt,
@@ -34,6 +37,8 @@ import { NotificationTypeIcon } from './notification-type-icon';
 
 type NotificationContextValue = {
   unread: number;
+  /** Unread notices, one entry for each kind. The bell counts these. */
+  groups: NoticeGroup[];
   attention: number;
   refresh: () => Promise<void>;
   applySoundPrefs: (prefs: SoundPrefs) => void;
@@ -53,6 +58,7 @@ export function AdminNotificationProvider({ children }: { children: ReactNode })
   const { user } = useAdminAuth();
   const [unread, setUnread] = useState(0);
   const [attention, setAttention] = useState(0);
+  const [groups, setGroups] = useState<NoticeGroup[]>([]);
   const [items, setItems] = useState<AdminNotificationItem[]>([]);
   const [showPrompt, setShowPrompt] = useState(false);
   const seenRef = useRef<Set<string> | null>(null);
@@ -63,6 +69,7 @@ export function AdminNotificationProvider({ children }: { children: ReactNode })
     setUnread(list.unread);
     setAttention(list.attention);
     setItems(list.items);
+    setGroups(list.groups);
 
     const seen = seenRef.current;
     if (!seen) {
@@ -102,12 +109,12 @@ export function AdminNotificationProvider({ children }: { children: ReactNode })
   }, [user, refresh]);
 
   useEffect(() => {
-    const count = combinedTitleCount(unread, attention);
+    const count = combinedTitleCount(groups.length, attention);
     document.title = count > 0 ? `(${count}) AskAlert Admin` : 'AskAlert Admin';
     return () => {
       document.title = 'AskAlert Admin';
     };
-  }, [unread, attention]);
+  }, [groups.length, attention]);
 
   useEffect(() => {
     if (soundUnlocked() || soundPromptDismissed()) return;
@@ -121,8 +128,8 @@ export function AdminNotificationProvider({ children }: { children: ReactNode })
   }, []);
 
   const value = useMemo(
-    () => ({ unread, attention, refresh, applySoundPrefs }),
-    [unread, attention, refresh, applySoundPrefs],
+    () => ({ unread, groups, attention, refresh, applySoundPrefs }),
+    [unread, groups, attention, refresh, applySoundPrefs],
   );
 
   return (
@@ -163,12 +170,12 @@ export function AdminNotificationProvider({ children }: { children: ReactNode })
 const NotificationItemsContext = createContext<AdminNotificationItem[]>([]);
 
 export function NotificationBell({ tone = 'default' }: { tone?: 'default' | 'header' }) {
-  const { unread, refresh } = useAdminNotifications();
+  const { unread, groups, refresh } = useAdminNotifications();
   const items = useContext(NotificationItemsContext);
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
-  const days = notificationDays(items, new Date(), 'Africa/Lagos');
+  const days = notificationDays(items.filter((item) => item.readAt), new Date(), 'Africa/Lagos');
   const headerTone = tone === 'header';
 
   useEffect(() => {
@@ -212,14 +219,14 @@ export function NotificationBell({ tone = 'default' }: { tone?: 'default' | 'hea
             ? 'border-surface/20 bg-surface/10 text-surface lg:border-border lg:bg-surface lg:text-foreground'
             : 'border-border bg-surface text-foreground',
         )}
-        aria-label={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'}
+        aria-label={unread > 0 ? `Notifications, ${unread} unread of ${groups.length} ${groups.length === 1 ? 'kind' : 'kinds'}` : 'Notifications'}
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
       >
         <BellGlyph />
-        {unread > 0 ? (
+        {groups.length > 0 ? (
           <span className="absolute -right-1 -top-1 inline-flex min-h-5 min-w-5 items-center justify-center rounded-full bg-orange-500 px-1 text-[10px] font-extrabold text-navy-900">
-            {unread > 99 ? '99+' : unread}
+            {groups.length > 99 ? '99+' : groups.length}
           </span>
         ) : null}
       </button>
@@ -242,11 +249,12 @@ export function NotificationBell({ tone = 'default' }: { tone?: 'default' | 'hea
                   void markAllNotificationsRead().then(() => refresh());
                 }}
               >
-                Mark all read
+                Mark all as read
               </button>
             </div>
             <div className="max-h-[min(52vh,22rem)] overflow-y-auto aa-scroll sm:max-h-96">
-              {items.length === 0 ? (
+              <NoticeGroups groups={groups} onOpen={openItem} onRead={(kind) => void markNoticeKindRead(kind).then(() => refresh())} />
+              {items.length === 0 && groups.length === 0 ? (
                 <p className="px-2 py-6 text-sm text-muted-foreground">You’re all caught up.</p>
               ) : (
                 days.map((day) => <NotificationGroup key={day.label} label={day.label} items={day.items} onOpen={openItem} />)
@@ -266,6 +274,21 @@ export function NotificationBell({ tone = 'default' }: { tone?: 'default' | 'hea
   );
 }
 
+/** Unread notices, one line for each kind, so forty of the same do not hide the others. */
+function NoticeGroups({ groups, onOpen, onRead }: { groups: NoticeGroup[]; onOpen: (item: AdminNotificationItem) => void; onRead: (kind: string) => void }) {
+  if (groups.length === 0) return null;
+  return (
+    <section aria-label="New">
+      {groups.map((group) => (
+        <div key={group.kind}>
+          <NotificationGroup label="" items={[group]} onOpen={onOpen} />
+          {group.count > 1 ? <button type="button" className="-mt-1 mb-1 ml-12 inline-flex min-h-11 items-center text-xs font-bold text-orange-text underline" onClick={() => onRead(group.kind)}>{group.count} like this. Mark them as read</button> : null}
+        </div>
+      ))}
+    </section>
+  );
+}
+
 export function NotificationGroup({ label, items, onOpen, page = false }: {
   label: string;
   items: AdminNotificationItem[];
@@ -275,8 +298,8 @@ export function NotificationGroup({ label, items, onOpen, page = false }: {
 }) {
   if (items.length === 0) return null;
   return (
-    <section aria-label={label} className={page ? '' : 'mb-1'}>
-      <h2 className={cn('text-foreground', page ? 'mb-2 text-base font-extrabold' : 'sticky top-0 z-10 bg-card px-2 py-2 text-xs font-bold text-muted-foreground')}>{label}</h2>
+    <section aria-label={label || undefined} className={page ? '' : 'mb-1'}>
+      {label ? <h2 className={cn('text-foreground', page ? 'mb-2 text-base font-extrabold' : 'sticky top-0 z-10 bg-card px-2 py-2 text-xs font-bold text-muted-foreground')}>{label}</h2> : null}
       <ul className={page ? 'overflow-hidden rounded-2xl border border-border bg-card' : 'space-y-0.5'}>
         {items.map((item, index) => (
           <li key={item.id} className={cn(page && index > 0 && 'border-t border-border')}>
@@ -289,6 +312,7 @@ export function NotificationGroup({ label, items, onOpen, page = false }: {
                   <time dateTime={item.createdAt} className="shrink-0 text-xs tabular-nums text-muted-foreground">{notificationTime(item.createdAt, 'Africa/Lagos')}</time>
                 </span>
                 <span className={cn('mt-0.5 block break-words text-muted-foreground', page ? 'text-sm' : 'line-clamp-2 text-xs')}>{item.body}</span>
+                <RecordPeople id={item.entityId} />
                 {item.severity === 'info' ? null : <span className={cn('mt-1.5 inline-block rounded-full px-2 py-0.5 text-xs font-bold text-foreground', item.severity === 'critical' ? 'bg-danger/15' : 'bg-warning/15')}>{item.severity === 'critical' ? 'Critical' : 'Warning'}</span>}
               </span>
               {item.readAt ? null : <span className="mt-1.5 size-2.5 shrink-0 rounded-full bg-orange-500"><span className="sr-only">Unread</span></span>}

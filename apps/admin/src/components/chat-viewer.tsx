@@ -1,5 +1,6 @@
 'use client';
 
+import { RecordPeople } from './record-code';
 import { Gate } from './gate';
 import { useCallback, useEffect, useState } from 'react';
 import { Button, Input } from '@askalert/ui';
@@ -115,6 +116,7 @@ export function ChatViewer({
           title={`${view.buyer_label} and ${view.vendor_label}`}
           description={`${view.request_ref ? `Request ${view.request_ref}. ` : ''}${view.messages.length} messages, as the two of them saw them. Contact details stay hidden.`}
         >
+          <RecordPeople id={view.conversation_id} className="mb-3 block" />
           {view.messages.length === 0 ? (
             <EmptyState title="No messages" description="Nothing has been sent in this chat." />
           ) : (
@@ -235,6 +237,7 @@ export function ChatViewAudit() {
                       <button type="button" className="min-h-11 font-mono underline" onClick={() => setConversation(v.conversation_id)}>
                         {v.conversation_id.slice(0, 8)}
                       </button>
+                      <RecordPeople id={v.conversation_id} className="block" />
                     </td>
                     <td className="py-1 pr-4">{surfaceLabel(v.surface)}</td>
                     <td className="py-1 pr-4">

@@ -1,5 +1,6 @@
 'use client';
 
+import { RecordPeople } from '../record-code';
 import { Gate } from '../gate';
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -95,6 +96,7 @@ function Card({
           {row.reporter_role === 'vendor' ? 'Vendor' : 'Buyer'} · {row.message_id ? 'one message' : 'whole chat'}
           {row.request_ref ? ` · ${row.request_ref}` : ''} · {when(row.created_at)}
         </span>
+        <RecordPeople id={row.conversation_id} />
       </div>
       {row.note ? <p className="text-foreground [overflow-wrap:anywhere]">{row.note}</p> : null}
       {mayRead ? (

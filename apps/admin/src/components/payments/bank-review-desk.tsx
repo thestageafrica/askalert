@@ -1,7 +1,7 @@
 'use client';
 
 import { Gate } from '../gate';
-import { RecordCode } from '../record-code';
+import { RecordCode, RecordPeople } from '../record-code';
 import { useCallback, useEffect, useState } from 'react';
 import { Button } from '@askalert/ui';
 import { adminBrowserClient } from '../../lib/supabase-browser';
@@ -83,7 +83,7 @@ export function BankReviewDesk({ onCount }: { onCount?: (count: number) => void 
             {rows.map((r) => (
               <li key={r.id} className="min-w-0 rounded-2xl border border-border/70 bg-card p-4 text-sm shadow-sm">
                 <div className="flex flex-wrap items-start justify-between gap-2">
-                  <p className="font-extrabold">{r.vendor_name ?? 'Vendor'} <RecordCode id={r.vendor_profile_id} /></p>
+                  <p className="font-extrabold">{r.vendor_name ?? 'Vendor'} <RecordCode id={r.vendor_profile_id} /> <RecordPeople id={r.vendor_profile_id} /></p>
                   <StatusBadge tone="warning">Needs a name check</StatusBadge>
                 </div>
                 <div className="mt-3 rounded-xl bg-card-muted/50 p-3">

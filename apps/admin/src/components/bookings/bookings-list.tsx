@@ -1,6 +1,6 @@
 'use client';
 
-import { RecordCode } from '../record-code';
+import { RecordCode, RecordPeople } from '../record-code';
 import { useEffect, useMemo, useState } from 'react';
 import type { AdminRpcClient } from '@askalert/db';
 import { Input, Select } from '@askalert/ui';
@@ -33,8 +33,8 @@ const COLUMNS: ReadonlyArray<Column<AdminBookingRow>> = [
     cell: (r) => (
       <span className="flex flex-col">
         <span>{r.category_name ?? r.category_slug ?? 'Booking'}</span>
-        <span className="font-mono text-[11px] font-normal text-muted-foreground"></span>
         <RecordCode id={r.id} />
+        <RecordPeople id={r.id} />
       </span>
     ),
   },

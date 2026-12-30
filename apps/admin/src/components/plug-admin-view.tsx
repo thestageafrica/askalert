@@ -1,5 +1,6 @@
 'use client';
 
+import { useRecordPeople } from './record-code';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { Button, Input } from '@askalert/ui';
@@ -43,8 +44,9 @@ function useRead<S extends z.ZodTypeAny>(schema: S, fn: string, args: Record<str
   return state;
 }
 
+const PersonId = ({ id }: { id: string }) => <>{useRecordPeople([id])(id)?.person ?? id.slice(0, 8)}</>;
 const Person = ({ id }: { id: string | null }) =>
-  id ? <Link className="inline-flex min-h-11 items-center font-mono text-xs underline" href={`/users/detail/?id=${id}`}>{id.slice(0, 8)}</Link> : <span>None yet</span>;
+  id ? <Link className="inline-flex min-h-11 items-center font-mono text-xs underline" href={`/users/detail/?id=${id}`}><PersonId id={id} /></Link> : <span>None yet</span>;
 
 function Choice({ label, value, options, onChange }: { label: string; value: string; options: readonly string[]; onChange: (value: string) => void }) {
   return (
@@ -148,7 +150,7 @@ const REWARD_COLUMNS: Column<PlugRewardEvent>[] = [
   { key: 'value', header: 'Value', align: 'right', cell: (r) => formatNairaFromKobo(r.value_minor) },
   { key: 'kind', header: 'Reward', cell: (r) => `${plugWord(r.kind)}, ${r.step === 0 ? 'new person' : `step ${r.step}`}` },
   { key: 'mode', header: 'Track', cell: (r) => plugWord(r.mode) },
-  { key: 'who', header: 'Account', cell: (r) => <span className="font-mono text-xs">{r.user_id.slice(0, 8)}</span> },
+  { key: 'who', header: 'Account', cell: (r) => <Person id={r.user_id} /> },
   { key: 'at', header: 'Date', cell: (r) => when(r.at) },
 ];
 

@@ -20,7 +20,7 @@ A description and a proposal. Nothing here is built.
 **What happens after approval: nothing.** No timer looks at the date. An approved vendor whose licence ran out stays approved, keeps the
 "Verified vendor" mark, and keeps getting leads from the automatic matching. It does not look at documents again. Staff see it only if they open that vendor's files.
 
-**What the vendor is told: nothing, although we promise it.** The date field in the sign-up form says "We remind you before it runs out." Nothing sends that
+**What the vendor is told: nothing.** The date field in the sign-up form used to say "We remind you before it runs out." That line was removed on 30 December 2026: nothing sends that
 reminder. There is no notice in the app, no push, no email and no WhatsApp message. The line in the sign-up form
 is there only for someone who opens that form.
 
@@ -67,7 +67,7 @@ Size: one migration, one small page for vendors, one list for staff, one scenari
 
 ## To decide
 
-0. Until this is built, whether the hint "We remind you before it runs out." should be taken away. I would take it away now: it is one line.
+0. Done on 30 December 2026: the hint "We remind you before it runs out." was taken away. Put it back only when the reminder is live.
 
 1. Rule 3: A, B or C.
 2. Whether a licence must have a date. Today most may have none, and then no reminder is possible. I would make it required for documents of the kind "licence".
