@@ -51,14 +51,14 @@ export const tests = [
     name: 'all of them come off and go on again',
     async run(c) {
       const file = (name, down) => readFileSync(new URL(`../../../supabase/${down ? 'rollbacks' : 'migrations'}/20261211000${name}${down ? '.down' : ''}.sql`, import.meta.url), 'utf8');
-      // Plug Track settings use the 'choice' unit, which the rollback of 407 refuses. They step aside for this check.
-      await c.admin.query("create temp table plug_choices as select * from public.price_settings where grp = 'plug' and unit = 'choice'");
-      await c.admin.query("delete from public.price_settings where grp = 'plug' and unit = 'choice'");
+      // Newer settings (Plug Track, match by hand) use the 'choice' unit, which the rollback of 407 refuses. They step aside for this check.
+      await c.admin.query("create temp table later_choices as select * from public.price_settings where unit = 'choice'");
+      await c.admin.query("delete from public.price_settings where unit = 'choice'");
       for (const name of [...FILES_IN_ORDER].reverse()) await c.admin.query(file(name, true));
       const left = (await c.admin.query("select proname from pg_proc where pronamespace = 'public'::regnamespace and proname = any($1)", [[...SERVER, ...INTERNAL, ...APPS]])).rows;
       assert.deepEqual(left, []);
       for (const name of FILES_IN_ORDER) await c.admin.query(file(name, false));
-      await c.admin.query('insert into public.price_settings select * from plug_choices');
+      await c.admin.query('insert into public.price_settings select * from later_choices on conflict (key) do nothing');
       await c.photoRule(2, 0);
       const { row } = await c.fromPhone('vendor', FILES.jpg());
       assert.equal(await c.check(row.id), 'clean');

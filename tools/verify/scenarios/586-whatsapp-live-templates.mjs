@@ -3,9 +3,16 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createAdmin } from '../helpers.mjs';
+import { clearTestCatalog } from '../p13x-fixtures.mjs';
 import { send } from '../p40-fixtures.mjs';
 import { answerCapture, waPhone } from '../wa-client.mjs';
 export const title = 'WhatsApp templates: our texts are the live ones, values go by position, and a category Meta changed stops the template';
+
+/** Other scenarios leave a catalogue of made-up services published. This one asks for a real service, so it puts the catalogue back first. */
+export const setup = async (ctx) => {
+  await clearTestCatalog(ctx.admin);
+  return {};
+};
 
 const LIVE = 43;
 const asService = async (ctx, sql, params) => (await ctx.as({ role: 'service_role' }, (c) => c.query(sql, params))).rows;
