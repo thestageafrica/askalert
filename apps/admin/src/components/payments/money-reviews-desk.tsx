@@ -1,7 +1,7 @@
 'use client';
 
 import { RecordPayments } from './payment-links';
-import { RecordCode } from '../record-code';
+import { RecordCode, RecordPeople } from '../record-code';
 import { Gate } from '../gate';
 import type { AdminAction } from '../../lib/permissions';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
@@ -83,7 +83,7 @@ function ReviewItem({
       </label>
       {error ? <Notice tone="danger">{error}</Notice> : null}
       <div className="flex flex-wrap gap-2">
-        <RecordCode id={bookingId} />
+        <RecordCode id={bookingId} /> <RecordPeople id={bookingId} />
         <RecordPayments kind="booking" id={bookingId} />
         {bookingId ? (
           <Link href={`/bookings/detail/?id=${encodeURIComponent(bookingId)}`} className="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-sm font-bold hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500">

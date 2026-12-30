@@ -1,5 +1,6 @@
 'use client';
 
+import { RecordPeople } from './record-code';
 import { useCallback, useEffect, useState } from 'react';
 import { Button } from '@askalert/ui';
 import { adminRpc } from '../lib/admin-rpc';
@@ -29,7 +30,7 @@ export function MediaCheckRow({ item, editable, decide }: { item: MediaCheck; ed
       <div className="min-w-0 flex-1 space-y-2">
         <p className="text-sm font-semibold">
           {what} from a {item.from ?? 'user'}, {PLACE[item.place].text}
-          {item.seconds ? `, ${item.seconds} seconds` : ''}
+          {item.seconds ? `, ${item.seconds} seconds` : ''} <RecordPeople id={item.id} />
         </p>
         <p className="text-xs text-muted-foreground">
           {WAITING_FOR[item.reason ?? ''] ?? 'Waiting for a check'}. Waiting {waitingAge(item.at)}. Sent from {item.source === 'whatsapp' ? 'WhatsApp' : 'the app'}.

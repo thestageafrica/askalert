@@ -1,5 +1,6 @@
 'use client';
 
+import { MyId } from './my-id';
 import { Button } from '@askalert/ui';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
@@ -40,6 +41,7 @@ export function HelpView() {
           Get help
         </Button>
       </div>
+      <MyId />
 
       <YourMessages mode={mode === 'vendor' ? 'vendor' : 'buyer'} />
 

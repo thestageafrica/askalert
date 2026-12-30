@@ -1,3 +1,4 @@
+import { MyId } from './my-id';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { cn } from '@askalert/ui';
@@ -62,6 +63,7 @@ export function MenuHero({ eyebrow, name, phone, photoUrl, profileHref, children
             <MenuIcon name="settings" />
           </Link>
         </div>
+        <MyId look="dark" />
         {children}
       </div>
     </section>

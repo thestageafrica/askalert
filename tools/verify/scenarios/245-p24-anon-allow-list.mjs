@@ -22,6 +22,17 @@ const OURS = `p.pronamespace = 'public'::regnamespace and not exists (select 1 f
 
 export const tests = [
   {
+    name: 'no function a signed-out visitor may run names a user ID, a club ID, or the table that keeps them',
+    async run({ admin }) {
+      const { rows } = await admin.query(`select p.proname as name from pg_proc p where ${OURS} and has_function_privilege('anon', p.oid, 'execute')
+        and p.prosrc ~ 'user_code|person_codes|person_of_code|my_person_ids|record_code\\(|admin_short_code'`);
+      assert.deepEqual(rows, []);
+      const { rows: open } = await admin.query(`select has_column_privilege('anon', 'public.profiles', 'user_code', 'select') as profile, has_table_privilege('anon', 'public.person_codes', 'select') as codes,
+        has_table_privilege('authenticated', 'public.person_codes', 'select') as signed_in`);
+      assert.deepEqual(open[0], { profile: false, codes: false, signed_in: false });
+    },
+  },
+  {
     name: 'anon can execute only the functions on the allow-list, each with a reason',
     async run({ admin }) {
       const { rows } = await admin.query(`select distinct p.proname as name from pg_proc p where ${OURS} and has_function_privilege('anon', p.oid, 'execute')`);

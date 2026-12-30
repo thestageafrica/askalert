@@ -31,7 +31,7 @@ export const tests = [
       assert.match((await j.notices(ctx, me)).at(-1).body, /leave the WhatsApp group too/);
 
       const ops = await club.staff(ctx, 'admin_operations');
-      const code = (await ctx.admin.query('select public_code from public.profiles where id = $1', [me.userId])).rows[0].public_code;
+      const code = (await ctx.admin.query('select user_code from public.profiles where id = $1', [me.userId])).rows[0].user_code;
       const item = (await groups(ctx, ops)).left.find((d) => d.code === code);
       assert.ok(item);
       assert.doesNotMatch(JSON.stringify(item), new RegExp(joined.number.slice(1)));

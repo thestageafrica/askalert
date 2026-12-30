@@ -1,5 +1,6 @@
 'use client';
 
+import { RecordPeople } from '../record-code';
 import { Gate } from '../gate';
 import { useCallback, useEffect, useState } from 'react';
 import { Button, Input } from '@askalert/ui';
@@ -98,7 +99,7 @@ export function RefundsPanel() {
                     <StatusBadge tone={row.state === 'sending' ? 'accent' : 'warning'}>{row.state === 'sending' ? 'Sending' : 'Approved'}</StatusBadge>
                   </div>
                   <p className="break-all text-xs text-muted-foreground">
-                    Payment {row.payment_ref ?? row.payment_id} · approved {ageWords(row.approved_at)} ago
+                    Payment {row.payment_ref ?? row.payment_id} <RecordPeople id={row.payment_id} /> · approved {ageWords(row.approved_at)} ago
                     {row.sending_since ? ` · sending for ${ageWords(row.sending_since)}` : ''}
                     {row.provider_status ? ` · Flutterwave: ${row.provider_status}` : ''}
                   </p>

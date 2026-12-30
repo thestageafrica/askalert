@@ -1,6 +1,7 @@
 'use client';
 
 /** Running a draw and giving the prize. Nothing here can choose or change a ticket. */
+import { RecordPeople } from './record-code';
 import { useRef, useState } from 'react';
 import { Button, Input } from '@askalert/ui';
 import type { AdminRole } from '../lib/roles';
@@ -112,7 +113,7 @@ export function PrizeDrawDesk({ campaign: c, draw: d, role, call, reload, onAsk 
         {d?.winners.length ? (
           <ul className="space-y-3">{d.winners.map((w) => (
             <li key={w.id} className="space-y-2">
-              <p>Ticket {w.ticket}: {WINNER_STATUS[w.status]}.{w.status === 'NOTIFIED' ? ` Until ${when(w.claim_by)}.` : ''}{w.status === 'FORFEITED' && w.reason ? ` ${w.reason}` : ''}</p>
+              <p>Ticket {w.ticket} <RecordPeople id={w.user_id} />: {WINNER_STATUS[w.status]}.{w.status === 'NOTIFIED' ? ` Until ${when(w.claim_by)}.` : ''}{w.status === 'FORFEITED' && w.reason ? ` ${w.reason}` : ''}</p>
               {w.steps.length ? <ol className="text-muted-foreground">{w.steps.map((step) => <li key={`${step.step}${step.at}`}>{stepName(step.step)}, {when(step.at)}{step.payment_ref ? `, reference ${step.payment_ref}` : ''}{step.tax_note ? `. ${step.tax_note}` : ''}</li>)}</ol> : null}
               {w.status === 'VERIFIED' && mayGive(role, c.prize_type) ? <Give campaign={c} winner={w} mayOpen={can(role, 'admin_prize_details')} call={call} reload={reload} /> : null}
               {boss && ['NOTIFIED', 'VERIFIED'].includes(w.status) ? <Button type="button" variant="ghost" className="min-h-11" onClick={() => ask({ title: 'Pass the prize on?', text: `Ticket ${w.ticket} loses the prize. It goes to the next ticket by the published rule. This cannot be undone.`, fn: 'admin_prize_forfeit', args: { p_winner: w.id }, label: 'Pass it on', done: 'Passed on.', danger: true })}>Pass the prize on</Button> : null}

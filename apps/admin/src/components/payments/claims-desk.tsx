@@ -1,5 +1,6 @@
 'use client';
 
+import { RecordPeople } from '../record-code';
 import { useEffect, useState } from 'react';
 import type { AdminRpcClient } from '@askalert/db';
 import { Button } from '@askalert/ui';
@@ -92,7 +93,7 @@ export function ClaimsDesk() {
                     </span>
                   </div>
                   <p className="mt-1.5 break-words text-muted-foreground">{row.summary}</p>
-                  <p className="mt-1 text-xs text-muted-foreground">{new Date(row.created_at).toLocaleString('en-NG')}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">{new Date(row.created_at).toLocaleString('en-NG')} <RecordPeople id={row.id} /></p>
                   {open ? (
                     <div className="mt-3">
                       <Button type="button" variant="secondary" onClick={() => setOpenId(openId === row.id ? null : row.id)}>

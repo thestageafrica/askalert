@@ -1,5 +1,6 @@
 'use client';
 
+import { RecordPeople } from '../../components/record-code';
 import { Gate } from '../../components/gate';
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { Button, cn } from '@askalert/ui';
@@ -245,7 +246,7 @@ export default function AvatarsPage() {
                     {row.mode === 'vendor' ? 'Vendor mode' : 'Buyer mode'} photo
                   </p>
                   <p className="mt-1 text-sm font-semibold text-foreground">
-                    {row.display_name || 'User'}
+                    {row.display_name || 'User'} <RecordPeople id={row.user_id} />
                   </p>
                   <p className="mt-1 text-xs text-muted-foreground">
                     Submitted: {new Date(row.created_at).toLocaleString('en-NG')}

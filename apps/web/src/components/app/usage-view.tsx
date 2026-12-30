@@ -1,5 +1,6 @@
 'use client';
 
+import { MyId } from './my-id';
 import { useCallback, useEffect, useState } from 'react';
 import { Button, Input, Skeleton } from '@askalert/ui';
 import { AppHeader } from './app-header';
@@ -113,6 +114,7 @@ export function UsageView({ mode }: { mode: UsageMode }) {
     <div>
       <AppHeader title={title} />
       <div className="mx-auto max-w-5xl space-y-4 pt-2">
+        <MyId />
         {summary ? (
           <section className="rounded-[1.5rem] border border-border/60 bg-card p-5">
             <p className="text-xs font-semibold text-muted-foreground">{summary.plan.planName} · renews {lagosTime(summary.plan.endsAt)}</p>

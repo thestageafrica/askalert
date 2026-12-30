@@ -5,8 +5,9 @@
  * or stored. The picture is the profile photo the person chose for the mode (profile_avatars, approved), otherwise initials.
  * Identity photos are never used.
  */
+import { MyId } from '../app/my-id';
 import Link from 'next/link';
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { canEnterVendorMode } from '@askalert/db';
 import { getMyProfileAvatar } from '../../lib/app/avatar-remote';
 import { useAuth } from '../../lib/auth/auth-provider';
@@ -21,6 +22,8 @@ export type AccountMenuViewProps = {
   photoUrl: string | null;
   onSignOut: () => unknown;
   defaultOpen?: boolean;
+  /** The person's own user ID. */
+  idLine?: ReactNode;
 };
 
 export function menuKeyAction(key: string, current: number, count: number): { focus: number } | { close: 'restore' | 'leave' } | null {
@@ -160,6 +163,7 @@ export function AccountMenuView(props: AccountMenuViewProps) {
             <p className="truncate text-sm font-extrabold">{props.name}</p>
             <p className="text-xs text-muted-foreground">{vendorMode ? 'Vendor' : 'Buyer'}</p>
             {vendorMode && props.businessName ? <p className="truncate text-xs text-muted-foreground">{props.businessName}</p> : null}
+            {props.idLine}
           </div>
           <div ref={menu} role="menu" aria-label="Account" className="pt-1" onKeyDown={onMenuKey}>
             {links.map((link) => (
@@ -224,6 +228,7 @@ export function AccountMenu() {
 
   return (
     <AccountMenuView
+      idLine={<MyId look="line" />}
       state={!ready ? 'loading' : user ? 'signed-in' : 'signed-out'}
       name={profile?.displayName || metadata?.display_name || metadata?.full_name || 'Your account'}
       mode={mode}

@@ -1,6 +1,6 @@
 'use client';
 
-import { RecordCode, useRecordCodes } from '../record-code';
+import { RecordCode, useRecordCodes, RecordPeople, useRecordPeople, type RecordPeopleIds } from '../record-code';
 import { useEffect, useState } from 'react';
 import type { AdminRpcClient } from '@askalert/db';
 import { fetchAdminPayouts, type AdminPayoutRow } from '../../lib/payments-admin';
@@ -40,11 +40,11 @@ const STATUS_OPTIONS = [
 
 const when = (iso: string) => new Date(iso).toLocaleString('en-NG');
 
-function downloadCsv(rows: readonly AdminPayoutRow[], handling: HandlingMap) {
-  const head = ['Payout', 'Amount (NGN)', 'Status', 'Method', 'Handled by', 'Handled at', 'Bank reference', 'Created', 'Paid', 'Fee change'];
+function downloadCsv(rows: readonly AdminPayoutRow[], handling: HandlingMap, peopleOf: (id: string | null) => RecordPeopleIds | null) {
+  const head = ['Payout', 'Vendor user ID', 'Amount (NGN)', 'Status', 'Method', 'Handled by', 'Handled at', 'Bank reference', 'Created', 'Paid', 'Fee change'];
   const lines = rows.map((r) => {
     const h = handling[r.id];
-    return [r.id, (r.amount_minor / 100).toFixed(2), r.status, methodLabel(h), handlerLabel(h), h?.handled_at ?? '', h?.bank_reference ?? '', r.created_at, r.paid_at ?? '', feeChangeText(h) ?? '']
+    return [r.id, peopleOf(r.vendor_profile_id)?.person ?? '', (r.amount_minor / 100).toFixed(2), r.status, methodLabel(h), handlerLabel(h), h?.handled_at ?? '', h?.bank_reference ?? '', r.created_at, r.paid_at ?? '', feeChangeText(h) ?? '']
       .map(csvCell)
       .join(',');
   });
@@ -71,7 +71,7 @@ const columns = (handling: HandlingMap, payments: Record<string, PaymentRow[]> |
   { key: 'method', header: 'Method', cell: (r) => <span className="text-xs">{r.status === 'pending' ? '—' : methodLabel(handling[r.id])}</span> },
   { key: 'handler', header: 'Handled by', cell: (r) => <span className="text-xs">{r.status === 'pending' ? '—' : handlerLabel(handling[r.id])}</span> },
   { key: 'fee', header: 'Fee change', cell: (r) => <span className="text-xs">{feeChangeText(handling[r.id]) ?? '—'}</span> },
-  { key: 'vendor', header: 'Vendor', cell: (r) => <RecordCode id={r.vendor_profile_id} /> },
+  { key: 'vendor', header: 'Vendor', cell: (r) => <span className="flex flex-col"><RecordCode id={r.vendor_profile_id} /><RecordPeople id={r.vendor_profile_id} /></span> },
   {
     key: 'note',
     header: 'Note',
@@ -97,6 +97,7 @@ export function PayoutsView({ onTotal }: { onTotal?: (total: number) => void }) 
   const [handling, setHandling] = useState<HandlingMap>({});
   const payments = usePaymentLinks('payout', (rows ?? []).map((r) => r.id));
   const codeOf = useRecordCodes((rows ?? []).map((r) => r.vendor_profile_id));
+  const peopleOf = useRecordPeople((rows ?? []).map((r) => r.vendor_profile_id));
   const filter: string | null = statusParam || null;
 
   useEffect(() => {
@@ -151,7 +152,7 @@ export function PayoutsView({ onTotal }: { onTotal?: (total: number) => void }) 
             </label>
           </div>
         </FilterBar>
-        <Button type="button" variant="secondary" disabled={shown.length === 0} onClick={() => downloadCsv(shown, handling)}>
+        <Button type="button" variant="secondary" disabled={shown.length === 0} onClick={() => downloadCsv(shown, handling, peopleOf)}>
           Export CSV
         </Button>
         {failed ? (
