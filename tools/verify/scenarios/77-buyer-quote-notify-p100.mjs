@@ -5,6 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { createAdmin, createVendor, signedIn } from '../helpers.mjs';
 
+/** It needs settings and rows as the migrations made them. Earlier scenarios change those, and it then fails. */
+export const ownDatabase = true;
 export const title = 'Prompt 100: buyer quote notify drain, notifications RPC, honest quotes';
 
 const here = dirname(fileURLToPath(import.meta.url));

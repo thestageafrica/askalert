@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { FILES, NOTICE, flag, mediaChat } from '../chat-media-fixtures.mjs';
 import { createAdmin } from '../helpers.mjs';
 
+/** It needs settings and rows as the migrations made them. Earlier scenarios change those, and it then fails. */
+export const ownDatabase = true;
 export const title = 'Photos from WhatsApp to WhatsApp: the text first, then our checked copy, inside the window and the size limits';
 
 export const setup = (ctx) => mediaChat(ctx);

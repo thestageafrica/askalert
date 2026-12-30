@@ -4,6 +4,8 @@ import { opensFile, row, rpc, scannerOn, staff, workPhoto } from '../p44-fixture
 import { newBuyer } from '../p13x-fixtures.mjs';
 import { createVendor } from '../helpers.mjs';
 
+/** It needs settings and rows as the migrations made them. Earlier scenarios change those, and it then fails. */
+export const ownDatabase = true;
 export const title = 'Photo review notices: staff when one waits, the vendor when it is decided';
 
 const BUCKET = 'vendor-portfolio';

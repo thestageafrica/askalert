@@ -7,6 +7,8 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { call, fixedBookingInService, makeWorld, eventKeys } from '../p13x-fixtures.mjs';
 
+/** It needs settings and rows as the migrations made them. Earlier scenarios change those, and it then fails. */
+export const ownDatabase = true;
 export const title = 'Job started: nothing at payment, exactly one after Start job, still one after a repeat payment';
 
 async function counts(admin, w, bookingId, buyerId, vendorUserId) {

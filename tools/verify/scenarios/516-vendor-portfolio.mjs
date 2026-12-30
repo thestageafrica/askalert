@@ -4,6 +4,8 @@ import { opensFile, row, rpc, scannerOn, staff, withSetting, workPhoto } from '.
 import { newBuyer } from '../p13x-fixtures.mjs';
 import { createVendor } from '../helpers.mjs';
 
+/** It needs settings and rows as the migrations made them. Earlier scenarios change those, and it then fails. */
+export const ownDatabase = true;
 export const title = 'Vendor work photos: approved vendors only, checked like a photo before payment, never a sign-up picture, and gone with the account';
 
 const BUCKET = 'vendor-portfolio';

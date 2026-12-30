@@ -5,6 +5,8 @@ import { cleanup } from '../p35-fixtures.mjs';
 export const title = 'Upgrades: unused value above the new price becomes whole extra days at the new plan’s daily rate';
 
 const NAME = '20261211000397_upgrade_extra_days';
+// Migration 486 changed the same function later, so it comes off first and goes back last.
+const LATER = '20261211000486_plug_plan_rewards';
 const WHY = 'agreed with the owner';
 const quote = (ctx, who, plan, months = 1) => club.one(ctx, who, 'select public.my_plan_quote($1, $2) as r', [plan, months]);
 const upgrade = (ctx, who, plan, months = 1) => club.one(ctx, who, 'select public.buyer_apply_covered_upgrade($1, $2) as r', [plan, months]);
@@ -81,10 +83,12 @@ export const tests = [
   {
     name: 'the migration rolls back and goes on again',
     async run(ctx) {
+      await ctx.admin.query(club.migration(LATER, true));
       await ctx.admin.query(club.migration(NAME, true));
       const q = await quote(ctx, await holder(ctx, 100, 180, 1800000), small);
       assert.equal('extra_days' in q, false);
       await ctx.admin.query(club.migration(NAME, false));
+      await ctx.admin.query(club.migration(LATER, false));
       assert.ok((await quote(ctx, await holder(ctx, 100, 180, 1800000), small)).extra_days > 0);
     },
   },

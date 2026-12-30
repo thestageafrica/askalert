@@ -191,7 +191,9 @@ try {
   await admin.connect();
   const before = await schemaOf(admin);
 
-  const isolated = (file) => /rollbacks|\.migration\(|export const ownDatabase = true/.test(readFileSync(join(scenarioDir, file), 'utf8'));
+  // VERIFY_OWN_COPY=1 gives every file its own copy: a failure that goes away with it comes from an earlier file.
+  const isolated = (file) => process.env.VERIFY_OWN_COPY === '1'
+    || /rollbacks|\.migration\(|supabase\/migrations|'migrations'|export const ownDatabase = true/.test(readFileSync(join(scenarioDir, file), 'utf8'));
   // A copy takes some seconds, mostly waiting for the disk, so the next ones are made while a scenario runs.
   const queue = scenarioFiles.filter(isolated).map((file, i) => ({ file, name: `askalert_copy_${i}`, ready: null }));
   const copies = new Map(queue.map((copy) => [copy.file, copy]));

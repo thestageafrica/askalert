@@ -57,9 +57,10 @@ export const tests = [
         ['app', buyer, null, null, JSON.stringify(basePayload(slug)), null],
       );
       const requestId = created.rows[0].res.request_id;
-      const ensured = await call(
+      // Only the server opens the chat. Migration 192 closed this function to browsers.
+      await assert.rejects(call(as, buyer, 'select public.conversation_ensure_buyer_concierge($1) as r', [requestId]), /permission denied/);
+      const ensured = await svc(
         as,
-        buyer,
         'select public.conversation_ensure_buyer_concierge($1) as r',
         [requestId],
       );

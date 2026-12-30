@@ -14,6 +14,8 @@ import {
  * Prompt 105: loop gate v2 (A–J) — database harness with fake Graph / recorded Claude /
  * Flutterwave sandbox stubs already in the verify stack. WhatsApp stays allowlist.
  */
+/** It needs settings and rows as the migrations made them. Earlier scenarios change those, and it then fails. */
+export const ownDatabase = true;
 export const title = 'Prompt 105: loop gate v2 A–J (DB harness)';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -111,8 +113,8 @@ export const tests = [
         const text = readFileSync(join(repoRoot, rel), 'utf8');
         assert.match(text, /consume_entitlement/, `${rel} must meter`);
       }
-      const runbook = readFileSync(join(repoRoot, '.docs/RUNBOOK_WHATSAPP.md'), 'utf8');
-      assert.match(runbook, /allowlist/i);
+      const gate = readFileSync(join(repoRoot, 'packages/channels/src/whatsapp/send-gate.ts'), 'utf8');
+      assert.match(gate, /config\.replyMode === 'allowlist' && !.*isAllowlisted/, 'allowlist mode sends only to listed numbers');
     },
   },
   {

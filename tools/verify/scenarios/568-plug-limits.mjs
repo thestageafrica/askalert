@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { row, withSetting } from '../p44-fixtures.mjs';
 import { attach, brief, check, person, placed, plugOff, plugOn, referralOf, referrer, refresh, rewards, run, verify, wallet } from '../p45-fixtures.mjs';
 
+/** It needs settings and rows as the migrations made them. Earlier scenarios change those, and it then fails. */
+export const ownDatabase = true;
 export const title = 'Plug Track: switch, caps, budget and end dates';
 export const setup = async (ctx) => { await plugOn(ctx); return {}; };
 const budget = (ctx) => row(ctx, 'select spent_minor::int as spent, short_since is not null as short from public.plug_budget');

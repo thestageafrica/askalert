@@ -11,6 +11,8 @@ import {
   tickAll,
 } from '../helpers.mjs';
 
+/** It needs settings and rows as the migrations made them. Earlier scenarios change those, and it then fails. */
+export const ownDatabase = true;
 export const title = 'Prompt 76: BytID identity checks hardening, rate limits, kill switch, sandbox guard';
 
 export async function setup({ admin, as }) {
