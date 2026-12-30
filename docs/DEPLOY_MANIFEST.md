@@ -391,6 +391,7 @@ Every switch behind a legal question stays off, and nothing here changes how mon
 | 523 | G3 | A request that ran out of time refuses a quote, in the app, at checkout and on WhatsApp | Rollback file | The fault comes back: an ended request can be booked |
 | 524 | G4 | Ask one vendor: the request goes to that vendor only, and the buyer can open it to others later. Setting `direct_request_prompt_hours` (12, from 1 to 72). A job every 10 minutes, `askalert-direct-requests`, sends the one notice | Rollback file | Which requests were for one vendor only, so they become normal requests |
 | 525 | G5 | The admin vendor list and page: one light list with counts, a summary, the vendor's own payments, leads, requests and bookings, internal notes, and history. An index on bookings by vendor | Rollback file | The staff notes. Copy `vendor_notes` first if they matter |
+| 526 | G6 | The admin dashboard: a small table of counts per day, two jobs that fill it (each hour at minute 7, each night at 23:40 UTC), eight date indexes, and the read function. It fills the last 60 days once while it is applied | Rollback file | Only counts, which can be counted again |
 
 ## Functions and apps
 
@@ -400,6 +401,7 @@ Every switch behind a legal question stays off, and nothing here changes how mon
 | Web | G1 | The pull-up asks for a code and opens WhatsApp with the new message |
 | Admin | G1 | Settings, WhatsApp first contact: the text of "You're all set" |
 | Web and admin | G2 | The WhatsApp card and pull-up, the ID chips, "Check it's you". They work before 522 too: the membership ID just does not show in Admin |
+| Admin | G6 | The new dashboard, now also open to finance with money figures only. **Apply 526 first** |
 | Admin | G5 | The new vendor list and page. **Apply 525 first.** Without it they say they did not load |
 | Web | G4 | Saved vendors, "Ask <vendor>", "Send to more vendors" and the vendor page. **Apply 524 first.** Without it the Ask buttons say "Not available now" |
 | Web | G3 | The Requests list, Send it again, the drafts card and the request steps. They work before 523 too: an ended request already hides the button | 

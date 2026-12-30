@@ -26,6 +26,10 @@
   --notice-danger-text: #b42318;
   --notice-danger-border: #fecdca;
 
+  /* Chart lines, first and second series. Told apart by people who do not see red and green apart. */
+  --chart-1: #ff7500;
+  --chart-2: #3b4bc8;
+
   --background: var(--surface);
   --foreground: var(--navy-900);
   --card: var(--surface);
@@ -40,6 +44,8 @@
 
 .dark {
   --orange-text: var(--orange-400);
+  --chart-1: #e06600;
+  --chart-2: #7f8cf0;
   --notice-danger: #2d1214;
   --notice-danger-text: #fda29b;
   --notice-danger-border: #7a271a;
@@ -74,6 +80,8 @@
   --color-notice-danger: var(--notice-danger);
   --color-notice-danger-text: var(--notice-danger-text);
   --color-notice-danger-border: var(--notice-danger-border);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);

@@ -159,6 +159,16 @@ After the second round (migrations 509 to 514). The first four need no switch. F
 | U13 | Ivy Club, a shipment, "Who is interested" | Super admin, then Operations | Open it and compare the total with the top of the card | The same total, "1 person" for one. The price is there for the super admin only | Both |
 | U14 | The bell | Super admin | Open it. Mark one kind as read, then all | Notices of the same kind are one line with a number. The badge counts kinds, and goes | Before and after |
 
+## Admin dashboard (5 steps, round 4)
+
+| No. | Open | Account | Do this | You must see | Shot |
+|---|---|---|---|---|---|
+| D01 | `/` on a phone, then on a computer | Super admin | Read the cards. Tap Today, 7 days, 30 days | Numbers change at once. Money cards are there. Nothing scrolls sideways | Both |
+| D02 | The same, Custom | Super admin | Choose two days, then a first day after the last day | The first works, the second says why not | Form |
+| D03 | The same | Operations, then Finance | Compare | Operations sees no money cards. Finance sees only money, refunds and payouts | Both |
+| D04 | Requests and bookings per day | Operations | Touch the lines, then "Show as a table" | The day's numbers, then the same numbers in a table | Both |
+| D05 | Needs attention | Operations | Tap each line | Each opens the right page | One |
+
 ## Admin vendor pages (6 steps, round 4)
 
 | No. | Open | Account | Do this | You must see | Shot |

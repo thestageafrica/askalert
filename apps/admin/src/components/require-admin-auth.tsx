@@ -17,11 +17,6 @@ export function RequireAdminAuth({ children }: { children: ReactNode }) {
     if (access === 'sign_in' || access === 'second_step') router.replace(`/sign-in/?next=${encodeURIComponent(pathname)}`);
   }, [access, pathname, router]);
 
-  // The dashboard is not a money screen: finance starts on Payments.
-  useEffect(() => {
-    if (ready && role === 'finance' && pathname === '/') router.replace('/payments/');
-  }, [pathname, ready, role, router]);
-
   if (access === 'wait') {
     return (
       <div className="flex min-h-screen items-center justify-center bg-navy-950 text-sm text-surface/70">
