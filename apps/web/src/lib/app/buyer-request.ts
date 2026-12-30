@@ -43,6 +43,8 @@ export type BuyerRequestDraft = {
   updatedAt: string;
   /** When the first answer was given. Missing on a draft kept before this was added. */
   startedAt?: string;
+  /** The one vendor this request is for. */
+  askVendor?: string;
 };
 
 export const buyerRequestItemSchema = z.object({

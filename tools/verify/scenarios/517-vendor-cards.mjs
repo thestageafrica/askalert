@@ -88,7 +88,9 @@ export const tests = [
       const v = await createVendor(ctx.admin, ctx.as, { status: 'approved' });
       const buyer = await newBuyer(ctx.admin);
       const [theirs, own] = [await rpc(ctx, buyer, 'select public.vendor_public_page($1) as r', [v.profileId]), await rpc(ctx, v, 'select public.vendor_my_card() as r')];
-      assert.deepEqual(own, theirs);
+      // Everything is the same but the button: nobody asks themselves.
+      assert.deepEqual([theirs.can_ask, own.can_ask], [true, false]);
+      assert.deepEqual({ ...own, can_ask: true }, theirs);
       const draft = await createVendor(ctx.admin, ctx.as);
       await assert.rejects(() => rpc(ctx, buyer, 'select public.vendor_public_page($1) as r', [draft.profileId]), /vendor_not_found/);
     },

@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Button } from '@askalert/ui';
-import { replyToReview, tagLabel, type VendorReview } from '../../lib/app/vendor-cards';
+import { replyToReview, softMarks, tagLabel, type VendorReview } from '../../lib/app/vendor-cards';
 import { Stars } from '../app/stars';
 
 const day = (iso: string) => new Date(iso).toLocaleDateString('en-NG', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Africa/Lagos' });
@@ -14,10 +14,10 @@ export function ReviewList({ reviews, onReplied }: { reviews: readonly VendorRev
     <ul className="divide-y divide-border/60">
       {reviews.map((r) => (
         <li key={r.id} className="space-y-1.5 py-4 first:pt-0">
-          <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground"><Stars tenths={r.rating * 10} /> {r.by} · {day(r.at)}{r.edited ? ' · changed later' : ''}</p>
+          <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground"><Stars tenths={r.rating * 10} /> {r.by} · {day(r.at)}{r.edited ? ' · changed later' : ''}{onReplied ? null : <span className="rounded-full bg-success/15 px-2 py-0.5 font-semibold text-foreground">Verified buyer</span>}</p>
           {r.tags.length ? <p className="text-xs font-semibold text-foreground">{r.tags.map(tagLabel).filter(Boolean).join(' · ')}</p> : null}
-          {r.comment ? <p className="whitespace-pre-line break-words text-sm text-foreground">{r.comment}</p> : null}
-          {r.reply ? <p className="rounded-2xl bg-card-muted p-3 text-sm text-foreground"><span className="font-bold">{onReplied ? 'You' : 'The vendor'} answered: </span>{r.reply}</p> : onReplied ? <Reply id={r.id} onReplied={onReplied} /> : null}
+          {r.comment ? <p className="whitespace-pre-line break-words text-sm text-foreground">{softMarks(r.comment)}</p> : null}
+          {r.reply ? <p className="rounded-2xl bg-card-muted p-3 text-sm text-foreground"><span className="font-bold">{onReplied ? 'You' : 'The vendor'} answered: </span>{softMarks(r.reply)}</p> : onReplied ? <Reply id={r.id} onReplied={onReplied} /> : null}
         </li>
       ))}
     </ul>

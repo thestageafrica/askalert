@@ -389,6 +389,7 @@ export function describeRequestError(message: string): string {
     ['vendor_not_approved', 'Only an approved vendor can be added.'],
     ['vendor_not_verified', 'The new vendor must be approved and ID-verified.'],
     ['already_candidate', 'This vendor is already on the request.'],
+    ['buyer_chose_one', 'The buyer asked one vendor only, and has not opened the request to others yet.'],
     ['people_blocked', 'This buyer and this vendor have a block between them, so the vendor cannot be added.'],
     ['same_vendor', 'Pick a different vendor.'],
     ['not_reassignable', 'The visit has started, so it cannot move to another vendor.'],

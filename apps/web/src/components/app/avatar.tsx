@@ -5,18 +5,20 @@ import { cn } from '@askalert/ui';
 
 export type AvatarKind = 'user' | 'assistant' | 'team';
 
-type AvatarSize = 'sm' | 'md' | 'lg';
+type AvatarSize = 'sm' | 'md' | 'lg' | 'xl';
 
 const SIZE: Record<AvatarSize, string> = {
   sm: 'size-8 text-[10px]',
   md: 'size-10 text-xs',
   lg: 'size-11 text-xs',
+  xl: 'size-20 text-xl',
 };
 
 const ROUNDED: Record<AvatarSize, string> = {
   sm: 'rounded-full',
   md: 'rounded-xl',
   lg: 'rounded-2xl',
+  xl: 'rounded-3xl',
 };
 
 /** Deterministic brand-colour background for initials avatars. */

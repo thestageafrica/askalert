@@ -4,7 +4,6 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } 
 import {
   bookingKindOf,
   buildSnapshotFromSeed,
-  isServiceOffered,
   CATALOG_STRUCTURE_VERSION,
   CATEGORY_AVAILABILITY_MESSAGE,
   categoryAvailability,
@@ -12,7 +11,6 @@ import {
   listLiveCatalogSeeds,
   quantityPhrase,
   quantityRules,
-  resolveCatalogTree,
   type ResolvedCatalogTree,
 } from '@askalert/catalog';
 import { buildGeoLookup, findNode, listGeoSeedNodes, type LocationRule } from '@askalert/geo';
@@ -39,9 +37,11 @@ import { useMockStore } from '../../lib/app/mock-store';
 import { usePlanStore } from '../../lib/app/plan-store';
 import { draftFromServicePrefill, readServicePrefill } from '../../lib/app/service-search';
 import { navigateStatic, requestHref } from '../../lib/app/static-nav';
-import { chosenServices, dayLabel, detailFields, flowSteps, isScheduled, stepAfter, stepBefore, stepProblem, withViewingDay, wordsAsked, type RequestPlan } from '../../lib/app/request-plan';
+import { chosenServices, dayLabel, detailFields, flowSteps, isScheduled, stepAfter, stepBefore, stepProblem, treeFor, withViewingDay, wordsAsked, type RequestPlan } from '../../lib/app/request-plan';
 import { draftFromPast, type AgainDraft } from '../../lib/app/request-again';
-import type { AppRequest, AppRequestPayload, InvolvementMode } from '../../lib/app/types';
+import { firstWord, loadAskVendor, offersAll, placesFor, worksIn, type AskVendor } from '../../lib/app/ask-vendor';
+import { requestInput } from '../../lib/app/request-input';
+import type { AppRequest, InvolvementMode } from '../../lib/app/types';
 import { useCatalogVersion } from '../../lib/catalog/catalog-sync';
 import { useCategory } from '../../lib/use-categories';
 import { dropDraft, keepDraft, loadDraft, saveDraft } from '../../lib/app/request-draft';
@@ -54,7 +54,7 @@ import type { PickedPhoto } from '../request-flow/photo-picker';
 import { StepIntro } from '../request-flow/step-intro';
 import { BudgetStep, CategoryStep, DateStep, DetailsStep, InvolvementStep, ServicesStep, TypeStep, VisitDay } from '../request-flow/steps';
 import { AppHeader } from './app-header';
-import { DirectVendorNote } from './direct-vendor-note';
+import { AskingOnly, DirectVendorNote } from './direct-vendor-note';
 import { loadDirectVendor, type DirectVendor } from '../../lib/app/direct-vendor';
 import { notifyFirstRequestCreated } from './push-prompt';
 
@@ -80,15 +80,28 @@ export function NewRequestFlow({ categorySlug, again }: { categorySlug: string; 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const allSeeds = useMemo(() => listLiveCatalogSeeds(), [catalogVersion]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const geoNodes = useMemo(() => listGeoSeedNodes(), [catalogVersion]);
+  const allPlaces = useMemo(() => listGeoSeedNodes(), [catalogVersion]);
+
+  /** The one vendor asked, from Saved vendors or the vendor's page. Undefined until it is known whether there is one. */
+  const [ask, setAsk] = useState<AskVendor | null | undefined>(undefined);
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get('ask');
+    if (id) void loadAskVendor(id).then((found) => setAsk(found ?? { id, open: false, name: '', offers: {}, areas: [] }));
+    else setAsk(null);
+  }, []);
+  const asking = ask?.open && ask.offers[categorySlug] !== undefined ? ask : null;
+  const geoNodes = useMemo(() => {
+    const near = asking ? placesFor(asking.areas, allPlaces) : [];
+    return near.length > 0 ? near : allPlaces;
+  }, [asking, allPlaces]);
 
   const tree = useMemo((): ResolvedCatalogTree | null => {
     if (!catalogSeed) {
       return null;
     }
-    const services = catalogSeed.services.filter((s) => isServiceOffered(catalogSeed.category_slug, s.slug));
-    return resolveCatalogTree(buildSnapshotFromSeed({ ...catalogSeed, services }));
-  }, [catalogSeed, catalogVersion]);
+    return treeFor(catalogSeed, asking?.offers[categorySlug] ?? null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [catalogSeed, catalogVersion, asking, categorySlug]);
 
   const snapshot = useMemo(
     () => (catalogSeed ? buildSnapshotFromSeed(catalogSeed) : null),
@@ -138,8 +151,17 @@ export function NewRequestFlow({ categorySlug, again }: { categorySlug: string; 
     [tree, snapshot, locationRule],
   );
 
+  /** The address without what was read from it. The vendor stays, so a refresh still asks only them. */
+  const cleanUrl = (vendor: string | null) => window.history.replaceState(null, '', `${window.location.pathname}${vendor ? `?ask=${vendor}` : ''}`);
+  const stopAsking = () => {
+    setAsk(null);
+    setDraft((d) => ({ ...d, askVendor: undefined }));
+    if (!again) cleanUrl(null);
+  };
+
   const started = useRef(false);
   useEffect(() => {
+    if (ask === undefined) return;
     if (again) {
       if (started.current || !plan || engineLoading) return;
       started.current = true;
@@ -168,10 +190,11 @@ export function NewRequestFlow({ categorySlug, again }: { categorySlug: string; 
         catalogVersion: CATALOG_STRUCTURE_VERSION,
         items: [{ serviceSlug: linked, quantity: 1, attributes: {} }],
         currentStep: 'type',
+        askVendor: asking?.id,
       });
       started.current = true;
       setDraft(fresh);
-      window.history.replaceState(null, '', window.location.pathname);
+      cleanUrl(asking?.id ?? null);
       setReady(true);
       return;
     }
@@ -182,16 +205,21 @@ export function NewRequestFlow({ categorySlug, again }: { categorySlug: string; 
     void (userId ? loadDraft(userId) : Promise.resolve(null)).then((saved) => {
       if (!live || started.current) return;
       started.current = true;
-      if (saved && saved.categorySlug === (catalogSeed?.category_slug ?? categorySlug)) setDraft(saved);
-      else if (catalogSeed) {
-        setDraft(emptyBuyerRequestDraft({ categorySlug: catalogSeed.category_slug, catalogVersion: CATALOG_STRUCTURE_VERSION, currentStep: 'type' }));
+      // A draft for one vendor is not carried on with another, or with none.
+      const fits = saved && saved.categorySlug === (catalogSeed?.category_slug ?? categorySlug) && (!asking || saved.askVendor === asking.id);
+      if (fits) {
+        setDraft(saved);
+        if (saved.askVendor && !asking) void loadAskVendor(saved.askVendor).then((found) => live && setAsk(found ?? null));
+      } else if (catalogSeed) {
+        setDraft(emptyBuyerRequestDraft({ categorySlug: catalogSeed.category_slug, catalogVersion: CATALOG_STRUCTURE_VERSION, currentStep: 'type', askVendor: asking?.id }));
       }
       setReady(true);
     });
     return () => {
       live = false;
     };
-  }, [categorySlug, catalogSeed, tree, userId, again, plan, engineLoading]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [categorySlug, catalogSeed, tree, userId, again, plan, engineLoading, ask]);
 
   const sent = useRef(false);
   useEffect(() => {
@@ -260,6 +288,21 @@ export function NewRequestFlow({ categorySlug, again }: { categorySlug: string; 
       return tree ? withViewingDay({ tree }, next) : next;
     });
   };
+
+  // Sent again: the vendor who quoted last time can be asked first, when they can still take it.
+  const [before, setBefore] = useState<AskVendor | null>(null);
+  const quoted = again?.quotes.find((q) => q.vendorId)?.vendorId;
+  useEffect(() => {
+    if (!quoted) return;
+    let live = true;
+    void loadAskVendor(quoted).then((found) => {
+      if (live && found?.open) setBefore(found);
+    });
+    return () => {
+      live = false;
+    };
+  }, [quoted]);
+  const canAskBefore = before && offersAll(before.offers, draft.categorySlug, draft.items.map((item) => item.serviceSlug)) && worksIn(before.areas, draft.locationSlug, allPlaces);
 
   const areas = useMemo(() => (locationRule === 'none' ? [] : popularAreas(geoNodes)), [geoNodes, locationRule]);
 
@@ -344,60 +387,15 @@ export function NewRequestFlow({ categorySlug, again }: { categorySlug: string; 
       }
     }
 
-    const typeName =
-      tree.types.find((type) => type.slug === draft.typeSlug)?.name ?? draft.typeSlug;
-    const serviceNames = draft.items.map((item) => {
-      const service = tree.types
-        .flatMap((type) => type.services)
-        .find((row) => row.slug === item.serviceSlug);
-      return service?.name ?? item.serviceSlug;
-    });
-    const title = `${typeName} · ${serviceNames.slice(0, 2).join(' + ')}${
-      serviceNames.length > 2 ? '…' : ''
-    }`;
-
-    const payload: AppRequestPayload = {
-      catalogVersion: draft.catalogVersion,
-      typeSlug: draft.typeSlug,
-      typeName,
-      items: draft.items.map((item) => ({
-        serviceSlug: item.serviceSlug,
-        serviceName:
-          tree.types.flatMap((type) => type.services).find((s) => s.slug === item.serviceSlug)
-            ?.name ?? item.serviceSlug,
-        quantity: item.quantity,
-        attributes: item.attributes,
-      })),
-      attributes: attributesToSend(draft.attributes, inspection),
-      startDate: draft.startDate,
-      endDate: draft.endDate || undefined,
-      startTime: draft.startTime || undefined,
-      location: {
-        stateSlug: draft.stateSlug,
-        locationSlug: draft.locationSlug,
-        venueText: draft.venueText || undefined,
-      },
-      budgetMinMinor: draft.budgetMinMinor,
-      budgetMaxMinor: draft.budgetMaxMinor,
+    const input = requestInput(tree, draft, {
+      involvement: effectiveInvolvement(draft.involvement, modes),
       forVendor: forVendor?.open ? forVendor.id : undefined,
-    };
+      askVendor: asking?.id,
+    });
 
     setSending('Sending your request');
     try {
-      const request = await createRequest({
-        categorySlug: tree.categorySlug,
-        categoryName: tree.categoryName,
-        title,
-        involvement: effectiveInvolvement(draft.involvement, modes),
-        answers: {
-          type: draft.typeSlug,
-          services: draft.items.map((item) => item.serviceSlug),
-          location: draft.locationSlug,
-          date: draft.startDate,
-          budgetMaxMinor: draft.budgetMaxMinor,
-        },
-        payload,
-      });
+      const request = await createRequest(input);
 
       sent.current = true;
       if (userId && !again) void dropDraft(userId);
@@ -502,6 +500,7 @@ export function NewRequestFlow({ categorySlug, again }: { categorySlug: string; 
       <div className="space-y-5 pt-2 lg:grid lg:grid-cols-[minmax(0,1.4fr)_minmax(17rem,0.8fr)] lg:items-start lg:gap-8 lg:space-y-0">
         <div className="space-y-5">
           <DirectVendorNote vendor={forVendor} onRemove={() => setForVendor(null)} />
+          {ask ? <AskingOnly vendor={asking} onChange={stopAsking} /> : null}
           {past && past.changes.length > 0 ? <WhatChanged changes={past.changes} /> : null}
           {again ? null : <div className="rounded-[1.5rem] border border-border/60 bg-[radial-gradient(90%_80%_at_0%_0%,_color-mix(in_srgb,var(--orange-500)_12%,transparent),_transparent_55%),var(--card)] p-4 shadow-sm sm:p-5">
             <div
@@ -684,12 +683,23 @@ export function NewRequestFlow({ categorySlug, again }: { categorySlug: string; 
               />
             ) : null}
 
+            {step === 'review' && again && before && canAskBefore && !(ask && ask.id !== before.id) ? (
+              <label className="mb-4 flex min-h-14 cursor-pointer items-center justify-between gap-3 rounded-2xl border border-border/70 bg-card px-4 py-3">
+                <span className="min-w-0">
+                  <span className="block text-sm font-extrabold text-foreground">Ask {firstWord(before.name)} first</span>
+                  <span className="block text-xs text-muted-foreground">They gave you a quote before. You can send it to more vendors later.</span>
+                </span>
+                <input type="checkbox" role="switch" className="size-6 shrink-0 accent-orange-500" checked={asking?.id === before.id} onChange={(event) => (event.target.checked ? setAsk(before) : stopAsking())} />
+              </label>
+            ) : null}
+            {step === 'review' && asking ? <p className="mb-4 rounded-2xl bg-orange-500/10 p-3 text-sm font-bold text-foreground">This goes to {asking.name} first.</p> : null}
             {step === 'review' ? (
               <ReviewAskStep
                 again={again ? { ask: (patch) => patchDraft(patch), scheduled, need: inspection, dayWords: plan ? dayLabel(plan, draft) : null } : null}
                 tree={tree}
                 draft={draft}
-                matchPreview={matchPreview}
+                matchPreview={asking ? null : matchPreview}
+                asking={asking !== null}
                 geoNodes={geoNodes}
                 photoCount={photos.length}
                 onEdit={(next) => {
@@ -760,7 +770,10 @@ function ReviewAskStep({
   geoNodes,
   photoCount,
   onEdit,
+  asking,
 }: {
+  /** For one chosen vendor. */
+  asking: boolean;
   /** Sent again: the day and the time are asked here. */
   again: { ask: (patch: Partial<BuyerRequestDraft>) => void; scheduled: boolean; need: InspectionNeed; dayWords: string | null } | null;
   tree: ResolvedCatalogTree;
@@ -861,7 +874,7 @@ function ReviewAskStep({
           </p>
         ) : (
           <p className="mt-4 rounded-2xl border border-border/70 bg-background/80 px-4 py-3 text-sm text-muted-foreground">
-            {matchPreview ? 'We will still send your request. Few vendors cover this place right now.' : 'We look for vendors as soon as you send it.'}
+            {asking ? 'They get it as soon as you send it.' : matchPreview ? 'We will still send your request. Few vendors cover this place right now.' : 'We look for vendors as soon as you send it.'}
           </p>
         )}
       </div>

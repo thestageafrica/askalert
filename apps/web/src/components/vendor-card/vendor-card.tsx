@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { cn } from '@askalert/ui';
-import { areaText, checkedLabel, ratingText, replyText, type VendorCardData } from '../../lib/app/vendor-cards';
+import { areaText, checkedLabel, ratingText, replyText, softMarks, type VendorCardData } from '../../lib/app/vendor-cards';
 import { Avatar } from '../app/avatar';
 import { Stars } from '../app/stars';
 
@@ -60,7 +60,7 @@ export function VendorCard({ card, children, actions, onSave, link = true, highl
         {reply ? <li className={chip}>{reply}</li> : null}
         {card.open_today ? <li className={chip}>Open today</li> : null}
       </ul>
-      {card.pitch ? <p className="mt-3 line-clamp-3 text-sm text-muted-foreground">{card.pitch}</p> : null}
+      {card.pitch ? <p className="mt-3 line-clamp-3 text-sm text-muted-foreground">{softMarks(card.pitch)}</p> : null}
       {children}
       {actions ? <div className="mt-auto space-y-2 pt-4">{actions}</div> : null}
     </article>

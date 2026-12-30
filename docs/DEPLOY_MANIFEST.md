@@ -389,6 +389,7 @@ Every switch behind a legal question stays off, and nothing here changes how mon
 | 521 | G1 | One-time codes for the WhatsApp pull-up. Seconds to cancel a chat message typed on WhatsApp. Setting `relay_undo_seconds` (10, from 0 to 30) | Rollback file | Unused codes, and the record of taps that opened a window |
 | 522 | G2 | The staff page of one person also gets the membership ID | Rollback file | Nothing is lost |
 | 523 | G3 | A request that ran out of time refuses a quote, in the app, at checkout and on WhatsApp | Rollback file | The fault comes back: an ended request can be booked |
+| 524 | G4 | Ask one vendor: the request goes to that vendor only, and the buyer can open it to others later. Setting `direct_request_prompt_hours` (12, from 1 to 72). A job every 10 minutes, `askalert-direct-requests`, sends the one notice | Rollback file | Which requests were for one vendor only, so they become normal requests |
 
 ## Functions and apps
 
@@ -398,6 +399,7 @@ Every switch behind a legal question stays off, and nothing here changes how mon
 | Web | G1 | The pull-up asks for a code and opens WhatsApp with the new message |
 | Admin | G1 | Settings, WhatsApp first contact: the text of "You're all set" |
 | Web and admin | G2 | The WhatsApp card and pull-up, the ID chips, "Check it's you". They work before 522 too: the membership ID just does not show in Admin |
+| Web | G4 | Saved vendors, "Ask <vendor>", "Send to more vendors" and the vendor page. **Apply 524 first.** Without it the Ask buttons say "Not available now" |
 | Web | G3 | The Requests list, Send it again, the drafts card and the request steps. They work before 523 too: an ended request already hides the button | 
 
 - **Between the steps:** with 521 applied and the old `process-jobs`, chat works as today. With the new `process-jobs` and no 521, chat works as today and the pull-up's message is answered with "That link has expired".

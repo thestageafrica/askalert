@@ -27,6 +27,7 @@ const draftSchema = z.object({
   currentStep: z.enum(BUYER_REQUEST_STEPS),
   updatedAt: z.string(),
   startedAt: z.string().optional(),
+  askVendor: z.string().uuid().optional(),
 });
 
 let kept: { userId: string; draft: BuyerRequestDraft } | null = null;

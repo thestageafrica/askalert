@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import { Button, Sheet, cn } from '@askalert/ui';
 import { FILTERS, SORTS, arrange, boardState, boardWords, chatWithVendor, saveVendor, shortlistVendor, type BoardState, type FilterKey, type SortKey, type VendorBoard, type VendorCardData } from '../../lib/app/vendor-cards';
+import { sendToHref } from '../../lib/app/ask-vendor';
 import { againHref } from '../../lib/app/request-again';
 import { chatHref, navigateStatic } from '../../lib/app/static-nav';
 import type { Quote } from '../../lib/app/types';
@@ -15,7 +16,10 @@ const MAX_COMPARE = 3;
 
 /** Where the request stands, in one line and a bar. Counts only, never who. */
 export function BoardStatus({ requestId, state, board }: { requestId: string; state: BoardState; board: VendorBoard | null }) {
-  const words = boardWords(state, board);
+  const only = board?.direct && !board.direct.opened_at ? board.direct : null;
+  const words = only && (state === 'waiting' || state === 'searching')
+    ? { title: `Sent to ${only.name}`, body: only.state === 'late' ? 'No answer yet.' : 'Waiting for their quote. We will tell you when it comes.' }
+    : boardWords(state, board);
   const asked = board?.asked ?? 0;
   const live = state === 'searching' || state === 'waiting' || state === 'first' || state === 'some';
   return (
@@ -36,7 +40,7 @@ export function BoardStatus({ requestId, state, board }: { requestId: string; st
       {state === 'expired' || state === 'none' ? (
         <div className="mt-3 flex flex-wrap gap-2">
           <Button href={againHref(requestId)}>{state === 'expired' ? 'Send it again' : 'Try another date'}</Button>
-          <Button href="/app/saved/" variant="secondary">Ask a saved vendor</Button>
+          <Button href={sendToHref(requestId)} variant="secondary">Ask a saved vendor</Button>
         </div>
       ) : null}
     </section>

@@ -35,6 +35,7 @@ import { authClient } from '../../lib/auth/supabase-auth';
 import { webSupabaseEnabled } from '../../lib/supabase-browser';
 import type { AppBooking, AppRequest, AppRequestDetail, AppRequestPayload, Quote, RequestStatus } from '../../lib/app/types';
 import { loadBoard, type VendorBoard } from '../../lib/app/vendor-cards';
+import { MoreVendors } from '../vendor-card/more-vendors';
 import { QuotesBoard } from '../vendor-card/quotes-board';
 import { MatchCard } from './match-card';
 import { InviteFriendCard } from './plug-parts';
@@ -42,6 +43,7 @@ import { RatingForm } from '../vendor-card/rating-form';
 import { RequestPhotos } from '../request-flow/request-photos';
 import { RequestSent } from '../request-flow/request-sent';
 import { chosenQuoteId } from '../../lib/app/awaiting-payment';
+import { sendToHref } from '../../lib/app/ask-vendor';
 import { againHref } from '../../lib/app/request-again';
 import { shortDate } from '../../lib/app/list-cards';
 import { scrollToStep } from '../../lib/app/scroll-to-step';
@@ -242,6 +244,9 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
           </div>
         ) : null}
 
+        {!booked && !request.ended && board?.direct ? (
+          <MoreVendors requestId={requestId} direct={board.direct} onOpened={(at) => { setBoard((now) => (now?.direct ? { ...now, direct: { ...now.direct, opened_at: at } } : now)); void refreshQuotes(); }} />
+        ) : null}
         {!booked ? (
           <QuotesBoard
             requestId={requestId}
@@ -465,7 +470,7 @@ function EndedCard({ request }: { request: AppRequest }) {
       <p className="mt-1 text-sm text-muted-foreground">{words.body}</p>
       <div className="mt-3 flex flex-wrap gap-2">
         <Button href={againHref(request.id)} className="min-h-11">Send it again</Button>
-        <Button href="/app/saved/" variant="secondary" className="min-h-11">Ask a saved vendor</Button>
+        <Button href={sendToHref(request.id)} variant="secondary" className="min-h-11">Ask a saved vendor</Button>
       </div>
     </section>
   );
@@ -609,7 +614,7 @@ function RequestSummaryCard({ request, detail }: { request: AppRequest; detail?:
     if (budget) details.push({ label: 'Budget', value: budget });
     if (detail.notes) details.push({ label: 'Notes', value: detail.notes });
   } else if (p) {
-    const loc = [p.location?.locationSlug, p.location?.stateSlug]
+    const loc = [p.location?.locationSlug?.replace(/^[a-z-]+:/, ''), p.location?.stateSlug]
       .filter(Boolean)
       .map((s) => (s as string).replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()))
       .join(', ');

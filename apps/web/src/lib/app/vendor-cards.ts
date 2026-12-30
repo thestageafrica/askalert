@@ -10,6 +10,10 @@ export const PORTFOLIO_BUCKET = 'vendor-portfolio';
 const ratingSchema = z.object({ count: z.number().int(), stars: z.number().nullable(), average: z.number().nullable(), is_new: z.boolean() });
 export type VendorRating = z.infer<typeof ratingSchema>;
 
+/** What a vendor offers, by category. Null: everything in it. */
+export const offersSchema = z.record(z.array(z.string()).nullable());
+export type Offers = z.infer<typeof offersSchema>;
+
 export const vendorCardSchema = z.object({
   vendor_id: z.string(),
   name: z.string(),
@@ -27,10 +31,22 @@ export const vendorCardSchema = z.object({
   area_name: z.string().nullable().optional(),
   saved: z.boolean().default(false),
   shortlisted: z.boolean().default(false),
+  /** Only on the saved list. */
+  can_ask: z.boolean().optional(),
+  saved_at: z.string().optional(),
+  offers: offersSchema.optional(),
+  area_slugs: z.array(z.string()).optional(),
 });
 export type VendorCardData = z.infer<typeof vendorCardSchema>;
 
+const directSchema = z.object({
+  vendor_id: z.string(), name: z.string(), asked_at: z.string(), opened_at: z.string().nullable(), state: z.enum(['waiting', 'late', 'declined', 'answered']),
+});
+/** A request that went to one vendor only, and where that stands. */
+export type DirectState = z.infer<typeof directSchema>;
+
 const boardSchema = z.object({
+  direct: directSchema.nullish(),
   asked: z.number().int(), answered: z.number().int(), declined: z.number().int(), withdrew: z.number().int(), lifecycle: z.string(), cards: z.array(vendorCardSchema),
 });
 export type VendorBoard = z.infer<typeof boardSchema>;
@@ -39,7 +55,8 @@ const reviewSchema = z.object({
   id: z.string(), rating: z.number().int(), tags: z.array(z.string()), comment: z.string(), by: z.string(), reply: z.string().nullable(), at: z.string(), edited: z.boolean(),
 });
 export type VendorReview = z.infer<typeof reviewSchema>;
-const pageSchema = z.object({ card: vendorCardSchema, about: z.string(), services: z.array(z.string()), reviews: z.array(reviewSchema) });
+const pageSchema = z.object({ card: vendorCardSchema, about: z.string(), services: z.array(z.string()), reviews: z.array(reviewSchema),
+  can_ask: z.boolean().optional(), offers: offersSchema.optional(), joined: z.string().optional() });
 export type VendorPage = z.infer<typeof pageSchema>;
 const mineSchema = z.object({ rating: ratingSchema, reviews: z.array(reviewSchema) });
 const ownReviewSchema = z.object({
@@ -160,6 +177,18 @@ export function replyText(minutes: number | null): string | null {
   if (minutes < 60) return `Usually replies in ${Math.max(1, Math.round(minutes))} min`;
   const hours = Math.round(minutes / 60);
   return hours < 24 ? `Usually replies in ${hours} ${hours === 1 ? 'hour' : 'hours'}` : 'Usually replies in a day or more';
+}
+
+/** The filter leaves "[number hidden]" in public text. Here it reads as dots. */
+export const softMarks = (text: string): string => text.replace(/\[(?:[a-z]+ )?hidden\]/gi, '•••');
+
+export type SavedSort = 'recent' | 'rating' | 'reply';
+export const SAVED_SORTS: ReadonlyArray<{ value: SavedSort; label: string }> = [{ value: 'recent', label: 'Recently saved' }, { value: 'rating', label: 'Rating' }, { value: 'reply', label: 'Fastest replies' }];
+/** Newest first as the server gives them; a vendor with no rating or no reply time yet comes last. */
+export function sortSaved(cards: readonly VendorCardData[], sort: SavedSort): VendorCardData[] {
+  if (sort === 'recent') return [...cards];
+  const value = (c: VendorCardData) => (sort === 'rating' ? -(c.rating.average ?? -1) : (c.reply_minutes ?? Number.MAX_SAFE_INTEGER));
+  return [...cards].sort((a, b) => value(a) - value(b));
 }
 
 export function areaText(card: Pick<VendorCardData, 'in_area' | 'area_name' | 'areas'>): string | null {

@@ -123,6 +123,8 @@ export type AppRequestPayload = {
   budgetMaxMinor: number | null;
   /** The one vendor this goes to, when the buyer came by that vendor's link. */
   forVendor?: string;
+  /** The one vendor the buyer asked, from Saved vendors or the vendor's page. */
+  askVendor?: string;
 };
 
 /** How a request ended without the job being done. 'expired': it ran out of time. */

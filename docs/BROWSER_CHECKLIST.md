@@ -159,7 +159,7 @@ After the second round (migrations 509 to 514). The first four need no switch. F
 | U13 | Ivy Club, a shipment, "Who is interested" | Super admin, then Operations | Open it and compare the total with the top of the card | The same total, "1 person" for one. The price is there for the super admin only | Both |
 | U14 | The bell | Super admin | Open it. Mark one kind as read, then all | Notices of the same kind are one line with a number. The badge counts kinds, and goes | Before and after |
 
-## Requests (8 steps, round 4)
+## Requests (14 steps, round 4)
 
 | No. | Open | Account | Do this | You must see | Shot |
 |---|---|---|---|---|---|
@@ -171,6 +171,12 @@ After the second round (migrations 509 to 514). The first four need no switch. F
 | R06 | New request, Shortlets, Monthly stay | The same | Go from the first step to the last | No empty step. The step count is right | None |
 | R07 | New request, Tailoring | The same | Tap Continue without choosing who supplies the fabric | A message that names the question | Message |
 | R08 | Supabase SQL editor | You | Run the query in `docs/REQUEST_FLOW_AUDIT.md` | No rows, or the services to fix in Admin, Catalog | Result |
+| R09 | `/app/saved/` on a phone | A buyer with saved vendors | Sort, filter by a service, tap a heart, then Undo | The order changes. The vendor goes and comes back in the same place | List |
+| R10 | The same, Ask <vendor> | The same | Send a request to a vendor with several services | Only their services and areas. "This goes to <vendor> first" on the review. One request less in the plan | Review |
+| R11 | Vendor, Leads | That vendor, then another vendor of the same service | Look for the request | The first sees it. The other does not | Both |
+| R12 | The new request, Send to more vendors | The buyer | Confirm | "Sent to more vendors on <date>". The other vendor now sees it. The plan count does not change | Page |
+| R13 | An ended request, Ask a saved vendor | The buyer | Tap Send to <vendor> | A new request opens, sent to that vendor only | Page |
+| R14 | A vendor's Work and ratings | The buyer | Open each tab and one photo | No "[number hidden]". Ask <vendor> stays at the bottom | Page |
 
 ## If a step fails
 

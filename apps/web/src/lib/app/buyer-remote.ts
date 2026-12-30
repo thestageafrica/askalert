@@ -530,6 +530,12 @@ export async function createRemoteBuyerRequest(
     if (error.message.includes('vendor_not_open')) {
       return { ok: false, error: 'This vendor is not taking requests right now. You can still send it to other vendors.' };
     }
+    if (error.message.includes('vendor_other_service')) {
+      return { ok: false, error: 'This vendor does not do that service. Choose another service, or tap Change to ask other vendors.' };
+    }
+    if (error.message.includes('vendor_other_area')) {
+      return { ok: false, error: 'This vendor does not work in that area. Choose another area, or tap Change to ask other vendors.' };
+    }
     if (error.message.includes('mode_not_available')) {
       return { ok: false, error: 'That option is not available right now. Choose Match or Relay.' };
     }

@@ -3,11 +3,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Button, cn } from '@askalert/ui';
 import { privateFileUrl } from '../../lib/app/media-links';
-import { PORTFOLIO_BUCKET, loadWorkPhotos, type WorkPhoto } from '../../lib/app/vendor-cards';
+import { PORTFOLIO_BUCKET, loadWorkPhotos, softMarks, type WorkPhoto } from '../../lib/app/vendor-cards';
 import { ImageViewer } from '../chat/image-viewer';
 import { EmptyState } from '../app/empty-state';
 
-export const photoAlt = (photo: Pick<WorkPhoto, 'alt' | 'caption'>, n: number): string => photo.alt || photo.caption || `Work done, photo ${n}`;
+export const photoAlt = (photo: Pick<WorkPhoto, 'alt' | 'caption'>, n: number): string => softMarks(photo.alt || photo.caption) || `Work done, photo ${n}`;
 
 /** One photo from the private bucket. The space is kept while it loads, so nothing jumps. */
 export function WorkPicture({ path, alt, className }: { path: string | null; alt: string; className?: string }) {
@@ -34,7 +34,7 @@ export function PhotoGrid({ photos, onOpen }: { photos: readonly WorkPhoto[]; on
             <WorkPicture path={photo.thumb} alt="" className="size-full" />
             <span className="absolute left-2 top-2 rounded-full bg-navy-950/85 px-2 py-0.5 text-[11px] font-bold text-surface">Work done</span>
           </button>
-          {photo.caption ? <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{photo.caption}</p> : null}
+          {photo.caption ? <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{softMarks(photo.caption)}</p> : null}
         </li>
       ))}
     </ul>
@@ -83,7 +83,7 @@ export function WorkPhotos({ vendorId }: { vendorId: string }) {
       {photos.length < total ? <Button type="button" variant="secondary" className="w-full" loading={busy} onClick={() => void more(photos.length)}>Show more photos</Button> : null}
       {open ? (
         <ImageViewer startId={open} onClose={() => setOpen(null)}
-          images={photos.map((p, i) => ({ id: p.id, alt: photoAlt(p, i + 1), caption: p.alt || p.caption || undefined, load: () => privateFileUrl(PORTFOLIO_BUCKET, p.path) }))} />
+          images={photos.map((p, i) => ({ id: p.id, alt: photoAlt(p, i + 1), caption: softMarks(p.alt || p.caption) || undefined, load: () => privateFileUrl(PORTFOLIO_BUCKET, p.path) }))} />
       ) : null}
     </div>
   );

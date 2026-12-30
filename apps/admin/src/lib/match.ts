@@ -26,7 +26,7 @@ export const WHY_NAMES: Record<string, string> = {
 };
 /** Nobody can set these aside. */
 export const HARD_NAMES: Record<string, string> = {
-  suspended: 'Suspended', not_approved: 'Not approved', blocked: 'The buyer or vendor blocked the other', documents_missing: 'A required document is missing', buyer_left: 'Not open to this vendor any more', already_sent: 'Already asked',
+  suspended: 'Suspended', not_approved: 'Not approved', blocked: 'The buyer or vendor blocked the other', documents_missing: 'A required document is missing', buyer_left: 'Not open to this vendor any more', already_sent: 'Already asked', buyer_chose_one: 'The buyer is asking one vendor only',
 };
 export const SOFT_NAMES: Record<string, string> = {
   other_category: 'Another category', service: 'Does not list this service', area: 'Outside their area', paused: 'Paused this service', not_open_today: 'Not open today', allowance: 'Reached today’s number of requests',

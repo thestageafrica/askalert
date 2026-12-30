@@ -2,7 +2,7 @@
  * Which questions a request asks, for the services chosen. The flow, the checks before Continue, "Send it again" and the automated
  * walk through the whole catalog all read this one list, so a step with nothing to answer cannot be shown.
  */
-import { bookingKindOf, buildRequestSchema, quantityRules, type CatalogVersionSnapshot, type RequestQuestion, type ResolvedCatalogTree } from '@askalert/catalog';
+import { bookingKindOf, buildRequestSchema, buildSnapshotFromSeed, findCatalogSeedBySlug, isServiceOffered, quantityRules, resolveCatalogTree, type CatalogVersionSnapshot, type RequestQuestion, type ResolvedCatalogTree } from '@askalert/catalog';
 import type { LocationRule } from '@askalert/geo';
 import { BUYER_REQUEST_STEPS, inspectionNeed, validateBuyerStep, type BuyerRequestDraft, type BuyerRequestStepId, type InspectionNeed } from './buyer-request';
 
@@ -129,4 +129,11 @@ export function stepProblem(plan: RequestPlan, step: BuyerRequestStepId, draft: 
 export function withViewingDay(plan: Pick<RequestPlan, 'tree'>, draft: BuyerRequestDraft): BuyerRequestDraft {
   if (planNeed(plan, draft) !== 'viewing') return draft;
   return { ...draft, startDate: String(draft.attributes.inspection_date ?? ''), startTime: String(draft.attributes.inspection_time ?? ''), endDate: '' };
+}
+
+/** The questions of one category. `offered` narrows it to what one vendor does; null is everything. */
+export function treeFor(seed: NonNullable<ReturnType<typeof findCatalogSeedBySlug>>, offered: readonly string[] | null = null): ResolvedCatalogTree {
+  const services = seed.services.filter((s) => isServiceOffered(seed.category_slug, s.slug) && (!offered || offered.includes(s.slug)));
+  const tree = resolveCatalogTree(buildSnapshotFromSeed({ ...seed, services }));
+  return offered ? { ...tree, types: tree.types.filter((type) => type.services.length > 0) } : tree;
 }
