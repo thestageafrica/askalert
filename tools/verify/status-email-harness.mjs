@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { makeCaller } from './caller.mjs';
 import { DENO_PATH, listen, readBody, send, SERVICE_KEY, startSupabaseMock } from './edge-harness.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -44,7 +45,19 @@ async function startResendMock() {
 }
 
 /** Run the real send-vendor-status-email file under Deno, wired to the database and a fake Resend. */
-export async function startStatusEmailHarness({ admin, as }) {
+export async function startStatusEmailHarness({ admin }) {
+  // Each call has its own connection, as in production. On one shared connection two runs at the same moment end each
+  // other's transaction, and the second is refused.
+  const as = async (caller, fn) => {
+    const { host, port, user, password, database } = admin;
+    const client = new admin.constructor({ host, port, user, password, database });
+    await client.connect();
+    try {
+      return await makeCaller(client)(caller, fn);
+    } finally {
+      await client.end();
+    }
+  };
   const supabase = await startSupabaseMock({ admin, as });
   const resend = await startResendMock();
 

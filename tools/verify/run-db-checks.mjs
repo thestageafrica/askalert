@@ -19,6 +19,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import EmbeddedPostgres from 'embedded-postgres';
 import pg from 'pg';
 import { installFakeExtensions } from './fake-extensions.mjs';
+import { makeCaller } from './caller.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(here, '..', '..');
@@ -72,7 +73,9 @@ const server = new EmbeddedPostgres({
 });
 
 function connect(database) {
-  return new pg.Client({ host: '127.0.0.1', port: PORT, user: 'postgres', password: PASSWORD, database });
+  const client = new pg.Client({ host: '127.0.0.1', port: PORT, user: 'postgres', password: PASSWORD, database });
+  client.on('error', () => {}); // a connection cut while idle must not end the run; its next query still fails
+  return client;
 }
 
 async function settings(client, database) {
@@ -88,36 +91,18 @@ async function schemaOf(client) {
     select 'function ' || p.oid::regprocedure || ' ' || md5(p.prosrc) || ' anon=' || has_function_privilege('anon', p.oid, 'execute')
            || ' signed_in=' || has_function_privilege('authenticated', p.oid, 'execute') as x
       from pg_proc p where p.pronamespace = 'public'::regnamespace
-    union all select 'table ' || c.relname || ' ' || c.relkind || ' ' || coalesce(c.relacl::text, '') from pg_class c
+    union all select 'table ' || c.relname || ' ' || c.relkind::text || ' ' || coalesce(c.relacl::text, '') from pg_class c
       where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'v')
     union all select 'column ' || c.relname || '.' || a.attname from pg_attribute a join pg_class c on c.oid = a.attrelid
       where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and a.attnum > 0 and not a.attisdropped
     union all select 'policy ' || tablename || '.' || policyname from pg_policies where schemaname = 'public'
-    union all select 'trigger ' || c.relname || '.' || t.tgname || ' ' || t.tgenabled from pg_trigger t join pg_class c on c.oid = t.tgrelid
+    union all select 'trigger ' || c.relname || '.' || t.tgname || ' ' || t.tgenabled::text from pg_trigger t join pg_class c on c.oid = t.tgrelid
       where c.relnamespace = 'public'::regnamespace and not t.tgisinternal
     union all select 'switch ' || key from public.feature_switches
-    union all select 'setting ' || key from public.usage_settings
+    union all select 'price ' || key from public.price_settings
+    union all select 'plan setting ' || key from public.plan_settings
     union all select 'job ' || jobname from cron.job`);
   return new Set(rows.map((row) => row.x));
-}
-
-/** Run `fn` as a Supabase-style caller: a role plus JWT claims, in one transaction. */
-export function makeCaller(client) {
-  return async function as({ role, sub = null, email = null, aal = role === 'authenticated' ? 'aal2' : null, sessionId = null, amr = null }, fn) {
-    await client.query('begin');
-    try {
-      // A signed-in caller has passed the second step unless a scenario says aal1.
-      const claims = JSON.stringify({ role, ...(sub ? { sub } : {}), ...(email ? { email } : {}), ...(aal ? { aal } : {}), ...(sessionId ? { session_id: sessionId } : {}), ...(amr ? { amr } : {}) });
-      await client.query(`set local role ${role}`);
-      await client.query("select set_config('request.jwt.claims', $1, true)", [claims]);
-      const result = await fn(client);
-      await client.query('commit');
-      return result;
-    } catch (error) {
-      await client.query('rollback');
-      throw error;
-    }
-  };
 }
 
 // A committed compiled bundle that is older than its source ships old behaviour. Fail before anything else runs.
@@ -267,7 +252,13 @@ try {
         await admin.query('rollback').catch(() => {});
       }
     }
-    if (extra) await mod.teardown?.(extra);
+    try {
+      if (extra) await mod.teardown?.(extra);
+    } catch (error) {
+      failed += 1;
+      say(`  FAIL  teardown: ${error.message}`);
+      await admin.query('rollback').catch(() => {});
+    }
     if (copy) {
       await admin.end();
       admin = shared;
