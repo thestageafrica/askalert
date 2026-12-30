@@ -127,14 +127,14 @@ export const tests = [
     },
   },
   {
-    name: 'the two reconcile jobs call call_edge_function with the paths process-jobs handles; the refund job is exactly as it was',
+    name: 'the two reconcile jobs call call_edge_function with the paths process-jobs handles; the refund job ends quietly',
     async run({ admin }) {
       const jobs = Object.fromEntries((await admin.query('select jobname, command from cron.job')).rows.map((j) => [j.jobname, j.command]));
       assert.match(jobs['reconcile-stuck-payments'], /call_edge_function\('process-jobs\?reconcile=1'/);
       assert.match(jobs['reconcile-processing-payments'], /call_edge_function\('process-jobs\?reconcile_processing=1'/);
       if ('askalert-process-refunds' in jobs) {
         assert.ok(!/call_edge_function/.test(jobs['askalert-process-refunds']), 'the refund job was left alone');
-        assert.match(jobs['askalert-process-refunds'], /current_setting\('app\.supabase_url'/);
+        assert.match(jobs['askalert-process-refunds'], /^\s*select public\.refund_job_run\(\);\s*$/, 'migration 530: it ends quietly while escrow is off');
       }
     },
   },

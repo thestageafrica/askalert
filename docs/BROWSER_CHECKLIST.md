@@ -203,7 +203,7 @@ After the second round (migrations 509 to 514). The first four need no switch. F
 
 | Step | Page | Who | Do | You should see | Screenshot |
 |---|---|---|---|---|---|
-| N01 | Admin, Health | Super admin, then support | Open it on a phone | Every area shows within 2 seconds. "Scheduled jobs" may be red: the refund job is switched off on purpose | Page |
+| N01 | Admin, Health | Super admin, then support | Open it on a phone | Every area shows within 2 seconds. "Scheduled jobs" is green, and its details say "Off on purpose" beside Process refunds | Page |
 | N02 | Admin, Health, WhatsApp not delivered | Support | Tap a reason | The messages behind that number: time, reason, code and Open the chat. No text and no phone number | Page |
 | N03 | Any admin page | Super admin | Open the bell | The number on the bell and beside "Notifications" is the same | Bell |
 | N04 | The bell | Super admin | Tap "See the failed messages" on a WhatsApp notice | Health opens on that list | Page |

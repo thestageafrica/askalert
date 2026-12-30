@@ -427,12 +427,7 @@ function readQualityRating(health: unknown): { ok: boolean; rating: string } {
 
 async function runDeskMaintenance(client: JobClient): Promise<Record<string, unknown>> {
   const summary: Record<string, unknown> = {};
-  try {
-    const sla = await client.rpc('desk_check_sla');
-    summary.sla = sla.error ? { ok: false } : { ok: true };
-  } catch {
-    summary.sla = { ok: false };
-  }
+  // The desk check itself runs every 5 minutes from its own schedule (migration 530), not here.
   try {
     const watchdogs = await client.rpc('watchdog_run_detectors');
     summary.watchdogs = watchdogs.error

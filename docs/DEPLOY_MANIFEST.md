@@ -1,15 +1,16 @@
-# Deploy manifest: three rounds
+# Deploy manifest: four rounds
 
 **Where it stands on 30 December 2026**
 
 | Round | Migrations | Commit | State |
 |---|---|---|---|
 | First | 481 to 504 | `70d6046` | The migrations are in production, as the owner reported |
-| Second | 505 to 514 | `09607d52415b81c5f5e7276d393b42db11b9d6ee` | Next. Not pushed, applied or deployed. The full database check gave 2,130 passed and 1 failed on `8f2bf93`. That one was a test fault, and only that test changed since |
-| Third | 515 to 519 | `38484ddc18d9e9c79f5f323c87407936de2361fe` | After the second. Not pushed, applied or deployed. The full database check passed on the same files |
-| Plug follow-up | 520 | On local main, in neither commit above | Later. Must be applied before `plug_enabled` is ever switched on. The same section holds the WhatsApp allowlist fix: no migration, one `process-jobs` deploy, at any time after the second round |
+| Second | 505 to 514 | `09607d52415b81c5f5e7276d393b42db11b9d6ee` | **Live.** Before it went out: The full database check gave 2,130 passed and 1 failed on `8f2bf93`. That one was a test fault, and only that test changed since |
+| Third | 515 to 519 | `38484ddc18d9e9c79f5f323c87407936de2361fe` | **Live.** Production is at 519. The full database check passed on the same files |
+| Plug follow-up | 520 | In round 4 | Must be applied before `plug_enabled` is switched on. Goes out with round 4 |
+| Round 4 | 520 to 530 | See "ROUND 4" | **Next.** Not pushed, applied or deployed |
 
-**GitHub main now:** `03253a20fd574b4a410fea9207b4c88e07bdf8fa` (the Ivy Club picture fix). The second round's commit comes after it, and the third round's comes after the second. Both are normal pushes: never force one.
+**GitHub main now:** `38484ddc18d9e9c79f5f323c87407936de2361fe`, the third round's commit. Round 4 comes after it, as a normal push: never force one.
 
 The local branches `deploy/round-2` and `deploy/round-3` name the two commits.
 
@@ -375,17 +376,156 @@ Two separate things. Neither needs the other.
 
 ---
 
-# ROUND 4: G1 to G6
+# ROUND 4: G1 to G7 and G9, migrations 520 to 530
 
-Separate from the second round (505 to 514), the third round (515 to 519) and the Plug follow-up (520). Nothing here is pushed, applied or deployed.
-Every switch behind a legal question stays off, and nothing here changes how money moves.
+Everything on local main after the third round. Nothing here is pushed, applied or deployed. Nothing here changes how money moves.
 
-**Order for the whole round:** migrations, then functions, then the web and admin apps. 515 to 520 must be applied first.
+- **Commit to deploy:** the commit that added migration 530. This prints it:
 
-## Migrations
+  ```powershell
+  git log -1 --format=%H -- supabase/migrations/20261211000530_calmer_jobs_and_retention.sql
+  ```
+
+- **GitHub main now:** `38484ddc18d9e9c79f5f323c87407936de2361fe`. The new commit comes after it: a normal push, never a forced one.
+- **Production database:** at migration 519, checked on 30 December 2026.
+- **Not done yet:** the full database check on this commit. Only the scenarios each change affects were run. Step 0 is that check.
+
+## The order, round 4
+
+Work in a clean copy of the commit, not in the folder where other sessions have files. Migrations first, then `process-jobs`, then admin and web.
+
+| Step | Do | You must see |
+|---|---|---|
+| 0 | In the clean copy, set up as in [VERIFY_FRESH_COPY.md](VERIFY_FRESH_COPY.md): `pnpm verify:db`, `node scripts/mock-guard.mjs --force`, `node scripts/check-bundles.mjs`, `pnpm build`. Take a database backup | All pass |
+| 1 | Set the switches as in "Switches and secrets, round 4" below | `plug_enabled`, `plug_referral_code_field`, `prize_draw_enabled` and `staged_payout` are off |
+| 2 | `select max(version) from supabase_migrations.schema_migrations;` | `20261211000519` |
+| 3 | `docs/PREFLIGHT_520_TO_530.sql` in the SQL editor. It only reads | First line `TOTAL: 61 yes, 0 no`. Any "no": do not push |
+| 4 | The dry run, command A | Exactly the 11 files 520 to 530, in that order, and nothing else |
+| 5 | Command B, in a quiet hour | 11 migrations applied, no error. Then the smoke test "After the migrations" |
+| 6 | Command C, then command D, then command E | The smoke test "After process-jobs" |
+| 7 | Push the commit to main. Cloudflare builds admin and web from the same push | The smoke test "After admin", then "After web" |
+
+Admin and web do not need each other, so it does not matter which build ends first. To have admin live before web, first pause automatic production deployments of the **web** project in Cloudflare Pages (Settings, Builds), push, check admin, then turn them on again and deploy the same commit there.
+
+A. The dry run:
+
+```powershell
+pnpm exec supabase db push --remote --dry-run
+```
+
+B. The migrations:
+
+```powershell
+pnpm db:push
+```
+
+C. The stamp, so the function can say which commit is live. It stops if a bundle is old or `supabase/functions` has uncommitted changes:
+
+```powershell
+node scripts/stamp-process-jobs.mjs
+```
+
+D. The function:
+
+```powershell
+npx supabase functions deploy process-jobs --project-ref krrvatcjgytdbsiyvqyh
+```
+
+E. Take the stamp out of the folder again:
+
+```powershell
+git checkout -- supabase/functions/process-jobs/build-info.ts
+```
+
+**No other Edge Function changed since the third round.** Workers and the scanner: no change. New library: none.
+
+## Smoke tests, round 4
+
+**After the migrations, with the old functions and apps still live**
+
+1. The newest version is `20261211000530`.
+2. This gives the four schedules. The refund job must say `false`, the other three `true`:
+
+   ```sql
+   select jobname, schedule, active from cron.job
+    where jobname in ('askalert-desk-sla-every-minute', 'askalert-plug-track', 'askalert-prize-draw', 'askalert-process-refunds') order by 1;
+   ```
+
+3. The live web: sign in, open Requests, one request and Saved vendors. The live admin: Requests, Vendors, the bell and **Health, which now loads**.
+4. A message from a phone on the allowlist is answered.
+
+**After process-jobs**
+
+1. The queue goes down in Admin, Health, and the function's log has no error that repeats.
+2. From a phone on the allowlist, reply to a chat. A Cancel button comes, and the message goes after about 10 seconds.
+3. A chat from the app still reaches WhatsApp.
+
+**After admin**
+
+1. Health opens in about two seconds. "Scheduled jobs" is not red because of refunds: its details say "Off on purpose" beside Process refunds.
+2. The dashboard shows numbers for 7 days. Vendors opens as a list, and a vendor's page opens.
+3. Requests, "Needs a match": tap anywhere in a row, and the request opens.
+4. The number on the bell and beside "Notifications" is the same.
+
+**After web**
+
+1. The sign-up page has no "Have a referral code?" line.
+2. Requests shows the new list. An ended request has "Send it again" and no button to select a quote.
+3. Saved vendors: "Ask <vendor>" opens a new request for that vendor. Stop at the review, or send it to your own test vendor.
+4. The WhatsApp pull-up opens WhatsApp with a message that has a code, and the bot answers "You're all set".
+
+**The next morning:** Health is still green for scheduled jobs, and the first query below gets smaller each day. After about three nights both say 0.
+
+```sql
+select (select count(*) from public.watchdog_runs where started_at < now() - interval '15 days') as old_runs,
+       (select count(*) from public.audit_log where action in ('watchdog_run', 'watchdog_second_wave', 'watchdog_mark_shortlist', 'watchdog_requeue_outbox')
+          and actor = 'system' and payload ->> 'source' = 'watchdog' and created_at < now() - interval '8 days') as old_audit;
+```
+
+**Go back:** web and admin first, in Cloudflare. Then `process-jobs`: deploy it from `807c384`, which has the allowlist fix. The database last, from 530 down, one rollback file at a time.
+
+## Switches and secrets, round 4
+
+**These were found ON in production on 30 December 2026, each turned on "For testing". Turn them off before step 2.**
+
+| Switch or secret | Found | Must be | Where |
+|---|---|---|---|
+| `plug_enabled` | **ON** | **OFF** until the lawyer agrees, 520 is applied and `PLUG_LINK_SECRET` is set | Admin, Usage costs and limits, Plug Track |
+| `plug_referral_code_field` | **ON** | **OFF**, the same reasons | The same tab: "Plug Track: referral code box on the sign-up page" |
+| `staged_payout` | **ON** | **OFF** until the wording and the fee are approved | Admin, Settings, Features |
+| `prize_draw_enabled` | Off | OFF | Admin, Usage costs and limits |
+| `club_enabled`, `club_payments` | **ON** | Your decision. The first round's table says OFF until the wording is approved | Admin, Settings, Features |
+| `club_dollar_payments`, `club_savings_claims`, `club_uncollected_policy` | Off | OFF | The same |
+| `demand_rematch_enabled`, `lead_pricing`, `recruit_tasks_enabled`, `recruiter_rewards_enabled`, `vendor_nominations_enabled`, `places_*` | Off | OFF | The same |
+| `window_prompt_enabled` | ON | As it is. It shows the WhatsApp card | The same |
+| `ESCROW_ENABLED` | Not set, which means false | Not set | Supabase secrets |
+| `payment.escrow_enabled` in `app_settings` (new in 530) | No row, which means off | No row. It only lets the refund status job run | SQL only |
+| Refund job `askalert-process-refunds` | **Scheduled, and failing every 5 minutes** | Switched off by 530 | Nothing to do |
+| `WHATSAPP_REPLY_MODE` | Set | `allowlist` | Supabase secrets |
+| `PLUG_LINK_SECRET`, `PRIZE_WINNER_KEY` | Not set in Supabase | Not needed for this round. Needed before Plug Track and the prize draw | Supabase, and Cloudflare for the first |
+
+No new secret is needed for this round. New settings, all with a safe start value: `relay_undo_seconds` 10 and `direct_request_prompt_hours` 12.
+
+## The live apps with 520 to 530 applied
+
+A test database at 519 was compared with one at 530. No function is gone, none has other arguments, another return type or other access. No existing column changed, and 4 were added to 2 tables. The live apps ignore extra fields in an answer. These functions, which they use directly or through another function, answer in another way:
+
+| Function | What changes for the live apps |
+|---|---|
+| `request_create` | Nothing. It reads a new field that only the new web app sends |
+| `buyer_request_more_vendors`, `create_vendor_lead`, `admin_add_request_vendor`, `supply_hard_stops` | A request for one vendor only (today: a "Book me" link) stays with that vendor until it is opened. Staff who add another vendor are refused, and the old admin shows its general message |
+| `buyer_saved_vendors` | A saved vendor who is paused stays on the list. The old web shows the card without saying so |
+| `buyer_request_vendors`, `vendor_public_page`, `admin_person_cards` | Extra fields, which the old apps ignore |
+| Accepting a quote | An ended request is refused with `request_ended`. The old web says "We could not start checkout (request_ended)". Nothing is booked or charged |
+| `admin_health_overview`, `admin_list_notifications`, `admin_whatsapp_undelivered` | The same shape, faster. The old Health page says "On time" or "Not run yet" for the refund job, because it does not know "Off on purpose" |
+
+So nothing had to be changed for them. Between steps 5 and 7 keep it short all the same.
+
+## Migrations, round 4 (11)
 
 | No. | Part | What it does | To undo it | What does not come back |
 |---|---|---|---|---|
+| 520 | Plug follow-up | One order for reward credit: the oldest first. See the section above | Rollback file | Nothing |
 | 521 | G1 | One-time codes for the WhatsApp pull-up. Seconds to cancel a chat message typed on WhatsApp. Setting `relay_undo_seconds` (10, from 0 to 30) | Rollback file | Unused codes, and the record of taps that opened a window |
 | 522 | G2 | The staff page of one person also gets the membership ID | Rollback file | Nothing is lost |
 | 523 | G3 | A request that ran out of time refuses a quote, in the app, at checkout and on WhatsApp | Rollback file | The fault comes back: an ended request can be booked |
@@ -395,6 +535,7 @@ Every switch behind a legal question stays off, and nothing here changes how mon
 | 527 | G7 | The Health page answers again: it keeps a short note of each scheduled job's last run (`schedule_runs`) and no longer reads the whole history. One broken area no longer blanks the page. Failure notices say what failed, how often, when and why, and repeats are one notice. The list of failed messages. A lighter list behind the bell | Rollback file | The page stops loading again. The count and first time on failure notices |
 | 528 | G7 | A job, `askalert-run-history-cleanup`, every 5 minutes from 3:00 to 3:55 in Lagos. It deletes the scheduler's run history and network replies over 2 days old, 5,000 at a time | Rollback file | The old log rows. Apply 527 first, so Health keeps its own note |
 | 529 | After G7 | The watchdog no longer tries and logs every stuck request each minute. It asks a waiting second group of vendors at most once an hour, and logs only when it sent something | Rollback file | About 24,000 log rows a day come back |
+| 530 | G9 | The desk check every 5 minutes, Plug Track and the prize draw every 15. The refund job is switched off, ends quietly while escrow is off, and Health says "Off on purpose". The nightly cleanup also deletes `watchdog_runs` over 14 days and the watchdog's own audit rows over 7 days. On 30 December that was 16,309 and 173,495 rows | Rollback file | The deleted log rows. The refund job is removed, not put back: its old command failed at every run |
 
 ## Functions and apps
 
@@ -404,6 +545,7 @@ Every switch behind a legal question stays off, and nothing here changes how mon
 | Web | G1 | The pull-up asks for a code and opens WhatsApp with the new message |
 | Admin | G1 | Settings, WhatsApp first contact: the text of "You're all set" |
 | Web and admin | G2 | The WhatsApp card and pull-up, the ID chips, "Check it's you". They work before 522 too: the membership ID just does not show in Admin |
+| `process-jobs` | G9 | No longer runs the desk check itself each minute. Its own schedule does it every 5 minutes |
 | `process-jobs` | G7 | Keeps the number WhatsApp gives with an error we do not know. The same deploy as G1 |
 | Admin | G7 | The Health page, the failed messages, the notices, and a bell that looks every 45 seconds and not every 5. **Apply 527 first.** Without it, a tapped reason says "Could not read this part" |
 | Admin | After G7 | A request whose search never started opens, and the whole row in Needs a match is a link. No migration needed |

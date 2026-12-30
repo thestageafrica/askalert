@@ -4,7 +4,7 @@ import { z } from 'zod';
 export type HealthState = 'green' | 'amber' | 'red';
 
 const healthDetailSchema = z.object({
-  name: z.string(), waiting: z.number().optional(), stuck: z.number().optional(), failed: z.number().optional(), count: z.number().optional(), bad: z.boolean().optional(), last_good_at: z.string().nullish(),
+  name: z.string(), waiting: z.number().optional(), stuck: z.number().optional(), failed: z.number().optional(), count: z.number().optional(), bad: z.boolean().optional(), off: z.boolean().optional(), last_good_at: z.string().nullish(),
 });
 const healthRowSchema = z.object({
   area: z.string(), label: z.string(), state: z.enum(['green', 'amber', 'red']), problems: z.number(), last_good_at: z.string().nullable(), red_since: z.string().nullable(), summary: z.string(),
@@ -46,6 +46,7 @@ export function detailText(detail: HealthDetail): string {
   if (detail.waiting !== undefined) return `${detail.waiting} waiting, ${detail.stuck ?? 0} stuck`;
   if (detail.failed !== undefined) return `${detail.failed} gave up in 24 hours`;
   if (detail.count !== undefined) return String(detail.count);
+  if (detail.off) return 'Off on purpose';
   return detail.bad ? 'Failing or late' : detail.last_good_at ? 'On time' : 'Not run yet';
 }
 

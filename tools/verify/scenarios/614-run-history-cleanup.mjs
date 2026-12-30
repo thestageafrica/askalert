@@ -7,7 +7,7 @@ import { row, rpc } from '../p44-fixtures.mjs';
 export const title = 'Run history cleanup: only rows over 2 days old, a batch at a time, not for staff, rollback';
 export const ownDatabase = true;
 const file = (dir, end) => readFileSync(new URL(`../../../supabase/${dir}/20261211000528_run_history_cleanup${end}`, import.meta.url), 'utf8');
-const clean = async (ctx, n) => (await row(ctx, 'select public.run_history_cleanup($1) r', [n])).r;
+const clean = async (ctx, n) => { const { runs, replies } = (await row(ctx, 'select public.run_history_cleanup($1) r', [n])).r; return { runs, replies }; };
 
 export const tests = [
   {

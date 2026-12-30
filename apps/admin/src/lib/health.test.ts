@@ -15,5 +15,6 @@ describe('health page helpers', () => {
     expect(plainName('askalert-release-payouts')).toBe('Release payouts');
     expect(detailText({ name: 'x', waiting: 3, stuck: 1 })).toBe('3 waiting, 1 stuck');
     expect(detailText({ name: 'x', bad: false, last_good_at: null })).toBe('Not run yet');
+    expect(detailText({ name: 'x', bad: false, off: true, last_good_at: null })).toBe('Off on purpose');
   });
 });
