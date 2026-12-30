@@ -5,6 +5,8 @@ import { call } from '../p13x-fixtures.mjs';
 import { cleanup, dbRow, job, one, release } from '../p35-fixtures.mjs';
 import { sweepStuckPayments } from '../../../supabase/functions/_shared/flw-sweep.ts';
 
+/** Health reads the share of failed sends in the whole database, so rows from other scenarios would change its colours. */
+export const ownDatabase = true;
 export const title = 'Health page: every area turns red on its own failure; quiet failures raise an admin alert';
 
 const source = (path) => readFileSync(new URL(`../../../${path}`, import.meta.url), 'utf8');
