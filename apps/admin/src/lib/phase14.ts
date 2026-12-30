@@ -26,6 +26,8 @@ const SWITCH_NAMES: Record<string, string> = {
   club_dollar_payments: 'Ivy Club: pay in dollars (test mode only; needs legal approval)',
   plug_enabled: 'Plug Track: invite codes, links and rewards (needs approved terms and privacy wording)',
   prize_draw_enabled: 'Prize Draw (cannot go on before the legal sign-off is recorded)',
+  recruit_tasks_enabled: 'Finding vendors: recruiting tasks open by themselves where requests wait',
+  demand_rematch_enabled: 'Finding vendors: when a vendor is approved, send them the requests that still wait',
   vendor_nominations_enabled: 'Finding vendors: an approved vendor can share invite links with colleagues',
   plug_referral_code_field: 'Plug Track: referral code box on the sign-up page',
 };

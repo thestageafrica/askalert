@@ -66,3 +66,17 @@ const PROBLEMS: [string, string][] = [
   ['prospect_unknown', 'This prospect was deleted.'],
 ];
 export const supplyProblem = (message: string): string => PROBLEMS.find(([code]) => message.includes(code))?.[1] ?? 'Something went wrong. Try again.';
+
+export const BAND_NAMES: Record<string, string> = { none: 'No budget given', under_20k: 'Under ₦20,000', '20k_50k': '₦20,000 to ₦50,000', '50k_200k': '₦50,000 to ₦200,000', over_200k: '₦200,000 and more' };
+const demandRow = z.object({
+  category: z.string(), service: z.string().nullable(), area: z.string(), week: z.string(), waiting: z.number(), nobody: z.number(), asked: z.number(), oldest_hours: z.number(),
+  approved: z.number(), approved_here: z.number(), bands: z.record(z.number()),
+});
+export const demandBoardSchema = z.object({ gate: z.number(), rows: z.array(demandRow) });
+export type DemandRow = z.infer<typeof demandRow> & { gate: number };
+const recruitTask = z.object({
+  id: z.string(), ref: z.string(), category: z.string(), area: z.string(), waiting: z.number(), vendors: z.number(), gate: z.number(), mine: z.boolean(), taken: z.boolean(),
+  opened_at: z.string(), closed_at: z.string().nullable(), closed_reason: z.string().nullable(),
+});
+export const recruitTasksSchema = z.array(recruitTask);
+export type RecruitTask = z.infer<typeof recruitTask>;
