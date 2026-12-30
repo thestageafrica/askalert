@@ -6,6 +6,7 @@ import { Button, Input, Select } from '@askalert/ui';
 import {
   CONSENT_NAMES, HAND_STAGES, STAGES, STAGE_NAMES, inviteLink, prospectSchema, prospectsSchema, sourcesSchema, type Prospect, type ProspectRow, type Source,
 } from '../../lib/supply';
+import { OUTCOMES, mapsLink } from '../../lib/places';
 import { DataTable, FilterBar, KeyFacts, Notice, Pagination, Panel, StatusBadge, Timeline, type Column } from '../admin-ui';
 import { Loaded, ReasonBox, Tick, day, supplyCall, usePlaces, useSupplyRead } from './parts';
 
@@ -106,7 +107,8 @@ function Detail({ id, sources, onBack }: { id: string; sources: Source[]; onBack
               {p.do_not_contact ? <Notice tone="warning">This person asked us not to contact them.</Notice> : null}
               {p.contact ? <p className="text-sm">{[p.contact.name, p.contact.phone, p.contact.other].filter(Boolean).join(' · ')}</p> : null}
               {p.notes ? <p className="whitespace-pre-wrap text-sm">{p.notes}</p> : null}
-              {p.google_place_id ? <a className="inline-flex min-h-11 items-center text-sm font-semibold underline" target="_blank" rel="noreferrer" href={`https://www.google.com/maps/place/?q=place_id:${encodeURIComponent(p.google_place_id)}`}>Open in Google Maps</a> : null}
+              {p.place_outcome ? <p className="text-sm">First call: {OUTCOMES.find((o) => o.value === p.place_outcome)?.label}</p> : null}
+              {p.google_place_id ? <a className="inline-flex min-h-11 items-center text-sm font-semibold underline" target="_blank" rel="noreferrer" href={mapsLink(p.google_place_id)}>Open in Google Maps</a> : null}
               {p.vendor_profile_id ? <Link className="inline-flex min-h-11 items-center text-sm font-semibold underline" href={`/vendors/detail/?id=${p.vendor_profile_id}`}>Open the vendor account</Link> : null}
               {notice ? <Notice tone="warning">{notice}</Notice> : null}
             </div>

@@ -152,3 +152,18 @@
 .aa-scroll::-webkit-scrollbar-corner {
   background: transparent;
 }
+
+/* Google's own rules for its name: one of its three colours, 12 to 16px, weight 400, one line. Do not restyle. */
+.google-maps-mark {
+  color: #5e5e5e;
+  font-family: Roboto, Arial, sans-serif;
+  font-size: 14px;
+  font-weight: 400;
+  letter-spacing: normal;
+}
+.google-maps-mark [translate='no'] {
+  white-space: nowrap;
+}
+.dark .google-maps-mark {
+  color: #ffffff;
+}

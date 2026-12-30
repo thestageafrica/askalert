@@ -1,5 +1,6 @@
 'use client';
 
+import { FindBusiness } from './find-business';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   catalogSeedsLive,
@@ -581,6 +582,7 @@ function WhoStep({
       />
       {draft.entityType === 'business' ? (
         <>
+          <FindBusiness />
           <Input
             label="Business name"
             value={draft.businessName}

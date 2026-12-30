@@ -22,6 +22,8 @@ import { ChecklistSection } from './checklist-section';
 import { DecisionSection } from './decision-section';
 import { FilesSection } from './files-section';
 import { IdentitySection } from './identity-section';
+import { Gate } from '../gate';
+import { ListingCheck } from './listing-check';
 import { ProfileSection } from './profile-section';
 import { WorkPhotosSection } from './work-photos-section';
 
@@ -114,6 +116,7 @@ export function VendorReviewPage({ vendorId }: { vendorId: string }) {
       <OnThisPage>
       <PaymentsList kind="vendor" id={vendorId} />
       <ProfileSection detail={detail} />
+      <Gate rpc="admin_save_found_place"><ListingCheck vendorId={detail.id} /></Gate>
       <IdentitySection detail={detail} role={role} onChanged={load} />
       {filesAllowed ? <FilesSection files={files} error={filesError} /> : null}
       <WorkPhotosSection vendorId={vendorId} />

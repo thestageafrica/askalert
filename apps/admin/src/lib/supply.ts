@@ -22,7 +22,7 @@ const prospectRow = z.object({
 export type ProspectRow = z.infer<typeof prospectRow>;
 export const prospectsSchema = z.object({ total: z.number().int(), rows: z.array(prospectRow) });
 export const prospectSchema = prospectRow.omit({ has_contact: true, has_place: true }).extend({
-  notes: z.string(), google_place_id: z.string().nullable(), deletes_at: z.string().nullable(),
+  notes: z.string(), google_place_id: z.string().nullable(), place_outcome: z.string().nullish(), deletes_at: z.string().nullable(),
   contact: z.object({ name: z.string().nullable(), phone: z.string().nullable(), other: z.string().nullable(), typed_at: z.string() }).nullable(),
   history: z.array(z.object({ from: z.string().nullable(), to: stage, by_staff: z.boolean(), at: z.string() })),
   invites: z.array(z.object({ id: z.string(), code: z.string(), revoked: z.boolean(), created_at: z.string() })),
@@ -61,6 +61,8 @@ const PROBLEMS: [string, string][] = [
   ['source_unknown', 'Pick a source.'],
   ['label_required', 'Type a name of 2 to 60 letters.'],
   ['already_signed_up', 'They have signed up. The stages after that move by themselves.'],
+  ['outcome_required', 'Say what happened.'],
+  ['invalid_place', 'Search again and pick the place.'],
   ['reason_required', 'Give a reason of at least 5 letters.'],
   ['text_too_long', 'That text is too long.'],
   ['prospect_unknown', 'This prospect was deleted.'],

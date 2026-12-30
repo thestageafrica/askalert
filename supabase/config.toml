@@ -70,6 +70,10 @@ verify_jwt = false
 [functions.prize-details]
 verify_jwt = false
 
+# Preflight carries no token; the caller is checked inside (verifyUser, then places_may under their token).
+[functions.places]
+verify_jwt = false
+
 # Verifies cron secret, service-role key, or admin JWT internally.
 [functions.process-jobs]
 verify_jwt = false

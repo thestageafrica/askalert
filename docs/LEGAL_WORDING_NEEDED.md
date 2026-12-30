@@ -367,3 +367,12 @@ The app shows how long a person's 24-hour WhatsApp window is open and asks them 
   numbers per day only. Does the Privacy Policy need a sentence for this, and for how long may we keep it? Nothing deletes it by itself yet.]
 - [Is asking someone to write to us again a service message, or marketing under the NDPA? It shows only in the app, only when they have
   something open with us, and they can turn it off.]
+
+# Google Places (built, switched off: `places_autocomplete_enabled`, `places_check_enabled`, `places_research_enabled`)
+
+- [The rule we follow: nothing from Google is kept except its id for the place. Staff see names, addresses and phone numbers on the screen only.
+  Is that enough under Google's terms (section 3.2.3) and the NDPA?]
+- [The words "Google Maps" stand in the same box as anything from Google, with the name of the provider when Google gives one. Is the wording right?]
+- [The notice to vendors at sign-up: "Not required. We send what you type here to Google to search for you." Is it enough, and does the Privacy Policy
+  need Google in its list of companies that receive data? We have not changed the published page.]
+- [Staff may call a business whose number Google showed them. We keep a number only when the business itself gave it to us. Is a first call allowed?]

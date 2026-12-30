@@ -126,6 +126,7 @@ export const ACTIONS = {
   admin_plug_confirm_privacy: SUPER,
   admin_save_prize_campaign: SUPER,
   admin_act_recruit_task: OPS,
+  admin_save_found_place: OPS,
   admin_save_prospect: OPS,
   admin_save_recruit_source: OPS,
   admin_set_prospect_stage: OPS,

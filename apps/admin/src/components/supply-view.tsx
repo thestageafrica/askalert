@@ -7,6 +7,7 @@ import { SectionTabs, type PageSection } from './section-tabs';
 import { DemandBoard, RecruitTasks } from './supply/demand';
 import { InviteLinks, Sources } from './supply/invites';
 import { Prospects } from './supply/prospects';
+import { PlacesResearch } from './supply/research';
 import { SupplyReport } from './supply/report';
 
 /** Finding vendors. Contact details are for operations and super admin; the numbers are for all staff. */
@@ -22,6 +23,7 @@ export function SupplyView() {
     ...(works ? [
       { id: 'prospects', label: 'Prospects', content: <Prospects /> },
       { id: 'links', label: 'Invite links', content: <InviteLinks /> },
+      { id: 'google', label: 'Search Google', content: <PlacesResearch /> },
     ] : []),
     { id: 'report', label: 'Report', content: <SupplyReport /> },
     { id: 'sources', label: 'Sources', content: <Sources /> },
