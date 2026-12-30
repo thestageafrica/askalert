@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { WINDOW_COPY as COPY, type WindowSide, type WindowState } from '@askalert/core';
 import { Button, Sheet, cn } from '@askalert/ui';
 import { closingTime, useWhatsAppWindow, windowView, type WhatsAppWindow, type WindowTap, type WindowView } from '../../lib/app/whatsapp-window';
+import { useWindowPreview } from '../../lib/app/window-preview';
 import { getWhatsAppUrl, isWhatsAppPlaceholder } from '../../lib/site';
 import { homeCard } from './home-parts';
 
@@ -32,8 +33,8 @@ function Ring({ view }: { view: WindowView }) {
   );
 }
 
-function WindowSheet({ side, open, view, window: w, onClose, tap }: {
-  side: WindowSide; open: boolean; view: WindowView; window: WhatsAppWindow; onClose: () => void; tap: (action: WindowTap) => Promise<boolean>;
+function WindowSheet({ side, open, view, window: w, onClose, tap, preview = false }: {
+  side: WindowSide; open: boolean; view: WindowView; window: WhatsAppWindow; onClose: () => void; tap: (action: WindowTap) => Promise<boolean>; preview?: boolean;
 }) {
   const words = COPY.sheet[side];
   const status = view.state !== 'closed' && w.closesAt !== null ? COPY.sheet.openUntil(closingTime(w.closesAt)) : view.closedHours === null ? COPY.sheet.never : COPY.sheet.closedAgo(view.closedHours);
@@ -51,7 +52,9 @@ function WindowSheet({ side, open, view, window: w, onClose, tap }: {
         </span>
         <p className="text-sm leading-relaxed text-foreground">{words.text}</p>
         <p role="status" className="text-xs font-semibold text-muted-foreground">{status}</p>
-        <Button href={getWhatsAppUrl(COPY.prefill)} target="_blank" rel="noopener noreferrer" className="w-full" onClick={() => void tap('opened')}>{COPY.sheet.button[view.state]}</Button>
+        {preview
+          ? <Button className="w-full" onClick={onClose}>{COPY.sheet.button[view.state]}</Button>
+          : <Button href={getWhatsAppUrl(COPY.prefill)} target="_blank" rel="noopener noreferrer" className="w-full" onClick={() => void tap('opened')}>{COPY.sheet.button[view.state]}</Button>}
         <p className="text-xs text-muted-foreground">{COPY.sheet.from}</p>
         <button type="button" onClick={notNow} className="min-h-11 w-full rounded-full text-sm font-bold text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500">{COPY.sheet.notNow}</button>
       </div>
@@ -83,9 +86,43 @@ function usePullUp(w: WhatsAppWindow | null, byItself: boolean): [boolean, (open
 export function WhatsAppWindowCard({ side }: { side: WindowSide }) {
   const { window: w, now, tap } = useWhatsAppWindow(side);
   const [open, setOpen] = usePullUp(w, true);
+  const preview = useWindowPreview();
+  if (preview) return <WindowPreview side={side} start={preview} />;
   if (!w || w.card === 'none' || isWhatsAppPlaceholder()) return null;
+  return <WindowCard side={side} window={w} now={now} tap={tap} open={open} setOpen={setOpen} />;
+}
+
+const STATES: ReadonlyArray<{ id: WindowState; label: string; hours: number }> = [
+  { id: 'open', label: 'Open', hours: 14.5 }, { id: 'ending', label: 'Ending soon', hours: 1.75 }, { id: 'closed', label: 'Closed', hours: -5 },
+];
+
+/** For a super admin who opened the page with ?window_preview=. Made-up times: it reads nothing, saves nothing and does not open WhatsApp. */
+export function WindowPreview({ side, start }: { side: WindowSide; start: WindowState }) {
+  const [state, setState] = useState<WindowState>(start);
+  const [open, setOpen] = useState(false);
+  const [now] = useState(() => Date.now());
+  const hours = STATES.find((s) => s.id === state)?.hours ?? 0;
+  const pretend: WhatsAppWindow = { enabled: true, card: 'full', muted: false, lastMessageAt: null, closesAt: now + hours * 3_600_000, endingHours: 3, pullUp: false };
+  return (
+    <div className="space-y-3 rounded-2xl border border-dashed border-border p-3" data-testid="window-preview">
+      <p className="text-xs font-semibold text-muted-foreground">Preview. Only you see this. Nothing is saved or sent.</p>
+      <div role="group" aria-label="State to preview" className="flex flex-wrap gap-2">
+        {STATES.map((s) => (
+          <button key={s.id} type="button" aria-pressed={s.id === state} onClick={() => setState(s.id)}
+            className={cn('min-h-11 rounded-full border px-4 text-sm font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500', s.id === state ? 'border-orange-500 bg-orange-500 text-navy-900' : 'border-border bg-card text-foreground')}>{s.label}</button>
+        ))}
+        <button type="button" onClick={() => setOpen(true)} className="min-h-11 rounded-full border border-border bg-card px-4 text-sm font-bold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500">Show the pull-up</button>
+      </div>
+      <WindowCard side={side} window={pretend} now={now} tap={async () => true} open={open} setOpen={setOpen} preview />
+    </div>
+  );
+}
+
+function WindowCard({ side, window: w, now, tap, open, setOpen, preview = false }: {
+  side: WindowSide; window: WhatsAppWindow; now: number; tap: (action: WindowTap) => Promise<boolean>; open: boolean; setOpen: (open: boolean) => void; preview?: boolean;
+}) {
   const view = windowView(w, now);
-  const sheet = <WindowSheet side={side} open={open} view={view} window={w} onClose={() => setOpen(false)} tap={tap} />;
+  const sheet = <WindowSheet side={side} open={open} view={view} window={w} onClose={() => setOpen(false)} tap={tap} preview={preview} />;
 
   if (w.card === 'line') {
     return (
