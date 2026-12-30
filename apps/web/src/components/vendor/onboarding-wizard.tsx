@@ -1174,7 +1174,6 @@ function DocumentsStep({
                   onChange={(event) =>
                     setExpiryBySlot((current) => ({ ...current, [slot.code]: event.target.value }))
                   }
-                  hint="We remind you before it runs out."
                 />
               </div>
             ) : null}
