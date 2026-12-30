@@ -394,6 +394,7 @@ Every switch behind a legal question stays off, and nothing here changes how mon
 | 526 | G6 | The admin dashboard: a small table of counts per day, two jobs that fill it (each hour at minute 7, each night at 23:40 UTC), eight date indexes, and the read function. It fills the last 60 days once while it is applied | Rollback file | Only counts, which can be counted again |
 | 527 | G7 | The Health page answers again: it keeps a short note of each scheduled job's last run (`schedule_runs`) and no longer reads the whole history. One broken area no longer blanks the page. Failure notices say what failed, how often, when and why, and repeats are one notice. The list of failed messages. A lighter list behind the bell | Rollback file | The page stops loading again. The count and first time on failure notices |
 | 528 | G7 | A job, `askalert-run-history-cleanup`, every 5 minutes from 3:00 to 3:55 in Lagos. It deletes the scheduler's run history and network replies over 2 days old, 5,000 at a time | Rollback file | The old log rows. Apply 527 first, so Health keeps its own note |
+| 529 | After G7 | The watchdog no longer tries and logs every stuck request each minute. It asks a waiting second group of vendors at most once an hour, and logs only when it sent something | Rollback file | About 24,000 log rows a day come back |
 
 ## Functions and apps
 
