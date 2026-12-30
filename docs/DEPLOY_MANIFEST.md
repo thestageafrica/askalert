@@ -148,20 +148,28 @@ select key, enabled from public.feature_switches order by key;
 
 ---
 
-# The next deploy: migrations 505 to 508
+# SECOND ROUND: migrations 505 to 514
 
-A second round, **after** the deploy above is live and its first hour was good. Nothing here is pushed, applied or deployed. No secret is needed. Nothing in payments, payouts or refunds changes.
+**After** the deploy above is live and its first hour was good. Nothing here is pushed, applied or deployed. The full check has not been run on this commit: step 0 does it. Nothing in how buyers pay, vendors are paid or refunds work changes.
 
-**Commit to deploy:** `ffd633f3f1d9695ab568ef8ba0b24ee8a0a2abb2`. It also holds the fix for picture uploads in Admin, Ivy Club, which needs no migration and could go out earlier.
+- **Commit to deploy:** `COMMIT_ROUND_2`
+- **What is in it:** the "Confirm job done" rule, the WhatsApp window, photos into WhatsApp, admin tabs and menu numbers, and the vendor supply work. Everything new is off, except the tabs, the numbers and the "Confirm job done" rule.
+- **Production database:** at migration 504. Step 1 checks it.
 
-**Do not mix the rounds.** `pnpm db:push` applies every migration in the folder. For the first round run it from a copy of the commit named at the top of this page, where 505 to 508 do not exist yet.
+**Do not mix the rounds.** `pnpm db:push` applies every migration in the folder. For the first round run it from a copy of the commit named at the top of this page, where 505 and later do not exist yet.
 
-1. In a clean copy of the commit: `pnpm verify:db`, `pnpm mock-guard`, `node scripts/check-bundles.mjs`, `pnpm build`. Take a database backup.
-2. `select max(version) from supabase_migrations.schema_migrations;` must say `20261211000504`.
-3. Run `docs/PREFLIGHT_505_TO_508.sql` in the SQL editor. The first line must say `26 yes, 0 no`. It covers all 14 existing functions these migrations change.
-4. `pnpm db:push`, then at once `process-jobs` (command above). No other function changes.
-5. Push the commit, so web and admin build. Never the web first: the pages call the new functions.
-6. Run steps B29 to B30 and A18 to A20 of `docs/BROWSER_CHECKLIST.md`.
+## The order, second round
+
+0. In a clean copy of the commit: `pnpm verify:db`, `pnpm mock-guard`, `node scripts/check-bundles.mjs`, `pnpm build`. Take a database backup.
+1. `select max(version) from supabase_migrations.schema_migrations;` must say `20261211000504`.
+2. Run `docs/PREFLIGHT_505_TO_514.sql` in the SQL editor. The first line must say `112 yes, 0 no`. It covers all 22 existing functions these migrations change. Any "no": do not push.
+3. Choose a quiet hour. Do steps 4 to 6 without a pause.
+4. `pnpm db:push`.
+5. **At once** deploy the functions below.
+6. Push the commit, so web and admin build. Never the web first: the pages call the new functions.
+7. Do the first-hour checks, then steps B29 to B30, A18 to A20 and S01 to S04 of `docs/BROWSER_CHECKLIST.md`.
+
+## Migrations, second round (10)
 
 | No. | What it does | To undo it | What does not come back |
 |---|---|---|---|
@@ -169,10 +177,72 @@ A second round, **after** the deploy above is live and its first hour was good. 
 | 506 | The sync time of templates the code does not use | Rollback file | Nothing |
 | 507 | WhatsApp window: switch, state, "Not now" record, counts, six settings | Rollback file, and the old `process-jobs` | Taps and "don't remind me" choices |
 | 508 | Photos from WhatsApp to WhatsApp | Rollback file | Which photos have our own copy. They are then sent as a link |
+| 509 | Numbers in the admin menu and on the buyer's Requests. "Vendors contacted" notices are filed under the buyer from now on | Rollback file | When each staff member last opened a page |
+| 510 | Prospects, sources, invite links, colleague invites, the funnel report | Rollback file | **All prospects and invite links.** Export first if they are in use |
+| 511 | The board of waiting requests, recruiting tasks, a new try when a vendor is approved | Rollback file | Tasks |
+| 512 | Google Places: caps, counts, the place id a vendor picked | Rollback file | The place ids and the day counts |
+| 513 | Match by hand: the buyer's button, the queue, sending, leads kept for a prospect | Rollback file, and the old `process-jobs` | The match records. Leads that were sent stay, without the label |
+| 514 | Recruiter rewards | Rollback file. It **stops** if a reward was paid | Everything about rewards. Export first |
 
-| Switch | State | What it waits for |
+Undo from the highest number down. Never one in the middle.
+
+## Edge functions, second round
+
+| Function | Needed? | Why |
 |---|---|---|
-| `window_prompt_enabled` | **OFF** | Your yes. In allowlist mode only people on the list ever see it |
-| `chat_media_into_whatsapp` | **OFF** | The approved privacy sentence |
+| `process-jobs` | **Must, right after the migrations** | 507 and 508 need it. 513 and 514 add pushes and emails that the old one would skip or word wrongly |
+| `send-push` | **Must** | The list of push texts changed. The old one does not know the new ones |
+| `places` (new) | **Must before any Google Places switch goes on** | It is the only thing that speaks to Google. Without its key it answers "not set up" |
+| `send-auth-email`, `send-vendor-status-email`, `unsubscribe` | Optional | A shared list of links gained one page. What they send is the same |
 
-Before `window_prompt_enabled` goes on: `supabase_realtime` must list `whatsapp_window_signals` (507 adds it), and Admin, WhatsApp rollout, must show the reply mode under "WhatsApp window". "Not known yet" means `process-jobs` has not reported it, and then nobody sees the card.
+```powershell
+npx supabase functions deploy process-jobs --project-ref krrvatcjgytdbsiyvqyh
+```
+
+```powershell
+npx supabase functions deploy send-push places --project-ref krrvatcjgytdbsiyvqyh
+```
+
+No Worker changes. No new library.
+
+## Secrets and settings, second round
+
+No secret is needed for the deploy. `GOOGLE_PLACES_KEY` is needed only before a Google Places switch goes on: `docs/PLACES_SETUP.md` has every step.
+
+In Supabase, Database, Publications: `supabase_realtime` must list `whatsapp_window_signals`. Migration 507 adds it.
+
+| Setting, Usage costs and limits | Starts at | Note |
+|---|---|---|
+| Finding vendors: vendors a category needs | 15 | Under this number, a waiting request opens a recruiting task |
+| Match by hand: staff are told after, the buyer gets the button after, staff should match within | 24, 24 and 12 hours | |
+| Match by hand: counts against the vendor's allowance | Yes | "No" also skips the plan's WhatsApp lead count |
+| Google Places caps | **0** | Nothing works until you raise them |
+| Recruiter reward and budget | **0** | The programme cannot give anything until you set both |
+| Withholding tax | 0 percent | Ask the accountant |
+
+## Switches after the second round
+
+All are created off, and stay off.
+
+| Switch | What it waits for |
+|---|---|
+| `window_prompt_enabled` | Your yes. In allowlist mode only people on the list ever see it. Admin, WhatsApp rollout, must show the reply mode first: "Not known yet" means `process-jobs` has not reported it |
+| `chat_media_into_whatsapp` | The approved privacy sentence, and `docs/TEST_PHOTO_RELAY.md` |
+| `manual_match_enabled` | Your browser check, S13 to S19 |
+| `recruit_tasks_enabled`, `demand_rematch_enabled`, `vendor_nominations_enabled` | Your browser check, S05 to S10 |
+| `places_autocomplete_enabled`, `places_check_enabled`, `places_research_enabled` | The key, a cap, and the wording in `docs/LEGAL_WORDING_NEEDED.md` |
+| `recruiter_rewards_enabled` | A lawyer's terms, the accountant, an amount and a budget. It cannot go on without saved terms |
+| Everything in the first round's list | As it says there |
+
+## The first hour, second round
+
+1. `select max(version) from supabase_migrations.schema_migrations;` says `20261211000514`.
+2. `select key, enabled from public.feature_switches where enabled order by key;` lists only what was on before.
+3. A test request reaches a test vendor, in the app and on WhatsApp, as before. The title says "New lead".
+4. A push arrives for that lead.
+5. A buyer opens a finished booking: no "Confirm job done" button.
+6. Admin opens, the menu numbers show, and Requests has the tab "Needs a match", which says it is off.
+7. Admin, Health: no new red row. Supabase, logs of `process-jobs` and `send-push`: no error that repeats.
+8. After ten minutes: `select jobname, status from cron.job_run_details d join cron.job j using (jobid) where jobname in ('askalert-prospects', 'askalert-supply-demand', 'askalert-recruiter-rewards') order by start_time desc limit 5;` shows no "failed".
+
+**Go back** (web and admin first, in Cloudflare) if a request does not reach vendors, a page does not open for many people, or the WhatsApp worker stops. Go back in the database only for a fault that comes from it, from 514 down.

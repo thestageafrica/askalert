@@ -98,6 +98,37 @@ Also look at two things on the buyer home when they apply: "Vendors you have use
 | A19 | `/rollout/` | Support | Scroll to "WhatsApp window" | Counts per day only, no names or numbers. It says the feature is off | Section |
 | A20 | `/usage-costs/`, "WhatsApp window" group | Super admin | Read the six settings | 12 hours, 3 taps, 3 days, 7 days, 14 days, 3 hours | Group |
 
+## Finding vendors and matching by hand (24 steps)
+
+After the second round (migrations 509 to 514). The first four need no switch. For the others turn on one switch at a time, with test accounts, and turn it off again.
+
+| No. | Open | Account | Do this | You must see | Shot |
+|---|---|---|---|---|---|
+| S01 | Admin, any page | Super admin | Look at the menu | Numbers beside pages with new or waiting things. Open Bookings: its number goes, for you only | Menu |
+| S02 | `/settings/`, `/usage-costs/`, `/health/` | Super admin | Use the tabs and the search box. Reload | One group at a time. The search finds a setting by name. The open tab is kept in the address | Settings, Features |
+| S03 | `/app/` on a phone | Buyer with a new quote and an unread chat | Look at the bottom bar. Open the request | A number on Requests and on Chats. Requests goes down after the request is opened | Bottom bar |
+| S04 | `/supply/` | Super admin, then Finance | Open each tab | Super admin sees eight tabs. Finance sees Report, Recruiters and Sources only | Tabs |
+| S05 | `/supply/`, Prospects | Operations | Add a prospect with a phone number, first without the tick, then with it | Without the tick it is refused. Afterwards the number is on the prospect's own page only | Both |
+| S06 | `/supply/`, Invite links, then `/join/?i=CODE` in a private window | Operations, then a new person | Make a link, open it, sign up as a vendor | The page to join opens. The prospect moves to "Signed up", then "Approved" when you approve them | Report |
+| S07 | `/vendor/` **[SWITCH: vendor_nominations_enabled]** | Approved vendor | Make an invite link | A link to share, up to three. The page never asks for the colleague's number | Card |
+| S08 | `/supply/`, Where buyers wait | Operations | Compare with a waiting test request | The request is counted under its service, area and week, with a budget band and a reason | Table |
+| S09 | `/supply/`, Tasks **[SWITCH: recruit_tasks_enabled]** | Operations | Wait ten minutes. Take a task and close it | A task for a category with too few vendors. Closing needs a note | Task |
+| S10 | `/users/` or `/vendors/` **[SWITCH: demand_rematch_enabled]** | Super admin | Approve a test vendor who covers a waiting request. Wait ten minutes | The vendor has the lead, and the buyer is told in the app | Lead |
+| S11 | `/health/`, Google Places | Super admin | Read it before the key is set | No use, caps at zero. Nothing is sent to Google | Section |
+| S12 | Vendor sign-up **[SWITCH: places_autocomplete_enabled]**, after `docs/PLACES_SETUP.md` | New vendor | Type a business name and pick it | "Google Maps" is written under the list. Your own boxes stay as you typed them | List |
+| S13 | `/requests/` | Support, then Finance | Open "Needs a match" | Support sees the list, or a line that it is off. Finance does not see the tab | Tab |
+| S14 | A request with no price for a day **[SWITCH: manual_match_enabled]** | Buyer | Open it. Write a note and tap "Ask our team to match me" | The card changes to "Manual match requested" and stays after a reload | Both |
+| S15 | `/requests/`, "Needs a match" **[SWITCH: manual_match_enabled]** | Support | Look at the order and the menu | This request is first, marked "Manual match requested". The menu number on Requests counts it. You had a notice, a push and an email, and **no** WhatsApp message | List |
+| S16 | That request, "Match by hand" **[SWITCH: manual_match_enabled]** | Support | Read the reasons. Try a vendor who is not approved, then one outside the area | The first cannot be ticked. The second can only after "Include vendors outside the area" | Panel |
+| S17 | Same panel **[SWITCH: manual_match_enabled]** | Support | Send to one vendor with a reason | "Sent to 1 vendor". The request's history has the reason | History |
+| S18 | `/vendor/leads/` **[SWITCH: manual_match_enabled]** | That vendor | Open the lead and the push | "Matched by the AskAlert team" on both. No budget, no buyer's note, no phone number. The WhatsApp alert, if any, has no label | Lead |
+| S19 | A request with no vendor **[SWITCH: manual_match_enabled]** | Operations | "Keep it for a prospect". Approve that prospect's account | They see nothing before approval, and the lead within ten minutes after | Lead |
+| S20 | `/supply/`, Recruiters | Super admin | Look at it before terms are saved, and try the switch in Settings, Features | "There are no terms yet". The switch does not go on | Both |
+| S21 | `/app/recruiter/` **[SWITCH: recruiter_rewards_enabled]**, test site only | Buyer | Tick the terms and get the link | The link and three counts. No vendor name anywhere | Page |
+| S22 | `/supply/`, Recruiters **[SWITCH: recruiter_rewards_enabled]** | Finance, then a second person | Ask to pay, approve as the second person, record the reference | You cannot approve your own request. The second person needs a code. AskAlert moves no money | Each state |
+| S23 | `/supply/`, Recruiters **[SWITCH: recruiter_rewards_enabled]** | Finance | Download the CSV for the accountant | One line a month: gross, withholding tax, net. No names | File |
+| S24 | `/usage-costs/`, "Finding vendors", "Google Places", "Recruiter rewards" | Super admin | Read the settings | The Places caps, the reward and the budget are 0 | Groups |
+
 ## If a step fails
 
 Write down the step number, the time, the account type (not the name), and what you saw. Take the screenshot. Do not retry a payment.
