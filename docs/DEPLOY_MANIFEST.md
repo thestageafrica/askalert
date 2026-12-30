@@ -152,7 +152,7 @@ select key, enabled from public.feature_switches order by key;
 
 **After** the deploy above is live and its first hour was good. Nothing here is pushed, applied or deployed. The full check has not been run on this commit: step 0 does it. Nothing in how buyers pay, vendors are paid or refunds work changes.
 
-- **Commit to deploy:** `COMMIT_ROUND_2`
+- **Commit to deploy:** `412f9bfa41b67db9cad1be8c3a246c9cec72ff0f`
 - **What is in it:** the "Confirm job done" rule, the WhatsApp window, photos into WhatsApp, admin tabs and menu numbers, and the vendor supply work. Everything new is off, except the tabs, the numbers and the "Confirm job done" rule.
 - **Production database:** at migration 504. Step 1 checks it.
 
