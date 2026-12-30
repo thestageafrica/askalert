@@ -6,6 +6,8 @@ import { useAuth } from '../../lib/auth/auth-provider';
 import { useMode } from '../../lib/auth/mode-provider';
 import { useMockStore } from '../../lib/app/mock-store';
 import { useNotificationsStore } from '../../lib/app/notifications-store';
+import { useRequestNews } from '../../lib/app/use-request-news';
+import { useUnreadTotal } from '../../lib/app/use-unread-total';
 import { useModeAvatar } from '../../lib/app/use-mode-avatar';
 import { SupportFab } from '../support/support-fab';
 import { useFeatureSwitches } from '../../lib/app/feature-switches';
@@ -25,9 +27,12 @@ export function MenuView() {
   useEffect(() => {
     void clubRead(accessSchema, 'my_club_access').then((found) => found && setImporter(found.import));
   }, []);
-  const { chats, account } = useMockStore();
+  const { chats, account, usingMockFallback } = useMockStore();
   const { unreadCount } = useNotificationsStore();
-  const unreadMessages = useMemo(() => chats.reduce((sum, chat) => sum + (chat.unreadCount || 0), 0), [chats]);
+  const demoUnread = useMemo(() => chats.reduce((sum, chat) => sum + (chat.unreadCount || 0), 0), [chats]);
+  const liveUnread = useUnreadTotal('buyer', unreadCount);
+  const unreadMessages = usingMockFallback ? demoUnread : liveUnread;
+  const requestNews = useRequestNews(unreadCount);
 
   const sections: MenuSection[] = [
     {
@@ -60,7 +65,7 @@ export function MenuView() {
       </MenuHero>
 
       <MenuShortcuts items={[
-        { href: '/app/requests/', label: 'Requests', icon: 'requests' },
+        { href: '/app/requests/', label: 'Requests', icon: 'requests', badge: requestNews.length },
         { href: '/app/chats/', label: 'Chats', icon: 'chat', badge: unreadMessages },
         { href: '/app/notifications/', label: 'Alerts', icon: 'bell', badge: unreadCount },
         { href: '/app/services/', label: 'Services', icon: 'tools' },

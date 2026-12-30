@@ -26,6 +26,8 @@ import {
   reopenRemoteBuyerRequest,
   type BuyerRequestTimeline,
 } from '../../lib/app/buyer-remote';
+import { useNotificationsStore } from '../../lib/app/notifications-store';
+import { readRequestNews } from '../../lib/app/request-news';
 import { useMockStore } from '../../lib/app/mock-store';
 import { useConversations } from '../../lib/app/use-conversations';
 import { requestChatHref } from '../../lib/app/request-chat';
@@ -55,6 +57,12 @@ function statusIndex(status: RequestStatus) {
 
 export function RequestDetailView({ requestId }: { requestId: string }) {
   const { getRequest, refreshRequests } = useMockStore();
+  const { refresh: refreshNotices } = useNotificationsStore();
+  useEffect(() => {
+    void readRequestNews(requestId).then((done) => {
+      if (done) void refreshNotices();
+    });
+  }, [requestId, refreshNotices]);
   const cached = getRequest(requestId);
   const [remoteRequest, setRemoteRequest] = useState<AppRequest | null>(null);
   const [requestDetail, setRequestDetail] = useState<AppRequestDetail | null>(null);

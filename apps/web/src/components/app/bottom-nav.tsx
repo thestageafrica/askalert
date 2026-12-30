@@ -5,6 +5,8 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button, Sheet, cn } from '@askalert/ui';
 import { useMockStore } from '../../lib/app/mock-store';
+import { useNotificationsStore } from '../../lib/app/notifications-store';
+import { useRequestNews } from '../../lib/app/use-request-news';
 import { useUnreadTotal } from '../../lib/app/use-unread-total';
 import { useCategories } from '../../lib/use-categories';
 
@@ -21,7 +23,11 @@ export function BottomNav() {
   const router = useRouter();
   const { chats, usingMockFallback } = useMockStore();
   const mockUnread = chats.reduce((sum, chat) => sum + (chat.unreadCount || 0), 0);
-  const hubUnread = useUnreadTotal('buyer', pathname);
+  // A new notice changes the count, and that reads both numbers again.
+  const { unreadCount } = useNotificationsStore();
+  const trigger = `${pathname}:${unreadCount}`;
+  const hubUnread = useUnreadTotal('buyer', trigger);
+  const requestNews = useRequestNews(trigger);
   const unreadMessages = usingMockFallback ? mockUnread : hubUnread;
   const [askOpen, setAskOpen] = useState(false);
   const [hidden, setHidden] = useState(false);
@@ -63,6 +69,7 @@ export function BottomNav() {
       label: 'Requests',
       match: (path) => path.startsWith('/app/requests') || path.startsWith('/app/request'),
       icon: (active) => <RequestsIcon active={active} />,
+      badge: requestNews.length,
     },
   ];
 

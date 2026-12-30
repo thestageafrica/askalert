@@ -8,8 +8,8 @@ import { useAdminAuth } from '../lib/admin-auth';
 import { useAdminStore } from '../lib/admin-store';
 import { mayOpenPage, roleLabels } from '../lib/roles';
 import { AdminNotificationProvider, NotificationBell, useAdminNotifications } from './admin-notifications';
-import { adminBrowserClient } from '../lib/supabase-browser';
-import { fetchAvatarQueueCounts } from '../lib/avatar-admin';
+import { FRESH_PAGES, menuCount, menuCountWords } from '../lib/menu-counts';
+import { MenuCountsProvider, useMenuCounts } from './menu-counts';
 import { RetiredSecretsNotice } from './retired-secrets-notice';
 
 type NavItem = {
@@ -17,6 +17,7 @@ type NavItem = {
   label: string;
   icon: ReactNode;
   badge?: number;
+  badgeWords?: string;
 };
 
 const marketplace: NavItem[] = [
@@ -35,42 +36,54 @@ const whatsapp: NavItem[] = [
   { href: '/simulator', label: 'Capture sim', icon: <ChatIcon /> },
 ];
 
-const operations: NavItem[] = [
-  { href: '/requests', label: 'Requests', icon: <BellIcon /> },
-  { href: '/users', label: 'Users', icon: <PersonIcon /> },
-  { href: '/avatars', label: 'Profile photos', icon: <PersonIcon /> },
-  { href: '/audit', label: 'Audit log', icon: <AuditIcon /> },
-  { href: '/bookings', label: 'Bookings', icon: <AlertIcon /> },
-  { href: '/disputes', label: 'Dispute/Support', icon: <AlertIcon /> },
-  { href: '/visit-photos', label: 'Visit photos', icon: <PersonIcon /> },
-  { href: '/messages-review', label: 'Messages under review', icon: <AlertIcon /> },
-  { href: '/chat-viewer', label: 'Chat viewer', icon: <ChatIcon /> },
-  { href: '/moderation-review', label: 'Moderation review', icon: <AlertIcon /> },
-  { href: '/media-checks', label: 'Media being checked', icon: <AlertIcon /> },
-  { href: '/ratings', label: 'Ratings', icon: <PersonIcon /> },
-  { href: '/payments', label: 'Payments', icon: <CashIcon /> },
-  { href: '/inspections', label: 'Inspections', icon: <AlertIcon /> },
-  { href: '/funnel', label: 'Funnel', icon: <CostIcon /> },
-  { href: '/health', label: 'Health', icon: <AlertIcon /> },
-  { href: '/provider-settings', label: 'Providers', icon: <GearIcon /> },
-  { href: '/payouts', label: 'Payouts', icon: <CashIcon /> },
-  { href: '/staged-payout', label: 'Paying in parts', icon: <CashIcon /> },
-  { href: '/reports/vat', label: 'VAT Report', icon: <CostIcon /> },
-  { href: '/reports/fees', label: 'Fees Report', icon: <CostIcon /> },
-  { href: '/reports/request-cost', label: 'Cost per request', icon: <CostIcon /> },
-  { href: '/reports/wallets', label: 'Wallet check', icon: <CashIcon /> },
-  { href: '/pricing', label: 'Pricing and plans', icon: <PlansIcon /> },
-  { href: '/usage-costs', label: 'Usage costs and limits', icon: <PlansIcon /> },
-  { href: '/club', label: 'Ivy Club', icon: <UsersIcon /> },
-  { href: '/plug', label: 'Plug Track', icon: <UsersIcon /> },
-  { href: '/prize-draw', label: 'Prize Draw', icon: <UsersIcon /> },
-  { href: '/usage', label: 'Usage', icon: <UsageIcon /> },
-  { href: '/cost', label: 'Cost', icon: <CostIcon /> },
-  { href: '/agent', label: 'Agent', icon: <ChatIcon /> },
-  { href: '/agent-modes', label: 'Agent modes', icon: <GearIcon /> },
-  { href: '/service-switches', label: 'Service switches', icon: <GearIcon /> },
-  { href: '/staff', label: 'Staff', icon: <UsersIcon /> },
-  { href: '/settings', label: 'Settings', icon: <GearIcon /> },
+const operations: { title: string; items: NavItem[] }[] = [
+  { title: 'Daily work', items: [
+    { href: '/requests', label: 'Requests', icon: <BellIcon /> },
+    { href: '/bookings', label: 'Bookings', icon: <AlertIcon /> },
+    { href: '/disputes', label: 'Dispute/Support', icon: <AlertIcon /> },
+    { href: '/inspections', label: 'Inspections', icon: <AlertIcon /> },
+    { href: '/users', label: 'Users', icon: <PersonIcon /> },
+    { href: '/avatars', label: 'Profile photos', icon: <PersonIcon /> },
+  ] },
+  { title: 'Safety checks', items: [
+    { href: '/messages-review', label: 'Messages under review', icon: <AlertIcon /> },
+    { href: '/media-checks', label: 'Media being checked', icon: <AlertIcon /> },
+    { href: '/visit-photos', label: 'Visit photos', icon: <PersonIcon /> },
+    { href: '/chat-viewer', label: 'Chat viewer', icon: <ChatIcon /> },
+    { href: '/moderation-review', label: 'Moderation review', icon: <AlertIcon /> },
+    { href: '/ratings', label: 'Ratings', icon: <PersonIcon /> },
+  ] },
+  { title: 'Money', items: [
+    { href: '/payments', label: 'Payments', icon: <CashIcon /> },
+    { href: '/payouts', label: 'Payouts', icon: <CashIcon /> },
+    { href: '/staged-payout', label: 'Paying in parts', icon: <CashIcon /> },
+    { href: '/pricing', label: 'Pricing and plans', icon: <PlansIcon /> },
+    { href: '/usage-costs', label: 'Usage costs and limits', icon: <PlansIcon /> },
+  ] },
+  { title: 'Reports', items: [
+    { href: '/funnel', label: 'Funnel', icon: <CostIcon /> },
+    { href: '/reports/vat', label: 'VAT Report', icon: <CostIcon /> },
+    { href: '/reports/fees', label: 'Fees Report', icon: <CostIcon /> },
+    { href: '/reports/request-cost', label: 'Cost per request', icon: <CostIcon /> },
+    { href: '/reports/wallets', label: 'Wallet check', icon: <CashIcon /> },
+    { href: '/usage', label: 'Usage', icon: <UsageIcon /> },
+    { href: '/cost', label: 'Cost', icon: <CostIcon /> },
+  ] },
+  { title: 'Growth', items: [
+    { href: '/club', label: 'Ivy Club', icon: <UsersIcon /> },
+    { href: '/plug', label: 'Plug Track', icon: <UsersIcon /> },
+    { href: '/prize-draw', label: 'Prize Draw', icon: <UsersIcon /> },
+  ] },
+  { title: 'System', items: [
+    { href: '/health', label: 'Health', icon: <AlertIcon /> },
+    { href: '/agent', label: 'Agent', icon: <ChatIcon /> },
+    { href: '/agent-modes', label: 'Agent modes', icon: <GearIcon /> },
+    { href: '/provider-settings', label: 'Providers', icon: <GearIcon /> },
+    { href: '/service-switches', label: 'Service switches', icon: <GearIcon /> },
+    { href: '/audit', label: 'Audit log', icon: <AuditIcon /> },
+    { href: '/staff', label: 'Staff', icon: <UsersIcon /> },
+    { href: '/settings', label: 'Settings', icon: <GearIcon /> },
+  ] },
 ];
 
 function isActive(pathname: string, href: string) {
@@ -82,7 +95,9 @@ function isActive(pathname: string, href: string) {
 export function AdminShell({ children }: { children: ReactNode }) {
   return (
     <AdminNotificationProvider>
-      <AdminShellFrame>{children}</AdminShellFrame>
+      <MenuCountsProvider>
+        <AdminShellFrame>{children}</AdminShellFrame>
+      </MenuCountsProvider>
     </AdminNotificationProvider>
   );
 }
@@ -96,32 +111,23 @@ function AdminShellFrame({ children }: { children: ReactNode }) {
   const initials = emailLabel.slice(0, 2).toUpperCase();
   const [menuOpen, setMenuOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
-  const [avatarNeedsReview, setAvatarNeedsReview] = useState(0);
+  const { counts, opened } = useMenuCounts();
   const profileRef = useRef<HTMLDivElement | null>(null);
 
   const whatsappNav = whatsapp.map((item) =>
-    item.href === '/whatsapp' ? { ...item, badge: attention } : item,
+    item.href === '/whatsapp' ? { ...item, badge: attention, badgeWords: `${attention} waiting` } : item,
   );
   const allowed = (item: NavItem) => mayOpenPage(role, item.href);
+  const counted = (item: NavItem): NavItem => ({ ...item, badge: menuCount(counts, item.href), badgeWords: menuCountWords(counts, item.href) });
   const operationsNav = operations
-    .filter((item) => allowed(item) && (item.href !== '/staff' || role === 'super_admin'))
-    .map((item) => (item.href === '/avatars' ? { ...item, badge: avatarNeedsReview } : item));
+    .map((group) => ({ ...group, items: group.items.filter((item) => allowed(item) && (item.href !== '/staff' || role === 'super_admin')).map(counted) }))
+    .filter((group) => group.items.length > 0);
 
+  // Opening a page that lists new things clears its number for this person.
   useEffect(() => {
-    let cancelled = false;
-    const load = async () => {
-      const client = adminBrowserClient();
-      if (!client) return;
-      const result = await fetchAvatarQueueCounts(client);
-      if (!cancelled && result.ok) setAvatarNeedsReview(result.counts.needs_review);
-    };
-    void load();
-    const timer = window.setInterval(() => void load(), 60_000);
-    return () => {
-      cancelled = true;
-      window.clearInterval(timer);
-    };
-  }, [pathname]);
+    const page = FRESH_PAGES.find((href) => pathname === href || pathname === `${href}/`);
+    if (page) opened(page);
+  }, [pathname, opened]);
 
   useEffect(() => {
     setMenuOpen(false);
@@ -178,9 +184,9 @@ function AdminShellFrame({ children }: { children: ReactNode }) {
           </span>
         </div>
         <nav aria-label="Admin" className="relative space-y-4 px-3 pb-4">
-          <NavGroup title="Marketplace" items={marketplace.filter(allowed)} pathname={pathname} />
+          <NavGroup title="Marketplace" items={marketplace.filter(allowed).map(counted)} pathname={pathname} />
           <NavGroup title="WhatsApp" items={whatsappNav.filter(allowed)} pathname={pathname} />
-          <NavGroup title="Operations" items={operationsNav} pathname={pathname} />
+          {operationsNav.map((group) => <NavGroup key={group.title} title={group.title} items={group.items} pathname={pathname} />)}
         </nav>
       </aside>
 
@@ -219,11 +225,15 @@ function AdminShellFrame({ children }: { children: ReactNode }) {
               </button>
             </div>
             <nav aria-label="Admin mobile" className="relative flex-1 overflow-y-auto px-3 py-4 aa-scroll">
-              <NavGroup title="Marketplace" items={marketplace.filter(allowed)} pathname={pathname} stacked />
+              <NavGroup title="Marketplace" items={marketplace.filter(allowed).map(counted)} pathname={pathname} stacked />
               <hr className="my-4 border-surface/10" />
               <NavGroup title="WhatsApp" items={whatsappNav.filter(allowed)} pathname={pathname} stacked />
-              <hr className="my-4 border-surface/10" />
-              <NavGroup title="Operations" items={operationsNav} pathname={pathname} stacked />
+              {operationsNav.map((group) => (
+                <div key={group.title}>
+                  <hr className="my-4 border-surface/10" />
+                  <NavGroup title={group.title} items={group.items} pathname={pathname} stacked />
+                </div>
+              ))}
             </nav>
           </div>
         </div>
@@ -409,7 +419,8 @@ function NavGroup({
                     active ? 'bg-navy-950 text-orange-400' : 'bg-orange-500 text-navy-900',
                   )}
                 >
-                  {item.badge > 99 ? '99+' : item.badge}
+                  <span aria-hidden>{item.badge > 99 ? '99+' : item.badge}</span>
+                  <span className="sr-only">{item.badgeWords}</span>
                 </span>
               ) : null}
             </Link>

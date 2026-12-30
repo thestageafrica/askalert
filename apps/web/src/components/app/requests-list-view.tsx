@@ -11,6 +11,8 @@ import { StatusPill } from './status-pill';
 import { filterRequests, requestServiceOptions, type Option } from '../../lib/app/list-filters';
 import { REQUEST_STEPS, placeName, requestNote, requestStep, shortDate } from '../../lib/app/list-cards';
 import { useMockStore } from '../../lib/app/mock-store';
+import { useNotificationsStore } from '../../lib/app/notifications-store';
+import { useRequestNews } from '../../lib/app/use-request-news';
 import { requestHref } from '../../lib/app/static-nav';
 import { awaitingPayment } from '../../lib/app/awaiting-payment';
 import type { AppRequest, RequestStatus } from '../../lib/app/types';
@@ -34,6 +36,8 @@ const REQUEST_GROUPS: Array<{ title: string; statuses: RequestStatus[] }> = [
 function RequestsListBody() {
   const { requests: allRequests } = useMockStore();
   const { filters, setFilter, clear } = useListFilters();
+  const { unreadCount } = useNotificationsStore();
+  const news = useRequestNews(unreadCount);
   const requests = filterRequests(allRequests, filters, Date.now());
 
   return (
@@ -85,7 +89,7 @@ function RequestsListBody() {
                 <ul className="grid grid-cols-1 gap-3 xl:grid-cols-2">
                   {rows.map((request) => (
                     <li key={request.id}>
-                      <RequestRow request={request} />
+                      <RequestRow request={request} fresh={news.includes(request.id)} />
                     </li>
                   ))}
                 </ul>
@@ -98,14 +102,14 @@ function RequestsListBody() {
   );
 }
 
-function RequestRow({ request }: { request: AppRequest }) {
+function RequestRow({ request, fresh }: { request: AppRequest; fresh: boolean }) {
   const services = request.payload?.items?.map((item) => item.serviceName).filter(Boolean).join(', ');
   return (
     <Link href={requestHref(request.id)} className={cn(listCardClass, 'h-full')}>
       <ListCardBody
         eyebrow={request.categoryName}
         title={services || request.title}
-        badge={<StatusPill status={request.status} underReview={request.underReview} ended={request.ended} awaitingPayment={awaitingPayment(request)} />}
+        badge={<span className="flex items-center gap-1.5">{fresh ? <span className="rounded-full bg-orange-500 px-2 py-0.5 text-xs font-extrabold text-navy-900">New</span> : null}<StatusPill status={request.status} underReview={request.underReview} ended={request.ended} awaitingPayment={awaitingPayment(request)} /></span>}
         facts={[
           { label: 'Area', value: placeName(request.payload?.location?.locationSlug) },
           { label: 'Needed', value: shortDate(request.payload?.startDate) },

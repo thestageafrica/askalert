@@ -16,6 +16,8 @@ import { CHAT_BODY, CHAT_LOCK } from '../../lib/chat/chat-lock';
 import { useAuth } from '../../lib/auth/auth-provider';
 import { useMode } from '../../lib/auth/mode-provider';
 import { useMockStore } from '../../lib/app/mock-store';
+import { useRequestNews } from '../../lib/app/use-request-news';
+import { useUnreadTotal } from '../../lib/app/use-unread-total';
 import { useNotificationsStore } from '../../lib/app/notifications-store';
 import { useOtherModeUnread } from '../../lib/app/use-other-mode-unread';
 import { usePlanStore } from '../../lib/app/plan-store';
@@ -119,6 +121,8 @@ function DesktopBuyerHeader() {
   const { photoUrl } = useModeAvatar('buyer');
   const { unreadCount } = useNotificationsStore();
   const vendorUnread = useOtherModeUnread('vendor');
+  const trigger = `${pathname}:${unreadCount}`;
+  const linkCounts: Record<string, number> = { Requests: useRequestNews(trigger).length, Messages: useUnreadTotal('buyer', trigger) };
   const { planName } = usePlanStore();
   const { requestRemaining: remaining } = useBuyerPlanAllowances();
   const [query, setQuery] = useState('');
@@ -198,6 +202,11 @@ function DesktopBuyerHeader() {
                 aria-current={active ? 'page' : undefined}
               >
                 {link.label}
+                {(linkCounts[link.label] ?? 0) > 0 ? (
+                  <span className="ml-1.5 inline-flex min-h-5 min-w-5 items-center justify-center rounded-full bg-orange-500 px-1 text-xs font-extrabold text-navy-900">
+                    {(linkCounts[link.label] ?? 0) > 9 ? '9+' : linkCounts[link.label]}<span className="sr-only"> unread</span>
+                  </span>
+                ) : null}
               </Link>
             );
           })}
