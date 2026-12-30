@@ -43,6 +43,7 @@ export function MenuView() {
         { href: '/app/saved/', label: 'Saved vendors', icon: 'heart', note: 'People you want to use again' },
         { href: '/app/disputes/', label: 'Dispute/Support', icon: 'support', note: 'Report a problem with a job' },
         ...(importer ? [{ href: '/app/club/', label: 'Ivy Club', icon: 'club' as const, note: 'Shipments you can join' }] : []),
+        ...(switches?.recruiter_rewards_enabled ? [{ href: '/app/recruiter/', label: 'Bring vendors', icon: 'plug' as const, note: 'Earn a reward for each one' }] : []),
         ...(switches?.plug_enabled ? [{ href: '/app/plug/', label: 'Plug Track', icon: 'plug' as const, note: 'Invite people and earn' }] : []),
       ],
     },

@@ -8,7 +8,7 @@ import { checkNotificationPref, unsubscribeFor } from '../_shared/notification-p
 type RpcResult = { data: unknown; error: unknown };
 type JobClient = { rpc: (fn: string, args?: Record<string, unknown>) => PromiseLike<RpcResult> };
 
-type PlanEmail = { id: string; user_id: string; mode: 'buyer' | 'vendor'; kind: 'reminder' | 'nudge' | 'receipt'; title: string; body: string; path: string; email: string | null };
+type PlanEmail = { id: string; user_id: string; mode: 'buyer' | 'vendor'; kind: 'reminder' | 'nudge' | 'receipt' | 'recruiter'; title: string; body: string; path: string; email: string | null };
 
 function isPlanEmail(row: unknown): row is PlanEmail {
   const r = row as Partial<PlanEmail> | null;
@@ -16,16 +16,21 @@ function isPlanEmail(row: unknown): row is PlanEmail {
     && typeof r.title === 'string' && typeof r.body === 'string' && typeof r.path === 'string';
 }
 
+/** Mails that cannot be switched off: a receipt, and news about a person's own reward. */
+const always = (row: PlanEmail) => row.kind === 'receipt' || row.kind === 'recruiter';
+const RECRUITER = { label: 'Recruiter reward', button: 'Open your rewards', footnote: 'You get this because you are an AskAlert recruiter.' };
+
 /** The mail for one notice. A receipt cannot be switched off, so it has no unsubscribe link. */
 export function renderPlanEmail(row: PlanEmail, options: { logoUrl: string; siteUrl: string; supportEmail?: string; unsubscribeUrl?: string }) {
   const receipt = row.kind === 'receipt';
+  const own = row.kind === 'recruiter' ? RECRUITER : null;
   return renderEmail({
     subject: row.title,
-    label: receipt ? 'Receipt' : 'Your plan',
+    label: own?.label ?? (receipt ? 'Receipt' : 'Your plan'),
     heading: row.title,
     intro: row.body,
-    button: { label: receipt ? 'Open your receipt' : 'Open your plan', path: row.path },
-    footnote: receipt ? 'Keep this email for your records.' : 'Your plan does not renew automatically.',
+    button: { label: own?.button ?? (receipt ? 'Open your receipt' : 'Open your plan'), path: row.path },
+    footnote: own?.footnote ?? (receipt ? 'Keep this email for your records.' : 'Your plan does not renew automatically.'),
     manage: row.mode,
     ...options,
   });
@@ -43,7 +48,7 @@ export async function drainPlanEmails(client: JobClient, siteUrl: string): Promi
   for (const row of claimed.data.filter(isPlanEmail)) {
     let result: 'sent' | 'skipped' | 'retry' = 'skipped';
     try {
-      const verdict = row.kind === 'receipt'
+      const verdict = always(row)
         ? { allowed: true, group: 'locked', locked: true }
         : await checkNotificationPref(async (fn, args) => {
           const r = await client.rpc(fn, args);

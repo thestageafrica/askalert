@@ -29,6 +29,7 @@ export const SERVED_PATHS: readonly string[] = [
   '/app/notifications/settings/',
   '/app/payment/return/',
   '/app/plan/',
+  '/app/recruiter/',
   '/app/request/done/',
   '/app/request/open/',
   '/app/requests/',

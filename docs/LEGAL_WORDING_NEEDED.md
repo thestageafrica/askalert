@@ -376,3 +376,33 @@ The app shows how long a person's 24-hour WhatsApp window is open and asks them 
 - [The notice to vendors at sign-up: "Not required. We send what you type here to Google to search for you." Is it enough, and does the Privacy Policy
   need Google in its list of companies that receive data? We have not changed the published page.]
 - [Staff may call a business whose number Google showed them. We keep a number only when the business itself gave it to us. Is a first call allowed?]
+
+---
+
+# Recruiter rewards (Prompt D, Part 5)
+
+Not published. The switch `recruiter_rewards_enabled` cannot be turned on until a super admin saves approved terms in
+Admin, Finding vendors, Recruiters. Draft wording for a lawyer:
+
+> 1. **What this is.** You may invite people to offer their services on AskAlert with your own link. You are not our employee, agent or
+>    partner. You must not say that you speak for AskAlert.
+> 2. **When you earn.** You earn one reward for each vendor who signs up with your link, whose account we approve, and who finishes a
+>    first paid job on AskAlert of at least ₦[5,000]. The amount for each category is shown on your page when the job is finished.
+> 3. **When we pay.** We pay after the warranty time of that job has passed (at least [7] days). If the job is refunded, if a dispute is
+>    decided against the vendor, or if we find fraud before then, there is no reward.
+> 4. **Limits.** There is a monthly limit for each person and a budget for the programme. We may pause or end the programme. Rewards
+>    that you already earned are still paid.
+> 5. **What is not allowed.** You may not invite yourself, a second account of a vendor who is already on AskAlert, or anyone without
+>    their agreement. You may not send bulk messages, buy adverts in AskAlert's name, or promise a vendor work or income.
+> 6. **One level.** You earn only for vendors who used your own link. You earn nothing from people they invite, and nothing from later jobs.
+> 7. **Payment and tax.** We pay to a bank account in your own name that has passed our checks. We may take out withholding tax and pay
+>    it to the tax authority. You are responsible for any other tax you owe.
+> 8. **Your information.** We compare your bank account, device, phone number and address with those of the people you invite, only to find
+>    fraud. You see counts, states and amounts. You do not see the names or details of the vendors you invite.
+
+To decide or confirm:
+
+- [Whether these rewards need withholding tax, at what rate, and what certificate the person gets. The setting is 0 now. Accountant.]
+- [Whether a paid recruiter needs a registration or a written contract. Lawyer.]
+- [Whether the fraud checks in 8 need a line in the privacy notice. Lawyer.]
+- [How long reward records are kept. They are money records, so they are not deleted today.]

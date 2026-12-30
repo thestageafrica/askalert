@@ -7,6 +7,7 @@ import { SectionTabs, type PageSection } from './section-tabs';
 import { DemandBoard, RecruitTasks } from './supply/demand';
 import { InviteLinks, Sources } from './supply/invites';
 import { Prospects } from './supply/prospects';
+import { Recruiters } from './supply/recruiters';
 import { PlacesResearch } from './supply/research';
 import { SupplyReport } from './supply/report';
 
@@ -25,6 +26,7 @@ export function SupplyView() {
       { id: 'links', label: 'Invite links', content: <InviteLinks /> },
       { id: 'google', label: 'Search Google', content: <PlacesResearch /> },
     ] : []),
+    ...(works || can(role, 'admin_recruiter_pay') ? [{ id: 'recruiters', label: 'Recruiters', content: <Recruiters /> }] : []),
     { id: 'report', label: 'Report', content: <SupplyReport /> },
     { id: 'sources', label: 'Sources', content: <Sources /> },
   ];

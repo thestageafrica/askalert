@@ -23,7 +23,7 @@ export type UsageSetting = UsageSettings['settings'][number];
 
 export const USAGE_GROUPS: readonly [string, string][] = [
   ['chat', 'Chat'], ['leads', 'Requests and leads'], ['credit', 'Credit and plans'], ['media', 'Media'], ['retention', 'Retention'], ['safety', 'Safety limits'],
-  ['club', 'Ivy Club'], ['disputes', 'Disputes'], ['support', 'Support'], ['ratings', 'Ratings'], ['portfolio', 'Work photos'], ['staged', 'Paying in two parts'], ['plug', 'Plug Track'], ['window', 'WhatsApp window'], ['supply', 'Finding vendors'], ['places', 'Google Places'],
+  ['club', 'Ivy Club'], ['disputes', 'Disputes'], ['support', 'Support'], ['ratings', 'Ratings'], ['portfolio', 'Work photos'], ['staged', 'Paying in two parts'], ['plug', 'Plug Track'], ['window', 'WhatsApp window'], ['supply', 'Finding vendors'], ['places', 'Google Places'], ['recruiter', 'Recruiter rewards'],
 ];
 
 /** Settings of the payout plans that the two-part choice replaced. Nothing new reads them, so they are not offered for change. */
