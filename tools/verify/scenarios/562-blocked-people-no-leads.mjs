@@ -168,7 +168,7 @@ export const tests = [
     async run(ctx) {
       const { admin } = ctx;
       const read = (kind, end) => readFileSync(join(import.meta.dirname, '..', '..', '..', `supabase/${kind}/20261211000480_blocked_people_no_leads${end}`), 'utf8');
-      const uses = async () => n(ctx, "select count(*) as n from pg_proc where pronamespace = 'public'::regnamespace and prosrc ~ 'request_people_(blocked|closed)' and proname <> 'request_set_direct_vendor'", []);
+      const uses = async () => n(ctx, "select count(*) as n from pg_proc where pronamespace = 'public'::regnamespace and prosrc ~ 'request_people_(blocked|closed)' and proname not in ('request_set_direct_vendor', 'supply_hard_stops')", []);
       assert.equal(await uses(), 14);
       for (const role of ['anon', 'authenticated']) {
         assert.equal((await admin.query("select has_function_privilege($1, 'public.request_people_blocked(uuid, uuid)', 'execute') as y", [role])).rows[0].y, false);

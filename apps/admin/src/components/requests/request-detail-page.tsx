@@ -21,6 +21,7 @@ import { formatWhen, labelForSlug, requestAdminClient, waitingText } from '../..
 import { toneForStatus } from '../../lib/status-tone';
 import { DetailLayout, EmptyState, ErrorState, KeyFacts, LoadingRows, PageHeader, Panel, StatusBadge, Timeline } from '../admin-ui';
 import { PaymentsList } from '../payments/payment-links';
+import { MatchPanel } from './match-panel';
 import { RequestActions } from './request-actions';
 import { RequestBuyerCard } from './request-buyer-card';
 import { RequestChatPanel } from './request-chat-panel';
@@ -138,6 +139,7 @@ export function RequestDetailPage({ requestId }: { requestId: string }) {
         <>
 
       <RequestBuyerCard requestId={detail.id} />
+      <MatchPanel requestId={detail.id} category={detail.category_slug} onDone={() => void load()} />
       <RequestChatPanel requestId={detail.id} />
 
       <Section title="What the buyer asked for">

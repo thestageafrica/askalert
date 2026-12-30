@@ -360,6 +360,7 @@ export function LeadDetailPanel({
             <ProgressSteps label="Lead progress" steps={LEAD_STEPS} current={progressStep} />
           </div>
         )}
+        {detail.matchedByTeam ? <p className="rounded-2xl bg-orange-500/10 px-4 py-3 text-sm font-semibold text-foreground">Matched by the AskAlert team</p> : null}
         <SupportId id={detail.publicRef} />
         {detail.brief ? <LeadBriefCard brief={detail.brief} /> : null}
         <LeadSummaryCard summary={detail.summary} fallbackTitle={detail.title} />

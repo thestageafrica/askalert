@@ -323,6 +323,17 @@ function isEscalationEmail(value: unknown): value is EscalationEmailRow {
 }
 
 function buildEscalationMail(row: EscalationEmailRow, supportEmail: string): { html: string; text: string; subject: string } {
+  // Without a chat it is not about one buyer: a health warning, or requests that need a match.
+  if (!row.threadId) {
+    const site = 'https://www.askalert.com';
+    return renderEmail({
+      subject: row.subject, label: 'Staff alert', heading: row.subject, intro: row.body, summary: [],
+      button: { label: 'Open the admin app', absoluteUrl: `${ADMIN_DESK_URL}/` },
+      footnote: 'You get this because you are AskAlert staff.',
+      logoUrl: Deno.env.get('EMAIL_LOGO_URL') ?? Deno.env.get('NEXT_PUBLIC_EMAIL_LOGO_URL') ?? `${site}/brand/askalert-logo-email.png`,
+      siteUrl: site, supportEmail, preheader: row.body,
+    });
+  }
   const last4 = (row.phoneLast4 ?? '').padStart(4, '·').slice(-4);
   const phone = last4 === 'user' ? 'username account' : `··${last4}`;
   const name = row.profileName?.trim() || 'Buyer';

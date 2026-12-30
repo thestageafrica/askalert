@@ -313,7 +313,7 @@ function LeadCardBody({ lead, nowMs }: { lead: VendorLead; nowMs: number }) {
   const note = leadNote(lead);
   return (
     <ListCardBody
-      eyebrow={[lead.categoryName, lead.unread ? 'New to you' : null, lead.chatId ? 'Chat' : null].filter(Boolean).join(' · ')}
+      eyebrow={[lead.categoryName, lead.matchedByTeam ? 'Matched by the AskAlert team' : null, lead.unread ? 'New to you' : null, lead.chatId ? 'Chat' : null].filter(Boolean).join(' · ')}
       title={askSummaryShortTitle(lead.summary, lead.title)}
       badge={
         lead.underReview ? (

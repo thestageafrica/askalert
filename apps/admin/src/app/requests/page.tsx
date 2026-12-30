@@ -1,5 +1,5 @@
-import { RequestQueue } from '../../components/requests/request-queue';
+import { RequestsView } from '../../components/requests/requests-view';
 
 export default function RequestsPage() {
-  return <RequestQueue />;
+  return <RequestsView />;
 }

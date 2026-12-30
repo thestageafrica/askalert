@@ -43,6 +43,7 @@ const remoteLeadRowSchema = z.object({
   category_slug: z.string().nullable().optional(),
   area_slug: z.string().nullable().optional(),
   currency: z.string().optional(),
+  matched_by_team: z.boolean().optional(),
   active_quote: activeQuoteSchema,
 });
 
@@ -80,6 +81,7 @@ const leadDetailSchema = z.object({
   expires_at: z.string().nullable().optional(),
   created_at: z.string(),
   updated_at: z.string().optional(),
+  matched_by_team: z.boolean().nullish(),
   request: z
     .object({
       category_slug: z.string().nullable().optional(),
@@ -235,6 +237,7 @@ export function remoteLeadToVendorLead(row: z.infer<typeof remoteLeadRowSchema>)
     updatedAt: row.updated_at,
     expiresAt: row.expires_at ?? null,
     unread: row.status === 'sent',
+    matchedByTeam: row.matched_by_team === true,
     requestId: row.request_id ?? null,
     buyerAlias: payloadString(payload, 'buyerAlias') ?? payloadString(payload, 'buyer_alias') ?? 'Buyer',
     photos: payloadPhotos(payload),
@@ -305,6 +308,7 @@ export async function getRemoteVendorLead(
     category_slug: row.request?.category_slug ?? null,
     area_slug: row.request?.area_slug ?? null,
     currency: row.request?.currency,
+    matched_by_team: row.matched_by_team === true,
     active_quote: active
       ? {
           id: active.id,

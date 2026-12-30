@@ -72,7 +72,7 @@ export const supplyProblem = (message: string): string => PROBLEMS.find(([code])
 export const BAND_NAMES: Record<string, string> = { none: 'No budget given', under_20k: 'Under ₦20,000', '20k_50k': '₦20,000 to ₦50,000', '50k_200k': '₦50,000 to ₦200,000', over_200k: '₦200,000 and more' };
 const demandRow = z.object({
   category: z.string(), service: z.string().nullable(), area: z.string(), week: z.string(), waiting: z.number(), nobody: z.number(), asked: z.number(), oldest_hours: z.number(),
-  approved: z.number(), approved_here: z.number(), bands: z.record(z.number()),
+  approved: z.number(), approved_here: z.number(), bands: z.record(z.number()), why: z.record(z.number()).default({}),
 });
 export const demandBoardSchema = z.object({ gate: z.number(), rows: z.array(demandRow) });
 export type DemandRow = z.infer<typeof demandRow> & { gate: number };

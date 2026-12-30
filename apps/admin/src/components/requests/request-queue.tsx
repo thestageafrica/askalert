@@ -22,7 +22,6 @@ import {
   ErrorState,
   FilterBar,
   LoadingRows,
-  PageHeader,
   Pagination,
   StatGrid,
   StatTile,
@@ -151,11 +150,6 @@ export function RequestQueue() {
 
   return (
     <div className="space-y-5">
-      <PageHeader
-        eyebrow="Operations"
-        title="Requests"
-        description="Every ask from the app and from WhatsApp. Buyers show as the last four digits only."
-      />
       <StatGrid>
         <StatTile label="Requests" value={total} hint={hasFilters ? 'Matching your filters' : 'All time'} loading={rows === null} />
         <StatTile label="Stuck" value={stuck} tone={stuck ? 'danger' : 'neutral'} hint="On this page" loading={rows === null} />

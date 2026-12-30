@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Button, Select } from '@askalert/ui';
 import { BAND_NAMES, demandBoardSchema, recruitTasksSchema, type DemandRow, type RecruitTask } from '../../lib/supply';
+import { WHY_NAMES } from '../../lib/match';
 import { DataTable, FilterChips, Notice, Panel, StatusBadge, type Column } from '../admin-ui';
 import { Gate } from '../gate';
 import { Loaded, ReasonBox, day, supplyCall, usePlaces, useSupplyRead } from './parts';
@@ -27,6 +28,7 @@ export function DemandBoard() {
     { key: 'oldest', header: 'Longest wait', align: 'right', cell: (r) => waited(r.oldest_hours) },
     { key: 'vendors', header: 'Vendors who cover it', align: 'right', cell: (r) => (r.approved_here === 0 ? <StatusBadge tone="danger">None</StatusBadge> : r.approved_here) },
     { key: 'ready', header: 'Category', cell: (r) => <StatusBadge tone={r.approved >= r.gate ? 'success' : 'warning'}>{`${r.approved} of ${r.gate} vendors`}</StatusBadge> },
+    { key: 'why', header: 'Why', cell: (r) => <span className="text-xs">{Object.entries(r.why).map(([why, n]) => `${WHY_NAMES[why] ?? why}: ${n}`).join(', ')}</span> },
     { key: 'bands', header: 'Budgets', cell: (r) => <span className="text-xs">{Object.entries(r.bands).map(([band, n]) => `${BAND_NAMES[band] ?? band}: ${n}`).join(', ')}</span> },
   ];
   return (

@@ -41,6 +41,10 @@ export const PUSH_EVENTS: readonly PushEvent[] = [
   ev({ key: 'vendor_new_lead', mode: 'vendor', eventTypes: ['vendor_lead'], group: 'quotes', quietExempt: false, throttleMinutes: 0,
     title: 'New request', body: 'New request in your area. Open AskAlert to view it.',
     writer: 'request_deliver_match_lead (direct notice, event type vendor_lead)' }),
+  // No event type of its own: push_event_enqueue picks it for a vendor_lead notice that staff matched (migration 513).
+  ev({ key: 'vendor_team_lead', mode: 'vendor', eventTypes: [], group: 'quotes', quietExempt: false, throttleMinutes: 0,
+    title: 'Matched by the AskAlert team', body: 'Our team matched you with a request. Open AskAlert to view it.',
+    writer: 'supply_send_team_lead (direct notice, event type vendor_lead with team_match)' }),
   ev({ key: 'vendor_quote_chosen', mode: 'vendor', eventTypes: ['quote_accepted'], group: 'quotes', quietExempt: true, throttleMinutes: 0,
     title: 'Quote chosen', body: 'A buyer chose your quote. Open AskAlert for the next step.',
     writer: 'booking notice to the vendor (direct notice, event type quote_accepted)' }),
@@ -82,6 +86,13 @@ export const PUSH_EVENTS: readonly PushEvent[] = [
     writer: 'plan_run_reminders (migration 374) -> notify plan.notice, once per stage' }),
 
   // ---- Buyer (added; the drain's own milestones are not listed here) --------------------------------------------------
+  ev({ key: 'buyer_match_offer', mode: 'buyer', eventTypes: ['match.offer'], group: 'quotes', quietExempt: false, throttleMinutes: 0,
+    title: 'Not hearing back?', body: 'Ask our team to match you with a vendor. Open AskAlert to ask.',
+    writer: 'manual_match_watch -> notify match.offer, once per request' }),
+  // Staff use the same app with their own account; there is no push from the admin app.
+  ev({ key: 'staff_match_waiting', mode: 'buyer', eventTypes: ['staff.match_waiting'], group: 'locked', quietExempt: false, throttleMinutes: 60,
+    title: 'A request needs a match', body: 'Open Requests in the AskAlert admin app.',
+    writer: 'manual_match_tell_staff -> notify staff.match_waiting' }),
   ev({ key: 'buyer_plan_notice', mode: 'buyer', eventTypes: ['plan.notice'], group: 'reminders', quietExempt: false, throttleMinutes: 0,
     title: 'About your plan', body: 'There is something new about your plan. Open AskAlert to see it.',
     writer: 'plan_run_reminders (migration 374) -> notify plan.notice, once per stage' }),

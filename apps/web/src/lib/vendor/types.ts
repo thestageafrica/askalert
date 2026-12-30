@@ -267,6 +267,8 @@ export type VendorLead = {
   updatedAt?: string;
   expiresAt?: string | null;
   unread?: boolean;
+  /** Staff chose this vendor for the request. */
+  matchedByTeam?: boolean;
   chatId?: string;
   requestId?: string | null;
   buyerAlias?: string | null;

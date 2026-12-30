@@ -35,6 +35,7 @@ export const CHOICES: Record<string, readonly string[]> = {
   staged_staff_release: ['No', 'Yes'],
   staged_refund_sent_parts: ['No', 'Yes'],
   plug_step5_plan: ['No', 'Yes'],
+  match_counts_allowance: ['No', 'Yes'],
   plug_activity: ['A request or a booking', 'A booking'],
 };
 

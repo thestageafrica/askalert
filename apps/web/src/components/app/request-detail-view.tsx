@@ -36,6 +36,7 @@ import { webSupabaseEnabled } from '../../lib/supabase-browser';
 import type { AppBooking, AppRequest, AppRequestDetail, AppRequestPayload, Quote, RequestStatus } from '../../lib/app/types';
 import { loadBoard, type VendorBoard } from '../../lib/app/vendor-cards';
 import { QuotesBoard } from '../vendor-card/quotes-board';
+import { MatchCard } from './match-card';
 import { InviteFriendCard } from './plug-parts';
 import { RatingForm } from '../vendor-card/rating-form';
 import { RequestPhotos } from '../request-flow/request-photos';
@@ -220,6 +221,7 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
         {justSent && !booked ? <RequestSent missed={justSent.missed} /> : null}
         <RequestSummaryCard request={request} detail={requestDetail} />
         {!booked ? <Timeline status={request.status} /> : null}
+        {webSupabaseEnabled() && !booked && !request.ended ? <MatchCard requestId={requestId} /> : null}
         {/* A booked request shows it under the booking's own progress bar. */}
         {bookingState !== 'booking' ? <SupportId id={requestDetail?.requestRef} /> : null}
 

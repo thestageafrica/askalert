@@ -31,6 +31,7 @@ const SWITCH_NAMES: Record<string, string> = {
   places_research_enabled: 'Google Places: staff can search for businesses (needs the key and a cap)',
   recruit_tasks_enabled: 'Finding vendors: recruiting tasks open by themselves where requests wait',
   demand_rematch_enabled: 'Finding vendors: when a vendor is approved, send them the requests that still wait',
+  manual_match_enabled: 'Match by hand: staff pick vendors for requests that wait, and the buyer can ask',
   vendor_nominations_enabled: 'Finding vendors: an approved vendor can share invite links with colleagues',
   plug_referral_code_field: 'Plug Track: referral code box on the sign-up page',
 };
