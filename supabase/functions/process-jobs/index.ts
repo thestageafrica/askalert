@@ -20,6 +20,7 @@ import {
   syncServiceSwitches,
 } from './whatsapp-bundle.js';
 import {
+  allowlistPhones,
   buildCtaUrlMessage,
   buildTemplateMessage,
   buildTextMessage,
@@ -254,7 +255,7 @@ async function syncCatalogForWhatsApp(client: JobClient): Promise<void> {
 let lastReachSync = 0;
 async function syncReplyReach(client: JobClient, config: Awaited<ReturnType<typeof loadWhatsAppConfig>>): Promise<void> {
   if (Date.now() - lastReachSync < 10 * 60_000) return;
-  const { error } = await client.rpc('record_whatsapp_reach', { p_mode: config.liveEnabled ? config.replyMode : 'off', p_keys: config.allowlist } as never);
+  const { error } = await client.rpc('record_whatsapp_reach', { p_mode: config.liveEnabled ? config.replyMode : 'off', p_keys: allowlistPhones(config.allowlist) } as never);
   if (error) safeLog({ event: 'reply_reach_error', code: error.code ?? 'unknown' });
   else lastReachSync = Date.now();
 }

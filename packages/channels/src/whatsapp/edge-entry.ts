@@ -4,6 +4,7 @@ export {
   decideSendGate,
   parseAllowlist,
   isAllowlisted,
+  allowlistPhones,
   parseReplyMode,
   getPhoneNumberHealth,
   postWhatsAppGraph,

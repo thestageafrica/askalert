@@ -29,6 +29,7 @@ export {
   isWithinCustomerCareWindow,
   parseAllowlist,
   isAllowlisted,
+  allowlistPhones,
   parseReplyMode,
   type ReplyMode,
   type SendGateConfig,

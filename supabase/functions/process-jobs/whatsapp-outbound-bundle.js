@@ -5877,6 +5877,9 @@ function isAllowlisted(allowlist, phone) {
   for (const entry of allowlist) if (digits(entry) === want) return true;
   return false;
 }
+function allowlistPhones(allowlist) {
+  return [...new Set([...allowlist].map(digits).filter(Boolean).map((d) => `+${d}`))];
+}
 function isWithinCustomerCareWindow(lastInboundAt, now = /* @__PURE__ */ new Date(), options) {
   if (!lastInboundAt) return false;
   const inbound = Date.parse(lastInboundAt);
@@ -7754,6 +7757,7 @@ function vendorAlertTemplatePayload(input) {
 export {
   BOOKING_BUTTON_TTL_MS,
   META_TEMPLATE_FIELDS,
+  allowlistPhones,
   bookingInteractivePayload,
   bookingRulesFor,
   bookingTemplateFor,

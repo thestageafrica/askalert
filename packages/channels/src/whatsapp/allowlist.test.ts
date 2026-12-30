@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { decideBuyerQuoteDelivery } from './buyer-quote-delivery';
-import { isAllowlisted, parseAllowlist } from './send-gate';
+import { allowlistPhones, isAllowlisted, parseAllowlist } from './send-gate';
 
 describe('allowlist rule', () => {
   it('compares digits, so every way of writing one number is the same number', () => {
@@ -21,6 +21,12 @@ describe('allowlist rule', () => {
     const list = parseAllowlist('2349000000001, +2348012345678 234-802-000-0000');
     expect(isAllowlisted(list, '+2348012345678')).toBe(true);
     expect(isAllowlisted(list, '2348020000000')).toBe(true);
+  });
+
+  it('the list for the database holds the same numbers, and guesses nothing', () => {
+    expect(allowlistPhones(['2348012345678', '+2348012345678', '234-801-234-5678', '', '+'])).toEqual(['+2348012345678']);
+    expect(allowlistPhones(['08031234567'])).toEqual(['+08031234567']);
+    expect(allowlistPhones(['+999123456789012'])).toEqual(['+999123456789012']);
   });
 
   it('the quote decision uses it: a number written without a plus is not turned away', () => {

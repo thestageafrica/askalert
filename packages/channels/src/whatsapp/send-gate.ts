@@ -44,6 +44,14 @@ export function isAllowlisted(allowlist: Iterable<string>, phone: string): boole
   return false;
 }
 
+/**
+ * The same list for the database, which compares whole numbers: "+" and the digits of each entry, so both sides recognise a number the
+ * same way. Nothing is guessed: "0803..." stays "+0803...", which is nobody's number, just as the bot ignores it.
+ */
+export function allowlistPhones(allowlist: Iterable<string>): string[] {
+  return [...new Set([...allowlist].map(digits).filter(Boolean).map((d) => `+${d}`))];
+}
+
 export function isWithinCustomerCareWindow(
   lastInboundAt: string | null,
   now = new Date(),

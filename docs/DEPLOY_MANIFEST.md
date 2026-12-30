@@ -7,7 +7,7 @@
 | First | 481 to 504 | `70d6046` | The migrations are in production, as the owner reported |
 | Second | 505 to 514 | `09607d52415b81c5f5e7276d393b42db11b9d6ee` | Next. Not pushed, applied or deployed. The full database check gave 2,130 passed and 1 failed on `8f2bf93`. That one was a test fault, and only that test changed since |
 | Third | 515 to 519 | `38484ddc18d9e9c79f5f323c87407936de2361fe` | After the second. Not pushed, applied or deployed. The full database check passed on the same files |
-| Plug follow-up | 520 | On local main, in neither commit above | Later. Must be applied before `plug_enabled` is ever switched on |
+| Plug follow-up | 520 | On local main, in neither commit above | Later. Must be applied before `plug_enabled` is ever switched on. The same section holds the WhatsApp allowlist fix: no migration, one `process-jobs` deploy, at any time after the second round |
 
 **GitHub main now:** `03253a20fd574b4a410fea9207b4c88e07bdf8fa` (the Ivy Club picture fix). The second round's commit comes after it, and the third round's comes after the second. Both are normal pushes: never force one.
 
@@ -312,7 +312,11 @@ Undo from the highest number down. Never one in the middle.
 
 **Go back** (web and admin first, in Cloudflare) if new people cannot sign up, or a page does not open for many people. If sign-up itself fails after 516, that is the one reason to take 516 off: first 519, 518 and 517, then 516.
 
-# PLUG FOLLOW-UP: migration 520
+# PLUG FOLLOW-UP: migration 520, and the WhatsApp allowlist fix
+
+Two separate things. Neither needs the other.
+
+## Part 1: migration 520
 
 **Apply it before `plug_enabled` is ever switched on.** It is not in the second or the third round's commit, and neither round needs it. Nothing here is pushed, applied or deployed.
 
@@ -322,9 +326,9 @@ Undo from the highest number down. Never one in the middle.
 |---|---|---|---|
 | 520 | One order for reward credit: the oldest reward first, then the lower step, then the id. Spending, taking back and ending follow it. No reward and no balance changes when it is applied | Rollback file | Nothing |
 
-- Edge functions, workers, secrets, settings, switches, web and admin: **none**.
+- For 520: edge functions, workers, secrets, settings, switches, web and admin: **none**.
 
-## The order, Plug follow-up
+### The order, migration 520
 
 1. `select max(version) from supabase_migrations.schema_migrations;` must say `20261211000519`.
 2. Run this in the SQL editor. It only reads. All four answers must be `true`. Any `false`: do not push.
@@ -344,3 +348,27 @@ Undo from the highest number down. Never one in the middle.
    select position('order by vested_at, step, id for update loop' in pg_get_functiondef('public.plug_reward_spend()'::regprocedure)) > 0 as spend_done,
           position('order by expires_at, vested_at, step, id' in pg_get_functiondef('public.plug_run(integer)'::regprocedure)) > 0 as end_done;
    ```
+
+## Part 2: the WhatsApp card and the allowlist
+
+**The fault, live since the second round:** the bot compares a number by its digits, the card compared the whole text. A person whose number stands in `WHATSAPP_ALLOWLIST` without the plus got answers from the bot but never saw the card. Nobody saw or got anything they should not.
+
+**The fix:** `process-jobs` makes the list for the database with the bot's own function. The rule for who gets an answer does not change. Scenario 607 has the cases.
+
+| Needs | |
+|---|---|
+| Migration | **None** |
+| `process-jobs` | **Yes, one deploy.** The fix is only there |
+| Other functions, workers, secrets, switches, web and admin | None |
+
+- **When:** at any time after the second round. It does not wait for the third round or for 520. Apart from this fix, `process-jobs` is the same as in the second round's commit.
+- **How:** from a clean copy of the commit that holds the fix. Do not run `pnpm db:push` there.
+
+  ```powershell
+  npx supabase functions deploy process-jobs --project-ref krrvatcjgytdbsiyvqyh
+  ```
+
+- **Check:** wait ten minutes, then Admin, WhatsApp rollout still shows the reply mode, and a listed tester without the plus sees the card after opening the app again.
+- **Go back:** deploy `process-jobs` from the second round's commit. Nothing is lost.
+- **Until then:** write each tester's number both ways in `WHATSAPP_ALLOWLIST`, with and without the plus.
+- **If the third round goes out later:** it does not deploy `process-jobs`, so the fix stays. Do not deploy `process-jobs` from the second or third round's commit again: that takes the fix out.
