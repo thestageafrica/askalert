@@ -1,14 +1,28 @@
-# Deploy manifest: one combined deploy
+# Deploy manifest: three rounds
 
-Everything on local main after `baf360a`. Nothing here has been pushed, deployed or applied. The build and the full check have not been run on this commit: step 0 does both.
+**Where it stands on 30 December 2026**
+
+| Round | Migrations | Commit | State |
+|---|---|---|---|
+| First | 481 to 504 | `70d6046` | The migrations are in production, as the owner reported |
+| Second | 505 to 514 | `8f2bf9361bf35452c6c7acacdb62453356e61561` | Next. Not pushed, applied or deployed. Its full database check is still to do |
+| Third | 515 to 519 | `f0e807f51345ce23cda0e9af713dafce7bbb47e5` | After the second. Not pushed, applied or deployed. The full database check passed on the same files |
+
+**GitHub main now:** `03253a20fd574b4a410fea9207b4c88e07bdf8fa` (the Ivy Club picture fix). The second round's commit comes after it, and the third round's comes after the second. Both are normal pushes: never force one.
+
+The local branches `deploy/round-2` and `deploy/round-3` name the two commits.
+
+# FIRST ROUND: migrations 481 to 504
+
+Kept as a record. The lines below say how things stood before that round.
 
 - **Commit to deploy:** `70d60469cfe3e707dc712adf0a8fca6ebdf9fc98`. The commit that adds this file comes right after it and changes documents only, so deploying that one gives the same app.
-- **GitHub main now:** `8335e8f75044292da262e9d2dec3cd55e646d894` (the home page build fix, already merged in here as `c060caa`).
+- **GitHub main before this round:** `8335e8f75044292da262e9d2dec3cd55e646d894` (the home page build fix, already merged in here as `c060caa`).
 - **Production database:** expected at migration 480. Step 1 checks it.
 
 ## The order
 
-0. In a clean copy of the commit, set up as in [VERIFY_FRESH_COPY.md](VERIFY_FRESH_COPY.md): `pnpm verify:db`, `pnpm mock-guard`, `node scripts/check-bundles.mjs`, `pnpm build`. All must pass. Take a database backup.
+0. In a clean copy of the commit, set up as in [VERIFY_FRESH_COPY.md](VERIFY_FRESH_COPY.md): `pnpm verify:db`, `node scripts/mock-guard.mjs --force`, `node scripts/check-bundles.mjs`, `pnpm build`. All must pass. Take a database backup.
 1. In the Supabase SQL editor run the line below. It must say `20261211000480`. If it does not, stop: the preflight was made for 480.
 
    ```sql
@@ -150,17 +164,17 @@ select key, enabled from public.feature_switches order by key;
 
 # SECOND ROUND: migrations 505 to 514
 
-**After** the deploy above is live and its first hour was good. Nothing here is pushed, applied or deployed. The full check has not passed on this commit. **It cannot pass here as it is:** this commit still has the old database check, which fails on out-of-date tests and stops part-way. The fixes are in `d9dd613`, which also holds the third round. Nothing in how buyers pay, vendors are paid or refunds work changes.
+**After** the deploy above is live and its first hour was good. Nothing here is pushed, applied or deployed. On 30 December 2026 `pnpm build`, the mock scan and the bundle check passed on this commit, and so did 27 chosen scenario files (139 passed, 0 failed). **The full database check has not been run on it:** step 0 does it. Nothing in how buyers pay, vendors are paid or refunds work changes.
 
-- **Commit to deploy:** `412f9bfa41b67db9cad1be8c3a246c9cec72ff0f`
+- **Commit to deploy:** `8f2bf9361bf35452c6c7acacdb62453356e61561`. The app, packages, migrations, functions and rollbacks are the same as in `412f9bf`. Only the database check and one document changed
 - **What is in it:** the "Confirm job done" rule, the WhatsApp window, photos into WhatsApp, admin tabs and menu numbers, and the vendor supply work. Everything new is off, except the tabs, the numbers and the "Confirm job done" rule.
 - **Production database:** at migration 504. Step 1 checks it.
 
-**Do not mix the rounds.** `pnpm db:push` applies every migration in the folder. For the first round run it from a copy of the commit named at the top of this page, where 505 and later do not exist yet.
+**Do not mix the rounds.** `pnpm db:push` applies every migration in the folder. For the first round run it from a copy of its own commit, `70d6046`, where 505 and later do not exist yet.
 
 ## The order, second round
 
-0. In a clean copy of the commit, set up as in [VERIFY_FRESH_COPY.md](VERIFY_FRESH_COPY.md): `pnpm verify:db`, `pnpm mock-guard`, `node scripts/check-bundles.mjs`, `pnpm build`. Take a database backup.
+0. In a clean copy of the commit, set up as in [VERIFY_FRESH_COPY.md](VERIFY_FRESH_COPY.md): `pnpm verify:db`, `node scripts/mock-guard.mjs --force`, `node scripts/check-bundles.mjs`, `pnpm build`. Take a database backup.
 1. `select max(version) from supabase_migrations.schema_migrations;` must say `20261211000504`.
 2. Run `docs/PREFLIGHT_505_TO_514.sql` in the SQL editor. The first line must say `112 yes, 0 no`. It covers all 22 existing functions these migrations change. Any "no": do not push.
 3. Choose a quiet hour. Do steps 4 to 6 without a pause.
@@ -249,9 +263,9 @@ All are created off, and stay off.
 
 # THIRD ROUND: migrations 515 to 519
 
-**After** the second round is live and its first hour was good. Nothing here is pushed, applied or deployed. The full check passed on this commit on 30 December 2026: 370 scenario files, 2,153 passed, 0 failed. The rest of step 0 (mock-guard, bundles, build, backup) is still to do. No payment, payout, refund or WhatsApp sending changes.
+**After** the second round is live and its first hour was good. Nothing here is pushed, applied or deployed. The full check passed on the same files (`d9dd613`) on 30 December 2026: 370 scenario files, 2,153 passed, 0 failed. The rest of step 0 (mock-guard, bundles, build, backup) is still to do. No payment, payout, refund or WhatsApp sending changes.
 
-- **Commit to deploy:** `d9dd61372dbad1635b741c797622b58dab2c165d`. The app, the migrations and the functions are the same as in `f2169f5`. Only the database check changed
+- **Commit to deploy:** `f0e807f51345ce23cda0e9af713dafce7bbb47e5`. Every file is the same as in `d9dd613`, so the full check's result counts for it
 - **What is in it:** the Plan and usage fix, one permanent ID for each person, the Ivy Club membership ID, who is interested in a shipment, the two profile cards, and a grouped bell.
 - **Production database:** at migration 514. Step 1 checks it.
 
@@ -261,7 +275,7 @@ If people report the plan fault before you get here, 515 stands on its own. Ask 
 
 ## The order, third round
 
-0. In a clean copy of the commit, set up as in [VERIFY_FRESH_COPY.md](VERIFY_FRESH_COPY.md): `pnpm verify:db`, `pnpm mock-guard`, `node scripts/check-bundles.mjs`, `pnpm build`. Take a database backup.
+0. In a clean copy of the commit, set up as in [VERIFY_FRESH_COPY.md](VERIFY_FRESH_COPY.md): `pnpm verify:db`, `node scripts/mock-guard.mjs --force`, `node scripts/check-bundles.mjs`, `pnpm build`. Take a database backup.
 1. `select max(version) from supabase_migrations.schema_migrations;` must say `20261211000514`.
 2. Run `docs/PREFLIGHT_515_TO_519.sql` in the SQL editor. The first line must say `25 yes, 0 no`. It covers all 8 existing functions these migrations change. Any "no": do not push.
 3. `pnpm db:push`. 516 gives an ID to every account in one go, and new sign-ups wait while it runs. Choose a quiet hour.
