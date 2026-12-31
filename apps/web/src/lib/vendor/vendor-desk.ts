@@ -7,6 +7,9 @@ import type {
   VendorQuoteKind,
   VendorQuoteStatus,
 } from './types';
+import type { JobTone } from '../app/buyer-jobs';
+import { timeLeft } from '../app/needs-you';
+import { summaryLines } from '../readable';
 import type { ServiceRateCard, VendorProfileDraft } from './types';
 
 export const DESK_FILTERS: Array<{ id: VendorDeskFilter; label: string }> = [
@@ -89,8 +92,8 @@ export function filterDeskLeads(
     }
     const haystack = [
       lead.title,
-      lead.summary,
-      lead.area,
+      ...summaryLines(lead.summary),
+      lead.area ?? '',
       lead.categoryName,
       lead.buyerAlias ?? '',
       lead.activeQuote?.status ?? '',
@@ -107,47 +110,52 @@ export function quoteNextAction(quote: {
 }): string {
   switch (quote.status) {
     case 'sent':
-      return 'Waiting for the buyer to view';
+      return 'Waiting for the buyer to open it';
     case 'viewed':
-      return 'Buyer saw it — wait or revise';
+      return 'The buyer has seen it. Wait, or change your price';
     case 'countered':
-      return 'Buyer countered — revise or ask a question';
+      return 'The buyer made an offer. Change your price or ask a question';
     case 'accepted':
-      return 'Accepted — open Bookings';
+      return 'Accepted. Open Bookings';
     case 'declined':
-      return 'Declined — review and move on';
+      return 'The buyer chose another vendor';
     case 'expired':
-      return 'Expired — send a fresh quote if the lead is open';
+      return 'Expired. Send a new quote if the lead is open';
     case 'withdrawn':
-      return 'Withdrawn — send a new quote if needed';
+      return 'Withdrawn. Send a new quote if needed';
     default:
       return 'Check the lead';
   }
 }
 
-export function formatExpiryCountdown(expiresAt: string | null | undefined, nowMs = Date.now()): string | null {
-  if (!expiresAt) {
-    return null;
-  }
-  const end = Date.parse(expiresAt);
-  if (Number.isNaN(end)) {
-    return null;
-  }
-  const delta = end - nowMs;
-  if (delta <= 0) {
-    return 'Expired';
-  }
-  const minutes = Math.floor(delta / 60_000);
-  if (minutes < 60) {
-    return `${minutes}m left`;
-  }
-  const hours = Math.floor(minutes / 60);
-  if (hours < 48) {
-    return `${hours}h left`;
-  }
-  const days = Math.floor(hours / 24);
-  return `${days}d left`;
+const LEAD_WORDS: Record<VendorLeadStatus, { label: string; tone: JobTone }> = {
+  new: { label: 'New', tone: 'info' },
+  questioned: { label: 'Talking', tone: 'info' },
+  quoted: { label: 'Quoted', tone: 'wait' },
+  accepted: { label: 'Accepted', tone: 'good' },
+  booked: { label: 'Booked', tone: 'good' },
+  completed: { label: 'Completed', tone: 'good' },
+  declined: { label: 'Declined', tone: 'quiet' },
+  expired: { label: 'Expired', tone: 'quiet' },
+  cancelled: { label: 'Cancelled', tone: 'quiet' },
+};
+
+/** Where a lead stands, in plain words, with the time left while it can still be answered: "New · 5 h left". */
+export function leadPill(lead: VendorLead, now: number): { label: string; tone: JobTone } {
+  if (lead.underReview) return { label: 'Under review', tone: 'wait' };
+  if (lead.closed === 'completed') return LEAD_WORDS.completed;
+  const words = LEAD_WORDS[lead.status] ?? LEAD_WORDS.new;
+  const left = leadWaits(lead) ? timeLeft(lead.expiresAt, now) : null;
+  return left ? { ...words, label: `${words.label} · ${left} left` } : words;
 }
+
+/** The buyer has not chosen yet and the lead has not ended, so a quote can still be sent or changed. */
+export const leadWaits = (lead: Pick<VendorLead, 'status' | 'closed'>): boolean => !lead.closed && ['new', 'quoted', 'questioned'].includes(lead.status);
+
+export const QUOTE_KIND: Record<VendorQuoteKind, string> = { custom: 'Standard', instant: 'Standard', rate_card: 'From your rate card', inspection_offer: 'Visit offer' };
+export const QUOTE_STATUS: Record<VendorQuoteStatus, string> = {
+  sent: 'Sent', viewed: 'Seen by the buyer', countered: 'The buyer made an offer', accepted: 'Accepted', declined: 'Not chosen', expired: 'Expired', withdrawn: 'Withdrawn',
+};
 
 export function rateCardPriceForLead(
   draft: VendorProfileDraft,

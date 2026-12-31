@@ -1,5 +1,6 @@
 import { jobsWith } from './buyer-jobs';
 import type { AppRequest } from './types';
+import { vendorStep } from '../vendor/next-step';
 import type { VendorBooking } from '../vendor/types';
 
 /** A list's filters. An empty value means "no filter". The search text `q` stays out of the address. */
@@ -118,7 +119,7 @@ export function filterVendorBookings(
     if (f.status && b.status !== f.status) return false;
     if (!inRange(b.when, f.range, now)) return false;
     if (f.tab && vendorBookingTab(b, now) !== f.tab) return false;
-    return matchesSearch(f.q, [b.title, b.serviceName, b.slotLabel]);
+    return matchesSearch(f.q, [b.title, b.serviceName, b.slotLabel, b.area]);
   });
 }
 
@@ -131,26 +132,29 @@ export const VENDOR_TABS = [
   { value: 'disputed', label: 'Disputed' },
 ] as const;
 
-export type VendorTab = (typeof VENDOR_TABS)[number]['value'];
+/** `older` has no tab of its own: it is the line under Needs action. */
+export type VendorTab = (typeof VENDOR_TABS)[number]['value'] | 'older';
 
-/** Next actions that are only a wait or a status, so there is nothing for the vendor to do. */
-function isWaitOnly(key: string): boolean {
-  return key.startsWith('waiting_') || key.startsWith('booking_') || ['payout_status', 'extra_work_pending', 'confirm_or_dispute'].includes(key);
-}
+const RECENT_MS = 90 * 24 * 60 * 60 * 1000;
+/** An inspection visit that ended without the job, as the old inspection records say it. */
+const STOPPED = ['CANCELLED', 'DECLINED', 'EXPIRED', 'VENDOR_NO_SHOW', 'BUYER_NO_SHOW'];
+
+/** The later of the visit and the day it was booked. */
+const lastDay = (b: VendorBooking) => Math.max(Date.parse(b.visitAt ?? '') || 0, Date.parse(b.when) || 0);
 
 /** The one tab a booking belongs to. */
 export function vendorBookingTab(b: VendorBooking, now: number): VendorTab {
   const stage = b.currentStage ?? '';
   if (stage === 'disputed') return 'disputed';
-  if (b.status === 'cancelled' || ['cancelled', 'expired'].includes(stage)) return 'cancelled';
+  if (b.status === 'cancelled' || ['cancelled', 'expired'].includes(stage) || STOPPED.includes(b.rawStatus ?? '')) return 'cancelled';
   if (b.status === 'done' || stage === 'done') return 'completed';
-  if (b.nextActionKey && !isWaitOnly(b.nextActionKey)) return 'needs_action';
+  if (vendorStep(b)?.yours) return now - lastDay(b) > RECENT_MS ? 'older' : 'needs_action';
   if (b.visitAt && Date.parse(b.visitAt) > now && (stage === 'visit' || stage === 'inspection_fee' || stage === 'vendor_chosen')) return 'upcoming';
   return 'in_progress';
 }
 
 export function vendorTabCounts(bookings: VendorBooking[], now: number): Record<VendorTab, number> {
-  const out: Record<VendorTab, number> = { needs_action: 0, upcoming: 0, in_progress: 0, completed: 0, cancelled: 0, disputed: 0 };
+  const out: Record<VendorTab, number> = { needs_action: 0, older: 0, upcoming: 0, in_progress: 0, completed: 0, cancelled: 0, disputed: 0 };
   for (const b of bookings) out[vendorBookingTab(b, now)] += 1;
   return out;
 }
@@ -166,24 +170,4 @@ export function vendorEarnings(bookings: VendorBooking[]): { owedMinor: number; 
     (sum, b) => ({ owedMinor: sum.owedMinor + (b.owedMinor ?? 0), paidOutMinor: sum.paidOutMinor + (b.paidOutMinor ?? 0) }),
     { owedMinor: 0, paidOutMinor: 0 },
   );
-}
-
-const NEXT_LABELS: Record<string, string> = {
-  set_visit_time: 'Set the visit time',
-  vendor_arrive: 'Check in at the visit',
-  vendor_confirm_visit: 'Confirm the visit is done',
-  respond_visit_change: 'Answer a reschedule request',
-  send_job_price: 'Send the job price',
-  respond_skip_request: 'Answer a skip request',
-  respond_to_job_counter: 'Answer the price counter',
-  respond_change_request: 'Answer the change request',
-  mark_job_done: 'Mark the job done',
-  vendor_in_service: 'Start or finish the job',
-};
-
-/** The vendor's next step in plain words. */
-export function vendorNextLabel(key: string | null | undefined): string | null {
-  if (!key) return null;
-  if (isWaitOnly(key)) return null;
-  return NEXT_LABELS[key] ?? key.replaceAll('_', ' ').replace(/^./, (c) => c.toUpperCase());
 }

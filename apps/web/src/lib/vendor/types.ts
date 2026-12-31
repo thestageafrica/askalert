@@ -258,7 +258,8 @@ export type VendorLead = {
   categorySlug: string;
   categoryName: string;
   title: string;
-  area: string;
+  /** The area's name. Null when the request has none. */
+  area: string | null;
   summary: string;
   status: VendorLeadStatus;
   /** A dispute on the lead's booking is open or being reviewed. */
@@ -304,6 +305,8 @@ export type VendorBooking = {
   slotLabel?: string | null;
   serviceSlug?: string | null;
   serviceName?: string | null;
+  /** The area's name, from the lead for the same request. */
+  area?: string | null;
   visitAt?: string | null;
   /** Who asked to move the visit, while the answer is still waiting. */
   visitChangeBy?: 'buyer' | 'vendor' | null;
@@ -314,12 +317,10 @@ export type VendorBooking = {
 };
 
 export type VendorDashboardStats = {
-  openLeads: number;
   quotesSent: number;
   bookings: number;
   responseRate: number;
   acceptanceRate: number;
-  timeToFirstQuoteMinutes: number | null;
 };
 
 export type VendorDeskFilter =

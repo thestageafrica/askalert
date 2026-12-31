@@ -70,7 +70,8 @@ const DROP = /^(?:mode|budget|max(?:imum)? budget|[a-z]+_id)\b\s*(?::|up to|not 
 /** One part of a line. Null when it says nothing a person needs. */
 function cleanPart(raw: string): { text: string; date: boolean } | null {
   let part = raw.replace(UUID, '').trim();
-  if (!part || DROP.test(part)) return null;
+  // Older requests lost their date to the phone number filter: there is nothing left to show.
+  if (!part || DROP.test(part) || LOST_DATE.test(part)) return null;
   const date = /^20\d\d-\d\d-\d\d/.test(part);
   const { words, places } = known();
   const whole = words.get(part) ?? places.get(part);
@@ -84,6 +85,8 @@ function cleanPart(raw: string): { text: string; date: boolean } | null {
     .trim();
   return part ? { text: part, date } : null;
 }
+
+const LOST_DATE = /^(?:(?:needed|when|date|start)[^:]*:\s*)?\[number hidden\](?::\d\d)?$/i;
 
 /** The request as short lines: no internal words, no slugs, no raw dates, no empty bullets. */
 export function summaryLines(raw: string | null | undefined): string[] {
@@ -102,6 +105,12 @@ export function summaryLines(raw: string | null | undefined): string[] {
     }
   }
   return [...new Set(out)];
+}
+
+/** The value after "Label:" on one line of the request, or null. */
+export function summaryField(raw: string | null | undefined, label: string): string | null {
+  const start = `${label.toLowerCase()}:`;
+  return summaryLines(raw).find((line) => line.toLowerCase().startsWith(start))?.slice(start.length).trim() || null;
 }
 
 /** Can this be shown as a title as it is? */

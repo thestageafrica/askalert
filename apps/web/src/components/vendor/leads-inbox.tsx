@@ -3,9 +3,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { leadsUnlocked } from '@askalert/db';
-import { Button, Input, cn } from '@askalert/ui';
-import { createMoney, formatNaira } from '@askalert/payments/browser';
-import { usePlanStore } from '../../lib/app/plan-store';
+import { Button, cn } from '@askalert/ui';
+import { countOf } from '@askalert/core';
+import { useVendorPlanAllowances } from '../../lib/vendor/use-vendor-plan-allowances';
 import { useVendorStore } from '../../lib/vendor/vendor-store';
 import type { VendorDeskFilter, VendorLead } from '../../lib/vendor/types';
 import { webSupabaseEnabled } from '../../lib/supabase-browser';
@@ -13,14 +13,12 @@ import {
   DESK_FILTERS,
   deskFilterForLead,
   filterDeskLeads,
-  formatExpiryCountdown,
 } from '../../lib/vendor/vendor-desk';
 import { VendorStatusPanel } from './vendor-status-panel';
 import { LeadDetailPanel } from './lead-detail-panel';
-import { askSummaryField, askSummaryServices, askSummaryShortTitle } from '../../lib/format-ask-summary';
 import { EmptyState } from '../app/empty-state';
-import { ListCardBody, listCardClass } from '../app/list-card';
-import { LEAD_STEPS, leadNote, leadStep, placeName } from '../../lib/app/list-cards';
+import { ChipTabs } from '../app/chip-tabs';
+import { LeadCard } from './lead-card';
 
 export function LeadsInbox() {
   const router = useRouter();
@@ -37,10 +35,13 @@ export function LeadsInbox() {
     ready,
     deskLoading,
     deskError,
+    leadsState,
     refreshDesk,
     usingMockFallback,
   } = useVendorStore();
-  const { check } = usePlanStore();
+  const { leadRemaining, leadLimit } = useVendorPlanAllowances();
+  /** What the vendor tapped on the card, so the lead opens on that form. */
+  const [start, setStart] = useState<{ id: string; form: 'quote' | 'decline' } | null>(null);
   const [filter, setFilter] = useState<VendorDeskFilter>(initialFilter);
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(focusId);
@@ -122,8 +123,7 @@ export function LeadsInbox() {
     return (
       <div className="space-y-4">
         <div>
-          <p className="text-xs font-bold uppercase tracking-wide text-orange-text">Vendor desk</p>
-          <h1 className="mt-2 text-3xl font-extrabold tracking-tight">Leads</h1>
+          <h1 className="text-3xl font-extrabold tracking-tight">Leads</h1>
           <p className="mt-2 text-sm text-muted-foreground">Leads open when you are approved.</p>
         </div>
         <VendorStatusPanel />
@@ -136,7 +136,8 @@ export function LeadsInbox() {
     );
   }
 
-  const selectLead = (lead: VendorLead) => {
+  const selectLead = (lead: VendorLead, form?: 'quote' | 'decline') => {
+    setStart(form ? { id: lead.id, form } : null);
     setSelectedId(lead.id);
     setToast(null);
     const params = new URLSearchParams(searchParams.toString());
@@ -145,36 +146,21 @@ export function LeadsInbox() {
     router.replace(`/vendor/leads/?${params.toString()}`, { scroll: false });
   };
 
-  const remaining = check('send_whatsapp').remaining;
-
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="text-xs font-bold uppercase tracking-wide text-orange-text">Vendor desk</p>
-          <h1 className="mt-2 text-3xl font-extrabold tracking-tight">Leads</h1>
-          <p className="mt-2 text-sm text-muted-foreground">
-            {usingMockFallback
-              ? 'Demo mode — labelled sample leads for local development.'
-              : webSupabaseEnabled()
-                ? 'Live leads from AskAlert matching. Quotes stay under Quoted after refresh.'
-                : 'Connect Supabase for live leads.'}
-            {remaining != null ? ` ${remaining} lead alerts left this month.` : null}
-          </p>
+      <div className={cn(selected && 'hidden md:block')}>
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="text-3xl font-extrabold tracking-tight">Leads</h1>
+          <div className="flex">
+            <Button href="/vendor/quotes/" variant="ghost" className="min-h-11 px-3">Quotes & Deals</Button>
+            <Button variant="ghost" className="min-h-11 px-3" aria-label="Refresh" disabled={deskLoading || !webSupabaseEnabled()} onClick={() => void refreshDesk()}>
+              <svg aria-hidden viewBox="0 0 24 24" className={cn('size-5', deskLoading && 'motion-safe:animate-spin')} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6" /></svg>
+            </Button>
+          </div>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Button href="/vendor/quotes/" variant="secondary" className="min-h-11">
-            Quotes & Deals
-          </Button>
-          <Button
-            variant="ghost"
-            className="min-h-11"
-            disabled={deskLoading || !webSupabaseEnabled()}
-            onClick={() => void refreshDesk()}
-          >
-            {deskLoading ? 'Refreshing…' : 'Refresh'}
-          </Button>
-        </div>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {usingMockFallback ? 'Demo mode: sample leads for local development.' : `${leadLimit > 0 ? `${countOf(leadRemaining, 'lead alert')} left this month. ` : ''}Lead alerts are WhatsApp messages about new leads.`}
+        </p>
       </div>
 
       {offline ? (
@@ -198,38 +184,17 @@ export function LeadsInbox() {
         </p>
       ) : null}
 
-      <div className="flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Lead filters">
-        {DESK_FILTERS.map((item) => {
-          const active = filter === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              className={cn(
-                'min-h-11 shrink-0 rounded-full px-3.5 text-sm font-bold transition',
-                active
-                  ? 'bg-orange-500 text-navy-900'
-                  : 'border border-border/60 bg-card text-muted-foreground hover:text-foreground',
-              )}
-              onClick={() => setFilter(item.id)}
-            >
-              {item.label}
-              <span className="ml-1.5 text-xs opacity-80">{filterCounts[item.id]}</span>
-            </button>
-          );
-        })}
+      <div className={cn('space-y-3', selected && 'hidden md:block')}>
+        <ChipTabs label="Lead filters" value={filter} onChange={(id) => setFilter(id as VendorDeskFilter)} tabs={DESK_FILTERS.map((item) => ({ value: item.id, label: item.label, count: filterCounts[item.id] }))} />
+        <input type="search" aria-label="Search leads" value={query} maxLength={80} onChange={(event) => setQuery(event.target.value)} placeholder="Search by area, service or title"
+          className="min-h-11 w-full rounded-full border border-border bg-card px-4 text-base text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500" />
       </div>
 
-      <Input
-        label="Search leads"
-        value={query}
-        onChange={(event) => setQuery(event.target.value)}
-        placeholder="Area, category, buyer alias…"
-      />
-
-      {leads.length === 0 && !deskLoading ? (
+      {leads.length === 0 && leadsState === 'loading' ? (
+        <ul aria-busy="true" aria-label="Loading your leads" className="space-y-3">
+          {[1, 2, 3].map((n) => <li key={n} className="h-44 rounded-[1.4rem] bg-border/50 motion-safe:animate-pulse" />)}
+        </ul>
+      ) : leads.length === 0 && leadsState === 'failed' ? null : leads.length === 0 ? (
         <EmptyState
           title="No leads yet"
           description="AskAlert sends leads here when a buyer asks for a service you cover in an area you serve. Check your services and areas."
@@ -245,7 +210,7 @@ export function LeadsInbox() {
             {filtered.length === 0 ? (
               <EmptyState
                 title={`No ${DESK_FILTERS.find((item) => item.id === filter)?.label.toLowerCase()} leads`}
-                description="Try another filter, clear search, or refresh the desk."
+                description="Try another tab, or clear the search."
                 action={
                   <Button variant="secondary" onClick={() => setFilter('open')}>
                     Show open leads
@@ -257,14 +222,7 @@ export function LeadsInbox() {
                 <ul className="space-y-3" aria-label="Lead list">
                   {filtered.map((lead) => (
                     <li key={lead.id}>
-                      <button
-                        type="button"
-                        className={cn(listCardClass, selected?.id === lead.id && 'border-orange-500 ring-1 ring-orange-500')}
-                        aria-current={selected?.id === lead.id ? 'true' : undefined}
-                        onClick={() => selectLead(lead)}
-                      >
-                        <LeadCardBody lead={lead} nowMs={nowMs} />
-                      </button>
+                      <LeadCard lead={lead} now={nowMs} selected={selected?.id === lead.id} onOpen={(form) => selectLead(lead, form)} />
                     </li>
                   ))}
                 </ul>
@@ -280,17 +238,16 @@ export function LeadsInbox() {
           >
             {selected ? (
               <div className="space-y-3">
-                <button
-                  type="button"
-                  className="min-h-11 text-sm font-bold text-orange-text md:hidden"
-                  onClick={() => {
+                <LeadDetailPanel
+                  lead={selected}
+                  start={start?.id === selected.id ? start.form : null}
+                  onAskStatus={setToast}
+                  onBack={() => {
                     setSelectedId(null);
+                    setStart(null);
                     router.replace('/vendor/leads/', { scroll: false });
                   }}
-                >
-                  ← Back to list
-                </button>
-                <LeadDetailPanel lead={selected} onAskStatus={setToast} />
+                />
               </div>
             ) : (
               <div className="hidden rounded-[1.5rem] border border-dashed border-border/60 bg-card p-6 md:block">
@@ -304,33 +261,5 @@ export function LeadsInbox() {
         </div>
       )}
     </div>
-  );
-}
-
-function LeadCardBody({ lead, nowMs }: { lead: VendorLead; nowMs: number }) {
-  const expiry = formatExpiryCountdown(lead.expiresAt, nowMs);
-  const step = leadStep(lead.status, lead.closed);
-  const note = leadNote(lead);
-  return (
-    <ListCardBody
-      eyebrow={[lead.categoryName, lead.matchedByTeam ? 'Matched by the AskAlert team' : null, lead.unread ? 'New to you' : null, lead.chatId ? 'Chat' : null].filter(Boolean).join(' · ')}
-      title={askSummaryShortTitle(lead.summary, lead.title)}
-      badge={
-        lead.underReview ? (
-          <span className="rounded-full bg-warning/20 px-2.5 py-1 text-[11px] font-bold text-navy-900 dark:text-surface">Under review</span>
-        ) : expiry && step !== null && step < 2 ? (
-          <span className="rounded-full bg-card-muted px-2.5 py-1 text-[11px] font-bold text-muted-foreground">{expiry}</span>
-        ) : null
-      }
-      facts={[
-        { label: 'Service', value: askSummaryServices(lead.summary) },
-        { label: 'Needed', value: askSummaryField(lead.summary, 'Needed') },
-        { label: 'Area', value: placeName(lead.area) },
-        { label: 'Your quote', value: lead.activeQuote ? formatNaira(createMoney(lead.activeQuote.amountMinor)) : null },
-      ]}
-      progress={step === null ? null : { label: 'Lead progress', steps: LEAD_STEPS, current: step }}
-      note={note.text}
-      actionNeeded={note.actionNeeded}
-    />
   );
 }

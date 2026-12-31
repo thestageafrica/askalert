@@ -40,44 +40,8 @@ export async function openLeadChat(client: AskAlertSupabase, leadId: string): Pr
   return error || !parsed.success ? null : parsed.data.conversation_id;
 }
 
-const leadBookingSchema = z
-  .object({
-    booking_id: z.string(),
-    request_id: z.string(),
-    current_stage: z.string(),
-    visit_at: z.string().nullable().optional(),
-    amount_minor: z.number().int(),
-    next_action_key: z.string().nullable().optional(),
-  })
-  .nullable();
-export type LeadBooking = {
-  bookingId: string;
-  requestId: string;
-  currentStage: string;
-  visitAt: string | null;
-  amountMinor: number;
-  nextActionKey: string | null;
-};
-
-/** The booking for a lead. `null` when there is none; `undefined` when it could not be loaded. */
-export async function fetchLeadBooking(client: AskAlertSupabase, leadId: string): Promise<LeadBooking | null | undefined> {
-  const { data, error } = await remote(client).rpc('vendor_lead_booking', { p_lead_id: leadId });
-  const parsed = leadBookingSchema.safeParse(data ?? null);
-  if (error || !parsed.success) return undefined;
-  const r = parsed.data;
-  if (!r) return null;
-  return {
-    bookingId: r.booking_id,
-    requestId: r.request_id,
-    currentStage: r.current_stage,
-    visitAt: r.visit_at ?? null,
-    amountMinor: r.amount_minor,
-    nextActionKey: r.next_action_key ?? null,
-  };
-}
-
 /** The stage in plain words for chips and cards. */
-export const STAGE_LABELS: Record<string, string> = {
+const STAGE_LABELS: Record<string, string> = {
   request_sent: 'Request sent',
   quotes: 'Quotes',
   vendor_chosen: 'Chosen by the buyer',

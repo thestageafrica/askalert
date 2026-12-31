@@ -10,8 +10,8 @@ import type { VendorLeadPhoto } from '../../lib/vendor/types';
 export function LeadPhotos({ photos }: { photos: readonly VendorLeadPhoto[] }) {
   const [open, setOpen] = useState<string | null>(null);
   return (
-    <div className="mt-4">
-      <p className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Photos</p>
+    <section aria-label="Photos">
+      <h3 className="text-base font-extrabold text-foreground">Photos ({photos.length})</h3>
       <ul className="mt-2 flex gap-2 overflow-x-auto p-0.5 pb-1">
         {photos.map((photo, i) => (
           <li key={photo.path ?? photo.url} className="shrink-0">
@@ -27,6 +27,6 @@ export function LeadPhotos({ photos }: { photos: readonly VendorLeadPhoto[] }) {
         <ImageViewer startId={open} onClose={() => setOpen(null)}
           images={photos.map((p) => ({ id: p.path ?? p.url, alt: 'Photo from the buyer', status: 'From the buyer', load: () => (p.path ? privateFileUrl(REQUEST_BUCKET, p.path) : Promise.resolve(p.url)) }))} />
       ) : null}
-    </div>
+    </section>
   );
 }

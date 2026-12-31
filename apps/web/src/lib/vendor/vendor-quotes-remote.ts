@@ -12,7 +12,7 @@ import type {
   VendorLeadPhoto,
   VendorQuote,
 } from './types';
-import { askSummaryShortTitle } from '../format-ask-summary';
+import { areaLabel, categoryLabel, readableTitle } from '../readable';
 import { asQuoteKind, asQuoteStatus, mapDbLeadStatus } from './vendor-desk';
 
 function remote(client: AskAlertSupabase): SupabaseClient {
@@ -91,7 +91,7 @@ const leadDetailSchema = z.object({
     })
     .nullable()
     .optional(),
-  items: z.array(z.record(z.string(), z.unknown())).default([]),
+  items: z.array(z.object({ service_slug: z.string().optional().catch(undefined), quantity: z.number().optional().catch(undefined) })).default([]),
   quotes: z.array(quoteRowSchema).default([]),
   buyer_brief: z
     .object({
@@ -134,12 +134,10 @@ const remoteBookingRowSchema = z.object({
 });
 
 const dashboardStatsSchema = z.object({
-  open_leads: z.number().int().optional(),
   quotes_sent: z.number().int().optional(),
   bookings: z.number().int().optional(),
   response_rate: z.number().optional(),
   acceptance_rate: z.number().optional(),
-  time_to_first_quote_minutes: z.number().nullable().optional(),
 });
 
 function payloadString(payload: Record<string, unknown>, key: string): string | null {
@@ -200,17 +198,12 @@ function mapQuote(row: z.infer<typeof quoteRowSchema>): VendorQuote {
   };
 }
 
-export function remoteLeadToVendorLead(row: z.infer<typeof remoteLeadRowSchema>): VendorLead {
+export function remoteLeadToVendorLead(row: z.infer<typeof remoteLeadRowSchema>, items?: Parameters<typeof readableTitle>[0]['items']): VendorLead {
   const payload = row.payload ?? {};
-  const summary =
-    payloadString(payload, 'summary') ??
-    payloadString(payload, 'title') ??
-    'New lead';
-  const title = askSummaryShortTitle(summary, 'New lead');
-  const categorySlug =
-    row.category_slug ??
-    (typeof payload.categorySlug === 'string' ? payload.categorySlug : 'service');
-  const categoryName = categorySlug.replace(/-/g, ' ');
+  const summary = payloadString(payload, 'summary') ?? payloadString(payload, 'title') ?? '';
+  const categorySlug = row.category_slug ?? payloadString(payload, 'categorySlug') ?? '';
+  const categoryName = categoryLabel(categorySlug);
+  const title = readableTitle({ title: payloadString(payload, 'title'), items, summary, categorySlug, categoryName });
   const activeQuote = row.active_quote
     ? {
         id: row.active_quote.id,
@@ -226,11 +219,7 @@ export function remoteLeadToVendorLead(row: z.infer<typeof remoteLeadRowSchema>)
     categorySlug,
     categoryName,
     title,
-    area:
-      row.area_slug?.replace(/^lagos:/, '') ??
-      (typeof payload.areaSlug === 'string'
-        ? payload.areaSlug.replace(/^lagos:/, '')
-        : 'Lekki'),
+    area: areaLabel(row.area_slug ?? payloadString(payload, 'areaSlug')),
     summary,
     status: mapDbLeadStatus(row.status, activeQuote),
     createdAt: row.created_at,
@@ -239,12 +228,10 @@ export function remoteLeadToVendorLead(row: z.infer<typeof remoteLeadRowSchema>)
     unread: row.status === 'sent',
     matchedByTeam: row.matched_by_team === true,
     requestId: row.request_id ?? null,
-    buyerAlias: payloadString(payload, 'buyerAlias') ?? payloadString(payload, 'buyer_alias') ?? 'Buyer',
+    buyerAlias: payloadString(payload, 'buyerAlias') ?? payloadString(payload, 'buyer_alias'),
     photos: payloadPhotos(payload),
     transcript: payloadString(payload, 'transcript'),
-    deadline:
-      payloadString(payload, 'deadline') ??
-      (typeof payload.deadline === 'string' ? payload.deadline : null),
+    deadline: payloadString(payload, 'deadline'),
     activeQuote,
   };
 }
@@ -260,7 +247,7 @@ export async function listRemoteVendorLeads(
   if (!parsed.success) {
     return { ok: false, error: 'Leads came back in an unexpected format.' };
   }
-  return { ok: true, leads: parsed.data.map(remoteLeadToVendorLead) };
+  return { ok: true, leads: parsed.data.map((row) => remoteLeadToVendorLead(row)) };
 }
 
 /** Photos the buyer sent with the request, once each has been checked. Links work for ten minutes. */
@@ -318,7 +305,7 @@ export async function getRemoteVendorLead(
           valid_until: active.validUntil,
         }
       : null,
-  });
+  }, row.items.map((item) => ({ serviceSlug: item.service_slug, quantity: item.quantity })));
   return {
     ok: true,
     lead: {
@@ -476,7 +463,7 @@ export async function listRemoteVendorBookings(
     return {
       id: row.id,
       leadId: row.request_id ?? row.id,
-      title: row.summary,
+      title: readableTitle({ title: row.summary, summary: row.summary, categorySlug: row.service_slug, categoryName: row.service_name }),
       amountMinor: row.total_minor,
       when: row.scheduled_at ?? row.created_at,
       status: done ? 'done' : cancelled ? 'cancelled' : row.status === 'paid' ? 'paid' : 'upcoming',
@@ -592,12 +579,10 @@ export async function fetchRemoteVendorDashboardStats(
   return {
     ok: true,
     stats: {
-      openLeads: parsed.data.open_leads ?? 0,
       quotesSent: parsed.data.quotes_sent ?? 0,
       bookings: parsed.data.bookings ?? 0,
       responseRate: parsed.data.response_rate ?? 0,
       acceptanceRate: parsed.data.acceptance_rate ?? 0,
-      timeToFirstQuoteMinutes: parsed.data.time_to_first_quote_minutes ?? null,
     },
   };
 }

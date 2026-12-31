@@ -352,9 +352,22 @@ export function timelineLabel(kind: string): string {
 
 const EMAIL_PATTERN = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
 const NUMBER_PATTERN = /\+?[0-9](?:[ ()-]{0,2}[0-9]){8,}/g;
+const ISO_DAY = '20[2-4][0-9]-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])';
+const DAY_FIRST = '(?:0[1-9]|[12][0-9]|3[01])-(?:0[1-9]|1[0-2])-20[2-4][0-9]';
+const TIME = '[T ]{1,2}(?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9](?:\\.[0-9]{1,6})?)?(?:Z|[+-](?:0[0-9]|1[0-4]):?[0-5][0-9])?';
+/** A real date, with its time, that does not continue a number. It is set aside so its digits are not read as a phone number. */
+const DATE_PATTERN = new RegExp(`(?<![0-9+][ ()-]{0,2})((?:${ISO_DAY}|${DAY_FIRST}))((?:${TIME})?)(?![0-9])`, 'g');
+const ASIDE = String.fromCharCode(1);
+const NEXT_DATE = new RegExp(`(${ASIDE}[ -]{1,3})(${ISO_DAY})(?![0-9])`, 'g');
 
 export function redactContactText(text: string): string {
-  return text.replace(EMAIL_PATTERN, '[email hidden]').replace(NUMBER_PATTERN, '[number hidden]');
+  return text
+    .replaceAll(ASIDE, '')
+    .replace(EMAIL_PATTERN, '[email hidden]')
+    .replace(DATE_PATTERN, `${ASIDE}$1${ASIDE}$2${ASIDE}`)
+    .replace(NEXT_DATE, `$1$2${ASIDE}`)
+    .replace(NUMBER_PATTERN, '[number hidden]')
+    .replaceAll(ASIDE, '');
 }
 
 /** True when the text holds an email or a phone-like number. Mirrors the message check in SQL. */

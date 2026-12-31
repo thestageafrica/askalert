@@ -91,6 +91,8 @@ export function VendorBottomNav({ chatUnread = 0 }: { chatUnread?: number }) {
       aria-label="Vendor app"
       className={cn(
         'fixed inset-x-0 bottom-0 z-40 px-3 transition-transform duration-300 ease-out lg:hidden',
+        // A lead has its own buttons at the bottom of a phone.
+        'max-md:[[data-action-bar]_&]:hidden',
         'pb-[max(0.55rem,env(safe-area-inset-bottom))]',
         hidden ? 'translate-y-[120%]' : 'translate-y-0',
       )}

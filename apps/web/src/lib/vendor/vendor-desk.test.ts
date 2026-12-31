@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   deskFilterForLead,
   filterDeskLeads,
-  formatExpiryCountdown,
+  leadPill,
   mapDbLeadStatus,
   openQuotesAndDeals,
   quoteNextAction,
@@ -76,10 +76,12 @@ describe('vendor desk filters', () => {
     expect(rows[0]?.nextAction).toBe(quoteNextAction({ status: 'viewed' }));
   });
 
-  it('formats expiry countdowns', () => {
+  it('says where a lead stands in plain words, with the time left while it can be answered', () => {
     const now = Date.parse('2026-12-06T12:00:00.000Z');
-    expect(formatExpiryCountdown('2026-12-06T13:00:00.000Z', now)).toBe('1h left');
-    expect(formatExpiryCountdown('2026-12-06T11:00:00.000Z', now)).toBe('Expired');
+    const soon = '2026-12-06T17:30:00.000Z';
+    const say = (over: Partial<VendorLead> & Pick<VendorLead, 'status'>) => leadPill(lead({ id: 'x', expiresAt: soon, ...over }), now).label;
+    expect([say({ status: 'new' }), say({ status: 'questioned' }), say({ status: 'quoted' }), say({ status: 'accepted' }), say({ status: 'expired' }), say({ status: 'expired', closed: 'completed' }), say({ status: 'booked', underReview: true })])
+      .toEqual(['New · 5 h left', 'Talking · 5 h left', 'Quoted · 5 h left', 'Accepted', 'Expired', 'Completed', 'Under review']);
   });
 });
 

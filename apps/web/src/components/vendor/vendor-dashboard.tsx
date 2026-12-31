@@ -1,59 +1,42 @@
 'use client';
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { leadsUnlocked } from '@askalert/db';
-import { Button, cn } from '@askalert/ui';
 import { createMoney, formatNaira } from '@askalert/payments/browser';
+import { Button, cn } from '@askalert/ui';
 import { usePlanStore } from '../../lib/app/plan-store';
-import { useVendorStore } from '../../lib/vendor/vendor-store';
-import { useVendorPlanAllowances } from '../../lib/vendor/use-vendor-plan-allowances';
-import { VendorStatusPanel } from './vendor-status-panel';
-import { askSummaryShortTitle } from '../../lib/format-ask-summary';
-import { EarningsSnapshot } from './earnings-snapshot';
-import { authClient } from '../../lib/auth/supabase-auth';
-import { getVendorBankState } from '../../lib/vendor/vendor-bank-remote';
-import { placeName } from '../../lib/app/list-cards';
 import { useUnreadTotal } from '../../lib/app/use-unread-total';
-import { HomeHeading, HomeHero, HomeMeter, greeting, homeCard, homeRow } from '../app/home-parts';
-import { ChannelCard } from '../app/channel-card';
-import { ClubHomeEntry } from '../club/home-entry';
+import { authClient } from '../../lib/auth/supabase-auth';
+import { visitTime } from '../../lib/readable';
+import { earningTotals } from '../../lib/vendor/earnings-remote';
+import { vendorStep } from '../../lib/vendor/next-step';
+import { useVendorPlanAllowances } from '../../lib/vendor/use-vendor-plan-allowances';
+import { getVendorBankState } from '../../lib/vendor/vendor-bank-remote';
+import { leadPill } from '../../lib/vendor/vendor-desk';
+import { useVendorStore } from '../../lib/vendor/vendor-store';
+import { bookingHref, doNext, leadHref, leadsToAnswer, upcomingJobs, type DoNext } from '../../lib/vendor/vendor-work';
 import { FromAskAlert } from '../app/blog-parts';
-import { InviteColleagues } from './invite-colleagues';
+import { ChannelCard } from '../app/channel-card';
+import { HomeHeading, HomeHero, HomeMeter, greeting, homeCard, homeRow } from '../app/home-parts';
+import { HomeSlot } from '../app/home-slot';
+import { Pill } from '../app/job-pill';
 import { PlugBanner } from '../app/plug-parts';
 import { WhatsAppWindowCard } from '../app/whatsapp-window';
-
-function timeAgo(iso: string): string {
-  const diff = Date.now() - Date.parse(iso);
-  const mins = Math.floor(diff / 60_000);
-  if (mins < 1) return 'just now';
-  if (mins < 60) return `${mins}m ago`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h ago`;
-  const days = Math.floor(hrs / 24);
-  return `${days}d ago`;
-}
+import { ClubHomeEntry } from '../club/home-entry';
+import { InviteColleagues } from './invite-colleagues';
+import { useEarnings } from './use-earnings';
+import { VendorStatusPanel } from './vendor-status-panel';
 
 export function VendorDashboard() {
-  const {
-    draft,
-    leads,
-    bookings,
-    openLeads,
-    dashboardStats,
-    deskError,
-    refreshDesk,
-    isOnboardingComplete,
-    ready,
-    usingMockFallback,
-  } = useVendorStore();
+  const { draft, leads, bookings, dashboardStats, deskError, refreshDesk, isOnboardingComplete, ready, usingMockFallback, leadsState, bookingsState } = useVendorStore();
   const { planName, ready: planReady } = usePlanStore();
-  const { chatRemaining, chatLimit, chatLabel, chatCovered, leadRemaining, leadLimit, leadLabel } =
-    useVendorPlanAllowances();
+  const { leadRemaining, leadLimit } = useVendorPlanAllowances();
+  const { rows: earnings, reload: reloadEarnings } = useEarnings();
   const unlocked = leadsUnlocked(draft.status);
-  const unreadChats = useUnreadTotal('vendor');
-  // The payout account is confirmed on the server (name checked), not typed into the draft.
+  const unread = useUnreadTotal('vendor');
   const [channel, setChannel] = useState(false);
+  // The payout account is confirmed on the server (name checked), not typed into the draft.
   const [bankConfirmed, setBankConfirmed] = useState(false);
   useEffect(() => {
     const client = authClient();
@@ -62,23 +45,6 @@ export function VendorDashboard() {
       if (r.ok) setBankConfirmed(Boolean(r.data.account));
     });
   }, []);
-
-  const needsReply = useMemo(
-    () =>
-      leads
-        .filter((lead) => lead.status === 'new' || lead.status === 'questioned' || lead.unread),
-    [leads],
-  );
-
-  const upcomingBookings = useMemo(
-    () =>
-      bookings
-        .filter((b) => b.status === 'upcoming' || b.status === 'awaiting_payment' || b.status === 'paid'),
-    [bookings],
-  );
-
-  const openCount = unlocked ? (dashboardStats?.openLeads ?? openLeads) : 0;
-  const quotesSent = dashboardStats?.quotesSent ?? leads.filter((lead) => lead.activeQuote).length;
 
   /* Loading skeleton */
   if (!ready) {
@@ -112,19 +78,14 @@ export function VendorDashboard() {
     );
   }
 
-  /* Primary CTA logic */
-  let nextActionHref = '/vendor/leads/';
-  let nextActionLabel = 'Open leads';
-  if (!unlocked) {
-    nextActionHref = '/vendor/profile/';
-    nextActionLabel = 'Finish profile to get approved';
-  } else if (needsReply.length > 0) {
-    const first = needsReply[0]!;
-    nextActionHref = `/vendor/leads/?lead=${encodeURIComponent(first.id)}`;
-    nextActionLabel = 'Reply to the first one';
-  } else if (openCount > 0) {
-    nextActionLabel = `Open leads (${openCount})`;
-  }
+  const now = Date.now();
+  const answer = leadsToAnswer(leads);
+  const jobs = upcomingJobs(bookings, now);
+  const next = unlocked ? doNext(leads, bookings, unread, now) : [];
+  const quotesSent = dashboardStats?.quotesSent;
+  const totals = earnings ? earningTotals(earnings, now) : null;
+  const money = (minor: number | undefined) => (minor === undefined ? '—' : formatNaira(createMoney(minor)));
+  const count = (known: boolean, n: number | undefined) => (known && n !== undefined ? String(n) : '—');
 
   const verificationLabel = (() => {
     if (draft.status === 'approved') return 'ID checked';
@@ -179,175 +140,194 @@ export function VendorDashboard() {
   return (
     <div className="space-y-6 lg:space-y-8">
       <HomeHero image="/brand/askalert-images-2.jpg" flip className="-mx-4 -mt-6 rounded-b-3xl px-4 pb-6 pt-6 md:mx-0 md:mt-0 md:rounded-3xl md:p-6 lg:p-8">
-        <div className="flex flex-wrap items-center justify-between gap-2 text-sm font-semibold text-surface/85">
-          <p>{greeting(new Date().getHours())}, {displayName}</p>
-          <p className="flex flex-wrap gap-2 text-xs font-bold">
-            <span className="rounded-full border border-surface/25 px-3 py-1">{verificationLabel}</span>
+        <div className="flex items-start justify-between gap-3">
+          <p className="min-w-0 text-base font-bold text-surface">{greeting(new Date().getHours())}, {displayName}</p>
+          <p className="flex shrink-0 flex-col items-end gap-1 text-xs font-bold">
+            <span className={cn('rounded-full border px-3 py-1', draft.status === 'approved' ? 'border-success text-success' : 'border-surface/25 text-surface')}>{verificationLabel}</span>
             {usingMockFallback ? <span className="rounded-full border border-surface/25 px-3 py-1">Demo mode</span> : null}
           </p>
         </div>
-        <h1 className="mt-3 max-w-2xl text-balance text-2xl font-extrabold tracking-tight lg:text-4xl">
-          {!unlocked
-            ? 'Finish your profile to open leads'
-            : needsReply.length > 0
-              ? `${needsReply.length} lead${needsReply.length === 1 ? ' is' : 's are'} waiting for your reply`
-              : openCount > 0
-                ? `${openCount} open lead${openCount === 1 ? '' : 's'} for you`
-                : 'You are all caught up'}
-        </h1>
-        <div className="mt-5 flex flex-wrap gap-3">
-          <Button href={nextActionHref}>{nextActionLabel}</Button>
-          {unlocked ? <Button href="/vendor/availability/" variant="ghost" className="border-surface/30 text-surface hover:bg-surface/10 dark:hover:bg-surface/10">Set your hours</Button> : null}
-        </div>
+        {unlocked ? (
+          <div className="mt-5">
+            <h1 className="text-sm font-semibold text-surface/85">Waiting to be paid out</h1>
+            <p className="mt-1 text-4xl font-extrabold tabular-nums tracking-tight text-surface">{money(totals?.waitingMinor)}</p>
+            {earnings === null ? (
+              <p className="flex min-h-11 items-center gap-2 text-sm text-surface/85">Could not load your earnings. <button type="button" onClick={() => void reloadEarnings()} className="min-h-11 font-bold text-orange-400 underline underline-offset-4">Try again</button></p>
+            ) : <p className="mt-1 text-sm font-semibold text-surface/85">{money(totals?.monthMinor)} paid this month</p>}
+          </div>
+        ) : (
+          <div className="mt-4">
+            <h1 className="max-w-2xl text-balance text-2xl font-extrabold tracking-tight lg:text-4xl">Finish your profile to open leads</h1>
+            <Button href="/vendor/profile/" className="mt-4">Finish profile to get approved</Button>
+          </div>
+        )}
       </HomeHero>
-
-      <WhatsAppWindowCard side="vendor" onChannel={setChannel} />
 
       <VendorStatusPanel />
 
       {deskError ? (
         <div className={cn(homeCard, 'p-4 text-sm')} role="alert">
           <p className="font-semibold">{deskError}</p>
-          <Button className="mt-2" variant="secondary" onClick={() => void refreshDesk()}>Retry</Button>
+          <Button className="mt-2" variant="secondary" onClick={() => void refreshDesk()}>Try again</Button>
         </div>
       ) : null}
 
       <ul className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
-        <Figure label="Open leads" value={unlocked ? String(openCount) : 'Locked'} href="/vendor/leads/" accent={openCount > 0} />
-        <Figure label="Unread chats" value={unlocked ? String(unreadChats) : '—'} href="/vendor/chat/" accent={unreadChats > 0} />
-        <Figure label="Quotes sent" value={unlocked ? String(quotesSent) : '—'} href="/vendor/quotes/" />
-        <Figure label="Upcoming jobs" value={String(upcomingBookings.length)} href="/vendor/bookings/" />
+        <Figure label="Leads to answer" value={unlocked ? count(leadsState === 'ready', answer.length) : 'Locked'} href="/vendor/leads/" accent={answer.length > 0} />
+        <Figure label="Unread messages" value={unlocked ? String(unread) : '—'} href="/vendor/chat/" accent={unread > 0} />
+        <Figure label="Upcoming jobs" value={count(bookingsState === 'ready', jobs.length)} href="/vendor/bookings/" />
+        <Figure label="Quotes sent" value={unlocked ? count(true, quotesSent) : '—'} href="/vendor/quotes/" />
       </ul>
 
-      <div className="grid grid-cols-1 gap-7 lg:grid-cols-[minmax(0,1fr)_21rem] lg:items-start lg:gap-8">
-        <div className="min-w-0 space-y-7">
-          <section aria-labelledby="leads-heading">
-            <HomeHeading id="leads-heading" title="Leads to answer" href={unlocked ? '/vendor/leads/' : undefined} />
-            {!unlocked ? (
-              <Quiet>Leads open once your account is approved.</Quiet>
-            ) : needsReply.length === 0 ? (
-              <Quiet>No lead is waiting for you.</Quiet>
-            ) : (
-              <ul className="space-y-2">
-                {needsReply.slice(0, 4).map((lead) => (
-                  <li key={lead.id}>
-                    <Link href={`/vendor/leads/?lead=${encodeURIComponent(lead.id)}`} className={homeRow}>
-                      <span className="min-w-0">
-                        <span className="block truncate text-sm font-extrabold text-foreground">{askSummaryShortTitle(lead.summary, lead.categoryName || lead.title)}</span>
-                        <span className="mt-0.5 block text-xs text-muted-foreground">{placeName(lead.area) ?? lead.area}{lead.createdAt ? ` · ${timeAgo(lead.createdAt)}` : ''}</span>
-                      </span>
-                      <span className={cn('shrink-0 rounded-full px-3 py-1 text-xs font-bold', lead.status === 'new' || lead.unread ? 'bg-orange-500 text-navy-900' : 'bg-card-muted text-muted-foreground')}>
-                        {lead.status === 'new' ? 'New' : lead.unread ? 'Unread' : 'Question'}
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
+      <WhatsAppWindowCard side="vendor" onChannel={setChannel} />
 
-          <section aria-labelledby="jobs-heading">
-            <HomeHeading id="jobs-heading" title="Upcoming jobs" href="/vendor/bookings/" />
-            {upcomingBookings.length === 0 ? <Quiet>No job is booked yet.</Quiet> : (
-              <ul className="space-y-2">
-                {upcomingBookings.slice(0, 4).map((booking) => (
-                  <li key={booking.id}>
-                    <Link href="/vendor/bookings/" className={homeRow}>
-                      <span className="min-w-0">
-                        <span className="block truncate text-sm font-extrabold text-foreground">{booking.title}</span>
-                        <span className="mt-0.5 block text-xs text-muted-foreground">
-                          {booking.scheduledAt ? new Date(booking.scheduledAt).toLocaleString('en-NG', { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : booking.when} · {formatNaira(createMoney(booking.amountMinor))}
-                        </span>
-                      </span>
-                      <span className="shrink-0 rounded-full bg-card-muted px-3 py-1 text-xs font-bold text-muted-foreground">{JOB[booking.status] ?? booking.status.replaceAll('_', ' ')}</span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
+      {next.length > 0 ? (
+        <section aria-labelledby="next-heading">
+          <HomeHeading id="next-heading" title="Do next" />
+          <ul className={cn(homeCard, 'divide-y divide-border/60 px-4')}>
+            {next.map((row) => (
+              <li key={row.id}>
+                <Link href={row.href} className="flex min-h-16 items-center gap-3 py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500">
+                  <NextIcon kind={row.kind} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-extrabold text-foreground">{row.title}</span>
+                    <span className="mt-0.5 block text-xs text-muted-foreground">{row.reason}</span>
+                  </span>
+                  <span aria-hidden className="text-lg text-muted-foreground">›</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : unlocked && leadsState === 'ready' && bookingsState === 'ready' ? <Quiet>You are all caught up</Quiet> : null}
 
-          {dashboardStats && unlocked && quotesSent > 0 ? (
-            <section aria-labelledby="results-heading">
-              <HomeHeading id="results-heading" title="How you are doing" />
-              <dl className={cn(homeCard, 'grid grid-cols-3 divide-x divide-border/60 py-4 text-center')}>
-                {([
-                  ['Leads opened', `${Math.round(dashboardStats.responseRate * 100)}%`],
-                  ['Quotes accepted', `${Math.round(dashboardStats.acceptanceRate * 100)}%`],
-                  ['First quote after', dashboardStats.timeToFirstQuoteMinutes == null ? '—' : duration(dashboardStats.timeToFirstQuoteMinutes)],
-                ] as const).map(([label, value]) => <div key={label} className="flex flex-col-reverse px-2"><dt className="mt-1 text-xs text-muted-foreground">{label}</dt><dd className="text-xl font-extrabold tabular-nums text-foreground">{value}</dd></div>)}
-              </dl>
-            </section>
-          ) : null}
+      <section aria-labelledby="leads-heading">
+        <HomeHeading id="leads-heading" title="Leads to answer" href={unlocked ? '/vendor/leads/' : undefined} />
+        {!unlocked ? <Quiet>Leads open once your account is approved.</Quiet>
+          : leadsState === 'loading' ? <Rows label="Loading your leads" />
+          : answer.length === 0 ? <Quiet>No lead is waiting for you.</Quiet> : (
+          <ul className="space-y-2">
+            {answer.slice(0, 4).map((lead) => {
+              const pill = leadPill(lead, now);
+              return (
+                <li key={lead.id}>
+                  <Link href={leadHref(lead.id)} className={homeRow}>
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-extrabold text-foreground">{lead.title}</span>
+                      <span className="mt-0.5 block truncate text-xs text-muted-foreground">{[lead.categoryName === lead.title ? null : lead.categoryName, lead.area ?? 'Area not given'].filter(Boolean).join(' · ')}</span>
+                    </span>
+                    <Pill tone={pill.tone}>{pill.label}</Pill>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
+      <section aria-labelledby="jobs-heading">
+        <HomeHeading id="jobs-heading" title="Upcoming jobs" href="/vendor/bookings/" />
+        {bookingsState === 'loading' ? <Rows label="Loading your jobs" /> : jobs.length === 0 ? <Quiet>No job is booked yet.</Quiet> : (
+          <ul className="space-y-2">
+            {jobs.slice(0, 4).map((job) => {
+              const step = vendorStep(job);
+              const place = [job.area, visitTime(job.visitAt) ?? 'Visit time not set yet'].filter(Boolean).join(' · ');
+              return (
+                <li key={job.id}>
+                  <Link href={bookingHref(job)} className={homeRow}>
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-extrabold text-foreground">{job.title}</span>
+                      <span className="mt-0.5 block text-xs text-muted-foreground">{place}{job.amountMinor > 0 && job.kind !== 'inspection' ? ` · ${formatNaira(createMoney(job.amountMinor))}` : ''}</span>
+                    </span>
+                    <Pill tone={step?.tone ?? 'quiet'} className="max-w-[45%] text-center">{step?.label ?? 'Open'}</Pill>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
+      {dashboardStats && unlocked && dashboardStats.quotesSent > 0 ? (
+        <section aria-labelledby="results-heading">
+          <HomeHeading id="results-heading" title="How you are doing" />
+          <dl className={cn(homeCard, 'grid grid-cols-2 divide-x divide-border/60 py-4 text-center')}>
+            {([['Leads opened', dashboardStats.responseRate], ['Quotes accepted', dashboardStats.acceptanceRate]] as const).map(([label, share]) => (
+              <div key={label} className="flex flex-col-reverse px-2"><dt className="mt-1 text-xs text-muted-foreground">{label}</dt><dd className="text-xl font-extrabold tabular-nums text-foreground">{Math.round(share * 100)}%</dd></div>
+            ))}
+          </dl>
+        </section>
+      ) : null}
+
+      {unlocked ? (
+        <Link href="/vendor/earnings/" className={homeRow}>
+          <span className="text-sm font-extrabold text-foreground">Earnings<span className="mt-0.5 block text-xs font-normal text-muted-foreground">{money(totals?.paidMinor)} paid out so far</span></span>
+          <span className="shrink-0 text-sm font-bold text-orange-text">See payouts</span>
+        </Link>
+      ) : null}
+
+      {planReady ? (
+        <div className={cn(homeCard, 'px-4 pb-3')}>
+          <p className="flex min-h-11 items-center justify-between gap-3 pb-2 pt-3 text-sm">
+            <span className="min-w-0 text-muted-foreground"><b className="block font-extrabold text-foreground">{planName}</b>{leadLimit > 0 ? `Lead alerts ${leadRemaining} of ${leadLimit} left` : null}</span>
+            <Link href="/vendor/plan/" className="inline-flex min-h-11 shrink-0 items-center font-bold text-orange-text">View plan</Link>
+          </p>
+          {leadLimit > 0 ? <HomeMeter percent={(leadRemaining / leadLimit) * 100} label="Lead alerts left" /> : null}
+          <p className="mt-2 text-xs text-muted-foreground">Lead alerts are WhatsApp messages about new leads.</p>
         </div>
+      ) : <div className="h-24 rounded-3xl bg-border/50 motion-safe:animate-pulse" aria-busy="true" />}
 
-        <div className="min-w-0 space-y-7">
-          <section aria-labelledby="earnings-heading">
-            <HomeHeading id="earnings-heading" title="Earnings" href="/vendor/earnings/" />
-            <div className={cn(homeCard, 'p-4 pt-1')}><EarningsSnapshot /></div>
-          </section>
+      {missing.length ? (
+        <section aria-labelledby="profile-heading">
+          <HomeHeading id="profile-heading" title={`Profile ${strengthPct}% complete`} />
+          <div className={cn(homeCard, 'p-4')}>
+            <HomeMeter percent={strengthPct} label="Profile complete" done={strengthPct === 100} />
+            <ul className="mt-3 divide-y divide-border/60">
+              {missing.map((item) => <li key={item.label}><Link href={item.href} className="flex min-h-11 items-center justify-between gap-3 text-sm font-semibold text-foreground">{item.label}<span className="font-bold text-orange-text">Add</span></Link></li>)}
+            </ul>
+          </div>
+        </section>
+      ) : null}
 
-          <section aria-labelledby="plan-heading">
-            <HomeHeading id="plan-heading" title="Your plan" href="/vendor/plan/" link="View plan" />
-            {planReady ? (
-              <div className={cn(homeCard, 'space-y-4 p-4')}>
-                <p className="text-sm font-bold text-orange-text">{planName}</p>
-                <Allowance label="Chat messages" text={chatLabel} used={chatLimit - chatRemaining} limit={chatLimit} note={chatCovered ? 'Credit pays for the next ones.' : null} />
-                <Allowance label="Lead alerts" text={leadLabel} used={leadLimit - leadRemaining} limit={leadLimit} note={null} />
-              </div>
-            ) : <div className="h-24 rounded-3xl bg-card-muted motion-safe:animate-pulse" aria-busy="true" />}
-          </section>
-
-          {missing.length ? (
-            <section aria-labelledby="profile-heading">
-              <HomeHeading id="profile-heading" title={`Profile ${strengthPct}% complete`} />
-              <div className={cn(homeCard, 'p-4')}>
-                <HomeMeter percent={strengthPct} label="Profile complete" done={strengthPct === 100} />
-                <ul className="mt-3 divide-y divide-border/60">
-                  {missing.map((item) => <li key={item.label}><Link href={item.href} className="flex min-h-11 items-center justify-between gap-3 text-sm font-semibold text-foreground">{item.label}<span className="font-bold text-orange-text">Add</span></Link></li>)}
-                </ul>
-              </div>
-            </section>
-          ) : null}
-        </div>
-      </div>
-      {unlocked ? <InviteColleagues /> : null}
-      <PlugBanner mode="vendor" />
+      {unlocked ? <HomeSlot id="vendor-invite"><InviteColleagues /></HomeSlot> : null}
+      <HomeSlot id="vendor-plug"><PlugBanner mode="vendor" /></HomeSlot>
+      <HomeSlot id="vendor-club"><ClubHomeEntry side="export" /></HomeSlot>
       <FromAskAlert mode="vendor" />
-      <ClubHomeEntry side="export" />
       {channel ? <ChannelCard place="vendor_approved" /> : null}
     </div>
   );
-}
-
-const JOB: Record<string, string> = { upcoming: 'Upcoming', paid: 'Paid', awaiting_payment: 'Waiting for payment' };
-
-function duration(minutes: number): string {
-  if (minutes < 60) return `${Math.round(minutes)} min`;
-  return minutes < 2880 ? `${Math.round(minutes / 60)} h` : `${Math.round(minutes / 1440)} days`;
 }
 
 function Quiet({ children }: { children: ReactNode }) {
   return <p className="rounded-2xl border border-dashed border-border px-4 py-5 text-sm text-muted-foreground">{children}</p>;
 }
 
-function Figure({ label, value, href, accent = false }: { label: string; value: string; href: string; accent?: boolean }) {
+function Rows({ label }: { label: string }) {
+  return <ul aria-busy="true" aria-label={label} className="space-y-2">{[1, 2].map((n) => <li key={n} className="h-16 rounded-2xl bg-border/50 motion-safe:animate-pulse" />)}</ul>;
+}
+
+const ICON: Record<DoNext['kind'], string> = {
+  visit: 'M7 3v3M17 3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z',
+  job: 'M20 6 9 17l-5-5',
+  lead: 'M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z',
+  chat: 'M4 5h16v11H9l-5 4V5Z',
+};
+
+function NextIcon({ kind }: { kind: DoNext['kind'] }) {
   return (
-    <li>
-      <Link href={href} className={cn(homeCard, 'flex h-full flex-col gap-1 p-4 transition hover:border-orange-500/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 motion-safe:hover:-translate-y-0.5', accent && 'border-orange-500/60')}>
-        <span className="text-2xl font-extrabold tabular-nums text-foreground lg:text-3xl">{value}</span>
-        <span className="flex items-center gap-2 text-sm text-muted-foreground">{accent ? <span aria-hidden className="size-2 rounded-full bg-orange-500" /> : null}{label}</span>
-      </Link>
-    </li>
+    <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-orange-500/15 text-orange-text">
+      <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={ICON[kind]} /></svg>
+    </span>
   );
 }
 
-function Allowance({ label, text, used, limit, note }: { label: string; text: string; used: number; limit: number; note: string | null }) {
+function Figure({ label, value, href, accent = false }: { label: string; value: string; href: string; accent?: boolean }) {
   return (
-    <div className="space-y-1.5">
-      <p className="flex justify-between gap-3 text-sm"><span className="text-muted-foreground">{label}</span><span className="font-bold tabular-nums text-foreground">{text}</span></p>
-      {limit > 0 ? <HomeMeter percent={(used / limit) * 100} label={`${label} used`} /> : null}
-      {note ? <p className="text-xs text-muted-foreground">{note}</p> : null}
-    </div>
+    <li>
+      <Link href={href} className={cn(homeCard, 'flex h-full flex-col gap-1 p-4 transition hover:border-orange-500/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500', accent && 'border-2 border-orange-500')}>
+        <span className="text-2xl font-extrabold tabular-nums text-foreground lg:text-3xl">{value}</span>
+        <span className="text-sm text-muted-foreground">{label}</span>
+      </Link>
+    </li>
   );
 }

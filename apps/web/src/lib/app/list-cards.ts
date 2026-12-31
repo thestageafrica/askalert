@@ -4,7 +4,7 @@ import type { VendorBooking, VendorLead } from '../vendor/types';
 /** What the list cards say about a request, a lead and a booking. */
 
 export const REQUEST_STEPS = ['Searching', 'Asking', 'Quotes', 'Booked', 'Completed'] as const;
-export const LEAD_STEPS = ['New', 'Quoted', 'Accepted', 'Booked', 'Completed'] as const;
+export const LEAD_STEPS = ['Asked', 'Quoted', 'Accepted', 'Booked', 'Done'] as const;
 export const BOOKING_STEPS = ['Agree price', 'Work', 'Done'] as const;
 
 export function requestStep(status: AppRequest['status']): number {
@@ -24,9 +24,9 @@ export function leadNote(lead: Pick<VendorLead, 'status' | 'activeQuote' | 'clos
   if (lead.underReview) return { text: 'Under review. AskAlert is looking into the dispute.', actionNeeded: false };
   if (lead.status === 'completed') return { text: 'Job completed.', actionNeeded: false };
   if (lead.status === 'cancelled') return { text: 'The booking was cancelled.', actionNeeded: false };
-  if (lead.closed === 'completed') return { text: 'Job completed. Moved here after 30 days.', actionNeeded: false };
+  if (lead.closed === 'completed') return { text: 'Job completed.', actionNeeded: false };
   if (lead.status === 'declined') return { text: 'This lead was declined.', actionNeeded: false };
-  if (lead.status === 'expired') return { text: 'This lead has expired.', actionNeeded: false };
+  if (lead.status === 'expired') return { text: 'This lead has closed. You can still chat if one was open.', actionNeeded: false };
   if (lead.status === 'accepted') return { text: 'The buyer chose you. Open the booking.', actionNeeded: true };
   if (lead.status === 'booked') return { text: 'Booked. Open the booking to follow the job.', actionNeeded: true };
   if (lead.status === 'questioned') return { text: 'You are talking with the buyer.', actionNeeded: true };

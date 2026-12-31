@@ -1,19 +1,19 @@
 'use client';
 
-import { humanize } from '../../lib/app/humanize';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { leadsUnlocked } from '@askalert/db';
 import { Button, cn } from '@askalert/ui';
 import { createMoney, formatNaira } from '@askalert/payments/browser';
 import { useVendorStore } from '../../lib/vendor/vendor-store';
-import { openQuotesAndDeals } from '../../lib/vendor/vendor-desk';
+import { QUOTE_STATUS, openQuotesAndDeals } from '../../lib/vendor/vendor-desk';
+import { stageLabel } from '../../lib/app/booking-links-remote';
+import { dedupeVendorBookings } from '../../lib/app/list-filters';
+import { bookingHref } from '../../lib/vendor/vendor-work';
 import { vendorChatHref } from '../../lib/app/static-nav';
 import { VendorStatusPanel } from './vendor-status-panel';
 import { EmptyState } from '../app/empty-state';
-import { askSummaryShortTitle } from '../../lib/format-ask-summary';
 import type { VendorLead, VendorQuoteStatus } from '../../lib/vendor/types';
-import { placeName } from '../../lib/app/list-cards';
 
 type DealRow = ReturnType<typeof openQuotesAndDeals>[number];
 
@@ -39,10 +39,10 @@ function primaryAction(row: DealRow): { label: string; href: string } {
   const status = row.quote.status;
 
   if (status === 'accepted' || row.lead.status === 'accepted' || row.lead.status === 'booked') {
-    return { label: 'Booking', href: '/vendor/bookings/' };
+    return { label: 'Booking', href: row.lead.requestId ? bookingHref({ leadId: row.lead.requestId }) : '/vendor/bookings/' };
   }
   if (status === 'countered') {
-    return { label: 'Revise', href: leadHref };
+    return { label: 'Change price', href: leadHref };
   }
   if (row.lead.chatId) {
     return { label: 'Open chat', href: vendorChatHref(row.lead.chatId) };
@@ -58,7 +58,7 @@ function buyerLabel(lead: VendorLead): string {
   if (alias && !/^buyer$/i.test(alias)) {
     return alias.replace(/^buyer\s*[·•\-–:]\s*/i, '').trim() || alias;
   }
-  return askSummaryShortTitle(lead.summary, lead.title);
+  return lead.title;
 }
 
 function formatActivity(iso: string): string {
@@ -75,7 +75,8 @@ function formatActivity(iso: string): string {
 }
 
 export function QuotesDealsView() {
-  const { leads, bookings, draft, ready, usingMockFallback } = useVendorStore();
+  const { leads, bookings: stored, draft, ready, usingMockFallback } = useVendorStore();
+  const bookings = dedupeVendorBookings(stored);
   const rows = openQuotesAndDeals(leads);
   const accepted = rows.filter((row) => row.quote.status === 'accepted' || row.lead.status === 'accepted');
   const open = rows.filter((row) => row.quote.status !== 'accepted' && row.lead.status !== 'accepted');
@@ -151,9 +152,9 @@ export function QuotesDealsView() {
                         key={booking.id}
                         className="rounded-[1.25rem] border border-border/60 bg-card px-4 py-3"
                       >
-                        <p className="font-extrabold">{booking.title}</p>
+                        <Link href={bookingHref(booking)} className="font-extrabold">{booking.title}</Link>
                         <p className="mt-1 text-sm text-muted-foreground">
-                          {formatNaira(createMoney(booking.amountMinor))} · {humanize(booking.status)}
+                          {booking.amountMinor > 0 ? `${formatNaira(createMoney(booking.amountMinor))} · ` : ''}{stageLabel(booking.currentStage)}
                         </p>
                       </li>
                     ))}
@@ -187,7 +188,7 @@ function DealList({ rows }: { rows: DealRow[] }) {
                     </p>
                     <p className="mt-1 text-sm text-muted-foreground">
                       {formatNaira(createMoney(row.quote.amountMinor))}
-                      {row.lead.area ? ` · ${placeName(row.lead.area) ?? row.lead.area}` : ''}
+                      {row.lead.area ? ` · ${row.lead.area}` : ''}
                     </p>
                   </div>
                   <span
@@ -196,7 +197,7 @@ function DealList({ rows }: { rows: DealRow[] }) {
                       statusChipClass(row.quote.status),
                     )}
                   >
-                    {humanize(row.quote.status)}
+                    {QUOTE_STATUS[row.quote.status]}
                   </span>
                 </div>
                 <p className="mt-2 text-xs text-muted-foreground">{row.nextAction}</p>
@@ -252,8 +253,8 @@ function DealList({ rows }: { rows: DealRow[] }) {
                   <td className="px-4 py-3">
                     <p className="font-extrabold text-foreground">{buyerLabel(row.lead)}</p>
                     <p className="text-xs text-muted-foreground">
-                      {askSummaryShortTitle(row.lead.summary, row.lead.title)}
-                      {row.lead.area ? ` · ${placeName(row.lead.area) ?? row.lead.area}` : ''}
+                      {row.lead.title}
+                      {row.lead.area ? ` · ${row.lead.area}` : ''}
                     </p>
                   </td>
                   <td className="px-4 py-3 font-semibold">
@@ -266,7 +267,7 @@ function DealList({ rows }: { rows: DealRow[] }) {
                         statusChipClass(row.quote.status),
                       )}
                     >
-                      {humanize(row.quote.status)}
+                      {QUOTE_STATUS[row.quote.status]}
                     </span>
                   </td>
                   <td className="px-4 py-3 text-muted-foreground">

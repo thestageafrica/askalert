@@ -33,6 +33,7 @@ import {
   listRemoteVendorLeads,
 } from './vendor-quotes-remote';
 import { resolveLead } from './vendor-desk';
+import { leadsToAnswer, mergeLead } from './vendor-work';
 import { submitForReview } from './status';
 import { normalizePersistedDraft } from './migrate-draft';
 import { prepareVendorDocument } from './document-prep';
@@ -84,6 +85,8 @@ type PersistedDraftOnly = {
   draft: VendorProfileDraft;
 };
 
+type ListState = 'loading' | 'ready' | 'failed';
+
 type VendorStore = {
   ready: boolean;
   draft: VendorProfileDraft;
@@ -92,6 +95,9 @@ type VendorStore = {
   dashboardStats: VendorDashboardStats | null;
   deskLoading: boolean;
   deskError: string | null;
+  /** The first load of each list. Once a list has been shown, a failed refresh keeps it. */
+  leadsState: ListState;
+  bookingsState: ListState;
   /** Where the profile is saved. Browser-only when Supabase is not configured. */
   saveState: SaveState;
   saveError: string | null;
@@ -290,6 +296,8 @@ export function VendorStoreProvider({ children }: { children: ReactNode }) {
   const [dashboardStats, setDashboardStats] = useState<VendorDashboardStats | null>(null);
   const [deskLoading, setDeskLoading] = useState(false);
   const [deskError, setDeskError] = useState<string | null>(null);
+  const [leadsState, setLeadsState] = useState<ListState>('loading');
+  const [bookingsState, setBookingsState] = useState<ListState>('loading');
   const [saveState, setSaveState] = useState<SaveState>('idle');
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saveTick, setSaveTick] = useState(0);
@@ -332,15 +340,13 @@ export function VendorStoreProvider({ children }: { children: ReactNode }) {
         setLeads(demoLeads);
         setBookings(demoBookings);
         setUsingMockFallback(true);
+        setLeadsState('ready');
+        setBookingsState('ready');
         setDashboardStats({
-          openLeads: demoLeads.filter(
-            (row) => row.status === 'new' || row.status === 'questioned',
-          ).length,
           quotesSent: demoLeads.filter((row) => row.status === 'quoted' || row.activeQuote).length,
           bookings: demoBookings.length,
           responseRate: 0,
           acceptanceRate: 0,
-          timeToFirstQuoteMinutes: null,
         });
       }
       setLocalReady(true);
@@ -412,20 +418,29 @@ export function VendorStoreProvider({ children }: { children: ReactNode }) {
       setBookings([]);
       setDashboardStats(null);
       setDeskError(null);
+      setLeadsState('ready');
+      setBookingsState('ready');
       return;
     }
     setDeskLoading(true);
+    setLeadsState((s) => (s === 'failed' ? 'loading' : s));
+    setBookingsState((s) => (s === 'failed' ? 'loading' : s));
     const [leadResult, bookingResult, statsResult] = await Promise.all([
       listRemoteVendorLeads(client),
       listRemoteVendorBookings(client),
       fetchRemoteVendorDashboardStats(client),
     ]);
     if (leadResult.ok) {
-      setLeads(leadResult.leads);
+      setLeads((current) => {
+        const before = new Map(current.map((lead) => [lead.id, lead]));
+        return leadResult.leads.map((lead) => mergeLead(before.get(lead.id), lead));
+      });
     }
+    setLeadsState((s) => (leadResult.ok || s === 'ready' ? 'ready' : 'failed'));
     if (bookingResult.ok) {
       setBookings(bookingResult.bookings);
     }
+    setBookingsState((s) => (bookingResult.ok || s === 'ready' ? 'ready' : 'failed'));
     if (statsResult.ok) {
       setDashboardStats(statsResult.stats);
     }
@@ -500,12 +515,10 @@ export function VendorStoreProvider({ children }: { children: ReactNode }) {
       writePersistedDraft(draft);
       writeDemoDesk(leads, bookings);
       setDashboardStats({
-        openLeads: leads.filter((row) => row.status === 'new' || row.status === 'questioned').length,
         quotesSent: leads.filter((row) => row.status === 'quoted' || row.activeQuote).length,
         bookings: bookings.length,
         responseRate: 0,
         acceptanceRate: 0,
-        timeToFirstQuoteMinutes: null,
       });
     }
   }, [ready, remoteActive, localCleared, draft, supabaseOn, leads, bookings]);
@@ -834,16 +847,22 @@ export function VendorStoreProvider({ children }: { children: ReactNode }) {
     return leads.map((lead) => resolveLead(lead, bookings, now));
   }, [leads, bookings]);
 
-  const openLeads =
-    dashboardStats?.openLeads ??
-    deskLeads.filter((lead) => lead.status === 'new' || lead.status === 'questioned').length;
+  const deskBookings = useMemo(() => {
+    const areas = new Map(leads.map((lead) => [lead.requestId, lead.area]));
+    return bookings.map((booking) => ({ ...booking, area: booking.area ?? areas.get(booking.leadId) ?? null }));
+  }, [leads, bookings]);
+
+  // The same number as the Open tab, so a lead that has ended is not counted.
+  const openLeads = useMemo(() => leadsToAnswer(deskLeads).length, [deskLeads]);
 
   const value = useMemo(
     () => ({
       ready,
       draft,
       leads: deskLeads,
-      bookings,
+      bookings: deskBookings,
+      leadsState,
+      bookingsState,
       dashboardStats,
       deskLoading,
       deskError,
@@ -873,7 +892,9 @@ export function VendorStoreProvider({ children }: { children: ReactNode }) {
       ready,
       draft,
       deskLeads,
-      bookings,
+      deskBookings,
+      leadsState,
+      bookingsState,
       dashboardStats,
       deskLoading,
       deskError,

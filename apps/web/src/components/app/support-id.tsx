@@ -38,3 +38,21 @@ export function SupportId({ id }: { id: string | null | undefined }) {
     </section>
   );
 }
+
+/** The same reference as one small line, for the end of a page. */
+export function ReferenceLine({ id }: { id: string | null | undefined }) {
+  const [copied, setCopied] = useState(false);
+  if (!id) return null;
+  return (
+    <p className="flex items-center gap-1 text-xs text-muted-foreground">
+      <span className="min-w-0 break-all">Reference (for support) <span className="select-all font-mono">{id}</span></span>
+      <button type="button" aria-label={copied ? 'Reference copied' : 'Copy the reference'} onClick={() => void navigator.clipboard?.writeText(id).then(() => setCopied(true))}
+        className="flex size-11 shrink-0 items-center justify-center rounded-full text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500">
+        <svg aria-hidden viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          {copied ? <path d="M20 6 9 17l-5-5" /> : <path d="M9 9h12v12H9zM5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" />}
+        </svg>
+      </button>
+      <span aria-live="polite">{copied ? 'Copied' : ''}</span>
+    </p>
+  );
+}

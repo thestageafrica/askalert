@@ -107,7 +107,8 @@ describe('push allowlist', () => {
       keys.add(e.key);
       expect(['buyer', 'vendor']).toContain(e.mode);
       expect(['quotes', 'booking', 'messages', 'reminders', 'locked']).toContain(e.group);
-      expect(e.eventTypes.length).toBeGreaterThan(0);
+      // The staff match notice has no event type of its own: the queue picks it for a vendor_lead that staff matched (migration 513).
+      if (e.key !== 'vendor_team_lead') expect(e.eventTypes.length, e.key).toBeGreaterThan(0);
       expect(e.throttleMinutes).toBeGreaterThanOrEqual(0);
       for (const t of e.eventTypes) {
         expect(pairs.has(`${e.mode}:${t}`), `${e.mode}:${t}`).toBe(false);

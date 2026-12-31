@@ -9,6 +9,7 @@ import {
   type VendorStepId,
 } from '@askalert/db';
 import { Button, cn } from '@askalert/ui';
+import { useApprovedSeen } from '../../lib/vendor/approved-seen';
 import { useVendorStore } from '../../lib/vendor/vendor-store';
 import { MISSING_LABEL_CONTEXT } from '../../lib/vendor/verification';
 
@@ -35,6 +36,8 @@ export function VendorStatusPanel({
 }) {
   const router = useRouter();
   const { draft, submitOnboarding } = useVendorStore();
+  const approved = draft.status === 'approved';
+  const { seen, dismiss } = useApprovedSeen(approved);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -50,7 +53,8 @@ export function VendorStatusPanel({
     [draft.status, draft.reviewReason, draft.reviewItems, draft.verificationTiers],
   );
 
-  if (draft.status === 'draft') {
+  // The good news is said once. Every other state stays on the screen.
+  if (draft.status === 'draft' || (approved && seen !== false)) {
     return null;
   }
 
@@ -79,7 +83,14 @@ export function VendorStatusPanel({
       aria-label="Your vendor status"
       className={cn('rounded-[1.5rem] border p-5 shadow-sm', TONE_CLASS[view.tone])}
     >
-      <h2 className="text-xl font-extrabold tracking-tight text-foreground">{view.headline}</h2>
+      <div className="flex items-start justify-between gap-3">
+        <h2 className="text-xl font-extrabold tracking-tight text-foreground">{view.headline}</h2>
+        {approved ? (
+          <button type="button" onClick={dismiss} aria-label="Close this message" className="-mr-3 -mt-3 flex size-11 shrink-0 items-center justify-center rounded-full text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500">
+            <svg aria-hidden viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>
+          </button>
+        ) : null}
+      </div>
       <p className="mt-2 text-sm text-foreground">{view.body}</p>
 
       {view.tierLabel ? (

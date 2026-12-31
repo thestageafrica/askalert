@@ -86,4 +86,8 @@ describe('maskContactDetails short handle forms', () => {
   ])('leaves %s alone', (input) => {
     expect(maskContactDetails(input).text).toBe(input);
   });
+
+  it('leaves written dates and times alone', () => {
+    for (const text of ['Visit 2026-12-20 09:00', 'Needed 2026-08-07 0900', 'On 09-08-2026 at 07:30', '07-09-2026 08:00-17:00', '2026-12-31T15:17:50Z']) expect(maskContactDetails(text)).toMatchObject({ text, masked: false });
+  });
 });

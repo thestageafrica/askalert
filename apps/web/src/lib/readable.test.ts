@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { areaLabel, categoryLabel, isReadable, readableTitle, summaryLines, visitTime, writtenDate } from './readable';
+import { areaLabel, categoryLabel, isReadable, readableTitle, summaryField, summaryLines, visitTime, writtenDate } from './readable';
 
 const WA = 'home-care · apartment · 3 units of AC servicing · 2026-12-20 · lagos:lekki-phase-1';
 const CONFIRM = 'Please confirm your ask:\n• Home care · Apartment\n• 3 units of AC servicing\n• 2026-12-20 09:00 · lekki-phase-1\n• \n• Mode: relay';
@@ -47,5 +47,11 @@ describe('the cleaned summary', () => {
   it('leaves the buyer’s own words alone', () => {
     expect(summaryLines('Problem: the self-check-in door is stuck')).toEqual(['Problem: the self-check-in door is stuck']);
     expect([areaLabel('lagos:lekki-phase-1'), areaLabel('ikate-elegushi'), areaLabel('')]).toEqual(['Lekki Phase 1', 'Ikate Elegushi', null]);
+  });
+  it('leaves out a date the old filter hid, and finds one line by its name', () => {
+    expect(summaryLines('home-care · apartment · 3 units of AC servicing · [number hidden] · lagos:lekki-phase-1').join(' ')).not.toMatch(/hidden|home-care|lagos:/);
+    expect(summaryLines('• Mode: relay\n• Needed: [number hidden]:00\n• Problem: call [number hidden]')).toEqual(['Problem: call [number hidden]']);
+    expect(summaryField('Needed: 2026-12-20\nProblem: leak', 'Needed')).toBe('20 Dec 2026');
+    expect(summaryField('Problem: leak', 'Needed')).toBeNull();
   });
 });
