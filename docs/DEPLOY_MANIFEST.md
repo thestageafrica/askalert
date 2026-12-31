@@ -7,13 +7,189 @@
 | First | 481 to 504 | `70d6046` | The migrations are in production, as the owner reported |
 | Second | 505 to 514 | `09607d52415b81c5f5e7276d393b42db11b9d6ee` | **Live.** Before it went out: The full database check gave 2,130 passed and 1 failed on `8f2bf93`. That one was a test fault, and only that test changed since |
 | Third | 515 to 519 | `38484ddc18d9e9c79f5f323c87407936de2361fe` | **Live.** Production is at 519. The full database check passed on the same files |
-| Plug follow-up | 520 | In round 4 | Must be applied before `plug_enabled` is switched on. Goes out with round 4 |
-| Round 4 | 520 to 530 | See "ROUND 4" | **Next.** Not pushed, applied or deployed |
-| Round 5 | 531 to 535 | See "ROUND 5" | After round 4. Not pushed, applied or deployed |
+| Plug follow-up | 520 | In round 4 | Must be applied before `plug_enabled` is switched on. Goes out with rounds 4 and 5 |
+| Round 4 | 520 to 530 | See "DEPLOY DAY" | **Next, together with round 5.** Not pushed, applied or deployed |
+| Round 5 | 531 to 535 | See "DEPLOY DAY" | **Next, together with round 4.** Not pushed, applied or deployed |
 
-**GitHub main now:** `38484ddc18d9e9c79f5f323c87407936de2361fe`, the third round's commit. Round 4 comes after it, as a normal push: never force one.
+**GitHub main now:** `38484ddc18d9e9c79f5f323c87407936de2361fe`, the third round's commit. Rounds 4 and 5 come after it, as one normal push: never force one.
 
 The local branches `deploy/round-2` and `deploy/round-3` name the two commits.
+
+# DEPLOY DAY: rounds 4 and 5 together, migrations 520 to 535
+
+**Use this list.** The sections "ROUND 4" and "ROUND 5" below explain each part. Where their steps differ from this list, this list counts. Nothing here is pushed, applied or deployed. Nothing here changes how money moves.
+
+**Commit to deploy.** This prints it. It is the commit that adds the one preflight:
+
+```powershell
+git log -1 --diff-filter=A --format=%H -- docs/PREFLIGHT_520_TO_535.sql
+```
+
+It comes after GitHub main, `38484ddc18d9e9c79f5f323c87407936de2361fe`: a normal push, never a forced one.
+
+## The one list
+
+Do steps 1 to 10 in one quiet hour, in a clean copy of the commit. If a step does not show what it must, stop there. After step 6 the live apps keep working, so you can wait.
+
+| Step | Do | You must see |
+|---|---|---|
+| 0 | The day before, in the clean copy, set up as in [VERIFY_FRESH_COPY.md](VERIFY_FRESH_COPY.md): `pnpm verify:db`, `node scripts/mock-guard.mjs --force`, `node scripts/check-bundles.mjs`, `pnpm build`. Allow about two hours | All pass, on exactly the hash above. **Not done yet on this commit** |
+| 1 | Set the switches as in "Switches and secrets on deploy day" | The column "From step 1" |
+| 2 | Take a database backup | The backup is listed in Supabase |
+| 3 | `select max(version) from supabase_migrations.schema_migrations;` | `20261211000519` |
+| 4 | `docs/PREFLIGHT_520_TO_535.sql` in the SQL editor. It only reads | First line `TOTAL: 84 yes, 0 no`. Any "no": do not push |
+| 5 | Command A, the dry run | **Exactly 16 files**, 520 to 535, as listed below, and nothing else |
+| 6 | Command B, the migrations | 16 applied, no error. The newest version is `20261211000535`. Then smoke test 1 |
+| 7 | Commands C, D and E, for `process-jobs`. Do it straight after step 6 | Admin, Health shows this commit. Then smoke test 2 |
+| 8 | Push the commit to main, once. Cloudflare builds admin and web from the same push. Either may end first | Both builds are green |
+| 9 | Smoke test 3 for admin, smoke test 4 for web | As written there |
+| 10 | The checks on a phone and in Admin, in the order below | As written in [BROWSER_CHECKLIST.md](BROWSER_CHECKLIST.md) |
+| 11 | The next morning: the query in "Smoke tests, round 4" under "The next morning" | Both numbers get smaller each day |
+
+A. The dry run:
+
+```powershell
+pnpm exec supabase db push --remote --dry-run
+```
+
+The 16 files, in this order:
+
+1. `20261211000520_plug_reward_order.sql`
+2. `20261211000521_window_code_and_relay_undo.sql`
+3. `20261211000522_person_cards_membership_id.sql`
+4. `20261211000523_ended_request_no_accept.sql`
+5. `20261211000524_ask_one_vendor.sql`
+6. `20261211000525_admin_vendor_desk.sql`
+7. `20261211000526_admin_dashboard.sql`
+8. `20261211000527_health_page_and_failure_notices.sql`
+9. `20261211000528_run_history_cleanup.sql`
+10. `20261211000529_watchdog_second_wave_once.sql`
+11. `20261211000530_calmer_jobs_and_retention.sql`
+12. `20261211000531_whatsapp_template_final_wording.sql`
+13. `20261211000532_whatsapp_channel.sql`
+14. `20261211000533_channel_post_numbers.sql`
+15. `20261211000534_plug_page.sql`
+16. `20261211000535_prize_page.sql`
+
+B. The migrations:
+
+```powershell
+pnpm db:push
+```
+
+C. The stamp, so the function can say which commit is live:
+
+```powershell
+node scripts/stamp-process-jobs.mjs
+```
+
+D. The function:
+
+```powershell
+npx supabase functions deploy process-jobs --project-ref krrvatcjgytdbsiyvqyh
+```
+
+E. Take the stamp out of the folder again:
+
+```powershell
+git checkout -- supabase/functions/process-jobs/build-info.ts
+```
+
+## Edge Functions, both rounds
+
+**One function: `process-jobs`, deployed once.** Compared file by file with the live commit `38484dd`, no other function and no worker changed.
+
+| Change in `process-jobs` | From |
+|---|---|
+| The code in the WhatsApp pull-up message, the seconds to cancel a message, and the allowlist fix | Round 4 |
+| It no longer runs the desk check each minute, and keeps WhatsApp's own error number | Round 4 |
+| **Migration 531, the templates: yes, it changed this function**, in `outbox-store.ts` and its bundle. It uses a new template in place of a live one, but only after Meta has approved it | Round 5 |
+| The one Channel invitation after a saved request. With the switch off it sends nothing | Round 5 |
+
+**531 before the new `process-jobs`, always.** The new function reads a column that 531 adds. Without it, no template message goes out. So to go back below 531, put the old function back first.
+
+## Switches and secrets on deploy day
+
+Read in production on 31 December 2026. The deploy itself changes no switch that exists today. It adds one, `channel_enabled`, which starts off.
+
+| Switch or secret | Now | From step 1 | After step 10 |
+|---|---|---|---|
+| `plug_enabled` | **ON**, for testing | OFF for the public. See the note | OFF until the lawyer agrees and `PLUG_LINK_SECRET` is set |
+| `plug_referral_code_field` | **ON**, for testing | OFF for the public | OFF, the same reasons |
+| `staged_payout` | **ON**, for testing | OFF for the public | OFF until the wording and the fee are approved |
+| `prize_draw_enabled` | Off | OFF | OFF until the lawyer agrees and `PRIZE_WINNER_KEY` is set |
+| `channel_enabled` | Does not exist yet | Step 6 makes it, OFF | OFF until the Channel exists and its link is saved. See [CHANNEL_RUNBOOK.md](CHANNEL_RUNBOOK.md) |
+| `club_enabled`, `club_payments`, `club_whatsapp_join` | **ON** | Your decision | Your decision. The wording is with the lawyer |
+| `club_dollar_payments`, `club_savings_claims`, `club_uncollected_policy` | Off | OFF | OFF |
+| `demand_rematch_enabled`, `lead_pricing`, `recruit_tasks_enabled`, `recruiter_rewards_enabled`, `vendor_nominations_enabled`, `places_*` | Off | OFF | OFF |
+| `window_prompt_enabled` | ON | As it is | ON |
+| `chat_media_into_whatsapp` | ON | As it is | As it is. Outside the 24-hour window nothing goes, because its template is a draft |
+| Refund job `askalert-process-refunds` | Runs and fails every 5 minutes | Nothing to do | Off since step 6. It stays off |
+| `payment_provider_settings.sandbox` | **On: Flutterwave test mode** | As it is | As it is. Decide the late payment question before it is turned off |
+| `WHATSAPP_REPLY_MODE` | Set | `allowlist` | `allowlist` |
+| `ESCROW_ENABLED` | Not set | Not set | Not set |
+| `CRON_SHARED_SECRET` | Set | Do not change it | The same |
+| `PLUG_LINK_SECRET`, `PRIZE_WINNER_KEY` | Not set | Not needed today | Needed before their switches go on |
+
+**No new secret is needed.**
+
+**Note.** Leaving the three test switches on does not break any step. But they are not limited to testers: every signed-in person sees Plug Track, and every buyer can choose to pay in two parts.
+
+## What the migrations do to the live apps
+
+**The live web, admin and `process-jobs` keep working with 520 to 535 applied.** A test database at 519 was compared with one at 530 and one at 535:
+
+- No function is gone. No function has other arguments, another kind of answer or other access. No existing column changed.
+- Six columns were added to existing tables. The live apps do not read them.
+- The functions round 4 changes are listed in "The live apps with 520 to 530 applied". The only new refusals are an ended request, and staff who add a second vendor to a request for one vendor.
+- Round 5 changes seven functions. For the live apps: `my_plug_track` gives extra fields, which the live page ignores. `my_whatsapp_window` and `vendor_status_notify` answer as before while the Channel is off. The other four only prepare templates that are still drafts, so nothing more and nothing less is sent.
+
+**What round 5 changes with the Channel, the Prize Draw and the legal switches off:** no message, no credit, no draw and no payment changes. These things can be seen:
+
+- `/channel/` and `/community/` exist, and say that they are not open yet.
+- `/app/prize-draw/` and `/vendor/prize-draw/` exist, and say that the draw is not open. Nothing links to them.
+- The website footer and Help ask once per visit if the Channel is on. The answer is "off", and nothing is shown.
+- Admin has the new Channel settings, the post helper, the share words of Plug Track, and 20 template drafts.
+
+**While `plug_enabled` is on,** everybody signed in also sees the new Plug Track page after step 8.
+
+## Smoke tests on deploy day
+
+1. **After the migrations:** the four checks "After the migrations" in "Smoke tests, round 4". The newest version there is now `20261211000535`. Then this. It must give `false`, `0` and `20`:
+
+   ```sql
+   select (select enabled from public.feature_switches where key = 'channel_enabled') as channel_on,
+          (select count(*) from public.channel_invites) as invited,
+          (select count(*) from public.whatsapp_templates where status = 'draft' and name in ('askalert_request_saved', 'askalert_plan_ending', 'askalert_plan_ending_vendor',
+            'askalert_plan_ended', 'askalert_plan_ended_vendor', 'askalert_vendor_lead_v2', 'askalert_booking_paid_buyer', 'askalert_quotes_ready_v2',
+            'askalert_inspection_fee_receipt_v2', 'askalert_chat_message', 'askalert_chat_message_vendor', 'askalert_chat_media', 'askalert_chat_media_vendor',
+            'askalert_booking_update', 'askalert_booking_update_vendor', 'askalert_booking_cancelled', 'askalert_booking_cancelled_vendor',
+            'askalert_refund_update', 'askalert_request_update', 'askalert_security_notice')) as drafts;
+   ```
+
+2. **After `process-jobs`:** the three checks "After process-jobs" in round 4.
+3. **After admin:** the four checks "After admin" in round 4. Then Settings, "Community and Channel" opens and says off.
+4. **After web:** the four checks "After web" in round 4. The sign-up check needs `plug_referral_code_field` off. Then `/channel/` says "Our WhatsApp Channel is not open yet".
+
+## The checks after the push, in order
+
+All from [BROWSER_CHECKLIST.md](BROWSER_CHECKLIST.md). Do the first four on a real Android phone with Chrome.
+
+| Order | Steps | About | Needs |
+|---|---|---|---|
+| 1 | The checkout sheet, 1 to 8 | Paying. Do these first | A booking ready to pay. Steps 2 and 7 need `staged_payout` on. With it off, skip those two |
+| 2 | R01 to R07, R09 to R14 | Requests, saved vendors, ask one vendor | A buyer with old requests, and two vendors |
+| 3 | W01 to W04 | The WhatsApp card and the pull-up | A super admin |
+| 4 | P01 to P05, P07 and P08, then P10 | Plug Track on the phone | `plug_enabled` on for the test. P10 needs the prize switch off |
+| 5 | C01 | The Channel pages while it is off | Nobody signed in |
+| 6 | N01 to N05 | Health, notices and the bell | Super admin and support |
+| 7 | D01 to D05, V01 to V06 | Dashboard and vendors | Super admin, operations, finance, support |
+| 8 | P06, P09, R08 | On a computer | As written there |
+| Later | C02 to C10 | The Channel itself | On the day the Channel opens |
+
+## Go back
+
+In this order, and only as far as needed: web and admin in Cloudflare, then `process-jobs` from `807c384`, then the rollback files one at a time, from 535 down to 520. What does not come back is in the tables of the two rounds.
 
 # FIRST ROUND: migrations 481 to 504
 
@@ -379,6 +555,8 @@ Two separate things. Neither needs the other.
 
 # ROUND 4: G1 to G9, migrations 520 to 530
 
+**Going out together with round 5: follow "DEPLOY DAY" at the top.** The commit, preflight and order here are only for sending round 4 alone.
+
 Everything on local main after the third round. Nothing here is pushed, applied or deployed. Nothing here changes how money moves.
 
 - **Commit to deploy:** the commit with the one checkout sheet (G8), right after the one with migration 530. This prints it:
@@ -569,7 +747,7 @@ So nothing had to be changed for them. Between steps 5 and 7 keep it short all t
 
 # ROUND 5: templates, the WhatsApp Channel, and the Plug Track and Prize Draw pages, migrations 531 to 535
 
-After round 4 is live and its smoke tests pass. Nothing here is pushed, applied or deployed. Nothing here changes how money moves, how credit is earned or spent, or how the prize draw works.
+**Going out together with round 4: follow "DEPLOY DAY" at the top.** The commit, preflight and order here are only for sending round 5 alone, after round 4 is live and its smoke tests pass. Nothing here is pushed, applied or deployed. Nothing here changes how money moves, how credit is earned or spent, or how the prize draw works.
 
 - **Commit to deploy:** the last commit of this round. This prints it:
 
