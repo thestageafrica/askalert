@@ -52,7 +52,7 @@ export const tests = [
       const open = (await ctx.admin.query("select p.proname, has_function_privilege('anon', p.oid, 'execute') as anon, has_function_privilege('authenticated', p.oid, 'execute') as person from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname ~ 'plug'")).rows;
       assert.ok(open.length > 12);
       assert.deepEqual(open.filter((f) => f.anon).map((f) => f.proname), []);
-      assert.deepEqual(open.filter((f) => f.person && !/^(my_plug|plug_(regenerate_code|set_track|share_name|seen_reward|hide_banner|invite_card)|admin_plug)/.test(f.proname)).map((f) => f.proname), []);
+      assert.deepEqual(open.filter((f) => f.person && !/^(my_plug|plug_(regenerate_code|set_track|share_name|seen_reward|hide_banner|invite_card)|admin_plug|admin_save_plug_share_text$)/.test(f.proname)).map((f) => f.proname), []);
     },
   },
   {
@@ -78,7 +78,8 @@ export const tests = [
   {
     name: '481 to 484 come off and go on again, and the seen list is built from the numbers already verified',
     async run(ctx) {
-      const later = readdirSync(new URL('../../../supabase/migrations/', import.meta.url)).filter((f) => /plug|prize/.test(f) && f.slice(0, 14) > '20261211000484').sort().reverse();
+      // 524 asks one vendor through the direct requests of 491, so it steps aside too.
+      const later = readdirSync(new URL('../../../supabase/migrations/', import.meta.url)).filter((f) => /plug|prize|ask_one_vendor/.test(f) && f.slice(0, 14) > '20261211000484').sort().reverse();
       const who = await person(ctx, { verified: true });
       await ctx.admin.query('begin');
       try {

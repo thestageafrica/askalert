@@ -31,6 +31,14 @@ const client = ({ admin, as }) => ({
         const res = await admin.query(`select * from public.${table} where ${column}::text = any ($1)`, [values]);
         return { data: res.rows, error: null };
       },
+      /** Only the form the store uses: `name.eq.x,replaces.eq.x`, with the conditions set before it. */
+      async or(text) {
+        const any = text.split(',').map((part) => part.split('.eq.'));
+        const list = (pairs, from, word) => pairs.map(([k], i) => `${k}::text = $${from + i + 1}`).join(word);
+        const both = where.length ? ` and ${list(where, any.length, ' and ')}` : '';
+        const res = await admin.query(`select * from public.${table} where (${list(any, 0, ' or ')})${both}`, [...any, ...where].map(([, v]) => v));
+        return { data: res.rows, error: null };
+      },
       async maybeSingle() {
         const values = [];
         const bind = (v) => `$${values.push(v)}`;

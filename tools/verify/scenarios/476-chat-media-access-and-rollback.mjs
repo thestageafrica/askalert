@@ -16,9 +16,10 @@ const FILES_IN_ORDER = ['403_chat_media_weights', '404_chat_media_store', '405_c
   '434_whatsapp_quiet_hold_and_undelivered', '435_whatsapp_links_and_promises', '436_chat_block_and_report',
   '442_vendor_portfolio', '443_vendor_cards', '444_staged_payout',
   // Newer ones built on these: 480 has a trigger on a table of 436, 499 and 506 follow the templates of 435, 504 has a trigger
-  // on a column of 406, and 508 adds to 404 and 405.
+  // on a column of 406, 508 adds to 404 and 405, 527 and 530 change the Health rows of 434 and 499, and 531 the messages of 405.
   '480_blocked_people_no_leads', '498_two_part_payment', '499_whatsapp_live_templates', '504_live_notices_and_media_review',
-  '506_live_template_sync_time', '508_photo_relay_whatsapp'];
+  '506_live_template_sync_time', '508_photo_relay_whatsapp',
+  '527_health_page_and_failure_notices', '530_calmer_jobs_and_retention', '531_whatsapp_template_final_wording'];
 
 export const tests = [
   {

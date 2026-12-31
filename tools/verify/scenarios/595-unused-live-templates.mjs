@@ -8,6 +8,8 @@ export const title = 'Unused live templates: the nine are listed with category, 
 
 const NINE = ['vendor_lead_digest', 'plug_reward_earned', 'vendor_document_expiring', 'payout_sent', 'quote_accepted', 'vendor_needs_info', 'vendor_approved', 'account_verified', 'vendor_lead_reminder'].map((n) => `askalert_${n}`);
 const SEVEN = ['chat_message', 'booking_update', 'booking_cancelled', 'refund_update', 'waiting_detail', 'staff_reply', 'request_update'].map((n) => `askalert_${n}`);
+/** Written in 531, and still drafts: nothing sends them until the code and Meta's approval are there. */
+const WRITTEN = ['chat_message', 'booking_update', 'booking_cancelled', 'refund_update', 'request_update'].map((n) => `askalert_${n}`);
 const DRAFTS = ['chat_media', 'plan_ending', 'plan_ended', 'security_notice', 'request_saved'].map((n) => `askalert_${n}`);
 
 export const tests = [
@@ -29,12 +31,12 @@ export const tests = [
     },
   },
   {
-    name: 'Neither the nine nor the seven are in the registry, and the five drafts are not approved',
+    name: 'The nine are not in the registry; of the seven only the five written since are, and every draft is not approved',
     async run({ admin }) {
       const names = (await admin.query('select name from public.whatsapp_templates where name = any($1)', [[...NINE, ...SEVEN]])).rows;
-      assert.deepEqual(names, []);
-      const drafts = (await admin.query("select name, status from public.whatsapp_templates where name = any($1) and language_code = 'en'", [DRAFTS])).rows;
-      assert.deepEqual(drafts.map((r) => r.name).sort(), [...DRAFTS].sort());
+      assert.deepEqual(names.map((r) => r.name).sort(), [...WRITTEN].sort());
+      const drafts = (await admin.query("select name, status from public.whatsapp_templates where name = any($1) and language_code = 'en'", [[...DRAFTS, ...WRITTEN]])).rows;
+      assert.deepEqual(drafts.map((r) => r.name).sort(), [...DRAFTS, ...WRITTEN].sort());
       assert.equal(drafts.some((r) => r.status === 'approved'), false);
     },
   },

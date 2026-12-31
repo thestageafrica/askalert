@@ -10,6 +10,8 @@ const repo = join(import.meta.dirname, '..', '..', '..');
 const REQUEST = '/app/request/open/?id={{1}}';
 const JOB = '/vendor/bookings/detail/?id={{1}}';
 const PAYOUT = '/vendor/account/payout/';
+const CHAT = '/app/chat/open/?id={{1}}';
+const VENDOR_CHAT = '/vendor/chat/open/?id={{1}}';
 /** The page each button must open. */
 const PAGES = {
   askalert_balance_due: REQUEST, askalert_bank_changed: PAYOUT, askalert_bank_review_result: PAYOUT, askalert_booking_confirmed: REQUEST,
@@ -20,7 +22,16 @@ const PAGES = {
   askalert_payment_received_vendor: JOB, askalert_payment_update: REQUEST, askalert_quotes_ready: REQUEST, askalert_request_expired: REQUEST,
   askalert_request_received: REQUEST, askalert_review_request: '/app/request/done/?id={{1}}', askalert_signin_link: '/app/account/',
   askalert_vendor_offer: REQUEST, askalert_visit_late_buyer: REQUEST, askalert_visit_late_vendor: JOB, askalert_visit_photo_ready: REQUEST,
+  // From 531. The claim link is the one that needs its one-time token.
+  askalert_booking_cancelled: REQUEST, askalert_booking_cancelled_vendor: JOB, askalert_booking_paid_buyer: REQUEST,
+  askalert_booking_update: REQUEST, askalert_booking_update_vendor: JOB, askalert_chat_media: CHAT, askalert_chat_media_vendor: VENDOR_CHAT,
+  askalert_chat_message: CHAT, askalert_chat_message_vendor: VENDOR_CHAT, askalert_inspection_fee_receipt_v2: REQUEST,
+  askalert_plan_ended: '/app/plan/', askalert_plan_ended_vendor: '/vendor/plan/', askalert_plan_ending: '/app/plan/',
+  askalert_plan_ending_vendor: '/vendor/plan/', askalert_quotes_ready_v2: REQUEST, askalert_refund_update: REQUEST,
+  askalert_request_saved: '/auth/claim/?token={{1}}', askalert_request_update: REQUEST, askalert_security_notice: '/auth/forgot-password/',
 };
+/** A security notice goes to either side: both use the same sign-in pages. */
+const BOTH = ['askalert_security_notice'];
 const REMOVED = ['quote_accepted', 'vendor_lead_reminder', 'vendor_lead_digest', 'payout_sent', 'account_verified', 'vendor_approved', 'vendor_needs_info',
   'vendor_document_expiring', 'plug_reward_earned', 'plug_reward_earned_vendor'].map((n) => `askalert_${n}`);
 
@@ -34,7 +45,7 @@ export const tests = [
       for (const r of rows) {
         const path = PAGES[r.name].split('?')[0];
         assert.ok(existsSync(join(repo, 'apps/web/src/app', path, 'page.tsx')), path);
-        assert.equal(r.audience, path.startsWith('/vendor/') ? 'vendor' : 'buyer', r.name);
+        assert.equal(r.audience, BOTH.includes(r.name) ? 'both' : path.startsWith('/vendor/') ? 'vendor' : 'buyer', r.name);
       }
     },
   },
@@ -129,16 +140,18 @@ export const tests = [
     async run({ admin }) {
       const read = (name) => (kind, end) => readFileSync(join(repo, `supabase/${kind}/${name}${end}`), 'utf8');
       const sql = read('20261211000435_whatsapp_links_and_promises');
-      // 499 set these texts to the live ones after 435, so it comes off first and goes on last.
-      const live = read('20261211000499_whatsapp_live_templates');
+      // 499 set these texts to the live ones after 435, 527 and 530 changed the Health rows of 499, and 531 the texts again.
+      // The newest comes off first and goes on last.
+      const later = ['499_whatsapp_live_templates', '527_health_page_and_failure_notices', '530_calmer_jobs_and_retention', '531_whatsapp_template_final_wording']
+        .map((n) => read(`20261211000${n}`));
       const state = async () => (await admin.query("select md5(string_agg(name || body || buttons::text || audience, ',' order by name)) as h from public.whatsapp_templates")).rows[0].h;
       const after = await state();
-      await admin.query(live('rollbacks', '.down.sql'));
+      for (const one of [...later].reverse()) await admin.query(one('rollbacks', '.down.sql'));
       await admin.query(sql('rollbacks', '.down.sql'));
       assert.equal((await admin.query('select 1 from public.whatsapp_templates where name = any($1)', [REMOVED])).rowCount, 10);
       assert.equal((await admin.query("select 1 from public.notification_templates where channels ? 'whatsapp'")).rowCount, 2);
       await admin.query(sql('migrations', '.sql'));
-      await admin.query(live('migrations', '.sql'));
+      for (const one of later) await admin.query(one('migrations', '.sql'));
       assert.equal(await state(), after);
     },
   },
