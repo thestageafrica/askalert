@@ -2,8 +2,8 @@
  * The small set of formatting that staff may use in emails and posts. The text is never trusted: every character is escaped
  * first, and only the tags written here can come out, so HTML in the text shows as text.
  *
- * SOURCE OF TRUTH: packages/core/src/rich-text.ts. The copies in packages/emails/src, the Edge Functions' shared folder and the
- * web app's functions folder are written by pnpm emails:sync-edge. No imports.
+ * SOURCE OF TRUTH: packages/core/src/rich-text.ts. The copies in packages/emails/src, the Edge Functions' shared folder
+ * are written by pnpm emails:sync-edge. The blog's Cloudflare function reads this file itself. No imports.
  *
  *   # Heading   ## Smaller   ### Smallest     **bold**   *italic*   [words](https://…)   - list   1. list   > quote   ---
  *   ![what it shows](blog/<id>.webp)  a picture of ours, alone on its line       [[Button words]](https://…)  a button, alone on its line

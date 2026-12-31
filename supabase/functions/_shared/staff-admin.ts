@@ -3,8 +3,8 @@
  * supplies the calls. The database decides limits and who is a super admin; this decides what else is asked.
  */
 
-export type StaffRole = 'admin_super' | 'admin_operations' | 'admin_finance' | 'admin_support' | 'admin_readonly';
-const ROLES: readonly string[] = ['admin_super', 'admin_operations', 'admin_finance', 'admin_support', 'admin_readonly'];
+export type StaffRole = 'admin_super' | 'admin_operations' | 'admin_finance' | 'admin_support' | 'admin_readonly' | 'admin_content_writer';
+const ROLES: readonly string[] = ['admin_super', 'admin_operations', 'admin_finance', 'admin_support', 'admin_readonly', 'admin_content_writer'];
 
 export type EmailProblem = 'malformed' | 'trailing_dot' | 'typo';
 

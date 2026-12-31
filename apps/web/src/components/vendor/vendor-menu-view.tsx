@@ -12,6 +12,7 @@ import { useModeAvatar } from '../../lib/app/use-mode-avatar';
 import { useUnreadTotal } from '../../lib/app/use-unread-total';
 import { useVendorStore } from '../../lib/vendor/vendor-store';
 import { useVendorPlanAllowances } from '../../lib/vendor/use-vendor-plan-allowances';
+import { useMyBlog } from '../app/blog-parts';
 import { Chevron, MenuGroups, MenuHero, MenuShortcuts, MenuSignOut, ModeSwitch, type MenuSection } from '../app/menu-parts';
 import { WalletBalances } from '../app/wallet-balances';
 import { WhatsAppWindowChip } from '../app/whatsapp-window';
@@ -27,6 +28,7 @@ export function VendorMenuView() {
   const { planName, fetchError, ready } = usePlanStore();
   const { chatRemaining, chatLimit, chatLabel, chatCovered, leadRemaining, leadLimit, leadLabel } = useVendorPlanAllowances();
   const [exporter, setExporter] = useState(false);
+  const blog = useMyBlog();
   useEffect(() => {
     void clubRead(accessSchema, 'my_club_access').then((found) => found && setExporter(found.export));
   }, []);
@@ -43,6 +45,7 @@ export function VendorMenuView() {
         { href: '/vendor/disputes/', label: 'Dispute/Support', icon: 'support', note: 'Report a problem with a job' },
         ...(exporter ? [{ href: '/vendor/club/', label: 'Ivy Club', icon: 'club' as const, note: 'Your shipments' }] : []),
         ...(switches?.plug_enabled ? [{ href: '/vendor/plug/', label: 'Plug Track', icon: 'plug' as const, note: 'Invite people and earn' }] : []),
+        ...(blog?.on ? [{ href: '/vendor/blog/', label: 'Blog and updates', icon: 'news' as const, note: 'News, tips and vendor stories', dot: blog.unread }] : []),
       ],
     },
     {

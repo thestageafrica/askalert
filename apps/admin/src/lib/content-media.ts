@@ -28,8 +28,7 @@ async function shrink(file: File, maxBytes: number, maxSide: number, type: 'imag
 }
 
 /** Email programs do not all show WebP, so mail pictures are JPEG. */
-export async function uploadContent(client: AskAlertSupabase, kind: ContentKind, file: File, maxBytes: number): Promise<{ path: string } | { problem: string }> {
-  const type = kind === 'mail' ? 'image/jpeg' : 'image/webp';
+export async function uploadContent(client: AskAlertSupabase, kind: ContentKind, file: File, maxBytes: number, type: 'image/webp' | 'image/jpeg' = kind === 'mail' ? 'image/jpeg' : 'image/webp'): Promise<{ path: string } | { problem: string }> {
   const blob = await shrink(file, maxBytes, kind === 'blog' ? 1280 : 1000, type);
   if (!blob) return { problem: 'Choose a JPG, PNG or WebP picture.' };
   // Some browsers cannot write WebP and give back PNG.

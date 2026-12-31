@@ -30,10 +30,11 @@ const PATHS = {
   person: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 8c.6-3.6 3.4-5.5 7-5.5s6.4 1.9 7 5.5',
   store: 'M4 9l1.5-5h13L20 9M4 9v11h16V9M4 9a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0A2.7 2.7 0 0 0 20 9M10 20v-5h4v5',
   check: 'm5 12.5 4.5 4.5L19 7.5',
+  news: 'M4 4h13v15a1 1 0 0 0 1 1H5a1 1 0 0 1-1-1V4Zm13 4h3v11a1 1 0 0 1-2 0M8 8h5M8 12h5M8 16h5',
 } as const;
 
 export type MenuIconName = keyof typeof PATHS;
-export type MenuItem = { href: string; label: string; icon: MenuIconName; note?: string; badge?: number };
+export type MenuItem = { href: string; label: string; icon: MenuIconName; note?: string; badge?: number; dot?: boolean };
 export type MenuSection = { title: string; items: readonly MenuItem[] };
 
 export function MenuIcon({ name, size = 20 }: { name: MenuIconName; size?: number }) {
@@ -121,6 +122,7 @@ export function MenuGroups({ sections }: { sections: readonly MenuSection[] }) {
                     {item.note ? <span className="block truncate text-xs text-muted-foreground">{item.note}</span> : null}
                   </span>
                   {item.badge ? <Count value={item.badge} /> : null}
+                  {item.dot ? <span role="img" aria-label="New" className="size-2.5 shrink-0 rounded-full bg-orange-500" /> : null}
                   <Chevron />
                 </Link>
               </li>

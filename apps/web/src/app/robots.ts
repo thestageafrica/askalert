@@ -9,8 +9,9 @@ export default function robots(): MetadataRoute.Robots {
     rules: {
       userAgent: '*',
       allow: '/',
-      disallow: ['/app/', '/offline', '/design-system'],
+      disallow: ['/app/', '/offline', '/design-system', '/blog/preview/'],
     },
-    sitemap: `${site}/sitemap.xml`,
+    // The second one is made by the blog's function, so a new post needs no new build.
+    sitemap: [`${site}/sitemap.xml`, `${site}/blog/sitemap.xml`],
   };
 }

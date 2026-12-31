@@ -16,5 +16,10 @@ public_plan_catalog - the landing page and the public plans page show every plan
 prize_public - the public /prize-draw/ page shows the terms and what is needed to check a result; ticket numbers only, a first name only when the winner agreed, an empty list while the switch is off
 channel_public - the public /channel/ and /community/ pages open the WhatsApp Channel or group; returns the on/off state and the two public links only, and no link while the switch is off
 channel_click - counts one visit to those pages per day and place, up to 5,000 a day; keeps nothing about the visitor
+blog_list - the public /blog/ page and the homepage section list published posts, 12 to a page; empty while the switch is off, and without Plug Track posts while that is off
+blog_post - the public page of one published post and three related ones; nothing while the switch is off
+blog_sitemap - addresses and dates of published posts for search engines
+blog_preview - a post that is not out yet, only with the 64-character key from a link that a writer made; it ends after 7 days
+blog_view - adds one to a number for a post and a day, up to 5,000 a day; keeps nothing about the reader
 # Tables a signed-out visitor may read. Scenario 362 fails when anon holds any other table, column or sequence privilege.
 table:site_pages - public legal, contact and header text shown before sign-in (select only; columns slug, content, created_at, updated_at)

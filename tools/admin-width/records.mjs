@@ -8,7 +8,7 @@ const LONG_KEY = 'whatsapp_outbox_dead_letters_requeued_after_provider_timeout';
 export const PAGES = [
   '/', '/agent/', '/agent-modes/', '/announcements/', '/announcements/?link=plug&title=Invite%20friends', '/appeals/', '/areas/', '/audit/', '/avatars/', '/bookings/', `/bookings/detail/?id=${ID}`, '/catalog/', '/catalog-health/', '/categories/', '/channel-post/', '/chat-viewer/', '/club/', '/cost/',
   '/cost/settings/', '/disputes/', '/funnel/', '/health/', '/inspections/', '/mail/', `/mail/?to=${ID}`, `/mail/?id=${ID}`, '/media-checks/', '/messages-review/', '/moderation-review/', '/notifications/', '/payments/', `/payments/detail/?id=${ID}`, '/payouts/', '/plans/',
-  '/plug/', '/pricing/', '/prize-draw/', '/provider-settings/', '/public-pages/', '/public-pages/contact/', '/public-pages/header/', '/public-pages/privacy/', '/public-pages/terms/', '/ratings/', '/reports/fees/',
+  '/plug/', '/posts/', `/posts/?id=${ID}`, '/pricing/', '/prize-draw/', '/provider-settings/', '/public-pages/', '/public-pages/contact/', '/public-pages/header/', '/public-pages/privacy/', '/public-pages/terms/', '/ratings/', '/reports/fees/',
   '/reports/request-cost/', '/reports/vat/', '/reports/wallets/', '/requests/', `/requests/detail/?id=${ID}`, '/rollout/', '/service-switches/', '/settings/', '/simulator/', '/staff/', '/staged-payout/', '/supply/', '/templates/', '/trust/', `/trust/?flag=${ID}`,
   '/usage/', '/usage-costs/', '/users/', `/users/detail/?id=${ID}`, '/vendors/', `/vendors/detail/?id=${ID}`, '/visit-photos/', '/whatsapp/',
 ];
@@ -26,6 +26,14 @@ export const ANSWERS = {
     on: true, promo_on: false, can_write: true, can_set: true, counts: { draft: 1, live: 1, ended: 12 }, settings: { popup_days: 3, approval_over: 5000, batch: 200, domains: ['askalert.com', 'whatsapp.com'] },
     rows: ['live', 'draft'].map((status, i) => ({ id: i ? USER : ID, title: 'Invite friends, earn credit when a friend uses AskAlert', body: 'Share your code.', kinds: ['bell', 'banner', 'popup', 'whatsapp'], category: 'offer', image_path: null, image_alt: '', audience: { who: 'buyers', area: 'lagos:victoria-island', category: LONG_KEY, active_days: 30 },
       link: 'plug', button: 'See my code', starts_at: NOW, ends_at: NOW, status, sent_all: false, reach_app: 1030, reach_whatsapp: 214, in_app: 800, on_whatsapp: 120, seen: 640, clicked: 88, dismissed: 400, mine: true })),
+  },
+  admin_posts: {
+    on: true, plug_on: false, super: true, writers_publish: false, counts: { draft: 2, review: 1, scheduled: 0, published: 4, archived: 1 },
+    rows: ['published', 'review'].map((status, i) => ({ id: i ? USER : ID, slug: 'how-to-choose-a-plumber', title: 'How to choose a plumber and what to ask before the work starts', category: 'tips', byline: 'Ada O.', status, featured: true, pinned: true, updated_at: NOW, at: NOW })),
+  },
+  admin_post_open: {
+    id: ID, slug: 'how-to-choose-a-plumber', title: 'How to choose a plumber', excerpt: 'Five things to ask before the work starts.', body: '## Ask first\n\n- one\n- two\n\n[[See plumbers]](/app/)', category: 'tips', tags: ['home', LONG_KEY], cover: '', cover_alt: '', share_image: '', byline: 'Ada O.', seo_title: '', seo_description: '',
+    featured: false, pinned: false, status: 'draft', publish_at: null, published_at: null, version: 3, can_edit: true, problem: 'cover_needed', revisions: [{ id: ID, title: 'How to choose a plumber', at: NOW, by: 'Support' }],
   },
   admin_mail_home: {
     on: true, can_write: true, can_offer: true, super: true, sent_today: 12, queued: 3, settings: { daily_cap: 40, staff_hour: 30, address: 'Lekki, Lagos' }, templates: [{ id: ID, name: 'Account review', subject: 'About your account review', body: 'Hi {first_name}, we have looked at your account.', category: 'account' }],

@@ -16,6 +16,10 @@ export function RequireAdminAuth({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (access === 'sign_in' || access === 'second_step') router.replace(`/sign-in/?next=${encodeURIComponent(pathname)}`);
   }, [access, pathname, router]);
+  // A writer who signs in lands on the one area they have.
+  useEffect(() => {
+    if (access === 'open' && role === 'content_writer' && pathname === '/') router.replace('/posts/');
+  }, [access, role, pathname, router]);
 
   if (access === 'wait') {
     return (
@@ -36,8 +40,8 @@ export function RequireAdminAuth({ children }: { children: ReactNode }) {
   if (role && !mayOpenPage(role, pathname)) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-navy-950 p-4 text-center text-sm text-surface">
-        <p>Ask a super admin.</p>
-        <Link href="/payments/" className="inline-flex min-h-11 items-center font-bold underline">Go to Payments</Link>
+        <p>{role === 'content_writer' ? 'Your role has the Posts area.' : 'Ask a super admin.'}</p>
+        <Link href={role === 'content_writer' ? '/posts/' : '/payments/'} className="inline-flex min-h-11 items-center font-bold underline">{role === 'content_writer' ? 'Go to Posts' : 'Go to Payments'}</Link>
       </div>
     );
   }

@@ -14,6 +14,7 @@ import { adminBrowserClient } from '../../lib/supabase-browser';
 import { Notice, PageHeader, Panel } from '../admin-ui';
 import { DbSizeCard } from '../db-size-card';
 import { PlanSummaryCard } from '../plan-summary-card';
+import { TopPosts } from '../posts-view';
 import { BarRows, DayLines, Sparkline } from './charts';
 
 type Tile = { key: string; label: string; href?: string; upIsGood?: boolean; money?: boolean; standing?: boolean };
@@ -143,6 +144,7 @@ function Everything({ data, days }: { data: Dashboard; days: string[] }) {
             <Panel title="Waiting with no quote" description="Requests open now, by category. More vendors are needed at the top." actions={<Link href="/supply/" className="inline-flex min-h-11 items-center text-sm font-bold text-orange-text underline">Open the demand board</Link>}>
               <BarRows label="Waiting requests by category" empty="No request is waiting for a quote." rows={(data.waiting ?? []).slice(0, 8).map((w) => ({ ...part(w), note: `${w.vendors} approved ${w.vendors === 1 ? 'vendor' : 'vendors'}` }))} />
             </Panel>
+            <TopPosts />
           </>
         ) : null}
       </div>

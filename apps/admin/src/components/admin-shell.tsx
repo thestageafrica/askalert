@@ -77,6 +77,7 @@ const operations: { title: string; items: NavItem[] }[] = [
     { href: '/club', label: 'Ivy Club', icon: <UsersIcon /> },
     { href: '/plug', label: 'Plug Track', icon: <UsersIcon /> },
     { href: '/prize-draw', label: 'Prize Draw', icon: <UsersIcon /> },
+    { href: '/posts', label: 'Posts', icon: <PagesIcon /> },
     { href: '/announcements', label: 'Announcements', icon: <BellIcon /> },
     { href: '/mail', label: 'Mail', icon: <ChatIcon /> },
     { href: '/channel-post', label: 'Channel post helper', icon: <ChatIcon /> },
@@ -113,6 +114,7 @@ function AdminShellFrame({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { attention, groups } = useAdminNotifications();
   const { role } = useAdminStore();
+  const writer = role === 'content_writer';
   const { user, signOut, supabaseConfigured } = useAdminAuth();
   const emailLabel = user?.email?.split('@')[0] ?? 'Admin';
   const initials = emailLabel.slice(0, 2).toUpperCase();
@@ -231,7 +233,7 @@ function AdminShellFrame({ children }: { children: ReactNode }) {
                 <CloseIcon />
               </button>
             </div>
-            <div className="relative px-3 pt-4 md:hidden"><FindById onFound={() => setMenuOpen(false)} /></div>
+            {writer ? null : <div className="relative px-3 pt-4 md:hidden"><FindById onFound={() => setMenuOpen(false)} /></div>}
             <nav aria-label="Admin mobile" className="relative flex-1 overflow-y-auto px-3 py-4 aa-scroll">
               <NavGroup title="Marketplace" items={marketplace.filter(allowed).map(counted)} pathname={pathname} stacked />
               <hr className="my-4 border-surface/10" />
@@ -269,8 +271,7 @@ function AdminShellFrame({ children }: { children: ReactNode }) {
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
-            <div className="hidden md:block"><FindById /></div>
-            <NotificationBell tone="header" />
+            {writer ? null : <><div className="hidden md:block"><FindById /></div><NotificationBell tone="header" /></>}
             <div className="relative" ref={profileRef}>
               <button
                 type="button"
@@ -303,7 +304,7 @@ function AdminShellFrame({ children }: { children: ReactNode }) {
                       {roleLabels[role]}
                     </p>
                   </div>
-                  <div className="p-1.5">
+                  <div className={cn('p-1.5', writer && 'hidden')}>
                     <Link
                       href="/notifications"
                       className="flex min-h-11 items-center justify-between gap-3 rounded-xl px-3 text-sm font-semibold text-foreground hover:bg-surface-subtle"
@@ -373,7 +374,7 @@ function AdminShellFrame({ children }: { children: ReactNode }) {
                 'flex min-h-0 flex-1 flex-col overflow-hidden',
             )}
           >
-            <RetiredSecretsNotice />
+            {writer ? null : <RetiredSecretsNotice />}
             {children}
           </div>
         </main>

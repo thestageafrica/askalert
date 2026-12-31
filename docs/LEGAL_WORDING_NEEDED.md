@@ -560,3 +560,17 @@ The switch `admin_mail_enabled` is off. Two kinds of email:
 - [What may go in an account message. The screen warns staff never to put an offer in it]
 - [The company address for the footer, and whether the RC number must be there. The footer says "AskAlert Technologies Limited" and the address box in the settings is empty]
 - [A line in the Privacy page: staff can write to a person by email, we keep a copy of the exact words in the audit log, and the list of who got what for 12 months]
+
+
+# Round 7: blog (migration 542)
+
+The switch `blog_enabled` is off. Posts are on the public site and in both apps.
+
+**Needed before the switch goes on.**
+
+- [A written yes from any vendor or buyer whose name, business, photo or story is in a post, and how they can ask us to take it down]
+- [Whether a staff member's real name may be the writer's name on a post, or a pen name must be used]
+- [A line in the Privacy page: we count how many times a post is read each day, as one number for everyone, with no cookie. For people with an account we keep only the time they last opened the blog, to show or hide the dot]
+- [Whether a post about prices, savings or the Prize Draw needs the same check as an advert]
+
+Posts pass the same wording check as other text: words about escrow, holding or protecting money are refused when saving for publication.

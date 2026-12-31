@@ -42,9 +42,9 @@ describe('safeNextPath', () => {
 });
 
 describe('sign-in return routes', () => {
-  // Every page the site serves that a message or email can open, other than the unsubscribe page, which needs no sign-in.
+  // Every page the site serves that a message or email can open, other than the unsubscribe page, which needs no sign-in, and the leaving page, which only the app itself opens.
   it('accepts every served page a signed-out person can be sent to, with its query string', () => {
-    for (const path of SERVED_PATHS.filter((p) => p !== '/unsubscribe/')) {
+    for (const path of SERVED_PATHS.filter((p) => !['/unsubscribe/', '/leaving/'].includes(p))) {
       const withQuery = `${path}?id=abc-123`;
       expect(safeNextPath(withQuery), path).toBe(withQuery);
     }

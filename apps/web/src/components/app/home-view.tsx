@@ -9,6 +9,7 @@ import { Button, Input, cn, useKeptText } from '@askalert/ui';
 import { ChannelCard } from './channel-card';
 import { ClubHomeEntry } from '../club/home-entry';
 import { PlugBanner } from './plug-parts';
+import { FromAskAlert } from './blog-parts';
 import { UsedVendors } from './used-vendors';
 import { WhatsAppWindowCard } from './whatsapp-window';
 import { HomeHeading, HomeHero, HomeMeter, greeting, homeCard, homeRow } from './home-parts';
@@ -325,6 +326,7 @@ export function HomeView() {
 
           {categorySection}
           <PlugBanner mode="buyer" />
+          <FromAskAlert mode="buyer" />
           <ClubHomeEntry side="import" />
 
           {travel.length ? (

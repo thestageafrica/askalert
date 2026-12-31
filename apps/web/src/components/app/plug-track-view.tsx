@@ -10,6 +10,7 @@ import { PlugHero } from './plug-hero';
 import { PlugInvite, useInvite, type Invite } from './plug-invite';
 import { PlugRewards } from './plug-rewards';
 import { BookMeCard } from './book-me-card';
+import { PlugNews } from './blog-parts';
 import { PrizeDrawCard } from './prize-card';
 import { longDay, naira, summary, type Summary } from '../../lib/plug/summary';
 import { loadTrack, markSeen, shareName, type Track } from '../../lib/plug/track';
@@ -65,6 +66,7 @@ export function PlugTrackBody({ track, mode, invite, now, onShareName }: { track
         <div className="space-y-4">
           <PlugFriends track={track} onInvite={invite.state === 'ready' && !track.paused ? invite.share : null} onShareName={onShareName} />
           <PrizeDrawCard mode={mode} />
+          <PlugNews mode={mode} />
         </div>
       </div>
       <footer className="px-2 text-center text-xs text-muted-foreground">

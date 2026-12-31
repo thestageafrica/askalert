@@ -44,7 +44,7 @@ export function mailReachLine(reach: MailReach): string {
 }
 
 const PROBLEMS: Record<string, string> = {
-  mail_off: 'Admin mail is switched off. Turn it on under Settings, Features.', text_invalid: 'Write a subject (up to 120 characters) and a message.', word_not_allowed: 'The text has a word we may not use, such as “hold” or “escrow”. Say it another way.', image_not_ours: 'Add the picture with the picture button.', one_picture: 'An email can have one picture.',
+  mail_off: 'Admin mail is switched off. Turn it on under Settings, Features.', text_invalid: 'Write a subject (up to 120 characters) and a message.', word_not_allowed: 'The text has a word that our wording rules do not allow. Say it another way.', image_not_ours: 'Add the picture with the picture button.', one_picture: 'An email can have one picture.',
   link_invalid: 'One link is not allowed. Use a full https:// address, or a page such as /app/plan/.', field_unknown: 'Only {first_name} and {user_id} can be filled in.', too_many_for_role: 'More than 20 people needs a super admin.', staff_limit: 'You have reached the number of emails one person may send in an hour. Try again later.',
   super_admin_required: 'Only a super admin can send to an audience or change this.', not_authorised: 'Your role cannot do this.', people_invalid: 'Choose at least one person.', audience_invalid: 'This audience is not valid.', mail_closed: 'It has already gone, or it is not yours to stop.', note_required: 'Say why in at least 5 characters.', settings_invalid: 'One of the numbers is not valid.',
   second_step_required: 'Your sign-in needs its second step again.',

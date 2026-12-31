@@ -16,11 +16,15 @@ export const roleLabels: Record<AdminUiRole, string> = {
   finance: 'Finance',
   support: 'Support',
   read_only: 'Read-only',
+  content_writer: 'Content writer',
 };
 
 /** Finance is given the money screens and nothing else. The server refuses the rest whatever is shown. */
 const FINANCE_PAGES = ['/', '/payments', '/payouts', '/staged-payout', '/reports/fees', '/reports/request-cost', '/reports/wallets', '/notifications', '/club', '/pricing', '/usage-costs', '/disputes', '/plug', '/prize-draw', '/supply'];
 export function mayOpenPage(role: AdminUiRole, path: string): boolean {
+  // A writer has the Posts area and nothing else.
+  if (role === 'content_writer') return path === '/posts' || path.startsWith('/posts/');
+  if (path === '/posts' || path.startsWith('/posts/')) return role === 'super_admin';
   return role !== 'finance' || FINANCE_PAGES.some((page) => path === page || path.startsWith(`${page}/`));
 }
 

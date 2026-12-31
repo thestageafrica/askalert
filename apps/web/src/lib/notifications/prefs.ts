@@ -149,7 +149,7 @@ export const settingsPath = (mode: NotificationMode): string =>
 
 const unsubscribeResultSchema = z.object({ ok: z.literal(true), mode: z.enum(['buyer', 'vendor']), group: z.enum(['quotes', 'booking', 'messages', 'reminders', 'offers']) });
 export type UnsubscribeOutcome =
-  | { ok: true; mode: NotificationMode; group: PrefGroup }
+  | { ok: true; mode: NotificationMode; group: PrefGroup | 'offers' }
   | { ok: false; reason: 'expired' | 'invalid' | 'failed' };
 
 /** Turns the group in the link off. No sign-in: the signed token in the link is the proof. */

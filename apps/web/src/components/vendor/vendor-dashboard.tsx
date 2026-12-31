@@ -18,6 +18,7 @@ import { useUnreadTotal } from '../../lib/app/use-unread-total';
 import { HomeHeading, HomeHero, HomeMeter, greeting, homeCard, homeRow } from '../app/home-parts';
 import { ChannelCard } from '../app/channel-card';
 import { ClubHomeEntry } from '../club/home-entry';
+import { FromAskAlert } from '../app/blog-parts';
 import { InviteColleagues } from './invite-colleagues';
 import { PlugBanner } from '../app/plug-parts';
 import { WhatsAppWindowCard } from '../app/whatsapp-window';
@@ -312,6 +313,7 @@ export function VendorDashboard() {
       </div>
       {unlocked ? <InviteColleagues /> : null}
       <PlugBanner mode="vendor" />
+      <FromAskAlert mode="vendor" />
       <ClubHomeEntry side="export" />
       {channel ? <ChannelCard place="vendor_approved" /> : null}
     </div>

@@ -27,6 +27,8 @@ export function classify(request: Request, origin: string): 'static' | 'page' | 
   if (request.headers.has('authorization') || request.headers.has('cookie') || request.headers.has('range')) return 'never';
   const url = new URL(request.url);
   if (url.origin !== origin) return 'never';
+  // A draft that a writer shared by link is never kept.
+  if (url.pathname.startsWith('/blog/preview')) return 'never';
   if (request.mode === 'navigate') return 'page';
   return url.pathname === '/favicon.ico' || STATIC_PATHS.some((path) => url.pathname.startsWith(path)) ? 'static' : 'never';
 }

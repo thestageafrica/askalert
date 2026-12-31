@@ -15,6 +15,7 @@ import { WalletBalances } from './wallet-balances';
 import { WhatsAppWindowChip } from './whatsapp-window';
 // The server says which side of the club this person may open.
 import { accessSchema, clubRead } from '../../lib/app/club';
+import { useMyBlog } from './blog-parts';
 import { Chevron, MenuGroups, MenuHero, MenuIcon, MenuShortcuts, MenuSignOut, ModeSwitch, type MenuSection } from './menu-parts';
 
 /** The buyer menu. The vendor menu is its own page. */
@@ -24,6 +25,7 @@ export function MenuView() {
   const switches = useFeatureSwitches();
   const { photoUrl } = useModeAvatar('buyer');
   const [importer, setImporter] = useState(false);
+  const blog = useMyBlog();
   useEffect(() => {
     void clubRead(accessSchema, 'my_club_access').then((found) => found && setImporter(found.import));
   }, []);
@@ -45,6 +47,7 @@ export function MenuView() {
         ...(importer ? [{ href: '/app/club/', label: 'Ivy Club', icon: 'club' as const, note: 'Shipments you can join' }] : []),
         ...(switches?.recruiter_rewards_enabled ? [{ href: '/app/recruiter/', label: 'Bring vendors', icon: 'plug' as const, note: 'Earn a reward for each one' }] : []),
         ...(switches?.plug_enabled ? [{ href: '/app/plug/', label: 'Plug Track', icon: 'plug' as const, note: 'Invite people and earn' }] : []),
+        ...(blog?.on ? [{ href: '/app/blog/', label: 'Blog and updates', icon: 'news' as const, note: 'News, tips and vendor stories', dot: blog.unread }] : []),
       ],
     },
     {

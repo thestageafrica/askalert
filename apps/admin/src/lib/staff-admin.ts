@@ -7,15 +7,15 @@ import { roleLabels } from './roles';
 /** The step nothing in the app can do for you: the site sits behind Cloudflare Access. */
 export const ACCESS_STEP = 'Add this email to the Cloudflare Access policy for admin.askalert.com before they sign in.';
 
-export type DbRole = 'admin_super' | 'admin_operations' | 'admin_finance' | 'admin_support' | 'admin_readonly';
-export const DB_ROLES: readonly DbRole[] = ['admin_super', 'admin_operations', 'admin_finance', 'admin_support', 'admin_readonly'];
+export type DbRole = 'admin_super' | 'admin_operations' | 'admin_finance' | 'admin_support' | 'admin_readonly' | 'admin_content_writer';
+export const DB_ROLES: readonly DbRole[] = ['admin_super', 'admin_operations', 'admin_finance', 'admin_support', 'admin_readonly', 'admin_content_writer'];
 
 export const staffRoleLabel = (role: DbRole): string => roleLabels[dbRoleToUi(role) as AdminUiRole];
 
 const invitationSchema = z.object({
   id: z.string(),
   email: z.string(),
-  role: z.enum(['admin_super', 'admin_operations', 'admin_finance', 'admin_support', 'admin_readonly']),
+  role: z.enum(['admin_super', 'admin_operations', 'admin_finance', 'admin_support', 'admin_readonly', 'admin_content_writer']),
   note: z.string(),
   status: z.enum(['pending', 'accepted', 'expired', 'revoked', 'invalid']),
   created_at: z.string(),
@@ -26,7 +26,7 @@ const staffSchema = z.object({
   user_id: z.string(),
   email: z.string().nullable(),
   name: z.string().nullable(),
-  role: z.enum(['admin_super', 'admin_operations', 'admin_finance', 'admin_support', 'admin_readonly']),
+  role: z.enum(['admin_super', 'admin_operations', 'admin_finance', 'admin_support', 'admin_readonly', 'admin_content_writer']),
   active: z.boolean(),
   two_factor: z.boolean(),
   last_sign_in_at: z.string().nullable(),

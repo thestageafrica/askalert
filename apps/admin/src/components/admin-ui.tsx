@@ -727,6 +727,7 @@ export function ConfirmDialog({
   cancelLabel = 'Cancel',
   danger = false,
   busy = false,
+  disabled = false,
   onConfirm,
   onCancel,
   children,
@@ -738,6 +739,8 @@ export function ConfirmDialog({
   cancelLabel?: string;
   danger?: boolean;
   busy?: boolean;
+  /** Something the person must fill in first. */
+  disabled?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
   children?: ReactNode;
@@ -778,6 +781,7 @@ export function ConfirmDialog({
               type="button"
               variant="primary"
               loading={busy}
+              disabled={disabled}
               onClick={onConfirm}
               className={danger ? 'from-danger to-danger text-surface border-danger' : undefined}
             >

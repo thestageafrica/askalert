@@ -1,0 +1,120 @@
+/**
+ * The public blog, on the server side. The web app is a static export, so a new post would need a new build. Instead this
+ * small function makes the page from the database and keeps it at Cloudflare for 5 minutes, so a visit seldom reaches the database.
+ * When the database does not answer, the last good copy is shown.
+ *   GET  /blog/                 the list, ?category= and ?page=      GET  /blog/plug/          Plug Track posts, while Plug is on
+ *   GET  /blog/<slug>/          one post                              GET  /blog/preview/?k=    a post that is not out yet, never kept
+ *   GET  /blog/latest.json      three posts for the homepage          GET  /blog/sitemap.xml    for search engines
+ *   POST /blog/seen/?post=      adds one to the day's number
+ * Nothing here is logged, and no cookie is set or read.
+ */
+import { listPage, messagePage, postPage, sitemapXml, type Category, type PostCard, type PostFull } from './pages';
+
+export type BlogEnv = { NEXT_PUBLIC_SUPABASE_URL?: string; NEXT_PUBLIC_SUPABASE_ANON_KEY?: string; NEXT_PUBLIC_SITE_URL?: string; ASSETS?: { fetch: (url: string) => Promise<Response> } };
+type List = { on: boolean; plug: boolean; posts: PostCard[] };
+
+const FRESH_SECONDS = 300;
+const KEPT_SECONDS = 86_400;
+const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+const CATEGORIES: readonly Category[] = ['news', 'tips', 'vendor_stories', 'plug'];
+// Files made by a function do not get the rules in public/_headers.
+const SAFE = {
+  'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin', 'x-frame-options': 'DENY',
+  'content-security-policy': "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self' data: https:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; connect-src 'self' https://cloudflareinsights.com; upgrade-insecure-requests",
+};
+
+const answer = (body: string, type: string, status = 200, cache = 'public, max-age=60') => new Response(body, { status, headers: { ...SAFE, 'content-type': type, 'cache-control': cache } });
+const html = (body: string, status = 200, cache?: string) => answer(body, 'text/html; charset=utf-8', status, cache);
+
+/** Asks the database. Throws when it does not answer, so that the last good copy is used. */
+async function ask<T>(env: BlogEnv, fn: string, args: Record<string, unknown> = {}): Promise<T> {
+  const key = env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? '';
+  const res = await fetch(`${env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/rpc/${fn}`, { method: 'POST', headers: { 'content-type': 'application/json', apikey: key, authorization: `Bearer ${key}` }, body: JSON.stringify(args), signal: AbortSignal.timeout(6000) });
+  if (!res.ok) throw new Error('blog_read_failed');
+  return (res.status === 204 ? null : await res.json()) as T;
+}
+
+/** The site's own styles, read from one of its small pages, so the names always match this deploy. */
+async function styles(env: BlogEnv, origin: string): Promise<{ links: string; htmlClass: string }> {
+  try {
+    const page = await (await env.ASSETS!.fetch(`${origin}/offline/`)).text();
+    return { links: [...page.matchAll(/<link\b[^>]*rel="stylesheet"[^>]*>/g)].map((m) => m[0]).join(''), htmlClass: /<html\b[^>]*class="([\w\s-]*)"/.exec(page)?.[1] ?? '' };
+  } catch {
+    return { links: '', htmlClass: '' };
+  }
+}
+
+export async function handleBlog(request: Request, env: BlogEnv, waitUntil: (work: Promise<unknown>) => void): Promise<Response> {
+  const url = new URL(request.url);
+  const site = (env.NEXT_PUBLIC_SITE_URL ?? url.origin).replace(/\/$/, '');
+  const part = url.pathname.replace(/^\/blog\/?/, '').replace(/\/$/, '');
+  const images = `${env.NEXT_PUBLIC_SUPABASE_URL ?? ''}/storage/v1/object/public/content-media/`;
+
+  if (request.method === 'POST') {
+    const slug = url.searchParams.get('post') ?? '';
+    if (part !== 'seen' || request.headers.get('origin') !== url.origin || !SLUG.test(slug)) return answer('', 'text/plain', 403, 'no-store');
+    await ask(env, 'blog_view', { p_slug: slug }).catch(() => null);
+    return new Response(null, { status: 204, headers: { ...SAFE, 'cache-control': 'no-store' } });
+  }
+  if (request.method !== 'GET' && request.method !== 'HEAD') return answer('', 'text/plain', 405, 'no-store');
+  // One address for each page.
+  if (!url.pathname.endsWith('/') && !/\.(json|xml)$/.test(part)) return new Response(null, { status: 301, headers: { location: `${url.pathname}/${url.search}` } });
+
+  const look = await styles(env, url.origin);
+  const shell = { site, images, ...look };
+  const missing = () => html(messagePage(shell, 'This page is not here', 'The post may have moved, or the address may have a mistake in it.'), 404);
+  const broken = () => html(messagePage(shell, 'The blog did not load', 'Please try again in a minute.'), 503, 'no-store');
+
+  if (part === 'preview') {
+    try {
+      const post = await ask<PostFull | null>(env, 'blog_preview', { p_key: url.searchParams.get('k') ?? '' });
+      const page = post ? html(postPage(shell, post, true), 200, 'no-store') : html(messagePage(shell, 'This preview has ended', 'Ask the writer for a new link.'), 404, 'no-store');
+      page.headers.set('referrer-policy', 'no-referrer');
+      page.headers.set('x-robots-tag', 'noindex');
+      return page;
+    } catch {
+      return broken();
+    }
+  }
+
+  const asked = url.searchParams.get('category') as Category | null;
+  const category = part === 'plug' ? 'plug' : asked && asked !== 'plug' && CATEGORIES.includes(asked) ? asked : null;
+  const page = Math.min(Math.max(Math.trunc(Number(url.searchParams.get('page')) || 1), 1), 50);
+  const make = async (): Promise<Response> => {
+    if (part === 'latest.json') {
+      const list = await ask<List>(env, 'blog_list', { p_category: null, p_page: 1 });
+      const top = [...list.posts].sort((a, b) => Number(b.featured) - Number(a.featured)).slice(0, 3);
+      return answer(JSON.stringify({ posts: top.map((post) => ({ slug: post.slug, title: post.title, category: post.category, minutes: post.minutes, cover: `${images}${post.cover}`, alt: post.cover_alt })) }), 'application/json');
+    }
+    if (part === 'sitemap.xml') return answer(sitemapXml(site, await ask<{ slug: string; updated_at: string }[]>(env, 'blog_sitemap')), 'application/xml');
+    if (part === '' || part === 'plug') {
+      const list = await ask<List>(env, 'blog_list', { p_category: category, p_page: page });
+      if (!list.on || (part === 'plug' && !list.plug)) return missing();
+      return html(listPage(shell, { posts: list.posts.slice(0, 12), more: list.posts.length > 12, category, page, plug: list.plug }));
+    }
+    if (!SLUG.test(part) || part.length > 80) return missing();
+    const post = await ask<PostFull | null>(env, 'blog_post', { p_slug: part });
+    return post ? html(postPage(shell, post, false)) : missing();
+  };
+
+  // The style names are part of the key, so a new deploy never shows an old page without its styles.
+  const query = [category ? `c=${category}` : '', page > 1 ? `p=${page}` : '', `s=${/\/([\w-]+)\.css/.exec(look.links)?.[1] ?? ''}`].filter(Boolean).join('&');
+  const key = `${url.origin}/blog/${part.slice(0, 90)}?${query}`;
+  const cache = (globalThis as unknown as { caches?: { default?: Cache } }).caches?.default;
+  const kept = await cache?.match(key);
+  const age = kept ? (Date.now() - Number(kept.headers.get('x-made-at') ?? 0)) / 1000 : Infinity;
+  const show = (copy: Response) => { const out = new Response(copy.body, copy); out.headers.set('cache-control', 'public, max-age=60'); out.headers.delete('x-made-at'); return out; };
+  if (kept && age < FRESH_SECONDS) return show(kept);
+  try {
+    const made = await make();
+    if (cache) {
+      const copy = new Response(made.clone().body, made);
+      copy.headers.set('x-made-at', String(Date.now()));
+      copy.headers.set('cache-control', `public, max-age=${KEPT_SECONDS}`);
+      waitUntil(cache.put(key, copy));
+    }
+    return made;
+  } catch {
+    return kept ? show(kept) : part === 'latest.json' ? answer('{"posts":[]}', 'application/json', 200, 'no-store') : broken();
+  }
+}

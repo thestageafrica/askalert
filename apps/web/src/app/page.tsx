@@ -37,6 +37,11 @@ const Faq = dynamic(
   { ssr: true },
 );
 
+const LatestPosts = dynamic(
+  () => import('../components/landing/latest-posts').then((mod) => mod.LatestPosts),
+  { ssr: true },
+);
+
 const siteUrl = getSiteUrl();
 
 export const metadata: Metadata = {
@@ -147,6 +152,9 @@ export default function HomePage() {
               <Faq />
             </Container>
           </div>
+          <Container width="xl">
+            <LatestPosts />
+          </Container>
         </main>
         <SiteFooter />
       </div>

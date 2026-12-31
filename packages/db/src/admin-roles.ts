@@ -8,6 +8,7 @@ export const adminUiRoleSchema = z.enum([
   'finance',
   'support',
   'read_only',
+  'content_writer',
 ]);
 export type AdminUiRole = z.infer<typeof adminUiRoleSchema>;
 
@@ -17,6 +18,7 @@ const UI_TO_DB: Record<AdminUiRole, AccountRole> = {
   finance: 'admin_finance',
   support: 'admin_support',
   read_only: 'admin_readonly',
+  content_writer: 'admin_content_writer',
 };
 
 const DB_TO_UI: Partial<Record<AccountRole, AdminUiRole>> = {
@@ -25,6 +27,7 @@ const DB_TO_UI: Partial<Record<AccountRole, AdminUiRole>> = {
   admin_finance: 'finance',
   admin_support: 'support',
   admin_readonly: 'read_only',
+  admin_content_writer: 'content_writer',
 };
 
 export function uiRoleToDb(role: AdminUiRole): AccountRole {
@@ -43,7 +46,7 @@ export function isAdminDbRole(role: AccountRole): boolean {
 export function pickPrimaryAdminRole(
   roles: ReadonlyArray<{ role: AccountRole; status: string }>,
 ): AdminUiRole | null {
-  const order: AdminUiRole[] = ['super_admin', 'operations', 'finance', 'support', 'read_only'];
+  const order: AdminUiRole[] = ['super_admin', 'operations', 'finance', 'support', 'read_only', 'content_writer'];
   const active = new Set(
     roles
       .filter((item) => item.status === 'active')
