@@ -84,7 +84,7 @@ export const tests = [
       assert.equal(rest.length, 0);
       for (const w of [late, stopped, off]) assert.equal((await waRows(ctx, w.userId)).length, 0);
       const t = await ctx.admin.query("select status from public.whatsapp_templates where name like 'askalert_plan_end%'");
-      assert.deepEqual(t.rows.map((r) => r.status), ['draft', 'draft']);
+      assert.deepEqual(t.rows.map((r) => r.status), ['draft', 'draft', 'draft', 'draft']);
     },
   },
   {
@@ -99,8 +99,8 @@ export const tests = [
         await linkWhatsApp(ctx, who.userId, 0);
         await run(ctx, at);
         const [{ payload }] = await waRows(ctx, who.userId);
-        assert.equal(payload.templateName, name);
-        assert.equal(payload.templateValues.plan_url, 'https://www.askalert.com/vendor/plan/');
+        assert.equal(payload.templateName, `${name}_vendor`, 'the copy whose button opens the vendor page');
+        assert.equal('plan_url' in payload.templateValues, false);
         assert.equal(payload.templateValues.plan_name, 'Vendor Pro');
         assert.match(payload.body, /www\.askalert\.com\/vendor\/plan\//);
         const row = (await ctx.admin.query("select mode, path, body from public.plan_notices where user_id = $1 and dedupe_key like 'plan-end:%'", [who.userId])).rows[0];
@@ -113,9 +113,9 @@ export const tests = [
       await linkWhatsApp(ctx, buyer.userId, 1);
       await run(ctx, noon(0));
       const [{ payload }] = await waRows(ctx, buyer.userId);
-      assert.deepEqual([payload.templateValues.plan_url, payload.templateValues.plan_name], ['https://www.askalert.com/app/plan/', 'Starter']);
+      assert.deepEqual([payload.templateName, payload.templateValues.plan_name], ['askalert_plan_ending', 'Starter']);
       const drafts = (await ctx.admin.query("select body, audience from public.whatsapp_templates where name = 'askalert_plan_ended'")).rows[0];
-      assert.deepEqual(drafts, { audience: 'both', body: 'Hi {{name}}, your AskAlert {{plan_name}} plan ended on {{end_date}}. To renew, open {{plan_url}}. Reply STOP to stop messages.' });
+      assert.deepEqual(drafts, { audience: 'buyer', body: 'Hi {{name}}, your AskAlert {{plan_name}} plan ended on {{end_date}}. Tap below to renew.' });
     },
   },
   {

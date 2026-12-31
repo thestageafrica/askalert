@@ -36,6 +36,14 @@ export const client = ({ admin, as }) => ({
         const res = await admin.query(`select * from public.${table} where ${column}::text = any ($1)`, [values]);
         return { data: res.rows, error: null };
       },
+      /** Only the form the store uses: `name.eq.x,replaces.eq.x`, with the conditions set before it. */
+      async or(text) {
+        const any = text.split(',').map((part) => part.split('.eq.'));
+        const values = [...any, ...where].map(([, v]) => v);
+        const sql = (list, from, word) => list.map(([k], i) => `${k}::text = $${from + i + 1}`).join(word);
+        const res = await admin.query(`select * from public.${table} where (${sql(any, 0, ' or ')})${where.length ? ` and ${sql(where, any.length, ' and ')}` : ''}`, values);
+        return { data: res.rows, error: null };
+      },
       async upsert(row) {
         const keys = Object.keys(row);
         await admin.query(`insert into public.${table} (${keys.join(', ')}) values (${keys.map((_, i) => `$${i + 1}`).join(', ')}) on conflict do nothing`,

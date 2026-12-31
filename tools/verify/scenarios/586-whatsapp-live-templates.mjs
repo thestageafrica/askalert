@@ -42,7 +42,7 @@ async function queued(ctx, name, values, buttonValue) {
 
 export const tests = [
   {
-    name: 'the 33 templates the code uses have the live text and order; ten live ones are unknown to it; four of ours are not live',
+    name: 'the 33 templates the code uses have the live text and order; ten live ones are unknown to it; twenty of ours are not live yet',
     async run(ctx) {
       const got = await page(ctx);
       const rows = Object.entries(got.templates);
@@ -53,7 +53,10 @@ export const tests = [
       assert.deepEqual(live.filter(([, t]) => t.category_differs).map(([n]) => n), ['askalert_account_link_reminder']);
       assert.match(got.templates.askalert_account_link_reminder.do_not_use, /category changed by Meta, do not use/);
       assert.deepEqual(rows.filter(([, t]) => !t.live_status).map(([n]) => n).sort(),
-        ['askalert_chat_media', 'askalert_plan_ended', 'askalert_plan_ending', 'askalert_request_saved', 'askalert_security_notice']);
+        ['askalert_booking_cancelled', 'askalert_booking_cancelled_vendor', 'askalert_booking_paid_buyer', 'askalert_booking_update', 'askalert_booking_update_vendor',
+          'askalert_chat_media', 'askalert_chat_media_vendor', 'askalert_chat_message', 'askalert_chat_message_vendor',
+          'askalert_inspection_fee_receipt_v2', 'askalert_plan_ended', 'askalert_plan_ended_vendor', 'askalert_plan_ending', 'askalert_plan_ending_vendor',
+          'askalert_quotes_ready_v2', 'askalert_refund_update', 'askalert_request_saved', 'askalert_request_update', 'askalert_security_notice', 'askalert_vendor_lead_v2']);
       assert.equal(got.synced_at, null, 'nothing was synced: this is the copied list');
       assert.ok(got.unknown.some((t) => t.name === 'hello_world'));
     },
@@ -88,12 +91,13 @@ export const tests = [
       await asService(ctx, 'select public.whatsapp_run_account_reminders($1)', [morning]);
       const key = (await ctx.admin.query("select payload, idempotency_key from public.whatsapp_outbox where idempotency_key like 'account-reminder:' || $1 || '%'", [me.id])).rows[0];
       assert.equal(key.payload.templateName, 'askalert_request_saved');
-      // Once Meta approves the replacement, the real queued reminder fits it: two values, by position.
+      // Once Meta approves the replacement, the real queued reminder fits it: the reference in the text, the one-time token on the button.
       await ctx.admin.query("update public.whatsapp_templates set status = 'approved' where name = 'askalert_request_saved'");
       await ctx.admin.query("update public.whatsapp_identities set last_inbound_at = now() - interval '3 days' where id = $1", [me.id]);
       await ctx.admin.query('delete from public.whatsapp_outbox where idempotency_key <> $1', [key.idempotency_key]);
       const [m] = await send(ctx);
-      assert.deepEqual(m.template.components, [{ type: 'body', parameters: [ref, key.payload.templateValues.claim_url].map((text) => ({ type: 'text', text })) }]);
+      assert.deepEqual(m.template.components, [{ type: 'body', parameters: [{ type: 'text', text: ref }] },
+        { type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: key.payload.templateButtonValue }] }]);
       await ctx.admin.query("update public.whatsapp_templates set status = 'draft' where name = 'askalert_request_saved'");
       await phone.close();
     },
@@ -145,9 +149,11 @@ export const tests = [
       await assert.rejects(ctx.as({ role: 'anon' }, (c) => c.query('select public.admin_live_templates()')), /permission denied/);
       await assert.rejects(ctx.as({ role: 'authenticated', sub: randomUUID() }, (c) => c.query("select public.record_live_templates('[]', true)")), /permission denied/);
       assert.equal((await ctx.as({ role: 'authenticated', sub: randomUUID() }, (c) => c.query('select * from public.whatsapp_live_templates'))).rows.length, 0);
-      const file = (kind, end) => readFileSync(join(import.meta.dirname, '..', '..', '..', 'supabase', kind, `20261211000499_whatsapp_live_templates${end}`), 'utf8');
+      const file = (kind, end, name = '499_whatsapp_live_templates') => readFileSync(join(import.meta.dirname, '..', '..', '..', 'supabase', kind, `20261211000${name}${end}`), 'utf8');
       await ctx.admin.query('begin');
       try {
+        // The later migrations that changed the same functions come off first.
+        for (const name of ['531_whatsapp_template_final_wording', '527_health_page_and_failure_notices']) await ctx.admin.query(file('rollbacks', '.down.sql', name));
         await ctx.admin.query(file('rollbacks', '.down.sql'));
         assert.equal((await ctx.admin.query("select body from public.whatsapp_templates where name = 'askalert_waiting_expired'")).rows[0].body.startsWith('Hi {{name}}'), true);
         await ctx.admin.query(file('migrations', '.sql'));

@@ -4,16 +4,15 @@ import { loadJob, send } from '../p40-fixtures.mjs';
 export const title = 'WhatsApp pilot list: an approved template outside 24 hours never goes to a number that is not on it';
 
 const LISTED = '+2348012345678';
-const link = 'https://www.askalert.com/x/';
 /** One real payload shape for each kind of message, each with a template that is approved. */
 const KINDS = {
   booking: ['booking-wa', 'askalert_booking_confirmed', { booking_ref: 'BK-1', service: 'AC', date: '20 Dec', location: 'Lekki' }],
-  plan: ['plan-notice', 'askalert_plan_ending', { name: 'Ada', plan_name: 'Starter', end_date: '12 Jan', plan_url: link }],
-  account: ['security', 'askalert_security_notice', { name: 'Ada', change: 'two-factor was turned off', reset_url: link }],
+  plan: ['plan-notice', 'askalert_plan_ending', { name: 'Ada', plan_name: 'Starter', end_date: '12 Jan' }],
+  account: ['security', 'askalert_security_notice', { name: 'Ada', change: 'two-factor was turned off' }],
   'payout-account': ['vendor_alert', 'askalert_bank_changed', null],
-  chat: ['relay:media-template', 'askalert_chat_media', { name: 'Ada', kind: 'photo', chat_url: link }],
+  chat: ['relay:media-template', 'askalert_chat_media', { name: 'Ada', kind: 'photo' }],
   'staff reply': ['staff', 'askalert_staff_reply', { name: 'Ada' }],
-  'account link reminder': ['account-reminder', 'askalert_request_saved', { request_ref: 'WA-1', claim_url: link }],
+  'account link reminder': ['account-reminder', 'askalert_request_saved', { request_ref: 'WA-1' }],
 };
 
 async function attempt(ctx, kind, phone, config) {

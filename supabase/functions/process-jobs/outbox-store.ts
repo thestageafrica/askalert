@@ -294,52 +294,45 @@ export function createSupabaseOutboxStore(
         return null;
       }
 
-      const { data, error } = await client
+      // The live template, and the better one that waits to take over from it (whatsapp_templates.replaces).
+      const { data: rows, error } = await client
         .from('whatsapp_templates')
         .select('*')
-        .eq('name', preferredName)
         .eq('language_code', 'en')
-        .maybeSingle();
-      if (error || !data) {
+        .or(`name.eq.${preferredName},replaces.eq.${preferredName}`);
+      const own = (rows ?? []).find((r: { name: unknown }) => r.name === preferredName);
+      if (error || !own) {
         log({ event: 'template_lookup_miss', name: preferredName, reason: input.reason });
         return null;
       }
-      if (String(data.status) !== 'approved') {
-        log({
-          event: 'template_not_approved',
-          name: preferredName,
-          status: data.status,
-        });
-        return null;
-      }
 
-      const variableNames = (data.variable_names as string[]) ?? [];
       const values = input.payload.templateValues as Record<string, unknown>;
-
-      // The button Meta has decides whether an id goes with it. Before the first sync that is not known, and ours is used.
-      const { data: live } = await client.from('whatsapp_live_templates').select('buttons').eq('name', preferredName).eq('language', 'en').maybeSingle();
-
       const { buildTemplateComponents } = await import('./template-build.ts');
-      const built = buildTemplateComponents(
-        {
-          name: String(data.name),
-          languageCode: String(data.language_code),
-          variableNames,
-          status: 'approved',
-        },
-        values,
-        // A link that needs an id is refused without one.
-        { buttons: live?.buttons ?? data.buttons, value: input.payload.templateButtonValue },
-      );
-      if (!built.ok) {
-        log({ event: 'template_build_failed', error: built.error });
-        return null;
+      for (const data of [...(rows ?? []).filter((r: { name: unknown }) => r.name !== preferredName), own]) {
+        const replacement = data !== own;
+        if (String(data.status) !== 'approved') {
+          if (!replacement) log({ event: 'template_not_approved', name: preferredName, status: data.status });
+          continue;
+        }
+        // The button Meta has decides whether an id goes with it. Before the first sync that is not known, and ours is used.
+        const { data: live } = await client.from('whatsapp_live_templates').select('buttons, status').eq('name', String(data.name)).eq('language', 'en').maybeSingle();
+        // A replacement goes only once Meta itself has it approved: the old one still works.
+        if (replacement && live?.status !== 'approved') continue;
+        const built = buildTemplateComponents(
+          {
+            name: String(data.name),
+            languageCode: String(data.language_code),
+            variableNames: (data.variable_names as string[]) ?? [],
+            status: 'approved',
+          },
+          values,
+          // A link that needs an id is refused without one.
+          { buttons: live?.buttons ?? data.buttons, value: input.payload.templateButtonValue },
+        );
+        if (built.ok) return { name: built.name, languageCode: built.languageCode, components: built.components };
+        log({ event: 'template_build_failed', name: String(data.name), error: built.error });
       }
-      return {
-        name: built.name,
-        languageCode: built.languageCode,
-        components: built.components,
-      };
+      return null;
     },
 
     async templateText(input: { payload: Record<string, unknown> }) {

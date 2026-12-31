@@ -500,6 +500,8 @@ export function bookingTemplateValues(input: {
       service: base.service,
       vendor_first_name: base.vendor_first_name,
       visit_when: at ? `${day} at ${time}` : 'a time to be agreed with the vendor',
+      // The newer text says "Visit: ...", so it needs other words when no time is set.
+      visit: at ? `${day} at ${time}` : 'to be agreed with the vendor',
     };
   }
   if (input.kind === 'visit_late') {
@@ -515,6 +517,7 @@ export function bookingTemplateValues(input: {
     const when = input.visitAt ? new Date(input.visitAt) : null;
     if (input.kind === 'payment_received') {
       return {
+        name: base.name,
         booking_ref: ref,
         service: base.service,
         // This is the payment for the job, not the visit: the visit date is never shown as the job date.

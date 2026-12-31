@@ -25,7 +25,7 @@ export const tests = [
     },
   },
   {
-    name: 'approved: one template with the name, the kind and the link',
+    name: 'approved: one template with the name, the kind and the button to the chat',
     async run(c) {
       await c.admin.query("update public.whatsapp_templates set status = 'approved' where name = 'askalert_chat_media'");
       // Approved in our list is not enough: Meta itself must have it live and approved.
@@ -34,9 +34,9 @@ export const tests = [
       const [only, ...rest] = await deliver(c);
       assert.equal(rest.length, 0);
       assert.deepEqual([only.payload.kind, only.payload.templateName], ['template', 'askalert_chat_media']);
-      assert.deepEqual(Object.keys(only.payload.templateValues).sort(), ['chat_url', 'kind', 'name']);
+      assert.deepEqual(Object.keys(only.payload.templateValues).sort(), ['kind', 'name']);
       assert.equal(only.payload.templateValues.kind, 'photo');
-      assert.match(only.payload.templateValues.chat_url, /^https:\/\/www\.askalert\.com\/app\/chat\/open\/\?id=/);
+      assert.match(only.payload.templateButtonValue, /^[0-9a-f-]{36}$/, 'the button opens the chat by its id');
       await c.admin.query('update public.whatsapp_identities set opted_out_at = now() where id = $1', [c.phones.buyer.id]);
       assert.deepEqual(await deliver(c), []);
     },

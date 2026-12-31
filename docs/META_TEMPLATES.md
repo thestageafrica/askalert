@@ -36,13 +36,10 @@ would be refused, so **always submit numbered variables**.
 
 ## Missing: the submit-only list
 
-Submit these 12 and nothing else. Texts and samples are in [META_TEMPLATE_SUBMISSION.md](META_TEMPLATE_SUBMISSION.md).
+Submit the 20 in [META_TEMPLATE_SUBMISSION.md](META_TEMPLATE_SUBMISSION.md) and nothing else: the 14 of the owner's copy sheet and 6 vendor copies. All 20 are in the registry (migration 531), as drafts.
 
-- In the registry: `askalert_chat_media`, `askalert_plan_ending`, `askalert_plan_ended`, `askalert_security_notice`, and
-  `askalert_request_saved`, the Utility replacement for `askalert_account_link_reminder`.
-- Not in the registry yet, so each also needs a registry row and code: `askalert_chat_message`, `askalert_booking_update`, `askalert_booking_cancelled`, `askalert_refund_update`, `askalert_waiting_detail`, `askalert_staff_reply`, `askalert_request_update`.
-
-Do not redraft or submit again anything that is live.
+- **Sent as soon as they are approved:** `request_saved`, `plan_ending` and `plan_ended` with their vendor copies, `chat_media` with its vendor copy (when the picture switch is on), and the four that take over from a live one: `vendor_lead_v2`, `booking_paid_buyer`, `quotes_ready_v2`, `inspection_fee_receipt_v2`. The old name goes out until Meta has approved the new one.
+- **Need code after approval:** `chat_message`, `booking_update`, `booking_cancelled` with their vendor copies, `refund_update`, `request_update`, `security_notice`.
 
 ## Every message that can be due after 24 hours
 
@@ -56,15 +53,15 @@ of the earlier list and are left out here.
 | 21 | First quote, several quotes, shortlist ready, counter-offer update | Buyer | A quote or a counter-offer comes in | `askalert_quotes_ready` | **Live** and used |
 | 22 | A vendor sent a quote, an updated quote or an inspection offer | Buyer | Vendor sends or changes an offer | `askalert_vendor_offer` | **Live** and used |
 | 23 | Request received | Buyer | Request created | `askalert_request_received` | **Live**, but no message uses it yet: needs code |
-| 24 | Vendors contacted | Buyer | Request sent to vendors | `askalert_request_update` | Not live. Submit, then a registry row and code |
-| 25 | Deal agreed | Buyer | Buyer accepts a quote | `askalert_request_update` | Not live. Submit, then a registry row and code |
+| 24 | Vendors contacted | Buyer | Request sent to vendors | `askalert_request_update` | Not live. Submit, then code |
+| 25 | Deal agreed | Buyer | Buyer accepts a quote | `askalert_request_update` | Not live. Submit, then code |
 | 26 | On-site quote ready to approve | Buyer | Vendor sends the on-site quote | `askalert_inspection_quote_ready` | **Live**, but no message uses it yet: needs code |
 | 27 | Inspection scheduled | Buyer | Visit time set on a request | `askalert_inspection_scheduled` | **Live**, but no message uses it yet: needs code |
-| 28 | Check-in code ready | Buyer | Visit code created | `askalert_booking_update` | Not live. Submit, then a registry row and code |
-| 29 | Job started; job completed | Buyer | Vendor starts or ends the job | `askalert_booking_update` | Not live. Submit, then a registry row and code |
+| 28 | Check-in code ready | Buyer | Visit code created | `askalert_booking_update` | Not live. Submit, then code |
+| 29 | Job started; job completed | Buyer | Vendor starts or ends the job | `askalert_booking_update` | Not live. Submit, then code |
 | 30 | Review request | Buyer | Job completed | `askalert_review_request` | **Live**, but no message uses it yet: needs code |
 | 31 | Claim update | Buyer | Staff change the state of a claim | `askalert_claim_update` | **Live**, but no message uses it yet: needs code |
-| 32 | Waiting request: one detail is still needed | Buyer | Account linked, but the service is not known | `askalert_waiting_detail` | Not live. Submit, then a registry row and code |
+| 32 | Waiting request: one detail is still needed | Buyer | Account linked, but the service is not known | `askalert_waiting_detail` | Not on the final copy sheet |
 | 33 | Waiting request: should we still send it? | Buyer | Account linked more than 48 hours after the request | `askalert_waiting_confirm` | **Live** and used |
 | 34 | Waiting request expired | Buyer | No account linked in time | `askalert_waiting_expired` | **Live** and used |
 | 35 | Account link reminder | Buyer | 24 and 72 hours after a request with no account | `askalert_request_saved` | Not live. Submit; the code is ready |
@@ -81,9 +78,9 @@ of the earlier list and are left out here.
 
 | # | Message | Who gets it | What triggers it | Template | State |
 |---|---|---|---|---|---|
-| 39 | Chat message or vendor question | Buyer, vendor | The other side writes in the chat | `askalert_chat_message` | Not live. Submit, then a registry row and code |
+| 39 | Chat message or vendor question | Buyer, vendor | The other side writes in the chat | `askalert_chat_message` | Not live. Submit, then code |
 | 40 | Photo or voice note in a chat | Buyer, vendor | The other side sends a photo or voice note | `askalert_chat_media` | Not live. Submit; the code is ready |
-| 41 | A reply typed by staff in the WhatsApp desk | Buyer, vendor | Staff press Send | `askalert_staff_reply` | Not live. Submit, then a registry row and code |
+| 41 | A reply typed by staff in the WhatsApp desk | Buyer, vendor | Staff press Send | `askalert_staff_reply` | Not on the final copy sheet |
 
 ### Bookings and payments
 
@@ -101,11 +98,11 @@ of the earlier list and are left out here.
 | 51 | The visit is late | Buyer | Vendor has not checked in | `askalert_visit_late_buyer` | **Live** and used |
 | 52 | The buyer is waiting for you | Vendor | Vendor has not checked in | `askalert_visit_late_vendor` | **Live** and used |
 | 53 | Photo of who is coming | Buyer | Vendor sends the visit photo | `askalert_visit_photo_ready` | **Live** and used |
-| 54 | Refund notice | Buyer | A payment is refunded | `askalert_refund_update` | Not live. Submit, then a registry row and code |
-| 55 | Booking cancelled | Buyer, vendor | Booking cancelled | `askalert_booking_cancelled` | Not live. Submit, then a registry row and code |
-| 56 | Missed visit, or a visit under review | Buyer, vendor | No-show, no evidence, or two different accounts | `askalert_booking_update` | Not live. Submit, then a registry row and code |
-| 57 | Visit change asked for or declined; vendor arrived; viewing marked; new date offered | Buyer, vendor | Those booking steps | `askalert_booking_update` | Not live. Submit, then a registry row and code |
-| 58 | Extra work approved or declined; visit done; buyer ready; photo needed or refused | Vendor | Those booking steps | `askalert_booking_update` | Not live. Submit, then a registry row and code |
+| 54 | Refund notice | Buyer | A payment is refunded | `askalert_refund_update` | Not live. Submit, then code |
+| 55 | Booking cancelled | Buyer, vendor | Booking cancelled | `askalert_booking_cancelled` | Not live. Submit, then code |
+| 56 | Missed visit, or a visit under review | Buyer, vendor | No-show, no evidence, or two different accounts | `askalert_booking_update` | Not live. Submit, then code |
+| 57 | Visit change asked for or declined; vendor arrived; viewing marked; new date offered | Buyer, vendor | Those booking steps | `askalert_booking_update` | Not live. Submit, then code |
+| 58 | Extra work approved or declined; visit done; buyer ready; photo needed or refused | Vendor | Those booking steps | `askalert_booking_update` | Not live. Submit, then code |
 | 59 | Payout sent | Vendor | Payout paid to the bank | None | Never sent on WhatsApp |
 | 60 | Payout account changed | Vendor | Bank account changed | `askalert_bank_changed` | **Live** and used |
 | 61 | Result of the bank account check | Vendor | Staff approve or refuse an account sent on WhatsApp | `askalert_bank_review_result` | **Live**, but no message uses it yet: needs code |
@@ -205,16 +202,4 @@ Eight came with the second template pack; `askalert_vendor_lead_reminder` came e
 
 ## Not in the registry at all
 
-No code names these seven. They appear only in this document and in META_TEMPLATE_SUBMISSION.md (`staff_reply` is also named in a test). Each is for a message due after 24 hours. None is submitted.
-
-| Template | What it would be used for |
-|---|---|
-| `askalert_chat_message` | A chat message or a vendor's question |
-| `askalert_booking_update` | Check-in code, job started or finished, a missed or changed visit, answers about extra work |
-| `askalert_booking_cancelled` | A cancelled booking, to both sides |
-| `askalert_refund_update` | A refund, to the buyer |
-| `askalert_waiting_detail` | A waiting request that still needs a detail |
-| `askalert_staff_reply` | A reply typed by staff in the WhatsApp desk |
-| `askalert_request_update` | Vendors contacted, or a price agreed |
-
-The five drafts (`askalert_chat_media`, `askalert_plan_ending`, `askalert_plan_ended`, `askalert_security_notice`, `askalert_request_saved`) stay drafts.
+`askalert_waiting_detail` and `askalert_staff_reply`. No code sends them and they are not on the final copy sheet: do not submit them.
