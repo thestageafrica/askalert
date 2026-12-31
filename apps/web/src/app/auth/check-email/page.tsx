@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { Button, useTurnstile } from '@askalert/ui';
 import { AuthShell } from '../../../components/auth/auth-shell';
+import { ChannelLink } from '../../../components/public/channel-link';
 import { MailGlyph } from '../../../components/auth/auth-icons';
 import { useAuth } from '../../../lib/auth/auth-provider';
 import { readCheckEmail, type CheckEmailState } from '../../../lib/auth/email-handoff';
@@ -110,6 +111,9 @@ function CheckEmailBody({ email, kind, next }: CheckEmailState) {
             ? 'A short cooldown stops accidental repeats and email rate limits.'
             : 'Did not get it? Resend once, then wait a minute before trying again.'}
         </p>
+        {kind === 'signup' ? (
+          <ChannelLink src="signup" className="flex min-h-11 w-full items-center justify-center rounded-full border border-border bg-card px-5 text-sm font-bold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500">Follow AskAlert updates</ChannelLink>
+        ) : null}
       </div>
     </AuthShell>
   );

@@ -4,8 +4,9 @@ import Link from 'next/link';
 import { CATEGORY_AVAILABILITY_MESSAGE, TRAVEL_TOUR, travelLinks } from '@askalert/catalog';
 import { useCatalogVersion } from '../../lib/catalog/catalog-sync';
 import { createMoney, formatNaira } from '@askalert/payments/browser';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Button, Input, cn, useKeptText } from '@askalert/ui';
+import { ChannelCard } from './channel-card';
 import { ClubHomeEntry } from '../club/home-entry';
 import { PlugBanner } from './plug-parts';
 import { UsedVendors } from './used-vendors';
@@ -89,6 +90,7 @@ export function HomeView() {
   const { requestRemaining: planRemaining, requestLimit: planLimit, requestUsed: planUsed } =
     useBuyerPlanAllowances();
   const { profile } = useAuth();
+  const [channel, setChannel] = useState(false);
   const { categories: allCategories, loading } = useCategories();
   const [query, setQuery] = useKeptText('service-search');
 
@@ -223,7 +225,7 @@ export function HomeView() {
         ) : null}
       </HomeHero>
 
-      <WhatsAppWindowCard side="buyer" />
+      <WhatsAppWindowCard side="buyer" onChannel={setChannel} />
 
       {searching ? categorySection : (
         <>
@@ -348,6 +350,8 @@ export function HomeView() {
               ))}
             </dl>
           </section>
+
+          {channel ? <ChannelCard place="home" /> : null}
 
           <p className="flex min-h-11 flex-wrap items-center justify-center gap-2 text-center text-xs text-muted-foreground lg:hidden">
             {profile?.phoneE164 || profile?.phoneVerifiedAt ? (

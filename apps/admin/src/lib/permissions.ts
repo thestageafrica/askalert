@@ -101,6 +101,8 @@ export const ACTIONS = {
   admin_save_category_group: SUPER,
   admin_save_price: SUPER,
   admin_save_usage_setting: SUPER,
+  admin_save_channel_setting: SUPER,
+  admin_channel_numbers: OPS,
   admin_undo_usage_setting: SUPER,
   admin_media_decide: STAFF,
   admin_make_part_due: SUPER_FINANCE,

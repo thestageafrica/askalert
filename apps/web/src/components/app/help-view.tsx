@@ -1,6 +1,7 @@
 'use client';
 
 import { MyId } from './my-id';
+import { ChannelLink } from '../public/channel-link';
 import { Button } from '@askalert/ui';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
@@ -62,6 +63,7 @@ export function HelpView() {
         ))}
       </section>
 
+      <ChannelLink src="website" className="inline-flex min-h-11 items-center text-sm font-bold text-orange-text underline underline-offset-2">Follow our WhatsApp Channel for news and tips from AskAlert</ChannelLink>
     </div>
   );
 }

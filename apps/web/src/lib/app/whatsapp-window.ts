@@ -21,6 +21,7 @@ const windowSchema = z.object({
   server_now: z.string().nullish(),
   ending_hours: z.number().nullish(),
   pull_up: z.boolean().nullish(),
+  channel: z.boolean().nullish(),
 });
 
 export type WhatsAppWindow = {
@@ -32,6 +33,8 @@ export type WhatsAppWindow = {
   closesAt: number | null;
   endingHours: number;
   pullUp: boolean;
+  /** The invitation to our WhatsApp Channel comes with the same answer, so it costs no second call. */
+  channel: boolean;
 };
 
 export function parseWindow(value: unknown, now: number): WhatsAppWindow | null {
@@ -41,7 +44,7 @@ export function parseWindow(value: unknown, now: number): WhatsAppWindow | null 
   const offset = d.server_now ? now - Date.parse(d.server_now) : 0;
   return {
     enabled: d.enabled, card: d.card, muted: d.muted, lastMessageAt: d.last_message_at ?? null,
-    closesAt: d.closes_at ? Date.parse(d.closes_at) + offset : null, endingHours: d.ending_hours ?? 3, pullUp: d.pull_up === true,
+    closesAt: d.closes_at ? Date.parse(d.closes_at) + offset : null, endingHours: d.ending_hours ?? 3, pullUp: d.pull_up === true, channel: d.channel === true,
   };
 }
 

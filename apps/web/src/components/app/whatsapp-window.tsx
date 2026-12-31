@@ -123,8 +123,10 @@ function usePullUp(w: WhatsAppWindow | null, byItself: boolean): PullUp {
 }
 
 /** The card at the top of both home screens. Nothing shows until the server says so. */
-export function WhatsAppWindowCard({ side }: { side: WindowSide }) {
+export function WhatsAppWindowCard({ side, onChannel }: { side: WindowSide; /** Told whether the Channel invitation should show, further down the page. */ onChannel?: (show: boolean) => void }) {
   const { window: w, now, tap } = useWhatsAppWindow(side);
+  const channel = w?.channel === true;
+  useEffect(() => onChannel?.(channel), [channel, onChannel]);
   const pull = usePullUp(w, true);
   const preview = useWindowPreview();
   const seen = useShownBefore(side, w ? w.card : null);
@@ -147,7 +149,7 @@ export function WindowPreview({ side, start }: { side: WindowSide; start: Window
   const [done, setDone] = useState(false);
   const [now] = useState(() => Date.now());
   const hours = STATES.find((s) => s.id === state)?.hours ?? 0;
-  const pretend: WhatsAppWindow = { enabled: true, card: 'full', muted: false, lastMessageAt: null, closesAt: now + (done ? 24 : hours) * 3_600_000, endingHours: 3, pullUp: false };
+  const pretend: WhatsAppWindow = { enabled: true, card: 'full', muted: false, lastMessageAt: null, closesAt: now + (done ? 24 : hours) * 3_600_000, endingHours: 3, pullUp: false, channel: false };
   return (
     <div className="space-y-3 rounded-2xl border border-dashed border-border p-3" data-testid="window-preview">
       <p className="text-xs font-semibold text-muted-foreground">Preview. Only you see this. Nothing is saved or sent.</p>

@@ -29,6 +29,7 @@ const SWITCH_NAMES: Record<string, string> = {
   places_autocomplete_enabled: 'Google Places: vendors can find their business when they sign up (needs the key and a cap)',
   places_check_enabled: 'Google Places: staff can check a vendor’s listing (needs the key and a cap)',
   places_research_enabled: 'Google Places: staff can search for businesses (needs the key and a cap)',
+  channel_enabled: 'WhatsApp Channel: the public address and the invitations (see Community and Channel; needs the link)',
   recruit_tasks_enabled: 'Finding vendors: recruiting tasks open by themselves where requests wait',
   demand_rematch_enabled: 'Finding vendors: when a vendor is approved, send them the requests that still wait',
   manual_match_enabled: 'Match by hand: staff pick vendors for requests that wait, and the buyer can ask',

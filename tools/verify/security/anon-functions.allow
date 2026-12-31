@@ -14,5 +14,7 @@ request_second_step - the API runs it before every request, as the request role;
 public_prices - the public plans page shows the request allowances, the extra request price and the Starter price; reads nothing about a person
 public_plan_catalog - the landing page and the public plans page show every plan on sale, its price, allowances and term discounts; reads nothing about a person
 prize_public - the public /prize-draw/ page shows the terms and what is needed to check a result; ticket numbers only, a first name only when the winner agreed, an empty list while the switch is off
+channel_public - the public /channel/ and /community/ pages open the WhatsApp Channel or group; returns the on/off state and the two public links only, and no link while the switch is off
+channel_click - counts one visit to those pages per day and place, up to 5,000 a day; keeps nothing about the visitor
 # Tables a signed-out visitor may read. Scenario 362 fails when anon holds any other table, column or sequence privilege.
 table:site_pages - public legal, contact and header text shown before sign-in (select only; columns slug, content, created_at, updated_at)

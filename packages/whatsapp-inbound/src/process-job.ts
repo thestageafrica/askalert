@@ -201,6 +201,8 @@ export type WhatsAppStore = {
     vendorLinked?: boolean;
   }>;
   /** The one-time code in the app's pull-up message. Only this number's own, unused code opens the window. */
+  /** The one invitation to the WhatsApp Channel for this person, or null when there is none to send. Asking counts as sending it. */
+  channelInvite?: (identityId: string) => Promise<string | null>;
   useWindowCode?: (input: { identityId: string; code: string; wamid: string }) => Promise<{ outcome: 'opened' | 'expired' | 'again'; body?: string }>;
   /** True when "Hi" from this account only opens the 24-hour window (switch window_prompt_enabled). */
   hiOpensWindow?: (identityId: string) => Promise<boolean>;
@@ -2661,6 +2663,7 @@ async function processInboundEventInner(
     let outbound: CaptureOutbound[];
     let draft: CaptureSession['draft'] | null = null;
     let completed = false;
+    let requestSaved = false;
 
     if (!sessionBase) {
       const started = startCapture();
@@ -2734,6 +2737,7 @@ async function processInboundEventInner(
           await media.linkPhotos(thread.id, request.id);
         }
         outbound = [{ channel: 'whatsapp', kind: 'text', body: await waitingBody(store, config, identity, request.requestRef) }];
+        requestSaved = true;
         session = { ...session, step: 'done', draft, savedRequestId: request.id };
       } else {
         const request = created.request;
@@ -2770,6 +2774,7 @@ async function processInboundEventInner(
             body: confirmBody,
           },
         ];
+        requestSaved = true;
         session = {
           ...session,
           step: 'done',
@@ -2806,6 +2811,12 @@ async function processInboundEventInner(
       event.wamid,
       outbound,
     );
+
+    // Their request is saved, so they have been helped. Only a number we really answer is asked, so nobody's one invitation is used up unseen.
+    if (requestSaved && store.channelInvite && initialOutboxStatus(config, identity.phoneE164) === 'queued') {
+      const invite = await store.channelInvite(identity.id);
+      if (invite && (await writeOutbox(store, config, identity, thread.id, `channel-invite:${identity.id}`, invite))) outbox += 1;
+    }
 
     store.log(
       assertLogSafe({

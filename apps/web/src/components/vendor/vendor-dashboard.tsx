@@ -16,6 +16,7 @@ import { getVendorBankState } from '../../lib/vendor/vendor-bank-remote';
 import { placeName } from '../../lib/app/list-cards';
 import { useUnreadTotal } from '../../lib/app/use-unread-total';
 import { HomeHeading, HomeHero, HomeMeter, greeting, homeCard, homeRow } from '../app/home-parts';
+import { ChannelCard } from '../app/channel-card';
 import { ClubHomeEntry } from '../club/home-entry';
 import { InviteColleagues } from './invite-colleagues';
 import { PlugBanner } from '../app/plug-parts';
@@ -51,6 +52,7 @@ export function VendorDashboard() {
   const unlocked = leadsUnlocked(draft.status);
   const unreadChats = useUnreadTotal('vendor');
   // The payout account is confirmed on the server (name checked), not typed into the draft.
+  const [channel, setChannel] = useState(false);
   const [bankConfirmed, setBankConfirmed] = useState(false);
   useEffect(() => {
     const client = authClient();
@@ -198,7 +200,7 @@ export function VendorDashboard() {
         </div>
       </HomeHero>
 
-      <WhatsAppWindowCard side="vendor" />
+      <WhatsAppWindowCard side="vendor" onChannel={setChannel} />
 
       <VendorStatusPanel />
 
@@ -311,6 +313,7 @@ export function VendorDashboard() {
       {unlocked ? <InviteColleagues /> : null}
       <PlugBanner mode="vendor" />
       <ClubHomeEntry side="export" />
+      {channel ? <ChannelCard place="vendor_approved" /> : null}
     </div>
   );
 }

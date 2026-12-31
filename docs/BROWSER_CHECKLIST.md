@@ -224,6 +224,21 @@ On a real phone, with a booking that is ready to pay and paying in two parts on.
 | N04 | The bell | Super admin | Tap "See the failed messages" on a WhatsApp notice | Health opens on that list | Page |
 | N05 | The bell | Super admin | Tap "Mark all as read" | The number on the bell and in the panel both go | Bell |
 
+## The WhatsApp Channel (after 531 to 533)
+
+| Step | Page | Who | Do | You should see | Screenshot |
+|---|---|---|---|---|---|
+| C01 | /channel/ and /community/ | Signed out | Open both while the switch is off | "Our WhatsApp Channel is not open yet" and a button to AskAlert. No Channel link in the website footer or on Help | Page |
+| C02 | Admin, Settings, Community and Channel | Support | Open it | The links and the history, with no Save and no Turn on | Page |
+| C03 | The same | Super admin | Turn on with no link saved. Then save `http://example.com` as the Channel link | Turn on cannot be pressed. The link is refused, with the right form in the message | Page |
+| C04 | The same | Super admin | Write a reason, save the real link, press Test link, turn it on | A new tab with the Channel. Two lines in the history, with your reason | Page |
+| C05 | /channel/?src=flyer, on a phone | Signed out | Open it | WhatsApp opens on the Channel. "Flyer or QR code" is one higher in Admin | None |
+| C06 | Buyer home, 360 and 412 px | A buyer with one request | Look at the end of the page. Close the card, sign out and in again | The card, then no card. Nothing above it moves when it comes | Page |
+| C07 | Vendor home | An approved vendor | The same | The same | Page |
+| C08 | WhatsApp, a number on the pilot list | A new contact | Save a request. Then save a second one | One message with `askalert.com/channel?src=welcome` after the first. None after the second | Chat |
+| C09 | Sign up, "Check your email" | A new person | Sign up | A button "Follow AskAlert updates" at the end | Page |
+| C10 | Admin, Growth, Channel post helper | Operations, then support | Write the post. Paste a post with a phone number in "Check a post" | The text with no count under 5, or "not enough". A warning. Support cannot use the page | Page |
+
 ## If a step fails
 
 Write down the step number, the time, the account type (not the name), and what you saw. Take the screenshot. Do not retry a payment.

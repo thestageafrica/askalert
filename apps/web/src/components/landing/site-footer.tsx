@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { Container, Logo } from '@askalert/ui';
+import { ChannelLink } from '../public/channel-link';
 
 const links = [
   { href: '/plans', label: 'Plans' },
@@ -26,6 +27,7 @@ export function SiteFooter() {
               {link.label}
             </Link>
           ))}
+          <ChannelLink src="website" className="min-h-11 text-sm font-medium text-surface/80 hover:text-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500">WhatsApp Channel</ChannelLink>
         </nav>
       </Container>
       <Container width="xl" className="border-t border-surface/10 py-4">

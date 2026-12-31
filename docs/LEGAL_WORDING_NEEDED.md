@@ -420,3 +420,16 @@ For the privacy notice. Not published. The owner or a lawyer decides:
 To decide or confirm:
 
 - [After an account is deleted, we keep its ID and the internal account number it belonged to, without a name or contact details, so the ID is never given to somebody else. Lawyer: is a line about this needed in the part about deletion?]
+
+# WhatsApp Channel: questions for the lawyer
+
+Nothing on the published pages has changed. The Channel is off until a super admin turns it on.
+
+- (a) The Channel is a Meta service with its own terms. Following it is voluntary and separate from an AskAlert account. Is one sentence that says so needed where we invite people?
+- (b) AskAlert does not see which followers have an account and cannot link them. How may we say this? [First confirm in the WhatsApp app what an admin can see of a follower.]
+- (c) When someone opens `askalert.com/channel`, we add one to a count for that day and the place the link was on (for example "website" or "flyer"). We keep no user ID, IP address or device data in that count. Is that enough, and does it need a line anywhere?
+  Also: for a signed-in person we keep that the invitation was shown on WhatsApp or closed on the home screen, with the date, so it is not repeated.
+- (d) We want to post how many people asked for each kind of service, never a count below five, and nothing when there are fewer than 20 in total. Is that acceptable as anonymous information?
+- (e) Should the Privacy page have one line about the Channel link?
+- (f) Do posts that name a vendor need a line that says so, for example that the vendor pays AskAlert a commission?
+- (g) Ivy Club, the Prize Draw, paying in parts, dollar prices and savings are not mentioned in the Channel until the wording for each is approved. Please confirm, and say which come first.

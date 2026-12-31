@@ -145,6 +145,13 @@ export function createSupabaseWhatsAppStore(
       return !error && data === true;
     },
 
+    async channelInvite(identityId: string) {
+      const { data, error } = await client.rpc('channel_whatsapp_invite', { p_identity_id: identityId });
+      // An invitation is never a reason to fail somebody's request.
+      if (error) log({ event: 'channel_invite_failed' });
+      return typeof data === 'string' && data ? data : null;
+    },
+
     async useWindowCode(input: { identityId: string; code: string; wamid: string }) {
       const { data, error } = await client.rpc('whatsapp_window_code_use', { p_identity_id: input.identityId, p_code: input.code, p_wamid: input.wamid });
       if (error) {
