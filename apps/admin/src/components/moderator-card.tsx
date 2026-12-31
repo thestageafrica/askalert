@@ -1,5 +1,6 @@
 'use client';
 
+import { countOf } from '@askalert/core';
 import { Gate } from './gate';
 import { useCallback, useEffect, useState } from 'react';
 import { Button } from '@askalert/ui';
@@ -151,7 +152,7 @@ export function ModeratorCard() {
         <div>
           <h3 className="text-sm font-semibold text-foreground">Test mode results</h3>
           <p className="mt-1 text-sm text-muted-foreground">
-            Counts only, no message text. {shadow.total === 0 ? 'Nothing has been checked in test mode yet.' : `${shadow.total} messages: ${shadow.checked} checked, ${shadow.wouldStop} the checker would have stopped, ${shadow.wouldReview} it would have sent to a person, ${shadow.waiting} waiting, ${shadow.failed} failed.`}
+            Counts only, no message text. {shadow.total === 0 ? 'Nothing has been checked in test mode yet.' : `${countOf(shadow.total, 'message')}: ${shadow.checked} checked, ${shadow.wouldStop} the checker would have stopped, ${shadow.wouldReview} it would have sent to a person, ${shadow.waiting} waiting, ${shadow.failed} failed.`}
           </p>
           {data.shadow.length > 0 ? (
             <div className="mt-2 overflow-x-auto">

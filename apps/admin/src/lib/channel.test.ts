@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { channelPost, channelProblem, checkPost, clickTable, lastWeek, numbersSchema } from './channel';
+import { channelPost, channelProblem, checkPost, cleanLink, clickTable, lastWeek, numbersSchema } from './channel';
 
 describe('the weekly Channel post', () => {
   const groups = ['Cleaning', 'Catering', 'AC repair', 'Shortlets', 'Moving', 'Tailoring', 'Printing'].map((name, i) => ({ name, count: 20 - i }));
@@ -41,4 +41,16 @@ it('adds the clicks up by place and by day, and explains a refused link', () => 
   expect(t.bySource.find((r) => r.source === 'Flyer or QR code')?.clicks).toBe(5);
   expect(t.days).toEqual([{ day: '2026-12-31', clicks: 4 }, { day: '2026-12-30', clicks: 2 }]);
   expect(channelProblem('channel_link_invalid')).toContain('whatsapp.com/channel');
+});
+
+describe('saving a link', () => {
+  it('keeps the link and drops what WhatsApp or a copy puts around it', () => {
+    expect(cleanLink('  https://chat.whatsapp.com/AbC123?mode=ems_copy_t \n')).toBe('https://chat.whatsapp.com/AbC123');
+    expect(cleanLink('\u200Bhttps://whatsapp.com/channel/0029Va#x')).toBe('https://whatsapp.com/channel/0029Va');
+  });
+  it('says the true reason, and an unknown one with its code', () => {
+    expect(channelProblem('UPDATE requires a WHERE clause', '21000')).toContain('537');
+    expect(channelProblem('TypeError: Failed to fetch')).toContain('could not be reached');
+    expect(channelProblem('something new', 'XX000')).toBe('The server refused the change. Reason: something new (XX000).');
+  });
 });

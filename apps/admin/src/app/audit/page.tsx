@@ -12,6 +12,7 @@ import { canViewAuditLog } from '../../lib/roles';
 import { payoutAuditText } from '../../lib/payout-handling';
 import { staffReadText } from '../../lib/staff-reads';
 import { maskedPayload } from '../../lib/staff-admin';
+import { RecordView } from '../../components/record-view';
 
 export default function AuditPage() {
   const { audit, users } = useOpsStore();
@@ -102,9 +103,7 @@ export default function AuditPage() {
               {row.actor} <RecordPeople id={row.actor} /> · {row.tableName}
               {row.recordId ? ` · ${row.recordId}` : ''} <RecordCode id={row.recordId} /> <RecordPeople id={row.recordId} />
             </p>
-            <pre className="mt-2 overflow-x-auto rounded-xl bg-surface-subtle p-2 text-xs">
-              {JSON.stringify(maskedPayload(row.action, row.payload), null, 2)}
-            </pre>
+            <div className="mt-2"><RecordView value={maskedPayload(row.action, row.payload)} /></div>
           </li>
         ))}
       </ul>

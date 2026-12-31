@@ -1,6 +1,6 @@
 'use client';
 
-import { peopleCount } from '@askalert/core';
+import { peopleCount, countOf } from '@askalert/core';
 import { ClubInterestList } from './club-interest-list';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
@@ -141,8 +141,8 @@ export function ClubBatchPanel({ batch, data, onClose, onChange }: { batch: Club
           <StatGrid>
             <StatTile label="Units paid" value={`${batch.paid_units} of ${batch.target_units}`} />
             <StatTile label="Price of one" value={batch.unit_total_minor === null ? 'Not set' : formatNairaFromKobo(batch.unit_total_minor)} />
-            {demand ? <StatTile label="Interested" value={peopleCount(demand.people)} hint={`${demand.units} units, ${demand.qualified_units} at this price`} /> : null}
-            {demand ? <StatTile label="Ready for payment" value={demand.gate_open ? 'Yes' : 'Not yet'} hint={`Needs ${demand.needed_units} units${demand.supplier_confirmed ? '' : ' and the supplier’s yes'}`} tone={demand.gate_open ? 'success' : 'neutral'} /> : null}
+            {demand ? <StatTile label="Interested" value={peopleCount(demand.people)} hint={`${countOf(demand.units, 'unit')}, ${demand.qualified_units} at this price`} /> : null}
+            {demand ? <StatTile label="Ready for payment" value={demand.gate_open ? 'Yes' : 'Not yet'} hint={`Needs ${countOf(demand.needed_units, 'unit')}${demand.supplier_confirmed ? '' : ' and the supplier’s yes'}`} tone={demand.gate_open ? 'success' : 'neutral'} /> : null}
           </StatGrid>
           {notice ? <Notice tone={notice.good ? 'success' : 'danger'}>{notice.text}</Notice> : null}
           <div className="flex flex-wrap items-center gap-2">

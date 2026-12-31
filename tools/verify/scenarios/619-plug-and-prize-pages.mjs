@@ -63,7 +63,7 @@ export const tests = [
       await assert.rejects(saveText(ctx, ctx.boss, good, 'short'), /reason_required/);
       for (const bad of ['Join AskAlert with my code {code} today', 'Join AskAlert with my link {link} today', `${good} https://other.example`, `${good} and get cash`, `${good} you win`, 'x {code} {link}']) await assert.rejects(saveText(ctx, ctx.boss, bad), /share_text_invalid/, bad);
       const a = await referrer(ctx);
-      assert.match((await track(ctx, a)).share_text, /^Join me on AskAlert to find trusted vendors in Lekki/);
+      assert.match((await track(ctx, a)).share_text, /^Join me on AskAlert to find trusted vendors and get quotes fast/);
       await saveText(ctx, ctx.boss, good);
       assert.equal((await track(ctx, a)).share_text, good);
       assert.equal((await rpc(ctx, ctx.others[1], 'select public.admin_plug_share_text() as r')).text, good);

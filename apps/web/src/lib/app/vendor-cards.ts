@@ -1,4 +1,5 @@
 /** The vendor card: what a buyer sees about a vendor, how cards are ordered, and what the request page says while vendors answer. */
+import { countOf } from '@askalert/core';
 import { z } from 'zod';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { authClient } from '../auth/supabase-auth';
@@ -168,7 +169,7 @@ export function checkedLabel(card: Pick<VendorCardData, 'checked'>): string | nu
 }
 
 export function ratingText(r: VendorRating): string {
-  if (r.average !== null) return `${r.average.toFixed(1)} (${r.count} ratings)`;
+  if (r.average !== null) return `${r.average.toFixed(1)} (${countOf(r.count, 'rating')})`;
   return r.count === 0 ? 'New on AskAlert' : `New on AskAlert (${r.count} ${r.count === 1 ? 'rating' : 'ratings'})`;
 }
 
@@ -252,7 +253,7 @@ export function boardState(board: Pick<VendorBoard, 'asked' | 'answered' | 'life
 }
 
 export function boardWords(state: BoardState, board: Pick<VendorBoard, 'asked' | 'answered'> | null): { title: string; body: string } {
-  const count = board && board.asked > 0 ? `${Math.min(board.answered, board.asked)} of ${board.asked} vendors have answered` : '';
+  const count = board && board.asked > 0 ? `${Math.min(board.answered, board.asked)} of ${countOf(board.asked, 'vendor')} ${board.asked === 1 ? 'has' : 'have'} answered` : '';
   switch (state) {
     case 'searching':
       return { title: 'Looking for the right vendors', body: 'We are matching your request with vendors who do this work in your area.' };

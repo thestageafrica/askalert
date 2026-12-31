@@ -1,5 +1,6 @@
 'use client';
 
+import { countOf } from '@askalert/core';
 import { useCallback, useEffect, useState } from 'react';
 import {
   INSPECTION_CREDIT_COPY,
@@ -238,7 +239,7 @@ export function InspectionJourney({
         <div className="mt-4 space-y-3">
           <p className="text-sm text-foreground">
             Quote {formatNaira(createMoney(Number(onsiteQuote.totalMinor ?? 0)))}. Warranty{' '}
-            {String(onsiteQuote.warrantyDays ?? 7)} days.
+            {countOf(Number(onsiteQuote.warrantyDays ?? 7), 'day')}.
           </p>
           <Button
             className="min-h-11 w-full"

@@ -1,3 +1,4 @@
+import { countOf } from '@askalert/core';
 import { z } from 'zod';
 import { formatNairaFromKobo } from './format-naira';
 import { PLAN_SETTINGS } from './plan-catalog';
@@ -68,7 +69,7 @@ export function historyName(key: string): string {
   if (kind === 'plan_limits') return `${PLAN_NAMES[id] ?? id} limits`;
   if (kind === 'plan_new') return `New plan ${id}`;
   if (kind === 'plan_details') return `${PLAN_NAMES[id] ?? id} wording and order`;
-  if (kind === 'term_discount') return `Discount for ${id} months`;
+  if (kind === 'term_discount') return `Discount for ${countOf(Number(id), 'month')}`;
   if (kind === 'plan_setting') return PLAN_SETTINGS[id]?.name ?? id;
   return PRICE_NAMES[key] ?? key;
 }

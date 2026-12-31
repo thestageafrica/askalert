@@ -1,4 +1,5 @@
 import { checkEntitlement } from './entitlements';
+import { countOf } from './plural';
 import type { UserPlanState } from './types';
 
 export type VendorLeadOutcome = 'responded' | 'ignored' | 'pending';
@@ -85,7 +86,7 @@ export function scoreVendorResponsiveness(
   const plainSummary =
     settled.length === 0
       ? 'No settled leads yet — treat as fully responsive.'
-      : `Responded to ${responded.length} of last ${settled.length} leads` +
+      : `Responded to ${responded.length} of last ${countOf(settled.length, 'lead')}` +
         (medianReplyMinutes == null
           ? '.'
           : ` (median reply ${medianReplyMinutes} min).`) +
@@ -187,7 +188,7 @@ export function planVendorLeadDelivery(input: PlanVendorLeadInput): VendorLeadDe
       reasons,
       plainSummary:
         batch.length > 1
-          ? `Batch ${batch.length} leads into one digest and notify by push.`
+          ? `Batch ${countOf(batch.length, 'lead')} into one digest and notify by push.`
           : 'Send a quiet digest with push, not a full realtime alert.',
       remainingLeadAllowance: remaining,
     };
@@ -204,7 +205,7 @@ export function planVendorLeadDelivery(input: PlanVendorLeadInput): VendorLeadDe
       usePush: false,
       batch,
       reasons,
-      plainSummary: `Batch ${batch.length} leads into one digest message.`,
+      plainSummary: `Batch ${countOf(batch.length, 'lead')} into one digest message.`,
       remainingLeadAllowance: remaining,
     };
   }

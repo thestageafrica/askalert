@@ -811,7 +811,7 @@ export function describeActionResult(action: RequestAction, reply: ActionReply):
         : 'Everyone who can be nudged has been nudged already.';
     case 'widen':
     case 'narrow':
-      return `The search now reaches up to ${reply.top_n ?? 0} vendors.`;
+      return `The search now reaches up to ${reply.top_n ?? 0} ${reply.top_n === 1 ? 'vendor' : 'vendors'}.`;
     case 'add_vendor':
       return 'The vendor was added to this request.';
     case 'message_buyer':

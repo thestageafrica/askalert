@@ -6,7 +6,7 @@ import type { ChatRow } from '../../lib/chat/chat-list';
 vi.stubGlobal('React', React);
 const { ChatList, ChatListRow } = await import('./chat-list');
 const { Composer, CostLine } = await import('./composer');
-const { ImageViewer, stepTo } = await import('./image-viewer');
+const { ImageViewer, stepTo } = await import('@askalert/ui');
 const { MessageList, OutgoingBubble } = await import('./message-list');
 
 const none = () => undefined;

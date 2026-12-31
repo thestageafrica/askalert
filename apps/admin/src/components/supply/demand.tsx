@@ -1,5 +1,6 @@
 'use client';
 
+import { countOf } from '@askalert/core';
 import { useState } from 'react';
 import { Button, Select } from '@askalert/ui';
 import { BAND_NAMES, demandBoardSchema, recruitTasksSchema, type DemandRow, type RecruitTask } from '../../lib/supply';
@@ -8,7 +9,7 @@ import { DataTable, FilterChips, Notice, Panel, StatusBadge, type Column } from 
 import { Gate } from '../gate';
 import { Loaded, ReasonBox, day, supplyCall, usePlaces, useSupplyRead } from './parts';
 
-export const waited = (hours: number) => (hours < 48 ? `${hours} hours` : `${Math.floor(hours / 24)} days`);
+export const waited = (hours: number) => (hours < 48 ? countOf(hours, 'hour') : `${Math.floor(hours / 24)} days`);
 
 /** Open requests with no price yet, by category, service, area and week. */
 export function DemandBoard() {
@@ -41,7 +42,7 @@ export function DemandBoard() {
       </div>
       <Loaded data={data}>{(d) => (d.rows.length === 0 ? <Notice>Nobody is waiting here.</Notice> : (
         <>
-          <p className="text-sm font-semibold text-foreground">{`${d.rows.reduce((n, r) => n + r.waiting, 0)} requests waiting`}</p>
+          <p className="text-sm font-semibold text-foreground">{`${countOf(d.rows.reduce((n, r) => n + r.waiting, 0), 'request')} waiting`}</p>
           <DataTable caption="Where buyers wait" columns={columns} rows={d.rows.map((r) => ({ ...r, gate: d.gate }))} rowKey={(r) => `${r.category}:${r.service ?? ''}:${r.area}:${r.week}`} />
         </>
       ))}</Loaded>

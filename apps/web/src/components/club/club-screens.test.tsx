@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { countdownText, dollars, itemHref, itemSchema, type ClubImage } from '../../lib/app/club';
-import { stepTo } from '../chat/image-viewer';
+import { stepTo } from '@askalert/ui';
 import { Carousel, ThumbRow } from './carousel';
 import { DollarNote } from './dollar';
 import { ItemBody } from './item-view';

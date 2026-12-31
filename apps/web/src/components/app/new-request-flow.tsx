@@ -862,7 +862,7 @@ function ReviewAskStep({
                 </p>
               </div>
               <p className="rounded-full bg-orange-500/20 px-3 py-1.5 text-xs font-bold text-navy-950">
-                {matchPreview.typicalPrice.vendorCount} vendors cover this
+                {matchPreview.typicalPrice.vendorCount === 1 ? '1 vendor covers this' : `${matchPreview.typicalPrice.vendorCount} vendors cover this`}
               </p>
             </div>
           </div>
@@ -1075,7 +1075,7 @@ function LiveSummary({
             {formatNaira(createMoney(matchPreview.typicalPrice.maxMinor))}
           </p>
           <p className="mt-1 text-xs font-semibold text-navy-950/80">
-            {matchPreview.typicalPrice.vendorCount} vendors cover this
+            {matchPreview.typicalPrice.vendorCount === 1 ? '1 vendor covers this' : `${matchPreview.typicalPrice.vendorCount} vendors cover this`}
           </p>
         </div>
       ) : null}

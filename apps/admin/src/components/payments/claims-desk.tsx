@@ -1,5 +1,6 @@
 'use client';
 
+import { countOf } from '@askalert/core';
 import { RecordPeople } from '../record-code';
 import { useEffect, useState } from 'react';
 import type { AdminRpcClient } from '@askalert/db';
@@ -55,7 +56,7 @@ export function ClaimsDesk() {
   const active = q !== '' || range !== '';
 
   return (
-    <Panel id="claims" title="Claims desk" description={`Warranty and other claims. Cases tied to a paused booking are decided under Booking issues. ${total} claims.`}>
+    <Panel id="claims" title="Claims desk" description={`Warranty and other claims. Cases tied to a paused booking are decided under Booking issues. ${countOf(total, 'claim')}.`}>
       <div className="space-y-4">
         <FilterChips label="Claim status" value={status} onChange={setStatusParam} options={STATUS_OPTIONS} />
         <FilterBar

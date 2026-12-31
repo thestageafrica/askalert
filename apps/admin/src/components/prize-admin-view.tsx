@@ -1,5 +1,6 @@
 'use client';
 
+import { countOf } from '@askalert/core';
 import { useCallback, useEffect, useState } from 'react';
 import { Button, Input } from '@askalert/ui';
 import { adminRpc } from '../lib/admin-rpc';
@@ -29,7 +30,7 @@ export function PrizeCampaignCard({ campaign: c, editable, onEdit, onCopy, onAsk
         </p>
         <p>From {c.starts_on}. Entries close {when(c.closes_at)}. Ends {when(c.ends_at)}.</p>
         <p>One ticket for {c.entries_per_referrals} cleared friends, at most {c.max_entries_per_user} each. {c.min_job_value_kobo ? `First job of ${formatNairaFromKobo(c.min_job_value_kobo)} or more. ` : ''}{c.free_entry_enabled ? 'A free entry is allowed.' : 'No free entry.'}</p>
-        {draft ? null : <p>{c.entries} tickets in, {c.removed} removed. Terms version {c.terms_version}.</p>}
+        {draft ? null : <p>{countOf(c.entries, 'ticket')} in, {c.removed} removed. Terms version {c.terms_version}.</p>}
         {c.cancel_reason ? <p>Cancelled: {c.cancel_reason}</p> : null}
         {c.seed_commitment ? <p className="break-all">Seed hash: <span className="font-mono text-xs">{c.seed_commitment}</span></p> : null}
         {draft ? <PrizeChecklist campaign={c} /> : null}

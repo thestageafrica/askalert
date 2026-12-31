@@ -1,3 +1,4 @@
+import { countOf } from '@askalert/core';
 import { z } from 'zod';
 
 const total = z.object({ now: z.number().nullable(), before: z.number().nullable(), days: z.record(z.string(), z.number()) });
@@ -58,7 +59,7 @@ export function minutesText(minutes: number | null): string {
   if (minutes === null) return 'None yet';
   if (minutes < 60) return `${Math.round(minutes)} min`;
   const hours = minutes / 60;
-  return hours < 48 ? `${Math.round(hours * 10) / 10} hours` : `${Math.round(hours / 24)} days`;
+  return hours < 48 ? countOf(Math.round(hours * 10) / 10, 'hour') : `${Math.round(hours / 24)} days`;
 }
 
 export type FunnelStep = { label: string; n: number; lost: number | null };

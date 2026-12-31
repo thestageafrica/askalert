@@ -233,6 +233,8 @@ export type VendorQuote = {
 
 export type VendorLeadPhoto = {
   url: string;
+  /** Where it is kept, to ask for a new link when it is opened. */
+  path?: string;
   label?: string;
 };
 

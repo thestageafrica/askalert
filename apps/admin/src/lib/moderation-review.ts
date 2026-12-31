@@ -1,3 +1,4 @@
+import { countOf } from '@askalert/core';
 import { z } from 'zod';
 
 /** What the database says for the review screen: ids, categories and numbers. There is no field for message text. */
@@ -68,7 +69,7 @@ export function readiness(data: Pick<ModerationReview, 'totals' | 'rates' | 'eva
   const total = totals.checked + totals.errors;
   const errorPct = total === 0 ? null : Math.round((totals.errors / total) * 1000) / 10;
   return [
-    { label: `At least ${READY.days} days of tester chats`, done: totals.days_reviewed >= READY.days, detail: `${totals.days_reviewed} so far` },
+    { label: `At least ${countOf(READY.days, 'day')} of tester chats`, done: totals.days_reviewed >= READY.days, detail: `${totals.days_reviewed} so far` },
     { label: `At least ${READY.checked} messages checked`, done: totals.checked >= READY.checked, detail: `${totals.checked} so far` },
     { label: 'Every flag marked', done: totals.checked > 0 && totals.unmarked_flags === 0, detail: `${totals.unmarked_flags} unmarked` },
     {

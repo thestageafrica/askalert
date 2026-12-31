@@ -1,5 +1,6 @@
 'use client';
 
+import { countOf } from '@askalert/core';
 import { BAND_NAMES } from '../../lib/supply';
 import { WHY_NAMES, matchQueueSchema, matchStatsSchema, type MatchRow } from '../../lib/match';
 import { DataTable, Notice, StatGrid, StatTile, StatusBadge, type Column } from '../admin-ui';
@@ -34,7 +35,7 @@ export function MatchQueue() {
         <StatGrid>
           <StatTile label="Needed a match" value={s.opened} hint="Last 30 days" />
           <StatTile label="Buyers who asked" value={s.asked} hint="Last 30 days" />
-          <StatTile label="Matched" value={s.matched} hint={s.hours_to_match === null ? 'No match yet' : `Half within ${s.hours_to_match} hours`} />
+          <StatTile label="Matched" value={s.matched} hint={s.hours_to_match === null ? 'No match yet' : `Half within ${countOf(s.hours_to_match, 'hour')}`} />
           <StatTile label="Got a price" value={s.got_price} hint={s.matched === 0 ? 'No match yet' : `${Math.round((s.got_price / s.matched) * 100)}% of matches`} />
         </StatGrid>
       )}</Loaded>

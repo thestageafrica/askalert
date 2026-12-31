@@ -19,15 +19,25 @@ export const channelSettingsSchema = z.object({
 export type ChannelSettings = z.infer<typeof channelSettingsSchema>;
 
 const PROBLEMS: ReadonlyArray<readonly [RegExp, string]> = [
-  [/channel_link_invalid/, 'That is not a Channel link. It must start with https://whatsapp.com/channel/'],
-  [/community_link_invalid/, 'That is not a group link. It must start with https://chat.whatsapp.com/'],
+  [/channel_link_invalid/, 'That is not a Channel link. It must be https://whatsapp.com/channel/ and the code after it. Copy it from the Channel, Share, Copy link.'],
+  [/community_link_invalid/, 'That is not a group invite link. It must be https://chat.whatsapp.com/ and the code after it. Copy it from the group, Invite via link.'],
   [/channel_link_required/, 'Save the Channel link first. Then turn it on.'],
   [/switch_off_first/, 'Turn the switch off before you remove the Channel link.'],
   [/invite_text_invalid/, 'The message needs askalert.com/channel in it, no WhatsApp link, and 20 to 500 characters.'],
   [/reason_required/, 'Write a reason of at least 10 characters.'],
   [/permission_denied|super_admin_required/, 'Only a super admin can change this.'],
+  [/requires a WHERE clause/, 'The database refused the change (21000). It needs migration 537. Tell the developer.'],
+  [/setting_unknown/, 'The server does not know this setting. Reload the page.'],
+  [/check constraint/, 'The database did not take this link. Copy it again from WhatsApp.'],
+  [/jwt|not_signed_in|expired/i, 'Your sign-in has ended. Sign in again, then save.'],
+  [/fetch|network|timeout/i, 'The server could not be reached. Check your connection and try again.'],
 ];
-export const channelProblem = (message: string): string => PROBLEMS.find(([test]) => test.test(message))?.[1] ?? 'It could not be saved. Try again.';
+/** The true reason. One nobody has named yet is shown with its code, so it can be looked up. */
+export const channelProblem = (message: string, code?: string): string =>
+  PROBLEMS.find(([test]) => test.test(message))?.[1] ?? `The server refused the change. Reason: ${message.slice(0, 160) || 'none given'}${code ? ` (${code})` : ''}.`;
+
+/** What will be saved: spaces and everything after ? or # go. The server does the same and then checks it. */
+export const cleanLink = (text: string): string => text.replace(/[\s\u200B-\u200F\u2060\uFEFF]/g, '').replace(/[?#].*$/, '');
 
 /** One line per place, with the total of the last 30 days, and one line per day. */
 export function clickTable(clicks: ChannelSettings['clicks']): { bySource: Array<{ source: string; clicks: number }>; days: Array<{ day: string; clicks: number }> } {

@@ -1,5 +1,6 @@
 'use client';
 
+import { countOf } from '@askalert/core';
 import { useEffect, useState } from 'react';
 import { Button, Input, Select } from '@askalert/ui';
 import {
@@ -216,7 +217,7 @@ export function RequestActions({ detail, onDone }: Props) {
             </Button>
           </div>
           <p className="text-xs text-muted-foreground">
-            The search can reach up to {detail.vendor_cap} vendors on this buyer&apos;s plan.
+            The search can reach up to {countOf(detail.vendor_cap, 'vendor')} on this buyer&apos;s plan.
           </p>
           <div className="flex flex-wrap items-end gap-2">
             <div className="min-w-56 flex-1">

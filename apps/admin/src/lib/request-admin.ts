@@ -1,3 +1,4 @@
+import { countOf } from '@askalert/core';
 import type { AdminRpcClient } from '@askalert/db';
 import { adminBrowserClient } from './supabase-browser';
 
@@ -20,7 +21,7 @@ export function waitingText(hours: number | null): string | null {
     return hours === 1 ? 'Waiting 1 hour' : `Waiting ${hours} hours`;
   }
   const days = Math.floor(hours / 24);
-  return `Waiting ${days} days`;
+  return `Waiting ${countOf(days, 'day')}`;
 }
 
 /** Tailwind classes (design tokens only) for a request status chip. */

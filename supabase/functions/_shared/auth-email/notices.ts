@@ -160,7 +160,7 @@ const BUYER_COPY: Record<BuyerNoticeMilestone, BuyerCopy> = {
     label: 'No quotes yet',
     heading: 'No quotes yet',
     intro: 'No vendor has replied so far.',
-    next: 'You can widen the search, wait a little longer, or edit your request.',
+    next: 'You can wait a little longer or edit your request.',
     button: 'Open your request',
     footnote: FOOT,
   },

@@ -8,7 +8,7 @@ import {
   findCatalogService,
   categoryVendorRequirementLabels,
 } from '../../lib/vendor/vendor-catalog';
-import { getActivePlan, getPlanById, resolveCoveragePlanCaps } from '@askalert/core';
+import { getActivePlan, getPlanById, resolveCoveragePlanCaps, countOf } from '@askalert/core';
 import {
   anyPresenceRequired,
   canResubmit,
@@ -658,7 +658,7 @@ function CategoriesStep({
           >
             <p className="text-sm font-extrabold text-foreground">{category.category_name}</p>
             <p className="mt-1 text-xs text-muted-foreground">
-              {category.types.length} types · {category.services.length} services
+              {countOf(category.types.length, 'type')} · {countOf(category.services.length, 'service')}
             </p>
           </button>
         );

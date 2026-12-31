@@ -406,7 +406,7 @@ export function FilterChips<T extends string>({
   onChange: (value: T) => void;
 }) {
   return (
-    <div role="group" aria-label={label} className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 aa-scroll">
+    <div role="group" aria-label={label} className="-mx-1 flex min-w-0 max-w-full gap-1.5 overflow-x-auto px-1 pb-1 aa-scroll">
       {options.map((option) => {
         const on = option.value === value;
         return (

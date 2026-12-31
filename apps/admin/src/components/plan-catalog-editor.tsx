@@ -1,5 +1,6 @@
 'use client';
 
+import { countOf } from '@askalert/core';
 import { useState } from 'react';
 import { Button, Input } from '@askalert/ui';
 import { formatNairaFromKobo } from '../lib/format-naira';
@@ -141,7 +142,7 @@ export function PlanCatalogEditor({ catalog, ...shared }: { catalog: PlanCatalog
       <Panel title="Discount for paying longer" description="Taken off the price before VAT. One month has no discount.">
         <ul className="space-y-2">
           {catalog.discounts.filter((d) => d.months > 1).map((d) => (
-            <NumberRow key={`${d.months}:${d.pct}`} name={`${d.months} months`} saved={d.pct} unit="%" min={0} max={50} {...shared}
+            <NumberRow key={`${d.months}:${d.pct}`} name={countOf(d.months, 'month')} saved={d.pct} unit="%" min={0} max={50} {...shared}
               onSave={(pct) => change('admin_save_term_discount', { p_months: d.months, p_pct: pct })} />
           ))}
         </ul>

@@ -26,7 +26,8 @@ describe('security headers', () => {
   it('allows the site itself to use the camera for live face capture while blocking other hardware', () => {
     const policy = securityHeaders.find((header) => header.key === 'Permissions-Policy')?.value;
     expect(policy).toContain('camera=(self)');
-    expect(policy).toContain('microphone=()');
+    // The buyer can say a request instead of typing it. With () the browser refuses even after the person allowed it.
+    expect(policy).toContain('microphone=(self)');
     expect(policy).toContain('geolocation=()');
   });
 });

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { PERSON_ID_WORDS as W } from '@askalert/core';
+import { PERSON_ID_WORDS as W, countOf } from '@askalert/core';
 import { Button, Input, Select } from '@askalert/ui';
 import { clubCsv, clubError, listSchema, type ClubBatches, type ClubList } from '../lib/club';
 import { formatNairaFromKobo } from '../lib/format-naira';
@@ -51,7 +51,7 @@ export function ClubLists({ kind, data, side }: { kind: 'orders' | 'members'; da
     link.download = `ivy-club-${kind}.csv`;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 10_000);
-    setNotice(list.rows.length < list.total ? `The file has the newest ${list.rows.length} of ${list.total}. The limit is a setting.` : `${list.rows.length} rows downloaded. This was recorded.`);
+    setNotice(list.rows.length < list.total ? `The file has the newest ${list.rows.length} of ${list.total}. The limit is a setting.` : `${countOf(list.rows.length, 'row')} downloaded. This was recorded.`);
   };
   const list = state?.list;
   const opened = list?.rows.find((r) => r.id === open);

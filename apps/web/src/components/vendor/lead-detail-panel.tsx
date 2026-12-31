@@ -30,6 +30,7 @@ import {
 import { appLimit } from '../../lib/app/app-limits';
 import { placeName } from '../../lib/app/list-cards';
 import { LeadSummaryCard } from './lead-summary-card';
+import { LeadPhotos } from './lead-photos';
 import { LeadBriefCard } from './lead-brief-card';
 import { ProgressSteps } from '../app/list-card';
 import { LEAD_STEPS, leadStep } from '../../lib/app/list-cards';
@@ -380,23 +381,7 @@ export function LeadDetailPanel({
         />
       </dl>
 
-      {detail.photos && detail.photos.length > 0 ? (
-        <div className="mt-4">
-          <p className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Photos</p>
-          <ul className="mt-2 flex gap-2 overflow-x-auto pb-1">
-            {detail.photos.map((photo) => (
-              <li key={photo.url} className="shrink-0">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={photo.url}
-                  alt={photo.label ?? 'Lead photo'}
-                  className="h-20 w-28 rounded-xl object-cover"
-                />
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
+      {detail.photos && detail.photos.length > 0 ? <LeadPhotos photos={detail.photos} /> : null}
 
       {detail.transcript ? (
         <div className="mt-4 rounded-xl border border-border/60 bg-card-muted/40 px-3 py-2">

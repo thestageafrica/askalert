@@ -6,6 +6,8 @@ export type { ButtonAsButtonProps, ButtonAsLinkProps, ButtonProps, ButtonSize, B
 export { CodeBoxes } from './code-boxes';
 export { CODE_LENGTH, eraseDigit, typeDigits, type Boxes } from './code-digits';
 export { IdChip } from './id-chip';
+export { ImageViewer, pinchZoom, stepTo } from './image-viewer';
+export type { ViewerImage } from './image-viewer';
 export { Chip } from './chip';
 export type { ChipProps } from './chip';
 export { Badge } from './badge';

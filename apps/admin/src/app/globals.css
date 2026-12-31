@@ -94,3 +94,12 @@
     animation: none;
   }
 }
+
+/* A long ID, link or record wraps instead of pushing the page wider than the phone. Tables keep whole words and scroll in their own box. */
+.admin-page {
+  overflow-wrap: anywhere;
+}
+
+.admin-page table {
+  overflow-wrap: break-word;
+}

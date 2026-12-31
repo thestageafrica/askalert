@@ -8,6 +8,7 @@
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
+    "admin-width": "node tools/admin-width/check.mjs",
     "copy-lint": "node scripts/copy-lint.mjs && node scripts/whatsapp-guard.mjs",
     "build:prod": "node scripts/build-prod.mjs",
     "mock-guard": "node scripts/mock-guard.mjs",

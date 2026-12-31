@@ -1,6 +1,8 @@
 'use client';
 
+import { countOf } from '@askalert/core';
 import { useCallback, useEffect, useState } from 'react';
+import { z } from 'zod';
 import { Button, Input } from '@askalert/ui';
 import { adminRpc } from '../lib/admin-rpc';
 import { featureName, featureSwitchesSchema, type FeatureSwitch } from '../lib/phase14';
@@ -10,6 +12,7 @@ import { ConfirmDialog, Notice, StatusBadge } from './admin-ui';
 import { LongText } from './club-form';
 import { Gate } from './gate';
 
+const shareSchema = z.object({ text: z.string(), area: z.string().default(''), shown: z.string().optional() }).transform((v) => ({ ...v, shown: v.shown ?? v.text }));
 const KEYS = ['plug_enabled', 'plug_referral_code_field'];
 /** What a person should know before pressing the button. */
 export const switchEffect = (key: string, turnOn: boolean): string => {
@@ -47,27 +50,33 @@ export function PlugGoLive({ list, onRecord }: { list: PlugChecklist; onRecord: 
           </Gate>
         </>
       )}
-      <p className="text-muted-foreground">Card marks are deleted after {list.card_days} days. The number is in the settings below.</p>
+      <p className="text-muted-foreground">Card marks are deleted after {countOf(list.card_days, 'day')}. The number is in the settings below.</p>
     </div>
   );
 }
 
 /** The words in a person's invite. Their own code and link go in where {code} and {link} stand. */
-export function PlugShareText({ saved, onSave }: { saved: string; onSave: (text: string, reason: string) => Promise<void> }) {
+export function PlugShareText({ saved, shown = saved, area = '', onSave, onSaveArea }: { saved: string; shown?: string; area?: string; onSaveArea: (name: string, reason: string) => Promise<void>; onSave: (text: string, reason: string) => Promise<void> }) {
   const [text, setText] = useState(saved);
   const [reason, setReason] = useState('');
+  const [place, setPlace] = useState(area);
   useEffect(() => setText(saved), [saved]);
+  useEffect(() => setPlace(area), [area]);
   const missing = ['{code}', '{link}'].filter((part) => !text.includes(part));
   const words = text.trim();
   return (
     <div className="space-y-3 rounded-xl border border-border p-3 text-sm">
       <p className="font-semibold">Words people share with their invite</p>
-      <p className="break-words rounded-lg bg-card-muted p-2 text-muted-foreground">{saved}</p>
+      <p className="break-words rounded-lg bg-card-muted p-2 text-muted-foreground">{shown}</p>
       <Gate rpc="admin_save_plug_share_text">
-        <LongText label="New words" value={text} max={400} hint="Keep {code} and {link}: each person’s own code and link go in there. No other web address, and no promise of money." onChange={setText} />
+        <LongText label="New words" value={text} max={400} hint="Keep {code} and {link}: each person’s own code and link go in there. {area} is optional: the area name below goes in, and with no name the words read well without it. No other web address, and no promise of money." onChange={setText} />
         {missing.length ? <p role="status" className="font-semibold">Missing: {missing.join(' and ')}</p> : null}
         <Input label="Reason" hint="At least 10 characters." value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} />
         <Button type="button" variant="secondary" className="min-h-11" disabled={missing.length > 0 || words.length < 20 || words === saved || reason.trim().length < 10} onClick={() => void onSave(words, reason.trim()).then(() => setReason(''))}>Save the words</Button>
+      </Gate>
+      <Gate rpc="admin_save_platform_area">
+        <Input label="Area name for {area}" hint="Empty means no area is named. The reason above is recorded with it." value={place} maxLength={60} onChange={(e) => setPlace(e.target.value)} />
+        <Button type="button" variant="secondary" className="min-h-11" disabled={place.trim() === area || reason.trim().length < 10} onClick={() => void onSaveArea(place.trim(), reason.trim()).then(() => setReason(''))}>Save the area name</Button>
       </Gate>
     </div>
   );
@@ -78,7 +87,7 @@ export function PlugSwitches() {
   const [rows, setRows] = useState<FeatureSwitch[]>([]);
   const [budget, setBudget] = useState<PlugBudget | null>(null);
   const [list, setList] = useState<PlugChecklist | null>(null);
-  const [share, setShare] = useState<string | null>(null);
+  const [share, setShare] = useState<{ text: string; area: string; shown: string } | null>(null);
   const [asking, setAsking] = useState<FeatureSwitch | null>(null);
   const [reason, setReason] = useState('');
   const [short, setShort] = useState(false);
@@ -89,8 +98,8 @@ export function PlugSwitches() {
     const client = adminBrowserClient();
     if (!client) return;
     const [switches, report, checks, words] = await Promise.all([adminRpc(client, 'admin_get_feature_switches'), adminRpc(client, 'admin_plug_report'), adminRpc(client, 'admin_plug_checklist'), adminRpc(client, 'admin_plug_share_text')]);
-    const said = (words.data as { text?: unknown } | null)?.text;
-    if (typeof said === 'string') setShare(said);
+    const said = shareSchema.safeParse(words.data);
+    if (said.success) setShare(said.data);
     const ready = plugChecklistSchema.safeParse(checks.data);
     if (ready.success) setList(ready.data);
     const parsed = featureSwitchesSchema.safeParse(switches.data);
@@ -131,6 +140,14 @@ export function PlugSwitches() {
     await load();
   }
 
+  async function saveArea(name: string, why: string) {
+    const client = adminBrowserClient();
+    if (!client) return;
+    const res = await adminRpc(client, 'admin_save_platform_area', { p_name: name, p_reason: why });
+    setNotice(res.error ? (res.error.message.includes('area_name_invalid') ? 'Use letters only, up to 60.' : 'The area name could not be saved.') : 'Saved.');
+    await load();
+  }
+
   return (
     <div className="mb-3 space-y-2">
       {notice ? <Notice>{notice}</Notice> : null}
@@ -147,7 +164,7 @@ export function PlugSwitches() {
           </span>
         </div>
       ))}
-      {share !== null ? <PlugShareText saved={share} onSave={saveShare} /> : null}
+      {share !== null ? <PlugShareText saved={share.text} shown={share.shown} area={share.area} onSave={saveShare} onSaveArea={saveArea} /> : null}
       <ConfirmDialog open={asking !== null} busy={busy} danger={asking?.enabled ?? false}
         title={asking ? `Turn ${asking.enabled ? 'off' : 'on'}: ${featureName(asking.key)}?` : ''}
         description={asking ? switchEffect(asking.key, !asking.enabled) : null}

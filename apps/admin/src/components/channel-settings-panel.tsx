@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Button, Input } from '@askalert/ui';
 import { adminRpc } from '../lib/admin-rpc';
-import { channelProblem, channelSettingsSchema, clickTable, settingName, type ChannelSettings } from '../lib/channel';
+import { channelProblem, channelSettingsSchema, cleanLink, clickTable, settingName, type ChannelSettings } from '../lib/channel';
 import { adminBrowserClient } from '../lib/supabase-browser';
 import { LoadingRows, Notice, Panel, StatusBadge } from './admin-ui';
 
@@ -12,15 +12,17 @@ const LOST = 'Followers of the old Channel do not move to the new one.';
 
 function LinkRow({ label, hint, saved, editable, ready, onSave }: { label: string; hint: string; saved: string; editable: boolean; ready: boolean; onSave: (value: string) => void }) {
   const [text, setText] = useState(saved);
-  const changed = text.trim() !== saved;
+  const link = cleanLink(text);
+  const changed = link !== saved;
   return (
     <div className="space-y-2 rounded-xl border border-border p-3">
       {editable
-        ? <Input label={label} hint={hint} value={text} maxLength={200} inputMode="url" onChange={(e) => setText(e.target.value)} />
+        ? <Input label={label} hint={hint} value={text} maxLength={500} inputMode="url" onChange={(e) => setText(e.target.value)} />
         : <p className="text-sm"><span className="font-semibold">{label}: </span><span className="break-all">{saved || 'Not set'}</span></p>}
+      {editable && link !== text.trim() ? <p className="break-all text-sm text-muted-foreground">Saved as {link || 'empty'}</p> : null}
       {editable && changed && saved ? <p className="text-sm font-semibold text-foreground">{LOST}</p> : null}
       <div className="flex flex-wrap gap-2">
-        {editable ? <Button type="button" variant="secondary" className="min-h-11" disabled={!ready || !changed} onClick={() => onSave(text)}>Save</Button> : null}
+        {editable ? <Button type="button" variant="secondary" className="min-h-11" disabled={!ready || !changed} onClick={() => onSave(link)}>Save</Button> : null}
         {saved ? <Button variant="ghost" className="min-h-11" href={saved} target="_blank" rel="noopener noreferrer">Test link</Button> : null}
       </div>
     </div>
@@ -116,7 +118,7 @@ export function ChannelSettingsPanel() {
     const client = adminBrowserClient();
     if (!client) return;
     const res = await adminRpc(client, fn, { ...args, p_reason: reason.trim() });
-    setNotice(res.error ? { ok: false, text: channelProblem(res.error.message) } : { ok: true, text: done });
+    setNotice(res.error ? { ok: false, text: channelProblem(res.error.message, res.error.code) } : { ok: true, text: done });
     if (!res.error) {
       setReason('');
       await load();

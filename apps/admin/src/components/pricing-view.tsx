@@ -1,5 +1,6 @@
 'use client';
 
+import { countOf } from '@askalert/core';
 import { useCallback, useEffect, useState } from 'react';
 import { Button, Input } from '@askalert/ui';
 import { GROUP_NAMES, PRICE_NAMES, groupsSchema, historyName, historyValue, isCount, pricingSchema, showPrice, typedValue, type PriceField, type PriceGroups, type Pricing } from '../lib/pricing';
@@ -25,7 +26,7 @@ function Field({ field, reason, editable, onSave }: { field: PriceField; reason:
     <div className="space-y-2 rounded-xl border border-border p-3">
       <p className="text-sm font-semibold">{PRICE_NAMES[field.key] ?? field.key}: {showPrice(field.key, field.value)}</p>
       <p className="text-xs text-muted-foreground">
-        {isCount(field.key) ? `${field.value} requests` : `${field.value} kobo`}
+        {isCount(field.key) ? countOf(field.value, 'request') : `${field.value} kobo`}
         {field.changed_at ? `. Last changed by ${field.changed_by ?? 'staff'} on ${when(field.changed_at)}` : '. Not changed yet'}
       </p>
       {editable ? (

@@ -1,5 +1,6 @@
 'use client';
 
+import { countOf } from '@askalert/core';
 import { useCallback, useEffect, useState } from 'react';
 import { Button } from '@askalert/ui';
 import { STATE_NAMES, batchesSchema, clubError, overviewSchema, type ClubBatch, type ClubBatches, type ClubOverview } from '../lib/club';
@@ -100,7 +101,7 @@ export function ClubAdminView() {
   return (
     <div className="space-y-6">
       <PageHeader eyebrow="Members" title="Ivy Club" description="Import is bought in buyer mode. Export is vendor mode. Turn the club on under Settings, Features.">
-        {overview ? <p className="text-sm font-semibold">{overview.members} members. Joining is {overview.join_fee_minor === 0 ? 'free' : formatNairaFromKobo(overview.join_fee_minor)}.</p> : null}
+        {overview ? <p className="text-sm font-semibold">{countOf(overview.members, 'member')}. Joining is {overview.join_fee_minor === 0 ? 'free' : formatNairaFromKobo(overview.join_fee_minor)}.</p> : null}
       </PageHeader>
       <div role="group" aria-label="Side" className="flex gap-2">
         {(['import', 'export'] as const).map((s) => <Button key={s} type="button" aria-pressed={side === s} variant={side === s ? 'primary' : 'secondary'} onClick={() => { setOverview(null); setSide(s); }}>{s === 'import' ? 'Import' : 'Export'}</Button>)}

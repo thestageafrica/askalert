@@ -1,5 +1,6 @@
 'use client';
 
+import { countOf } from '@askalert/core';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -523,7 +524,7 @@ export function CatalogManager() {
                     return (
                       <li key={gap.id} className="rounded-xl border border-border/60 px-3 py-3">
                         <p className="text-sm font-extrabold">{gap.term}</p>
-                        <p className="text-xs text-muted-foreground">Searched {gap.hitCount} times</p>
+                        <p className="text-xs text-muted-foreground">Searched {countOf(gap.hitCount, 'time')}</p>
                         <div className="mt-2 flex flex-wrap gap-2">
                           <select
                             className="min-h-11 rounded-xl border border-border bg-background px-3 text-sm"

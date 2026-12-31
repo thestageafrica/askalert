@@ -1,6 +1,7 @@
 'use client';
 
 /** Running a draw and giving the prize. Nothing here can choose or change a ticket. */
+import { countOf } from '@askalert/core';
 import { RecordPeople } from './record-code';
 import { useRef, useState } from 'react';
 import { Button, Input } from '@askalert/ui';
@@ -104,7 +105,7 @@ export function PrizeDrawDesk({ campaign: c, draw: d, role, call, reload, onAsk 
         ) : null}
         {d?.status === 'APPROVED' ? (
           <>
-            <p>Confirmed. Waiting for the public number (round {c.drand_round}). {d.tries ? `Tried ${d.tries} times.` : ''}</p>
+            <p>Confirmed. Waiting for the public number (round {c.drand_round}). {d.tries ? `Tried ${countOf(d.tries, 'time')}.` : ''}</p>
             {boss && d.can_reduce ? <Button type="button" variant="secondary" className="min-h-11" onClick={() => ask({ title: 'Draw without the public number?', text: 'The result will use the seed and the ticket list only. The results page will say “Reduced verifiability” for good.', fn: 'admin_prize_draw_without', label: 'Draw without it', done: 'Drawn.', danger: true })}>Draw without the public number</Button> : null}
           </>
         ) : null}

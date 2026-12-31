@@ -1,5 +1,6 @@
 'use client';
 
+import { countOf } from '@askalert/core';
 import { RecordCode, useRecordCodes, RecordPeople, useRecordPeople, type RecordPeopleIds } from '../record-code';
 import { useEffect, useState } from 'react';
 import type { AdminRpcClient } from '@askalert/db';
@@ -124,7 +125,7 @@ export function PayoutsView({ onTotal }: { onTotal?: (total: number) => void }) 
   const active = q !== '' || range !== '';
 
   return (
-    <Panel id="payout-ledger" title="Payout ledger" description={`Vendor payouts, paid by AskAlert. ${total} rows.`}>
+    <Panel id="payout-ledger" title="Payout ledger" description={`Vendor payouts, paid by AskAlert. ${countOf(total, 'row')}.`}>
       <div className="space-y-4">
         <FilterChips label="Payout status" value={statusParam} options={STATUS_OPTIONS} onChange={setStatusParam} />
         <FilterBar

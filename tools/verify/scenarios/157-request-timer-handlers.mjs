@@ -44,7 +44,7 @@ export const tests = [
       assert.equal((await nudge(as, w.requestId)).reason, 'sent');
       const rows = await notices(admin, w.requestId);
       assert.equal(rows.length, 1);
-      assert.equal(rows[0].body, 'No quotes yet. You can edit your request or widen the area.');
+      assert.equal(rows[0].body, 'No quotes yet. You can wait a bit longer or edit your request.');
       assert.equal(Number((await admin.query('select count(*) as n from public.buyer_update_deliveries where request_id = $1', [w.requestId])).rows[0].n), deliveriesBefore);
       assert.equal(Number((await admin.query('select count(*) as n from public.whatsapp_outbox')).rows[0].n), outboxBefore);
       assert.equal((await nudge(as, w.requestId)).reason, 'already_sent');

@@ -1,6 +1,6 @@
 'use client';
 
-import { PERSON_ID_WORDS } from '@askalert/core';
+import { PERSON_ID_WORDS, countOf } from '@askalert/core';
 import { useRecordCodes } from './record-code';
 import { Gate } from './gate';
 import { PaymentsList } from './payments/payment-links';
@@ -621,7 +621,7 @@ export function UserDetailPage({ userId }: { userId: string }) {
                 onClick={() =>
                   setConfirm({
                     title: 'Grant this plan?',
-                    description: `${planMode === 'buyer' ? 'Buyer' : 'Vendor'} plan for ${grantDays} days. The current paid plan is cancelled.`,
+                    description: `${planMode === 'buyer' ? 'Buyer' : 'Vendor'} plan for ${countOf(Number(grantDays), 'day')}. The current paid plan is cancelled.`,
                     label: 'Grant plan',
                     run: grantPlan,
                   })

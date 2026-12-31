@@ -1,10 +1,9 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { cn } from '@askalert/ui';
+import { ImageViewer, cn, stepTo } from '@askalert/ui';
 import type { ClubImage } from '../../lib/app/club';
 import { clubImageUrl } from '../../lib/app/club-media';
-import { ImageViewer, stepTo } from '../chat/image-viewer';
 import { ClubPicture } from './club-picture';
 
 const ARROW = 'absolute top-1/2 hidden size-11 -translate-y-1/2 items-center justify-center rounded-full bg-navy-950/75 text-2xl leading-none text-surface transition hover:bg-navy-950 disabled:opacity-30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 sm:flex';

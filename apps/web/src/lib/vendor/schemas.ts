@@ -1,3 +1,4 @@
+import { countOf } from '@askalert/core';
 import { z } from 'zod';
 import { createMoney, formatNaira } from '@askalert/payments/browser';
 import type { PresenceRules } from '@askalert/db';
@@ -198,7 +199,7 @@ export function validateServicesStep(
   }
   const total = countSelectedServices(serviceSlugsByCategory);
   if (total > maxServices) {
-    return `Your plan allows up to ${maxServices} services. Remove some to continue.`;
+    return `Your plan allows up to ${countOf(maxServices, 'service')}. Remove some to continue.`;
   }
   return null;
 }
@@ -373,7 +374,7 @@ export function validateServiceRateCardsStep(draft: VendorProfileDraft): string 
   if (issues.length === 1) {
     return `${issues[0]!.serviceName}: ${issues[0]!.error}`;
   }
-  return `Fix pricing on ${issues.length} services below.`;
+  return `Fix pricing on ${countOf(issues.length, 'service')} below.`;
 }
 
 export const areasStepSchema = z.object({

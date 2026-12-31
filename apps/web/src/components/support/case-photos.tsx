@@ -1,10 +1,10 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { cn } from '@askalert/ui';
+import { ImageViewer, cn } from '@askalert/ui';
 import { authClient } from '../../lib/auth/supabase-auth';
 import { casePhotoUrl, type SupportCase } from '../../lib/app/support-remote';
-import { ImageIcon, XIcon } from './icons';
+import { ImageIcon } from './icons';
 
 type Photo = SupportCase['photos'][number];
 
@@ -26,13 +26,6 @@ export function CasePhotos({ photos }: { photos: readonly Photo[] }) {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- fetch only the links not yet fetched
   }, [photos]);
-
-  useEffect(() => {
-    if (!viewing) return;
-    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && setViewing(null);
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [viewing]);
 
   if (photos.length === 0) return null;
   return (
@@ -57,7 +50,7 @@ export function CasePhotos({ photos }: { photos: readonly Photo[] }) {
                 <button
                   type="button"
                   disabled={!url}
-                  onClick={() => url && setViewing(url)}
+                  onClick={() => setViewing(photo.id)}
                   aria-label={`Open ${label.toLowerCase()}`}
                   className="relative size-20 overflow-hidden rounded-xl border border-border bg-card-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
                 >
@@ -74,19 +67,14 @@ export function CasePhotos({ photos }: { photos: readonly Photo[] }) {
         })}
       </ul>
       {viewing ? (
-        <div role="dialog" aria-modal="true" aria-label="Photo" className="fixed inset-0 z-[60] flex items-center justify-center bg-navy-950/90 p-4">
-          <button type="button" aria-label="Close photo" className="absolute inset-0" onClick={() => setViewing(null)} />
-          {/* eslint-disable-next-line @next/next/no-img-element -- short-lived signed link */}
-          <img src={viewing} alt="Case photo, full size" className="relative max-h-full max-w-full rounded-xl object-contain" />
-          <button
-            type="button"
-            aria-label="Close photo"
-            onClick={() => setViewing(null)}
-            className="absolute right-4 top-4 flex size-11 items-center justify-center rounded-full bg-surface/15 text-surface backdrop-blur hover:bg-surface/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400"
-          >
-            <XIcon />
-          </button>
-        </div>
+        <ImageViewer startId={viewing} onClose={() => setViewing(null)}
+          images={photos.filter((p) => urls[p.id]).map((p) => ({
+            id: p.id, alt: 'Photo on this case',
+            load: async () => {
+              const client = authClient();
+              return client ? casePhotoUrl(client, p.path) : null;
+            },
+          }))} />
       ) : null}
     </>
   );

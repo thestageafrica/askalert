@@ -8,6 +8,7 @@
  *   - runs the server function behind each button.
  * It never works out a price, a stage or who acts next.
  */
+import { countOf } from '@askalert/core';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { AskAlertSupabase } from '@askalert/db';
 import { z } from 'zod';
@@ -482,7 +483,7 @@ export async function runBookingAction(
       if (r?.ok) return { ok: true };
       if (r?.status === 'too_early') return { ok: false, error: 'Check-in opens shortly before the visit time.' };
       if (r?.status === 'locked') return { ok: false, error: 'Too many wrong codes. Check in without the code, or ask the buyer to contact support.' };
-      if (r?.status === 'wrong_code') return { ok: false, error: `That code is not right. ${r.tries_left ?? 0} tries left.` };
+      if (r?.status === 'wrong_code') return { ok: false, error: `That code is not right. ${countOf(r.tries_left ?? 0, 'try', 'tries')} left.` };
       return { ok: false, error: 'That did not go through. Please try again.' };
     }
     case 'confirm_job_done':

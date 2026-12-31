@@ -1,5 +1,6 @@
 'use client';
 
+import { countOf } from '@askalert/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, Sheet } from '@askalert/ui';
 import { clubCall, clubLoad, clubRead, clubSchema, countdownText, groupSchema, joinCodeSchema, type Club, type ClubGroup, type ClubSide, type JoinCode } from '../../lib/app/club';
@@ -79,7 +80,7 @@ export function JoinByCode({ club, onChange }: { club: Club; onChange: () => voi
         {made ? <JoinCodeStep code={made.code} secondsLeft={left} onAgain={() => void begin()} /> : (
           <div className="space-y-4">
             <ol className="list-decimal space-y-1 pl-5 text-sm text-foreground">
-              <li>We give you a code that works for {club.code_minutes} minutes.</li>
+              <li>We give you a code that works for {countOf(club.code_minutes, 'minute')}.</li>
               <li>You send it to AskAlert on WhatsApp. This also links that number to your account.</li>
               <li>You get the link to the club’s WhatsApp group.</li>
             </ol>

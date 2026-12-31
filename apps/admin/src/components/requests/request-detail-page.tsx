@@ -1,5 +1,6 @@
 'use client';
 
+import { countOf } from '@askalert/core';
 import { RecordCode, RecordPeople } from '../record-code';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Button } from '@askalert/ui';
@@ -25,6 +26,7 @@ import { MatchPanel } from './match-panel';
 import { RequestActions } from './request-actions';
 import { RequestBuyerCard } from './request-buyer-card';
 import { RequestChatPanel } from './request-chat-panel';
+import { RecordView } from '../record-view';
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -160,9 +162,7 @@ export function RequestDetailPage({ requestId }: { requestId: string }) {
           <summary className="min-h-11 cursor-pointer py-2 font-semibold">
             All details ({items.length} {items.length === 1 ? 'item' : 'items'})
           </summary>
-          <pre className="mt-2 max-h-80 overflow-auto rounded-xl bg-card-muted p-3 text-xs">
-            {JSON.stringify(detail.need, null, 2)}
-          </pre>
+          <RecordView value={detail.need} />
         </details>
         <p className="text-xs text-muted-foreground">
           Phone numbers and emails are hidden on this screen.
@@ -181,7 +181,7 @@ export function RequestDetailPage({ requestId }: { requestId: string }) {
         {detail.mission ? (
           <p className="text-sm text-muted-foreground">
             Search step: {requestStatusLabel(detail.mission.status.toLowerCase())} · reaches up to{' '}
-            {detail.mission.top_n} vendors · {detail.mission.matched_count} matched · plan allows{' '}
+            {countOf(detail.mission.top_n, 'vendor')} · {detail.mission.matched_count} matched · plan allows{' '}
             {detail.vendor_cap}
           </p>
         ) : (

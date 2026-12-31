@@ -15,6 +15,7 @@ import { findCatalogSeedBySlug } from '@askalert/catalog';
 import { findNode, buildGeoLookup, listGeoSeedNodes } from '@askalert/geo';
 import { Button, Input, cn } from '@askalert/ui';
 import { deskPoll, loadThreadMessages } from '../../lib/whatsapp-live';
+import { RecordView } from '../record-view';
 
 type ChatBubble = {
   id: string;
@@ -726,9 +727,7 @@ export function CaptureSimulator() {
               </span>
             </button>
             {showPayload ? (
-              <pre className="mt-3 max-h-64 overflow-auto rounded-2xl bg-background/80 p-3 text-[11px] leading-relaxed text-muted-foreground">
-                {JSON.stringify(lastOutbound, null, 2)}
-              </pre>
+              <div className="mt-3"><RecordView value={lastOutbound} /></div>
             ) : null}
           </div>
         </aside>

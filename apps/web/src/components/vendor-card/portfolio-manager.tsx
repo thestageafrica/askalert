@@ -1,5 +1,6 @@
 'use client';
 
+import { countOf } from '@askalert/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, cn } from '@askalert/ui';
 import { addWorkPhoto, loadMyPhotos, removeWorkPhoto, saveWorkPhotos, type OwnPhoto, type OwnPhotos } from '../../lib/app/vendor-cards';
@@ -55,7 +56,7 @@ export function PortfolioManager({ categoryName }: { categoryName: (slug: string
 
   const add = async (files: File[]) => {
     const taken = files.slice(0, Math.max(0, saved.max - used));
-    let first: string | null = files.length > taken.length ? `You can have up to ${saved.max} photos, so some were left out.` : null;
+    let first: string | null = files.length > taken.length ? `You can have up to ${countOf(saved.max, 'photo')}, so some were left out.` : null;
     for (const [i, file] of taken.entries()) {
       setBusy(`Sending photo ${i + 1} of ${taken.length}`);
       first = (await addWorkPhoto(file)) ?? first;

@@ -43,7 +43,7 @@ async function put(kind: 'image' | 'voice', file: Blob, mime: string, requestId:
   const slot = await call(z.object({ id: z.string(), path: z.string() }), 'request_media_start', { p_kind: kind, p_content_type: mime, p_request_id: requestId });
   if (!slot.ok) return slot;
   const up = await bucketStore(REQUEST_BUCKET)?.upload(slot.data.path, file, { contentType: mime, upsert: false });
-  if (!up || up.error) return { ok: false, error: 'The file did not arrive. Check your connection and try again.' };
+  if (!up || up.error) return { ok: false, error: kind === 'voice' ? 'We could not reach the service that writes down your voice. Check your connection and try again.' : 'The file did not arrive. Check your connection and try again.' };
   const sent = await call(z.object({ ok: z.boolean(), reason: z.string().optional() }).passthrough(), 'request_media_submit', { p_id: slot.data.id });
   if (!sent.ok) return sent;
   return sent.data.ok ? { ok: true, data: slot.data.id } : { ok: false, error: kind === 'voice' ? (VOICE_REASONS.too_large ?? NOT_HEARD) : 'That photo is too large.' };
@@ -69,7 +69,7 @@ export async function voiceToWords(recording: Blob, mime: string, wait: (ms: num
     if (now.data.status === 'clean' && now.data.words) return { ok: true, data: now.data.words };
     return { ok: false, error: VOICE_REASONS[now.data.reason ?? ''] ?? NOT_HEARD };
   }
-  return { ok: false, error: 'This is taking too long. Please type it instead.' };
+  return { ok: false, error: 'The service that writes down your voice did not answer. Try again in a few minutes, or type it instead.' };
 }
 
 /** What this browser can record, as the server names it. Null when it cannot. */

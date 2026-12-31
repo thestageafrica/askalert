@@ -1,5 +1,6 @@
 'use client';
 
+import { countOf } from '@askalert/core';
 import { RecordPeople } from './record-code';
 import { Gate } from './gate';
 import { useCallback, useEffect, useState } from 'react';
@@ -114,7 +115,7 @@ export function ChatViewer({
         <Panel
           id="chat"
           title={`${view.buyer_label} and ${view.vendor_label}`}
-          description={`${view.request_ref ? `Request ${view.request_ref}. ` : ''}${view.messages.length} messages, as the two of them saw them. Contact details stay hidden.`}
+          description={`${view.request_ref ? `Request ${view.request_ref}. ` : ''}${countOf(view.messages.length, 'message')}, as the two of them saw them. Contact details stay hidden.`}
         >
           <RecordPeople id={view.conversation_id} className="mb-3 block" />
           {view.messages.length === 0 ? (

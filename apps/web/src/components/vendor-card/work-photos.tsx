@@ -1,10 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Button, cn } from '@askalert/ui';
+import { Button, ImageViewer, cn } from '@askalert/ui';
 import { privateFileUrl } from '../../lib/app/media-links';
 import { PORTFOLIO_BUCKET, loadWorkPhotos, softMarks, type WorkPhoto } from '../../lib/app/vendor-cards';
-import { ImageViewer } from '../chat/image-viewer';
 import { EmptyState } from '../app/empty-state';
 
 export const photoAlt = (photo: Pick<WorkPhoto, 'alt' | 'caption'>, n: number): string => softMarks(photo.alt || photo.caption) || `Work done, photo ${n}`;

@@ -1,5 +1,6 @@
 'use client';
 
+import { countOf } from '@askalert/core';
 import Link from 'next/link';
 import { Gate } from '../gate';
 import { useAdminStore } from '../../lib/admin-store';
@@ -210,7 +211,7 @@ export function PaymentsConsole() {
 
       <StatGrid>
         <StatTile label="Payments" value={total} hint={filter ? `Filtered: ${filter}` : 'All statuses'} loading={rows === null} />
-        <StatTile label="Paid in this view" value={formatNairaFromKobo(stats.paidMinor)} hint={`${stats.paidCount} payments`} tone="success" loading={rows === null} />
+        <StatTile label="Paid in this view" value={formatNairaFromKobo(stats.paidMinor)} hint={countOf(stats.paidCount, 'payment')} tone="success" loading={rows === null} />
         <StatTile label="Waiting" value={stats.pending} tone={stats.pending ? 'warning' : 'neutral'} loading={rows === null} />
         <StatTile label="Failed" value={stats.failed} tone={stats.failed ? 'danger' : 'neutral'} loading={rows === null} />
       </StatGrid>

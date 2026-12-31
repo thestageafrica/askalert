@@ -270,7 +270,7 @@ async function requestPhotos(client: AskAlertSupabase, requestId: string): Promi
   const photos: VendorLeadPhoto[] = [];
   for (const { path } of rows.success ? rows.data : []) {
     const signed = path ? await client.storage.from('message-media').createSignedUrl(path, 600) : null;
-    if (signed?.data?.signedUrl) photos.push({ url: signed.data.signedUrl, label: `Photo ${photos.length + 1}` });
+    if (signed?.data?.signedUrl) photos.push({ url: signed.data.signedUrl, ...(path ? { path } : {}), label: `Photo ${photos.length + 1}` });
   }
   return photos;
 }

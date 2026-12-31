@@ -1,4 +1,5 @@
 import type { NotificationChannel, NotificationEventType } from './notification-types';
+import { countOf } from './plural';
 
 /**
  * Buyer feedback milestones (Prompt 87).
@@ -95,7 +96,7 @@ const COPY: Readonly<Record<BuyerMilestone, MilestoneCopy>> = {
   },
   nothing_yet: {
     title: 'Still waiting on vendors',
-    body: 'No quotes yet. You can widen the search, wait a bit longer, or edit your ask.',
+    body: 'No quotes yet. You can wait a bit longer or edit your request.',
     timelineLabel: 'Nothing yet',
     notificationType: 'reminder',
     preferredChannels: ['in_app', 'whatsapp'],
@@ -418,7 +419,7 @@ export function buildNowSummary(input: {
     input.lifecycle === 'NEGOTIATING'
   ) {
     return {
-      headline: input.quoteCount > 0 ? `${input.quoteCount} quotes ready` : 'Waiting for your pick',
+      headline: input.quoteCount > 0 ? `${countOf(input.quoteCount, 'quote')} ready` : 'Waiting for your pick',
       expectation: 'Vendors hold prices for a limited time.',
       nextAction: 'Compare and choose a vendor',
       nextActionKind: 'compare',
@@ -429,7 +430,7 @@ export function buildNowSummary(input: {
     case 'MATCHING':
       return {
         headline: 'Finding vendors',
-        expectation: 'Usually 1 to 2 hours in Lekki.',
+        expectation: 'Usually 1 to 2 hours.',
         nextAction: 'Wait — we will ping you when quotes land',
         nextActionKind: 'wait',
       };
@@ -438,11 +439,11 @@ export function buildNowSummary(input: {
       return {
         headline:
           input.vendorContactedCount > 0
-            ? `Asked ${input.vendorContactedCount} vendor${input.vendorContactedCount === 1 ? '' : 's'}`
+            ? `Asked ${countOf(input.vendorContactedCount, 'vendor')}`
             : 'Asking vendors',
         expectation: 'Usually 1 to 2 hours for first replies.',
-        nextAction: 'Wait, or widen the search if it takes too long',
-        nextActionKind: 'widen',
+        nextAction: 'Wait. We will tell you when a quote arrives',
+        nextActionKind: 'wait',
       };
     case 'BOOKED':
       return {

@@ -2,13 +2,12 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { cn } from '@askalert/ui';
+import { ImageViewer, cn } from '@askalert/ui';
 import { chatPhotoUrl } from '../../lib/app/chat-photo';
 import { buildChatTimeline, type TimelineMessage } from '../../lib/app/chat-timeline';
 import { onNewMessages, type Outgoing } from '../../lib/chat/chat-flow';
 import { ChatBubble, ChatDayPill } from '../app/chat-bubble';
 import { LocalPhoto } from './composer';
-import { ImageViewer } from './image-viewer';
 
 const FOCUS = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500';
 const useBrowserLayout = typeof window === 'undefined' ? useEffect : useLayoutEffect;

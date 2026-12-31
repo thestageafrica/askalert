@@ -130,6 +130,7 @@ export const ACTIONS = {
   admin_record_legal_signoff: SUPER,
   admin_plug_confirm_privacy: SUPER,
   admin_save_plug_share_text: SUPER,
+  admin_save_platform_area: SUPER,
   admin_save_prize_campaign: SUPER,
   admin_act_recruit_task: OPS,
   admin_save_found_place: OPS,

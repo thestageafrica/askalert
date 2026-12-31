@@ -29,7 +29,7 @@ export function OnThisPage({ children }: { children: ReactNode }) {
       {names.length > 2 ? (
         <nav aria-label="On this page" className="flex flex-wrap gap-1.5">
           {names.map((name, at) => (
-            <button key={`${name}:${at}`} type="button" className={pill(false)} onClick={() => headings()[at]?.closest('section')?.scrollIntoView({ block: 'start', behavior: 'smooth' })}>{name}</button>
+            <button key={`${name}:${at}`} type="button" className={`${pill(false)} max-w-full`} onClick={() => headings()[at]?.closest('section')?.scrollIntoView({ block: 'start', behavior: 'smooth' })}><span className="truncate">{name}</span></button>
           ))}
         </nav>
       ) : null}

@@ -1,6 +1,8 @@
 'use client';
 
+import { countOf } from '@askalert/core';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { ImageViewer } from '@askalert/ui';
 import { compressChatImage } from '../../lib/app/chat-media';
 
 export type PickedPhoto = { id: string; blob: Blob; mime: string };
@@ -10,10 +12,14 @@ const tile = 'relative flex size-24 shrink-0 items-center justify-center overflo
 function Preview({ photo, index, onRemove }: { photo: PickedPhoto; index: number; onRemove: () => void }) {
   const url = useMemo(() => URL.createObjectURL(photo.blob), [photo.blob]);
   useEffect(() => () => URL.revokeObjectURL(url), [url]);
+  const [open, setOpen] = useState(false);
   return (
     <li className={tile}>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={url} alt={`Photo ${index + 1} you added`} className="size-full object-cover" />
+      <button type="button" onClick={() => setOpen(true)} aria-label={`Open photo ${index + 1}`} className="size-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={url} alt="" className="size-full object-cover" />
+      </button>
+      {open ? <ImageViewer startId={photo.id} onClose={() => setOpen(false)} images={[{ id: photo.id, alt: `Photo ${index + 1} you added`, status: 'Not sent yet', load: () => Promise.resolve(url) }]} /> : null}
       <button type="button" onClick={onRemove} aria-label={`Remove photo ${index + 1}`}
         className="absolute right-0 top-0 flex size-11 items-start justify-end p-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500">
         <span className="flex size-6 items-center justify-center rounded-full bg-navy-950/85 text-sm font-bold text-surface" aria-hidden>×</span>
@@ -38,7 +44,7 @@ export function PhotoPicker({ photos, max, onChange }: { photos: readonly Picked
       if (small.ok) next.push({ id: crypto.randomUUID(), blob: small.blob, mime: small.mime });
       else setError(small.error);
     }
-    if (files.length > max - photos.length) setError(`You can add up to ${max} photos.`);
+    if (files.length > max - photos.length) setError(`You can add up to ${countOf(max, 'photo')}.`);
     onChange(next);
     setBusy(false);
     if (input.current) input.current.value = '';

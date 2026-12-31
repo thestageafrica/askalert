@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Button } from '@askalert/ui';
+import { Button, ImageViewer } from '@askalert/ui';
 import { compressChatImage } from '../../lib/app/chat-media';
 import { privateFileUrl } from '../../lib/app/media-links';
 import { REQUEST_BUCKET, addRequestPhoto, loadMediaOptions, loadRequestPhotos, type RequestPhoto } from '../../lib/app/request-media';
@@ -10,7 +10,7 @@ import { REQUEST_BUCKET, addRequestPhoto, loadMediaOptions, loadRequestPhotos, t
 export const photoState = (status: string): string =>
   status === 'clean' ? 'Vendors can see it' : status === 'rejected' ? 'Not accepted' : 'Being checked';
 
-function Tile({ photo, index }: { photo: RequestPhoto; index: number }) {
+function Tile({ photo, index, onOpen }: { photo: RequestPhoto; index: number; onOpen: () => void }) {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
@@ -21,10 +21,11 @@ function Tile({ photo, index }: { photo: RequestPhoto; index: number }) {
   }, [photo.path]);
   return (
     <li className="w-28 shrink-0">
-      <div className="flex aspect-square items-center justify-center overflow-hidden rounded-2xl bg-card-muted">
+      <button type="button" disabled={!photo.path} onClick={onOpen} aria-label={`Open photo ${index + 1}`}
+        className="flex aspect-square w-full items-center justify-center overflow-hidden rounded-2xl bg-card-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        {url ? <img src={url} alt={`Photo ${index + 1} on your request`} loading="lazy" className="size-full object-cover" /> : null}
-      </div>
+        {url ? <img src={url} alt="" loading="lazy" className="size-full object-cover" /> : null}
+      </button>
       <p className="mt-1 text-xs text-muted-foreground">{photoState(photo.status)}</p>
     </li>
   );
@@ -36,6 +37,7 @@ export function RequestPhotos({ requestId, open }: { requestId: string; open: bo
   const [max, setMax] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [viewing, setViewing] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const load = useCallback(async () => {
     const res = await loadRequestPhotos(requestId);
@@ -61,13 +63,17 @@ export function RequestPhotos({ requestId, open }: { requestId: string; open: bo
   return (
     <section aria-label="Photos on this request" className="rounded-[1.5rem] border border-border/70 bg-card p-4 shadow-sm">
       <h2 className="text-sm font-extrabold text-foreground">Your photos</h2>
-      {photos.length > 0 ? <ul className="mt-3 flex gap-3 overflow-x-auto pb-1">{photos.map((photo, index) => <Tile key={photo.id} photo={photo} index={index} />)}</ul>
+      {photos.length > 0 ? <ul className="mt-3 flex gap-3 overflow-x-auto pb-1">{photos.map((photo, index) => <Tile key={photo.id} photo={photo} index={index} onOpen={() => setViewing(photo.id)} />)}</ul>
         : <p className="mt-1 text-sm text-muted-foreground">A photo helps vendors give you the right price.</p>}
       {room ? (
         <>
           <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(event) => void add(event.target.files?.[0])} />
           <Button type="button" variant="secondary" className="mt-3 min-h-11" loading={busy} disabled={busy} onClick={() => input.current?.click()}>Add a photo</Button>
         </>
+      ) : null}
+      {viewing ? (
+        <ImageViewer startId={viewing} onClose={() => setViewing(null)}
+          images={photos.filter((p) => p.path).map((p) => ({ id: p.id, alt: 'Photo on your request', status: photoState(p.status), load: () => privateFileUrl(REQUEST_BUCKET, p.path) }))} />
       ) : null}
       {error ? <p role="alert" className="mt-2 text-sm font-medium text-danger">{error}</p> : null}
     </section>

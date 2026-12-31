@@ -364,7 +364,7 @@ function AdminShellFrame({ children }: { children: ReactNode }) {
         >
           <div
             className={cn(
-              'min-h-0 w-full',
+              'admin-page min-h-0 w-full',
               pathname.startsWith('/whatsapp') &&
                 'flex min-h-0 flex-1 flex-col overflow-hidden',
             )}

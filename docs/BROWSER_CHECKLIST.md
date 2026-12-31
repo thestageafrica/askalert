@@ -271,6 +271,27 @@ Only while payments are in test mode. Use a test buyer and a test booking.
 | L05 | Admin, Payments, Late payments | Super admin, finance, then operations | Open it | "Nothing to return", or the list. Operations can read, and the buttons say who to ask | Page |
 | L06 | The same, only if a row is there | Finance | Follow [LATE_PAYMENT_RUNBOOK.md](LATE_PAYMENT_RUNBOOK.md) | The row moves to Returned with the refund number, and the buyer's invoice says "We have returned it." | Page |
 
+## Test fixes of 31 December (after 537)
+
+On an Android phone in Chrome, after the web and admin apps are live. Close every AskAlert tab first, then open the site again, so the phone takes the new page rules.
+
+| Step | Page | Who | Do | You should see | Screenshot |
+|---|---|---|---|---|---|
+| M01 | New request, "Add photos or a note" | Test buyer | Tap Say it instead. Chrome asks for the microphone: tap Allow | A red dot, a timer and moving bars, with Stop and Cancel | Recording |
+| M02 | The same | Test buyer | Say two sentences and tap Stop | "Turning your voice into words…", then your words in the box, which you can change, and Try again | Words |
+| M03 | The same | Test buyer | Start again, then tap Cancel | Back to the first button. The words in the box did not change | None |
+| M04 | The same | Test buyer | Start again and keep going past 60 seconds | It stops by itself at 1:00 and writes the words | None |
+| M05 | The same | Test buyer | In Chrome tap the icon left of the address, Permissions, turn Microphone off, reload, tap Say it instead | It says the microphone is turned off for this site and where to turn it on. Turn it on again after | Message |
+| M06 | The same | Test buyer | Start a phone call or a voice recorder, then tap Say it instead | It says another app is using the microphone. Some phones let both run: then it records, which is fine | Message |
+| M07 | The same | Test buyer | Record, turn on flight mode, then tap Stop | It says the service could not be reached, with Try again. Nothing else is lost | Message |
+| M08 | The same page, opened from a link inside Facebook or Instagram | Test buyer | Tap Say it instead | It works, or it says to open the page in Chrome | Message |
+| V01 | A request with two photos | Test buyer | Tap a photo | It fills the screen with "Being checked" or "Vendors can see it". Pinch, swipe to the next one, then the phone's Back button: the viewer closes and you are still on the request | Viewer |
+| V02 | The same lead, before the photo is approved | Test vendor | Open the lead | No photo, only that photos are being checked | None |
+| V03 | Admin, Media being checked | Operations | Tap the photo, then Approve in the viewer | It moves on. The vendor now sees it and can open it in the viewer | Viewer |
+| W01 | Admin, Health, Watchdogs and runbooks | Super admin | Open it on the phone, tap Show raw, then Copy | A list of names and values. Only the raw box scrolls sideways, never the page | Page |
+| S01 | Admin, Settings, Community and Channel | Super admin | Paste the real Channel link, then the real group link with its ?mode= end. Save each one | Saved, and shown without the end part. A wrong link says what is wrong with it | None |
+| S02 | Admin, Usage costs and limits, Plug Track | Super admin | Look at the invite words, type a place in "Area", save, look, then empty it and save | With an empty place the sentence still reads well | Preview |
+
 ## If a step fails
 
 Write down the step number, the time, the account type (not the name), and what you saw. Take the screenshot. Do not retry a payment.

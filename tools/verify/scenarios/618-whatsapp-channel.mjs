@@ -52,13 +52,13 @@ export const tests = [
       await assert.rejects(anon(ctx, 'select public.admin_channel_settings() as r'), /permission denied/);
       await assert.rejects(turn(ctx, boss, true), /channel_link_required/);
       await assert.rejects(save(ctx, boss, 'channel_link', LINK, 'short'), /reason_required/);
-      for (const bad of ['http://example.com', 'http://whatsapp.com/channel/abc', 'https://whatsapp.com/other', 'https://whatsapp.com.evil.test/channel/abc', 'https://whatsapp.com/channel/', `${LINK}?x=1`, 'javascript:alert(1)']) {
+      for (const bad of ['http://example.com', 'http://whatsapp.com/channel/abc', 'https://whatsapp.com/other', 'https://whatsapp.com.evil.test/channel/abc', 'https://whatsapp.com/channel/', 'https://evil.test/?u=https://whatsapp.com/channel/abc', 'javascript:alert(1)']) {
         await assert.rejects(save(ctx, boss, 'channel_link', bad), /channel_link_invalid/, bad);
       }
       for (const bad of ['http://chat.whatsapp.com/abc', LINK, 'https://chat.whatsapp.com/', 'https://x.chat.whatsapp.com/abc']) await assert.rejects(save(ctx, boss, 'community_link', bad), /community_link_invalid/, bad);
       await assert.rejects(save(ctx, boss, 'invite_text', `Follow us here: ${LINK} please`), /invite_text_invalid/);
       await assert.rejects(save(ctx, boss, 'enabled', 'true'), /setting_unknown/);
-      assert.deepEqual(await save(ctx, boss, 'channel_link', `  ${LINK} `), { ok: true, changed: true });
+      assert.deepEqual(await save(ctx, boss, 'channel_link', `  ${LINK}?x=1 `), { ok: true, changed: true });
       assert.deepEqual(await save(ctx, boss, 'channel_link', LINK), { ok: true, changed: false });
       await save(ctx, boss, 'community_link', GROUP);
       assert.deepEqual(await pub(ctx), { on: false, channel: null, community: null }, 'no link leaves while the switch is off');

@@ -7,6 +7,7 @@ import { Button } from '@askalert/ui';
 import { adminRpc } from '../../lib/admin-rpc';
 import { adminBrowserClient } from '../../lib/supabase-browser';
 import { PartFailed, partCode, useHealthPart } from './health-part';
+import { RecordView } from '../record-view';
 
 const watchSchema = z.object({
   checked_at: z.string(), dead_letters_24h: z.number(), outbox_failed_24h: z.number(), outbox_sending: z.number(), webhook_age_seconds: z.number().nullable(), payments_pending: z.number(),
@@ -77,7 +78,7 @@ export function HealthView() {
       </section>
 
       <section className="grid gap-4 lg:grid-cols-2">
-        <div className="rounded-2xl border border-border bg-card p-5">
+        <div className="min-w-0 rounded-2xl border border-border bg-card p-5">
           <h2 className="text-lg font-extrabold">Providers</h2>
           <ul className="mt-3 space-y-2 text-sm">
             {Object.entries(health.providers ?? {}).map(([name, status]) => (
@@ -88,7 +89,7 @@ export function HealthView() {
             ))}
           </ul>
         </div>
-        <div className="rounded-2xl border border-border bg-card p-5">
+        <div className="min-w-0 rounded-2xl border border-border bg-card p-5">
           <h2 className="text-lg font-extrabold">Runbooks</h2>
           <ul className="mt-3 space-y-2 text-sm">
             {(health.runbooks ?? []).map((item) => (
@@ -100,9 +101,10 @@ export function HealthView() {
             ))}
           </ul>
           {health.last_watchdog ? (
-            <p className="mt-4 text-xs text-muted-foreground">
-              Last watchdog: {JSON.stringify(health.last_watchdog)}
-            </p>
+            <div className="mt-4 min-w-0">
+              <h3 className="text-sm font-bold">Last watchdog run</h3>
+              <RecordView value={health.last_watchdog} />
+            </div>
           ) : null}
         </div>
       </section>

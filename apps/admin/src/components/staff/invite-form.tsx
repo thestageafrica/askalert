@@ -1,5 +1,6 @@
 'use client';
 
+import { countOf } from '@askalert/core';
 import { useState } from 'react';
 import { Button, Input, Select } from '@askalert/ui';
 import { emailProblem } from '../../../../../supabase/functions/_shared/staff-admin';
@@ -44,7 +45,7 @@ export function InviteForm({ hours, onDone }: { hours: number; onDone: () => Pro
   }
 
   return (
-    <Panel title="Invite staff" description={`They get a one-time link that works for ${hours} hours.`}>
+    <Panel title="Invite staff" description={`They get a one-time link that works for ${countOf(hours, 'hour')}.`}>
       <div className="space-y-3">
         <Notice tone="warning">{ACCESS_STEP}</Notice>
         <Input label="Work email" type="email" autoComplete="off" value={email} onChange={(event) => { setEmail(event.target.value); setConfirming(false); }} />

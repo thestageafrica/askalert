@@ -1,5 +1,6 @@
 'use client';
 
+import { countOf } from '@askalert/core';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { Button } from '@askalert/ui';
@@ -78,7 +79,7 @@ function Order({ order, onChange }: { order: ClubOrder; onChange: () => void }) 
         <ClubPicture image={order.cover} alt="" className="size-16 shrink-0 rounded-xl" />
         <div className="min-w-0 flex-1">
           <Link href={itemHref(order.batch_id)} className="block truncate text-sm font-extrabold text-foreground underline-offset-2 hover:underline">{order.name}</Link>
-          <p className="text-xs text-muted-foreground">{order.units} units{order.option ? `, ${order.option}` : ''} · {clubDay(order.ordered_at)}</p>
+          <p className="text-xs text-muted-foreground">{countOf(order.units, 'unit')}{order.option ? `, ${order.option}` : ''} · {clubDay(order.ordered_at)}</p>
           <p className="mt-0.5 text-sm font-bold tabular-nums text-foreground">{money(order.total_minor)}</p>
         </div>
         <span className="h-fit shrink-0 rounded-full bg-card-muted px-3 py-1 text-xs font-bold text-foreground">{ORDER_STATUS[order.status] ?? 'In progress'}</span>

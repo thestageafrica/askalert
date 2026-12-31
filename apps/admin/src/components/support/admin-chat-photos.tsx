@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Button, Input } from '@askalert/ui';
+import { Button, ImageViewer, Input } from '@askalert/ui';
 import { can } from '../../lib/permissions';
 import { useAdminStore } from '../../lib/admin-store';
 import { mediaUrl, openOriginal, type ChatPhoto } from '../../lib/chat-photos';
@@ -55,18 +55,27 @@ export function OpenOriginal({ id, kind }: { id: string; kind: 'image' | 'voice'
   const [asking, setAsking] = useState(false);
   const [reason, setReason] = useState('');
   const [url, setUrl] = useState<string | null>(null);
+  const [viewing, setViewing] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   if (!can(role, 'admin_open_media_original')) return null;
   if (url && kind === 'voice') return <audio controls src={url} aria-label="Voice note" className="h-11 max-w-full" />;
   if (url) {
-    return <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-xs font-semibold text-orange-text underline">View full photo</a>;
+    return (
+      <>
+        <Button type="button" variant="ghost" className="min-h-11 text-xs" onClick={() => setViewing(true)}>View full photo</Button>
+        {viewing ? <ImageViewer startId={id} onClose={() => setViewing(false)} images={[{ id, alt: 'Chat photo, full size', load: () => Promise.resolve(url) }]} /> : null}
+      </>
+    );
   }
   if (!asking) {
     return <Button type="button" variant="ghost" className="min-h-11 text-xs" onClick={() => setAsking(true)}>{kind === 'voice' ? 'Listen' : 'Open original'}</Button>;
   }
   const open = async () => {
     const result = await openOriginal(id, reason.trim());
-    if ('url' in result) setUrl(result.url);
+    if ('url' in result) {
+      setUrl(result.url);
+      setViewing(kind === 'image');
+    }
     else setProblem(result.problem);
   };
   return (

@@ -1,9 +1,14 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import type { VoiceState } from './voice-to-words';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 vi.setConfig({ testTimeout: 30_000 });
-beforeAll(() => vi.stubGlobal('React', React));
+// The slow part is loading these files once. It is done here, so that no single test pays for it.
+beforeAll(async () => {
+  vi.stubGlobal('React', React);
+  await import('./extras-step');
+}, 120_000);
 
 const none = () => undefined;
 
@@ -51,5 +56,19 @@ describe('after sending', () => {
     const html = renderToStaticMarkup(<QuoteSent kind="price" amount="₦45,000" onClose={none} />);
     expect(html).toContain('₦45,000');
     expect(html).not.toMatch(/budget|ceiling|commission/i);
+  });
+});
+
+describe('say it instead', () => {
+  it('each moment has its own words and buttons, and the privacy line stays', async () => {
+    const { VoiceControlView } = await import('./voice-to-words');
+    const draw = (state: VoiceState) => renderToStaticMarkup(<VoiceControlView state={state} longest={60} onStart={none} onStop={none} onCancel={none} />);
+    expect(draw({ at: 'ready' })).toContain('Say it instead');
+    const live = draw({ at: 'recording', seconds: 7 });
+    for (const words of ['Listening', '0:07 / 1:00', 'Stop', 'Cancel', 'motion-safe:animate-pulse']) expect(live).toContain(words);
+    expect(draw({ at: 'writing' })).toContain('Turning your voice into words…');
+    expect(draw({ at: 'done' })).toContain('Try again');
+    expect(draw({ at: 'failed', error: 'Because' })).toMatch(/Because.*Try again/s);
+    for (const at of ['ready', 'writing', 'done'] as const) expect(draw({ at })).toContain('The recording is deleted.');
   });
 });

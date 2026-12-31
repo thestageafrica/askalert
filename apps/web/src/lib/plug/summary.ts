@@ -1,4 +1,5 @@
 /** The words and sums on the Plug Track page. Every amount and date comes from the server; this file only adds up and explains. */
+import { countOf } from '@askalert/core';
 import { formatNaira } from '@askalert/payments/browser';
 import type { Track, TrackFriend, TrackReward, TrackStep } from './track';
 
@@ -86,7 +87,7 @@ export function stepRules(step: TrackStep, track: Pick<Track, 'reward_days' | 'w
     step.needs === 'verified' ? ['Verify your WhatsApp number. The reward is only for a number that is new to AskAlert.']
     : step.needs === 'active' ? [
         `${people(step.need)} must join with your code or link, verify their own WhatsApp number, and send a request or make a booking.`,
-        `A friend counts ${track.wait_days} days after they verify their number. A friend who joins as a vendor also needs an approved account.`,
+        `A friend counts ${countOf(track.wait_days, 'day')} after they verify their number. A friend who joins as a vendor also needs an approved account.`,
       ] : [
         `${people(step.need)} must join with your code or link and finish a first job that is paid on AskAlert.`,
         'The job counts once the time to report a problem with it has passed.',
@@ -94,7 +95,7 @@ export function stepRules(step: TrackStep, track: Pick<Track, 'reward_days' | 'w
   if (step.step === 6) rules.push('This gives a ticket in the Prize Draw, not credit.');
   if (kinds.includes('STARTER_DISCOUNT')) rules.push('The discount comes off the next plan you pay for.');
   if (kinds.includes('STARTER_PLAN')) rules.push('The free month starts by itself, or when the plan you have now ends.');
-  if (kinds.some((kind) => kind !== 'STARTER_PLAN')) rules.push(`You have ${track.reward_days} days to use it from the day you get it. The last day shows on this page.`);
+  if (kinds.some((kind) => kind !== 'STARTER_PLAN')) rules.push(`You have ${countOf(track.reward_days, 'day')} to use it from the day you get it. The last day shows on this page.`);
   if (step.needs !== 'verified') rules.push('A reward is taken back if a friend’s job is refunded or does not count. Credit you have already spent is not charged.');
   return rules;
 }
