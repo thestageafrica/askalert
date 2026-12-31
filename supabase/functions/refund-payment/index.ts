@@ -13,7 +13,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 import { preflight, jsonCors } from '../_shared/cors.ts';
 import { verifyUser } from '../_shared/auth.ts';
-import { checkRefund, sendRefund, type RefundAttempt, type RefundDeps } from '../_shared/flw-refunds.ts';
+import { checkRefund, refundHttpStatus, sendRefund, type RefundAttempt, type RefundDeps } from '../_shared/flw-refunds.ts';
 
 type Svc = ReturnType<typeof createClient>;
 
@@ -92,17 +92,30 @@ Deno.serve(async (request: Request) => {
     return json({ code: error.message.split(/\s/)[0] || 'refund_failed' }, status, request);
   };
 
+  /** A failure is never a 200: the screen shows its short reason. */
+  const answer = async (work: () => Promise<Record<string, unknown>>) => {
+    try {
+      const result = await work();
+      if (result.ok !== true) console.error(JSON.stringify({ event: 'refund_action_failed', action: body.action, code: result.code, reason: result.reason ?? null }));
+      return json(result, refundHttpStatus(result), request);
+    } catch (error) {
+      const reason = String((error as Error)?.message ?? 'unknown').slice(0, 120);
+      console.error(JSON.stringify({ event: 'refund_action_failed', action: body.action, code: 'not_recorded', reason }));
+      return json({ ok: false, code: 'not_recorded', reason }, 500, request);
+    }
+  };
+
   if (body.action === 'send') {
     const { data, error } = await userClient.rpc('admin_claim_refund_send', { p_payment_id: String(body.payment_id ?? '') });
     if (error) return refused(error);
     const claim = data as RefundAttempt & { ok: boolean; code?: string };
-    if (!claim.ok) return json(claim, 200, request);
-    return json(await sendRefund(deps, claim), 200, request);
+    if (!claim.ok) return json(claim, refundHttpStatus(claim), request);
+    return answer(() => sendRefund(deps, claim));
   }
   if (body.action === 'check') {
     const { data, error } = await userClient.rpc('admin_refund_attempt', { p_attempt_id: String(body.attempt_id ?? '') });
     if (error) return refused(error);
-    return json(await checkRefund(deps, data as RefundAttempt), 200, request);
+    return answer(() => checkRefund(deps, data as RefundAttempt));
   }
 
   const paymentId  = typeof body.payment_id === 'string' ? body.payment_id.trim() : '';

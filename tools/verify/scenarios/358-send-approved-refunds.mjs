@@ -6,6 +6,7 @@ import { addQuote, call, choose, makeWorld, sumBy } from '../p13x-fixtures.mjs';
 import { applyArgs, readFlwVerify } from '../../../supabase/functions/_shared/flw-verify.ts';
 import { checkRefund, sendRefund } from '../../../supabase/functions/_shared/flw-refunds.ts';
 import { buyerMoneyLine } from '../../../apps/web/src/lib/app/closed-booking-remote.ts';
+import { laterOff, laterOn } from '../p47-fixtures.mjs';
 
 export const title = 'Approved refunds: sent once, checked, confirmed before the buyer is told';
 
@@ -20,7 +21,7 @@ const age = (ctx, id) => ctx.admin.query("update public.refund_attempts set crea
 /** A stand-in for Flutterwave's refund endpoints. Nothing leaves the machine. */
 function provider() {
   const f = { rows: [], posts: 0, mode: 'ok' };
-  const reply = (status, body) => ({ ok: status < 400, status, json: async () => body });
+  const reply = (status, body) => ({ ok: status < 400, status, text: async () => JSON.stringify(body) });
   f.fetch = async (url, init = {}) => {
     const u = new URL(url);
     if (init.method === 'POST') {
@@ -55,6 +56,7 @@ function deps(ctx, flw) {
 let txId = 9500000;
 /** A paid live booking payment with an approved, unsent refund. */
 async function approved(ctx, sup) {
+  await ctx.admin.query("update public.payment_provider_settings set sandbox = true where id = 'default'");
   const world = await makeWorld(ctx);
   const quote = await addQuote(ctx, world, { type: 'fixed', amount: 1500000 });
   const { bookingId } = await choose(ctx, world, quote);
@@ -71,6 +73,8 @@ async function approved(ctx, sup) {
   await svc(ctx.as, `select public.service_apply_flutterwave_charge(${keys.map((k, i) => `${k} => $${i + 1}`).join(', ')})`, keys.map((k) => args[k]));
   // The harness payments are sandbox ones, which finish by themselves. Make this one a live Flutterwave payment.
   await ctx.admin.query("update public.payments set provider = 'flutterwave' where id = $1", [made.payment_id]);
+  // Live mode: there a plain "completed" is not paid out yet. Scenario 628 covers test mode.
+  await ctx.admin.query("update public.payment_provider_settings set sandbox = false where id = 'default'");
   await call(ctx.as, sup, "select public.refund_booking_payment($1, 'dispute_resolution', 'agreed by ops')", [made.payment_id]);
   const payment = (await all(ctx, 'select * from public.payments where id = $1', [made.payment_id]))[0];
   return { world, id: made.payment_id, payment, total: charge.charge_minor };
@@ -169,7 +173,7 @@ export const tests = [
       const flw = provider();
       flw.mode = 'timeout';
       const first = await claim(ctx, sup, c.id);
-      assert.deepEqual(await sendRefund(deps(ctx, flw), first), { ok: false, state: 'sending', code: 'no_clear_answer' });
+      assert.deepEqual(await sendRefund(deps(ctx, flw), first), { ok: false, state: 'sending', code: 'no_clear_answer', reason: 'unreachable' });
       assert.equal((await claim(ctx, sup, c.id)).code, 'already_sending', 'a retry after a timeout does not send');
       await assert.rejects(() => call(ctx.as, sup, "select public.admin_release_unsent_refund($1, 'looked at dashboard')", [first.attempt_id]), /check_status_first/);
 
@@ -222,7 +226,7 @@ export const tests = [
       const first = await claim(ctx, sup, c.id);
       await sendRefund(deps(ctx, flw), first);
       await age(ctx, c.id);
-      const blind = { ...deps(ctx, flw), fetch: async () => ({ ok: true, status: 200, json: async () => ({ status: 'success', data: [] }) }) };
+      const blind = { ...deps(ctx, flw), fetch: async () => ({ ok: true, status: 200, text: async () => '{"status":"success","data":[]}' }) };
       const attempt = await one(ctx, sup, 'select public.admin_refund_attempt($1) as r', [first.attempt_id]);
       assert.equal((await checkRefund(blind, attempt)).code, 'could_not_check');
       assert.equal((await mine(ctx, sup, c.id)).can_release, false);
@@ -272,9 +276,11 @@ export const tests = [
       const sql = (kind, name) => readFileSync(new URL('../../../supabase/' + kind + '/20261211000295_send_approved_refunds' + name, import.meta.url), 'utf8');
       const state = async () =>
         (await all(ctx, "select to_regclass('public.refund_attempts') is null as gone, (select title_tmpl from public.notification_templates where event_key = 'payment.refund') as title, (select count(*)::int from pg_proc where proname like 'service_complete_refund%' and prosrc like '%refund_one_notice%') as patched"))[0];
+      await laterOff(ctx);
       await ctx.admin.query(sql('rollbacks', '.down.sql'));
       assert.deepEqual(await state(), { gone: true, title: 'Refund issued', patched: 0 });
       await ctx.admin.query(sql('migrations', '.sql'));
+      await laterOn(ctx);
       assert.deepEqual(await state(), { gone: false, title: 'Your refund has been sent', patched: 2 });
     },
   },

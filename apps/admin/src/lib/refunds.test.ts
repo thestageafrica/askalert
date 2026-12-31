@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ageWords, resultWords } from './refunds';
+import { ageWords, checkProblem, failedResult, refundQueueSchema, resultWords } from './refunds';
 
 describe('refund words', () => {
   const now = new Date('2026-12-26T12:00:00Z');
@@ -12,5 +12,21 @@ describe('refund words', () => {
     expect(resultWords({ ok: false, code: 'no_clear_answer', state: 'sending' })).toContain('stays Sending');
     expect(resultWords({ ok: true, state: 'sending' })).toContain('not paid it out');
     expect(resultWords({ ok: false, code: 'send_failed', reason: 'provider_failed' })).toContain('Approved again');
+  });
+  it('says the real reason of a failed check', async () => {
+    expect(resultWords({ ok: false, code: 'could_not_check', reason: 'http_401: Invalid authorization key', state: 'sending' })).toBe('Not checked. Flutterwave refused our key. Check that the key and the mode (test or live) belong together. (401: Invalid authorization key)');
+    expect(checkProblem('timeout')).toContain('in time');
+    expect(checkProblem('http_502')).toContain('(502)');
+    expect(resultWords({ ok: true, state: 'sending', provider_status: 'processing' })).toContain('“processing”');
+    const reply = (body: unknown) => ({ context: new Response(JSON.stringify(body), { status: 502 }) });
+    expect((await failedResult(reply({ ok: false, code: 'could_not_check', reason: 'unreachable', state: 'sending' })))?.reason).toBe('unreachable');
+    expect(await failedResult(reply('gateway'))).toBeNull();
+    expect(await failedResult(new Error('lost'))).toBeNull();
+  });
+  it('reads a queue from a database before and after the change', () => {
+    const row = { payment_id: 'p', payment_ref: 'R', amount_minor: 1, fee_minor: 0, approved_at: 'x', state: 'sending', attempt_id: 'a', sending_since: 'x', provider_status: null, can_release: false, last_failure: null };
+    const queue = (more: object, one: object) => refundQueueSchema.safeParse({ include_processing_fee: true, check_after_minutes: 30, count: 1, oldest_approved_at: null, open: [{ ...row, ...one }], sent: [], ...more }).success;
+    expect(queue({}, {})).toBe(true);
+    expect(queue({ stale_hours: 24 }, { checked_at: 'x', last_error: 'timeout', stale: true })).toBe(true);
   });
 });

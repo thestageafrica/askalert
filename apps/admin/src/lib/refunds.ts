@@ -4,6 +4,8 @@ import { z } from 'zod';
 export const refundQueueSchema = z.object({
   include_processing_fee: z.boolean(),
   check_after_minutes: z.number(),
+  // Older databases do not send this, or the three fields of a row that go with it.
+  stale_hours: z.number().optional(),
   count: z.number(),
   oldest_approved_at: z.string().nullable(),
   open: z.array(
@@ -19,6 +21,9 @@ export const refundQueueSchema = z.object({
       attempt_id: z.string().nullable(),
       sending_since: z.string().nullable(),
       provider_status: z.string().nullable(),
+      checked_at: z.string().nullish(),
+      last_error: z.string().nullish(),
+      stale: z.boolean().optional(),
       can_release: z.boolean().nullable(),
       last_failure: z.string().nullable(),
     }),
@@ -56,18 +61,48 @@ export function failureWords(reason: string): string {
   return FAILURES[reason] ?? reason;
 }
 
+/** Why Flutterwave could not be asked, or what it answered. */
+export function checkProblem(reason: string): string {
+  if (reason === 'timeout') return 'Flutterwave did not answer in time.';
+  if (reason === 'unreachable') return 'Flutterwave could not be reached.';
+  if (reason === 'answer_not_understood') return 'Flutterwave answered in a form we do not know. The answer is in the refund-payment log.';
+  if (reason === 'list_not_complete') return 'Flutterwave’s list of refunds could not be read to the end.';
+  const [, status = '', said = ''] = /^http_(\d+)(?:: (.*))?$/.exec(reason) ?? [];
+  if (!status) return reason;
+  const words = status === '401' || status === '403' ? 'Flutterwave refused our key. Check that the key and the mode (test or live) belong together.'
+    : status === '404' ? 'Flutterwave does not find this refund.' : status === '429' ? 'Flutterwave is limiting us. Wait a minute.'
+    : Number(status) >= 500 ? 'Flutterwave has a problem on its side.' : 'Flutterwave refused the question.';
+  return `${words} (${status}${said ? `: ${said}` : ''})`;
+}
+
+const resultSchema = z.object({ ok: z.boolean().optional(), code: z.string().optional(), state: z.string().optional(), reason: z.string().nullish(), adopted: z.boolean().optional(), provider_status: z.string().optional() });
+export type RefundResult = z.infer<typeof resultSchema>;
+
+/** What the function said when it answered with a failure. Null when there was no answer to read. */
+export async function failedResult(error: unknown): Promise<RefundResult | null> {
+  const context = (error as { context?: unknown } | null)?.context;
+  if (!(context instanceof Response)) return null;
+  const parsed = resultSchema.safeParse(await context.json().catch(() => null));
+  return parsed.success && parsed.data.code ? parsed.data : null;
+}
+
 /** The line shown after a button press. */
-export function resultWords(result: { ok?: boolean; code?: string; state?: string; reason?: string; adopted?: boolean }): string {
+export function resultWords(result: RefundResult): string {
   if (result.code === 'already_sending') return 'This refund is already being sent.';
   if (result.code === 'nothing_to_send') return 'There is nothing left to send.';
-  if (result.code === 'no_clear_answer') return 'No clear answer from Flutterwave. It stays Sending. Use Check status; do not send it another way yet.';
+  if (result.code === 'permission_denied') return refundErrorText('permission_denied');
+  if (result.code === 'dollar_refund_by_hand') return 'This was paid in dollars. Refund it in the Flutterwave dashboard, then mark it by hand.';
+  if (result.code === 'not_recorded') return `Our own database did not record the answer (${result.reason ?? 'unknown'}). Use Check status again.`;
+  if (result.code === 'no_clear_answer') return `No clear answer. ${checkProblem(result.reason ?? 'unreachable')} It stays Sending. Use Check status; do not send it another way yet.`;
   if (result.code === 'send_failed') return `Failed: ${failureWords(result.reason ?? '')} It is Approved again.`;
   if (result.code === 'not_found_at_provider') return 'Flutterwave shows no refund for this. Check the dashboard too.';
-  if (result.code === 'could_not_check' || result.code === 'provider_not_ready') return 'Could not check with Flutterwave. Try again.';
+  if (result.code === 'provider_not_ready') return 'The Flutterwave key is not set for this mode. Nothing was asked.';
+  if (result.code === 'could_not_check') return `Not checked. ${checkProblem(result.reason ?? '')}`.trim();
+  if (result.ok === false || (result.code && !result.state)) return `That did not work (${result.code ?? 'no reason given'}).`;
   if (result.state === 'sent') return 'Sent. The buyer has been told.';
   if (result.state === 'approved') return 'It is Approved again.';
   if (result.adopted) return 'Flutterwave already had this refund. Nothing new was sent.';
-  return 'Flutterwave has it and has not paid it out yet.';
+  return `Flutterwave has it and has not paid it out yet${result.provider_status ? ` (it says “${result.provider_status}”)` : ''}.`;
 }
 
 export function refundErrorText(message: string): string {

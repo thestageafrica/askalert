@@ -3,6 +3,7 @@
 import { RecordPeople } from '../record-code';
 import { Gate } from '../gate';
 import { useCallback, useEffect, useState } from 'react';
+import { countOf } from '@askalert/core';
 import { Button, Input } from '@askalert/ui';
 import Link from 'next/link';
 import { adminBrowserClient } from '../../lib/supabase-browser';
@@ -11,8 +12,9 @@ import { adminRpc } from '../../lib/admin-rpc';
 import { formatNairaFromKobo } from '../../lib/format-naira';
 import { useAdminStore } from '../../lib/admin-store';
 import { canMoveMoney } from '../../lib/roles';
-import { ageWords, failureWords, refundErrorText, refundQueueSchema, resultWords, type RefundQueue } from '../../lib/refunds';
+import { ageWords, checkProblem, failedResult, failureWords, refundErrorText, refundQueueSchema, resultWords, type RefundQueue } from '../../lib/refunds';
 import { ConfirmDialog, EmptyState, ErrorState, LoadingRows, Notice, Panel, StatGrid, StatTile, StatusBadge } from '../admin-ui';
+import { SettingsGroup } from '../usage-settings-panel';
 
 type Row = RefundQueue['open'][number];
 
@@ -55,7 +57,8 @@ export function RefundsPanel() {
     setNotice('');
     const { data, error } = await sb.functions.invoke('refund-payment', { body });
     // A lost reply is not a failed send: reload and read the state from the database.
-    setNotice(error ? 'No reply. Check the state below before doing anything else.' : resultWords(data ?? {}));
+    const said = error ? await failedResult(error) : (data ?? {});
+    setNotice(said ? resultWords(said) : 'No reply. Check the state below before doing anything else.');
     await load();
     setBusy(false);
   };
@@ -103,6 +106,13 @@ export function RefundsPanel() {
                     {row.sending_since ? ` · sending for ${ageWords(row.sending_since)}` : ''}
                     {row.provider_status ? ` · Flutterwave: ${row.provider_status}` : ''}
                   </p>
+                  {row.state === 'sending' ? (
+                    <p className="text-xs text-muted-foreground">
+                      {row.checked_at ? `Last checked ${new Date(row.checked_at).toLocaleString('en-NG', { timeZone: 'Africa/Lagos', dateStyle: 'medium', timeStyle: 'short' })}, ${ageWords(row.checked_at)} ago` : 'Not checked yet'}
+                    </p>
+                  ) : null}
+                  {row.state === 'sending' && row.last_error ? <Notice tone="warning">Last check failed: {checkProblem(row.last_error)}</Notice> : null}
+                  {row.stale ? <Notice tone="warning">Waiting longer than {countOf(queue.stale_hours ?? 24, 'hour')}. Look at it in the Flutterwave dashboard.</Notice> : null}
                   {row.state === 'approved' && row.last_failure ? <Notice tone="warning">Failed: {failureWords(row.last_failure)}</Notice> : null}
 
                   <div className="flex flex-wrap gap-2">
@@ -167,6 +177,7 @@ export function RefundsPanel() {
               <Input label="Reason for the change" value={why} maxLength={500} onChange={(e) => setWhy(e.target.value)} />
               <Button type="button" disabled={why.trim().length < 5} onClick={() => void call('admin_set_refund_settings', { p_include_processing_fee: include, p_check_after_minutes: Number(minutes), p_reason: why.trim() }, 'Saved.').then((ok) => ok && setWhy(''))}>Save refund settings</Button>
             </fieldset>
+            {isSuper ? <SettingsGroup group="refunds" title="Warning time" onChanged={() => void load()} /> : null}
           </>
         )}
       </div>
