@@ -16,6 +16,7 @@ import { statusLabel } from '../lib/status-tone';
 import { onceMore } from '../lib/once-more';
 import { offeredPlansSchema } from '../lib/plan-catalog';
 import { AccountPanel } from './account-panel';
+import { MailPerson } from './mail-person';
 import { UserPlanPanel } from './user-plan-panel';
 import { Avatar, PersonCards, type PersonCardsData } from './person-cards';
 import { ConfirmDialog, DetailLayout, EmptyState, ErrorState, KeyFacts, Notice, PageHeader, Panel, StatusBadge, Timeline } from './admin-ui';
@@ -598,6 +599,7 @@ export function UserDetailPage({ userId }: { userId: string }) {
   const aside = (
     <>
       {UUID_RE.test(id) ? <AccountPanel userId={id} /> : null}
+      {UUID_RE.test(id) ? <MailPerson userId={id} /> : null}
       {UUID_RE.test(id) ? availableModes.map((m) => <UserPlanPanel key={m} userId={id} mode={m} onChanged={() => void loadPlans()} />) : null}
       {canManagePlans ? (
         <Panel id="grant" title="Give a plan" description="Sets an end date and replaces the current paid plan. Every action is audited.">

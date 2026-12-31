@@ -13,6 +13,10 @@ const STAFF_FINANCE: readonly AdminRole[] = ['super_admin', 'operations', 'suppo
 const OPS_FINANCE: readonly AdminRole[] = ['super_admin', 'operations', 'finance'];
 
 export const ACTIONS = {
+  admin_mail_send: STAFF,
+  admin_mail_cancel: STAFF,
+  admin_mail_template: OPS,
+  admin_save_mail_settings: SUPER,
   admin_save_announcement: OPS,
   admin_announcement_act: OPS,
   admin_save_announcement_settings: SUPER,

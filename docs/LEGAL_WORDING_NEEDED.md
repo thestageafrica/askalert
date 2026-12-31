@@ -546,3 +546,17 @@ The switches `announcements_enabled` and `announcements_whatsapp_promo` are off.
 - [A line in the Privacy page: we count how many people saw, opened or closed an announcement, and keep for each person the last 60 announcements they saw]
 
 Every offer on WhatsApp ends with: "Reply STOP to stop these messages." STOP stops every WhatsApp message, as today.
+
+
+# Round 7: emails written by staff (migration 541)
+
+The switch `admin_mail_enabled` is off. Two kinds of email:
+
+- **Account message**: support answers, security, an account review. Only to people who have an account. No unsubscribe link. The last line is: "You get this because you have an AskAlert account. Reply to this email to reach our support team."
+- **Offers and news**: only to people who accept them. It has an unsubscribe link and the one-click header that Gmail and Yahoo ask for. The last line is: "You get this because you accept offers and news from AskAlert."
+
+**Needed before the switch goes on.**
+
+- [What may go in an account message. The screen warns staff never to put an offer in it]
+- [The company address for the footer, and whether the RC number must be there. The footer says "AskAlert Technologies Limited" and the address box in the settings is empty]
+- [A line in the Privacy page: staff can write to a person by email, we keep a copy of the exact words in the audit log, and the list of who got what for 12 months]

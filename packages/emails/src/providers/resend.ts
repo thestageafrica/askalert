@@ -3,6 +3,18 @@ import type { EmailProvider, EmailSendInput, EmailSendResult } from '../types';
 
 const RESEND_ENDPOINT = 'https://api.resend.com/emails';
 
+/** What became of an email: "delivered", "bounced" and so on. "unknown" when this key may not ask, null when the line failed. */
+export async function resendLastEvent(apiKey: string, providerId: string, endpoint = RESEND_ENDPOINT): Promise<string | null> {
+  try {
+    const response = await fetch(`${endpoint}/${encodeURIComponent(providerId)}`, { headers: { Authorization: `Bearer ${apiKey}` }, signal: AbortSignal.timeout(4000) });
+    if ([401, 403, 404].includes(response.status)) return 'unknown';
+    const event = response.ok ? ((await response.json()) as { last_event?: unknown }).last_event : null;
+    return typeof event === 'string' ? event.slice(0, 30) : null;
+  } catch {
+    return null;
+  }
+}
+
 export class ResendEmailProvider implements EmailProvider {
   readonly name = 'resend';
 

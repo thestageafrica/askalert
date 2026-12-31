@@ -25,6 +25,7 @@ export function UnsubscribeView() {
           {outcome !== 'working' && outcome.ok && group
             ? `You will no longer get "${group.label[outcome.mode]}" emails in ${outcome.mode} mode. Other emails are not affected.`
             : null}
+          {outcome !== 'working' && outcome.ok && outcome.group === 'offers' ? 'You will no longer get offers and news by email. Emails about your account are not affected.' : null}
           {outcome !== 'working' && !outcome.ok && outcome.reason === 'expired' ? 'This link has expired. Open your notification settings to change your emails.' : null}
           {outcome !== 'working' && !outcome.ok && outcome.reason === 'invalid' ? 'This link is not valid. Open your notification settings to change your emails.' : null}
           {outcome !== 'working' && !outcome.ok && outcome.reason === 'failed' ? 'We could not save that just now. Try the link again, or open your notification settings.' : null}

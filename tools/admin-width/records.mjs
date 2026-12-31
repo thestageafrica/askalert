@@ -7,7 +7,7 @@ const LONG_KEY = 'whatsapp_outbox_dead_letters_requeued_after_provider_timeout';
 /** Every page of the Admin app that opens without a chosen record, and the ones that need one. */
 export const PAGES = [
   '/', '/agent/', '/agent-modes/', '/announcements/', '/announcements/?link=plug&title=Invite%20friends', '/appeals/', '/areas/', '/audit/', '/avatars/', '/bookings/', `/bookings/detail/?id=${ID}`, '/catalog/', '/catalog-health/', '/categories/', '/channel-post/', '/chat-viewer/', '/club/', '/cost/',
-  '/cost/settings/', '/disputes/', '/funnel/', '/health/', '/inspections/', '/media-checks/', '/messages-review/', '/moderation-review/', '/notifications/', '/payments/', `/payments/detail/?id=${ID}`, '/payouts/', '/plans/',
+  '/cost/settings/', '/disputes/', '/funnel/', '/health/', '/inspections/', '/mail/', `/mail/?to=${ID}`, `/mail/?id=${ID}`, '/media-checks/', '/messages-review/', '/moderation-review/', '/notifications/', '/payments/', `/payments/detail/?id=${ID}`, '/payouts/', '/plans/',
   '/plug/', '/pricing/', '/prize-draw/', '/provider-settings/', '/public-pages/', '/public-pages/contact/', '/public-pages/header/', '/public-pages/privacy/', '/public-pages/terms/', '/ratings/', '/reports/fees/',
   '/reports/request-cost/', '/reports/vat/', '/reports/wallets/', '/requests/', `/requests/detail/?id=${ID}`, '/rollout/', '/service-switches/', '/settings/', '/simulator/', '/staff/', '/staged-payout/', '/supply/', '/templates/', '/trust/', `/trust/?flag=${ID}`,
   '/usage/', '/usage-costs/', '/users/', `/users/detail/?id=${ID}`, '/vendors/', `/vendors/detail/?id=${ID}`, '/visit-photos/', '/whatsapp/',
@@ -27,6 +27,12 @@ export const ANSWERS = {
     rows: ['live', 'draft'].map((status, i) => ({ id: i ? USER : ID, title: 'Invite friends, earn credit when a friend uses AskAlert', body: 'Share your code.', kinds: ['bell', 'banner', 'popup', 'whatsapp'], category: 'offer', image_path: null, image_alt: '', audience: { who: 'buyers', area: 'lagos:victoria-island', category: LONG_KEY, active_days: 30 },
       link: 'plug', button: 'See my code', starts_at: NOW, ends_at: NOW, status, sent_all: false, reach_app: 1030, reach_whatsapp: 214, in_app: 800, on_whatsapp: 120, seen: 640, clicked: 88, dismissed: 400, mine: true })),
   },
+  admin_mail_home: {
+    on: true, can_write: true, can_offer: true, super: true, sent_today: 12, queued: 3, settings: { daily_cap: 40, staff_hour: 30, address: 'Lekki, Lagos' }, templates: [{ id: ID, name: 'Account review', subject: 'About your account review', body: 'Hi {first_name}, we have looked at your account.', category: 'account' }],
+    rows: [{ id: ID, subject: 'About your account review and the papers that you sent us last week', category: 'account', who: 'people', status: 'sent', starts_at: NOW, at: NOW, by: 'Support', counts: { sent: 1, bounced: 1, skipped: 2 } }],
+  },
+  admin_mail_open: { id: ID, subject: 'About your account review', body: 'Hi {first_name},\n\n- one\n- two\n\n[[Open your account]](/app/account/)', category: 'account', status: 'sending', starts_at: NOW, at: NOW, by: 'Support', people: [{ user_id: USER, name: 'Ada O.', code: 'AK-AWM-XVC', email: 'a•••@example.test', status: 'bounced', reason: 'bounced', at: NOW }] },
+  admin_mail_history: { on: true, can_write: true, rows: [{ id: ID, subject: 'About your account review', category: 'account', status: 'sent', reason: '', at: NOW, by: 'Support' }] },
   admin_audience_options: { categories: [{ slug: 'x', name: LONG_KEY }], areas: [{ slug: 'lagos:lekki', name: 'Lekki' }], plans: [{ slug: 'p', name: 'Plus (buyer)' }] },
   admin_pick_people: { people: [{ id: ID, name: 'Ada O.', code: 'AK-AWM-XVC', email: 'a•••@example.test' }, { id: USER, name: 'Chidi', code: 'VN-000001', email: 'c•••@example.test' }], missing: [] },
   admin_announcement_reach: { app: 1030, whatsapp: 214, promo_on: true },

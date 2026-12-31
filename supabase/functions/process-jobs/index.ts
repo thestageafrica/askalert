@@ -51,6 +51,7 @@ import { phoneHashSecret, pilotAllowlist } from './pilot-allowlist.ts';
 import { HANDLED_JOB_TYPES } from './job-types.ts';
 import { drainBookingWhatsApp } from './booking-deliveries.ts';
 import { drainPlanEmails } from './plan-emails.ts';
+import { drainStaffMail } from './staff-mail.ts';
 import { drainVendorAlerts } from './vendor-alert-deliveries.ts';
 import { runPayoutStatusChecks, runPayoutTransfers } from './payout-transfers.ts';
 import { createBankDeps, drainBankDecisions } from './bank-whatsapp.ts';
@@ -1473,6 +1474,17 @@ Deno.serve(async (request) => {
     planEmails = { ok: false, error: code.slice(0, 120) };
   }
 
+  // Emails that staff wrote in Admin, Mail.
+  let staffMail: unknown = null;
+  try {
+    staffMail = await drainStaffMail(client, SITE_URL);
+  } catch (err) {
+    const code = err instanceof Error ? err.message : 'staff_mail_error';
+    safeLog({ event: 'staff_mail_drain_error', code: code.slice(0, 80) });
+    await raiseJobAlert(client, 'staff_mail', 'drain_error');
+    staffMail = { ok: false, error: code.slice(0, 120) };
+  }
+
   // Safety alerts to vendors (payout account changed).
   let vendorAlerts: unknown = null;
   try {
@@ -1536,6 +1548,7 @@ Deno.serve(async (request) => {
     pushEvents,
     bookingWhatsApp,
     planEmails,
+    staffMail,
     vendorAlerts,
     payoutTransfers,
     bankDecisions,

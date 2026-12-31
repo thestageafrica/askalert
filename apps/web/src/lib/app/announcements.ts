@@ -12,9 +12,8 @@ const FRESH_MS = 30 * 60 * 1000;
 const KEY = 'askalert.announcements';
 const POPUP_KEY = 'askalert.announcements.popup';
 
-const BUSY = ['/checkout', '/app/payment', '/app/book', '/app/chat', '/vendor/chat', '/app/ask', '/app/new', '/app/request/', '/app/disputes', '/vendor/disputes', '/vendor/onboarding', '/app/become-a-vendor', '/app/account', '/vendor/account', '/app/credits', '/app/plan', '/vendor/credits', '/vendor/plan', '/vendor/quotes', '/auth', '/leaving'];
 /** Paying, chatting, writing a request or settling an account: nothing may get in the way. */
-export const mayInterrupt = (path: string): boolean => !BUSY.some((start) => path.startsWith(start));
+export const mayInterrupt = (path: string): boolean => !['/checkout', '/app/payment', '/app/book', '/app/chat', '/vendor/chat', '/app/ask', '/app/new', '/app/request/', '/app/disputes', '/vendor/disputes', '/vendor/onboarding', '/app/become-a-vendor', '/app/account', '/vendor/account', '/app/credits', '/app/plan', '/vendor/credits', '/vendor/plan', '/vendor/quotes', '/auth', '/leaving'].some((start) => path.startsWith(start));
 
 const remote = () => authClient() as unknown as SupabaseClient | null;
 

@@ -147,7 +147,7 @@ export async function loadDeviceSubscription(client: AskAlertSupabase): Promise<
 export const settingsPath = (mode: NotificationMode): string =>
   mode === 'vendor' ? '/vendor/notifications/settings/' : '/app/notifications/settings/';
 
-const unsubscribeResultSchema = z.object({ ok: z.literal(true), mode: z.enum(['buyer', 'vendor']), group: z.enum(['quotes', 'booking', 'messages', 'reminders']) });
+const unsubscribeResultSchema = z.object({ ok: z.literal(true), mode: z.enum(['buyer', 'vendor']), group: z.enum(['quotes', 'booking', 'messages', 'reminders', 'offers']) });
 export type UnsubscribeOutcome =
   | { ok: true; mode: NotificationMode; group: PrefGroup }
   | { ok: false; reason: 'expired' | 'invalid' | 'failed' };

@@ -20,6 +20,10 @@ export type LayoutInput = {
   unsubscribeUrl?: string;
   /** Support address shown in the footer. */
   supportEmail?: string;
+  /** The body as safe HTML made by renderRich, in place of the one intro paragraph. Never anything a person typed. */
+  richHtml?: string;
+  /** Where the company is, for the footer. */
+  address?: string;
   /** Show the staged wording in the footer. Off unless true. */
   staged?: boolean;
 };
@@ -153,7 +157,7 @@ ${BRANDED_MARKER_HTML}
                   ${label}
                 </p>
                 <h1 style="margin:0 0 12px 0;font-size:24px;line-height:1.25;color:#0f1545;">${headline}</h1>
-                <p style="margin:0 0 20px 0;font-size:15px;line-height:1.6;color:#1d2468;">${intro}</p>
+                ${input.richHtml ?? `<p style="margin:0 0 20px 0;font-size:15px;line-height:1.6;color:#1d2468;">${intro}</p>`}
                 ${summaryBlock}
                 ${codeBlock}
                 ${ctaBlock}
@@ -167,7 +171,7 @@ ${BRANDED_MARKER_HTML}
                   ${footerTagline(input.staged)}
                 </p>
                 <p style="margin:0;font-size:11px;line-height:1.5;color:#8a90b0;">
-                  ${manageLink}${unsubscribeLink}${supportLink}AskAlert Technologies Limited ·
+                  ${manageLink}${unsubscribeLink}${supportLink}AskAlert Technologies Limited${input.address ? `, ${escapeHtml(input.address)}` : ''} ·
                   <a href="${siteUrl}" style="color:#8a90b0;text-decoration:underline;">${siteUrl.replace(/^https?:\/\//, '')}</a>
                   ·
                   <a href="${siteUrl}/privacy/" style="color:#8a90b0;text-decoration:underline;">Privacy</a>
@@ -204,7 +208,7 @@ export function renderAuthEmailText(rawInput: LayoutInput): string {
   if (input.ctaUrl) {
     lines.push(`${input.ctaLabel ?? 'Continue'}: ${input.ctaUrl}`, '');
   }
-  lines.push(input.footerNote, '', 'AskAlert · Lagos Nigeria');
+  lines.push(input.footerNote, '', input.address ? `AskAlert Technologies Limited, ${input.address}` : 'AskAlert · Lagos Nigeria');
   if (input.manageUrl) {
     lines.push(`Manage notifications: ${input.manageUrl}`);
   }

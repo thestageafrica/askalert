@@ -24,6 +24,8 @@ const files = [
   'render.ts',
   'vendor-status.ts',
   'verify-hook.ts',
+  'rich-text.ts',
+  'mail.ts',
   'providers/resend.ts',
   'providers/brevo.ts',
   'providers/fallback.ts',
@@ -49,6 +51,9 @@ console.log('copied web-links.ts from core');
 // display-label.ts (AC, TV and other capitals in labels made from slugs) is owned by packages/core too.
 writeFileSync(join(src, 'display-label.ts'), readFileSync(join(root, 'packages', 'core', 'src', 'display-label.ts'), 'utf8'));
 console.log('copied display-label.ts from core');
+// rich-text.ts (the safe formatting in staff emails and posts) is owned by packages/core too.
+writeFileSync(join(src, 'rich-text.ts'), readFileSync(join(root, 'packages', 'core', 'src', 'rich-text.ts'), 'utf8'));
+console.log('copied rich-text.ts from core');
 // staged-copy.ts is the one place the staged-payment wording lives (a runtime flag read from the database; see staged-copy.ts). Same treatment.
 const stagedSource = readFileSync(join(root, 'packages', 'core', 'src', 'staged-copy.ts'), 'utf8');
 writeFileSync(join(src, 'staged-copy.ts'), stagedSource);
