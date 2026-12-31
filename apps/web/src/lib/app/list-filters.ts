@@ -1,3 +1,4 @@
+import { jobsWith } from './buyer-jobs';
 import type { AppRequest } from './types';
 import type { VendorBooking } from '../vendor/types';
 
@@ -9,11 +10,13 @@ export type ListFilters = {
   range: string;
   /** The vendor bookings tab. */
   tab: string;
+  /** Requests only: the jobs with one vendor, by the vendor's id. */
+  vendor: string;
 };
 
-export const EMPTY_FILTERS: ListFilters = { q: '', service: '', status: '', range: '', tab: '' };
+export const EMPTY_FILTERS: ListFilters = { q: '', service: '', status: '', range: '', tab: '', vendor: '' };
 
-export const FILTER_KEYS = ['q', 'service', 'status', 'range', 'tab'] as const;
+export const FILTER_KEYS = ['q', 'service', 'status', 'range', 'tab', 'vendor'] as const;
 
 export const RANGE_OPTIONS = [
   { value: '7d', label: 'Last 7 days', days: 7 },
@@ -28,6 +31,7 @@ export function readFilters(params: { get(name: string): string | null }): ListF
     status: params.get('status') ?? '',
     range: params.get('range') ?? '',
     tab: params.get('tab') ?? '',
+    vendor: params.get('vendor') ?? '',
   };
 }
 
@@ -43,7 +47,7 @@ export function filtersToQuery(filters: ListFilters): string {
 }
 
 export function hasActiveFilters(filters: ListFilters): boolean {
-  return FILTER_KEYS.some((key) => key !== 'tab' && filters[key].trim() !== '');
+  return FILTER_KEYS.some((key) => key !== 'tab' && key !== 'vendor' && filters[key].trim() !== '');
 }
 
 export function inRange(iso: string | null | undefined, range: string, now: number): boolean {
@@ -90,7 +94,7 @@ export function requestGroup(r: Pick<AppRequest, 'status' | 'ended' | 'underRevi
 }
 
 export function filterRequests(requests: AppRequest[], f: ListFilters, now: number): AppRequest[] {
-  return requests.filter((r) => {
+  return (f.vendor ? jobsWith(requests, f.vendor) : requests).filter((r) => {
     if (f.service && r.categorySlug !== f.service) return false;
     if (f.status && (r.ended ? 'ended' : r.status) !== f.status) return false;
     if (f.tab && requestGroup(r) !== f.tab) return false;

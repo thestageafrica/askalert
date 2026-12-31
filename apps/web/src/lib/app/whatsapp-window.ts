@@ -108,12 +108,12 @@ export function useWindowCode(side: WindowSide, open: boolean): { code: string |
   return { ...state, retry };
 }
 
-/** What the card looked like last time on this phone, so its place is kept while the server answers. A word only: none, line or full. */
+/** What the card looked like last time on this phone, so its place is kept while the server answers. A word only: none, line or full. One line on a new phone. */
 export function useShownBefore(side: WindowSide, card: WhatsAppWindow['card'] | null): WhatsAppWindow['card'] {
-  const [seen, setSeen] = useState<WhatsAppWindow['card']>('none');
+  const [seen, setSeen] = useState<WhatsAppWindow['card']>('line');
   useLayoutEffect(() => {
     const kept = window.localStorage.getItem(`aa_window_card_${side}`);
-    if (kept === 'line' || kept === 'full') setSeen(kept);
+    if (kept === 'none' || kept === 'full') setSeen(kept);
   }, [side]);
   useEffect(() => {
     if (card) window.localStorage.setItem(`aa_window_card_${side}`, card);

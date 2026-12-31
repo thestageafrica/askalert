@@ -17,6 +17,12 @@ describe('Ivy Club on the home screens', () => {
     expect(open).toMatch(/href="\/app\/club\/?"/);
     expect(renderToStaticMarkup(<ClubHomePanel side="import" club={club} batches={[]} />)).toContain('Show interest in a product');
   });
+  it('counts units with the right plural, wanted or ordered', () => {
+    const boxes = { ...batch('1'), unit_label: 'box', progress: { units: 12, target: 50, percent: 24, paid: false } };
+    const slide = (b: typeof boxes) => renderToStaticMarkup(<ClubHomePanel side="import" club={club} batches={[b]} />);
+    expect(slide(boxes)).toContain('12 of 50 boxes wanted');
+    expect(slide({ ...boxes, progress: { ...boxes.progress, paid: true } })).toContain('12 of 50 boxes ordered');
+  });
   it('sends a vendor to the Export side', () => {
     const html = renderToStaticMarkup(<ClubHomePanel side="export" club={{ ...club, joined: true }} batches={[]} />);
     expect(html).toMatch(/href="\/vendor\/club\/?"/);

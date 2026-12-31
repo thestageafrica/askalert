@@ -7,6 +7,11 @@ export type AppBooking = {
   status: string;
   totalMinor: number;
   vendorName: string;
+  /** The vendor's profile. */
+  vendorId?: string | null;
+  /** Where the booking stands. The stored status stays "awaiting payment" until the job itself is paid, also after a paid visit. */
+  stage?: string | null;
+  visitAt?: string | null;
   scheduledAt?: string | null;
   startedAt?: string | null;
   completedAt?: string | null;

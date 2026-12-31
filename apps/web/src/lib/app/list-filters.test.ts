@@ -34,7 +34,7 @@ function booking(over: Partial<VendorBooking>): VendorBooking {
 describe('filters in the address bar', () => {
   it('reads and writes the same choices, leaving out empty ones', () => {
     const f = readFilters(new URLSearchParams('service=ac-repair&status=booked&q=lekki'));
-    expect(f).toEqual({ q: '', service: 'ac-repair', status: 'booked', range: '', tab: '' });
+    expect(f).toEqual({ q: '', service: 'ac-repair', status: 'booked', range: '', tab: '', vendor: '' });
     // Search text is never read from or written to the address.
     expect(f.q).toBe('');
     expect(filtersToQuery({ ...f, q: 'Ada Obi' })).toBe('service=ac-repair&status=booked');

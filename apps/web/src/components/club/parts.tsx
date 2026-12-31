@@ -1,15 +1,19 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { countOf } from '@askalert/core';
 import { Button, cn } from '@askalert/ui';
 import { MILESTONES, STAGES, clubCall, clubDay, countdownText, itemHref, type ClubDeadline, type ClubItem, type ClubProgress, type ClubSaving, type ClubSide, type ClubStep } from '../../lib/app/club';
 import { money } from '../../lib/app/usage';
 
 export const panel = 'rounded-3xl border border-border/60 bg-card p-5 shadow-sm';
 
+/** "12 of 50 boxes wanted", or "ordered" once people pay. */
+export const unitsLine = (p: ClubProgress, unit: string): string => `${p.units} of ${countOf(p.target, unit)} ${p.paid ? 'ordered' : 'wanted'}`;
+
 /** Units against the target. Every figure comes from the server. */
 export function ProgressBar({ progress, unit }: { progress: ClubProgress; unit: string }) {
-  const words = `${progress.units} of ${progress.target} ${unit}${progress.target === 1 ? '' : 's'} ${progress.paid ? 'ordered' : 'wanted so far'}`;
+  const words = unitsLine(progress, unit);
   return (
     <div>
       <div className="h-2.5 overflow-hidden rounded-full bg-border/60" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress.percent} aria-valuetext={words} aria-label="How full this shipment is">

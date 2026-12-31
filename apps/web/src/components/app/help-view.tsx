@@ -36,7 +36,7 @@ export function HelpView() {
         <p className="text-xs font-bold uppercase tracking-wide text-orange-text">Support</p>
         <h1 className="mt-1 text-3xl font-extrabold tracking-tight">Help and support</h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          Plain answers below. For anything else, write to us. A person on our Lagos team reads it.
+          Plain answers below. For anything else, write to us. A person on our team reads it.
         </p>
         <Button className="mt-4 min-h-11" href={mode === 'vendor' ? '/vendor/disputes/?new=1' : '/app/disputes/?new=1'}>
           Get help

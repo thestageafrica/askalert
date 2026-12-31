@@ -37,7 +37,7 @@ export function useListFilters(): { filters: ListFilters; setFilter: (key: keyof
     setFilter: (key, value) => (key === 'q' ? setQ(value) : go({ ...filters, [key]: value })),
     clear: (tabToo) => {
       setQ('');
-      go({ q: '', service: '', status: '', range: '', tab: tabToo === true ? '' : filters.tab });
+      go({ q: '', service: '', status: '', range: '', tab: tabToo === true ? '' : filters.tab, vendor: tabToo === true ? '' : filters.vendor });
     },
   };
 }

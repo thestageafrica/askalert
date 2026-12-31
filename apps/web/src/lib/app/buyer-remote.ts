@@ -1,4 +1,5 @@
-import { fixAcronyms } from '@askalert/core';
+import { categoryLabel, readableTitle } from '../readable';
+import { titleFromSlug } from '@askalert/core';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { AskAlertSupabase } from '@askalert/db';
 import { z } from 'zod';
@@ -228,14 +229,15 @@ function endingOf(row: RemoteBuyerRequest): AppRequest['ended'] {
 
 export function remoteRequestToAppRequest(row: RemoteBuyerRequest): AppRequest {
   const payload = row.need_payload ?? {};
-  const title =
-    typeof payload.title === 'string' && payload.title.trim()
-      ? payload.title.trim()
-      : `${row.category_slug.replace(/-/g, ' ')} request`;
-  const categoryName =
-    typeof payload.categoryName === 'string' && payload.categoryName.trim()
-      ? payload.categoryName.trim()
-      : row.category_slug.replace(/-/g, ' ');
+  const categoryName = categoryLabel(row.category_slug, str(payload.categoryName));
+  const structured = (payload.structured ?? payload) as { items?: unknown };
+  const title = readableTitle({
+    title: str(payload.title),
+    items: Array.isArray(structured.items) ? (structured.items as Array<{ serviceSlug?: string; serviceName?: string; quantity?: number }>) : [],
+    summary: str(payload.summary),
+    categorySlug: row.category_slug,
+    categoryName,
+  });
 
   const quoteRows = row.quotes.length > 0 ? row.quotes : row.offers.map((offer) => ({
     id: offer.id,
@@ -327,8 +329,7 @@ export function remoteRequestToAppRequest(row: RemoteBuyerRequest): AppRequest {
         ? fromStructured(payload.structured as Record<string, unknown>, row.area_slug)
         : typeof payload.typeSlug === 'string' && Array.isArray(payload.items) && payload.items.length > 0
         ? (() => {
-            const toTitle = (slug: string) =>
-              fixAcronyms(slug.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()));
+            const toTitle = titleFromSlug;
             const rawItems = payload.items as Array<{ serviceSlug: string; quantity: number; attributes?: Record<string, unknown> }>;
             return {
               catalogVersion: typeof payload.catalogVersion === 'number' ? payload.catalogVersion : 0,
@@ -360,6 +361,7 @@ export function remoteRequestToAppRequest(row: RemoteBuyerRequest): AppRequest {
           status: row.booking.status,
           totalMinor: row.booking.total_minor,
           vendorName: row.booking.vendor_name,
+          vendorId: row.booking.vendor_profile_id,
           scheduledAt: row.booking.scheduled_at,
           startedAt: row.booking.started_at,
           completedAt: row.booking.completed_at,
@@ -460,8 +462,27 @@ export async function getRemoteBuyerRequestDetail(
   };
 }
 
+const stageRowsSchema = z.array(z.object({ id: z.string(), current_stage: z.string().nullable(), visit_scheduled_at: z.string().nullable() }));
+
+/**
+ * The list does not say where a booking stands or when the visit is. The buyer may read their own bookings, so one small read adds both.
+ * Without an answer the bookings show what the list alone says.
+ */
+async function withStages(client: AskAlertSupabase, userId: string | undefined, requests: AppRequest[]): Promise<AppRequest[]> {
+  if (!userId || !requests.some((r) => r.booking)) return requests;
+  const { data } = await remote(client).from('bookings').select('id,current_stage,visit_scheduled_at').eq('buyer_user_id', userId);
+  const rows = stageRowsSchema.safeParse(data);
+  if (!rows.success) return requests;
+  const byId = new Map(rows.data.map((row) => [row.id, row]));
+  return requests.map((r) => {
+    const row = r.booking ? byId.get(r.booking.id) : undefined;
+    return r.booking && row ? { ...r, booking: { ...r.booking, stage: row.current_stage, visitAt: row.visit_scheduled_at } } : r;
+  });
+}
+
 export async function listRemoteBuyerRequests(
   client: AskAlertSupabase,
+  userId?: string,
 ): Promise<{ ok: true; requests: AppRequest[] } | { ok: false; error: string }> {
   const { data, error } = await remote(client).rpc('buyer_list_requests');
   if (error) {
@@ -471,7 +492,7 @@ export async function listRemoteBuyerRequests(
   if (!parsed.success) {
     return { ok: false, error: 'Your requests came back in an unexpected format.' };
   }
-  return { ok: true, requests: parsed.data.map(remoteRequestToAppRequest) };
+  return { ok: true, requests: await withStages(client, userId, parsed.data.map(remoteRequestToAppRequest)) };
 }
 
 export async function createRemoteBuyerRequest(

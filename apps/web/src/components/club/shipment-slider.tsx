@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { itemHref, type ClubBatch } from '../../lib/app/club';
 import { money } from '../../lib/app/usage';
 import { ClubPicture } from './club-picture';
-import { Countdown, StageChip } from './parts';
+import { Countdown, StageChip, unitsLine } from './parts';
 
 const PIXELS_PER_SECOND = 36;
 /** After a tap or a swipe the row waits this long before it moves again. */
@@ -27,7 +27,7 @@ function ShipmentTile({ batch, copy }: { batch: ClubBatch; copy: boolean }) {
         {batch.progress ? (
           <div>
             <div aria-hidden className="h-2 overflow-hidden rounded-full bg-surface/25"><div className="h-full rounded-full bg-orange-500" style={{ width: `${batch.progress.percent}%` }} /></div>
-            <p className="mt-1 text-xs font-semibold text-surface/90">{batch.progress.units} of {batch.progress.target} {batch.progress.paid ? 'ordered' : 'wanted'}</p>
+            <p className="mt-1 text-xs font-semibold text-surface/90">{unitsLine(batch.progress, batch.unit_label)}</p>
           </div>
         ) : null}
         {batch.deadline ? <Countdown deadline={batch.deadline} className="text-xs text-surface/90" /> : null}

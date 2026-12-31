@@ -4,7 +4,7 @@ import { HomeView } from '../../components/app/home-view';
 
 export const metadata: Metadata = {
   title: 'Home',
-  description: 'Ask AskAlert what you need in Lagos Nigeria.',
+  description: 'Tell AskAlert what you need and compare offers from verified vendors.',
 };
 
 export default function AppHomePage() {

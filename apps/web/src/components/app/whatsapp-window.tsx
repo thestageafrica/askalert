@@ -9,8 +9,14 @@ import { getWhatsAppUrl, isWhatsAppPlaceholder } from '../../lib/site';
 import { homeCard } from './home-parts';
 
 const PLAIN = 'min-h-11 rounded-full border border-border bg-card px-4 text-sm font-bold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500';
-/** Room for the longest words at 360 px, so the three states are equally high. */
+/** Room for the longest words of the big card at 360 px. */
 const FULL_HEIGHT = 'min-h-[12.25rem] sm:min-h-24';
+
+/** One line with the timer. The same height in every state. */
+const STRIP = 'min-h-[3.75rem]';
+
+/** The big card is for the one moment that needs an answer: alerts are about to stop. Otherwise one line is enough. */
+const needsDecision = (w: WhatsAppWindow, now: number): boolean => w.card === 'full' && windowView(w, now).state === 'ending';
 
 const TONE: Record<WindowState, string> = { open: 'text-success', ending: 'text-warning', closed: 'text-muted-foreground' };
 
@@ -23,16 +29,16 @@ function WhatsAppMark({ size = 22 }: { size?: number }) {
   );
 }
 
-function Ring({ view }: { view: WindowView }) {
+function Ring({ view, small = false }: { view: WindowView; small?: boolean }) {
   const r = 26;
   const round = 2 * Math.PI * r;
   return (
-    <span className={cn('relative flex size-16 shrink-0 items-center justify-center', TONE[view.state])}>
+    <span className={cn('relative flex shrink-0 items-center justify-center', small ? 'size-11' : 'size-16', TONE[view.state])}>
       <svg viewBox="0 0 64 64" className="absolute inset-0 -rotate-90" aria-hidden>
         <circle cx="32" cy="32" r={r} fill="none" strokeWidth="5" className="stroke-border" />
         {view.share > 0 ? <circle cx="32" cy="32" r={r} fill="none" strokeWidth="5" stroke="currentColor" strokeLinecap="round" strokeDasharray={`${round * view.share} ${round}`} /> : null}
       </svg>
-      {view.left ? <span className="text-sm font-extrabold tabular-nums text-foreground">{view.left}</span> : <WhatsAppMark />}
+      {view.left ? <span className={cn('font-extrabold tabular-nums text-foreground', small ? 'text-[11px]' : 'text-sm')}>{view.left}</span> : <WhatsAppMark size={small ? 18 : 22} />}
     </span>
   );
 }
@@ -129,11 +135,11 @@ export function WhatsAppWindowCard({ side, onChannel }: { side: WindowSide; /** 
   useEffect(() => onChannel?.(channel), [channel, onChannel]);
   const pull = usePullUp(w, true);
   const preview = useWindowPreview();
-  const seen = useShownBefore(side, w ? w.card : null);
+  const seen = useShownBefore(side, w ? (w.card === 'none' ? 'none' : needsDecision(w, now) ? 'full' : 'line') : null);
   if (preview) return <WindowPreview side={side} start={preview} />;
   if (isWhatsAppPlaceholder()) return null;
   // The place is kept from the first paint for someone who had the card last time, so the page does not jump.
-  if (!w) return seen === 'none' ? null : <div aria-hidden data-testid="window-place" className={cn(seen === 'full' ? cn(homeCard, FULL_HEIGHT, 'bg-card-muted motion-safe:animate-pulse') : 'min-h-11')} />;
+  if (!w) return seen === 'none' ? null : <div aria-hidden data-testid="window-place" className={cn(seen === 'full' ? cn(homeCard, FULL_HEIGHT, 'bg-card-muted motion-safe:animate-pulse') : cn(homeCard, STRIP, 'bg-card-muted motion-safe:animate-pulse'))} />;
   if (w.card === 'none') return null;
   return <WindowCard side={side} window={w} now={now} tap={tap} pull={pull} />;
 }
@@ -170,23 +176,27 @@ function WindowCard({ side, window: w, now, tap, pull, preview = false }: {
   side: WindowSide; window: WhatsAppWindow; now: number; tap: (action: WindowTap) => Promise<boolean>; pull: PullUp; preview?: boolean;
 }) {
   const { open, setOpen, done } = pull;
-  // "Not now" on the card makes it one line until the page is opened again, or until the window opens.
-  const [small, setSmall] = useState(false);
   const view = windowView(w, now);
   const sheet = <WindowSheet side={side} open={open} done={done} now={now} view={view} window={w} onClose={() => setOpen(false)} tap={tap} preview={preview} />;
 
-  if (w.card === 'line' || (small && view.state === 'closed')) {
+  if (!needsDecision(w, now)) {
+    const off = view.state === 'closed';
     return (
-      <div className="flex min-h-11 items-center justify-between gap-3 px-1 text-sm">
-        <span className={cn('flex min-w-0 items-center gap-2', TONE[view.state])}><WhatsAppMark size={18} /><span className="truncate text-muted-foreground">{view.state !== 'closed' && w.closesAt !== null ? COPY.line.open(closingTime(w.closesAt, now)) : COPY.line.closed}</span></span>
-        <button type="button" onClick={() => setOpen(true)} className="min-h-11 shrink-0 px-2 font-bold text-orange-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500">{COPY.line.button[view.state]}</button>
+      <section aria-label="WhatsApp alerts" className={cn(homeCard, STRIP, 'flex items-center gap-3 py-1.5 pl-3 pr-2')}>
+        <Ring view={view} small />
+        <p className="min-w-0 flex-1 text-sm leading-tight">
+          <span className="block truncate font-extrabold text-foreground">{off ? COPY.line.closed : COPY.card.open.title}</span>
+          {off ? null : <span className="block truncate text-xs text-muted-foreground">{COPY.strip[side]}</span>}
+          {view.left ? <span className="sr-only">{COPY.left(view.left)}</span> : null}
+        </p>
+        <button type="button" onClick={() => setOpen(true)} className="min-h-11 shrink-0 rounded-full px-3 text-sm font-bold text-orange-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500">{COPY.line.button[view.state]}</button>
         {sheet}
-      </div>
+      </section>
     );
   }
   const words = COPY.card[view.state];
   return (
-    <section aria-label={words.title} className={cn(homeCard, FULL_HEIGHT, 'flex flex-col justify-between gap-3 p-4 sm:flex-row sm:items-center', view.state === 'open' && 'border-success/40', view.state === 'ending' && 'border-warning')}>
+    <section aria-label={words.title} className={cn(homeCard, FULL_HEIGHT, 'flex flex-col justify-between gap-3 p-4 sm:flex-row sm:items-center', 'border-warning')}>
       <div className="flex min-w-0 flex-1 items-center gap-4">
         <Ring view={view} />
         <div className="min-w-0 flex-1">
@@ -196,10 +206,7 @@ function WindowCard({ side, window: w, now, tap, pull, preview = false }: {
         </div>
       </div>
       <div className="flex shrink-0 items-center gap-1">
-        <Button variant={view.state === 'open' ? 'secondary' : 'primary'} onClick={() => setOpen(true)} className="flex-1 px-4 sm:flex-none">{words.button}</Button>
-        {view.state === 'closed' ? (
-          <button type="button" onClick={() => { setSmall(true); void tap('dismissed'); }} className="min-h-11 shrink-0 rounded-full px-3 text-sm font-bold text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500">{COPY.notNow}</button>
-        ) : null}
+        <Button onClick={() => setOpen(true)} className="flex-1 px-4 sm:flex-none">{words.button}</Button>
       </div>
       {sheet}
     </section>

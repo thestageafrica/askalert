@@ -8,6 +8,7 @@ import {
   groupServices,
   matchingServiceNames,
   readServicePrefill,
+  searchFromSpeech,
   searchServices,
   startRequestHref,
 } from './service-search';
@@ -105,5 +106,15 @@ describe('readServicePrefill', () => {
     expect(readServicePrefill('?service=ac-repair', tree)).toBeNull();
     expect(readServicePrefill('', tree)).toBeNull();
     expect(readServicePrefill('?type=a&service=b', null)).toBeNull();
+  });
+});
+
+describe('a spoken search', () => {
+  const entries = buildServiceIndex([{ slug: 'home-care', name: 'Home care', status: 'live' }]);
+  it('keeps the words that find something', () => {
+    expect(searchServices(entries, 'ac repair').length).toBeGreaterThan(0);
+    expect(searchFromSpeech(entries, 'ac repair')).toBe('ac repair');
+    expect(searchServices(entries, searchFromSpeech(entries, 'I need someone to repair my AC')).length).toBeGreaterThan(0);
+    expect(searchFromSpeech(entries, 'zzz')).toBe('zzz');
   });
 });

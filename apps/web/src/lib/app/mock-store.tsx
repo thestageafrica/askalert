@@ -37,7 +37,6 @@ const DEFAULT_STORAGE_KEY = 'askalert.mock.v1';
 type PersistedMock = {
   chats: ChatThread[];
   account: AccountSettings;
-  notifyInterest: string[];
 };
 
 function readPersisted(storageKey: string): PersistedMock | null {
@@ -78,7 +77,6 @@ type MockStore = {
   requestsState: 'loading' | 'ready' | 'failed';
   chats: ChatThread[];
   account: AccountSettings;
-  notifyInterest: string[];
   /** Prompt 96: true while the seeded chat thread still feeds Messages. */
   usingMockFallback: boolean;
   latestRequest: AppRequest | null;
@@ -92,7 +90,8 @@ type MockStore = {
     answers: Record<string, unknown>;
     payload?: AppRequest['payload'];
   }) => Promise<AppRequest>;
-  refreshRequests: () => Promise<void>;
+  /** With an age, it does nothing while the list is younger than that. */
+  refreshRequests: (olderThanMs?: number) => Promise<void>;
   setRequestStatus: (id: string, status: RequestStatus) => void;
   cancelRequest: (id: string, reason?: string) => Promise<void>;
   markBooked: (requestId: string, quote: Quote) => void;
@@ -104,7 +103,6 @@ type MockStore = {
   markChatRead: (chatId: string) => void;
   removeSavedReply: (text: string) => void;
   updateAccount: (patch: Partial<AccountSettings>) => void;
-  addNotifyInterest: (slug: string) => void;
 };
 
 const MockStoreContext = createContext<MockStore | null>(null);
@@ -148,7 +146,6 @@ export function MockStoreProvider({
   const [chats, setChats] = useState<ChatThread[]>([]);
   const { user, supabaseConfigured } = useAuth();
   const [account, setAccount] = useState<AccountSettings>(defaultAccount);
-  const [notifyInterest, setNotifyInterest] = useState<string[]>([]);
   const vendorTimers = useRef<Record<string, number>>({});
   const supabaseOn = webSupabaseEnabled() && supabaseConfigured;
   const demoChatIdRef = useRef<string | null>(null);
@@ -161,11 +158,9 @@ export function MockStoreProvider({
         // Live path: hub conversations only — clear seeded mock chats.
         setChats([]);
         setAccount(saved?.account ?? defaultAccount);
-        setNotifyInterest(saved?.notifyInterest ?? []);
         writePersisted(storageKey, {
           chats: [],
           account: saved?.account ?? defaultAccount,
-          notifyInterest: saved?.notifyInterest ?? [],
         });
         if (!cancelled) {
           setReady(true);
@@ -182,7 +177,6 @@ export function MockStoreProvider({
       if (saved) {
         setChats([seed]);
         setAccount(saved.account ?? defaultAccount);
-        setNotifyInterest(saved.notifyInterest ?? []);
       } else {
         setChats([seed]);
       }
@@ -195,7 +189,6 @@ export function MockStoreProvider({
               writePersisted(storageKey, {
                 chats: [],
                 account: saved?.account ?? defaultAccount,
-                notifyInterest: saved?.notifyInterest ?? [],
               });
             }
           }
@@ -210,13 +203,18 @@ export function MockStoreProvider({
     };
   }, [storageKey, supabaseOn]);
 
-  const refreshRequests = useCallback(async () => {
+  const loadedAt = useRef(0);
+  const refreshRequests = useCallback(async (olderThanMs = 0) => {
+    // The first read belongs to the effect below; this one is for coming back to a page.
+    if (olderThanMs > 0 && (loadedAt.current === 0 || Date.now() - loadedAt.current < olderThanMs)) return;
     const client = authClient();
     if (!supabaseConfigured || !client || !user) {
       setRequests([]);
       return;
     }
-    const result = await listRemoteBuyerRequests(client);
+    loadedAt.current = Date.now();
+    setRequestsState((now) => (now === 'failed' ? 'loading' : now));
+    const result = await listRemoteBuyerRequests(client, user.id);
     if (result.ok) setRequests(result.requests);
     setRequestsState((now) => (result.ok ? 'ready' : now === 'ready' ? now : 'failed'));
   }, [supabaseConfigured, user]);
@@ -233,7 +231,8 @@ export function MockStoreProvider({
         }
         return;
       }
-      const result = await listRemoteBuyerRequests(client);
+      loadedAt.current = Date.now();
+      const result = await listRemoteBuyerRequests(client, user.id);
       if (cancelled) return;
       if (result.ok) setRequests(result.requests);
       setRequestsState(result.ok ? 'ready' : 'failed');
@@ -248,8 +247,8 @@ export function MockStoreProvider({
       return;
     }
     // Messages stay in memory.
-    writePersisted(storageKey, { chats: [], account, notifyInterest });
-  }, [ready, account, notifyInterest, storageKey]);
+    writePersisted(storageKey, { chats: [], account });
+  }, [ready, account, storageKey]);
 
   const getRequest = useCallback(
     (id: string) => requests.find((request) => request.id === id),
@@ -496,12 +495,6 @@ export function MockStoreProvider({
     setAccount((current) => ({ ...current, ...patch }));
   }, []);
 
-  const addNotifyInterest = useCallback((slug: string) => {
-    setNotifyInterest((current) =>
-      current.includes(slug) ? current : [...current, slug],
-    );
-  }, []);
-
   const usingMockFallback =
     !supabaseOn &&
     Boolean(demoChatIdRef.current) &&
@@ -514,7 +507,6 @@ export function MockStoreProvider({
       requestsState,
       chats,
       account,
-      notifyInterest,
       usingMockFallback,
       latestRequest: requests[0] ?? null,
       getRequest,
@@ -528,7 +520,6 @@ export function MockStoreProvider({
       markChatRead,
       removeSavedReply,
       updateAccount,
-      addNotifyInterest,
     }),
     [
       ready,
@@ -536,7 +527,6 @@ export function MockStoreProvider({
       requestsState,
       chats,
       account,
-      notifyInterest,
       usingMockFallback,
       getRequest,
       getChat,
@@ -549,7 +539,6 @@ export function MockStoreProvider({
       markChatRead,
       removeSavedReply,
       updateAccount,
-      addNotifyInterest,
     ],
   );
 

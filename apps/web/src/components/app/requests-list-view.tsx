@@ -51,6 +51,8 @@ function RequestsListBody() {
   const rows = GROUPS.flatMap((g) => (filters.tab && filters.tab !== g.value ? [] : found.filter((r) => requestGroup(r) === g.value)));
   const visible = rows.slice(0, shown);
   const inSheet = [filters.service, filters.status, filters.range].filter(Boolean).length;
+  // The name comes from the buyer's own list, never from the address.
+  const vendorName = filters.vendor ? (all.find((r) => r.booking?.vendorId === filters.vendor)?.booking?.vendorName ?? all.flatMap((r) => r.quotes).find((q) => q.vendorId === filters.vendor)?.vendorAlias ?? 'this vendor') : null;
   const reset = (tabToo = false) => {
     clear(tabToo);
     setShown(PAGE);
@@ -77,6 +79,12 @@ function RequestsListBody() {
                 Filters{inSheet > 0 ? ` (${inSheet})` : ''}
               </Button>
             </div>
+            {vendorName ? (
+              <p className="flex min-h-11 items-center gap-2 rounded-2xl bg-orange-500/15 pl-4 text-sm font-bold text-foreground">
+                <span className="min-w-0 flex-1">Showing jobs with {vendorName}</span>
+                <button type="button" onClick={() => { setFilter('vendor', ''); setShown(PAGE); }} className={cn('min-h-11 shrink-0 rounded-full px-4 text-orange-text', ring)}>Clear</button>
+              </p>
+            ) : null}
             <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1" role="group" aria-label="Show one part of the list">
               {GROUPS.map((g) => {
                 const on = filters.tab === g.value;

@@ -155,6 +155,18 @@ export function searchServices(
     .map((row) => row.entry);
 }
 
+/** What to search for after someone spoke: all of it when that finds something, else the words that do ("I need my AC repaired" becomes "ac repaired"). */
+export function searchFromSpeech(entries: readonly ServiceEntry[], said: string): string {
+  if (searchServices(entries, said).length > 0) return said;
+  const kept: string[] = [];
+  for (const word of normalizeText(said).split(' ')) {
+    const short = word.length > 5 ? word.replace(/(?:ed|ing)$/, '') : word;
+    if (word.length > 1 && !SMALL_WORDS.has(word) && searchServices(entries, [...kept, short].join(' ')).length > 0) kept.push(short);
+  }
+  return kept.length > 0 ? kept.join(' ') : said;
+}
+const SMALL_WORDS = new Set(['an', 'and', 'at', 'can', 'do', 'for', 'get', 'have', 'help', 'in', 'is', 'it', 'me', 'my', 'need', 'of', 'on', 'please', 'someone', 'the', 'to', 'want', 'who', 'will', 'with']);
+
 /** Categories that hold at least one service matching the search. */
 export function categorySlugsWithMatch(
   entries: readonly ServiceEntry[],

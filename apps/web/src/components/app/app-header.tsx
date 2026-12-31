@@ -70,12 +70,7 @@ export function AppHeader({
             <Logo variant="reversed" className="h-8 w-auto" />
           ) : (
             <>
-              <div className="mb-3 flex items-center gap-2.5">
-                <Logo variant="reversed" className="h-6 w-auto" />
-                <span className="rounded-full border border-surface/15 bg-surface/10 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-orange-400">
-                  Lagos
-                </span>
-              </div>
+              <Logo variant="reversed" className="mb-3 h-6 w-auto" />
               <h1 className="text-[1.65rem] font-extrabold tracking-tight text-balance drop-shadow-[0_1px_8px_rgba(0,0,0,0.35)]">
                 {title}
               </h1>

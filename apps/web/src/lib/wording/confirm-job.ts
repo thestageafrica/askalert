@@ -1,6 +1,5 @@
 /** Every word about confirming a finished job, except the booking panel's own (packages/core/src/booking-copy.ts). */
 export const CONFIRM_JOB = {
-  homeTitle: 'Is the job done? Confirm it',
   homeButton: 'Confirm',
   button: 'Confirm job done',
   thanks: 'Thanks. The job is confirmed.',

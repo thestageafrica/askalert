@@ -398,7 +398,7 @@ function DesktopBuyerFooter() {
       <div className="mx-auto flex max-w-[1280px] flex-wrap items-center justify-between gap-4 px-8 py-8">
         <div>
           <Logo className="h-7 w-auto" />
-          <p className="mt-2 text-sm text-muted-foreground">Ask. Alert. Delivered. · Lagos Nigeria</p>
+          <p className="mt-2 text-sm text-muted-foreground">Ask. Alert. Delivered.</p>
         </div>
         <div className="flex flex-wrap gap-4 text-sm font-semibold text-muted-foreground">
           <Link href="/plans/" className="hover:text-foreground">

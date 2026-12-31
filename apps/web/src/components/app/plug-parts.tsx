@@ -17,20 +17,21 @@ export function PlugBar({ step }: { step: Pick<TrackStep, 'needs' | 'need' | 'ha
   );
 }
 
+/** One slim card on a home screen: the step, a thin bar, what it needs, Open, and a way to put it away. */
 export function PlugBannerView({ banner, mode, onHide }: { banner: Banner; mode: SignUpSide; onHide: () => void }) {
   return (
-    <section aria-labelledby="plug-banner" className="space-y-3 rounded-[1.5rem] border border-border/60 bg-card p-4">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h2 id="plug-banner" className="text-sm font-extrabold text-foreground">Your Plug Track: step {banner.step} of {banner.total}</h2>
-          <p className="mt-0.5 text-sm text-muted-foreground">{requirement(banner)}</p>
+    <section aria-labelledby="plug-banner" className="flex items-center gap-2 rounded-3xl border border-border/60 bg-card py-3 pl-4 pr-1 shadow-sm">
+      <div className="min-w-0 flex-1 space-y-1.5">
+        <h2 id="plug-banner" className="truncate text-sm font-extrabold text-foreground">Plug Track: step {banner.step} of {banner.total}</h2>
+        <div role="progressbar" aria-valuemin={0} aria-valuemax={banner.need} aria-valuenow={banner.have} aria-valuetext={progressText(banner)} aria-label={`Step ${banner.step}`} className="h-1.5 overflow-hidden rounded-full bg-border/70">
+          <div className="h-full rounded-full bg-orange-500" style={{ width: `${(banner.have / banner.need) * 100}%` }} />
         </div>
-        <button type="button" aria-label="Hide Plug Track for 7 days" onClick={onHide} className="-mr-2 -mt-2 flex size-11 shrink-0 items-center justify-center rounded-full text-xl text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500">
-          <span aria-hidden>×</span>
-        </button>
+        <p className="text-xs text-muted-foreground">{requirement(banner)}</p>
       </div>
-      <PlugBar step={banner} />
-      <Button href={plugHome(mode)} className="min-h-11 w-full sm:w-auto">Open</Button>
+      <Button href={plugHome(mode)} variant="secondary" className="min-h-11 shrink-0 px-4">Open</Button>
+      <button type="button" aria-label="Hide Plug Track for 7 days" onClick={onHide} className="flex size-11 shrink-0 items-center justify-center rounded-full text-xl text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500">
+        <span aria-hidden>×</span>
+      </button>
     </section>
   );
 }

@@ -4,6 +4,8 @@ import Link from 'next/link';
 import { createMoney, formatNaira } from '@askalert/payments/browser';
 import { Button, cn } from '@askalert/ui';
 import { AppHeader } from './app-header';
+import { Pill } from './job-pill';
+import { bookingPill, bookingWhen, jobPrice } from '../../lib/app/buyer-jobs';
 import { useMockStore } from '../../lib/app/mock-store';
 import { canConfirmJob, jobIsPast, jobStep } from '../../lib/app/confirm-job';
 import { requestHref } from '../../lib/app/static-nav';
@@ -19,15 +21,6 @@ const BOOKING_TIMELINE: Array<{ id: string; label: string }> = [
 
 function timelineIndex(status: string): number {
   return BOOKING_TIMELINE.findIndex((step) => step.id === status);
-}
-
-function statusColor(status: string): string {
-  switch (status) {
-    case 'completed': return 'text-green-700 dark:text-green-400 bg-green-500/15';
-    case 'paid': return 'text-orange-800 bg-orange-500/15';
-    case 'started': return 'text-orange-800 bg-orange-500/20';
-    default: return 'text-muted-foreground bg-card-muted';
-  }
 }
 
 function BookingTimeline({ status }: { status: string }) {
@@ -60,6 +53,8 @@ function BookingCard({ request }: { request: AppRequest }) {
   const booking = request.booking!;
   const needsConfirm = canConfirmJob(booking);
   const step = jobStep(booking);
+  const price = jobPrice(request);
+  const pill = bookingPill(request);
 
   return (
     <article className="overflow-hidden rounded-[1.5rem] border border-border/60 bg-card shadow-[0_10px_24px_color-mix(in_srgb,var(--navy-950)_6%,transparent)] transition hover:-translate-y-0.5">
@@ -71,33 +66,13 @@ function BookingCard({ request }: { request: AppRequest }) {
             </p>
             <p className="mt-0.5 text-sm font-extrabold text-foreground truncate">{booking.vendorName}</p>
             <p className="mt-0.5 text-sm text-muted-foreground">
-              {formatNaira(createMoney(booking.totalMinor))}
-              {booking.slotLabel ? ` · ${booking.slotLabel}` : ''}
+              {[price ? formatNaira(createMoney(price)) : null, bookingWhen(request)].filter(Boolean).join(' · ')}
             </p>
           </div>
-          <span
-            className={cn(
-              'shrink-0 rounded-full px-3 py-1 text-xs font-bold capitalize',
-              statusColor(step),
-            )}
-          >
-            {step.replace(/_/g, ' ')}
-          </span>
+          <Pill tone={pill.tone}>{pill.label}</Pill>
         </div>
 
         <BookingTimeline status={step} />
-
-        {booking.scheduledAt ? (
-          <p className="mt-2 text-xs text-muted-foreground">
-            Scheduled:{' '}
-            {new Date(booking.scheduledAt).toLocaleString('en-NG', {
-              day: 'numeric',
-              month: 'short',
-              hour: '2-digit',
-              minute: '2-digit',
-            })}
-          </p>
-        ) : null}
       </Link>
 
       {needsConfirm ? (

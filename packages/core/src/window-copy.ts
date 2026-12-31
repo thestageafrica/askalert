@@ -30,6 +30,7 @@ export const WINDOW_COPY = {
       closed: "One tap and we'll keep telling you about your request on WhatsApp",
     },
   },
+  strip: { vendor: 'Updates on leads and jobs', buyer: 'Updates on your request' },
   line: { open: (time: string) => `WhatsApp is on until ${time}`, closed: 'WhatsApp alerts are off', button: { open: 'Top up', ending: 'Keep it on', closed: 'Turn on' } },
   left: (text: string) => `${text} left`,
   notNow: 'Not now',

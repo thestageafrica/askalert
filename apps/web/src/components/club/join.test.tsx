@@ -1,5 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('../../lib/auth/auth-provider', () => ({ useAuth: () => ({ user: null, profile: null }) }));
+
 import { clubSchema, groupSchema } from '../../lib/app/club';
 import { ClubIntro } from '../app/club-shared';
 import { GROUP_CONSENT, GroupStep, JoinCodeStep, LeaveText } from './join';
