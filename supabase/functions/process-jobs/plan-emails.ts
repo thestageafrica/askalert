@@ -8,7 +8,7 @@ import { checkNotificationPref, unsubscribeFor } from '../_shared/notification-p
 type RpcResult = { data: unknown; error: unknown };
 type JobClient = { rpc: (fn: string, args?: Record<string, unknown>) => PromiseLike<RpcResult> };
 
-type PlanEmail = { id: string; user_id: string; mode: 'buyer' | 'vendor'; kind: 'reminder' | 'nudge' | 'receipt' | 'recruiter'; title: string; body: string; path: string; email: string | null };
+type PlanEmail = { id: string; user_id: string; mode: 'buyer' | 'vendor'; kind: 'reminder' | 'nudge' | 'receipt' | 'recruiter' | 'account'; title: string; body: string; path: string; email: string | null };
 
 function isPlanEmail(row: unknown): row is PlanEmail {
   const r = row as Partial<PlanEmail> | null;
@@ -16,14 +16,15 @@ function isPlanEmail(row: unknown): row is PlanEmail {
     && typeof r.title === 'string' && typeof r.body === 'string' && typeof r.path === 'string';
 }
 
-/** Mails that cannot be switched off: a receipt, and news about a person's own reward. */
-const always = (row: PlanEmail) => row.kind === 'receipt' || row.kind === 'recruiter';
+/** Mails that cannot be switched off: a receipt, news about a person's own reward, and a decision about their account. */
+const always = (row: PlanEmail) => row.kind === 'receipt' || row.kind === 'recruiter' || row.kind === 'account';
 const RECRUITER = { label: 'Recruiter reward', button: 'Open your rewards', footnote: 'You get this because you are an AskAlert recruiter.' };
+const ACCOUNT = { label: 'Your account', button: 'Open your account', footnote: 'This email is about your AskAlert account, so it cannot be turned off.' };
 
 /** The mail for one notice. A receipt cannot be switched off, so it has no unsubscribe link. */
 export function renderPlanEmail(row: PlanEmail, options: { logoUrl: string; siteUrl: string; supportEmail?: string; unsubscribeUrl?: string }) {
   const receipt = row.kind === 'receipt';
-  const own = row.kind === 'recruiter' ? RECRUITER : null;
+  const own = row.kind === 'recruiter' ? RECRUITER : row.kind === 'account' ? ACCOUNT : null;
   return renderEmail({
     subject: row.title,
     label: own?.label ?? (receipt ? 'Receipt' : 'Your plan'),

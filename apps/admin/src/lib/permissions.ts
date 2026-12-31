@@ -13,6 +13,11 @@ const STAFF_FINANCE: readonly AdminRole[] = ['super_admin', 'operations', 'suppo
 const OPS_FINANCE: readonly AdminRole[] = ['super_admin', 'operations', 'finance'];
 
 export const ACTIONS = {
+  admin_account_action: SUPPORT,
+  admin_lift_restriction: SUPPORT,
+  admin_decide_appeal: SUPPORT,
+  admin_account_payouts: SUPER,
+  admin_set_account_preview: SUPER,
   admin_accept_visit_recommendation: OPS,
   admin_add_request_vendor: OPS,
   admin_add_vendor_note: STAFF,

@@ -83,6 +83,8 @@ export const CHAT_PEOPLE_COPY: Record<string, string> = {
   chat_unavailable: 'This person is not available to chat.',
   chat_blocked_by_you: 'You blocked this person, so this was not sent. Reply UNBLOCK to chat again.',
   chat_sender_paused: 'Your chat is paused by our team, so this was not sent. Your bookings and payments continue. Contact us from Help in the AskAlert app.',
+  feature_paused: 'This is paused on your account, so it was not sent. Open Account in the AskAlert app to see until when, and to ask us to look again.',
+  account_paused: 'This person is not available to chat.',
 };
 
 export function helpBody(role: 'buyer' | 'vendor' = 'buyer'): string {

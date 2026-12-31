@@ -5319,7 +5319,9 @@ function chatWordReply(word, result) {
 var CHAT_PEOPLE_COPY = {
   chat_unavailable: "This person is not available to chat.",
   chat_blocked_by_you: "You blocked this person, so this was not sent. Reply UNBLOCK to chat again.",
-  chat_sender_paused: "Your chat is paused by our team, so this was not sent. Your bookings and payments continue. Contact us from Help in the AskAlert app."
+  chat_sender_paused: "Your chat is paused by our team, so this was not sent. Your bookings and payments continue. Contact us from Help in the AskAlert app.",
+  feature_paused: "This is paused on your account, so it was not sent. Open Account in the AskAlert app to see until when, and to ask us to look again.",
+  account_paused: "This person is not available to chat."
 };
 function helpBody(role = "buyer") {
   const chat = role === "vendor" ? [
@@ -14107,6 +14109,13 @@ async function processInboundEventInner(event, config, baseStore, ctx, claude, m
         return { outbox };
       }
     }
+    if (store.accountCheck && !identity.blocked && !["stop", "start"].includes(detectCommandKeyword(event.text) ?? "")) {
+      const stopped = await store.accountCheck(identity.id);
+      if (stopped) {
+        if (stopped.notice && await writeOutbox(store, config, identity, thread.id, `account:${event.wamid}`, stopped.notice, { serviceWindowOnly: true })) outbox += 1;
+        return { outbox, quiet: "blocked", clearPayload: true };
+      }
+    }
     if (clubCode && store.clubJoin && !identity.blocked) {
       const joined = await store.clubJoin({ senderPhoneE164: phoneE164, code: clubCode, wamid: event.wamid, identityId: identity.id });
       store.log(assertLogSafe({ event: "club_join_result", outcome: joined.outcome, side: joined.side ?? null }));
@@ -15411,6 +15420,8 @@ Open: ${link}`,
           body = identity.userId ? `You've used your Free plan requests for this month. To upgrade, see the plans: ${site}/app/plan/` : `You've used your free WhatsApp asks. Create your account to keep going: ${site}/auth/sign-up/`;
         } else if (code === "date_in_past") {
           body = "That date is in the past. Type Edit and choose today or a later date.";
+        } else if (code === "feature_paused") {
+          body = "New requests are paused on your account. Open Account in the AskAlert app to see until when, and to ask us to look again.";
         } else if (code === "incomplete_draft") {
           body = "I still need a few details before I can save this. Type Edit to review.";
         }

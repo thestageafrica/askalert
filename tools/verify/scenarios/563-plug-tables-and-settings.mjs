@@ -78,8 +78,8 @@ export const tests = [
   {
     name: '481 to 484 come off and go on again, and the seen list is built from the numbers already verified',
     async run(ctx) {
-      // 524 asks one vendor through the direct requests of 491, so it steps aside too.
-      const later = readdirSync(new URL('../../../supabase/migrations/', import.meta.url)).filter((f) => /plug|prize|ask_one_vendor/.test(f) && f.slice(0, 14) > '20261211000484').sort().reverse();
+      // 524 asks one vendor through the direct requests of 491, and 537 adds the share words with an area, so both step aside too.
+      const later = readdirSync(new URL('../../../supabase/migrations/', import.meta.url)).filter((f) => /plug|prize|ask_one_vendor|537_test_fixes/.test(f) && f.slice(0, 14) > '20261211000484').sort().reverse();
       const who = await person(ctx, { verified: true });
       await ctx.admin.query('begin');
       try {

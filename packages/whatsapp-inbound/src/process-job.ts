@@ -206,6 +206,8 @@ export type WhatsAppStore = {
   useWindowCode?: (input: { identityId: string; code: string; wamid: string }) => Promise<{ outcome: 'opened' | 'expired' | 'again'; body?: string }>;
   /** True when "Hi" from this account only opens the 24-hour window (switch window_prompt_enabled). */
   hiOpensWindow?: (identityId: string) => Promise<boolean>;
+  /** Staff suspended or closed the account behind this number. The notice comes once for each decision, then nothing. */
+  accountCheck?: (identityId: string) => Promise<{ state: 'suspended' | 'banned'; notice?: string } | null>;
   /** Join Ivy Club with a one-time code: verifies and links the number, then makes the account a member. */
   clubJoin?: (input: { senderPhoneE164: string; code: string; wamid: string; identityId: string | null }) => Promise<ClubJoinResult>;
   loadFirstContactConfig?: () => Promise<FirstContactConfig>;
@@ -1165,6 +1167,15 @@ async function processInboundEventInner(
         if (out.result === 'locked') return { outbox, quiet: 'rate_limited' };
         if (await writeOutbox(store, config, identity, thread.id, `login:${event.wamid}`, signInCopy(out, config.siteUrl))) outbox += 1;
         return { outbox };
+      }
+    }
+
+    // A stopped account gets one notice and nothing else: no chat, no request, no menu. STOP and START always work.
+    if (store.accountCheck && !identity.blocked && !['stop', 'start'].includes(detectCommandKeyword(event.text) ?? '')) {
+      const stopped = await store.accountCheck(identity.id);
+      if (stopped) {
+        if (stopped.notice && (await writeOutbox(store, config, identity, thread.id, `account:${event.wamid}`, stopped.notice, { serviceWindowOnly: true }))) outbox += 1;
+        return { outbox, quiet: 'blocked', clearPayload: true };
       }
     }
 
@@ -2713,6 +2724,8 @@ async function processInboundEventInner(
             : `You've used your free WhatsApp asks. Create your account to keep going: ${site}/auth/sign-up/`;
         } else if (code === 'date_in_past') {
           body = 'That date is in the past. Type Edit and choose today or a later date.';
+        } else if (code === 'feature_paused') {
+          body = 'New requests are paused on your account. Open Account in the AskAlert app to see until when, and to ask us to look again.';
         } else if (code === 'incomplete_draft') {
           body = 'I still need a few details before I can save this. Type Edit to review.';
         }

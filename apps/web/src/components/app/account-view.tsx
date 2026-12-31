@@ -1,5 +1,6 @@
 'use client';
 
+import { PausedFeatures } from '../auth/paused-features';
 import { MyId } from './my-id';
 import { useEffect, useRef, useState } from 'react';
 import { Button, Input, cn, useTheme, type Theme } from '@askalert/ui';
@@ -232,6 +233,7 @@ function AccountViewInner({
         <h1 className="text-3xl font-extrabold tracking-tight text-foreground">Account</h1>
         <p className="mt-2 text-sm text-muted-foreground">Your number, alerts and privacy.</p>
       </div>
+      <PausedFeatures />
 
       <div
         role="tablist"

@@ -484,3 +484,23 @@ We name no time on purpose.
 - [Must we name a time, or a way to reach us, when we keep money that does not belong to any invoice?]
 - [Flutterwave can keep its fee on a refund. We return the full amount the buyer paid. Please confirm.]
 - [Do the published Terms need a line about money that comes in after an invoice closed?] Nothing on the published pages has changed.
+
+# Round 7: restrictions, suspensions and bans (migration 538)
+
+The switch `account_enforcement` is off. Nothing is blocked and nobody is told anything until it is on.
+
+**On the screens and in messages today. Please confirm them.**
+
+- "Your account is suspended", "Your account is closed", with "Reason: <reason>" and "Until <date>" or "There is no end date."
+- "You cannot use AskAlert for now. Open bookings and refunds are looked after by our team, and nothing you are owed is lost."
+- "This feature is paused on your account until <date>."
+- "We will tell you the result here and by email."
+- On WhatsApp, once for each decision: "Your AskAlert account is suspended until <date>, so this message was not passed on. To ask us to look again, sign in to AskAlert in the app."
+
+**Needed before the switch goes on.**
+
+- [A line in the Terms that says when we may restrict, suspend or close an account, and that a person can appeal]
+- [How long we take to answer an appeal. We name no time today]
+- [What we must tell a person when we close an account: is the short reason enough?]
+- [A vendor's payouts wait while the account is stopped. Say so in the vendor terms, with how long at most and who decides]
+- [Privacy: we keep the history of these actions, the words of an appeal and up to three photos sent with it. Say what for and for how long. Nothing deletes them by itself today]

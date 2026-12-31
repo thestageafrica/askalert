@@ -44,6 +44,7 @@ const operations: { title: string; items: NavItem[] }[] = [
     { href: '/disputes', label: 'Dispute/Support', icon: <AlertIcon /> },
     { href: '/inspections', label: 'Inspections', icon: <AlertIcon /> },
     { href: '/users', label: 'Users', icon: <PersonIcon /> },
+    { href: '/appeals', label: 'Appeals', icon: <PersonIcon /> },
     { href: '/avatars', label: 'Profile photos', icon: <PersonIcon /> },
   ] },
   { title: 'Safety checks', items: [

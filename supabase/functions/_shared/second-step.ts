@@ -18,7 +18,7 @@ export const verifiedFactor = (user: FactorUser): string | null => user.factors?
 
 export const usedPassword = (claims: Claims): boolean => claims.amr?.some((entry) => entry.method === 'password') ?? false;
 
-export type SecondStepState = { ok: boolean; need: 'totp' | 'code' | null };
+export type SecondStepState = { ok: boolean; need: 'totp' | 'code' | 'account' | null };
 
 export type StateLookup = (userId: string, sessionId: string | null, aal: string, password: boolean) => Promise<SecondStepState>;
 

@@ -161,6 +161,16 @@ export function createSupabaseWhatsAppStore(
       return data as { outcome: 'opened' | 'expired' | 'again'; body?: string };
     },
 
+    async accountCheck(identityId: string) {
+      const { data, error } = await client.rpc('account_whatsapp_check', { p_identity: identityId });
+      if (error) {
+        // The database refuses a stopped account's chat and request by itself, so a failed read lets nothing through.
+        log({ event: 'account_check_error', code: error.code ?? 'unknown' });
+        return null;
+      }
+      return data as { state: 'suspended' | 'banned'; notice?: string } | null;
+    },
+
     async clubJoin(input: { senderPhoneE164: string; code: string; wamid: string; identityId: string | null }) {
       const { data, error } = await client.rpc('club_join_from_whatsapp', {
         p_phone: input.senderPhoneE164,
@@ -1235,6 +1245,8 @@ export function createSupabaseWhatsAppStore(
           ? 'plan_limit_reached'
           : raw.includes('date_in_past')
             ? 'date_in_past'
+            : raw.includes('feature_paused')
+            ? 'feature_paused'
             : raw.slice(0, 80);
         log({ event: 'create_request_failed', code });
         return { ok: false as const, code };

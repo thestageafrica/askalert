@@ -15,6 +15,7 @@ import { adminBrowserClient } from '../lib/supabase-browser';
 import { statusLabel } from '../lib/status-tone';
 import { onceMore } from '../lib/once-more';
 import { offeredPlansSchema } from '../lib/plan-catalog';
+import { AccountPanel } from './account-panel';
 import { UserPlanPanel } from './user-plan-panel';
 import { Avatar, PersonCards, type PersonCardsData } from './person-cards';
 import { ConfirmDialog, DetailLayout, EmptyState, ErrorState, KeyFacts, Notice, PageHeader, Panel, StatusBadge, Timeline } from './admin-ui';
@@ -596,6 +597,7 @@ export function UserDetailPage({ userId }: { userId: string }) {
 
   const aside = (
     <>
+      {UUID_RE.test(id) ? <AccountPanel userId={id} /> : null}
       {UUID_RE.test(id) ? availableModes.map((m) => <UserPlanPanel key={m} userId={id} mode={m} onChanged={() => void loadPlans()} />) : null}
       {canManagePlans ? (
         <Panel id="grant" title="Give a plan" description="Sets an end date and replaces the current paid plan. Every action is audited.">
@@ -695,7 +697,7 @@ export function UserDetailPage({ userId }: { userId: string }) {
       ) : null}
 
       {canSuspend && user ? (
-        <Panel id="suspend" title="Suspend or unsuspend" tone="danger">
+        <Panel id="suspend" title="Status of one role" description="Only the buyer or the vendor side. To stop the whole account, use Account." tone="danger">
           <div className="space-y-3">
             <Select
               label="Role"

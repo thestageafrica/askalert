@@ -21,6 +21,8 @@ export function createBrowserClient(env: EnvLike = process.env as EnvLike): AskA
  */
 export function createAuthBrowserClient(
   env: EnvLike = process.env as EnvLike,
+  /** The app's own fetch, when it listens to replies. */
+  fetcher?: typeof fetch,
 ): AskAlertSupabase {
   const { url, anonKey } = requireSupabaseEnv(env);
   return createClient<Database>(url, anonKey, {
@@ -30,17 +32,19 @@ export function createAuthBrowserClient(
       detectSessionInUrl: true,
       flowType: 'pkce',
     },
+    ...(fetcher ? { global: { fetch: fetcher } } : {}),
   });
 }
 
 export function tryCreateAuthBrowserClient(
   env: EnvLike = process.env as EnvLike,
+  fetcher?: typeof fetch,
 ): AskAlertSupabase | null {
   if (!isSupabaseEnabled(env)) {
     return null;
   }
   try {
-    return createAuthBrowserClient(env);
+    return createAuthBrowserClient(env, fetcher);
   } catch {
     return null;
   }

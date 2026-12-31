@@ -4,6 +4,7 @@ import {
   tryCreateAuthBrowserClient,
   type AskAlertSupabase,
 } from '@askalert/db';
+import { listeningFetch } from './auth/paused-events';
 
 /**
  * Literal `process.env.NEXT_PUBLIC_*` reads so Next static export inlines them.
@@ -26,6 +27,6 @@ let _sharedClient: AskAlertSupabase | null | undefined;
 
 export function webBrowserClient(): AskAlertSupabase | null {
   if (_sharedClient !== undefined) return _sharedClient;
-  _sharedClient = tryCreateAuthBrowserClient(webSupabaseEnv());
+  _sharedClient = tryCreateAuthBrowserClient(webSupabaseEnv(), typeof window === 'undefined' ? undefined : listeningFetch);
   return _sharedClient;
 }
