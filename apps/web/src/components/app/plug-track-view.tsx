@@ -54,6 +54,7 @@ export function PlugTrackBody({ track, mode, invite, now, onShareName }: { track
       <PlugHero steps={track.steps} sum={sum} />
       {sum.allDone ? <AllDone sum={sum} /> : null}
       {track.paused ? <p role="status" className={cn(card, 'text-sm text-foreground')}>New invites are paused for now. What you have earned stays yours.</p> : null}
+      {track.under_review ? <p role="status" className={cn(card, 'text-sm text-foreground')}>Your rewards are under review. We are checking a few details on your account. Nothing is lost: what you earned opens when the review ends.</p> : null}
       {track.budget_used ? <p role="status" className={cn(card, 'text-sm text-foreground')}>The reward budget is used up for now. Your friends still count, and what you have earned stays yours.</p> : null}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-start">
         <div className="space-y-4">

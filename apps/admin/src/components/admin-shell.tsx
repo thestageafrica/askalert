@@ -48,6 +48,7 @@ const operations: { title: string; items: NavItem[] }[] = [
     { href: '/avatars', label: 'Profile photos', icon: <PersonIcon /> },
   ] },
   { title: 'Safety checks', items: [
+    { href: '/trust', label: 'Trust center', icon: <AlertIcon /> },
     { href: '/messages-review', label: 'Messages under review', icon: <AlertIcon /> },
     { href: '/media-checks', label: 'Media being checked', icon: <AlertIcon /> },
     { href: '/visit-photos', label: 'Visit photos', icon: <PersonIcon /> },

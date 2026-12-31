@@ -9,7 +9,7 @@ export const PAGES = [
   '/', '/agent/', '/agent-modes/', '/appeals/', '/areas/', '/audit/', '/avatars/', '/bookings/', `/bookings/detail/?id=${ID}`, '/catalog/', '/catalog-health/', '/categories/', '/channel-post/', '/chat-viewer/', '/club/', '/cost/',
   '/cost/settings/', '/disputes/', '/funnel/', '/health/', '/inspections/', '/media-checks/', '/messages-review/', '/moderation-review/', '/notifications/', '/payments/', `/payments/detail/?id=${ID}`, '/payouts/', '/plans/',
   '/plug/', '/pricing/', '/prize-draw/', '/provider-settings/', '/public-pages/', '/public-pages/contact/', '/public-pages/header/', '/public-pages/privacy/', '/public-pages/terms/', '/ratings/', '/reports/fees/',
-  '/reports/request-cost/', '/reports/vat/', '/reports/wallets/', '/requests/', `/requests/detail/?id=${ID}`, '/rollout/', '/service-switches/', '/settings/', '/simulator/', '/staff/', '/staged-payout/', '/supply/', '/templates/',
+  '/reports/request-cost/', '/reports/vat/', '/reports/wallets/', '/requests/', `/requests/detail/?id=${ID}`, '/rollout/', '/service-switches/', '/settings/', '/simulator/', '/staff/', '/staged-payout/', '/supply/', '/templates/', '/trust/', `/trust/?flag=${ID}`,
   '/usage/', '/usage-costs/', '/users/', `/users/detail/?id=${ID}`, '/vendors/', `/vendors/detail/?id=${ID}`, '/visit-photos/', '/whatsapp/',
 ];
 
@@ -22,6 +22,37 @@ export const ANSWERS = {
     providers: { 'whatsapp_cloud_api_outbound_messages': 'not_configured_in_this_environment', flutterwave: 'live' }, runbooks: [{ title: `docs/${LONG_KEY.toUpperCase()}.md`, href: 'https://example.test/' }],
   },
   admin_loop_funnel: { requests: 12, matched: 9, quoted: 7, accepted: 3, paid: 2, completed: 1, reviewed: 1, match_rate: 0.75, quote_rate: 0.58, by_channel: { [LONG_KEY]: 12 }, unmet_heat: [{ category: LONG_KEY, area: 'lagos:lekki', count: 3 }], cost: {} },
+  admin_trust_center: {
+    on: true, enforce: false, auto_suspend: false, can_act: true, can_edit: true, counts: { critical: 1, high: 2, medium: 5, low: 9 }, rules: [{ key: 'ban_evasion', name: 'A new account on the device of a closed one' }, { key: 'device_accounts', name: 'Many accounts on one phone or computer' }],
+    rows: [
+      { id: ID, rule: 'ban_evasion', title: 'A new account on the device of a closed one', severity: 'critical', score: 100, evidence: { signals: ['same_bank_account', 'same_device'] }, people: 1, action: 'suspend', acted: false, status: 'open', at: NOW },
+      { id: USER, rule: 'failed_sign_ins', title: 'Many failed sign-ins', severity: 'high', score: 60, evidence: { tries: 212, minutes: 60 }, people: 0, action: 'block_ip', acted: false, status: 'open', at: NOW },
+      { id: 'c3', rule: 'device_accounts', title: 'Many accounts on one phone or computer', severity: 'medium', score: 40, evidence: { people: 4, days: 30 }, people: 4, action: 'hold_rewards', acted: false, status: 'open', at: NOW },
+      { id: 'd4', rule: 'invite_network', title: 'The person who invited and the friend look alike', severity: 'low', score: 20, evidence: { minutes: 1440 }, people: 2, action: 'flag', acted: false, status: 'open', at: NOW },
+    ],
+  },
+  admin_trust_flag: {
+    id: ID, rule: 'device_accounts', title: 'Many accounts on one phone or computer', explains: 'This many people used one device in the time.', severity: 'medium', score: 40, strong: 0, evidence: { people: 3, days: 30 }, action: 'hold_rewards', acted: false, status: 'open',
+    first_at: NOW, at: NOW, reason: '', decided_at: null, by: null, can_act: true, raw_ip: true, safe_kind: 'device', people: [{ user_id: USER, joined: NOW, state: 'active', held: false }, { user_id: ID, joined: NOW, state: 'banned', held: true }],
+    timeline: [{ id: 1, kind: 'sign_up', user_id: USER, at: NOW, times: 1, ip: '2001:db8:85a3:8d3:1319:8a2e:370:7348', net: '2001:db8:85a3::/48', device: 'a3f9c1', browser: 'Samsung Internet', os: 'Android', country: 'NG', network: '' }],
+  },
+  admin_trust_settings: {
+    on: true, enforce: false, auto_suspend: false, can_edit: true, raw_days: 30, keep_months: 12, last_run: NOW, events_today: 214,
+    rules: [{ key: 'signup_burst_network', name: 'Many new accounts from one network', explains: 'This many people joined from one network in the time. Phone networks are shared, so this is only shown.', severity: 'low', score: 25, threshold: 15, minutes: 60, action: 'flag', feature: '', enabled: true }],
+    safe: [{ id: ID, kind: 'network', name: '2001:db8:85a3::/48', reason: 'The office network of a vendor, checked by a call', until: NOW, by: 'Support' }],
+  },
+  admin_trust_person: { on: true, held: true, linked: [{ user_id: ID, device: true, bank: true, state: 'banned' }], flags: [{ id: ID, title: 'Many accounts on one phone or computer', severity: 'high', at: NOW }] },
+  admin_account_mode: { mode: 'preview', would_block: [{ what: 'create_request', times: 4, people: 2 }] },
+  admin_account_view: {
+    mode: 'on', state: 'suspended', until: NOW, since: NOW, reason: 'unusual_activity', payouts_open: false, can_act: true, can_ban: true, staff: false, would_block: 0, appeal: { id: ID, at: NOW },
+    restrictions: [{ id: ID, feature: 'create_request', until: NOW, reason: 'abuse', by: 'Support' }, { id: USER, feature: 'plug', until: NOW, reason: 'linked_account', by: 'Super admin' }],
+    history: [{ id: ID, action: 'suspend', features: [], reason: 'unusual_activity', note: 'Many quick requests, then no answer', link: 'https://admin.example.test/requests/detail/?id=' + ID, until: NOW, at: NOW, by: 'Support' }],
+    open_bookings: [{ id: ID, status: 'PAID', side: 'buyer', at: NOW }], waiting_payouts: { count: 1, amount_minor: 4500000 }, open_refunds: 1,
+  },
+  admin_appeals: {
+    open: 1, can_decide: true, can_overturn_ban: false,
+    rows: [{ id: ID, user_id: USER, body: 'I share this phone with my sister. We both sell cakes from the same kitchen, please look again.', photos: ['a/1.webp', 'a/2.webp'], status: 'open', sent_at: NOW, decided_at: null, answer: '', by: null, action: 'suspend', features: [], reason: 'unusual_activity', note: '', until: NOW, actioned_at: NOW, earlier: 1 }],
+  },
   admin_media_queue: [
     { id: ID, kind: 'image', status: 'review', reason: 'text', from: 'buyer', place: 'request', source: 'in_app', seconds: null, at: NOW, thumb: null },
     { id: USER, kind: 'voice', status: 'review', reason: 'no_transcript', from: 'vendor', place: 'chat', source: 'whatsapp', seconds: 41, at: NOW, thumb: null },

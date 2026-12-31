@@ -7,6 +7,7 @@ import { ACTION_WORDS, ALL_REASONS, FEATURES, REASONS, RESTORE_REASONS, accountS
 import { adminRpc } from '../lib/admin-rpc';
 import { formatNairaFromKobo } from '../lib/format-naira';
 import { adminBrowserClient } from '../lib/supabase-browser';
+import { TrustPersonLines } from './trust-person';
 import { ConfirmDialog, ErrorState, LoadingRows, Notice, Panel, StatusBadge, Timeline } from './admin-ui';
 
 const LABEL: Record<AccountAction, string> = { restrict: 'Restrict', suspend: 'Suspend', ban: 'Ban', restore: 'Restore' };
@@ -152,6 +153,7 @@ export function AccountPanel({ userId, data }: { userId: string; data?: AccountV
           </div>
         ) : null}
 
+        <TrustPersonLines userId={userId} />
         <details>
           <summary className="min-h-11 cursor-pointer py-3 text-sm font-bold text-foreground">History ({view.history.length})</summary>
           <Timeline empty="Nothing was done on this account." items={view.history.map((h) => ({

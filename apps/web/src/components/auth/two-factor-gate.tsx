@@ -3,7 +3,7 @@
 import dynamic from 'next/dynamic';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
-import { accountSecurity, deviceId } from '../../lib/auth/account-security';
+import { accountSecurity, dailySignals, deviceId } from '../../lib/auth/account-security';
 import { STOPPED } from '../../lib/auth/paused-events';
 import { secondStepOwed } from '../../lib/auth/second-step-owed';
 import { useAuth } from '../../lib/auth/auth-provider';
@@ -34,7 +34,7 @@ export function TwoFactorGate({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!sessionId) return;
     let live = true;
-    void accountSecurity('status', { device: deviceId() }).then(async (reply) => {
+    void accountSecurity('status', { device: deviceId(), ...dailySignals(sessionId) }).then(async (reply) => {
       // A staff reset removed the authenticator: take the new account details.
       if (reply.reset) await authClient()?.auth.refreshSession();
       if (live) setAnswer({ sessionId, need: reply.ok && reply.second_step_ok ? null : (reply.need ?? 'code'), whatsapp: reply.whatsapp === true });

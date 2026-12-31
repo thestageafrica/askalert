@@ -21,7 +21,7 @@ export const trackSchema = z.discriminatedUnion('on', [
   off,
   z.object({
     on: z.literal(true), next: z.number().int().nullable(), steps: z.array(stepSchema), friends: z.array(friendSchema),
-    paused: z.boolean(), budget_used: z.boolean(), share_name: z.boolean(), invited: z.boolean(),
+    paused: z.boolean(), budget_used: z.boolean(), under_review: z.boolean().optional(), share_name: z.boolean(), invited: z.boolean(),
     share_text: z.string(), reward_days: z.number().int(), wait_days: z.number().int(),
   }),
 ]);

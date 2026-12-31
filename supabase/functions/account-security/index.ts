@@ -29,6 +29,7 @@ import { sendAccountMail } from '../_shared/account-mail-send.ts';
 import { emailCode, removeNumber, type RemoveNumberDeps, type Reply } from '../_shared/account-security.ts';
 import { changePassword } from '../_shared/account-password.ts';
 import { passwordDeps } from '../_shared/account-password-env.ts';
+import { noteTrust, readSignals } from '../_shared/trust.ts';
 import { hashValue, logOutcome, rpc, serviceClient } from '../_shared/account-env.ts';
 
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
@@ -110,6 +111,8 @@ Deno.serve(async (req: Request) => {
       const reset = factor ? await applyDueReset(resetDeps(admin, mfa()), user.id) : false;
       // A remembered device lets the session through here.
       await visit(false, false);
+      // The page sends its signals once a day for a sign-in, not on every page.
+      if (device && body.signals === true) await noteTrust(admin, req, 'sign_in', user.id, readSignals(body));
       const after = await sessionState(auth.user, auth.token);
       const ok = reset || after.ok;
       if (ok) {

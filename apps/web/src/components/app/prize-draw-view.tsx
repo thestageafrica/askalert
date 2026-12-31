@@ -62,6 +62,7 @@ function Tickets({ page, mode, busy, problem, onClaim, onFree }: { page: PrizePa
         <h2 id="prize-tickets" className="text-base font-extrabold text-foreground">Your tickets</h2>
         <span className="text-2xl font-extrabold tabular-nums text-foreground">{n}</span>
       </div>
+      {prize.under_review && phase !== 'Drawn' ? <p className="mt-2 rounded-xl bg-card-muted p-3 text-sm text-foreground">Your tickets are under review. We are checking a few details on your account. You keep your tickets, and they count again when the review ends.</p> : null}
       {n ? <Chips tickets={prize.tickets} /> : <p className="mt-1 text-sm text-muted-foreground">{phase === 'Open' ? 'No tickets yet.' : 'You had no tickets in this draw.'}</p>}
       {phase === 'Closed' ? <p className="mt-3 text-sm text-muted-foreground">Tickets are locked. The result shows here after the draw.</p> : null}
       {phase === 'Drawn' && n && !prize.winner ? <p className="mt-3 text-sm text-foreground">{ticketLine(n, 'had')}. Better luck next time.</p> : null}

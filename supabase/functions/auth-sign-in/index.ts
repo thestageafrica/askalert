@@ -4,7 +4,8 @@
  * Logs hold the function name, outcome and duration only.
  */
 import { preflight, jsonCors } from '../_shared/cors.ts';
-import { signIn } from '../_shared/account-signin.ts';
+import { FAILURE_FLOOR_MS, signIn } from '../_shared/account-signin.ts';
+import { addressBlocked, noteTrust, readSignals } from '../_shared/trust.ts';
 import { clientIp, logOutcome, rpc, serviceClient, sleep, throttleBegin, throttleSuccess, verifyTurnstile } from '../_shared/account-env.ts';
 
 const text = (value: unknown, max: number) => (typeof value === 'string' ? value.slice(0, max) : '');
@@ -17,6 +18,11 @@ Deno.serve(async (req: Request) => {
   const ip = clientIp(req);
   try {
     const admin = serviceClient();
+    if (await addressBlocked(admin, req)) {
+      await sleep(FAILURE_FLOOR_MS);
+      logOutcome('auth-sign-in', 'address_blocked', started);
+      return jsonCors({ ok: false, code: 'locked' }, 200, req);
+    }
     const reply = await signIn(
       {
         verifyCaptcha: (token) => verifyTurnstile(token, ip),
@@ -40,6 +46,7 @@ Deno.serve(async (req: Request) => {
         ip,
       },
     );
+    if (!reply.ok && reply.code !== 'captcha_required') await noteTrust(admin, req, 'failed_sign_in', null, readSignals(body));
     logOutcome('auth-sign-in', reply.ok ? 'ok' : reply.code, started);
     return jsonCors(reply, 200, req);
   } catch {

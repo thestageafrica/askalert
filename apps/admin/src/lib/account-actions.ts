@@ -47,6 +47,7 @@ const PROBLEMS: Record<string, string> = {
   super_admin_required: 'Only a super admin can do this.', not_authorised: 'Your role can look but not change this.', too_long_for_role: 'Support can restrict for up to 30 days and suspend for up to 7. Ask a super admin for longer.',
   staff_account: 'This is a staff account. Take the staff role away on the Staff page first.', not_yourself: 'You cannot do this to your own account.', choose_features: 'Choose at least one feature and a number of days.',
   note_required: 'Add a note of at least 5 characters.', reason_invalid: 'Choose a reason.', nothing_to_restore: 'There is nothing to restore on this account.', days_invalid: 'Choose 1 to 365 days.',
+  flag_closed: 'Someone has already decided this flag. Refresh the page.', not_a_device: 'This flag is not about one device or network, so there is nothing to mark safe.', action_not_for_rule: 'That severity or action is not allowed for this rule.',
   appeal_closed: 'Someone has already answered this appeal. Refresh the page.', answer_required: 'Write an answer of at least 10 characters.', evidence_link: 'The link must start with https:// or /.', second_step_required: 'Your sign-in needs its second step again. Sign in once more.',
 };
 export const accountProblem = (message: string): string => PROBLEMS[Object.keys(PROBLEMS).find((code) => message.includes(code)) ?? ''] ?? 'It was not saved. Check your connection and try again.';

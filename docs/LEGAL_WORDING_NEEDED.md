@@ -504,3 +504,29 @@ The switch `account_enforcement` is off. Nothing is blocked and nobody is told a
 - [What we must tell a person when we close an account: is the short reason enough?]
 - [A vendor's payouts wait while the account is stopped. Say so in the vendor terms, with how long at most and who decides]
 - [Privacy: we keep the history of these actions, the words of an appeal and up to three photos sent with it. Say what for and for how long. Nothing deletes them by itself today]
+
+
+# Round 7: trust signals (migration 539)
+
+The switches `trust_enabled`, `trust_enforce` and `trust_auto_suspend` are off. Nothing is collected until the first one is on.
+
+**What would be collected**, at sign-up, sign-in, a failed sign-in, a WhatsApp number check, a payment, a bank account change, a Plug invitation or reward, a Prize Draw ticket and a payout. Never on every page view:
+
+- a random device ID that our own page makes and keeps in the browser, stored as a salted hash
+- the IP address, kept as it is for 30 days (a setting), then only a salted hash and the network part for 12 months (a setting)
+- browser name, system, language, time zone and a rough screen size (small, medium or large), and the country
+- a salted hash of a vendor's bank account number, only to see one account used by several people
+
+No outside fingerprinting service, and no canvas, audio or font reading.
+
+**Needed before `trust_enabled` goes on.**
+
+- [A paragraph in the Privacy page: what we collect, why (to stop fraud and misuse), how long, and who sees it]
+- [Our legal ground for it under the Nigeria Data Protection Act, and whether an assessment is needed]
+- [Whether a person who asks for their data gets these signals too]
+
+**Needed before `trust_enforce` goes on.**
+
+- [A line in the Plug Track and Prize Draw terms: a reward or a ticket can wait while we check an account. On the screen today: "Your rewards are under review. We are checking a few details on your account. Nothing is lost: what you earned opens when the review ends."]
+- [How long such a review may take at most. The Prize Draw list waits three days for staff, then it is made without the people who are still under review]
+- [Whether an automatic suspension (`trust_auto_suspend`) needs its own notice and a person's right to have staff look at it. Staff see every one today, and the person can appeal]

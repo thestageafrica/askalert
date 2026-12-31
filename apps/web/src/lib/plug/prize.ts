@@ -11,7 +11,7 @@ const winnerStatus = z.enum(['NOTIFIED', 'VERIFIED', 'FULFILLED', 'UNCLAIMED', '
 export const prizeCardSchema = z.object({
   id: z.string(), title: z.string(), description: z.string(), prize_type: prizeType, value_kobo: n, closes_at: z.string(), ends_at: z.string(), status: z.string(), open: z.boolean(),
   image: z.object({ path: z.string(), alt: z.string() }).nullable(), terms_version: n, agreed: z.boolean(), tickets: z.array(z.object({ n, new: z.boolean() })), total: n, cap: n, ready: z.boolean(), more: n.nullable(),
-  can_enter: z.boolean(), free_entry: z.boolean(), winning_ticket: n.nullable(),
+  can_enter: z.boolean(), under_review: z.boolean().optional(), free_entry: z.boolean(), winning_ticket: n.nullable(),
   winner: z.object({ id: z.string(), ticket: n, status: winnerStatus, claim_by: z.string(), step: z.string().nullable() }).nullable(),
 });
 export type PrizeCard = z.infer<typeof prizeCardSchema>;

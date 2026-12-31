@@ -4,6 +4,9 @@ export const featureSwitchesSchema = z.array(z.object({ key: z.string(), enabled
 export type FeatureSwitch = z.infer<typeof featureSwitchesSchema>[number];
 
 const SWITCH_NAMES: Record<string, string> = {
+  trust_enabled: 'Trust signals: note sign-ins and rank flags in the Trust center. Watching only (needs approved privacy wording)',
+  trust_enforce: 'Act on trust flags: rewards wait, the second step is asked again, an address with many failed sign-ins is blocked for an hour',
+  trust_auto_suspend: 'Suspend by itself: only for a Critical trust flag with two strong signals. Staff still see every one',
   account_enforcement: 'Account actions: restrictions, suspensions and bans really block (try the preview on the Appeals page first; needs approved wording)',
   whatsapp_bsuid_send: 'Send WhatsApp messages to accounts that hide their number (turn on only after Meta’s send field is confirmed)',
   staged_payout: 'Let buyers pay in two parts (see Paying in parts; needs approved terms)',

@@ -15,6 +15,7 @@ import { preflight, jsonCors } from '../_shared/cors.ts';
 import { verifyUser } from '../_shared/auth.ts';
 import { freshCheck } from '../_shared/account-mfa.ts';
 import { mfaDeps } from '../_shared/account-mfa-env.ts';
+import { noteBank } from '../_shared/trust.ts';
 import { verifiedFactor } from '../_shared/second-step.ts';
 import { nameMatch } from '../_shared/bank-match.ts';
 import { buildSubaccountBody } from '../_shared/bank-subaccount.ts';
@@ -170,6 +171,7 @@ Deno.serve(async (req: Request) => {
     }
 
     const done = await admin.rpc('service_vendor_bank_confirm', { p_check_id: checkId, p_subaccount_ref: ref });
+    if (!done.error) await noteBank(admin, auth.userId, String(c.bank_code), account);
     if (done.error) {
       const msg = String(done.error.message);
       const code = msg.includes('identity_not_verified') ? 'identity_not_verified' : 'confirm_failed';

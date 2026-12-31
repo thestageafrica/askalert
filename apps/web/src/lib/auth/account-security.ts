@@ -74,6 +74,21 @@ export function deviceId(): string {
   }
 }
 
+const SIGNALS_KEY = 'askalert.auth.signals';
+
+/** What the browser says about itself, once a day for each sign-in. No fingerprinting: language, time zone and a rough screen size. */
+export function dailySignals(sessionId: string): Record<string, string | boolean> {
+  try {
+    const mark = `${new Date().toISOString().slice(0, 10)}:${sessionId.slice(-8)}`;
+    if (window.localStorage.getItem(SIGNALS_KEY) === mark) return {};
+    window.localStorage.setItem(SIGNALS_KEY, mark);
+    const wide = Math.min(window.screen.width, window.screen.height);
+    return { signals: true, lang: navigator.language ?? '', zone: Intl.DateTimeFormat().resolvedOptions().timeZone ?? '', screen: wide < 600 ? 'small' : wide < 1000 ? 'medium' : 'large' };
+  } catch {
+    return {};
+  }
+}
+
 export async function signInByIdentifier(identifier: string, password: string, captchaToken?: string): Promise<{ error: string | null }> {
   const client = authClient();
   if (!client) return { error: SIGN_IN_FAILED };
