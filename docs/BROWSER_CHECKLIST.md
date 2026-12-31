@@ -239,6 +239,25 @@ On a real phone, with a booking that is ready to pay and paying in two parts on.
 | C09 | Sign up, "Check your email" | A new person | Sign up | A button "Follow AskAlert updates" at the end | Page |
 | C10 | Admin, Growth, Channel post helper | Operations, then support | Write the post. Paste a post with a phone number in "Check a post" | The text with no count under 5, or "not enough". A warning. Support cannot use the page | Page |
 
+## The Plug Track and Prize Draw pages (after 534 and 535)
+
+Use a real Android phone with Chrome for P01 to P06, signed in as a buyer with a verified number.
+
+| Step | Page | Who | Do | You should see | Screenshot |
+|---|---|---|---|---|---|
+| P01 | /app/plug/ | Buyer | Open it | The navy card with your credit, then Invite, Rewards, Friends. Nothing is cut off at the sides | Page |
+| P02 | The same | Buyer | Tap the code, then paste it in a note | "Copied", and the note has the code with no space | None |
+| P03 | The same | Buyer | Tap Copy link, then paste it in Chrome | "Copied", and your own invite page opens | None |
+| P04 | The same | Buyer | Tap Invite friends and choose WhatsApp | The phone's own share sheet. The WhatsApp message has your code and your link once each. Go back without sending: no error | Share sheet |
+| P05 | The same | Buyer | Tap Show QR and scan it with another phone | The same code under the QR, and the same invite page | QR |
+| P06 | The same, in Firefox on a computer | Buyer | Tap Invite friends | A small sheet with WhatsApp, Copy link and Copy code | Sheet |
+| P07 | The same | A test buyer | Tap Get a new code, then "Get a new code". Open the old link. Do it until it is refused | A new code. The old link no longer gives an invite. After three in one day: "You have changed your code too many times today" | None |
+| P08 | The same | Buyer | Turn on "Show my first name", then tap Undo | A message each time, and the switch goes back | None |
+| P09 | Admin, Usage costs, Plug Track | Super admin, then support | Change the invite words. Then take {link} out | Saved, and the buyer page shares the new words. It cannot be saved without {link}. Support can read but not change | Page |
+| P10 | /app/prize-draw/ | Buyer | Open it while the Prize Draw switch is off | "The Prize Draw is not open right now", and no link to it on Plug Track | Page |
+
+The other Prize Draw states cannot be seen in production while its switch is off. They are checked with test data on a computer.
+
 ## If a step fails
 
 Write down the step number, the time, the account type (not the name), and what you saw. Take the screenshot. Do not retry a payment.

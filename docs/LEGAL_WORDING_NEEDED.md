@@ -433,3 +433,38 @@ Nothing on the published pages has changed. The Channel is off until a super adm
 - (e) Should the Privacy page have one line about the Channel link?
 - (f) Do posts that name a vendor need a line that says so, for example that the vendor pays AskAlert a commission?
 - (g) Ivy Club, the Prize Draw, paying in parts, dollar prices and savings are not mentioned in the Channel until the wording for each is approved. Please confirm, and say which come first.
+
+# The new Plug Track and Prize Draw pages (migrations 534 and 535)
+
+**Plug Track. These lines are on the page. Each one is true under the rules in the app today. Please confirm the wording.**
+
+- "You earn credit when a friend joins and uses AskAlert."
+- "Credit is not cash and expires on the date shown"
+- "A friend counts 7 days after they verify their number. A friend who joins as a vendor also needs an approved account." (the number comes from the setting)
+- "You have 90 days to use it from the day you get it. The last day shows on this page." (the number comes from the setting)
+- "A reward is taken back if a friend's job is refunded or does not count. Credit you have already spent is not charged."
+- "Your old code, your old link and your old QR stop working at once. Friends who already joined still count."
+- The words people share, which a super admin can change: "Join me on AskAlert to find trusted vendors in Lekki and get quotes fast. Use my code {code} or this link: {link}".
+  [Are "trusted" and "fast" claims we may put in a person's own message?]
+
+Left out: "Your friend gets a smoother start". A friend who joins with a code gets nothing extra today, so it is not true.
+
+**Prize Draw. The switch is off. These lines are on the page and are true under the rules in the app today.**
+
+- "1 ticket for every 5 friends who join and finish a first paid job of at least ₦X" (the numbers come from each draw)
+- "I am 18 or older and have read the rules"
+- "You cannot take part in this draw. You need a checked WhatsApp number, and AskAlert staff cannot take part."
+- "Staff cannot change a ticket, the public number or the winner. The ticket is worked out from numbers we publish, and anyone can check it."
+- "Claim it by <date>. After that it goes to the next ticket."
+- "Your details are private. They are used only to give you this prize, and removed 30 days after."
+- "You won", "Better luck next time"
+
+**Placeholders. Nothing about these is on the page. Please write them, or say that they are not needed.**
+
+- [Who may enter: which country or state, and any other limit besides 18 or older and not staff]
+- [Whether a purchase is needed, and how a person can enter without one. A free entry is built and off for each draw]
+- [The chance of winning, and whether we must show how many tickets there are. The old card said "You have 3 tickets of 212". The new page shows only the person's own tickets]
+- [Tax on a prize, and who pays it]
+- [Whether the prize can be exchanged for money or something else]
+- [How and when we announce who won. Today: a first name on the public results page, only when the person ticked the box]
+- [Any permit number or regulator we must name]

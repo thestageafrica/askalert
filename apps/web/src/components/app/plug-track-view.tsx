@@ -1,15 +1,18 @@
 'use client';
 
-/** Plug Track: the steps, the invite code and the friends who joined. */
+/** Plug Track: what the person has earned, their invite, the rewards and the friends who joined. The same page for buyers and vendors. */
 import { useCallback, useEffect, useState } from 'react';
-import { Button, Skeleton, cn } from '@askalert/ui';
+import Link from 'next/link';
+import { Button, Skeleton, cn, useToast } from '@askalert/ui';
 import { AppHeader } from './app-header';
-import { PlugBar } from './plug-parts';
-import { PlugInvite } from './plug-invite';
+import { PlugFriends } from './plug-friends';
+import { PlugHero } from './plug-hero';
+import { PlugInvite, useInvite, type Invite } from './plug-invite';
+import { PlugRewards } from './plug-rewards';
 import { BookMeCard } from './book-me-card';
 import { PrizeDrawCard } from './prize-card';
-import { nudgeMessage, waShare } from '../../lib/plug/my-code';
-import { FRIEND_STATUS, loadTrack, markSeen, requirement, rewardStatus, shareName, type Track, type TrackFriend, type TrackStep } from '../../lib/plug/track';
+import { longDay, naira, summary, type Summary } from '../../lib/plug/summary';
+import { loadTrack, markSeen, shareName, type Track } from '../../lib/plug/track';
 import type { SignUpSide } from '../../lib/plug/referral-code';
 
 const card = 'rounded-[1.5rem] border border-border/60 bg-card p-5';
@@ -29,90 +32,75 @@ export function RewardReveal({ rewards, onDone }: { rewards: string[]; onDone: (
   );
 }
 
-function Step({ step, next }: { step: TrackStep; next: boolean }) {
+/** Every step is done. Calm on purpose: no movement, and what is still to use. */
+function AllDone({ sum }: { sum: Summary }) {
   return (
-    <li className={cn(card, 'space-y-3', next && 'border-orange-500')} aria-current={next ? 'step' : undefined}>
-      <div className="flex items-start gap-3">
-        <span className={cn('flex size-8 shrink-0 items-center justify-center rounded-full text-sm font-extrabold', step.status === 'locked' ? 'border border-border text-muted-foreground' : 'bg-orange-500 text-navy-900')}>
-          <span className="sr-only">Step </span>{step.step}
-        </span>
-        <p className="min-w-0 pt-1 text-sm font-bold text-foreground">{requirement(step)}</p>
+    <section role="status" className={cn(card, 'flex items-start gap-3 border-success/50')}>
+      <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-full bg-success/20 text-lg font-extrabold text-foreground">✓</span>
+      <div>
+        <h2 className="text-base font-extrabold text-foreground">You reached every reward</h2>
+        <p className="text-sm text-muted-foreground">{sum.left > 0 ? `${naira(sum.left)} is still there for you${sum.useBy ? `. Use it by ${longDay(sum.useBy)}` : ''}.` : 'There is no credit left to use.'}</p>
       </div>
-      {next ? <PlugBar step={step} /> : null}
-      {step.rewards.length ? (
-        <ul className="space-y-2">
-          {step.rewards.map((reward) => (
-            <li key={reward.text} className="rounded-2xl bg-background p-3">
-              <p className="text-sm font-extrabold text-foreground">{reward.text}</p>
-              <p className="text-xs text-muted-foreground">{rewardStatus(reward, step)}</p>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-    </li>
+    </section>
   );
 }
 
-function Friend({ friend }: { friend: TrackFriend }) {
-  return (
-    <li className="flex min-h-11 items-center justify-between gap-3 rounded-2xl bg-background p-3">
-      <div className="min-w-0">
-        <p className="truncate text-sm font-bold text-foreground">{friend.name ?? `Friend ${friend.n}`}</p>
-        <p className="text-xs text-muted-foreground">{FRIEND_STATUS[friend.status]}</p>
-      </div>
-      {/* Opens the person's own WhatsApp: they choose the friend. AskAlert sends nothing. */}
-      {friend.status === 'JOINED' ? <Button variant="secondary" className="min-h-11" href={waShare(nudgeMessage)} target="_blank" rel="noopener noreferrer">Nudge</Button> : null}
-    </li>
-  );
-}
+const quiet = 'inline-flex min-h-11 items-center px-1 font-bold underline underline-offset-2';
 
-export function PlugTrackBody({ track, mode, onShareName }: { track: Track; mode: SignUpSide; onShareName: (on: boolean) => void }) {
+export function PlugTrackBody({ track, mode, invite, now, onShareName }: { track: Track; mode: SignUpSide; invite: Invite; now: number; onShareName: (on: boolean) => void }) {
+  const sum = summary(track.steps, now);
   return (
     <>
+      <PlugHero steps={track.steps} sum={sum} />
+      {sum.allDone ? <AllDone sum={sum} /> : null}
       {track.paused ? <p role="status" className={cn(card, 'text-sm text-foreground')}>New invites are paused for now. What you have earned stays yours.</p> : null}
       {track.budget_used ? <p role="status" className={cn(card, 'text-sm text-foreground')}>The reward budget is used up for now. Your friends still count, and what you have earned stays yours.</p> : null}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] lg:items-start">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-start">
         <div className="space-y-4">
-          <ol aria-label="Plug Track steps" className="space-y-3">
-            {track.steps.map((step) => <Step key={step.step} step={step} next={step.step === track.next} />)}
-          </ol>
+          {track.paused ? null : <PlugInvite invite={invite} done={sum.allDone} />}
+          {mode === 'vendor' ? <BookMeCard /> : null}
+          <PlugRewards track={track} />
+        </div>
+        <div className="space-y-4">
+          <PlugFriends track={track} onInvite={invite.state === 'ready' && !track.paused ? invite.share : null} onShareName={onShareName} />
           <PrizeDrawCard mode={mode} />
         </div>
-        <div className="space-y-4">
-          {track.paused ? null : <PlugInvite mode={mode} />}
-          {mode === 'vendor' ? <BookMeCard /> : null}
-          <section aria-labelledby="plug-friends" className={cn(card, 'space-y-3')}>
-            <h2 id="plug-friends" className="text-sm font-extrabold text-foreground">Your friends</h2>
-            {track.friends.length ? (
-              <ul className="space-y-2">{track.friends.map((friend) => <Friend key={friend.n} friend={friend} />)}</ul>
-            ) : (
-              <p className="text-sm text-muted-foreground">No friends yet. Share your code, and each friend who joins shows here.</p>
-            )}
-          </section>
-          <label className={cn(card, 'flex min-h-11 cursor-pointer items-start gap-3')}>
-            <input type="checkbox" className="mt-0.5 size-5 shrink-0" checked={track.share_name} onChange={(event) => onShareName(event.target.checked)} />
-            <span>
-              <span className="block text-sm font-bold text-foreground">Let people who invited me see my first name</span>
-              <span className="block text-xs text-muted-foreground">Off means they see “Friend 1”. Your number is never shown.</span>
-            </span>
-          </label>
-        </div>
       </div>
+      <footer className="px-2 text-center text-xs text-muted-foreground">
+        <p className="flex flex-wrap items-center justify-center gap-x-3">
+          <Link href={mode === 'vendor' ? '/vendor/credits/' : '/app/credits/'} className={quiet}>How credit works</Link>
+          <Link href="/terms/" className={quiet}>Terms</Link>
+        </p>
+        <p>Credit is not cash and expires on the date shown</p>
+      </footer>
     </>
   );
 }
 
+function PlugSkeleton() {
+  return (
+    <div role="status" aria-label="Loading Plug Track" className="space-y-4">
+      <Skeleton className="h-52 w-full" />
+      <Skeleton className="h-64 w-full" />
+      <Skeleton className="h-40 w-full" />
+    </div>
+  );
+}
+
 export function PlugTrackView({ mode }: { mode: SignUpSide }) {
-  const [state, setState] = useState<{ kind: 'loading' | 'off' | 'error' | 'offline' } | { kind: 'ready'; track: Track }>({ kind: 'loading' });
+  const { toast } = useToast();
+  const [state, setState] = useState<{ kind: 'loading' | 'off' | 'error' | 'offline' } | { kind: 'ready'; track: Track; now: number }>({ kind: 'loading' });
   const [reveal, setReveal] = useState<string[]>([]);
+  const track = state.kind === 'ready' ? state.track : null;
+  const invite = useInvite(mode, track && !track.paused ? track.share_text : null);
 
   const load = useCallback(async () => {
     setState({ kind: 'loading' });
-    const track = await loadTrack(mode);
-    if (!track) return setState({ kind: navigator.onLine ? 'error' : 'offline' });
-    if (!track.on) return setState({ kind: 'off' });
-    setState({ kind: 'ready', track });
-    const fresh = track.steps.flatMap((step) => step.rewards.filter((reward) => reward.new).map((reward) => reward.text));
+    const next = await loadTrack(mode);
+    if (!next) return setState({ kind: navigator.onLine ? 'error' : 'offline' });
+    if (!next.on) return setState({ kind: 'off' });
+    setState({ kind: 'ready', track: next, now: Date.now() });
+    const fresh = next.steps.flatMap((step) => step.rewards.filter((reward) => reward.new).map((reward) => reward.text));
     setReveal(fresh);
     if (fresh.length) void markSeen(mode);
   }, [mode]);
@@ -121,28 +109,36 @@ export function PlugTrackView({ mode }: { mode: SignUpSide }) {
   }, [load]);
   const endReveal = useCallback(() => setReveal([]), []);
 
-  const changeName = async (on: boolean) => {
-    if (state.kind !== 'ready') return;
-    const { track } = state;
-    setState({ kind: 'ready', track: { ...track, share_name: on } });
-    if (!(await shareName(on))) setState({ kind: 'ready', track: { ...track, share_name: !on } });
+  const changeName = async (on: boolean, undo = true) => {
+    const show = (value: boolean) => setState((was) => (was.kind === 'ready' ? { ...was, track: { ...was.track, share_name: value } } : was));
+    show(on);
+    if (!(await shareName(on))) {
+      show(!on);
+      return toast({ title: 'We could not save that. Try again.', tone: 'warning' });
+    }
+    toast({ title: on ? 'Your first name shows now' : 'Your first name is hidden now', tone: 'success', ...(undo ? { durationMs: 6000, action: { label: 'Undo', onClick: () => void changeName(!on, false) } } : {}) });
   };
 
+  if (state.kind === 'loading' || state.kind === 'ready') {
+    return (
+      <div className="mx-auto max-w-5xl space-y-4 pb-8 pt-4">
+        {state.kind === 'loading' ? <PlugSkeleton /> : null}
+        {reveal.length ? <RewardReveal rewards={reveal} onDone={endReveal} /> : null}
+        {state.kind === 'ready' ? <PlugTrackBody track={state.track} mode={mode} invite={invite} now={state.now} onShareName={(on) => void changeName(on)} /> : null}
+      </div>
+    );
+  }
   return (
     <div>
       <AppHeader title="Plug Track" />
       <div className="mx-auto max-w-5xl space-y-4 pb-8 pt-2">
-        {state.kind === 'loading' ? <div role="status" aria-label="Loading Plug Track" className="space-y-3"><Skeleton className="h-28 w-full" /><Skeleton className="h-28 w-full" /><Skeleton className="h-28 w-full" /></div> : null}
-        {/* Shown here too, so that a person whose ticket was drawn can confirm while invites are off. */}
-        {state.kind === 'off' ? <><p role="status" className={cn(card, 'text-sm text-muted-foreground')}>Plug Track is not open right now.</p><PrizeDrawCard mode={mode} /></> : null}
-        {state.kind === 'error' || state.kind === 'offline' ? (
+        {/* Shown here too, so that a person whose ticket was drawn can claim while invites are off. */}
+        {state.kind === 'off' ? <><p role="status" className={cn(card, 'text-sm text-muted-foreground')}>Plug Track is not open right now.</p><PrizeDrawCard mode={mode} /></> : (
           <div role="status" className={cn(card, 'space-y-3')}>
             <p className="text-sm text-foreground">{state.kind === 'offline' ? 'You are offline. Connect to see your track.' : 'We could not load your track.'}</p>
             <Button className="min-h-11" onClick={() => void load()}>Try again</Button>
           </div>
-        ) : null}
-        {reveal.length ? <RewardReveal rewards={reveal} onDone={endReveal} /> : null}
-        {state.kind === 'ready' ? <PlugTrackBody track={state.track} mode={mode} onShareName={(on) => void changeName(on)} /> : null}
+        )}
       </div>
     </div>
   );

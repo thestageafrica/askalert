@@ -6,7 +6,8 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Button, Logo } from '@askalert/ui';
 import { money } from '../../lib/app/usage';
-import { PLACE, drawPage, lagosTime, loadDraws, type PublicDraw } from '../../lib/plug/prize';
+import { CheckSteps } from './prize-check-steps';
+import { PLACE, checkDraw, drawPage, lagosTime, loadDraws, type PublicDraw } from '../../lib/plug/prize';
 
 const box = 'space-y-3 rounded-3xl border border-border bg-card p-5';
 const Line = ({ name, value }: { name: string; value: string | number | null }) => (
@@ -15,6 +16,22 @@ const Line = ({ name, value }: { name: string; value: string | number | null }) 
     <dd className="break-all text-sm text-foreground">{value ?? 'Not yet'}</dd>
   </div>
 );
+
+/** Does the sums on the reader's own phone. The public number itself is checked at drand, on the reader's own tap. */
+function CheckHere({ draw }: { draw: PublicDraw }) {
+  const [results, setResults] = useState<Awaited<ReturnType<typeof checkDraw>> | 'failed' | null>(null);
+  if (!draw.draw || !draw.tickets?.length) return null;
+  return (
+    <div className="space-y-2">
+      <Button type="button" variant="secondary" className="min-h-11 w-full" onClick={() => void checkDraw(draw).then(setResults, () => setResults('failed'))}>Check it on this phone</Button>
+      <div role="status" className="text-sm text-foreground">
+        {results === 'failed' ? <p>This browser cannot do the sums. The steps below still work.</p> : null}
+        {Array.isArray(results) ? <ul className="space-y-1">{results.map((r) => <li key={r.say} className="font-semibold">{r.ok ? '✓ ' : '✗ '}{r.say}: {r.ok ? 'yes' : 'no'}</li>)}</ul> : null}
+        {Array.isArray(results) && draw.draw.drand_value ? <p className="mt-1 text-muted-foreground">Last step, by you: compare the public number with api.drand.sh, round {draw.drand_round}.</p> : null}
+      </div>
+    </div>
+  );
+}
 
 export function DrawBody({ draw: d }: { draw: PublicDraw }) {
   return (
@@ -41,16 +58,10 @@ export function DrawBody({ draw: d }: { draw: PublicDraw }) {
           <Line name="Seed, shown after the draw" value={d.draw?.seed ?? null} />
           <Line name="Winning ticket" value={d.draw ? d.draw.winning_ticket ?? 'None' : null} />
         </dl>
+        <CheckHere draw={d} />
         <details className="text-sm text-foreground">
           <summary className="flex min-h-11 cursor-pointer items-center font-bold">How to work it out</summary>
-          <ol className="list-decimal space-y-2 pl-5">
-            <li>SHA-256 of the seed must be the seed hash.</li>
-            <li>SHA-256 of the ticket numbers below, joined by commas with no spaces, must be the tickets hash.</li>
-            <li>Get the value of the round from api.drand.sh. It must be the value shown here.</li>
-            <li>Write the seed, the tickets hash and the public value one after the other. Take the SHA-256 and read it as one large number.</li>
-            <li>Divide by the number of tickets. The remainder is the place in the list, counted from 0. That ticket is the winning ticket.</li>
-            <li>If a prize is passed on, it goes to the next ticket in the list that belongs to someone else. After the last ticket comes the first.</li>
-          </ol>
+          <CheckSteps />
         </details>
         {d.tickets?.length ? <details className="text-sm text-foreground"><summary className="flex min-h-11 cursor-pointer items-center font-bold">All ticket numbers</summary><p className="break-words">{d.tickets.join(',')}</p></details> : null}
       </section>

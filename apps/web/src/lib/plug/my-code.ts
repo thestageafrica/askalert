@@ -19,8 +19,8 @@ export const newCode = (mode: SignUpSide) => ask('plug_regenerate_code', mode);
 
 const SITE = 'https://www.askalert.com';
 export const inviteUrl = (code: string): string => `${SITE}/p/${code}`;
-export const inviteMessage = (code: string): string =>
-  `I use AskAlert to find vendors in Lagos. You tell it what you need, it checks prices with vendors and you choose. Join with my link: ${inviteUrl(code)}`;
+/** The words come from the server, where staff can change them. The code and the link go in here. */
+export const inviteMessage = (words: string, code: string): string => words.replaceAll('{code}', code).replaceAll('{link}', inviteUrl(code));
 export const nudgeMessage = 'Hi! Have you tried AskAlert yet? Send your first request and see the prices vendors give you.';
 /** Opens the person's own WhatsApp. They pick who gets it and press send themselves. */
 export const waShare = (text: string): string => `https://wa.me/?text=${encodeURIComponent(text)}`;

@@ -1,6 +1,6 @@
-# Deploy manifest: four rounds
+# Deploy manifest: five rounds
 
-**Where it stands on 30 December 2026**
+**Where it stands on 31 December 2026**
 
 | Round | Migrations | Commit | State |
 |---|---|---|---|
@@ -9,6 +9,7 @@
 | Third | 515 to 519 | `38484ddc18d9e9c79f5f323c87407936de2361fe` | **Live.** Production is at 519. The full database check passed on the same files |
 | Plug follow-up | 520 | In round 4 | Must be applied before `plug_enabled` is switched on. Goes out with round 4 |
 | Round 4 | 520 to 530 | See "ROUND 4" | **Next.** Not pushed, applied or deployed |
+| Round 5 | 531 to 535 | See "ROUND 5" | After round 4. Not pushed, applied or deployed |
 
 **GitHub main now:** `38484ddc18d9e9c79f5f323c87407936de2361fe`, the third round's commit. Round 4 comes after it, as a normal push: never force one.
 
@@ -565,3 +566,56 @@ So nothing had to be changed for them. Between steps 5 and 7 keep it short all t
 |---|---|---|
 | Time to cancel a WhatsApp message before it goes | Admin, Usage costs and limits, Chat | 10 seconds. 0 means it goes at once, with no Cancel button |
 | Answer when someone turns WhatsApp alerts on | Admin, Settings, WhatsApp first contact | "You're all set ✓ AskAlert can message you here for the next 24 hours." |
+
+# ROUND 5: templates, the WhatsApp Channel, and the Plug Track and Prize Draw pages, migrations 531 to 535
+
+After round 4 is live and its smoke tests pass. Nothing here is pushed, applied or deployed. Nothing here changes how money moves, how credit is earned or spent, or how the prize draw works.
+
+- **Commit to deploy:** the last commit of this round. This prints it:
+
+  ```powershell
+  git log -1 --diff-filter=A --format=%H -- docs/PREFLIGHT_531_TO_535.sql
+  ```
+
+- **Production database before this round:** at migration 530.
+- **Not done yet:** the full database check on this commit. Only the scenarios each change affects were run. Step 0 is that check.
+
+## The order, round 5
+
+The commands A to E are the same as in round 4.
+
+| Step | Do | You must see |
+|---|---|---|
+| 0 | In a clean copy of the commit: `pnpm verify:db`, `node scripts/mock-guard.mjs --force`, `node scripts/check-bundles.mjs`, `pnpm build`. Take a database backup | All pass |
+| 1 | `select max(version) from supabase_migrations.schema_migrations;` | `20261211000530` |
+| 2 | `docs/PREFLIGHT_531_TO_535.sql` in the SQL editor. It only reads | First line `TOTAL: 23 yes, 0 no`. Any "no": do not push |
+| 3 | The dry run, command A | Exactly the 5 files 531 to 535 |
+| 4 | Command B, in a quiet hour | 5 migrations applied, no error |
+| 5 | Commands C, D and E for `process-jobs` | The version on the Health page is the new commit |
+| 6 | Push the commit to main. Cloudflare builds admin and web | The checks in docs/BROWSER_CHECKLIST.md: C01 to C10 and P01 to P10 |
+
+**Migrations before the web app.** The new Plug Track page needs 534: without it, it says that it could not load. The old page works with 534.
+
+## Migrations, round 5 (5)
+
+| No. | What it does | To undo it | What does not come back |
+|---|---|---|---|
+| 531 | The final wording of 20 WhatsApp templates, as drafts. The live ones keep being used until Meta approves the new ones, then the change is by itself | Rollback file | The new drafts |
+| 532 | The WhatsApp Channel: the two links, the switch `channel_enabled` (off), click counts per day, one invitation for each person | Rollback file | The links, the counts and who was invited |
+| 533 | Numbers for the weekly Channel post, with small counts hidden | Rollback file | Nothing |
+| 534 | Plug Track: amounts and dates for the new page, and the share words with their editor in Admin | Rollback file, and the older web app first | Share words changed in Admin |
+| 535 | One read for the new Prize Draw page | Rollback file, and the older web app first | Nothing |
+
+## Functions, apps, secrets and switches, round 5
+
+| What | Why |
+|---|---|
+| `process-jobs` | The new template wording, and the one Channel invitation after the first saved request |
+| Admin | Settings, Community and Channel. Growth, Channel post helper. Usage costs, Plug Track: the share words |
+| Web | `/channel/` and `/community/`, the Channel cards and links, the new Plug Track page, the new `/app/prize-draw/` and `/vendor/prize-draw/`, and "Check it on this phone" on the public results page |
+
+- No new secret and no new library.
+- `channel_enabled` starts off. A super admin turns it on after the Channel exists. See [CHANNEL_RUNBOOK.md](CHANNEL_RUNBOOK.md).
+- `prize_draw_enabled` stays off. `PRIZE_WINNER_KEY` is not needed yet.
+- No template is sent to Meta by the deploy. See [META_TEMPLATE_SUBMISSION.md](META_TEMPLATE_SUBMISSION.md).
+- New public functions, on the allow list with a reason: `channel_public` and `channel_click`.

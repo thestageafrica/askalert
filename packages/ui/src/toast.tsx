@@ -17,6 +17,8 @@ export type ToastInput = {
   description?: string;
   tone?: ToastTone;
   durationMs?: number;
+  /** One thing to press, such as Undo. Pressing it closes the message. */
+  action?: { label: string; onClick: () => void };
 };
 
 type ToastItem = ToastInput & {
@@ -71,14 +73,21 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           <div
             key={item.id}
             className={cn(
-              'pointer-events-auto w-full max-w-md rounded-2xl border px-4 py-3 shadow-lg',
+              'pointer-events-auto flex w-full max-w-md items-center justify-between gap-3 rounded-2xl border px-4 py-3 shadow-lg',
               toneClasses[item.tone ?? 'default'],
             )}
             role="status"
           >
-            <p className="font-semibold">{item.title}</p>
-            {item.description ? (
-              <p className="mt-1 text-sm text-muted-foreground">{item.description}</p>
+            <div className="min-w-0">
+              <p className="font-semibold">{item.title}</p>
+              {item.description ? (
+                <p className="mt-1 text-sm text-muted-foreground">{item.description}</p>
+              ) : null}
+            </div>
+            {item.action ? (
+              <button type="button" className="-my-1 min-h-11 shrink-0 rounded-xl px-3 font-bold underline underline-offset-2" onClick={() => { item.action?.onClick(); dismiss(item.id); }}>
+                {item.action.label}
+              </button>
             ) : null}
           </div>
         ))}

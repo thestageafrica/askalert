@@ -57,7 +57,9 @@ export const tests = [
       const f = await activeFriend(ctx, a.code);
       await ctx.admin.query("update public.profiles set display_name = 'Ngozi Okafor' where id = $1", [f.userId]);
       let t = await track(ctx, a);
-      assert.deepEqual(t.friends, [{ n: 1, status: 'ACTIVE', name: null }]);
+      const [{ joined_at: joined, ...rest }] = t.friends;
+      assert.deepEqual([t.friends.length, rest], [1, { n: 1, status: 'ACTIVE', name: null, checking: false }]);
+      assert.ok(!Number.isNaN(Date.parse(joined)), 'the date the friend joined (migration 534)');
       assert.equal(await rpc(ctx, f, 'select public.plug_share_name(true) as r'), true);
       t = await track(ctx, a);
       assert.equal(t.friends[0].name, 'Ngozi');

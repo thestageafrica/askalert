@@ -5,6 +5,11 @@ export type ToastInput = {
     description?: string;
     tone?: ToastTone;
     durationMs?: number;
+    /** One thing to press, such as Undo. Pressing it closes the message. */
+    action?: {
+        label: string;
+        onClick: () => void;
+    };
 };
 type ToastContextValue = {
     toast: (input: ToastInput) => void;

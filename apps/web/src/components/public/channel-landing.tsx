@@ -2,6 +2,7 @@
 
 /** askalert.com/channel and askalert.com/community: straight on to WhatsApp, or a friendly page while there is no link. */
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { Logo } from '@askalert/ui';
 import { countClick, readLinks } from '../../lib/channel';
 
@@ -31,7 +32,7 @@ export function ChannelLanding({ kind }: { kind: 'channel' | 'community' }) {
           {link === null ? 'Please check again soon. You can still use AskAlert to find vendors and compare prices in Lagos.' : 'News and tips from AskAlert. WhatsApp opens in a moment.'}
         </p>
         {link ? <a href={link} rel="noopener noreferrer" className={BUTTON}>Open WhatsApp</a> : null}
-        {link === null ? <a href="/" className={BUTTON}>Go to AskAlert</a> : null}
+        {link === null ? <Link href="/" className={BUTTON}>Go to AskAlert</Link> : null}
       </section>
     </main>
   );

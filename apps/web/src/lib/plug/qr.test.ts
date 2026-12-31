@@ -16,7 +16,7 @@ describe('the invite QR and message', () => {
   });
 
   it('the message names AskAlert, has the link and promises no money', () => {
-    const text = inviteMessage('K7M3QAB9');
+    const text = inviteMessage('Join me on AskAlert with code {code} or {link}', 'K7M3QAB9');
     expect(text).toContain('AskAlert');
     expect(text).toContain('https://www.askalert.com/p/K7M3QAB9');
     expect(text).not.toMatch(/₦|naira|money|cash|earn|reward|credit/i);

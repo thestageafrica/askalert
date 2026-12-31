@@ -52,11 +52,33 @@ export function PlugGoLive({ list, onRecord }: { list: PlugChecklist; onRecord: 
   );
 }
 
+/** The words in a person's invite. Their own code and link go in where {code} and {link} stand. */
+export function PlugShareText({ saved, onSave }: { saved: string; onSave: (text: string, reason: string) => Promise<void> }) {
+  const [text, setText] = useState(saved);
+  const [reason, setReason] = useState('');
+  useEffect(() => setText(saved), [saved]);
+  const missing = ['{code}', '{link}'].filter((part) => !text.includes(part));
+  const words = text.trim();
+  return (
+    <div className="space-y-3 rounded-xl border border-border p-3 text-sm">
+      <p className="font-semibold">Words people share with their invite</p>
+      <p className="break-words rounded-lg bg-card-muted p-2 text-muted-foreground">{saved}</p>
+      <Gate rpc="admin_save_plug_share_text">
+        <LongText label="New words" value={text} max={400} hint="Keep {code} and {link}: each person’s own code and link go in there. No other web address, and no promise of money." onChange={setText} />
+        {missing.length ? <p role="status" className="font-semibold">Missing: {missing.join(' and ')}</p> : null}
+        <Input label="Reason" hint="At least 10 characters." value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} />
+        <Button type="button" variant="secondary" className="min-h-11" disabled={missing.length > 0 || words.length < 20 || words === saved || reason.trim().length < 10} onClick={() => void onSave(words, reason.trim()).then(() => setReason(''))}>Save the words</Button>
+      </Gate>
+    </div>
+  );
+}
+
 /** The two Plug switches and the running budget, above the Plug settings. Each change is confirmed with a reason. */
 export function PlugSwitches() {
   const [rows, setRows] = useState<FeatureSwitch[]>([]);
   const [budget, setBudget] = useState<PlugBudget | null>(null);
   const [list, setList] = useState<PlugChecklist | null>(null);
+  const [share, setShare] = useState<string | null>(null);
   const [asking, setAsking] = useState<FeatureSwitch | null>(null);
   const [reason, setReason] = useState('');
   const [short, setShort] = useState(false);
@@ -66,7 +88,9 @@ export function PlugSwitches() {
   const load = useCallback(async () => {
     const client = adminBrowserClient();
     if (!client) return;
-    const [switches, report, checks] = await Promise.all([adminRpc(client, 'admin_get_feature_switches'), adminRpc(client, 'admin_plug_report'), adminRpc(client, 'admin_plug_checklist')]);
+    const [switches, report, checks, words] = await Promise.all([adminRpc(client, 'admin_get_feature_switches'), adminRpc(client, 'admin_plug_report'), adminRpc(client, 'admin_plug_checklist'), adminRpc(client, 'admin_plug_share_text')]);
+    const said = (words.data as { text?: unknown } | null)?.text;
+    if (typeof said === 'string') setShare(said);
     const ready = plugChecklistSchema.safeParse(checks.data);
     if (ready.success) setList(ready.data);
     const parsed = featureSwitchesSchema.safeParse(switches.data);
@@ -99,6 +123,14 @@ export function PlugSwitches() {
     await load();
   }
 
+  async function saveShare(text: string, why: string) {
+    const client = adminBrowserClient();
+    if (!client) return;
+    const res = await adminRpc(client, 'admin_save_plug_share_text', { p_text: text, p_reason: why });
+    setNotice(res.error ? (res.error.message.includes('share_text_invalid') ? 'Those words cannot be used. Keep {code} and {link}, use no other web address, and promise no money.' : 'The words could not be saved.') : 'Saved. New invites use these words now.');
+    await load();
+  }
+
   return (
     <div className="mb-3 space-y-2">
       {notice ? <Notice>{notice}</Notice> : null}
@@ -115,6 +147,7 @@ export function PlugSwitches() {
           </span>
         </div>
       ))}
+      {share !== null ? <PlugShareText saved={share} onSave={saveShare} /> : null}
       <ConfirmDialog open={asking !== null} busy={busy} danger={asking?.enabled ?? false}
         title={asking ? `Turn ${asking.enabled ? 'off' : 'on'}: ${featureName(asking.key)}?` : ''}
         description={asking ? switchEffect(asking.key, !asking.enabled) : null}

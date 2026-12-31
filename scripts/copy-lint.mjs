@@ -16,6 +16,8 @@ const root = process.env.COPY_LINT_ROOT
   ? path.resolve(process.env.COPY_LINT_ROOT)
   : path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const COMING_SOON = 'Protected payments are coming soon';
+/** The one sentence that may name cash on the Plug Track page: it says that credit is not cash. */
+const NOT_CASH = 'Credit is not cash and expires on the date shown';
 
 const ESCROW_BANNED_PATTERNS = [
   /\bescrow\b/i,
@@ -142,7 +144,7 @@ function snippetAllowed(text) {
   if (!trimmed) {
     return true;
   }
-  if (trimmed.toLowerCase().includes(COMING_SOON.toLowerCase())) {
+  if (trimmed === NOT_CASH || trimmed.toLowerCase().includes(COMING_SOON.toLowerCase())) {
     return true;
   }
   if (
