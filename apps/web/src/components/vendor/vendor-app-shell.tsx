@@ -20,6 +20,7 @@ import { MockDataBanner } from '../dev/mock-data-banner';
 import { Avatar } from '../app/avatar';
 import { VendorBottomNav } from './vendor-bottom-nav';
 import { VendorPlanMenuCard } from './vendor-plan-pill';
+import { Announcements } from '../app/announcements';
 import { TwoFactorBanner } from '../auth/two-factor-banner';
 
 const PRIMARY_NAV = [
@@ -311,6 +312,7 @@ export function VendorAppShell({ children }: { children: ReactNode }) {
       ) : null}
 
       <TwoFactorBanner />
+      <Announcements mode="vendor" />
 
       <div
         className={cn(

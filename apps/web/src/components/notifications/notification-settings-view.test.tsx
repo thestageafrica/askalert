@@ -6,6 +6,7 @@ vi.mock('next/link', () => ({
   default: ({ href, children, ...rest }: { href: string; children: unknown }) => React.createElement('a', { href, ...rest }, children as never),
 }));
 vi.mock('../../lib/auth/supabase-auth', () => ({ authClient: () => null }));
+vi.mock('../../lib/auth/auth-provider', () => ({ useAuth: () => ({ user: null }) }));
 
 import { NotificationSettingsView, PushTestSection } from './notification-settings-view';
 import type { TestPushResult } from '../../lib/notifications/prefs';

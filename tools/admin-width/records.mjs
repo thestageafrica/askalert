@@ -6,7 +6,7 @@ const LONG_KEY = 'whatsapp_outbox_dead_letters_requeued_after_provider_timeout';
 
 /** Every page of the Admin app that opens without a chosen record, and the ones that need one. */
 export const PAGES = [
-  '/', '/agent/', '/agent-modes/', '/appeals/', '/areas/', '/audit/', '/avatars/', '/bookings/', `/bookings/detail/?id=${ID}`, '/catalog/', '/catalog-health/', '/categories/', '/channel-post/', '/chat-viewer/', '/club/', '/cost/',
+  '/', '/agent/', '/agent-modes/', '/announcements/', '/announcements/?link=plug&title=Invite%20friends', '/appeals/', '/areas/', '/audit/', '/avatars/', '/bookings/', `/bookings/detail/?id=${ID}`, '/catalog/', '/catalog-health/', '/categories/', '/channel-post/', '/chat-viewer/', '/club/', '/cost/',
   '/cost/settings/', '/disputes/', '/funnel/', '/health/', '/inspections/', '/media-checks/', '/messages-review/', '/moderation-review/', '/notifications/', '/payments/', `/payments/detail/?id=${ID}`, '/payouts/', '/plans/',
   '/plug/', '/pricing/', '/prize-draw/', '/provider-settings/', '/public-pages/', '/public-pages/contact/', '/public-pages/header/', '/public-pages/privacy/', '/public-pages/terms/', '/ratings/', '/reports/fees/',
   '/reports/request-cost/', '/reports/vat/', '/reports/wallets/', '/requests/', `/requests/detail/?id=${ID}`, '/rollout/', '/service-switches/', '/settings/', '/simulator/', '/staff/', '/staged-payout/', '/supply/', '/templates/', '/trust/', `/trust/?flag=${ID}`,
@@ -22,6 +22,14 @@ export const ANSWERS = {
     providers: { 'whatsapp_cloud_api_outbound_messages': 'not_configured_in_this_environment', flutterwave: 'live' }, runbooks: [{ title: `docs/${LONG_KEY.toUpperCase()}.md`, href: 'https://example.test/' }],
   },
   admin_loop_funnel: { requests: 12, matched: 9, quoted: 7, accepted: 3, paid: 2, completed: 1, reviewed: 1, match_rate: 0.75, quote_rate: 0.58, by_channel: { [LONG_KEY]: 12 }, unmet_heat: [{ category: LONG_KEY, area: 'lagos:lekki', count: 3 }], cost: {} },
+  admin_announcements: {
+    on: true, promo_on: false, can_write: true, can_set: true, counts: { draft: 1, live: 1, ended: 12 }, settings: { popup_days: 3, approval_over: 5000, batch: 200, domains: ['askalert.com', 'whatsapp.com'] },
+    rows: ['live', 'draft'].map((status, i) => ({ id: i ? USER : ID, title: 'Invite friends, earn credit when a friend uses AskAlert', body: 'Share your code.', kinds: ['bell', 'banner', 'popup', 'whatsapp'], category: 'offer', image_path: null, image_alt: '', audience: { who: 'buyers', area: 'lagos:victoria-island', category: LONG_KEY, active_days: 30 },
+      link: 'plug', button: 'See my code', starts_at: NOW, ends_at: NOW, status, sent_all: false, reach_app: 1030, reach_whatsapp: 214, in_app: 800, on_whatsapp: 120, seen: 640, clicked: 88, dismissed: 400, mine: true })),
+  },
+  admin_audience_options: { categories: [{ slug: 'x', name: LONG_KEY }], areas: [{ slug: 'lagos:lekki', name: 'Lekki' }], plans: [{ slug: 'p', name: 'Plus (buyer)' }] },
+  admin_pick_people: { people: [{ id: ID, name: 'Ada O.', code: 'AK-AWM-XVC', email: 'a•••@example.test' }, { id: USER, name: 'Chidi', code: 'VN-000001', email: 'c•••@example.test' }], missing: [] },
+  admin_announcement_reach: { app: 1030, whatsapp: 214, promo_on: true },
   admin_trust_center: {
     on: true, enforce: false, auto_suspend: false, can_act: true, can_edit: true, counts: { critical: 1, high: 2, medium: 5, low: 9 }, rules: [{ key: 'ban_evasion', name: 'A new account on the device of a closed one' }, { key: 'device_accounts', name: 'Many accounts on one phone or computer' }],
     rows: [

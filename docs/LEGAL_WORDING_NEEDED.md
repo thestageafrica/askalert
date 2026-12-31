@@ -530,3 +530,19 @@ No outside fingerprinting service, and no canvas, audio or font reading.
 - [A line in the Plug Track and Prize Draw terms: a reward or a ticket can wait while we check an account. On the screen today: "Your rewards are under review. We are checking a few details on your account. Nothing is lost: what you earned opens when the review ends."]
 - [How long such a review may take at most. The Prize Draw list waits three days for staff, then it is made without the people who are still under review]
 - [Whether an automatic suspension (`trust_auto_suspend`) needs its own notice and a person's right to have staff look at it. Staff see every one today, and the person can appeal]
+
+
+# Round 7: announcements (migration 540)
+
+The switches `announcements_enabled` and `announcements_whatsapp_promo` are off.
+
+**New consent on the screen.** Notification settings has "Offers and news" with one switch for WhatsApp and one for email. Both are off until the person turns them on. A person who ticked the marketing box at sign-up counts as a yes for email only. The words shown today: "Offers, tips and news from AskAlert. Off until you turn it on, and the same in buyer and vendor mode. Notices about your account, or when the service is down, are separate."
+
+**Needed before `announcements_whatsapp_promo` goes on.**
+
+- [Is the switch and its words enough consent for offers on WhatsApp under the Nigeria Data Protection Act and the NCC rules, and must it be asked again after some time?]
+- [Is the box at sign-up enough consent for offers by email?]
+- [What counts as an offer, and what is a service notice. We treat downtime, a security matter and a change of policy as a service notice, and everything else as an offer]
+- [A line in the Privacy page: we count how many people saw, opened or closed an announcement, and keep for each person the last 60 announcements they saw]
+
+Every offer on WhatsApp ends with: "Reply STOP to stop these messages." STOP stops every WhatsApp message, as today.

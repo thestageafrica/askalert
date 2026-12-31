@@ -77,6 +77,7 @@ const operations: { title: string; items: NavItem[] }[] = [
     { href: '/club', label: 'Ivy Club', icon: <UsersIcon /> },
     { href: '/plug', label: 'Plug Track', icon: <UsersIcon /> },
     { href: '/prize-draw', label: 'Prize Draw', icon: <UsersIcon /> },
+    { href: '/announcements', label: 'Announcements', icon: <BellIcon /> },
     { href: '/channel-post', label: 'Channel post helper', icon: <ChatIcon /> },
   ] },
   { title: 'System', items: [

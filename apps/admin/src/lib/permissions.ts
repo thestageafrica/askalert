@@ -13,6 +13,9 @@ const STAFF_FINANCE: readonly AdminRole[] = ['super_admin', 'operations', 'suppo
 const OPS_FINANCE: readonly AdminRole[] = ['super_admin', 'operations', 'finance'];
 
 export const ACTIONS = {
+  admin_save_announcement: OPS,
+  admin_announcement_act: OPS,
+  admin_save_announcement_settings: SUPER,
   admin_account_action: SUPPORT,
   admin_trust_decide: SUPPORT,
   admin_trust_unsafe: SUPPORT,

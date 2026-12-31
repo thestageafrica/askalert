@@ -24,6 +24,7 @@ import {
   type PrefGroup,
   type TestPushResult,
 } from '../../lib/notifications/prefs';
+import { OffersSection } from './offers-section';
 import { PushDevicesSection } from './push-devices-section';
 
 type SaveState = 'idle' | 'saving' | 'saved' | 'failed';
@@ -284,6 +285,7 @@ export function NotificationSettingsView({ mode }: { mode: NotificationMode }) {
             </section>
           );
         })}
+        <OffersSection renderSwitch={(props) => <Switch {...props} />} />
         <PushDevicesSection version={devicesVersion} results={deviceResults} />
       </div>
 

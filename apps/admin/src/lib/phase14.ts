@@ -4,6 +4,8 @@ export const featureSwitchesSchema = z.array(z.object({ key: z.string(), enabled
 export type FeatureSwitch = z.infer<typeof featureSwitchesSchema>[number];
 
 const SWITCH_NAMES: Record<string, string> = {
+  announcements_enabled: 'Announcements: bell notices, banners, popups and WhatsApp to people whose 24-hour window is open',
+  announcements_whatsapp_promo: 'Offers on WhatsApp: only to people who turned on “Offers and news” (needs approved wording)',
   trust_enabled: 'Trust signals: note sign-ins and rank flags in the Trust center. Watching only (needs approved privacy wording)',
   trust_enforce: 'Act on trust flags: rewards wait, the second step is asked again, an address with many failed sign-ins is blocked for an hour',
   trust_auto_suspend: 'Suspend by itself: only for a Critical trust flag with two strong signals. Staff still see every one',

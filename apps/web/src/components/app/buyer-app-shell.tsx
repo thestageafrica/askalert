@@ -27,6 +27,7 @@ import { MockDataBanner } from '../dev/mock-data-banner';
 import { useModeAvatar } from '../../lib/app/use-mode-avatar';
 import { TwoFactorBanner } from '../auth/two-factor-banner';
 import { Avatar } from './avatar';
+import { Announcements } from './announcements';
 import { BottomNav } from './bottom-nav';
 import { MobileTopBar } from './mobile-top-bar';
 import { OfflineBanner } from './offline-banner';
@@ -88,6 +89,7 @@ function BuyerAppShellInner({ children }: { children: ReactNode }) {
       </div>
 
       <TwoFactorBanner />
+      <Announcements mode="buyer" />
 
       <div
         className={cn(
