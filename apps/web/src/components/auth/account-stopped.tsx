@@ -6,7 +6,6 @@ import { loadAccountState, pauseDay, sendAppeal, type AccountState, type AppealS
 import { PhotoPicker, type PickedPhoto } from '../request-flow/photo-picker';
 import { LockGlyph } from './security-icons';
 
-const MAX = 1000;
 const quiet = 'inline-flex min-h-11 items-center justify-center px-2 text-sm font-semibold text-foreground underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500';
 
 /** What happened to an appeal, in one box. */
@@ -22,7 +21,7 @@ export function AppealResult({ appeal }: { appeal: NonNullable<AppealStatus> }) 
   );
 }
 
-export function AppealForm({ caseId, onSent }: { caseId: string; onSent: () => void }) {
+export function AppealForm({ caseId, longest, photosMax, onSent }: { caseId: string; longest: number; photosMax: number; onSent: () => void }) {
   const [text, setText] = useState('');
   const [photos, setPhotos] = useState<PickedPhoto[]>([]);
   const [busy, setBusy] = useState(false);
@@ -39,11 +38,11 @@ export function AppealForm({ caseId, onSent }: { caseId: string; onSent: () => v
     <form className="space-y-3 text-left" onSubmit={(event) => { event.preventDefault(); void send(); }}>
       <label className="block">
         <span className="sr-only">Your appeal</span>
-        <textarea value={text} maxLength={MAX} rows={5} onChange={(event) => setText(event.target.value)} placeholder="Tell us what happened and why we should review this"
+        <textarea value={text} maxLength={longest} rows={5} onChange={(event) => setText(event.target.value)} placeholder="Tell us what happened and why we should review this"
           className="w-full rounded-2xl border border-border bg-card p-3 text-base text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500" />
-        <span className="mt-1 block text-right text-xs text-muted-foreground">{text.length} of {MAX.toLocaleString('en-NG')}</span>
+        <span className="mt-1 block text-right text-xs text-muted-foreground">{text.length} of {longest.toLocaleString('en-NG')}</span>
       </label>
-      <PhotoPicker photos={photos} max={3} onChange={setPhotos} />
+      {photosMax > 0 ? <PhotoPicker photos={photos} max={photosMax} onChange={setPhotos} /> : null}
       {problem ? <p role="alert" className="text-sm font-semibold text-danger">{problem}</p> : null}
       <Button type="submit" className="w-full" disabled={busy || text.trim().length < 10}>{busy ? 'Sending…' : 'Send appeal'}</Button>
     </form>
@@ -63,7 +62,7 @@ export function AccountStoppedView({ state, onSent, onSignOut }: { state: Accoun
         <p className="font-semibold">{state.until ? `Until ${pauseDay(state.until)}` : banned ? 'There is no end date.' : 'Until our team has finished checking.'}</p>
       </div>
       <p className="text-center text-sm text-muted-foreground">You cannot use AskAlert for now. Open bookings and refunds are looked after by our team, and nothing you are owed is lost.</p>
-      {state.appeal ? <AppealResult appeal={state.appeal} /> : state.case_id ? <AppealForm caseId={state.case_id} onSent={onSent} /> : null}
+      {state.appeal ? <AppealResult appeal={state.appeal} /> : state.case_id ? <AppealForm caseId={state.case_id} longest={state.appeal_text} photosMax={state.appeal_photos} onSent={onSent} /> : null}
       <p className="text-center text-sm text-muted-foreground">
         {state.appeal ? null : 'We will tell you the result here and by email. '}
         <button type="button" className={quiet} onClick={onSignOut}>Log out</button>

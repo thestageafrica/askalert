@@ -6,6 +6,7 @@ import { createAdmin } from '../helpers.mjs';
 import { row, rpc } from '../p44-fixtures.mjs';
 import { attach, brief, clearedFriend, person, plugOff, plugOn, refresh, referrer, service, verify, wallet } from '../p45-fixtures.mjs';
 import { agree, card, clean, liveCampaign, setDraw, tickets, toFreeze, campaign } from '../p46-fixtures.mjs';
+import { laterOff, laterOn } from '../p47-fixtures.mjs';
 
 export const title = 'Trust signals: each rule with a true and a false case, watching blocks nothing, rewards wait and open with the same amount, roles, masking, clean-up';
 export const ownDatabase = true;
@@ -397,8 +398,8 @@ export const tests = [
       const rows = (await ctx.admin.query("select device_hash, ip is null as gone, ip_hash <> '' as hashed, net from public.trust_events where user_id = $1 order by id", [a.userId])).rows;
       assert.deepEqual(rows.map((r) => [r.device_hash, r.gone, r.hashed]), [['d1', false, true], ['d31', true, true]]);
       assert.equal(rows[1].net, '102.89.5.0/24');
-      await assert.rejects(rpc(ctx, ctx.support, "select public.admin_save_trust_retention(10, 6, 'Shorter is better') as r"), /super_admin_required/);
-      assert.equal((await rpc(ctx, ctx.boss, "select public.admin_save_trust_retention(10, 6, 'Shorter is better') as r")).raw_days, 10);
+      await assert.rejects(rpc(ctx, ctx.support, "select public.admin_save_usage_setting('trust_raw_days', 10, 'Shorter is better') as r"), /permission_denied/);
+      assert.equal((await rpc(ctx, ctx.boss, "select public.admin_save_usage_setting('trust_raw_days', 10, 'Shorter is better') as r")).changed, true);
     },
   },
   {
@@ -411,12 +412,14 @@ export const tests = [
       const file = (dir, end) => readFileSync(new URL(`../../../supabase/${dir}/20261211000539_trust_signals${end}`, import.meta.url), 'utf8').replace(/\r/g, '');
       const sums = async () => (await ctx.admin.query("select p.oid::regprocedure::text as fn, md5(replace(p.prosrc, chr(13), '')) as sum from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('plug_reward_vest', 'prize_tickets', 'prize_freeze', 'my_prize', 'my_plug_track', 'second_step_state') order by 1")).rows;
       const now = await sums();
+      await laterOff(ctx);
       await ctx.admin.query(file('rollbacks', '.down.sql'));
       const then = await sums();
       assert.equal(then.length, now.length);
       then.forEach((r, i) => assert.notEqual(r.sum, now[i].sum, r.fn));
       assert.equal((await row(ctx, "select count(*)::int as n from pg_proc where pronamespace = 'public'::regnamespace and proname like '%trust%' and proname <> 'aal2_trusted'")).n, 0);
       await ctx.admin.query(file('migrations', '.sql'));
+      await laterOn(ctx);
       assert.deepEqual(await sums(), now);
     },
   },

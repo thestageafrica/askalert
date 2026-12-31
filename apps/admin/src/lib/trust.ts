@@ -9,7 +9,7 @@ export const SEVERITY: Record<Severity, { label: string; tone: 'danger' | 'warni
   critical: { label: 'Critical', tone: 'danger' }, high: { label: 'High', tone: 'warning' }, medium: { label: 'Medium', tone: 'info' }, low: { label: 'Low', tone: 'neutral' },
 };
 export const ACTIONS: Record<string, string> = {
-  flag: 'Show to staff only', block_ip: 'Block sign-in from that address for an hour', step_up: 'Ask for the second step again', hold_rewards: 'Plug and Prize Draw rewards wait', restrict: 'Pause one feature for a day', suspend: 'Suspend for 7 days',
+  flag: 'Show to staff only', block_ip: 'Block sign-in from that address for a while', step_up: 'Ask for the second step again', hold_rewards: 'Plug and Prize Draw rewards wait', restrict: 'Pause one feature for a while', suspend: 'Suspend for a while',
 };
 const evidence = z.record(z.unknown());
 const rowSchema = z.object({ id: z.string(), rule: z.string(), title: z.string(), severity, score: n, evidence, people: n, action: z.string(), acted: z.boolean(), status: z.string(), at: z.string() });
@@ -27,8 +27,9 @@ export const flagSchema = z.object({
 });
 export type Flag = z.infer<typeof flagSchema>;
 export const settingsSchema = z.object({
-  on: z.boolean(), enforce: z.boolean(), auto_suspend: z.boolean(), can_edit: z.boolean(), raw_days: n, keep_months: n, last_run: z.string().nullable(), events_today: n,
-  rules: z.array(z.object({ key: z.string(), name: z.string(), explains: z.string(), severity, score: n, threshold: n, minutes: n, action: z.string(), feature: z.string(), enabled: z.boolean() })),
+  on: z.boolean(), enforce: z.boolean(), auto_suspend: z.boolean(), can_edit: z.boolean(), last_run: z.string().nullable(), events_today: n,
+  rules: z.array(z.object({ key: z.string(), name: z.string(), explains: z.string(), severity, score: n, threshold: n, minutes: n, action: z.string(), feature: z.string(), enabled: z.boolean(),
+    defaults: z.object({ threshold: n, minutes: n, severity, score: n, action: z.string(), enabled: z.boolean() }).nullish() })),
   safe: z.array(z.object({ id: z.string(), kind: z.string(), name: z.string(), reason: z.string(), until: z.string(), by: z.string().nullable() })),
 });
 export type TrustSettings = z.infer<typeof settingsSchema>;

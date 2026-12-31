@@ -4,6 +4,48 @@ Every number that decides what a person is charged, allowed or kept, where it li
 
 Counts by row: **21 already editable** (4 of them payment rates, not touched), **70 newly editable** (migrations 400 and 401), **12 left alone** with a reason.
 
+## Added by migration 544: the limits of round 7
+
+Every one is under Admin, Usage costs and limits, and also on the page it is about. Super admin only, with a reason, the history, Undo and **Reset to default**. The default is the number the code had before.
+
+| What | Setting | Also on this Admin page | Default | Allowed range |
+| --- | --- | --- | --- | --- |
+| Emails a day from Admin mail | `mail_daily_cap` | Mail | 40  | 0 to 50,000 |
+| Emails a day your email provider allows | `mail_provider_daily_limit` | Mail | 100  | 1 to 100,000 |
+| Emails one staff member can start in an hour | `mail_staff_hour` | Mail | 30  | 1 to 500 |
+| People one email can go to without a super admin | `mail_many_people` | Mail | 20  | 1 to 500 |
+| Sent emails are kept for | `mail_keep_months` | Mail | 12 months | 3 to 24 |
+| Time between two popups for one person | `announcement_popup_days` | Announcements | 3 days | 1 to 90 |
+| People reached before a second admin must approve | `announcement_approval_over` | Announcements | 0  | 0 to 1,000,000 |
+| People reached in each batch | `announcement_batch` | Announcements | 200  | 10 to 1,000 |
+| Time between two WhatsApp announcements for one person | `announcement_whatsapp_days` | Announcements | 1 days | 1 to 30 |
+| A banner or popup with no end date stops after | `announcement_banner_days` | Announcements | 7 days | 1 to 90 |
+| Longest pause of a feature Support can set | `support_restrict_days` | Appeals | 30 days | 1 to 365 |
+| Longest suspension Support can set | `support_suspend_days` | Appeals | 7 days | 1 to 90 |
+| Characters in an appeal | `appeal_text_max` | Appeals | 1,000  | 200 to 4,000 |
+| Photos with an appeal | `appeal_photos_max` | Appeals | 3  | 0 to 5 |
+| A network address is kept for | `trust_raw_days` | Trust center, Settings | 30 days | 1 to 90 |
+| Trust signals are kept for | `trust_keep_months` | Trust center, Settings | 12 months | 1 to 24 |
+| A flag that staff closed stays closed for | `trust_quiet_days` | Trust center, Settings | 30 days | 1 to 365 |
+| A rule blocks sign-in from an address for | `trust_block_minutes` | Trust center, Settings | 60 minutes | 5 to 1,440 |
+| A rule asks for the code at sign-in for | `trust_step_up_days` | Trust center, Settings | 7 days | 1 to 30 |
+| A rule pauses a feature for | `trust_restrict_days` | Trust center, Settings | 1 days | 1 to 30 |
+| A rule suspends an account for | `trust_suspend_days` | Trust center, Settings | 7 days | 1 to 30 |
+| Older copies kept of each post | `blog_revisions` | Posts | 10  | 1 to 50 |
+| Time between two copies made while typing | `blog_revision_minutes` | Posts | 10 minutes | 1 to 120 |
+| The editor saves by itself after a pause of | `blog_autosave_seconds` | Posts | 4 seconds | 2 to 60 |
+| A preview link works for | `blog_preview_days` | Posts | 7 days | 1 to 30 |
+| Drafts one writer can start in an hour | `blog_drafts_per_hour` | Posts | 30  | 1 to 200 |
+| A booking moves from “Needs action” to “Older” after | `vendor_older_days` | Usage costs and limits | 90 days | 30 to 365 |
+| Vendors shown under “Vendors you have used” | `home_vendors_max` | Usage costs and limits | 6  | 1 to 10 |
+| Warn when a refund waits longer than | `refund_stale_hours` | Payments, Refunds to send | 24 hours | 1 to 720 |
+
+- **Email provider limit.** The daily mail cap can never pass `mail_provider_daily_limit`, from either side. The mail job also uses the smaller of the two.
+- **Trust rules** (how many, in how many minutes, severity, score, action) keep their own editor on the Trust center. Each now shows its default and can go back to it.
+- **The microphone limit** was already a setting (`voice_note_seconds`, 60 seconds, 5 to 300). The web app had a second limit of 60 in its code; that is gone.
+- **Meta rules that no setting can pass:** a WhatsApp announcement goes only within 24 hours of the person's own message, never after STOP, offers only to people who said yes, and never more than one a day for one person.
+- **Left in the code on purpose:** lengths of text columns, page sizes and the number of rows on a home page, 500 people in one hand-picked audience, the batch size and retry times of the mail queue, picture sizes, how long evidence is looked at, and 12 files in one person's appeal folder. They protect the database or belong to a screen layout.
+
 ## Newly editable: Admin, Usage costs and limits
 
 All were "no" before this work, including the ones that sat in app_settings with no screen. The seeded value is the live value, so nothing changes on the day the migrations run.

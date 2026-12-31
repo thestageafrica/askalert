@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { createAdmin } from '../helpers.mjs';
 import { row, rpc } from '../p44-fixtures.mjs';
 import { person, service } from '../p45-fixtures.mjs';
+import { laterOff, laterOn } from '../p47-fixtures.mjs';
 
 export const title = 'Admin mail: roles, caps, offers only to people who accept them, account messages to everyone with an account, checked text, exact copy in the audit log';
 export const ownDatabase = true;
@@ -13,7 +14,7 @@ const send = (ctx, who, people, more = {}) => rpc(ctx, who, 'select public.admin
 const claim = (ctx, n = 50) => service(ctx, 'select public.mail_claim($1) as r', [n]);
 const finish = (ctx, id, result, reason = '', provider = 'p1') => service(ctx, 'select public.mail_finish($1, $2, $3, $4) as r', [id, result, reason, provider]);
 const state = async (ctx, mail) => Object.fromEntries((await ctx.admin.query('select user_id, status, reason from public.mail_recipients where mail_id = $1', [mail])).rows.map((r) => [r.user_id, [r.status, r.reason]]));
-const setting = (ctx, more) => ctx.admin.query("update public.app_settings set value = value || $1::jsonb where key = 'admin_mail'", [JSON.stringify(more)]);
+const setting = (ctx, more) => ctx.admin.query("update public.price_settings s set value_minor = v.value::integer from jsonb_each_text($1::jsonb) v where s.key = 'mail_' || v.key", [JSON.stringify(more)]);
 const clear = (ctx) => ctx.admin.query('delete from public.mails');
 
 export async function setup(ctx) {
@@ -36,7 +37,7 @@ export const tests = [
       await assert.rejects(send(ctx, ctx.ops, [a], { audience: { who: 'everyone' } }), /super_admin_required/);
       const many = Array.from({ length: 21 }, () => ({ userId: randomUUID() }));
       await assert.rejects(send(ctx, ctx.ops, many), /too_many_for_role/);
-      await assert.rejects(rpc(ctx, ctx.ops, "select public.admin_save_mail_settings(10, 10, '', 'A reason') as r"), /super_admin_required/);
+      await assert.rejects(rpc(ctx, ctx.ops, "select public.admin_save_mail_address('', 'A reason') as r"), /super_admin_required/);
       await assert.rejects(rpc(ctx, a, 'select public.mail_claim(1) as r'), /permission denied/);
       await setting(ctx, { staff_hour: 1 });
       await assert.rejects(send(ctx, ctx.help, [a]), /staff_limit/);
@@ -175,9 +176,11 @@ export const tests = [
     name: 'the rollback leaves nothing behind',
     async run(ctx) {
       const file = (dir, end) => readFileSync(new URL(`../../../supabase/${dir}/20261211000541_admin_mail${end}`, import.meta.url), 'utf8').replace(/\r/g, '');
+      await laterOff(ctx);
       await ctx.admin.query(file('rollbacks', '.down.sql'));
       assert.equal((await row(ctx, "select count(*)::int as n from pg_class where relname in ('mails', 'mail_recipients', 'mail_templates')")).n, 0);
       await ctx.admin.query(file('migrations', '.sql'));
+      await laterOn(ctx);
     },
   },
 ];

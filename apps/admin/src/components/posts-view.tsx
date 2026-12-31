@@ -8,6 +8,7 @@ import { BLOG_SITE, CATEGORY, NEW_POST, POST_STATUS, askPosts, deskSchema, postS
 import { adminBrowserClient } from '../lib/supabase-browser';
 import { EmptyState, ErrorState, FilterChips, LoadingRows, Notice, PageHeader, Panel, StatusBadge } from './admin-ui';
 import { PostEditor } from './post-editor';
+import { SettingsGroup } from './usage-settings-panel';
 
 function WriterSetting({ on, onSaved }: { on: boolean; onSaved: () => void }) {
   const [reason, setReason] = useState('');
@@ -42,7 +43,7 @@ export function PostsView({ data }: { data?: PostDesk }) {
   useEffect(() => { const id = new URLSearchParams(window.location.search).get('id'); if (id) void show(id); }, [show]);
   if (desk === undefined) return <LoadingRows rows={5} />;
   if (desk === null) return <ErrorState message="The posts did not load." onRetry={() => void load()} />;
-  if (post) return <PostEditor key={post.id || 'new'} start={post} isSuper={desk.super} writersPublish={desk.writers_publish} onBack={() => { setPost(null); void load(); }} />;
+  if (post) return <PostEditor key={post.id || 'new'} start={post} isSuper={desk.super} writersPublish={desk.writers_publish} limits={desk.limits} onBack={() => { setPost(null); void load(); }} />;
   const total = Object.values(desk.counts).reduce((a, b) => a + b, 0);
   const tabs: PostStatus[] = ['review', 'scheduled', 'draft', 'published', 'archived'];
   return (
@@ -64,7 +65,7 @@ export function PostsView({ data }: { data?: PostDesk }) {
         ))}</ul>
       )}
       {more ? <Button variant="secondary" onClick={() => void load(desk.rows.at(-1)?.updated_at ?? null)}>Older posts</Button> : null}
-      {desk.super ? <WriterSetting on={desk.writers_publish} onSaved={() => void load()} /> : null}
+      {desk.super ? <><WriterSetting on={desk.writers_publish} onSaved={() => void load()} /><SettingsGroup group="blog" onChanged={() => void load()} /></> : null}
     </div>
   );
 }

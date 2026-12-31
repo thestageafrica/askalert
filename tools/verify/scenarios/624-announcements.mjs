@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { createAdmin } from '../helpers.mjs';
 import { row, rpc } from '../p44-fixtures.mjs';
 import { person, service } from '../p45-fixtures.mjs';
+import { laterOff, laterOn } from '../p47-fixtures.mjs';
 
 export const title = 'Announcements: reach, small batches, the 24-hour window, offers only by choice, popup limits, checked links, roles';
 export const ownDatabase = true;
@@ -49,7 +50,7 @@ export const tests = [
       assert.equal((await list(ctx.staff.admin_support)).can_write, false);
       await assert.rejects(list(ctx.staff.admin_finance), /not_authorised/);
       await assert.rejects(list(await person(ctx)), /not_authorised/);
-      await assert.rejects(rpc(ctx, ctx.ops, "select public.admin_save_announcement_settings(3, 0, 200, array['askalert.com'], 'A reason') as r"), /super_admin_required/);
+      await assert.rejects(rpc(ctx, ctx.ops, "select public.admin_save_announcement_sites(array['askalert.com'], 'A reason') as r"), /super_admin_required/);
       assert.equal((await row(ctx, "select payload ->> 'title' as t from public.audit_log where action = 'announcement_created' and record_id = $1", [id])).t, 'Invite friends');
       await clear(ctx);
     },
@@ -103,7 +104,7 @@ export const tests = [
   {
     name: 'batches: only so many people at a time, nobody twice, and pause stops the rest',
     async run(ctx) {
-      await ctx.admin.query(`update public.app_settings set value = value || '{"batch": 10}' where key = 'announcements'`);
+      await ctx.admin.query("update public.price_settings set value_minor = 10 where key = 'announcement_batch'");
       const list = [];
       for (let i = 0; i < 25; i += 1) list.push(await person(ctx));
       const id = await save(ctx, ctx.boss, { audience: people(...list) });
@@ -117,7 +118,7 @@ export const tests = [
       await run(ctx);
       assert.equal(await bells(ctx, id), 25);
       assert.equal((await one(ctx, id)).status, 'ended');
-      await ctx.admin.query(`update public.app_settings set value = value || '{"batch": 200}' where key = 'announcements'`);
+      await ctx.admin.query("update public.price_settings set value_minor = 200 where key = 'announcement_batch'");
       await clear(ctx);
     },
   },
@@ -177,7 +178,7 @@ export const tests = [
       const has = async (who, a) => (await row(ctx, 'select public.audience_has($1, $2) as r', [who.userId, JSON.stringify({ who: 'everyone', ...a })])).r;
       assert.deepEqual([await has(fresh, { joined_days: 7 }), await has(old, { joined_days: 7 }), await has(old, { inactive_days: 30 }), await has(fresh, { inactive_days: 30 })], [true, false, true, false]);
       assert.deepEqual([await has(fresh, { area: 'lagos:lekki', category: 'repairs' }), await has(old, { area: 'lagos:lekki' }), await has(ctx.boss, { who: 'staff' }), await has(old, { who: 'staff' })], [true, false, true, false]);
-      await ctx.admin.query(`update public.app_settings set value = value || '{"approval_over": 1}' where key = 'announcements'`);
+      await ctx.admin.query("update public.price_settings set value_minor = 1 where key = 'announcement_approval_over'");
       const id = await save(ctx, ctx.ops, { audience: people(fresh, old) });
       assert.equal((await act(ctx, ctx.ops, id, 'send')).status, 'waiting');
       await assert.rejects(act(ctx, ctx.ops, id, 'approve'), /second_person_required/);
@@ -219,9 +220,11 @@ export const tests = [
     name: 'the rollback leaves nothing behind',
     async run(ctx) {
       const file = (dir, end) => readFileSync(new URL(`../../../supabase/${dir}/20261211000540_announcements${end}`, import.meta.url), 'utf8').replace(/\r/g, '');
+      await laterOff(ctx);
       await ctx.admin.query(file('rollbacks', '.down.sql'));
       assert.equal((await row(ctx, "select count(*)::int as n from pg_proc where pronamespace = 'public'::regnamespace and proname ~ '^(admin_)?announcement|^audience_(has|clean|reach)|my_offers|^mask_email'")).n, 0);
       await ctx.admin.query(file('migrations', '.sql'));
+      await laterOn(ctx);
       assert.equal((await row(ctx, "select enabled from public.feature_switches where key = 'announcements_enabled'")).enabled, false);
     },
   },

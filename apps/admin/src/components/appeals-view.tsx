@@ -5,10 +5,12 @@ import { Button, ImageViewer } from '@askalert/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { ACTION_WORDS, ALL_REASONS, ANSWERS, appealsSchema, day, featureNames, run, type Appeal, type Appeals } from '../lib/account-actions';
 import { adminRpc } from '../lib/admin-rpc';
+import { useAdminStore } from '../lib/admin-store';
 import { adminBrowserClient } from '../lib/supabase-browser';
 import { AccountModePanel } from './account-mode-panel';
 import { ConfirmDialog, EmptyState, ErrorState, FilterChips, LoadingRows, Notice, PageHeader, StatusBadge } from './admin-ui';
 import { RecordPeople } from './record-code';
+import { SettingsGroup } from './usage-settings-panel';
 
 function Photos({ paths }: { paths: readonly string[] }) {
   const [open, setOpen] = useState<string | null>(null);
@@ -76,6 +78,7 @@ export function AppealCard({ row, canDecide, canOverturnBan, onDecide }: { row: 
 }
 
 export function AppealsView({ data }: { data?: Appeals }) {
+  const { role } = useAdminStore();
   const [tab, setTab] = useState<'open' | 'done'>('open');
   const [list, setList] = useState<Appeals | null | undefined>(data);
   const load = useCallback(async () => {
@@ -102,6 +105,7 @@ export function AppealsView({ data }: { data?: Appeals }) {
           </ul>
         )}
       <AccountModePanel />
+      {role === 'super_admin' ? <SettingsGroup group="accounts" /> : null}
     </div>
   );
 }

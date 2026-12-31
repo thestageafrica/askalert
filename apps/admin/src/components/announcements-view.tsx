@@ -1,5 +1,6 @@
 'use client';
 
+import { countOf } from '@askalert/core';
 import { Button, Input } from '@askalert/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { z } from 'zod';
@@ -8,6 +9,7 @@ import { audienceLine, lagosTime } from '../lib/audience';
 import { adminBrowserClient } from '../lib/supabase-browser';
 import { AnnouncementComposer } from './announcement-composer';
 import { ConfirmDialog, EmptyState, ErrorState, FilterChips, LoadingRows, Notice, PageHeader, Panel, StatusBadge } from './admin-ui';
+import { SettingsGroup } from './usage-settings-panel';
 
 type Act = 'pause' | 'resume' | 'end' | 'delete' | 'approve';
 const WORDS: Record<Act, { label: string; ask: string }> = {
@@ -24,26 +26,18 @@ function Results({ row }: { row: Announcement }) {
 }
 
 export function AnnouncementSettings({ data, onSaved }: { data: NonNullable<AnnouncementList['settings']>; onSaved: () => void }) {
-  const [days, setDays] = useState(String(data.popup_days));
-  const [over, setOver] = useState(String(data.approval_over));
-  const [batch, setBatch] = useState(String(data.batch));
   const [sites, setSites] = useState(data.domains.join(', '));
   const [reason, setReason] = useState('');
   const [said, setSaid] = useState<string | null>(null);
-  const ok = [days, over, batch].every((v) => /^\d{1,7}$/.test(v)) && reason.trim().length >= 5;
+  const ok = reason.trim().length >= 5;
   return (
-    <Panel title="Settings">
+    <Panel title="Links to other sites">
       <div className="space-y-3">
-        <div className="grid gap-3 sm:grid-cols-3">
-          <Input label="Days between popups" inputMode="numeric" value={days} hint="For each person." onChange={(event) => setDays(event.target.value)} />
-          <Input label="Second person above" inputMode="numeric" value={over} hint="People reached. 0 means never." onChange={(event) => setOver(event.target.value)} />
-          <Input label="People in each batch" inputMode="numeric" value={batch} hint="Every 2 minutes, 10 to 1,000." onChange={(event) => setBatch(event.target.value)} />
-        </div>
         <Input label="Sites that open at once" value={sites} hint="With commas. All others show “You are leaving AskAlert”." onChange={(event) => setSites(event.target.value)} />
         <Input label="Why?" hint="At least 5 characters." value={reason} maxLength={300} onChange={(event) => setReason(event.target.value)} />
         {said ? <Notice tone="danger">{said}</Notice> : null}
         <Button variant="secondary" disabled={!ok} onClick={async () => {
-          const reply = await ask(adminBrowserClient(), 'admin_save_announcement_settings', { p_popup_days: Number(days), p_approval_over: Number(over), p_batch: Number(batch), p_domains: sites.split(/[\s,]+/).filter(Boolean).map((s) => s.toLowerCase()), p_reason: reason.trim() }, z.unknown());
+          const reply = await ask(adminBrowserClient(), 'admin_save_announcement_sites', { p_domains: sites.split(/[\s,]+/).filter(Boolean).map((s) => s.toLowerCase()), p_reason: reason.trim() }, z.unknown());
           setSaid('problem' in reply ? reply.problem : null);
           if ('data' in reply) { setReason(''); onSaved(); }
         }}>Save</Button>
@@ -96,7 +90,8 @@ export function AnnouncementsView({ data }: { data?: AnnouncementList }) {
           ))}
         </ul>
       )}
-      {view.can_set && view.settings ? <AnnouncementSettings data={view.settings} onSaved={() => void load()} /> : null}
+      {view.settings ? <p className="text-sm text-muted-foreground">One popup for a person every {countOf(view.settings.popup_days, 'day')}, and one WhatsApp announcement every {countOf(view.settings.whatsapp_days, 'day')}. {view.settings.approval_over > 0 ? `Above ${countOf(view.settings.approval_over, 'person', 'people')}, a second admin approves.` : 'No second approval is needed.'}</p> : null}
+      {view.can_set && view.settings ? <><SettingsGroup group="announcements" onChanged={() => void load()} /><AnnouncementSettings data={view.settings} onSaved={() => void load()} /></> : null}
       <ConfirmDialog open={act !== null} title={act ? WORDS[act.what].ask : ''} description={act?.row.title} confirmLabel={act ? WORDS[act.what].label : ''} danger={act?.what === 'delete' || act?.what === 'end'} onCancel={() => setAct(null)} onConfirm={async () => {
         if (!act) return;
         const reply = await ask(adminBrowserClient(), 'admin_announcement_act', { p_id: act.row.id, p_what: act.what }, z.unknown());

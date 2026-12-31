@@ -11,6 +11,7 @@ import { CATEGORY, MAIL_STATUS, askMail, homeSchema, mailReason, mailSchema, typ
 import { adminBrowserClient } from '../lib/supabase-browser';
 import { EmptyState, ErrorState, LoadingRows, Notice, PageHeader, Panel, StatusBadge } from './admin-ui';
 import { MailComposer, findPerson } from './mail-composer';
+import { SettingsGroup } from './usage-settings-panel';
 
 const badge = (status: string) => <StatusBadge tone={MAIL_STATUS[status]?.tone ?? 'neutral'}>{MAIL_STATUS[status]?.label ?? status}</StatusBadge>;
 
@@ -49,22 +50,16 @@ export function SentMailView({ mail, canStop, onBack, onStopped }: { mail: SentM
 }
 
 function MailSettings({ data, onSaved }: { data: NonNullable<MailHome['settings']>; onSaved: () => void }) {
-  const [cap, setCap] = useState(String(data.daily_cap));
-  const [hour, setHour] = useState(String(data.staff_hour));
   const [address, setAddress] = useState(data.address);
   const [reason, setReason] = useState('');
   const [said, setSaid] = useState<string | null>(null);
   return (
-    <Panel title="Settings">
+    <Panel title="Footer">
       <div className="space-y-3">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Input label="Emails a day from this page" inputMode="numeric" value={cap} hint="Resend’s free plan sends 100 a day for everything: sign-in codes and receipts too." onChange={(event) => setCap(event.target.value)} />
-          <Input label="Emails an hour for each staff member" inputMode="numeric" value={hour} onChange={(event) => setHour(event.target.value)} />
-        </div>
         <Input label="Company address in the footer" value={address} maxLength={160} onChange={(event) => setAddress(event.target.value)} />
         <Input label="Why?" hint="At least 5 characters." value={reason} maxLength={300} onChange={(event) => setReason(event.target.value)} />
         {said ? <Notice tone="danger">{said}</Notice> : null}
-        <Button variant="secondary" disabled={reason.trim().length < 5 || !/^\d{1,5}$/.test(cap) || !/^\d{1,3}$/.test(hour)} onClick={async () => { const reply = await askMail(adminBrowserClient(), 'admin_save_mail_settings', { p_daily_cap: Number(cap), p_staff_hour: Number(hour), p_address: address.trim(), p_reason: reason.trim() }, z.unknown()); setSaid('problem' in reply ? reply.problem : null); if ('data' in reply) { setReason(''); onSaved(); } }}>Save</Button>
+        <Button variant="secondary" disabled={reason.trim().length < 5} onClick={async () => { const reply = await askMail(adminBrowserClient(), 'admin_save_mail_address', { p_address: address.trim(), p_reason: reason.trim() }, z.unknown()); setSaid('problem' in reply ? reply.problem : null); if ('data' in reply) { setReason(''); onSaved(); } }}>Save</Button>
       </div>
     </Panel>
   );
@@ -117,7 +112,7 @@ export function MailView({ data }: { data?: MailHome }) {
             <Button variant="ghost" onClick={async () => { const reply = await askMail(adminBrowserClient(), 'admin_mail_template', { p_id: t.id, p: null }, z.unknown()); setSaid('problem' in reply ? reply.problem : null); void load(); }}>Delete</Button></li>
         ))}</ul></Panel>
       ) : null}
-      {home.super && home.settings ? <MailSettings data={home.settings} onSaved={() => void load()} /> : null}
+      {home.super && home.settings ? <><SettingsGroup group="mail" onChanged={() => void load()} /><MailSettings data={home.settings} onSaved={() => void load()} /></> : null}
     </div>
   );
 }

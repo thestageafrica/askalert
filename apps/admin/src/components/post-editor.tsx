@@ -1,16 +1,15 @@
 'use client';
 
-import { readingMinutes, renderRich } from '@askalert/core';
+import { countOf, readingMinutes, renderRich } from '@askalert/core';
 import { Button, Input, Select, cn } from '@askalert/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { lagosTime } from '../lib/audience';
 import { contentUrl, uploadContent } from '../lib/content-media';
-import { BLOG_SITE, CATEGORY, POST_STATUS, askPosts, copySchema, linkSchema, postProblem, savedSchema, slugOf, stepsFor, type Post } from '../lib/posts';
+import { BLOG_SITE, CATEGORY, POST_STATUS, askPosts, copySchema, linkSchema, postProblem, savedSchema, slugOf, stepsFor, type Post, type PostDesk } from '../lib/posts';
 import { adminBrowserClient } from '../lib/supabase-browser';
 import { ConfirmDialog, Notice, PageHeader, Panel, StatusBadge } from './admin-ui';
 import { RichEditor } from './rich-editor';
 
-const AUTOSAVE_MS = 4000;
 const STEP: Record<string, { label: string; ask: string; why?: boolean }> = {
   submit: { label: 'Send for review', ask: 'Send it for review? You cannot change it until it comes back.' }, publish: { label: 'Publish', ask: 'Publish it now?' }, schedule: { label: 'Schedule', ask: 'Publish it at this time?' }, back: { label: 'Back to draft', ask: 'Send it back to draft?' },
   unpublish: { label: 'Unpublish', ask: 'Take this post down? It can stay on the public site for up to 5 minutes.', why: true }, archive: { label: 'Archive', ask: 'Archive this post?', why: true }, restore: { label: 'Bring back as a draft', ask: 'Bring it back as a draft?' },
@@ -44,7 +43,7 @@ function PictureField({ label, path, hint, jpeg = false, onChange }: { label: st
 
 const Check = ({ label, on, set }: { label: string; on: boolean; set: (on: boolean) => void }) => <label className="flex min-h-11 items-center gap-3 text-sm font-semibold text-foreground"><input type="checkbox" className="size-5 accent-orange-500" checked={on} onChange={(event) => set(event.target.checked)} />{label}</label>;
 
-export function PostEditor({ start, isSuper, writersPublish, onBack }: { start: Post; isSuper: boolean; writersPublish: boolean; onBack: () => void }) {
+export function PostEditor({ start, isSuper, writersPublish, limits, onBack }: { start: Post; isSuper: boolean; writersPublish: boolean; limits: PostDesk['limits']; onBack: () => void }) {
   const [post, setPost] = useState(start);
   const [tags, setTags] = useState(start.tags.join(', '));
   const [dirty, setDirty] = useState(false);
@@ -86,9 +85,9 @@ export function PostEditor({ start, isSuper, writersPublish, onBack }: { start: 
   const auto = post.can_edit && ['draft', 'review'].includes(post.status);
   useEffect(() => {
     if (!dirty || !auto || post.title.trim() === '') return;
-    const timer = window.setTimeout(() => void save(true), AUTOSAVE_MS);
+    const timer = window.setTimeout(() => void save(true), limits.autosave_seconds * 1000);
     return () => window.clearTimeout(timer);
-  }, [dirty, auto, post, tags, save]);
+  }, [dirty, auto, post, tags, save, limits.autosave_seconds]);
   useEffect(() => {
     if (!dirty) return;
     const warn = (event: BeforeUnloadEvent) => event.preventDefault();
@@ -159,11 +158,11 @@ export function PostEditor({ start, isSuper, writersPublish, onBack }: { start: 
             {post.id ? <Button variant="ghost" onClick={async () => { const reply = await askPosts(adminBrowserClient(), 'admin_post_preview', { p_id: post.id }, linkSchema); if ('problem' in reply) setSaid({ tone: 'danger', text: reply.problem }); else setLink(`${BLOG_SITE}preview/?k=${reply.data.key}`); }}>Make a preview link</Button> : null}
           </div>
           {steps.includes('schedule') ? <Input label="Publish at, Lagos time" type="datetime-local" value={time} hint="It goes out within 5 minutes of this time." onChange={(event) => setTime(event.target.value)} /> : null}
-          {link ? <div className="space-y-2"><Input label="Preview link" readOnly value={link} hint="Anyone with the link can read the draft for 7 days. A new link ends this one." onFocus={(event) => event.target.select()} onChange={() => undefined} /><Button variant="secondary" onClick={() => void navigator.clipboard.writeText(link).then(() => setSaid({ tone: 'success', text: 'The link is copied.' }), () => undefined)}>Copy link</Button></div> : null}
+          {link ? <div className="space-y-2"><Input label="Preview link" readOnly value={link} hint={`Anyone with the link can read the draft for ${countOf(limits.preview_days, 'day')}. A new link ends this one.`} onFocus={(event) => event.target.select()} onChange={() => undefined} /><Button variant="secondary" onClick={() => void navigator.clipboard.writeText(link).then(() => setSaid({ tone: 'success', text: 'The link is copied.' }), () => undefined)}>Copy link</Button></div> : null}
         </div>
       </Panel>
       {post.revisions.length ? (
-        <Panel title="Older copies" description="The last 10. Bringing one back changes the text here, and saving keeps today’s text as a copy.">
+        <Panel title="Older copies" description={`The last ${limits.revisions}. Bringing one back changes the text here, and saving keeps today’s text as a copy.`}>
           <ul className="divide-y divide-border/60">{post.revisions.map((row) => (
             <li key={row.id} className="flex items-center justify-between gap-2 py-1 text-sm"><span className="min-w-0 break-words text-foreground">{row.title}<span className="block text-xs text-muted-foreground">{lagosTime(row.at)}{row.by ? ` · ${row.by}` : ''}</span></span>
               {locked ? null : <Button variant="ghost" onClick={async () => { const reply = await askPosts(adminBrowserClient(), 'admin_post_revision', { p_id: row.id }, copySchema); if ('problem' in reply) setSaid({ tone: 'danger', text: reply.problem }); else { change(reply.data); window.scrollTo({ top: 0 }); } }}>Use this</Button>}</li>

@@ -19,7 +19,7 @@ const rowSchema = z.object({
 export type Announcement = z.infer<typeof rowSchema>;
 export const listSchema = z.object({
   on: z.boolean(), promo_on: z.boolean(), can_write: z.boolean(), can_set: z.boolean(), counts: z.record(n), rows: z.array(rowSchema),
-  settings: z.object({ popup_days: n, approval_over: n, batch: n, domains: z.array(z.string()) }).nullable(),
+  settings: z.object({ popup_days: n, approval_over: n, whatsapp_days: n, banner_days: n, domains: z.array(z.string()) }).nullable(),
 });
 export type AnnouncementList = z.infer<typeof listSchema>;
 export const reachSchema = z.object({ app: n, whatsapp: n, promo_on: z.boolean() });
@@ -44,7 +44,7 @@ const PROBLEMS: Record<string, string> = {
   announcements_off: 'Announcements are switched off. Turn them on under Settings, Features.', announcement_started: 'It has already started. Make a new one instead.', second_person_required: 'Another person must approve it, not the one who wrote it.',
   nobody_reached: 'Nobody matches this audience.', end_invalid: 'The end must be after the start.', kinds_invalid: 'Choose at least one way to show it.', text_invalid: 'Write a title (up to 80 characters) and a message (up to 400).', link_invalid: 'This link is not allowed. Use a page of the app or a full https:// address.',
   alt_required: 'Say in a few words what the picture shows.', photo_too_large: 'The picture is over 150 KB.', photo_missing_file: 'The picture was not found. Add it again.', people_invalid: 'Choose 1 to 500 people.', audience_invalid: 'This audience is not valid.',
-  super_admin_required: 'Only a super admin can do this.', not_authorised: 'Your role can look but not change this.', note_required: 'Say why in at least 5 characters.', settings_invalid: 'One of the numbers or sites is not valid.', second_step_required: 'Your sign-in needs its second step again.',
+  super_admin_required: 'Only a super admin can do this.', not_authorised: 'Your role can look but not change this.', note_required: 'Say why in at least 5 characters.', settings_invalid: 'One of the sites is not valid.', second_step_required: 'Your sign-in needs its second step again.',
 };
 export const announcementProblem = (message: string): string => PROBLEMS[Object.keys(PROBLEMS).find((code) => message.includes(code)) ?? ''] ?? 'It was not saved. Check your connection and try again.';
 

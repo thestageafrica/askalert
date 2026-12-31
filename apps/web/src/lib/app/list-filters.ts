@@ -1,3 +1,4 @@
+import { appLimit } from './app-limits';
 import { jobsWith } from './buyer-jobs';
 import type { AppRequest } from './types';
 import { vendorStep } from '../vendor/next-step';
@@ -135,7 +136,8 @@ export const VENDOR_TABS = [
 /** `older` has no tab of its own: it is the line under Needs action. */
 export type VendorTab = (typeof VENDOR_TABS)[number]['value'] | 'older';
 
-const RECENT_MS = 90 * 24 * 60 * 60 * 1000;
+/** Set in Admin, Usage costs and limits. 90 days until it is read. */
+const recentMs = () => (appLimit('vendor_older_days') ?? 90) * 24 * 60 * 60 * 1000;
 /** An inspection visit that ended without the job, as the old inspection records say it. */
 const STOPPED = ['CANCELLED', 'DECLINED', 'EXPIRED', 'VENDOR_NO_SHOW', 'BUYER_NO_SHOW'];
 
@@ -148,7 +150,7 @@ export function vendorBookingTab(b: VendorBooking, now: number): VendorTab {
   if (stage === 'disputed') return 'disputed';
   if (b.status === 'cancelled' || ['cancelled', 'expired'].includes(stage) || STOPPED.includes(b.rawStatus ?? '')) return 'cancelled';
   if (b.status === 'done' || stage === 'done') return 'completed';
-  if (vendorStep(b)?.yours) return now - lastDay(b) > RECENT_MS ? 'older' : 'needs_action';
+  if (vendorStep(b)?.yours) return now - lastDay(b) > recentMs() ? 'older' : 'needs_action';
   if (b.visitAt && Date.parse(b.visitAt) > now && (stage === 'visit' || stage === 'inspection_fee' || stage === 'vendor_chosen')) return 'upcoming';
   return 'in_progress';
 }

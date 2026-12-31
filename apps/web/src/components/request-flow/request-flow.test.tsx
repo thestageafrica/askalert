@@ -62,7 +62,7 @@ describe('after sending', () => {
 describe('say it instead', () => {
   it('each moment has its own words and buttons, and the privacy line stays', async () => {
     const { VoiceControlView } = await import('./voice-to-words');
-    const draw = (state: VoiceState) => renderToStaticMarkup(<VoiceControlView state={state} longest={60} onStart={none} onStop={none} onCancel={none} />);
+    const draw = (state: VoiceState) => renderToStaticMarkup(<VoiceControlView state={state} maxSeconds={60} onStart={none} onStop={none} onCancel={none} />);
     expect(draw({ at: 'ready' })).toContain('Say it instead');
     const live = draw({ at: 'recording', seconds: 7 });
     for (const words of ['Listening', '0:07 / 1:00', 'Stop', 'Cancel', 'motion-safe:animate-pulse']) expect(live).toContain(words);

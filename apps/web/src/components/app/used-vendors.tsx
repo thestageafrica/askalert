@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { countOf } from '@askalert/core';
 import { cn } from '@askalert/ui';
+import { useAppLimit } from '../../lib/app/app-limits';
 import { askHref } from '../../lib/app/ask-vendor';
 import { usedVendors } from '../../lib/app/buyer-jobs';
 import type { AppRequest } from '../../lib/app/types';
@@ -14,7 +15,6 @@ import { Avatar } from './avatar';
 import { HomeHeading, homeCard } from './home-parts';
 import { PastJobsSheet } from './past-jobs-sheet';
 
-const SHOWN = 6;
 const button = 'inline-flex min-h-11 flex-1 items-center justify-center rounded-full px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500';
 
 /** "5.0 · 2 ratings · ID checked" */
@@ -26,7 +26,9 @@ function about(card: VendorCardData): string {
 
 export function UsedVendors({ requests }: { requests: readonly AppRequest[] }) {
   const all = useMemo(() => usedVendors(requests), [requests]);
-  const used = all.slice(0, SHOWN);
+  // Set in Admin, Usage costs and limits. 6 until it is read.
+  const shown = useAppLimit('home_vendors_max') ?? 6;
+  const used = all.slice(0, shown);
   const [cards, setCards] = useState<ReadonlyMap<string, VendorCardData>>(new Map());
   const [open, setOpen] = useState<{ id: string; name: string } | null>(null);
   const wanted = used.map((u) => `${u.requestId}:${u.vendorId}`).join(',');
@@ -48,7 +50,7 @@ export function UsedVendors({ requests }: { requests: readonly AppRequest[] }) {
 
   return (
     <section aria-labelledby="recent-vendors-heading">
-      <HomeHeading id="recent-vendors-heading" title="Vendors you have used" href="/app/saved/" link={all.length > SHOWN ? 'See all' : 'Saved vendors'} />
+      <HomeHeading id="recent-vendors-heading" title="Vendors you have used" href="/app/saved/" link={all.length > shown ? 'See all' : 'Saved vendors'} />
       <ul className="-mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-3 [scrollbar-width:none] lg:mx-0 lg:grid lg:grid-cols-3 lg:gap-4 lg:overflow-visible lg:px-0 [&::-webkit-scrollbar]:hidden">
         {used.map((person) => {
           const card = cards.get(person.vendorId);

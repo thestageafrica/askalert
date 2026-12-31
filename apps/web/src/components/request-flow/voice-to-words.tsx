@@ -8,7 +8,6 @@ import { recordingType, voiceToWords } from '../../lib/app/request-media';
 export type VoiceState = { at: 'ready' } | { at: 'asking' } | { at: 'recording'; seconds: number } | { at: 'writing' } | { at: 'done' } | { at: 'failed'; error: string };
 
 const BARS = 7;
-const LONGEST_SECONDS = 60;
 
 function MicIcon() {
   return (
@@ -44,8 +43,8 @@ function Levels({ stream }: { stream: MediaStream | null }) {
   );
 }
 
-export function VoiceControlView({ state, longest, stream = null, onStart, onStop, onCancel }: {
-  state: VoiceState; longest: number; stream?: MediaStream | null; onStart: () => void; onStop: () => void; onCancel: () => void;
+export function VoiceControlView({ state, maxSeconds, stream = null, onStart, onStop, onCancel }: {
+  state: VoiceState; maxSeconds: number; stream?: MediaStream | null; onStart: () => void; onStop: () => void; onCancel: () => void;
 }) {
   return (
     <div className="space-y-2">
@@ -55,7 +54,7 @@ export function VoiceControlView({ state, longest, stream = null, onStart, onSto
             <span className="size-3 shrink-0 rounded-full bg-danger motion-safe:animate-pulse" aria-hidden />
             <p className="text-sm font-bold text-foreground" role="status">Listening</p>
             <Levels stream={stream} />
-            <span className="ml-auto text-sm font-semibold tabular-nums text-muted-foreground" aria-hidden>{clock(state.seconds)} / {clock(longest)}</span>
+            <span className="ml-auto text-sm font-semibold tabular-nums text-muted-foreground" aria-hidden>{clock(state.seconds)} / {clock(maxSeconds)}</span>
           </div>
           <div className="grid grid-cols-2 gap-2">
             <Button type="button" variant="secondary" className="min-h-11" onClick={onCancel}>Cancel</Button>
@@ -87,7 +86,6 @@ export function VoiceControlView({ state, longest, stream = null, onStart, onSto
  * `again` is true when the buyer tried again after words came back: the new words take the place of the last ones.
  */
 export function VoiceToWords({ maxSeconds, onWords }: { maxSeconds: number; onWords: (words: string, again: boolean) => void }) {
-  const longest = Math.min(maxSeconds, LONGEST_SECONDS);
   const [state, setState] = useState<VoiceState>({ at: 'ready' });
   const [stream, setStream] = useState<MediaStream | null>(null);
   const recorder = useRef<MediaRecorder | null>(null);
@@ -109,12 +107,12 @@ export function VoiceToWords({ maxSeconds, onWords }: { maxSeconds: number; onWo
     if (!recording) return;
     const from = Date.now();
     const timer = window.setInterval(() => {
-      const seconds = Math.min(longest, Math.floor((Date.now() - from) / 1000));
-      if (seconds >= longest && recorder.current?.state === 'recording') recorder.current.stop();
+      const seconds = Math.min(maxSeconds, Math.floor((Date.now() - from) / 1000));
+      if (seconds >= maxSeconds && recorder.current?.state === 'recording') recorder.current.stop();
       else setState((now) => (now.at === 'recording' ? { at: 'recording', seconds } : now));
     }, 250);
     return () => window.clearInterval(timer);
-  }, [recording, longest]);
+  }, [recording, maxSeconds]);
 
   const start = async () => {
     setState({ at: 'asking' });
@@ -160,5 +158,5 @@ export function VoiceToWords({ maxSeconds, onWords }: { maxSeconds: number; onWo
     if (recorder.current?.state === 'recording') recorder.current.stop();
   };
 
-  return <VoiceControlView state={state} longest={longest} stream={stream} onStart={() => void start()} onStop={() => stop(false)} onCancel={() => stop(true)} />;
+  return <VoiceControlView state={state} maxSeconds={maxSeconds} stream={stream} onStart={() => void start()} onStop={() => stop(false)} onCancel={() => stop(true)} />;
 }

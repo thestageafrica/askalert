@@ -10,7 +10,7 @@ beforeAll(async () => {
 }, 120_000);
 
 const none = () => undefined;
-const state = (over: Partial<AccountState>): AccountState => ({ state: 'suspended', case_id: 'c1', reason: 'unusual activity on your account', since: '2026-12-31T09:00:00Z', until: '2027-01-14T09:00:00Z', appeal: null, restrictions: [], ...over });
+const state = (over: Partial<AccountState>): AccountState => ({ state: 'suspended', case_id: 'c1', reason: 'unusual activity on your account', since: '2026-12-31T09:00:00Z', until: '2027-01-14T09:00:00Z', appeal: null, appeal_text: 1000, appeal_photos: 3, restrictions: [], ...over });
 const draw = (over: Partial<AccountState>) => renderToStaticMarkup(<View state={state(over)} onSent={none} onSignOut={none} />);
 
 describe('the only screen of a stopped account', () => {

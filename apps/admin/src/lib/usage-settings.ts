@@ -4,12 +4,14 @@ export const usageSettingsSchema = z.object({
   settings: z.array(z.object({
     key: z.string(),
     group: z.string(),
-    unit: z.enum(['naira', 'count', 'percent', 'mb', 'kb', 'seconds', 'minutes', 'hours', 'days', 'choice']),
+    unit: z.enum(['naira', 'count', 'percent', 'mb', 'kb', 'seconds', 'minutes', 'hours', 'days', 'months', 'choice']),
     label: z.string(),
     /** Money is in kobo; everything else is in its own unit. */
     value: z.number().int(),
     min: z.number().int(),
     max: z.number().int(),
+    default: z.number().int().nullish(),
+    help: z.string().nullish(),
     previous: z.string().nullable(),
     changed_by: z.string().nullable(),
     changed_at: z.string().nullable(),
@@ -23,7 +25,7 @@ export type UsageSetting = UsageSettings['settings'][number];
 
 export const USAGE_GROUPS: readonly [string, string][] = [
   ['chat', 'Chat'], ['leads', 'Requests and leads'], ['credit', 'Credit and plans'], ['media', 'Media'], ['retention', 'Retention'], ['safety', 'Safety limits'],
-  ['club', 'Ivy Club'], ['disputes', 'Disputes'], ['support', 'Support'], ['ratings', 'Ratings'], ['portfolio', 'Work photos'], ['staged', 'Paying in two parts'], ['plug', 'Plug Track'], ['window', 'WhatsApp window'], ['supply', 'Finding vendors'], ['places', 'Google Places'], ['recruiter', 'Recruiter rewards'],
+  ['club', 'Ivy Club'], ['disputes', 'Disputes'], ['support', 'Support'], ['ratings', 'Ratings'], ['portfolio', 'Work photos'], ['staged', 'Paying in two parts'], ['plug', 'Plug Track'], ['window', 'WhatsApp window'], ['supply', 'Finding vendors'], ['places', 'Google Places'], ['recruiter', 'Recruiter rewards'], ['mail', 'Admin mail'], ['announcements', 'Announcements'], ['accounts', 'Restrictions and appeals'], ['trust', 'Trust signals'], ['blog', 'Posts'], ['lists', 'Home pages and lists'], ['refunds', 'Refunds'],
 ];
 
 /** Settings of the payout plans that the two-part choice replaced. Nothing new reads them, so they are not offered for change. */
@@ -40,14 +42,15 @@ export const CHOICES: Record<string, readonly string[]> = {
 };
 
 const UNIT_WORDS: Record<Exclude<UsageSetting['unit'], 'naira' | 'choice'>, string> = {
-  count: '', percent: '%', mb: ' MB', kb: ' KB', seconds: ' seconds', minutes: ' minutes', hours: ' hours', days: ' days',
+  count: '', percent: '%', mb: ' MB', kb: ' KB', seconds: ' seconds', minutes: ' minutes', hours: ' hours', days: ' days', months: ' months',
 };
 
 /** The stored value as people read it. Kobo show, because some costs are below one naira. */
 export function showSetting(unit: UsageSetting['unit'], value: number, key = ''): string {
   if (unit === 'choice') return CHOICES[key]?.[value - 1] ?? `Choice ${value}`;
   if (unit === 'naira') return new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', minimumFractionDigits: value % 100 ? 2 : 0, maximumFractionDigits: 2 }).format(value / 100);
-  return `${value.toLocaleString('en-NG')}${UNIT_WORDS[unit]}`;
+  const word = UNIT_WORDS[unit];
+  return `${value.toLocaleString('en-NG')}${value === 1 && word.endsWith('s') ? word.slice(0, -1) : word}`;
 }
 
 /** The value as it stands in the input box: naira for money. */
@@ -70,6 +73,8 @@ const PROBLEMS: readonly [string, string][] = [
   ['reason_required', 'Write a reason of at least 10 characters.'],
   ['out_of_bounds', 'That value is outside the limits. The five prices shared with Pricing and plans take whole naira only.'],
   ['wrong_order', 'That does not fit with a related setting, for example a second reminder before the first. Change the other one first.'],
+  ['over_provider_limit', 'Your email provider does not allow that many a day. Raise “Emails a day your email provider allows” first, or choose a lower number.'],
+  ['no_default', 'This setting has no default. Use Undo.'],
   ['nothing_to_undo', 'This setting has not been changed, so there is nothing to undo.'],
 ];
 export const usageProblem = (message: string) => PROBLEMS.find(([code]) => message.includes(code))?.[1] ?? 'Not saved. Try again.';

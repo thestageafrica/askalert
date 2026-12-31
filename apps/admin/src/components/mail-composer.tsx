@@ -65,7 +65,8 @@ export function MailComposer({ home, start, startPeople = [], options: known, on
   return (
     <section aria-label="New email" className="space-y-3 rounded-3xl border border-border/70 bg-card p-4 sm:p-5">
       <h2 className="text-lg font-bold text-foreground">{startPeople.length === 1 ? 'Email a user' : 'New email'}</h2>
-      {home.super ? <AudiencePicker value={audience} onChange={setAudience} options={options} people={people} onPeople={setPeople} /> : <PeoplePicker label="To" people={people} max={20} onChange={(next) => { setPeople(next); setAudience({ who: 'people', people: next.map((p) => p.id) }); }} />}
+      {home.settings ? <p className="text-sm text-muted-foreground">{home.sent_today} of {home.settings.daily_cap} sent today{home.queued > 0 ? ` · ${home.queued} waiting` : ''}.</p> : null}
+      {home.super ? <AudiencePicker value={audience} onChange={setAudience} options={options} people={people} onPeople={setPeople} /> : <PeoplePicker label="To" people={people} max={home.settings?.many_people ?? 20} onChange={(next) => { setPeople(next); setAudience({ who: 'people', people: next.map((p) => p.id) }); }} />}
       {home.templates.length > 0 ? <Select label="Start from a template" value="" options={[{ value: '', label: 'Choose' }, ...home.templates.filter((t) => home.can_offer || t.category === 'account').map((t) => ({ value: t.id, label: t.name }))]} onChange={(event) => { const t = home.templates.find((x) => x.id === event.target.value); if (t) set({ subject: t.subject, body: t.body, category: t.category }); }} /> : null}
       <input aria-label="Subject" placeholder="Subject" maxLength={120} value={draft.subject} onChange={(event) => set({ subject: event.target.value })} className={box} />
       <RichEditor label="Message" kind="mail" maxBytes={200 * 1024} maxLength={20000} mergeFields value={draft.body} onChange={(body) => set({ body })} />

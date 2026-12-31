@@ -6,6 +6,7 @@ import { createAdmin } from '../helpers.mjs';
 import { addQuote, makeWorld, newBuyer, seedLead } from '../p13x-fixtures.mjs';
 import { paidJob, row, rpc } from '../p44-fixtures.mjs';
 import { attach, person, plugOff, plugOn, referrer, sender, service } from '../p45-fixtures.mjs';
+import { laterOff, laterOn } from '../p47-fixtures.mjs';
 
 export const title = 'Account states: one guard refuses a stopped person everywhere, a pause stops only its feature, appeals, roles, payouts that wait';
 export const ownDatabase = true;
@@ -278,12 +279,14 @@ export const tests = [
       const read = async () => (await ctx.admin.query(`select p.oid::regprocedure::text as f, md5(replace(p.prosrc, chr(13), '')) as m from pg_proc p where p.pronamespace = 'public'::regnamespace order by 1`)).rows.map((r) => `${r.f} ${r.m}`);
       await ctx.admin.query('delete from storage.objects where bucket_id = \'appeal-photos\'');
       const before = await read();
+      await laterOff(ctx);
       await ctx.admin.query(sql('rollbacks', '.down.sql'));
       const down = await read();
       assert.equal(down.filter((x) => /account_allows|account_guard|account_vendor_open/.test(x)).length, 0);
       const left = (await ctx.admin.query("select proname from pg_proc where pronamespace = 'public'::regnamespace and prosrc ~ 'account_(allows|guard|vendor_open|is_blocked)\\('")).rows;
       assert.deepEqual(left, []);
       await ctx.admin.query(sql('migrations', '.sql'));
+      await laterOn(ctx);
       assert.deepEqual(await read(), before);
     },
   },

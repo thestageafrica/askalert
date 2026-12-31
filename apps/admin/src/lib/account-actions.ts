@@ -24,7 +24,7 @@ export const day = (iso: string): string => new Date(iso).toLocaleDateString('en
 
 export const accountSchema = z.object({
   mode: z.enum(['off', 'preview', 'on']), state: z.enum(['active', 'suspended', 'banned']), until: z.string().nullable(), since: z.string().nullable(), reason: z.string().nullable(), payouts_open: z.boolean(),
-  can_act: z.boolean(), can_ban: z.boolean(), staff: z.boolean(),
+  can_act: z.boolean(), can_ban: z.boolean(), staff: z.boolean(), restrict_days: n, suspend_days: n,
   restrictions: z.array(z.object({ id: z.string(), feature: z.string(), until: z.string(), reason: z.string(), by: z.string() })),
   history: z.array(z.object({ id: z.string(), action: z.string(), features: z.array(z.string()), reason: z.string(), note: z.string(), link: z.string(), until: z.string().nullable(), at: z.string(), by: z.string() })),
   appeal: z.object({ id: z.string(), at: z.string() }).nullable(), would_block: n,
@@ -44,7 +44,7 @@ export type Appeals = z.infer<typeof appealsSchema>;
 export type Appeal = Appeals['rows'][number];
 
 const PROBLEMS: Record<string, string> = {
-  super_admin_required: 'Only a super admin can do this.', not_authorised: 'Your role can look but not change this.', too_long_for_role: 'Support can restrict for up to 30 days and suspend for up to 7. Ask a super admin for longer.',
+  super_admin_required: 'Only a super admin can do this.', not_authorised: 'Your role can look but not change this.', too_long_for_role: 'That is longer than Support may set. Ask a super admin.',
   staff_account: 'This is a staff account. Take the staff role away on the Staff page first.', not_yourself: 'You cannot do this to your own account.', choose_features: 'Choose at least one feature and a number of days.',
   note_required: 'Add a note of at least 5 characters.', reason_invalid: 'Choose a reason.', nothing_to_restore: 'There is nothing to restore on this account.', days_invalid: 'Choose 1 to 365 days.',
   flag_closed: 'Someone has already decided this flag. Refresh the page.', not_a_device: 'This flag is not about one device or network, so there is nothing to mark safe.', action_not_for_rule: 'That severity or action is not allowed for this rule.',
@@ -73,3 +73,7 @@ export const modeWords = (view: Pick<AccountView, 'mode' | 'would_block'>): stri
   view.mode === 'on' ? null
     : view.mode === 'preview' ? `Preview: actions are recorded and nothing is blocked. ${countOf(view.would_block, 'action')} would have been blocked in 30 days.`
     : 'The switch is off: actions are recorded, and nothing is blocked yet.';
+
+/** The lengths offered. Support sees them up to its own limit, and the limit itself. */
+export const pauseDays = (longest: number | null): number[] =>
+  longest === null ? [1, 3, 7, 14, 30, 90, 365] : [...new Set([1, 3, 7, 14, 30, 90, longest])].filter((days) => days <= longest).sort((a, b) => a - b);

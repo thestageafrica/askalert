@@ -6,6 +6,8 @@ import { authClient } from './supabase-auth';
 const appeal = z.object({ status: z.enum(['open', 'upheld', 'overturned', 'closed']), sent_at: z.string(), decided_at: z.string().nullable(), answer: z.string() }).nullable();
 const stateSchema = z.object({
   state: z.enum(['active', 'suspended', 'banned']), case_id: z.string().nullable(), reason: z.string().nullable(), since: z.string().nullable(), until: z.string().nullable(), appeal,
+  // Older databases do not send these.
+  appeal_text: z.number().int().default(1000), appeal_photos: z.number().int().default(3),
   restrictions: z.array(z.object({ feature: z.string(), name: z.string(), until: z.string(), case_id: z.string(), reason: z.string(), appeal })),
 });
 export type AccountState = z.infer<typeof stateSchema>;
@@ -24,13 +26,13 @@ export const pauseDay = (iso: string): string => new Date(iso).toLocaleDateStrin
 
 const PROBLEMS: Record<string, string> = {
   appeal_exists: 'You already sent an appeal for this. We will tell you the result here and by email.',
-  appeal_length: 'Write between 10 and 1,000 characters.',
+  appeal_length: 'The text is too short or too long. Write at least 10 characters.',
   appeal_photos: 'One of the photos could not be used. Remove it and try again.',
   case_closed: 'This is already over. Close the app and open it again.',
 };
 export const appealProblem = (message: string): string => PROBLEMS[Object.keys(PROBLEMS).find((code) => message.includes(code)) ?? ''] ?? 'Your appeal was not sent. Check your connection and try again.';
 
-/** Sends the words and up to three photos. Null when it went, else what to tell the person. */
+/** Sends the words and the photos. Null when it went, else what to tell the person. */
 export async function sendAppeal(caseId: string, body: string, photos: readonly { blob: Blob; mime: string }[]): Promise<string | null> {
   const c = client();
   const { data } = (await c?.auth.getUser()) ?? { data: null };

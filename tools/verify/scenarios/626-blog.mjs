@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { createAdmin } from '../helpers.mjs';
 import { row, rpc } from '../p44-fixtures.mjs';
 import { person, plugOff, plugOn, service } from '../p45-fixtures.mjs';
+import { laterOff, laterOn } from '../p47-fixtures.mjs';
 
 export const title = 'Blog: a writer drafts and sends for review, a super admin publishes, Plug Track posts hide while Plug is off, one small read value for each person';
 export const ownDatabase = true;
@@ -212,10 +213,12 @@ export const tests = [
     name: 'the rollback leaves nothing behind',
     async run(ctx) {
       const file = (dir, end) => readFileSync(new URL(`../../../supabase/${dir}/20261211000542_blog${end}`, import.meta.url), 'utf8').replace(/\r/g, '');
+      await laterOff(ctx);
       await ctx.admin.query(file('rollbacks', '.down.sql'));
       assert.equal((await row(ctx, "select count(*)::int as n from pg_class where relname in ('posts', 'post_revisions', 'post_previews', 'post_views', 'blog_seen')")).n, 0);
       assert.equal((await row(ctx, "select count(*)::int as n from public.user_roles where role = 'admin_content_writer'")).n, 0);
       await ctx.admin.query(file('migrations', '.sql'));
+      await laterOn(ctx);
     },
   },
 ];

@@ -1,13 +1,15 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { NEW_POST, postProblem, slugOf, stepsFor, type PostDesk } from '../lib/posts';
 import { mayOpenPage } from '../lib/roles';
 import { PostEditor } from './post-editor';
 import { PostsView } from './posts-view';
 
+vi.mock('../lib/admin-store', () => ({ useAdminStore: () => ({ role: 'super_admin' }) }));
+
 (globalThis as { React?: typeof React }).React = React;
-const desk: PostDesk = { on: true, plug_on: true, super: true, writers_publish: false, counts: { draft: 2, published: 1 }, rows: [{ id: 'p1', slug: 'new-year', title: 'A new year', category: 'news', byline: 'Ada', status: 'published', featured: false, pinned: true, updated_at: '2026-12-30T08:00:00Z', at: '2026-12-30T08:00:00Z' }] };
+const desk: PostDesk = { on: true, plug_on: true, super: true, writers_publish: false, limits: { autosave_seconds: 4, preview_days: 7, revisions: 10 }, counts: { draft: 2, published: 1 }, rows: [{ id: 'p1', slug: 'new-year', title: 'A new year', category: 'news', byline: 'Ada', status: 'published', featured: false, pinned: true, updated_at: '2026-12-30T08:00:00Z', at: '2026-12-30T08:00:00Z' }] };
 
 describe('Posts', () => {
   it('gives a writer the Posts area only, and other staff no Posts area', () => {
@@ -33,7 +35,7 @@ describe('Posts', () => {
     expect(writer).not.toContain('Let writers publish');
   });
   it('shows a hostile draft as text, and says what is missing', () => {
-    const html = renderToStaticMarkup(<PostEditor start={{ ...NEW_POST, id: 'p', title: 'T', body: '<img src=x onerror=alert(1)>', problem: 'cover_needed' }} isSuper={false} writersPublish={false} onBack={() => undefined} />);
+    const html = renderToStaticMarkup(<PostEditor start={{ ...NEW_POST, id: 'p', title: 'T', body: '<img src=x onerror=alert(1)>', problem: 'cover_needed' }} isSuper={false} writersPublish={false} limits={desk.limits} onBack={() => undefined} />);
     expect(html).not.toContain('<img src=x');
     expect(html).toContain('Add a cover picture.');
     expect(html).toContain('Send for review');

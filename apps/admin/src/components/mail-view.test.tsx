@@ -6,7 +6,7 @@ import { MailComposer, MailPreview } from './mail-composer';
 import { SentMailView } from './mail-view';
 
 (globalThis as { React?: typeof React }).React = React;
-const home: MailHome = { on: true, can_write: true, can_offer: true, super: false, sent_today: 1, queued: 0, settings: { daily_cap: 40, staff_hour: 30, address: 'Lagos' }, templates: [], rows: [] };
+const home: MailHome = { on: true, can_write: true, can_offer: true, super: false, sent_today: 1, queued: 0, settings: { daily_cap: 40, staff_hour: 30, many_people: 20, address: 'Lagos' }, templates: [], rows: [] };
 const ada = { id: '11111111-1111-4111-8111-111111111111', name: 'Ada O.', code: 'AK-AWM-XVC', email: 'a•••@example.com' };
 
 describe('Mail', () => {

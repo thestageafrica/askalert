@@ -11,8 +11,8 @@ import { authClient } from '../auth/supabase-auth';
 
 const limitsSchema = z.record(z.number().int());
 type LimitKey =
-  | 'case_photo_mb' | 'club_claim_images' | 'club_image_mb' | 'club_request_images' | 'club_review_images' | 'chat_photo_mb' | 'chat_photos_per_chat' | 'credit_pack_preferred' | 'extra_chat_message'
-  | 'min_vendor_price' | 'portfolio_image_mb' | 'profile_photo_kb' | 'vendor_document_mb';
+  | 'case_photo_mb' | 'club_claim_images' | 'club_image_mb' | 'club_request_images' | 'club_review_images' | 'chat_photo_mb' | 'chat_photos_per_chat' | 'credit_pack_preferred' | 'extra_chat_message' | 'home_vendors_max'
+  | 'min_vendor_price' | 'portfolio_image_mb' | 'profile_photo_kb' | 'vendor_document_mb' | 'vendor_older_days';
 
 const FRESH_MS = 60_000;
 let limits: Record<string, number> = {};

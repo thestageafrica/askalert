@@ -12,7 +12,7 @@ beforeAll(async () => {
 }, 120_000);
 
 const view = (over: Partial<AccountView>): AccountView => ({
-  mode: 'on', state: 'active', until: null, since: null, reason: null, payouts_open: false, can_act: true, can_ban: true, staff: false, restrictions: [], history: [], appeal: null, would_block: 0,
+  mode: 'on', state: 'active', until: null, since: null, reason: null, payouts_open: false, can_act: true, can_ban: true, staff: false, restrict_days: 30, suspend_days: 7, restrictions: [], history: [], appeal: null, would_block: 0,
   open_bookings: [], waiting_payouts: { count: 0, amount_minor: 0 }, open_refunds: 0, ...over,
 });
 const draw = (over: Partial<AccountView>) => renderToStaticMarkup(<Panel userId="u1" data={view(over)} />);

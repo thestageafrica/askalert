@@ -44,6 +44,8 @@ const MONEY = [
   'admin_menu_counts', 'admin_supply_report', 'admin_list_recruit_sources', 'admin_recruiter_books', 'admin_recruiter_pay', 'admin_recruiter_rewards', 'admin_recruiter_setup',
   // A person's ID on the money screens, and "Find by ID" (Prompt F). Neither returns a name.
   'admin_record_people', 'admin_find_by_id',
+  // Reading only: why a payout waits for a person, which is on the person's page and in the Trust center (538 and 539).
+  'admin_account_mode', 'admin_account_view', 'admin_appeals', 'admin_trust_center', 'admin_trust_flag', 'admin_trust_settings',
   // Their own bell.
   'admin_notice_groups', 'admin_mark_notice_kind_read',
 ];

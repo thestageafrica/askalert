@@ -3,7 +3,7 @@
 import { countOf } from '@askalert/core';
 import { Button, Input, Select } from '@askalert/ui';
 import { useCallback, useEffect, useState } from 'react';
-import { ACTION_WORDS, ALL_REASONS, FEATURES, REASONS, RESTORE_REASONS, accountSchema, day, featureNames, modeWords, run, type AccountAction, type AccountView } from '../lib/account-actions';
+import { ACTION_WORDS, ALL_REASONS, FEATURES, REASONS, RESTORE_REASONS, accountSchema, day, featureNames, modeWords, pauseDays, run, type AccountAction, type AccountView } from '../lib/account-actions';
 import { adminRpc } from '../lib/admin-rpc';
 import { formatNairaFromKobo } from '../lib/format-naira';
 import { adminBrowserClient } from '../lib/supabase-browser';
@@ -13,18 +13,18 @@ import { ConfirmDialog, ErrorState, LoadingRows, Notice, Panel, StatusBadge, Tim
 const LABEL: Record<AccountAction, string> = { restrict: 'Restrict', suspend: 'Suspend', ban: 'Ban', restore: 'Restore' };
 const TONE = { active: 'success', suspended: 'warning', banned: 'danger' } as const;
 
-function ActionForm({ action, canBan, onDone, onCancel, send }: { action: AccountAction; canBan: boolean; onDone: () => void; onCancel: () => void; send: (args: Record<string, unknown>) => Promise<string | null> }) {
+function ActionForm({ action, canBan, longest, onDone, onCancel, send }: { action: AccountAction; canBan: boolean; longest: number; onDone: () => void; onCancel: () => void; send: (args: Record<string, unknown>) => Promise<string | null> }) {
   const reasons = action === 'restore' ? RESTORE_REASONS : REASONS;
   const [reason, setReason] = useState(Object.keys(reasons)[0]!);
   const [note, setNote] = useState('');
   const [link, setLink] = useState('');
-  const [days, setDays] = useState(action === 'suspend' ? '7' : '14');
+  const [days, setDays] = useState(() => String(canBan ? (action === 'suspend' ? 7 : 14) : Math.min(action === 'suspend' ? 7 : 14, longest)));
   const [features, setFeatures] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [sure, setSure] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const timed = action === 'restrict' || action === 'suspend';
-  const spans = [['1', '1 day'], ['3', '3 days'], ['7', '7 days'], ...(action === 'restrict' || canBan ? [['14', '14 days'], ['30', '30 days']] : []), ...(canBan ? [['90', '90 days'], ['365', '1 year']] : []), ...(canBan && action === 'suspend' ? [['', 'No end date']] : [])];
+  const spans = [...pauseDays(canBan ? null : longest).map((n) => [String(n), n === 365 ? '1 year' : countOf(n, 'day')]), ...(canBan && action === 'suspend' ? [['', 'No end date']] : [])];
   const go = async () => {
     setBusy(true);
     const said = await send({ p_action: action, p_reason: reason, p_note: note.trim(), p_days: timed && days ? Number(days) : null, p_features: action === 'restrict' ? features : [], p_link: link.trim() });
@@ -103,9 +103,9 @@ export function AccountPanel({ userId, data }: { userId: string; data?: AccountV
             <Button key={a} variant="secondary" className={a === 'ban' ? '!text-danger' : undefined} disabled={!may(a)} aria-pressed={action === a} onClick={() => { setSaid(null); setAction(action === a ? null : a); }}>{LABEL[a]}</Button>
           ))}
         </div>
-        {!view.can_act ? <p className="text-xs text-muted-foreground">Your role can look at this. Support and super admins can change it.</p> : !view.can_ban ? <p className="text-xs text-muted-foreground">Support can restrict for up to 30 days and suspend for up to 7. A super admin can do more.</p> : null}
+        {!view.can_act ? <p className="text-xs text-muted-foreground">Your role can look at this. Support and super admins can change it.</p> : !view.can_ban ? <p className="text-xs text-muted-foreground">Support can restrict for up to {countOf(view.restrict_days, 'day')} and suspend for up to {countOf(view.suspend_days, 'day')}. A super admin can do more.</p> : null}
         {said ? <Notice tone={said.tone}>{said.text}</Notice> : null}
-        {action ? <ActionForm key={action} action={action} canBan={view.can_ban} onCancel={() => setAction(null)} onDone={() => { setAction(null); setSaid({ tone: 'success', text: `${ACTION_WORDS[action]}.` }); void load(); }}
+        {action ? <ActionForm key={action} action={action} canBan={view.can_ban} longest={action === 'suspend' ? view.suspend_days : view.restrict_days} onCancel={() => setAction(null)} onDone={() => { setAction(null); setSaid({ tone: 'success', text: `${ACTION_WORDS[action]}.` }); void load(); }}
           send={async (args) => { const client = adminBrowserClient(); return client ? run(client, 'admin_account_action', { p_user_id: userId, ...args }) : 'You are not signed in.'; }} /> : null}
 
         {view.restrictions.length > 0 ? (
