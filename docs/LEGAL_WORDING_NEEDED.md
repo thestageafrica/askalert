@@ -468,3 +468,19 @@ Left out: "Your friend gets a smoother start". A friend who joins with a code ge
 - [Whether the prize can be exchanged for money or something else]
 - [How and when we announce who won. Today: a first name on the public results page, only when the person ticked the box]
 - [Any permit number or regulator we must name]
+
+# Late payments (migration 536)
+
+A buyer sees these lines when money comes in after its invoice closed. They are in the app. Please confirm them.
+
+- Notice title: "Your payment came in late"
+- Notice (app, push and email): "₦X for PAY-2026-000000 came in after that invoice closed. We received it and will return it."
+- On the invoice: "₦X came in after this invoice closed. We received it and will return it."
+- On the invoice, after staff recorded the refund: "₦X came in after this invoice closed. We have returned it."
+- When the buyer tries to make a new invoice: "Your payment came in after this invoice closed. We received it and will return it."
+
+We name no time on purpose.
+
+- [Must we name a time, or a way to reach us, when we keep money that does not belong to any invoice?]
+- [Flutterwave can keep its fee on a refund. We return the full amount the buyer paid. Please confirm.]
+- [Do the published Terms need a line about money that comes in after an invoice closed?] Nothing on the published pages has changed.

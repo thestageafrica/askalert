@@ -213,6 +213,7 @@ function CheckoutBody() {
   const processing = useProcessing(paymentId || null, invoice?.status);
   const chargeMinor = (processing?.options.find((o) => o.group === methodGroup) ?? processing?.options[0])?.total_minor;
   const [cancelling, setCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
   const [loadError, setLoadError]   = useState<string | null>(null);
   const { paying, failure, pay, clearFailure } = usePayNow(paymentId || null);
   const payError = failure?.error ?? null;
@@ -439,6 +440,7 @@ function CheckoutBody() {
   const handlePay = () => pay(methodGroup);
   useEffect(() => {
     if (payErrorCode === 'not_signed_in') navigateStatic(signInHref());
+    if (payErrorCode === 'link_already_paid') void loadInvoice(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [payErrorCode]);
 
@@ -458,8 +460,9 @@ function CheckoutBody() {
     setCancelling(true);
     const client = authClient();
     if (!client) { setCancelling(false); return; }
-    await cancelPaymentInvoice(client, paymentId);
+    const result = await cancelPaymentInvoice(client, paymentId);
     setCancelling(false);
+    setCancelError(result.ok ? null : result.error);
     void loadInvoice();
   };
 
@@ -714,7 +717,7 @@ function CheckoutBody() {
           {payError && (
             <div className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 space-y-2">
               <p className="text-sm text-destructive">{payError}</p>
-              {(payErrorCode === 'payment_not_pending' || payErrorCode === 'flutterwave_error' || payErrorCode === 'unknown') && (
+              {(payErrorCode === 'payment_not_pending' || payErrorCode === 'link_opening' || payErrorCode === 'link_check_unreachable' || payErrorCode === 'flutterwave_error' || payErrorCode === 'unknown') && (
                 <button
                   type="button"
                   className="text-xs text-destructive underline underline-offset-2"
@@ -725,6 +728,8 @@ function CheckoutBody() {
               )}
             </div>
           )}
+
+          {cancelError && <p className="text-sm text-destructive" role="alert">{cancelError}</p>}
 
           {/* Secondary actions */}
           <div className="flex flex-wrap gap-3 pt-1">
@@ -815,6 +820,13 @@ function CheckoutBody() {
                   </Button>
                 )}
               </div>
+            )}
+
+            {invoice.late_payment && (
+              <p className="rounded-2xl border border-border bg-card p-4 text-sm text-foreground" role="status">
+                {naira(invoice.late_payment.amount_minor)} came in after this invoice closed.{' '}
+                {invoice.late_payment.returned ? 'We have returned it.' : 'We received it and will return it.'}
+              </p>
             )}
 
             {isCancelled && (

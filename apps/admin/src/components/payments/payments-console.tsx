@@ -38,6 +38,7 @@ import {
 } from '../admin-ui';
 import { OnThisPage } from '../on-this-page';
 import { RefundsPanel } from './refunds-panel';
+import { LatePaymentsPanel } from './late-payments-panel';
 import { RecordCode, RecordPeople } from '../record-code';
 
 function rpcClient(): AdminRpcClient | null {
@@ -221,6 +222,8 @@ export function PaymentsConsole() {
 
       <OnThisPage>
       <RefundsPanel />
+
+      <LatePaymentsPanel />
 
       <Panel
         id="payment-list"

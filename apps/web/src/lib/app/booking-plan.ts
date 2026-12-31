@@ -13,6 +13,7 @@ import type { AskAlertSupabase } from '@askalert/db';
 import { z } from 'zod';
 import { fetchPaymentCheck } from './payout-parts';
 import { jobQuoteSchema, type JobQuoteItem } from './job-quote';
+import { linkProblem, rpcAfterLinkCheck } from './link-check';
 
 function remote(client: AskAlertSupabase): SupabaseClient {
   return client as unknown as SupabaseClient;
@@ -284,7 +285,7 @@ const ERROR_TEXT: Record<string, string> = {
 export function friendlyError(message: string | undefined): { text: string; stale: boolean } {
   const code = Object.keys(ERROR_TEXT).find((c) => message?.includes(c));
   const stale = code === 'stale_state_version' || code === 'wrong_stage' || code === 'stale_state';
-  return { text: code ? ERROR_TEXT[code]! : 'That did not go through. Please try again.', stale };
+  return { text: linkProblem(message)?.text ?? (code ? ERROR_TEXT[code]! : 'That did not go through. Please try again.'), stale };
 }
 
 function activeChange(plan: BookingPlan, statuses: string[]) {
@@ -296,7 +297,7 @@ async function call(
   fn: string,
   args: Record<string, unknown>,
 ): Promise<ActionResult> {
-  const { error } = await remote(client).rpc(fn, args);
+  const { error } = await rpcAfterLinkCheck(client, fn, args);
   if (error) {
     const f = friendlyError(error.message);
     return { ok: false, stale: f.stale, error: f.text };
@@ -321,7 +322,7 @@ async function startPayment(
   plan: BookingPlan,
   purpose: string,
 ): Promise<ActionResult> {
-  const created = await remote(client).rpc('create_booking_payment', {
+  const created = await rpcAfterLinkCheck(client, 'create_booking_payment', {
     p_booking_id: plan.booking_id,
     p_purpose: purpose,
     p_idempotency_key: null,

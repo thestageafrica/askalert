@@ -5,6 +5,8 @@
  * still offers Continue payment, which is safe: choosing the quote and creating the payment are both
  * idempotent on the server, so a second tap reuses the open payment and never makes a second one.
  */
+import { linkProblem } from './link-check';
+
 export type CheckoutFailure = {
   code: string;
   text: string;
@@ -27,6 +29,8 @@ const KNOWN: Array<[RegExp, Omit<CheckoutFailure, 'code'>]> = [
 
 export function describeCheckoutFailure(message: string | null | undefined): CheckoutFailure {
   const raw = (message ?? '').trim();
+  const link = linkProblem(raw);
+  if (link) return { ...link, action: link.code === 'link_already_paid' ? 'none' : 'continue' };
   for (const [re, rest] of KNOWN) {
     if (re.test(raw)) return { code: raw.match(/[a-z]+(?:_[a-z]+)+/)?.[0] ?? 'known', ...rest };
   }

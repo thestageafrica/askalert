@@ -36,6 +36,8 @@ const MONEY = [
   'admin_support_queue', 'admin_support_note',
   // Finance gives the prizes out (Prompt 166).
   'admin_prize_fulfil',
+  // Money that came in late goes back by hand, and a booking paid twice (536).
+  'admin_late_payments', 'admin_record_late_return', 'admin_clear_paid_twice',
   // The dashboard gives finance the money numbers only, and a vendor's records give finance the payments only (525 and 526).
   'admin_dashboard', 'admin_vendor_records',
   // The numbers on their own menu, what recruiting costs, and recruiter rewards, which finance pays (Prompt D).

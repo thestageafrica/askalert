@@ -21,6 +21,7 @@ import { NO_PAYMENT_FAILURE, describeCheckoutFailure } from '../../lib/app/check
 import { StageBar } from './stage-bar';
 import { CheckoutFlow, type CheckoutStart, type CheckoutTarget } from '../app/checkout-flow';
 import { chooseSplit } from '../../lib/app/payout-parts';
+import { linkProblem } from '../../lib/app/link-check';
 import { PayoutPartsCard } from './payout-parts';
 import { SupportId } from '../app/support-id';
 import { NextActionCard } from './next-action-card';
@@ -202,8 +203,11 @@ export function BookingPanel({ requestId, vendorName, reference, onBooking, turn
     if (!plan || !pay || !['pay_balance', 'pay_service'].includes(pay.key)) {
       return { ok: false, failure: { code: 'payment_not_due', text: 'This payment is not due any more. Close this and check your booking.', action: 'none' } };
     }
-    if (!(await chooseSplit(client, plan.booking_id, startPct))) {
-      return { ok: false, failure: describeCheckoutFailure('plan_changed') };
+    const refused = await chooseSplit(client, plan.booking_id, startPct);
+    if (refused) {
+      const link = linkProblem(refused);
+      if (link?.code === 'link_already_paid') void refresh();
+      return { ok: false, failure: describeCheckoutFailure(link ? link.code : 'plan_changed') };
     }
     const result = await runBookingAction(client, plan, pay, { splitChosen: true });
     if (result.ok) return 'paymentId' in result && result.paymentId ? { ok: true, paymentId: result.paymentId } : { ok: false, failure: NO_PAYMENT_FAILURE };

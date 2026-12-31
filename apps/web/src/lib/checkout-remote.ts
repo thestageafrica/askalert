@@ -12,6 +12,7 @@
 import { z } from 'zod';
 import { jobQuoteSchema } from './app/job-quote';
 import { planSchema } from './app/payout-parts';
+import { linkProblem, rpcAfterLinkCheck } from './app/link-check';
 import type { AskAlertSupabase } from '@askalert/db';
 
 function remote(client: AskAlertSupabase) {
@@ -94,6 +95,8 @@ const invoiceSchema = z.object({
   job_price_minor:      z.number().int().nullable().optional(),
   credited_fee_minor:   z.number().int().nullable().optional(),
   extra_total_minor:    z.number().int().nullable().optional(),
+  /** Money that came in after this invoice closed. */
+  late_payment:         z.object({ amount_minor: z.number().int(), returned: z.boolean() }).optional(),
   extra_work:           z.array(z.object({
     id:              z.string(),
     amount_minor:    z.number().int(),
@@ -131,12 +134,14 @@ export async function createPaymentInvoice(
   refIds: Record<string, string> = {},
   mode: 'buyer' | 'vendor' = 'buyer',
 ): Promise<{ ok: true; paymentId: string; payNumber: string; totalMinor: number } | { ok: false; error: string }> {
-  const { data, error } = await remote(client).rpc('create_payment_invoice', {
+  const { data, error } = await rpcAfterLinkCheck(client, 'create_payment_invoice', {
     p_purpose: purpose,
     p_ref_ids: refIds,
     p_mode: mode,
   });
   if (error) {
+    const link = linkProblem(error.message);
+    if (link) return { ok: false, error: link.text };
     if (error.message?.includes('invalid_purpose')) return { ok: false, error: 'This payment type is not available.' };
     if (error.message?.includes('pack_unavailable')) return { ok: false, error: 'That pack is no longer offered. Choose another.' };
     if (error.message?.includes('invalid_amount'))  return { ok: false, error: 'Could not compute payment amount.' };
@@ -181,8 +186,10 @@ export async function renewExpiredPayment(
   client: AskAlertSupabase,
   paymentId: string,
 ): Promise<{ ok: true; paymentId: string } | { ok: false; error: string }> {
-  const { data, error } = await remote(client).rpc('renew_expired_payment', { p_payment_id: paymentId });
+  const { data, error } = await rpcAfterLinkCheck(client, 'renew_expired_payment', { p_payment_id: paymentId });
   if (error) {
+    const link = linkProblem(error.message);
+    if (link) return { ok: false, error: link.text };
     if (error.message?.includes('already_paid')) return { ok: false, error: 'This was already paid.' };
     if (error.message?.includes('payment_not_allowed_now')) return { ok: false, error: 'This payment is not due any more.' };
     return { ok: false, error: 'Could not make a new invoice. Please try again.' };
@@ -197,10 +204,12 @@ export async function cancelPaymentInvoice(
   client: AskAlertSupabase,
   paymentId: string,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  const { data: _, error } = await remote(client).rpc('cancel_payment_invoice', {
+  const { error } = await rpcAfterLinkCheck(client, 'cancel_payment_invoice', {
     p_payment_id: paymentId,
   });
   if (error) {
+    const link = linkProblem(error.message);
+    if (link) return { ok: false, error: link.text };
     if (error.message?.includes('invoice_not_cancellable')) return { ok: false, error: 'This invoice cannot be cancelled.' };
     return { ok: false, error: 'Could not cancel invoice.' };
   }
@@ -300,6 +309,8 @@ export async function initiatePaymentAttempt(
     if (httpStatus === 401 || code === 'no_token' || code === 'invalid_token') {
       return { ok: false, error: 'Please sign in again.', code: 'not_signed_in' };
     }
+    const link = linkProblem(code);
+    if (link) return { ok: false, error: link.text, code };
     if (code === 'invoice_expired') return { ok: false, error: 'This invoice has expired.', code: 'invoice_expired' };
     if (code === 'payment_not_pending') {
       // pending_payment = valid invoice but edge fn rejected it (outdated deploy) → retryable

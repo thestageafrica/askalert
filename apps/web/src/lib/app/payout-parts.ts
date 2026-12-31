@@ -2,6 +2,7 @@
 import { z } from 'zod';
 import type { AskAlertSupabase } from '@askalert/db';
 import { PAYOUT_PARTS_COPY as COPY, type PayoutTrigger } from '@askalert/core';
+import { rpcAfterLinkCheck } from './link-check';
 
 const trigger = z.enum(['start', 'buyer_ok', 'done', 'after_done', 'staff']);
 const stage = z.object({ name: z.string(), pct: z.number().int(), trigger });
@@ -67,8 +68,9 @@ export const fetchPaymentCheck = (client: AskAlertSupabase, target: { quoteId: s
     // Left out at zero, so the call also works before migration 498 is applied.
     ...(startPct > 0 ? { p_start_pct: startPct } : {}),
   }, checkSchema);
-export const chooseSplit = (client: AskAlertSupabase, bookingId: string, startPct: number) =>
-  run(client, 'buyer_choose_split', { p_booking_id: bookingId, p_start_pct: startPct });
+/** Null when the choice is kept, else why not. */
+export const chooseSplit = async (client: AskAlertSupabase, bookingId: string, startPct: number): Promise<string | null> =>
+  (await rpcAfterLinkCheck(client, 'buyer_choose_split', { p_booking_id: bookingId, p_start_pct: startPct })).error?.message ?? null;
 export const fetchPayoutParts = (client: AskAlertSupabase, bookingId: string) => read(client, 'booking_payout_parts', { p_booking_id: bookingId }, partsSchema);
 export const agreePart = (client: AskAlertSupabase, partId: string) => run(client, 'buyer_part_ok', { p_payout_id: partId });
 export const markPartReady = (client: AskAlertSupabase, partId: string) => run(client, 'vendor_part_ready', { p_payout_id: partId });

@@ -5,6 +5,7 @@ import { z } from 'zod';
 import type { AppRequest, AppRequestDetail, InvolvementMode, Quote, RequestStatus } from './types';
 import { NO_PAYMENT_FAILURE, describeCheckoutFailure, type CheckoutFailure } from './checkout-start';
 import { CONFIRM_JOB } from '../wording/confirm-job';
+import { linkProblem, rpcAfterLinkCheck } from './link-check';
 
 function remote(client: AskAlertSupabase): SupabaseClient {
   return client as unknown as SupabaseClient;
@@ -717,7 +718,7 @@ export async function checkoutRemoteBuyerQuote(
     typeof crypto !== 'undefined' && 'randomUUID' in crypto
       ? `checkout:${quoteId}:${crypto.randomUUID()}`
       : `checkout:${quoteId}:${Date.now()}`;
-  const { data, error } = await remote(client).rpc('buyer_checkout_quote', {
+  const { data, error } = await rpcAfterLinkCheck(client, 'buyer_checkout_quote', {
     p_quote_id: quoteId,
     p_idempotency_key: idempotencyKey,
     // Left out at zero, so the call also works before migration 498 is applied.
@@ -992,6 +993,8 @@ export async function initiateRemotePayment(
       if (httpStatus === 401 || code === 'no_token' || code === 'invalid_token') {
         return { ok: false, error: 'Please sign in again.', code: 'not_signed_in' };
       }
+      const link = linkProblem(code);
+      if (link) return { ok: false, error: link.text, code };
       if (code === 'payments_not_configured' || httpStatus === 503) {
         return { ok: false, error: 'Payments are not available yet. Please try again later.', code: 'payments_not_configured' };
       }

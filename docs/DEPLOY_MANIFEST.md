@@ -1,4 +1,4 @@
-# Deploy manifest: five rounds
+# Deploy manifest: six rounds
 
 **Where it stands on 31 December 2026**
 
@@ -10,10 +10,11 @@
 | Plug follow-up | 520 | In round 4 | Must be applied before `plug_enabled` is switched on. Goes out with rounds 4 and 5 |
 | Round 4 | 520 to 530 | See "DEPLOY DAY" | **Next, together with round 5.** Not pushed, applied or deployed |
 | Round 5 | 531 to 535 | See "DEPLOY DAY" | **Next, together with round 4.** Not pushed, applied or deployed |
+| Round 6 | 536 | See "ROUND 6" at the end | **After** rounds 4 and 5 are live. Not in the Deploy Day commit |
 
 **GitHub main now:** `38484ddc18d9e9c79f5f323c87407936de2361fe`, the third round's commit. Rounds 4 and 5 come after it, as one normal push: never force one.
 
-The local branches `deploy/round-2` and `deploy/round-3` name the two commits.
+The local branches `deploy/round-2` and `deploy/round-3` name the two commits. `deploy/round-4-5` names the Deploy Day commit, `1c826e035effe9266fd04bcf7873931d3bbbbe5b`: push that one, not the newest one on main.
 
 # DEPLOY DAY: rounds 4 and 5 together, migrations 520 to 535
 
@@ -797,3 +798,44 @@ The commands A to E are the same as in round 4.
 - `prize_draw_enabled` stays off. `PRIZE_WINNER_KEY` is not needed yet.
 - No template is sent to Meta by the deploy. See [META_TEMPLATE_SUBMISSION.md](META_TEMPLATE_SUBMISSION.md).
 - New public functions, on the allow list with a reason: `channel_public` and `channel_click`.
+
+# ROUND 6: late payments, migration 536
+
+**After rounds 4 and 5 are live and their checks passed.** Nothing here is pushed, applied or deployed. This round changes when a payment is marked paid, failed or closed, and when a payout waits. It changes no fee, payout or refund amount.
+
+- **Commit to deploy.** This prints it:
+
+  ```powershell
+  git log -1 --diff-filter=A --format=%H -- docs/PREFLIGHT_536.sql
+  ```
+
+- **Production database before this round:** at migration 535.
+- **Not done yet:** the full database check on this commit, and the test of the end time of a payment page with the test key ([LATE_PAYMENT_RUNBOOK.md](LATE_PAYMENT_RUNBOOK.md), part 4).
+
+## The order, round 6
+
+Do it in one quiet hour, steps 4 to 6 straight after each other. Between them, a buyer who opened a payment page and then wants to change the payment is refused with a general message. Paying itself keeps working.
+
+| Step | Do | You must see |
+|---|---|---|
+| 0 | In a clean copy of the commit: `pnpm verify:db`, `node scripts/mock-guard.mjs --force`, `node scripts/check-bundles.mjs`, `pnpm build`. Take a database backup | All pass |
+| 1 | `select max(version) from supabase_migrations.schema_migrations;` | `20261211000535` |
+| 2 | `docs/PREFLIGHT_536.sql` in the SQL editor. It only reads | First line `TOTAL: 26 yes, 0 no`. Any "no": do not push |
+| 3 | Dry run: `pnpm exec supabase db push --remote --dry-run` | Exactly one file, `20261211000536_late_payments.sql` |
+| 4 | The migration: `pnpm exec supabase db push --remote` | Applied, no error |
+| 5 | The functions, below | All deployed, and Health shows no new problem |
+| 6 | Push the commit to main. Cloudflare builds admin and web | L01 to L06 in [BROWSER_CHECKLIST.md](BROWSER_CHECKLIST.md) |
+
+```powershell
+npx supabase functions deploy check-payment-link initiate-payment --project-ref krrvatcjgytdbsiyvqyh
+```
+
+| Function | Why |
+|---|---|
+| `check-payment-link` | **New.** Asks Flutterwave whether an old payment page was paid, and closes it. Signed-in buyers only, for their own payment |
+| `initiate-payment` | One page for two taps, an older page is checked and closed first, and every page has an end time |
+
+- `process-jobs`, `verify-payment` and `reconcile-payment` need no deploy. The database decides what a late charge means.
+- No new secret, library or switch.
+
+**To undo it:** put the older web app and `initiate-payment` back first, then run the rollback file. The list of late payments and of bookings paid twice is lost, so it must be empty first.

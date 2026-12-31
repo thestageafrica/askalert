@@ -1,6 +1,7 @@
 /** Ivy Club: Import is read in buyer mode and Export in vendor mode. Every figure comes from the server. */
 import { z } from 'zod';
 import { authClient } from '../auth/supabase-auth';
+import { linkProblem, rpcAfterLinkCheck } from './link-check';
 
 export type ClubSide = 'import' | 'export';
 
@@ -256,8 +257,8 @@ export const clubMessage = (raw: string): string =>
 export async function clubCall(fn: string, args: Record<string, unknown> = {}): Promise<{ data: unknown; error: string | null }> {
   const client = authClient();
   if (!client) return { data: null, error: 'Connect your account to continue.' };
-  const res = await (client as unknown as { rpc: (n: string, p: Record<string, unknown>) => Promise<{ data: unknown; error: { message: string } | null }> }).rpc(fn, args);
-  return { data: res.data, error: res.error ? clubMessage(res.error.message) : null };
+  const res = await rpcAfterLinkCheck(client, fn, args);
+  return { data: res.data, error: res.error ? (linkProblem(res.error.message)?.text ?? clubMessage(res.error.message)) : null };
 }
 
 /** Like clubRead, but tells "could not load" apart from "nothing there". */

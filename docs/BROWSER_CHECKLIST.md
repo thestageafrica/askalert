@@ -258,6 +258,19 @@ Use a real Android phone with Chrome for P01 to P06, signed in as a buyer with a
 
 The other Prize Draw states cannot be seen in production while its switch is off. They are checked with test data on a computer.
 
+## Late payments and replaced payments (after 536)
+
+Only while payments are in test mode. Use a test buyer and a test booking.
+
+| Step | Page | Who | Do | You should see | Screenshot |
+|---|---|---|---|---|---|
+| L01 | A booking that waits for payment | Test buyer | Tap Pay, wait for the Flutterwave page, go back without paying, choose another split and continue | A new invoice with the new amounts, after a short wait. The old Flutterwave page, opened again, cannot be paid | Old page |
+| L02 | The same | Test buyer | Tap Pay twice, very fast | One Flutterwave page | None |
+| L03 | The same | Test buyer | Pay the test card on the Flutterwave page. In a second tab that was open before, choose another split | "This was already paid, so nothing changed." The booking is paid once | Second tab |
+| L04 | The invoice | Test buyer | Make a new invoice, tap Pay, then Cancel invoice in a second tab | The invoice is cancelled, or one clear line says why not | None |
+| L05 | Admin, Payments, Late payments | Super admin, finance, then operations | Open it | "Nothing to return", or the list. Operations can read, and the buttons say who to ask | Page |
+| L06 | The same, only if a row is there | Finance | Follow [LATE_PAYMENT_RUNBOOK.md](LATE_PAYMENT_RUNBOOK.md) | The row moves to Returned with the refund number, and the buyer's invoice says "We have returned it." | Page |
+
 ## If a step fails
 
 Write down the step number, the time, the account type (not the name), and what you saw. Take the screenshot. Do not retry a payment.

@@ -31,6 +31,8 @@ export const ACTIONS = {
   admin_mark_payment_settled: SUPER_FINANCE,
   admin_mark_payout_paid_manually: SUPER_FINANCE,
   admin_mark_refunded_manually: SUPER_FINANCE,
+  admin_record_late_return: SUPER_FINANCE,
+  admin_clear_paid_twice: SUPER_FINANCE,
   admin_message_request_buyer: STAFF,
   admin_moderation_decide: STAFF,
   admin_moderation_mark: SUPPORT,

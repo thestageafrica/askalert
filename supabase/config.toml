@@ -86,6 +86,10 @@ verify_jwt = false
 [functions.initiate-payment]
 verify_jwt = false
 
+# Preflight carries no token; user JWT verified inside via verifyUser(), then the payment's owner is checked.
+[functions.check-payment-link]
+verify_jwt = false
+
 # Preflight carries no token; admin JWT verified inside via verifyUser() + user_roles check.
 [functions.publish-avatar]
 verify_jwt = false

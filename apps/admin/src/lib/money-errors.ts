@@ -18,6 +18,8 @@ const RULES: ReadonlyArray<[RegExp, string, { href: string; label: string }?]> =
   [/permission_denied/, 'Your admin role cannot do this. Ask an operations or super admin.'],
   [/payout_not_eligible|not_eligible/, 'The booking is not finished, so this payout cannot be released yet.'],
   [/refund_not_finished/, 'A refund on this payment has not reached the buyer yet. Send the refund first, then release what is left.'],
+  [/booking_paid_twice/, 'This booking was paid twice, so its payouts wait until that is cleared.', { href: '/payments/#late-payments', label: 'Open late payments' }],
+  [/reference_required/, 'Enter the Flutterwave refund number (3 to 80 characters). Never an account number.'],
   [/vendor_suspended/, 'This vendor is suspended, so the part waits. Decide the suspension first.'],
   [/part_not_open/, 'This part is already released, paid or cancelled. Refresh the page.'],
   [/staff_release_off/, 'Staff cannot make a part due early. A super admin can allow it under Usage costs and limits.'],
