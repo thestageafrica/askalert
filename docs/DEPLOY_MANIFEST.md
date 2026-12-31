@@ -11,7 +11,7 @@
 | Round 4 | 520 to 530 | See "DEPLOY DAY" | **Live**, together with round 5 |
 | Round 5 | 531 to 535 | See "DEPLOY DAY" | **Live**, together with round 4 |
 | Round 6 | 536 | `0eeb7c9` | **Live.** Production is at 536 |
-| Round 7 | 537 to 543 | See "ROUND 7" at the end | **Next.** Not pushed, applied or deployed. Everything new starts off |
+| Round 7 | 537 to 545 | See "ROUND 7" at the end | **Next.** Not pushed, applied or deployed. Everything new starts off |
 
 **GitHub main now:** `0eeb7c9`, the round 6 commit. Round 7 comes after it, as one normal push: never force one.
 
@@ -841,14 +841,14 @@ npx supabase functions deploy check-payment-link initiate-payment --project-ref 
 
 **To undo it:** put the older web app and `initiate-payment` back first, then run the rollback file. The list of late payments and of bookings paid twice is lost, so it must be empty first.
 
-# ROUND 7: test fixes, account states, trust, announcements, Admin mail, the blog and new home screens, migrations 537 to 543
+# ROUND 7: test fixes, account states, trust, announcements, Admin mail, the blog, new home screens, editable limits and refund status, migrations 537 to 545
 
 Nothing here is pushed, applied or deployed. Nothing here changes a price, a fee, a payout or a refund amount. With `trust_enforce` on, a reward or a payout of a flagged account can wait for a person to look; that switch is off.
 
 - **Commit to deploy.** This prints it:
 
   ```powershell
-  git log -1 --diff-filter=A --format=%H -- docs/PREFLIGHT_537_TO_543.sql
+  git log -1 --diff-filter=A --format=%H -- docs/PREFLIGHT_537_TO_545.sql
   ```
 
 - **Production database before this round:** at migration 536.
@@ -860,25 +860,26 @@ Nothing here is pushed, applied or deployed. Nothing here changes a price, a fee
 |---|---|---|
 | 0 | In a clean copy of the commit: `pnpm verify:db`, `node scripts/mock-guard.mjs --force`, `node scripts/check-bundles.mjs`, `pnpm build`. Take a database backup | All pass |
 | 1 | `select max(version) from supabase_migrations.schema_migrations;` | `20261211000536` |
-| 2 | `docs/PREFLIGHT_537_TO_543.sql` in the SQL editor. It only reads | First line `TOTAL: 176 yes, 0 no`. Any "no": do not push |
-| 3 | Dry run: `pnpm exec supabase db push --remote --dry-run` | Exactly seven files, 537 to 543 |
+| 2 | `docs/PREFLIGHT_537_TO_545.sql` in the SQL editor. It only reads | First line `TOTAL: 188 yes, 0 no`. Any "no": do not push |
+| 3 | Dry run: `pnpm exec supabase db push --remote --dry-run` | Exactly nine files, 537 to 545 |
 | 4 | The migrations: `pnpm exec supabase db push --remote` | Applied, no error |
 | 5 | The functions, below | All deployed, and Health shows no new problem |
 | 6 | In Cloudflare, check that the web app has `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `NEXT_PUBLIC_SITE_URL` as variables of the running site too, not only of the build. The blog pages read them on each visit | The three names are there for Production |
-| 7 | Push the commit to main. Cloudflare builds admin and web | The checks "after 537" and "after 543" in [BROWSER_CHECKLIST.md](BROWSER_CHECKLIST.md) |
+| 7 | Push the commit to main. Cloudflare builds admin and web | The checks "after 537", "after 543" and "after 545" in [BROWSER_CHECKLIST.md](BROWSER_CHECKLIST.md) |
 
 ```powershell
-npx supabase functions deploy process-jobs account-security auth-sign-in vendor-bank unsubscribe admin-staff --project-ref krrvatcjgytdbsiyvqyh
+npx supabase functions deploy process-jobs refund-payment account-security auth-sign-in vendor-bank unsubscribe admin-staff --project-ref krrvatcjgytdbsiyvqyh
 ```
 
 | Function | Why |
 |---|---|
-| `process-jobs` | Sends Admin mail and announcements on WhatsApp, and leaves written dates alone when it hides phone numbers |
+| `process-jobs` | Sends Admin mail and announcements on WhatsApp, and leaves written dates alone when it hides phone numbers. Reads refund messages in both layouts and tries again when Flutterwave is away |
+| `refund-payment` | Check status: the real reason on a failure, one log line for each Flutterwave call, and an answer that is not 200 when it fails |
 | `account-security`, `auth-sign-in`, `vendor-bank` | Note a sign-in or a bank change as a trust signal, only while `trust_enabled` is on |
 | `unsubscribe` | Knows the new "Offers and news" group |
 | `admin-staff` | Knows the new role, content writer |
 
-## Migrations, round 7 (7)
+## Migrations, round 7 (9)
 
 | Number | What | Rollback loses |
 |---|---|---|
@@ -889,9 +890,15 @@ npx supabase functions deploy process-jobs account-security auth-sign-in vendor-
 | 541 | Admin mail | The sent list. The copies in the audit log stay |
 | 542 | The blog and the content writer role | The posts, and the staff access of every content writer |
 | 543 | A date or a time in a message is no longer hidden as "[number hidden]" | Nothing |
+| 544 | The limits of 537 to 543 become settings, each with help, a default and Reset to default | The changed values of the settings that were not in Admin before. The mail, announcement and trust numbers are put back in their old place |
+| 545 | Refund status: the last error, late refunds marked, a refund message found by our reference. Status only, no amount | The last error text |
 
 - New scheduled jobs, all light: account cleanup (Sunday), trust run (every 10 minutes), trust, mail and blog cleanup (nightly), announcements (every 2 minutes), blog publish (every 5 minutes). Each ends at once when its switch is off or there is nothing to do.
 - Running 537 back leaves four functions with the corrected `where`, on purpose: production refuses an update without one.
+
+- **544 and the apps belong together.** Between the migrations and the new admin app, the old Save buttons of the Mail, Announcements and Trust settings give an error. Nothing else is affected.
+- **545 before `refund-payment` and `process-jobs`.** The new functions send the reason of a failed check to a database function that 545 makes. The old functions keep working after 545.
+- **In Flutterwave test mode** a refund with the plain status "completed" is now Done. In live mode it still is not: there it means accepted, not paid out.
 
 ## Switches, secrets and settings, round 7
 
@@ -906,4 +913,4 @@ npx supabase functions deploy process-jobs account-security auth-sign-in vendor-
 
 - No new library. The legal items are in [LEGAL_WORDING_NEEDED.md](LEGAL_WORDING_NEEDED.md), "Round 7".
 
-**To undo it:** switch the new switches off first. Then put the older web and admin apps and the six functions back, then run the rollback files from 543 down to 537.
+**To undo it:** switch the new switches off first. Then put the older web and admin apps and the seven functions back, then run the rollback files from 545 down to 537.

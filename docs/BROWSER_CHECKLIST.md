@@ -303,6 +303,15 @@ On an Android phone in Chrome, after the web and admin apps are live. Close ever
 | N05 | Leads | The same | Tap Send quote on a new lead, wait one minute without typing | The form opens at once. Photos, earlier versions and the reference stay on the page | Lead |
 | N06 | Chat | Test buyer and vendor | Send "Come on 20 December 2026 at 10:00", then a phone number | The date and time stay. The phone number is hidden | Chat |
 
+## Editable limits and refund status (after 545)
+
+| Step | Page | Who | Do | You should see | Screenshot |
+|---|---|---|---|---|---|
+| O01 | Admin, Mail | Super admin | In Limits, set "Emails a day from Admin mail" to 101 and save with a reason | Refused, with the words about your email provider | Message |
+| O02 | The same | Super admin | Set it to 30, save, then Reset to default | 30, then 40 again. The composer shows "0 of 40 sent today" | Page |
+| O03 | The same | Operations | Open the page | The numbers are not editable | None |
+| O04 | Admin, Payments, Refunds to send | Super admin | Press Check status on the refund that says Sending | It leaves the list and is under Recently sent, or a message says exactly what Flutterwave answered, with "Last checked" | Row |
+
 ## If a step fails
 
 Write down the step number, the time, the account type (not the name), and what you saw. Take the screenshot. Do not retry a payment.

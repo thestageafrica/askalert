@@ -1,4 +1,4 @@
--- PREFLIGHT for the pending migrations 537 to 543. READ-ONLY: one SELECT, it changes nothing.
+-- PREFLIGHT for the pending migrations 537 to 545. READ-ONLY: one SELECT, it changes nothing.
 -- Paste all of it in the Supabase SQL editor of the production project and run it BEFORE the push. Set the row limit to "No limit".
 -- The result holds function names and yes or no. No function text and no personal data.
 --
@@ -9,13 +9,16 @@
 --   same_as_test_copy  no, with matches yes: something else in the function differs, but not the part that changes. Good to know.
 --
 -- The editor may warn about words such as update or delete: they are in the quoted search text, which is only compared.
--- Made from the migrations by comparing a test database at 536 with one at 543. Valid only while production is at migration 536 (docs/DEPLOY_MANIFEST.md, "ROUND 7").
+-- Made from the migrations by comparing a test database at 536 with one at 545. Valid only while production is at migration 536 (docs/DEPLOY_MANIFEST.md, "ROUND 7").
 with expected (kind, first_migration, fn, src_md5, needles) as (values
+  ('part', '544', 'public.admin_get_usage_settings()', '4fc055fd4099ee9fe0de7e7dd02129d9', array[$pf$'min', s.min_minor, 'max', s.max_minor,$pf$]),
   ('whole', '537', 'public.admin_plug_share_text()', '9034caea7077cd31c13af0fe24e1961e', null::text[]),
   ('part', '537', 'public.admin_publish_plan(text,integer,integer,jsonb,text)', '98c3a1403b9598a24b0e36f734058ffc', array[$pf$'\d+ requests', coalesce(v_limits ->> 'requestsPerMonth', '0') || ' requests')$pf$]),
+  ('part', '545', 'public.admin_refund_queue()', 'd6577faad291b66b2672e5e648e2bcdd', array[$pf$a.provider_status, a.checked_at,$pf$, $pf$'check_after_minutes', s.check_after_minutes,$pf$]),
   ('part', '537', 'public.admin_save_channel_setting(text,text,text)', 'b9dc8f1e7826610778bcb0dbe8f15138', array[$pf$  if p_key = 'channel_link' then
     if v_value <> ''$pf$, $pf$invite_text = case when p_key = 'invite_text' then v_value else invite_text end, updated_at = now();$pf$]),
   ('part', '537', 'public.admin_save_price(text,integer,text)', 'c570d0911b41be05ed7063be74e7e533', array[$pf$'\d+ requests', p_value || ' requests')$pf$]),
+  ('part', '544', 'public.admin_save_usage_setting(text,integer,text)', '7af7ff0df7dba08e7f8426c1cc22d384', array[$pf$  if s.buckets is not null then$pf$]),
   ('part', '538', 'public.ask_vendor_open(uuid,uuid)', 'bfc20bf68a066bd56be2479c834d44dc', array[$pf$v.status = 'approved'$pf$]),
   ('part', '537', 'public.buyer_list_request_timeline_pre97(uuid)', '3f6800eb87e3554b6e89a5080888a3e6', array[$pf$v_quotes::text || ' quotes ready'$pf$, $pf$'Asked ' || v_contacted::text || ' vendors'$pf$, $pf$'Usually 1 to 2 hours in Lekki.'$pf$, $pf$'next_action', 'Wait, or widen the search if it takes too long',
       'next_action_kind', 'widen'$pf$]),
@@ -34,6 +37,8 @@ with expected (kind, first_migration, fn, src_md5, needles) as (values
   ('part', '537', 'public.plug_reward_take_back(uuid)', '36e28b588f98e2e4833e4fc557de68d8', array[$pf$update public.plug_budget set spent_minor = greatest(spent_minor - v_back, 0), updated_at = v_now;$pf$]),
   ('part', '539', 'public.plug_reward_vest(uuid)', 'a84c002069dc09ed8449277fbbaeba8b', array[$pf$  if w.id is null then return; end if;$pf$]),
   ('whole', '537', 'public.plug_share_text()', '89028bd34b4b56611736493adf626936', null::text[]),
+  ('part', '544', 'public.price_record_change(text,text,text,text)', '5b67a3fc242ab5d73b4cf18e261d4a39', array[$pf$perform public.notify_admins('system', 'A price setting was changed', 'Open Pricing to see what changed and why.',
+      'price', p_key, '/admin/pricing/',$pf$]),
   ('part', '539', 'public.prize_freeze(uuid)', '5b3cddc6e7aeba1180a46e1e73742732', array[$pf$  for v_user in select distinct user_id from public.prize_entries where campaign_id = c.id and status = 'ACTIVE' loop$pf$]),
   ('part', '538', 'public.prize_refresh(uuid,uuid,boolean)', '3331dcbde1fe399373d7ca47fa875af4', array[$pf$  if p_final or not v_ok then return; end if;$pf$]),
   ('part', '539', 'public.prize_tickets(uuid)', '5e3587df7493a5a48193dd8d58954438', array[$pf$campaign_id = p_campaign and status = 'ACTIVE'$pf$]),
@@ -44,6 +49,10 @@ with expected (kind, first_migration, fn, src_md5, needles) as (values
   ('part', '538', 'public.request_second_step()', '7246e0b52bba31f48ceb934ae8e6b583', array[$pf$'/rpc/admin_accept_invitation') then$pf$]),
   ('part', '537', 'public.schedule_runs_note()', '74f4891e836952ae8c11b18fec60a659', array[$pf$(select max(runid) + 1 from fresh), 0))$q$;$pf$]),
   ('part', '538', 'public.second_step_state(uuid,uuid,text,boolean)', '6aea16a421b90a6ed5f214c007525c64', array[$pf$as frozen)$pf$, $pf$'ok', not frozen and ($pf$, $pf$when frozen then 'frozen'$pf$, $pf$(not enrolled and not p_password)$pf$, $pf$when p_password then 'code'$pf$]),
+  ('whole', '545', 'public.service_refund_checked(uuid,boolean)', 'a8f309d8399f4227a8d9ed94a028b220', null::text[]),
+  ('part', '545', 'public.service_refund_provider_status(uuid,text,text)', '775258e4839230dfa3ec9b3d4453306f', array[$pf$  if public.refund_status_is_paid(p_status) then
+    update public.refund_attempts set provider_status = left(lower(p_status), 60), checked_at = timezone('utc', now()) where id = a.id;$pf$, $pf$provider_status = left(lower(coalesce(p_status, '')), 60), checked_at = timezone('utc', now())
+   where id = a.id;$pf$]),
   ('part', '540', 'public.service_set_notification_pref(uuid,text,text,text,boolean)', 'd9d31d91b2393797843395bdc3de6b01', array[$pf$p_group not in ('quotes', 'booking', 'messages', 'reminders')$pf$, $pf$  insert into public.notification_channel_prefs (user_id, mode) values (p_user_id, p_mode)$pf$]),
   ('part', '542', 'public.staff_invitation_create(uuid,text,text,text,text)', '2b04eb5d15f0a0e43276be379d99e52c', array[$pf$'admin_support', 'admin_readonly')$pf$]),
   ('part', '542', 'public.staff_list(uuid)', '64fe1cb6e7650eebc09d6b330202c27b', array[$pf$'admin_support', 'admin_readonly')$pf$, $pf$'admin_support', 'admin_readonly'],$pf$]),
@@ -96,9 +105,13 @@ with expected (kind, first_migration, fn, src_md5, needles) as (values
   ('new', '542', 'public.admin_post_save(uuid,jsonb,boolean)', null, null),
   ('new', '542', 'public.admin_post_status(uuid,text,text,timestamp with time zone)', null, null),
   ('new', '542', 'public.admin_posts(text,timestamp with time zone)', null, null),
+  ('new', '544', 'public.admin_reset_trust_rule(text,text)', null, null),
+  ('new', '544', 'public.admin_reset_usage_setting(text,text)', null, null),
   ('new', '540', 'public.admin_save_announcement(uuid,jsonb)', null, null),
   ('new', '540', 'public.admin_save_announcement_settings(integer,integer,integer,text[],text)', null, null),
+  ('new', '544', 'public.admin_save_announcement_sites(text[],text)', null, null),
   ('new', '542', 'public.admin_save_blog_settings(boolean,text)', null, null),
+  ('new', '544', 'public.admin_save_mail_address(text,text)', null, null),
   ('new', '541', 'public.admin_save_mail_settings(integer,integer,text,text)', null, null),
   ('new', '537', 'public.admin_save_platform_area(text,text)', null, null),
   ('new', '539', 'public.admin_save_trust_retention(integer,integer,text)', null, null),
@@ -167,6 +180,8 @@ with expected (kind, first_migration, fn, src_md5, needles) as (values
   ('new', '542', 'public.post_problem(posts)', null, null),
   ('new', '542', 'public.post_writers_publish()', null, null),
   ('new', '541', 'public.rich_text_problem(text,text)', null, null),
+  ('new', '545', 'public.service_refund_attempt_by_reference(text)', null, null),
+  ('new', '545', 'public.service_refund_checked(uuid,boolean,text)', null, null),
   ('new', '540', 'public.set_my_offers(text,boolean)', null, null),
   ('new', '539', 'public.trust_apply(uuid)', null, null),
   ('new', '539', 'public.trust_bank_note(uuid,text)', null, null),
