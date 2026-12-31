@@ -292,6 +292,17 @@ On an Android phone in Chrome, after the web and admin apps are live. Close ever
 | S01 | Admin, Settings, Community and Channel | Super admin | Paste the real Channel link, then the real group link with its ?mode= end. Save each one | Saved, and shown without the end part. A wrong link says what is wrong with it | None |
 | S02 | Admin, Usage costs and limits, Plug Track | Super admin | Look at the invite words, type a place in "Area", save, look, then empty it and save | With an empty place the sentence still reads well | Preview |
 
+## Buyer home, vendor home, bookings and leads (after 543)
+
+| Step | Page | Who | Do | You should see | Screenshot |
+|---|---|---|---|---|---|
+| N01 | Buyer home | Test buyer with a booking | Open it, then tap a row under "Needs you" | The request opens on the right step. Titles are plain words, with no "Mode:" line | Page |
+| N02 | Vendor home | Approved test vendor | Close "You are approved", then sign in on another phone | It does not come back on either phone | None |
+| N03 | Vendor home | The same | Compare "Leads to answer" with the Open tab, then tap an upcoming job | The same number, and that job opens, not the list | Page |
+| N04 | Bookings | The same | Open Needs action, then the "Older" line if it is there | Only jobs from the last 90 days first, the old ones behind the line | Page |
+| N05 | Leads | The same | Tap Send quote on a new lead, wait one minute without typing | The form opens at once. Photos, earlier versions and the reference stay on the page | Lead |
+| N06 | Chat | Test buyer and vendor | Send "Come on 20 December 2026 at 10:00", then a phone number | The date and time stay. The phone number is hidden | Chat |
+
 ## If a step fails
 
 Write down the step number, the time, the account type (not the name), and what you saw. Take the screenshot. Do not retry a payment.

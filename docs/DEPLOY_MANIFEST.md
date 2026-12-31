@@ -1,4 +1,4 @@
-# Deploy manifest: six rounds
+# Deploy manifest: seven rounds
 
 **Where it stands on 31 December 2026**
 
@@ -8,11 +8,12 @@
 | Second | 505 to 514 | `09607d52415b81c5f5e7276d393b42db11b9d6ee` | **Live.** Before it went out: The full database check gave 2,130 passed and 1 failed on `8f2bf93`. That one was a test fault, and only that test changed since |
 | Third | 515 to 519 | `38484ddc18d9e9c79f5f323c87407936de2361fe` | **Live.** Production is at 519. The full database check passed on the same files |
 | Plug follow-up | 520 | In round 4 | Must be applied before `plug_enabled` is switched on. Goes out with rounds 4 and 5 |
-| Round 4 | 520 to 530 | See "DEPLOY DAY" | **Next, together with round 5.** Not pushed, applied or deployed |
-| Round 5 | 531 to 535 | See "DEPLOY DAY" | **Next, together with round 4.** Not pushed, applied or deployed |
-| Round 6 | 536 | See "ROUND 6" at the end | **After** rounds 4 and 5 are live. Not in the Deploy Day commit |
+| Round 4 | 520 to 530 | See "DEPLOY DAY" | **Live**, together with round 5 |
+| Round 5 | 531 to 535 | See "DEPLOY DAY" | **Live**, together with round 4 |
+| Round 6 | 536 | `0eeb7c9` | **Live.** Production is at 536 |
+| Round 7 | 537 to 543 | See "ROUND 7" at the end | **Next.** Not pushed, applied or deployed. Everything new starts off |
 
-**GitHub main now:** `38484ddc18d9e9c79f5f323c87407936de2361fe`, the third round's commit. Rounds 4 and 5 come after it, as one normal push: never force one.
+**GitHub main now:** `0eeb7c9`, the round 6 commit. Round 7 comes after it, as one normal push: never force one.
 
 The local branches `deploy/round-2` and `deploy/round-3` name the two commits. `deploy/round-4-5` names the Deploy Day commit, `1c826e035effe9266fd04bcf7873931d3bbbbe5b`: push that one, not the newest one on main.
 
@@ -839,3 +840,70 @@ npx supabase functions deploy check-payment-link initiate-payment --project-ref 
 - No new secret, library or switch.
 
 **To undo it:** put the older web app and `initiate-payment` back first, then run the rollback file. The list of late payments and of bookings paid twice is lost, so it must be empty first.
+
+# ROUND 7: test fixes, account states, trust, announcements, Admin mail, the blog and new home screens, migrations 537 to 543
+
+Nothing here is pushed, applied or deployed. Nothing here changes a price, a fee, a payout or a refund amount. With `trust_enforce` on, a reward or a payout of a flagged account can wait for a person to look; that switch is off.
+
+- **Commit to deploy.** This prints it:
+
+  ```powershell
+  git log -1 --diff-filter=A --format=%H -- docs/PREFLIGHT_537_TO_543.sql
+  ```
+
+- **Production database before this round:** at migration 536.
+- **Not done yet:** the full database check on this commit.
+
+## The order, round 7
+
+| Step | Do | You must see |
+|---|---|---|
+| 0 | In a clean copy of the commit: `pnpm verify:db`, `node scripts/mock-guard.mjs --force`, `node scripts/check-bundles.mjs`, `pnpm build`. Take a database backup | All pass |
+| 1 | `select max(version) from supabase_migrations.schema_migrations;` | `20261211000536` |
+| 2 | `docs/PREFLIGHT_537_TO_543.sql` in the SQL editor. It only reads | First line `TOTAL: 176 yes, 0 no`. Any "no": do not push |
+| 3 | Dry run: `pnpm exec supabase db push --remote --dry-run` | Exactly seven files, 537 to 543 |
+| 4 | The migrations: `pnpm exec supabase db push --remote` | Applied, no error |
+| 5 | The functions, below | All deployed, and Health shows no new problem |
+| 6 | In Cloudflare, check that the web app has `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `NEXT_PUBLIC_SITE_URL` as variables of the running site too, not only of the build. The blog pages read them on each visit | The three names are there for Production |
+| 7 | Push the commit to main. Cloudflare builds admin and web | The checks "after 537" and "after 543" in [BROWSER_CHECKLIST.md](BROWSER_CHECKLIST.md) |
+
+```powershell
+npx supabase functions deploy process-jobs account-security auth-sign-in vendor-bank unsubscribe admin-staff --project-ref krrvatcjgytdbsiyvqyh
+```
+
+| Function | Why |
+|---|---|
+| `process-jobs` | Sends Admin mail and announcements on WhatsApp, and leaves written dates alone when it hides phone numbers |
+| `account-security`, `auth-sign-in`, `vendor-bank` | Note a sign-in or a bank change as a trust signal, only while `trust_enabled` is on |
+| `unsubscribe` | Knows the new "Offers and news" group |
+| `admin-staff` | Knows the new role, content writer |
+
+## Migrations, round 7 (7)
+
+| Number | What | Rollback loses |
+|---|---|---|
+| 537 | The test fixes: four settings that could not be saved, share words with no city, plurals | The saved area name |
+| 538 | Suspend, ban, restore, pause one feature, appeals | The decisions and appeals, so a suspended person can use the app again |
+| 539 | Trust signals, flags, Trust center | The signals and flags |
+| 540 | Announcements, "Offers and news" | The announcements and who closed them |
+| 541 | Admin mail | The sent list. The copies in the audit log stay |
+| 542 | The blog and the content writer role | The posts, and the staff access of every content writer |
+| 543 | A date or a time in a message is no longer hidden as "[number hidden]" | Nothing |
+
+- New scheduled jobs, all light: account cleanup (Sunday), trust run (every 10 minutes), trust, mail and blog cleanup (nightly), announcements (every 2 minutes), blog publish (every 5 minutes). Each ends at once when its switch is off or there is nothing to do.
+- Running 537 back leaves four functions with the corrected `where`, on purpose: production refuses an update without one.
+
+## Switches, secrets and settings, round 7
+
+| Switch | At deploy | Before it goes on |
+|---|---|---|
+| `account_enforcement` | off | [ACCOUNT_STATES.md](ACCOUNT_STATES.md), and a line in the Terms |
+| `trust_enabled` | off | [TRUST_SIGNALS.md](TRUST_SIGNALS.md), and the Privacy page must say what is collected |
+| `trust_enforce` | off | Two weeks or more of watching first |
+| `announcements_enabled` | off | Nothing for a bell notice or a banner |
+| `admin_mail_enabled` | off | The company address in Admin mail, settings. Mail with offers also needs the `UNSUBSCRIBE_SECRET` secret |
+| `blog_enabled` | off | A first post, and step 6 above |
+
+- No new library. The legal items are in [LEGAL_WORDING_NEEDED.md](LEGAL_WORDING_NEEDED.md), "Round 7".
+
+**To undo it:** switch the new switches off first. Then put the older web and admin apps and the six functions back, then run the rollback files from 543 down to 537.
