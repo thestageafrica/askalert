@@ -13,6 +13,7 @@ import { PlugBanner } from './plug-parts';
 import { FromAskAlert } from './blog-parts';
 import { UsedVendors } from './used-vendors';
 import { WhatsAppWindowCard } from './whatsapp-window';
+import { useFeatureSwitches } from '../../lib/app/feature-switches';
 import { HomeHeading, HomeHero, greeting, homeCard, homeRow } from './home-parts';
 import { HomeSlot } from './home-slot';
 import { Pill } from './job-pill';
@@ -77,6 +78,7 @@ export function HomeView() {
   const { requestRemaining: asksLeft, requestLimit: askLimit } = useBuyerPlanAllowances();
   const { profile } = useAuth();
   const [channel, setChannel] = useState(false);
+  const bannerArt = useFeatureSwitches()?.buyer_banner_art === true;
   const { categories: allCategories, loading } = useCategories();
   const [query, setQuery] = useKeptText('service-search');
 
@@ -176,7 +178,7 @@ export function HomeView() {
 
   return (
     <div className="space-y-6 lg:space-y-9">
-      <HomeHero image="/brand/askalert-images-1.jpg" className="-mx-4 rounded-b-3xl px-4 pb-5 pt-6 lg:mx-0 lg:rounded-3xl lg:px-10 lg:py-12">
+      <HomeHero image="/brand/askalert-images-1.jpg" art={bannerArt} className="-mx-4 rounded-b-3xl px-4 pb-5 pt-6 lg:mx-0 lg:rounded-3xl lg:px-10 lg:py-12">
         <p className="text-sm font-semibold text-surface/85">{greeting(new Date().getHours())}{firstName ? `, ${firstName}` : ''}</p>
         <h1 className="mt-1 text-3xl font-extrabold tracking-tight lg:mt-2 lg:text-5xl">What do you need?</h1>
         <div className="relative mt-4 max-w-xl">

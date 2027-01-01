@@ -4645,7 +4645,7 @@ function fixAcronyms(text) {
 
 // packages/core/dist/staged-copy.js
 var NEUTRAL_COPY = {
-  footerTagline: "Lagos Nigeria \xB7 Verified vendors \xB7 Pay on AskAlert",
+  footerTagline: "Lagos, Nigeria \xB7 Verified vendors \xB7 Pay on AskAlert",
   heroChip: "Lagos \xB7 Verified vendors \xB7 Pay on AskAlert",
   trustTitle: "Paid on AskAlert",
   trustBody: "Pay on AskAlert so what was agreed and what was paid is on record.",
@@ -4658,7 +4658,8 @@ var NEUTRAL_COPY = {
   heroFloatBadge: "Paid on AskAlert",
   controlHeadline: "You stay in control.",
   controlBody: "Compare offers and choose when you are ready to book.",
-  controlAlt: "Buyer reviewing offers"
+  controlAlt: "Buyer reviewing offers",
+  heroSubline: "Describe the job once. Verified vendors reply, you compare offers side by side, and you pick the one you like."
 };
 
 // packages/core/dist/booking-copy.js

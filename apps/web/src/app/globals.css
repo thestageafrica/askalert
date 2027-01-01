@@ -2,6 +2,11 @@
 @source "../../../../packages/ui/src";
 @import '@askalert/ui/styles.css';
 
+/* dark: follows the theme the app sets (the .dark class on <html>), the same switch the colour tokens follow. Before, dark:
+   followed the phone's setting while the tokens did not, which put pale text on light cards on phones in dark mode.
+   A light card inside a dark page (.aa-light, as on the sign-in screen) keeps its light styles. */
+@custom-variant dark (&:where(.dark, .dark *):not(:where(.aa-light, .aa-light *)));
+
 @keyframes plug-flip {
   from { transform: perspective(60rem) rotateX(-90deg); opacity: 0; }
   to { transform: none; opacity: 1; }
@@ -126,4 +131,103 @@
   body[data-immersive] [data-bottom-nav] {
     display: none;
   }
+}
+
+/* ---------- Public site (H22). Every moving part below has a still version for reduced motion. ---------- */
+html:has([data-site-root]) {
+  scroll-behavior: smooth;
+  scroll-padding-top: 5.5rem;
+}
+
+@keyframes site-word {
+  from { opacity: 0; transform: translateY(0.55em); filter: blur(6px); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+.site-word {
+  display: inline-block;
+  animation: site-word 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+@keyframes site-underline {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+.site-underline {
+  transform-origin: left center;
+  animation: site-underline 0.6s cubic-bezier(0.6, 0, 0.2, 1) both;
+}
+
+@keyframes site-fade-up {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+.site-fade-up {
+  animation: site-fade-up 0.6s ease-out both;
+}
+
+@keyframes site-drift-a {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(6%, 4%, 0) scale(1.08); }
+}
+@keyframes site-drift-b {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1.05); }
+  50% { transform: translate3d(-5%, -6%, 0) scale(0.95); }
+}
+.site-drift-a { animation: site-drift-a 22s ease-in-out infinite; }
+.site-drift-b { animation: site-drift-b 28s ease-in-out infinite; }
+
+@keyframes site-marquee {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(-50%, 0, 0); }
+}
+.site-marquee {
+  animation: site-marquee var(--marquee-duration, 40s) linear infinite;
+}
+.site-marquee-wrap:hover .site-marquee,
+.site-marquee-wrap:focus-within .site-marquee,
+.site-marquee-wrap[data-paused='true'] .site-marquee {
+  animation-play-state: paused;
+}
+
+@keyframes site-pulse-dot {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--success) 60%, transparent); }
+  80%, 100% { box-shadow: 0 0 0 8px color-mix(in srgb, var(--success) 0%, transparent); }
+}
+.site-pulse-dot { animation: site-pulse-dot 1.8s ease-out infinite; }
+
+@keyframes site-ring {
+  0% { transform: scale(1); opacity: 0.55; }
+  100% { transform: scale(1.7); opacity: 0; }
+}
+.site-ring { animation: site-ring 2.4s ease-out infinite; }
+
+@keyframes site-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-10px); }
+}
+.site-float { animation: site-float 7s ease-in-out infinite; }
+
+@keyframes site-caret {
+  50% { opacity: 0; }
+}
+.site-caret { animation: site-caret 1s steps(1) infinite; }
+
+/* A section slides up 24 px the first time it is seen. Added by a script, so without script the page shows as it is. */
+[data-reveal='waiting'] {
+  opacity: 0;
+  transform: translateY(24px);
+}
+[data-reveal='shown'] {
+  opacity: 1;
+  transform: none;
+  transition: opacity 0.7s ease-out, transform 0.7s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html:has([data-site-root]) { scroll-behavior: auto; }
+  .site-word, .site-underline, .site-fade-up, .site-drift-a, .site-drift-b, .site-pulse-dot, .site-ring, .site-float, .site-caret {
+    animation: none !important;
+  }
+  .site-marquee { animation: none !important; }
+  [data-reveal='waiting'], [data-reveal='shown'] { opacity: 1; transform: none; transition: none; }
 }

@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { HomeClubView, type HomeClub } from '../../components/landing/home-club';
+import { HomeClubView } from '../../components/landing/home-club';
+import type { HomeClub } from '../site-extras';
 import type { BlogEnv } from '../blog/serve';
 import type { Side } from './pages';
 import { handleShop, readShop } from './serve';

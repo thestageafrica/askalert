@@ -936,3 +936,37 @@ npx supabase functions deploy check-payment-link initiate-payment refund-payment
 - No new library. The legal items are in [LEGAL_WORDING_NEEDED.md](LEGAL_WORDING_NEEDED.md), "Round 7".
 
 **To undo it:** switch the new switches off first. Then put the older web and admin apps and the nine functions back, then run the rollback files from 554 down to 537.
+
+# ROUND 8: the public website, migration 555 (H22)
+
+Nothing here changes a price, a fee, a payment or a payment state.
+
+## The order, round 8
+
+1. Apply 555. It needs 554 first. It adds the five switches, the website settings, the subscriber list and their functions.
+2. Deploy the functions `newsletter` (new, no sign-in check: `verify_jwt = false`) and `unsubscribe`. Deploy `process-jobs`, `send-auth-email` and the other functions that send email as well: the email footer now says "Lagos, Nigeria".
+3. In Cloudflare Pages, set `NEXT_PUBLIC_SITE_URL` of the web app to the public domain. It is `askalert.pages.dev` today, and that address is in the live share links, the canonical links and the sitemap.
+4. Deploy the web and admin apps. The blog file `/blog/latest.json` now also says whether the blog is on; the menu reads it.
+5. Choose one address, with or without `www`, and redirect the other to it in Cloudflare. Both answer today.
+6. Admin, Settings, Website: type the contact details. An empty field is not shown.
+7. Paste the four files of `supabase/templates` into the Supabase dashboard (the footer has the comma now).
+
+## Switches, round 8
+
+| Switch | At deploy | Before it goes on |
+|---|---|---|
+| `floating_whatsapp_enabled` | off | The WhatsApp number in Admin, Settings, Website |
+| `install_prompt_enabled` | off | Nothing |
+| `newsletter_enabled` | off | The company address, `UNSUBSCRIBE_SECRET`, an email provider key, and the Privacy question in LEGAL_WORDING_NEEDED.md. "Check and turn on" tests these |
+| `buyer_banner_art` | off | Nothing |
+| `contact_draft_banner` | on | Turn it off when the contact details are final |
+
+Import, Export and Blog join the public menu and footer only while `public_import_page`, `public_export_page` and `blog_enabled` are on.
+
+## Files made by scripts, round 8
+
+- `pnpm shots:site` makes the six app pictures of the homepage from demo data. Run it again whenever the home, offers, payment, chat, booking or leads screen changes, and look at the pictures before the commit.
+- `pnpm og:build` makes the share pictures. When they change, raise the `-v2` in the file names and in `apps/web/src/lib/share-image.ts`, because WhatsApp and others keep old pictures.
+- `pnpm audit:site` needs Lighthouse, which is not installed.
+
+**To undo it:** switch the new switches off, put the older web and admin apps and functions back, then run the rollback file of 555. That deletes the subscriber list, so save it first.

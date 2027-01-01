@@ -1,7 +1,7 @@
 export const SITE_NAME = 'AskAlert';
 export const SITE_TAGLINE = 'Ask. Alert. Delivered.';
 export const SITE_DESCRIPTION =
-  'Tell AskAlert what you need in Lagos. We ask verified vendors, compare offers, and bring you the best ones.';
+  'Tell AskAlert what you need in Lagos, Nigeria. We ask verified vendors, bring back their offers, and you choose who to hire.';
 
 /** Digits-only placeholder that must never ship in production. */
 export const WHATSAPP_PLACEHOLDER = '2348000000000';

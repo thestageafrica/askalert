@@ -30,7 +30,10 @@
     "bundles:check": "node scripts/check-bundles.mjs",
     "bundles:fix": "node scripts/check-bundles.mjs --fix",
     "claude-client:sync-edge": "node scripts/sync-claude-client.mjs",
-    "eval:agent": "pnpm --filter @askalert/agent eval:agent"
+    "eval:agent": "pnpm --filter @askalert/agent eval:agent",
+    "shots:site": "pnpm --filter @askalert/web shots:site",
+    "og:build": "pnpm --filter @askalert/web og:build",
+    "audit:site": "pnpm --filter @askalert/web audit:site"
   },
   "devDependencies": {
     "prettier": "^3.5.3",

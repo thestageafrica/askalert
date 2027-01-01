@@ -173,7 +173,7 @@ function SignUpForm() {
           Continue as buyer
         </Button>
 
-        <div className="relative py-1 text-center text-xs font-semibold uppercase tracking-[0.16em] text-navy-900/40">
+        <div className="relative py-1 text-center text-xs font-semibold uppercase tracking-[0.16em] text-navy-700">
           <span className="relative z-[1] bg-surface px-3">or</span>
           <span className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-navy-900/10" aria-hidden />
         </div>

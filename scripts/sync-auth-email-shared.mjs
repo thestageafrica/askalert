@@ -65,7 +65,7 @@ const footerLine = /export const NEUTRAL_COPY = \{[\s\S]*?footerTagline: '([^']+
 for (const name of ['confirm-signup', 'email-layout', 'magic-link', 'reset-password']) {
   const file = join(root, 'supabase', 'templates', `${name}.html`);
   const html = readFileSync(file, 'utf8');
-  const next = html.replace(/Lagos Nigeria · [^<\r\n]+/, footerLine);
+  const next = html.replace(/Lagos,? Nigeria · [^<\r\n]+/, footerLine);
   if (next !== html) writeFileSync(file, next);
 }
 console.log(`templates footer: ${footerLine}`);

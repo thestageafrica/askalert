@@ -163,7 +163,7 @@ const ROWS: Record<'buyer' | 'vendor', [key: string, label: string][]> = {
     ['vendorsPerRequest', 'Vendors asked per request'],
     ['relayedMessages', 'Chat messages'],
     ...MEDIA_ROWS,
-    ['whatsappEnabled', 'WhatsApp chat'],
+    ['whatsappEnabled', 'Chat with vendors on WhatsApp'],
     ['bookingFeeWaived', 'Booking fee waived'],
   ],
   vendor: [

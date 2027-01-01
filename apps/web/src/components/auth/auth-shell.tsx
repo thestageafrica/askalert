@@ -44,7 +44,8 @@ export function AuthShell({
 
   if (showFullIntro) {
     return (
-      <div className="relative min-h-screen bg-navy-950">
+      <main id="main" className="relative min-h-screen bg-navy-950">
+        <h1 className="sr-only">{title}</h1>
         <div className="pointer-events-none absolute inset-x-0 top-0 z-30 flex justify-center px-5 pt-[max(1.25rem,env(safe-area-inset-top))]">
           <Logo variant="reversed" className="h-10 w-auto drop-shadow-[0_2px_12px_rgba(0,0,0,0.45)]" />
         </div>
@@ -71,7 +72,7 @@ export function AuthShell({
             Get started
           </button>
         </div>
-      </div>
+      </main>
     );
   }
 
@@ -82,7 +83,7 @@ export function AuthShell({
         <StorySlideshow contentAlign="middle" className="h-full min-h-0" />
       </div>
 
-      <div className="aa-scroll relative flex min-h-screen flex-col lg:h-dvh lg:min-h-0 lg:overflow-y-auto">
+      <main id="main" className="aa-scroll relative flex min-h-screen flex-col lg:h-dvh lg:min-h-0 lg:overflow-y-auto">
         {/* Mobile: compact story strip */}
         <div className="shrink-0 lg:hidden">
           <StorySlideshow compact className="h-[40vh] min-h-[15.5rem] max-h-[22rem]" />
@@ -97,7 +98,7 @@ export function AuthShell({
           >
             <Link
               href="/"
-              className="inline-flex rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
+              className="inline-flex min-h-11 items-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
             >
               <Logo className="h-9 w-auto" />
             </Link>
@@ -110,10 +111,10 @@ export function AuthShell({
           </div>
 
           <p className="mt-6 hidden text-center text-xs text-surface/55 lg:block lg:max-w-md">
-            Ask. Alert. Delivered. · Lagos Nigeria
+            Ask. Alert. Delivered. · Lagos, Nigeria
           </p>
         </div>
-      </div>
+      </main>
     </div>
   );
 }

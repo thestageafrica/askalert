@@ -136,3 +136,7 @@ verify_jwt = false
 # Public by design: a new person has no session. Turnstile, the limits and the link server's secret are checked inside.
 [functions.plug-code]
 verify_jwt = false
+
+# Public by design: the newsletter box has no session. Turnstile first; the check action reads the session and needs a super admin.
+[functions.newsletter]
+verify_jwt = false

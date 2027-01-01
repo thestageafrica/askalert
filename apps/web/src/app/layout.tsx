@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
 import { Plus_Jakarta_Sans } from 'next/font/google';
 import { Providers } from '../components/providers';
+import { shareImage } from '../lib/share-image';
 import { WhatsAppDevWarning } from '../components/whatsapp-dev-warning';
 import {
   SITE_DESCRIPTION,
@@ -41,9 +42,6 @@ export const metadata: Metadata = {
       { url: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
     ],
   },
-  alternates: {
-    canonical: siteUrl,
-  },
   openGraph: {
     type: 'website',
     locale: 'en_NG',
@@ -51,20 +49,13 @@ export const metadata: Metadata = {
     siteName: SITE_NAME,
     title: `${SITE_NAME} | ${SITE_TAGLINE}`,
     description: SITE_DESCRIPTION,
-    images: [
-      {
-        url: '/og.png',
-        width: 1200,
-        height: 630,
-        alt: 'AskAlert — Ask. Alert. Delivered.',
-      },
-    ],
+    images: [shareImage('default')],
   },
   twitter: {
     card: 'summary_large_image',
     title: `${SITE_NAME} | ${SITE_TAGLINE}`,
     description: SITE_DESCRIPTION,
-    images: ['/twitter-og.png'],
+    images: [shareImage('default').url],
   },
   appleWebApp: {
     capable: true,

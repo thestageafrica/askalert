@@ -48,6 +48,16 @@ Deno.serve(async (request) => {
   }
 
   const client = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+  // A newsletter link names the list entry, not a person.
+  if (verdict.payload.group === 'newsletter') {
+    const { error: listError } = await client.rpc('service_newsletter_unsubscribe', { p_id: verdict.payload.uid });
+    if (listError) {
+      console.log(JSON.stringify({ event: 'unsubscribe_failed', code: String(listError.code ?? 'rpc').slice(0, 20) }));
+      return json({ ok: false, error: 'save_failed' }, 500);
+    }
+    console.log(JSON.stringify({ event: 'unsubscribe_done', group: 'newsletter' }));
+    return json({ ok: true, mode: 'buyer', group: 'newsletter' });
+  }
   const { error } = await client.rpc('service_set_notification_pref', {
     p_user_id: verdict.payload.uid,
     p_mode: verdict.payload.mode,

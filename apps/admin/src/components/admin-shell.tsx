@@ -80,6 +80,7 @@ const operations: { title: string; items: NavItem[] }[] = [
     { href: '/posts', label: 'Posts', icon: <PagesIcon /> },
     { href: '/announcements', label: 'Announcements', icon: <BellIcon /> },
     { href: '/mail', label: 'Mail', icon: <ChatIcon /> },
+    { href: '/subscribers', label: 'Subscribers', icon: <UsersIcon /> },
     { href: '/channel-post', label: 'Channel post helper', icon: <ChatIcon /> },
   ] },
   { title: 'System', items: [

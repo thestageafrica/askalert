@@ -3,6 +3,7 @@
 import { useAdminStore } from '../../lib/admin-store';
 import { FeatureSwitchesPanel } from '../../components/feature-switches-panel';
 import { ChannelSettingsPanel } from '../../components/channel-settings-panel';
+import { WebsiteSettingsPanel } from '../../components/website-settings-panel';
 import { SectionTabs, type PageSection } from '../../components/section-tabs';
 import { FEATURE_NAMES } from '../../lib/phase14';
 import { Notice } from '../../components/admin-ui';
@@ -65,6 +66,10 @@ export default function SettingsPage() {
     {
       id: 'channel', label: 'Community and Channel', finds: ['WhatsApp Channel link', 'Community link', 'WhatsApp invitation', 'Link opens'],
       content: <ChannelSettingsPanel />,
+    },
+    {
+      id: 'website', label: 'Website', finds: ['Website contact', 'Floating WhatsApp button', 'Hero ask box', 'Newsletter', 'Install AskAlert', 'Social links'],
+      content: <WebsiteSettingsPanel />,
     },
     {
       id: 'messages', label: 'Messages and quiet hours', finds: ['Quiet hours', 'Push for events', 'Vendor status emails'],

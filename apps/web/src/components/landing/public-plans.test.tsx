@@ -39,7 +39,7 @@ describe('public plan cards', () => {
     expect(show('buyer', catalogue({ vat_added_pct: 7.5 }))).toContain('7.5% VAT is added at checkout');
   });
   it('never fall back to a built-in price', () => {
-    expect(show('buyer', null)).toContain('could not be loaded');
+    expect(show('buyer', null)).toContain('did not load in time');
     expect(show('buyer', null) + show('buyer', 'loading')).not.toContain('₦');
   });
   it('price a longer term the way checkout does', () => {

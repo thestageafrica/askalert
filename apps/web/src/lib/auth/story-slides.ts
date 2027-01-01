@@ -17,7 +17,7 @@ export const authStorySlides = (copy: StagedCopy): StorySlide[] => [
     id: 'ask',
     kicker: 'Ask',
     headline: 'Tell AskAlert what you need.',
-    body: 'Shortlets, events, home care and more, in Lagos Nigeria.',
+    body: 'Shortlets, events, home care and more, in Lagos, Nigeria.',
     imageSrc: '/brand/askalert-images-1.jpg',
     imageAlt: 'AskAlert marketplace scene',
   },

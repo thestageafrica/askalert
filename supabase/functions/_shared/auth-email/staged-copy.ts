@@ -18,7 +18,7 @@
  */
 /** Neutral wording: the default, and what every surface shows until the flag is read as true. */
 export const NEUTRAL_COPY = {
-  footerTagline: 'Lagos Nigeria · Verified vendors · Pay on AskAlert',
+  footerTagline: 'Lagos, Nigeria · Verified vendors · Pay on AskAlert',
   heroChip: 'Lagos · Verified vendors · Pay on AskAlert',
   trustTitle: 'Paid on AskAlert',
   trustBody: 'Pay on AskAlert so what was agreed and what was paid is on record.',
@@ -32,11 +32,12 @@ export const NEUTRAL_COPY = {
   controlHeadline: 'You stay in control.',
   controlBody: 'Compare offers and choose when you are ready to book.',
   controlAlt: 'Buyer reviewing offers',
+  heroSubline: 'Describe the job once. Verified vendors reply, you compare offers side by side, and you pick the one you like.',
 } as const;
 
 /** Staged wording, used only when the flag is true. */
 const STAGED_DICTIONARY = {
-  footerTagline: 'Lagos Nigeria · Verified vendors · Pay in stages',
+  footerTagline: 'Lagos, Nigeria · Verified vendors · Pay in stages',
   heroChip: 'Lagos · Verified vendors · Pay in stages',
   trustTitle: 'Pay in stages',
   trustBody: 'You choose how much is paid to the vendor now, and how much is paid after you confirm the job.',
@@ -50,6 +51,7 @@ const STAGED_DICTIONARY = {
   controlHeadline: 'You decide payout timing.',
   controlBody: 'Release more to vendors you trust. Hold more back until you confirm the job.',
   controlAlt: 'Buyer reviewing offers and payout timing',
+  heroSubline: 'Describe the job once. Verified vendors reply, you compare offers side by side, and you decide when the vendor is paid in full.',
 } as const;
 
 

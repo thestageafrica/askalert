@@ -26,7 +26,7 @@ export function ConsentFields({
       <label className="flex min-h-11 items-start gap-3">
         <input
           type="checkbox"
-          className="mt-1 size-4 accent-orange-500"
+          className="mt-0.5 size-5 shrink-0 accent-orange-500"
           checked={terms}
           onChange={(event) => setGranted('terms', event.target.checked)}
         />
@@ -41,7 +41,7 @@ export function ConsentFields({
       <label className="flex min-h-11 items-start gap-3">
         <input
           type="checkbox"
-          className="mt-1 size-4 accent-orange-500"
+          className="mt-0.5 size-5 shrink-0 accent-orange-500"
           checked={privacy}
           onChange={(event) => setGranted('privacy', event.target.checked)}
         />
@@ -56,7 +56,7 @@ export function ConsentFields({
       <label className="flex min-h-11 items-start gap-3">
         <input
           type="checkbox"
-          className="mt-1 size-4 accent-orange-500"
+          className="mt-0.5 size-5 shrink-0 accent-orange-500"
           checked={whatsapp}
           onChange={(event) => setGranted('whatsapp_optin', event.target.checked)}
         />
@@ -65,7 +65,7 @@ export function ConsentFields({
       <label className="flex min-h-11 items-start gap-3">
         <input
           type="checkbox"
-          className="mt-1 size-4 accent-orange-500"
+          className="mt-0.5 size-5 shrink-0 accent-orange-500"
           checked={marketing}
           onChange={(event) => setGranted('marketing', event.target.checked)}
         />

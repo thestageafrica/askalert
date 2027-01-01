@@ -1,0 +1,10 @@
+{
+  "shots": [
+    "offers",
+    "checkout-staged",
+    "booked",
+    "ask",
+    "chat",
+    "vendor-lead"
+  ]
+}

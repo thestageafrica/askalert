@@ -21,7 +21,7 @@ There is one setting today: **Admin, Usage costs and limits, Plug Track, Area na
 | `components/app/app-header.tsx` | **Done.** The place pill is gone |
 | `components/app/home-view.tsx` | **Done.** No place is named |
 | `components/app/buyer-app-shell.tsx` | **Done.** "Ask. Alert. Delivered." |
-| `components/auth/auth-shell.tsx`, `app/vendor/profile/page.tsx` | "Ask. Alert. Delivered. · Lagos Nigeria" |
+| `components/auth/auth-shell.tsx`, `app/vendor/profile/page.tsx` | "Ask. Alert. Delivered. · Lagos, Nigeria" |
 | `components/app/help-view.tsx` | **Done.** "A person on our team reads it" |
 | `components/app/prize-claim.tsx`, `lib/plug/prize.ts` | "pick it up in Lekki" |
 | `components/club/home-entry.tsx`, `components/club/parts.tsx` | Lagos hub. **Done** (migration 548) |

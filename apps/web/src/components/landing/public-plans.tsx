@@ -22,7 +22,7 @@ export function PublicPlanCards({ mode, plans, onRetry }: { mode: 'buyer' | 'ven
   if (!plans) {
     return (
       <div className="space-y-3" role="status">
-        <p className="text-sm text-muted-foreground">The plans could not be loaded. Check your connection and try again.</p>
+        <p className="text-sm text-muted-foreground">The plans did not load in time. Check your connection and try again.</p>
         <Button type="button" className="min-h-11" onClick={onRetry}>Try again</Button>
       </div>
     );

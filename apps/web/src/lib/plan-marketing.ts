@@ -6,17 +6,17 @@ export const chatExplainer = {
     body: 'Message inside AskAlert. Your number stays private. Good for short back-and-forth.',
   },
   whatsapp: {
-    title: 'WhatsApp chat',
-    body: 'Messages and alerts on WhatsApp so you can reply from the app you already use. Each plan says whether it includes this.',
+    title: 'Chat with vendors on WhatsApp',
+    body: 'Anyone can message AskAlert on WhatsApp to start a request. Some plans also let you chat with vendors on WhatsApp; each plan says whether it includes this.',
   },
 } as const;
 
 export const plansFaqItems = [
   {
     id: 'whatsapp-extra',
-    title: 'Why is WhatsApp chat not on every plan?',
+    title: 'Why is chat with vendors on WhatsApp not on every plan?',
     content:
-      'WhatsApp messages cost AskAlert money to send. The plans that include WhatsApp chat cover that cost. In-app chat is on every plan.',
+      'You can always message AskAlert on WhatsApp to start a request. Passing chat between you and vendors on WhatsApp costs AskAlert money to send, so only the plans that include it cover that cost. In-app chat is on every plan.',
   },
   {
     id: 'limit',
@@ -32,8 +32,8 @@ export const plansFaqItems = [
   },
   {
     id: 'hold-plans',
-    title: 'When is the vendor paid in full?',
+    title: 'How is the vendor paid?',
     content:
-      'You pay once through our payment partner. You choose how much goes to the vendor now, and how much is paid after you confirm the job is complete. AskAlert is not a bank and does not keep customer funds.',
+      'You pay AskAlert once through our payment partner, Flutterwave. The job price, the processing fee and VAT are on your invoice before you pay. AskAlert then pays the vendor. AskAlert is not a bank.',
   },
 ] as const;

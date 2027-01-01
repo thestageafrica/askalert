@@ -25,16 +25,17 @@ export function UnsubscribeView() {
           {outcome !== 'working' && outcome.ok && group
             ? `You will no longer get "${group.label[outcome.mode]}" emails in ${outcome.mode} mode. Other emails are not affected.`
             : null}
+          {outcome !== 'working' && outcome.ok && outcome.group === 'newsletter' ? 'You will no longer get the AskAlert newsletter. If you have an account, its emails are not affected.' : null}
           {outcome !== 'working' && outcome.ok && outcome.group === 'offers' ? 'You will no longer get offers and news by email. Emails about your account are not affected.' : null}
           {outcome !== 'working' && !outcome.ok && outcome.reason === 'expired' ? 'This link has expired. Open your notification settings to change your emails.' : null}
           {outcome !== 'working' && !outcome.ok && outcome.reason === 'invalid' ? 'This link is not valid. Open your notification settings to change your emails.' : null}
           {outcome !== 'working' && !outcome.ok && outcome.reason === 'failed' ? 'We could not save that just now. Try the link again, or open your notification settings.' : null}
         </p>
         <Link
-          href={outcome !== 'working' && outcome.ok ? settingsPath(outcome.mode) : '/app/notifications/settings/'}
+          href={outcome !== 'working' && outcome.ok ? (outcome.group === 'newsletter' ? '/' : settingsPath(outcome.mode)) : '/app/notifications/settings/'}
           className="mt-5 inline-flex min-h-11 items-center justify-center rounded-full bg-orange-500 px-6 text-sm font-bold text-navy-900"
         >
-          Notification settings
+          {outcome !== 'working' && outcome.ok && outcome.group === 'newsletter' ? 'Back to AskAlert' : 'Notification settings'}
         </Link>
       </div>
     </main>

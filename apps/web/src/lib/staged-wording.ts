@@ -46,6 +46,24 @@ export function resetStagedWordingForTests(): void {
   inflight = null;
 }
 
+/**
+ * The flag itself: null until it is known. Pages that would otherwise swap words after load show nothing (or keep the space)
+ * until then, so no visitor sees one wording turn into the other.
+ */
+export function useStagedFlag(): boolean | null {
+  const [on, setOn] = useState<boolean | null>(answer);
+  useEffect(() => {
+    let live = true;
+    void fetchStagedWording().then((value) => {
+      if (live) setOn(value);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+  return on;
+}
+
 /** The wording to show: neutral first, the staged dictionary only after the flag is read as true. */
 export function useStagedCopy(): StagedCopy {
   const [copy, setCopy] = useState<StagedCopy>(NEUTRAL_COPY);

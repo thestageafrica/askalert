@@ -83,8 +83,10 @@ export async function handleBlog(request: Request, env: BlogEnv, waitUntil: (wor
   const make = async (): Promise<Response> => {
     if (part === 'latest.json') {
       const list = await ask<List>(env, 'blog_list', { p_category: null, p_page: 1 });
+      // `on` tells the site's menu whether to show Blog; nothing is listed while the blog is off.
+      if (!list.on) return answer(JSON.stringify({ on: false, posts: [] }), 'application/json');
       const top = [...list.posts].sort((a, b) => Number(b.featured) - Number(a.featured)).slice(0, 3);
-      return answer(JSON.stringify({ posts: top.map((post) => ({ slug: post.slug, title: post.title, category: post.category, minutes: post.minutes, cover: `${images}${post.cover}`, alt: post.cover_alt })) }), 'application/json');
+      return answer(JSON.stringify({ on: true, posts: top.map((post) => ({ slug: post.slug, title: post.title, category: post.category, minutes: post.minutes, cover: `${images}${post.cover}`, alt: post.cover_alt })) }), 'application/json');
     }
     if (part === 'sitemap.xml') return answer(sitemapXml(site, await ask<{ slug: string; updated_at: string }[]>(env, 'blog_sitemap')), 'application/xml');
     if (part === '' || part === 'plug') {
@@ -115,6 +117,6 @@ export async function handleBlog(request: Request, env: BlogEnv, waitUntil: (wor
     }
     return made;
   } catch {
-    return kept ? show(kept) : part === 'latest.json' ? answer('{"posts":[]}', 'application/json', 200, 'no-store') : broken();
+    return kept ? show(kept) : part === 'latest.json' ? answer('{"on":false,"posts":[]}', 'application/json', 200, 'no-store') : broken();
   }
 }

@@ -12,7 +12,12 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "test:e2e:signed-in": "playwright test --config playwright.signed-in.config.ts"
+    "test:e2e:signed-in": "playwright test --config playwright.signed-in.config.ts",
+    "shots:site": "node scripts/shots-site.mjs",
+    "og:build": "node scripts/og-build.mjs",
+    "qr:site": "node scripts/site-qr.mjs && node scripts/site-qr.check.mjs",
+    "video:mobile": "node scripts/hero-video-mobile.mjs",
+    "audit:site": "node scripts/audit-site.mjs"
   },
   "dependencies": {
     "@askalert/catalog": "workspace:*",

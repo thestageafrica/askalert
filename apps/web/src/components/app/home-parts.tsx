@@ -34,7 +34,7 @@ export function greeting(hour: number): string {
 }
 
 /** The dark panel at the top of both home screens. */
-export function HomeHero({ image, flip = false, children, className }: { image?: string; /** Mirrors a photo whose person stands on the left, so the words do not cover them. */ flip?: boolean; children: ReactNode; className?: string }) {
+export function HomeHero({ image, flip = false, art = false, children, className }: { image?: string; /** Mirrors a photo whose person stands on the left, so the words do not cover them. */ flip?: boolean; /** The soft picture on the right (switch buyer_banner_art, off). Fades out to the left and bottom, so the words keep their contrast. */ art?: boolean; children: ReactNode; className?: string }) {
   return (
     <section className={cn('relative overflow-hidden bg-navy-950 text-surface shadow-lg', className)}>
       {image ? (
@@ -43,6 +43,10 @@ export function HomeHero({ image, flip = false, children, className }: { image?:
           <img src={image} alt="" className={`pointer-events-none absolute inset-0 size-full object-cover ${flip ? 'object-[35%_35%]' : 'object-[78%_center]'}${flip ? ' -scale-x-100' : ''}`} />
           <div aria-hidden className="pointer-events-none absolute inset-0 bg-gradient-to-r from-navy-950 via-navy-950/90 to-navy-950/40" />
         </>
+      ) : null}
+      {art ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src="/site-shots/banner-bg.webp" alt="" aria-hidden width={600} height={300} loading="lazy" decoding="async" className="pointer-events-none absolute inset-y-0 right-0 h-full w-3/4 object-cover opacity-35 [mask-image:linear-gradient(to_left,black_30%,transparent),linear-gradient(to_top,transparent,black_45%)] [mask-composite:intersect] [-webkit-mask-composite:source-in]" />
       ) : null}
       <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_45%_60%_at_95%_0%,_var(--glow-orange),_transparent_70%)]" />
       <div className="relative">{children}</div>

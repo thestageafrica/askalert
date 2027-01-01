@@ -336,7 +336,7 @@ function VendorDesktopFooter() {
   return (
     <footer className="mt-auto hidden border-t border-border/70 bg-card lg:block">
       <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-8 py-6">
-        <p className="text-xs text-muted-foreground">AskAlert · Lagos Nigeria</p>
+        <p className="text-xs text-muted-foreground">AskAlert · Lagos, Nigeria</p>
         <div className="flex flex-wrap gap-4 text-xs font-semibold text-muted-foreground">
           <Link href="/terms/" className="hover:text-foreground">Terms</Link>
           <Link href="/privacy/" className="hover:text-foreground">Privacy</Link>

@@ -208,7 +208,7 @@ export function renderAuthEmailText(rawInput: LayoutInput): string {
   if (input.ctaUrl) {
     lines.push(`${input.ctaLabel ?? 'Continue'}: ${input.ctaUrl}`, '');
   }
-  lines.push(input.footerNote, '', input.address ? `AskAlert Technologies Limited, ${input.address}` : 'AskAlert · Lagos Nigeria');
+  lines.push(input.footerNote, '', input.address ? `AskAlert Technologies Limited, ${input.address}` : 'AskAlert · Lagos, Nigeria');
   if (input.manageUrl) {
     lines.push(`Manage notifications: ${input.manageUrl}`);
   }

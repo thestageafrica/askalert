@@ -97,7 +97,7 @@ export function StorySlideshow({
               : 'bottom-0 justify-between p-5 sm:p-8',
           )}
         >
-          <div className="flex gap-2" role="tablist" aria-label="Story slides">
+          <div className="-mx-3 flex" role="tablist" aria-label="Story slides">
             {AUTH_STORY_SLIDES.map((item, slideIndex) => (
               <button
                 key={item.id}
@@ -105,12 +105,18 @@ export function StorySlideshow({
                 role="tab"
                 aria-selected={slideIndex === index}
                 aria-label={`Show slide ${slideIndex + 1}: ${item.kicker}`}
-                className={cn(
-                  'h-2.5 min-w-2.5 rounded-full transition',
-                  slideIndex === index ? 'w-8 bg-orange-400' : 'w-2.5 bg-surface/35 hover:bg-surface/55',
-                )}
+                className="group flex h-11 min-w-11 items-center justify-center rounded-full px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400"
                 onClick={() => setIndex(slideIndex)}
-              />
+              >
+                {/* The dot stays small; the button around it is a 44 px target. */}
+                <span
+                  aria-hidden
+                  className={cn(
+                    'block h-2.5 rounded-full transition',
+                    slideIndex === index ? 'w-8 bg-orange-400' : 'w-2.5 bg-surface/35 group-hover:bg-surface/55',
+                  )}
+                />
+              </button>
             ))}
           </div>
           {!compact ? (

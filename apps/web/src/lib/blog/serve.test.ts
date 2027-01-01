@@ -43,7 +43,7 @@ describe('the public blog', () => {
     expect((await get('/blog/none/')).status).toBe(404);
     expect((await get('/blog/')).status).toBe(404);
     expect((await get('/blog/Bad%20Name/')).status).toBe(404);
-    expect(await (await get('/blog/latest.json')).json()).toEqual({ posts: [] });
+    expect(await (await get('/blog/latest.json')).json()).toEqual({ on: false, posts: [] });
     expect(await (await get('/blog/sitemap.xml')).text()).not.toContain('<url>');
     database({ blog_list: { on: true, plug: false, posts: [] } });
     expect((await get('/blog/plug/')).status).toBe(404);

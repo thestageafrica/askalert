@@ -3,7 +3,8 @@
  * expiry, and nothing else: no address, name or phone. It works without signing in and turns off exactly the group it names.
  * Shared with the Edge Functions (copied by pnpm emails:sync-edge). No imports: WebCrypto only.
  */
-export const UNSUBSCRIBE_GROUPS = ['quotes', 'booking', 'messages', 'reminders', 'offers'] as const;
+/** 'newsletter' names a newsletter_subscribers row in uid, not a person: it turns that address off the list. */
+export const UNSUBSCRIBE_GROUPS = ['quotes', 'booking', 'messages', 'reminders', 'offers', 'newsletter'] as const;
 export type UnsubscribeGroup = (typeof UNSUBSCRIBE_GROUPS)[number];
 export type UnsubscribeMode = 'buyer' | 'vendor';
 

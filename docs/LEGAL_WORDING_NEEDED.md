@@ -674,3 +674,28 @@ The general homepage says "Verified vendors". That is about vendors on AskAlert,
 ## Changes after approval (H18)
 
 - We now keep the old and the new legal name, business name, address and RC number when an approved vendor changes them, with who looked at it. They go when the vendor profile is deleted. Should the Privacy page say so?
+
+# The new public website (H22)
+
+The published Terms and Privacy pages were not changed. Only their share picture and search settings were.
+
+Claims on the site that nobody has confirmed yet. Each needs a yes, or new words, before the deploy:
+
+| Where | Text | Why it needs a check |
+|---|---|---|
+| Hero, trust card | "Live in Lagos" | Every open category still says "Request it, we will confirm" |
+| Hero, trust card | "Verified vendors", "Verified vendors only", "Verified vendors reply" | Staff approve a vendor before it gets leads, but outreach can also reach businesses that are not approved yet |
+| Trust card | "You choose payout timing" | It shows while `public_staged_wording_enabled` is on, which it is on the live site. The switch that really pays in two parts (`staged_payout`) is separate and off by default |
+| Payments section | The slider and "choose when the vendor gets the rest" | The same |
+| Trust card | "Private until payment" | Terms 7.2 says contact details are normally shared only after a booking is confirmed |
+| Payments section | "You pay once" | Terms 6.1 says that when you pay in stages, "each stage is a separate payment you initiate" |
+| Questions, How it works | "AskAlert is not a bank" | True as far as we know; a lawyer should approve the sentence |
+| Sign-in slides, only while the staged wording is on | "Hold more back until you confirm the job" | Older approved wording, left as it was. Terms 6.1 says AskAlert does not hold customer funds |
+| Get the app | "Coming soon" under Google Play and App Store | Keep it only while the apps are really planned |
+| Ivy Club on the homepage | "Buy together. Sell in bulk." | New heading, same meaning as the lines already listed under H17 |
+
+The newsletter (switch `newsletter_enabled`, off):
+
+- We keep the email address, where on the site it was typed, and the dates of joining, confirming and leaving. Should the Privacy page say so before the switch goes on?
+- The consent line is "We email rarely. Unsubscribe in one tap." A person is added only after pressing the button behind the link in the first email.
+- Each email must carry the company name and a postal address. The switch refuses to go on without an address.
