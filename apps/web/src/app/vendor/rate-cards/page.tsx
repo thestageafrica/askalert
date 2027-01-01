@@ -2,6 +2,7 @@
 
 import { Button, Input } from '@askalert/ui';
 import { formatNairaInput, parseNairaInput } from '@askalert/payments/browser';
+import { useFeatureSwitches } from '../../../lib/app/feature-switches';
 import { useCategories } from '../../../lib/use-categories';
 import { useVendorStore } from '../../../lib/vendor/vendor-store';
 import type { RateCard } from '../../../lib/vendor/types';
@@ -9,6 +10,19 @@ import type { RateCard } from '../../../lib/vendor/types';
 export default function VendorRateCardsPage() {
   const { draft, upsertRateCard } = useVendorStore();
   const { categories } = useCategories();
+  const switches = useFeatureSwitches();
+
+  // This page does not save to the server, so it stays closed until staff switch it on. Real prices are on the Services page.
+  if (!switches) return <div aria-busy="true" className="h-40 rounded-2xl bg-card-muted motion-safe:animate-pulse" />;
+  if (!switches.vendor_rate_cards_page) {
+    return (
+      <div className="mx-auto max-w-2xl space-y-4">
+        <h1 className="text-3xl font-extrabold tracking-tight">Your prices</h1>
+        <p className="text-sm text-muted-foreground">Set your prices on the Services page.</p>
+        <Button href="/vendor/services/">Open Services</Button>
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto max-w-2xl space-y-5">
@@ -33,9 +47,9 @@ export default function VendorRateCardsPage() {
             (draft.rateCards ?? []).find((item) => item.categorySlug === slug) ??
             ({
               categorySlug: slug,
-              startingPriceMinor: 50_000_00,
-              minPriceMinor: 30_000_00,
-              maxPriceMinor: 120_000_00,
+              startingPriceMinor: 0,
+              minPriceMinor: 0,
+              maxPriceMinor: 0,
               unit: 'job',
               notes: '',
             } satisfies RateCard);

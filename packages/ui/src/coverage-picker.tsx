@@ -10,6 +10,7 @@ import {
   listLocationsForState,
   listStates,
   locationSlugsFromRows,
+  rowsFromLocationSlugs,
   selectedStateSlugs,
   validateCoverageRows,
   type CoveragePlanCaps,
@@ -40,12 +41,9 @@ function buildInitialRows(
   if (startEmpty || !value || value.length === 0) {
     return [createEmptyCoverageRow(defaultState)];
   }
-  // Editing mode (My Services later) can hydrate; onboarding uses startEmpty.
-  return value.slice(0, 1).map((slug, index) => ({
-    key: `hydrated-${slug}-${index}`,
-    stateSlug: defaultState,
-    locationSlug: slug,
-  }));
+  // Every saved place gets its row: a change sends the whole list, so one left out here would be lost.
+  const rows = rowsFromLocationSlugs(value, nodes);
+  return rows.length > 0 ? rows : [createEmptyCoverageRow(defaultState)];
 }
 
 export function CoveragePicker({

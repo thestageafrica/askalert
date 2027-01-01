@@ -28,7 +28,7 @@ export const DOCUMENT_COPY: Readonly<Record<VendorDocumentKind, DocumentCopy>> =
     title: 'Passport photo',
     detail: 'A plain photo of your face. This is a separate photo from the ID selfie.',
     example: 'Face the camera. Plain background. No sunglasses or cap.',
-    why: 'Buyers see this photo on your profile, so they know who to expect.',
+    why: 'Our team checks it when they review you. Buyers do not see it: they see the photo you choose on your Account page.',
   },
   live_face: {
     title: 'Live face check',

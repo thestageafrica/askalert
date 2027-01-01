@@ -98,12 +98,12 @@ export function VendorDashboard() {
     {
       label: 'Selfie / photo',
       done: Boolean(draft.documents.find((d) => d.kind === 'selfie_with_id')),
-      href: '/vendor/profile/',
+      href: '/vendor/onboarding/?step=documents',
     },
     {
       label: 'Business description',
       done: Boolean(draft.businessDescription?.trim()),
-      href: '/vendor/profile/',
+      href: '/vendor/profile/?edit=about',
     },
     {
       label: 'Services',
@@ -112,11 +112,11 @@ export function VendorDashboard() {
         : false,
       href: '/vendor/services/',
     },
-    { label: 'Service areas', done: draft.areaSlugs.length > 0, href: '/vendor/services/' },
+    { label: 'Service areas', done: draft.areaSlugs.length > 0, href: '/vendor/profile/?edit=areas' },
     {
       label: 'Price list',
-      done: draft.serviceRateCards.length > 0 || (draft.rateCards ?? []).length > 0,
-      href: '/vendor/rate-cards/',
+      done: draft.serviceRateCards.length > 0,
+      href: '/vendor/services/',
     },
     {
       label: 'ID document',

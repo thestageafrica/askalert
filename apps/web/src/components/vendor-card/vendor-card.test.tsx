@@ -62,9 +62,9 @@ describe('ratings', () => {
   });
   it('shows the writer as a verified buyer, with one answer', () => {
     const review = { id: '1', rating: 5, tags: ['on_time'], comment: 'Neat', by: 'Verified buyer', reply: null, at: '2026-12-01T10:00:00Z', edited: false };
-    expect(html(<ReviewList reviews={[review]} />)).not.toContain('Answer');
-    expect(html(<ReviewList reviews={[review]} onReplied={() => undefined} />)).toContain('Answer');
-    expect(html(<ReviewList reviews={[{ ...review, reply: 'Thank you' }]} onReplied={() => undefined} />)).toContain('You answered');
+    expect(html(<ReviewList reviews={[review]} />)).not.toContain('Reply publicly');
+    expect(html(<ReviewList reviews={[review]} onReplied={() => undefined} />)).toContain('Reply publicly');
+    expect(html(<ReviewList reviews={[{ ...review, reply: 'Thank you' }]} onReplied={() => undefined} />)).toContain('You replied');
   });
 });
 

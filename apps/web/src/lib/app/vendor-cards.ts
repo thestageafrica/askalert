@@ -96,7 +96,7 @@ const ERRORS: ReadonlyArray<[RegExp, string]> = [
   [/edit_closed/, 'The time to change this rating has passed.'],
   [/review_hidden/, 'AskAlert took this rating down, so it cannot be changed.'],
   [/comment_too_long|reply_invalid/, 'That text is too long or too short.'],
-  [/already_replied/, 'You already answered this rating.'],
+  [/already_replied/, 'You already replied to this rating.'],
   [/vendor_not_found/, 'This vendor is not on AskAlert right now.'],
   [/vendor_not_approved/, 'You can add work photos once your profile is approved.'],
   [/photo_limit/, 'You have reached the most photos you can have. Remove one to add another.'],

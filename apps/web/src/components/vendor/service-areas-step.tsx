@@ -7,13 +7,14 @@ import { CoveragePicker } from '@askalert/ui';
 import { useCatalogVersion } from '../../lib/catalog/catalog-sync';
 
 export function ServiceAreasStep({
+  areaSlugs,
   maxServiceAreas,
   allowStatewide = false,
   maxStates = 1,
   onChange,
 }: {
-  /** Kept for wizard draft compatibility; CoveragePicker starts empty per Prompt 42. */
-  areaSlugs?: string[];
+  /** What is saved already. Each one is shown, so adding a place never drops the others. */
+  areaSlugs: string[];
   maxServiceAreas: number;
   allowStatewide?: boolean;
   maxStates?: number;
@@ -29,5 +30,5 @@ export function ServiceAreasStep({
     maxStates,
   });
 
-  return <CoveragePicker nodes={nodes} caps={caps} startEmpty onChange={onChange} />;
+  return <CoveragePicker nodes={nodes} caps={caps} value={areaSlugs} startEmpty={false} onChange={onChange} />;
 }

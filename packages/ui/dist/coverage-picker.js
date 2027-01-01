@@ -1,7 +1,7 @@
 'use client';
 import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
 import { useMemo, useState } from 'react';
-import { applyStatewideChoice, createEmptyCoverageRow, filledLocationCount, hasStatewideForState, isDuplicateLocation, listLocationsForState, listStates, locationSlugsFromRows, selectedStateSlugs, validateCoverageRows, } from '@askalert/geo';
+import { applyStatewideChoice, createEmptyCoverageRow, filledLocationCount, hasStatewideForState, isDuplicateLocation, listLocationsForState, listStates, locationSlugsFromRows, rowsFromLocationSlugs, selectedStateSlugs, validateCoverageRows, } from '@askalert/geo';
 import { Button } from './button';
 import { cn } from './lib/cn';
 import { Select } from './select';
@@ -10,12 +10,9 @@ function buildInitialRows(nodes, startEmpty, value) {
     if (startEmpty || !value || value.length === 0) {
         return [createEmptyCoverageRow(defaultState)];
     }
-    // Editing mode (My Services later) can hydrate; onboarding uses startEmpty.
-    return value.slice(0, 1).map((slug, index) => ({
-        key: `hydrated-${slug}-${index}`,
-        stateSlug: defaultState,
-        locationSlug: slug,
-    }));
+    // Every saved place gets its row: a change sends the whole list, so one left out here would be lost.
+    const rows = rowsFromLocationSlugs(value, nodes);
+    return rows.length > 0 ? rows : [createEmptyCoverageRow(defaultState)];
 }
 export function CoveragePicker({ nodes, caps, value, onChange, className, startEmpty = true, }) {
     const states = useMemo(() => listStates(nodes), [nodes]);

@@ -410,7 +410,7 @@ function formatDateOfBirth(value: string): string {
   }).format(date);
 }
 
-function summarizeRateCard(
+export function summarizeRateCard(
   card: ServiceRateCard | undefined,
   pricingModel: string | undefined,
 ): string {

@@ -10,7 +10,7 @@ export default function VendorAvailabilityPage() {
     <div className="mx-auto max-w-2xl">
       <h1 className="text-3xl font-extrabold tracking-tight">Availability</h1>
       <p className="mt-2 text-sm text-muted-foreground">
-        Weekly hours and blackout dates. Changes save on this device.
+        Weekly hours and blackout dates. Changes save by themselves.
       </p>
       <div className="mt-6 space-y-3">
         {draft.weeklyHours.map((day, index) => (

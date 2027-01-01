@@ -1040,6 +1040,11 @@ function DocumentsStep({
 
   return (
     <div className="space-y-4">
+      {editable ? null : (
+        <p role="status" className="rounded-2xl border border-border bg-card-muted p-3 text-sm text-foreground">
+          <strong>{draft.status === 'approved' ? 'Approved.' : draft.status === 'pending_review' ? 'Under review.' : 'Closed.'}</strong> Files cannot be changed now. How to change a document: <a href="/app/help/" className="font-semibold underline underline-offset-2">contact support</a>.
+        </p>
+      )}
       <p className="text-sm text-muted-foreground">
         {isBusiness
           ? `As a registered business, we need the owner’s identity, the business papers${identityCheckOn ? ', and a short face check' : ', and a live check of the owner’s face'}. Files stay private.`
@@ -1054,7 +1059,7 @@ function DocumentsStep({
       {visitBadges.length > 0 ? (
         <div>
           <p className="text-xs font-bold uppercase tracking-wide text-muted-foreground">
-            Buyers see these before a visit
+            We check these because your work is in a buyer’s home
           </p>
           <ul className="mt-2 flex flex-wrap gap-2">
             {visitBadges.map((label) => (
@@ -1165,7 +1170,7 @@ function DocumentsStep({
                 </span>
               ) : null}
             </div>
-            {slot.asksExpiry ? (
+            {slot.asksExpiry && editable ? (
               <div className="mt-3">
                 <Input
                   label="Expiry date (optional)"
@@ -1177,7 +1182,7 @@ function DocumentsStep({
                 />
               </div>
             ) : null}
-            <label className="mt-3 flex min-h-11 cursor-pointer items-center rounded-xl border border-dashed border-border/80 bg-background px-3 text-sm font-semibold text-foreground">
+            {editable ? <label className="mt-3 flex min-h-11 cursor-pointer items-center rounded-xl border border-dashed border-border/80 bg-background px-3 text-sm font-semibold text-foreground">
               <span>{busy ? 'Working…' : slot.done ? 'Replace or add a file' : 'Choose file'}</span>
               <input
                 type="file"
@@ -1190,7 +1195,7 @@ function DocumentsStep({
                   upload(slot, file);
                 }}
               />
-            </label>
+            </label> : null}
           </li>
         ))}
       </ul>
@@ -1227,14 +1232,14 @@ function DocumentsStep({
                     </p>
                   ) : null}
                 </div>
-                <button
+                {editable ? <button
                   type="button"
                   className="inline-flex min-h-11 shrink-0 items-center text-xs font-bold text-danger"
                   disabled={busy}
                   onClick={() => remove(doc.id)}
                 >
                   Remove
-                </button>
+                </button> : null}
               </li>
             );
           })}

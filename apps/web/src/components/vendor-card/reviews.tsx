@@ -17,7 +17,7 @@ export function ReviewList({ reviews, onReplied }: { reviews: readonly VendorRev
           <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground"><Stars tenths={r.rating * 10} /> {r.by} · {day(r.at)}{r.edited ? ' · changed later' : ''}{onReplied ? null : <span className="rounded-full bg-success/15 px-2 py-0.5 font-semibold text-foreground">Verified buyer</span>}</p>
           {r.tags.length ? <p className="text-xs font-semibold text-foreground">{r.tags.map(tagLabel).filter(Boolean).join(' · ')}</p> : null}
           {r.comment ? <p className="whitespace-pre-line break-words text-sm text-foreground">{softMarks(r.comment)}</p> : null}
-          {r.reply ? <p className="rounded-2xl bg-card-muted p-3 text-sm text-foreground"><span className="font-bold">{onReplied ? 'You' : 'The vendor'} answered: </span>{softMarks(r.reply)}</p> : onReplied ? <Reply id={r.id} onReplied={onReplied} /> : null}
+          {r.reply ? <p className="rounded-2xl bg-card-muted p-3 text-sm text-foreground"><span className="font-bold">{onReplied ? 'You' : 'The vendor'} replied: </span>{softMarks(r.reply)}</p> : onReplied ? <Reply id={r.id} onReplied={onReplied} /> : null}
         </li>
       ))}
     </ul>
@@ -29,7 +29,7 @@ function Reply({ id, onReplied }: { id: string; onReplied: () => void }) {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  if (!open) return <Button type="button" variant="secondary" onClick={() => setOpen(true)}>Answer</Button>;
+  if (!open) return <Button type="button" variant="secondary" onClick={() => setOpen(true)}>Reply publicly</Button>;
   const send = async () => {
     setBusy(true);
     const res = await replyToReview(id, text.trim());
@@ -40,13 +40,13 @@ function Reply({ id, onReplied }: { id: string; onReplied: () => void }) {
   return (
     <div className="space-y-2">
       <label className="block text-sm font-bold text-foreground">
-        Your answer
+        Your public reply
         <textarea rows={2} maxLength={600} value={text} onChange={(e) => setText(e.target.value)} className="mt-1 w-full rounded-2xl border border-border bg-card p-3 text-base font-normal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500" />
       </label>
-      <p className="text-xs text-muted-foreground">Everyone can read it, and you can answer once. Phone numbers and links are hidden.</p>
+      <p className="text-xs text-muted-foreground">Everyone can read it, and you can reply once. Phone numbers and links are hidden.</p>
       {error ? <p role="alert" className="text-sm font-semibold text-danger">{error}</p> : null}
       <div className="flex gap-2">
-        <Button type="button" loading={busy} disabled={text.trim().length < 2} onClick={() => void send()}>Post answer</Button>
+        <Button type="button" loading={busy} disabled={text.trim().length < 2} onClick={() => void send()}>Post reply</Button>
         <Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
       </div>
     </div>
