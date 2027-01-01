@@ -485,6 +485,9 @@ select public.migration_patch('538', 'public.supply_hard_stops(uuid, uuid)', arr
 select public.migration_patch('538', 'public.plug_caller(text)', array[
   $o$  return v_uid;$o$, $n$  perform public.account_guard(v_uid, 'plug');
   return v_uid;$n$]);
+-- The account check can write a row in preview, and the API refuses a write from a function marked as read-only.
+alter function public.plug_caller(text) volatile;
+alter function public.my_plug_banner(text) volatile;
 select public.migration_patch('538', 'public.plug_attach(uuid, plug_codes, text, text, uuid)', array[
   $o$p_code.user_id = p_user then return 'invalid'$o$, $n$p_code.user_id = p_user or not public.account_allows(p_user, 'plug') or not public.account_allows(p_code.user_id, 'plug') then return 'invalid'$n$]);
 -- A paused person keeps the tickets they have. They get no new one until the pause ends.

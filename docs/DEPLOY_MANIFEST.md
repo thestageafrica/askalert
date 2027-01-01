@@ -11,7 +11,7 @@
 | Round 4 | 520 to 530 | See "DEPLOY DAY" | **Live**, together with round 5 |
 | Round 5 | 531 to 535 | See "DEPLOY DAY" | **Live**, together with round 4 |
 | Round 6 | 536 | `0eeb7c9` | **Live.** Production is at 536 |
-| Round 7 | 537 to 552 | See "ROUND 7" at the end | **Next.** Not pushed, applied or deployed. Everything new starts off |
+| Round 7 | 537 to 554 | See "ROUND 7" at the end | **Next.** Not pushed, applied or deployed. Everything new starts off |
 
 **GitHub main now:** `0eeb7c9`, the round 6 commit. Round 7 comes after it, as one normal push: never force one.
 
@@ -841,14 +841,14 @@ npx supabase functions deploy check-payment-link initiate-payment --project-ref 
 
 **To undo it:** put the older web app and `initiate-payment` back first, then run the rollback file. The list of late payments and of bookings paid twice is lost, so it must be empty first.
 
-# ROUND 7: test fixes, account states, trust, announcements, Admin mail, the blog, new home screens, editable limits, refund status, refund words and the new Account, vendor profile and Ivy Club screens, the plan rule for Export and the public Export and Import pages, and the changes an approved vendor makes, migrations 537 to 552
+# ROUND 7: test fixes, account states, trust, announcements, Admin mail, the blog, new home screens, editable limits, refund status, refund words and the new Account, vendor profile and Ivy Club screens, the plan rule for Export and the public Export and Import pages, the changes an approved vendor makes, background jobs and load, and the Audit log page, migrations 537 to 554
 
 Nothing here is pushed, applied or deployed. Nothing here changes a price, a fee, a payout or a refund amount. With `trust_enforce` on, a reward or a payout of a flagged account can wait for a person to look; that switch is off.
 
 - **Commit to deploy.** This prints it:
 
   ```powershell
-  git log -1 --diff-filter=A --format=%H -- docs/PREFLIGHT_537_TO_552.sql
+  git log -1 --no-renames --diff-filter=A --format=%H -- docs/PREFLIGHT_537_TO_554.sql
   ```
 
 - **Production database before this round:** at migration 536.
@@ -860,12 +860,12 @@ Nothing here is pushed, applied or deployed. Nothing here changes a price, a fee
 |---|---|---|
 | 0 | In a clean copy of the commit: `pnpm verify:db`, `node scripts/mock-guard.mjs --force`, `node scripts/check-bundles.mjs`, `pnpm build`. There is no automatic backup on the Free plan: export payments, refunds, vendor_profiles and profiles to CSV files from the Table Editor first | All pass |
 | 1 | `select max(version) from supabase_migrations.schema_migrations;` | `20261211000536` |
-| 2 | `docs/PREFLIGHT_537_TO_552.sql` in the SQL editor. It only reads | First line `TOTAL: 279 yes, 0 no`. Any "no": do not push |
-| 3 | Dry run: `pnpm exec supabase db push --remote --dry-run` | Exactly sixteen files, 537 to 552 |
+| 2 | `docs/PREFLIGHT_537_TO_554.sql` in the SQL editor. It only reads | First line `TOTAL: 290 yes, 0 no`. Any "no": do not push |
+| 3 | Dry run: `pnpm exec supabase db push --remote --dry-run` | Exactly eighteen files, 537 to 554 |
 | 4 | The migrations: `pnpm exec supabase db push --remote` | Applied, no error |
 | 5 | The functions, below | All deployed, and Health shows no new problem |
 | 6 | In Cloudflare, check that the web app has `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `NEXT_PUBLIC_SITE_URL` as variables of the running site too, not only of the build. The blog, /export and /import pages read them on each visit | The three names are there for Production |
-| 7 | Push the commit to main. Cloudflare builds admin and web | The checks "after 537", "after 543", "after 545", "after 549", "after 551" and "after 552" in [BROWSER_CHECKLIST.md](BROWSER_CHECKLIST.md) |
+| 7 | Push the commit to main. Cloudflare builds admin and web | The checks "after 537", "after 543", "after 545", "after 549", "after 551", "after 552", "after 553" and "after 554" in [BROWSER_CHECKLIST.md](BROWSER_CHECKLIST.md) |
 
 ```powershell
 npx supabase functions deploy check-payment-link initiate-payment refund-payment account-security auth-sign-in vendor-bank unsubscribe admin-staff process-jobs --project-ref krrvatcjgytdbsiyvqyh
@@ -880,7 +880,7 @@ npx supabase functions deploy check-payment-link initiate-payment refund-payment
 | `unsubscribe` | Knows the new "Offers and news" group |
 | `admin-staff` | Knows the new role, content writer |
 
-## Migrations, round 7 (16)
+## Migrations, round 7 (18)
 
 | Number | What | Rollback loses |
 |---|---|---|
@@ -900,12 +900,16 @@ npx supabase functions deploy check-payment-link initiate-payment refund-payment
 | 550 | Once Export is open, joining it and showing products there needs an active, paid vendor plan. Two switches, both off | Which vendor owns which Export product |
 | 551 | The public read behind /export and /import, Export for buyers in the app, the state a product comes from. Four switches, all off | Who asked to be told when Export opens |
 | 552 | What an approved vendor changes (legal name, business name, address, RC number) is listed for staff to review. A server limit on service areas, a setting. The in-app notice that tells buyers Export is open, switch off. The Export card no longer says "Verified" | The list of changes and who reviewed them, and which buyers were told. Do not send the notice again after a second apply |
+| 553 | Background jobs and load: the health check reads each waiting payment's messages once, the watchdog writes one row for one second group, the nightly cleanup works in small steps, and its days and the Admin refresh time are settings. Admin, Health has a tool that removes repeated system rows after a preview. No money, no detection and no notification time changes | The changed values of the settings. Rows that staff removed with the tool do not come back |
+| 554 | The Audit log page reads 50 entries at a time with filters on the server. One small index. It writes, changes and deletes nothing | Nothing. Put the older admin app back first |
 
 - New scheduled jobs, all light: account cleanup (Sunday), trust run (every 10 minutes), trust, mail and blog cleanup (nightly), announcements (every 2 minutes), blog publish (every 5 minutes). Each ends at once when its switch is off or there is nothing to do.
 - Running 537 back leaves four functions with the corrected `where`, on purpose: production refuses an update without one.
 
 - **544 and the apps belong together.** Between the migrations and the new admin app, the old Save buttons of the Mail, Announcements and Trust settings give an error. Nothing else is affected.
-- **546 to 552 before the web and admin apps.** The new screens read fields that these files make.
+- **The refund timer `askalert-process-refunds` stays off.** 553 does not switch it on. Before real refunds are sent by themselves, ask the owner first.
+- **The clean-up of repeated rows is not part of the deploy.** A super admin runs it from Admin, Health, when they want to. Rows written by people are never in it. The space is used again by new rows; the size shown for the database does not get smaller at once.
+- **546 to 554 before the web and admin apps.** The new screens read fields that these files make.
 - **545 before `refund-payment` and `process-jobs`.** The new functions send the reason of a failed check to a database function that 545 makes. The old functions keep working after 545.
 - **In Flutterwave test mode** a refund with the plain status "completed" is now Done. In live mode it still is not: there it means accepted, not paid out.
 
@@ -930,4 +934,4 @@ npx supabase functions deploy check-payment-link initiate-payment refund-payment
 
 - No new library. The legal items are in [LEGAL_WORDING_NEEDED.md](LEGAL_WORDING_NEEDED.md), "Round 7".
 
-**To undo it:** switch the new switches off first. Then put the older web and admin apps and the nine functions back, then run the rollback files from 552 down to 537.
+**To undo it:** switch the new switches off first. Then put the older web and admin apps and the nine functions back, then run the rollback files from 554 down to 537.

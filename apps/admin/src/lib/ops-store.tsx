@@ -22,20 +22,9 @@ export type AdminUserRow = {
   vendorState: string | null;
 };
 
-export type AuditRow = {
-  id: string;
-  actor: string;
-  action: string;
-  tableName: string;
-  recordId: string | null;
-  payload: Record<string, unknown>;
-  createdAt: string;
-};
-
 
 type OpsStore = {
   users: AdminUserRow[];
-  audit: AuditRow[];
   loading: boolean;
   loadError: string | null;
   refresh: () => Promise<void>;
@@ -69,7 +58,6 @@ const OpsStoreContext = createContext<OpsStore | null>(null);
 
 export function OpsStoreProvider({ children }: { children: ReactNode }) {
   const [users, setUsers] = useState<AdminUserRow[]>([]);
-  const [audit, setAudit] = useState<AuditRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -82,31 +70,11 @@ export function OpsStoreProvider({ children }: { children: ReactNode }) {
     setLoading(true);
     setLoadError(null);
     try {
-      const [userRes, auditRes] = await Promise.all([
-        adminRpc<Array<Record<string, unknown>>>(client, 'admin_list_users', { p_query: '' }),
-        adminRpc<Array<Record<string, unknown>>>(client, 'admin_list_audit', {
-          p_action: null,
-          p_table_name: null,
-          p_limit: 100,
-        }),
-      ]);
+      const userRes = await adminRpc<Array<Record<string, unknown>>>(client, 'admin_list_users', { p_query: '' });
       if (userRes.error) {
         setLoadError(userRes.error.message);
       } else {
         setUsers((userRes.data ?? []).map(userRow));
-      }
-      if (!auditRes.error) {
-        setAudit(
-          (auditRes.data ?? []).map((row) => ({
-            id: String(row.id),
-            actor: String(row.actor ?? ''),
-            action: String(row.action ?? ''),
-            tableName: String(row.table_name ?? ''),
-            recordId: (row.record_id as string | null) ?? null,
-            payload: (row.payload as Record<string, unknown>) ?? {},
-            createdAt: String(row.created_at ?? ''),
-          })),
-        );
       }
     } finally {
       setLoading(false);
@@ -141,13 +109,12 @@ export function OpsStoreProvider({ children }: { children: ReactNode }) {
   const value = useMemo(
     () => ({
       users,
-      audit,
       loading,
       loadError,
       refresh,
       setUserRoleStatus,
     }),
-    [audit, loadError, loading, refresh, setUserRoleStatus, users],
+    [loadError, loading, refresh, setUserRoleStatus, users],
   );
 
   return <OpsStoreContext.Provider value={value}>{children}</OpsStoreContext.Provider>;

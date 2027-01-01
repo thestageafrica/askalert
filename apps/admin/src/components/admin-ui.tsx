@@ -399,11 +399,14 @@ export function FilterChips<T extends string>({
   value,
   options,
   onChange,
+  soft = false,
 }: {
   label: string;
   value: T;
   options: ReadonlyArray<{ value: T; label: string; count?: number }>;
   onChange: (value: T) => void;
+  /** A second row of filters: the chosen one is tinted, not filled. */
+  soft?: boolean;
 }) {
   return (
     <div role="group" aria-label={label} className="-mx-1 flex min-w-0 max-w-full gap-1.5 overflow-x-auto px-1 pb-1 aa-scroll">
@@ -419,7 +422,7 @@ export function FilterChips<T extends string>({
               'inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-4 text-sm font-bold transition',
               'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500',
               on
-                ? 'border-orange-400/40 bg-orange-500 text-navy-900'
+                ? soft ? 'border-orange-500 bg-orange-500/15 text-foreground' : 'border-orange-400/40 bg-orange-500 text-navy-900'
                 : 'border-border bg-card text-foreground hover:bg-surface-subtle',
             )}
           >

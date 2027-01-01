@@ -1,4 +1,4 @@
--- PREFLIGHT for the pending migrations 537 to 552. READ-ONLY: one SELECT, it changes nothing.
+-- PREFLIGHT for the pending migrations 537 to 554. READ-ONLY: one SELECT, it changes nothing.
 -- Paste all of it in the Supabase SQL editor of the production project and run it BEFORE the push. Set the row limit to "No limit".
 -- The result holds function names and yes or no. No function text and no personal data.
 --
@@ -9,7 +9,7 @@
 --   same_as_test_copy  no, with matches yes: something else in the function differs, but not the part that changes. Good to know.
 --
 -- The editor may warn about words such as update or delete: they are in the quoted search text, which is only compared.
--- Made from the migrations by comparing a test database at 536 with one at 552. Valid only while production is at migration 536.
+-- Made from the migrations by comparing a test database at 536 with one at 554. Valid only while production is at migration 536.
 with expected (kind, first_migration, fn, src_md5, needles) as (values
   ('whole', '546', 'public.add_processing_fee_refund(uuid,integer,text,uuid)', 'b4681d4bc1', null::text[]),
   ('whole', '546', 'public.add_two_part_fee_refund(uuid)', '81a1717680', null::text[]),
@@ -17,6 +17,7 @@ with expected (kind, first_migration, fn, src_md5, needles) as (values
   ('part', '548', 'public.admin_club_overview(text)', '57e5427c7a', array[$pf$'pickup_info', s.pickup_info,$pf$]),
   ('part', '544', 'public.admin_get_usage_settings()', '4fc055fd40', array[$pf$'min', s.min_minor, 'max', s.max_minor,$pf$]),
   ('part', '546', 'public.admin_list_inspection_reviews_pre39()', '2015536eb8', array[$pf$'amount_minor', q.amount_minor, 'reason_code', q.reason_code,$pf$]),
+  ('part', '553', 'public.admin_list_notifications(integer,integer,boolean,text,text)', 'a4b7dbbaa7', array[$pf$jsonb_build_object('ok', true, 'unread',$pf$]),
   ('whole', '537', 'public.admin_plug_share_text()', '9034caea70', null::text[]),
   ('part', '537', 'public.admin_publish_plan(text,integer,integer,jsonb,text)', '98c3a1403b', array[$pf$'\d+ requests', coalesce(v_limits ->> 'requestsPerMonth', '0') || ' requests')$pf$]),
   ('part', '545', 'public.admin_refund_queue()', 'd6577faad2', array[$pf$a.provider_status, a.checked_at,$pf$, $pf$'check_after_minutes', s.check_after_minutes,$pf$, $pf$           min(r.created_at) as approved_at,$pf$, $pf$    'include_processing_fee', s.include_processing_fee,$pf$]),
@@ -70,9 +71,18 @@ begin$pf$, $pf$  return jsonb_build_object(
     end);$pf$]),
   ('whole', '546', 'public.get_refund_rules(uuid,uuid)', 'bb3044eff2', null::text[]),
   ('part', '546', 'public.get_refund_rules_pre272(uuid,uuid)', 'd9b6b470c5', array[$pf$Cancel before the visit time and you get the whole fee back.$pf$, $pf$hours before the visit and you get the whole fee back.$pf$, $pf$Cancel later than that and the fee is not returned.$pf$, $pf$Cancel later than that and you still get the whole fee back.$pf$, $pf$Cancel later than that and you get %s%% of the fee back.$pf$, $pf$Cancel later than that and you get the fee back less a late cancellation charge.$pf$, $pf$Cancel later than that and you get back %s%% of what is left after a late cancellation charge.$pf$, $pf$You get the whole fee back if the vendor does not show up, cancels, or sends$pf$, $pf$If you decline the job after the visit, the fee is not returned.$pf$, $pf$If you hire this vendor, the whole fee counts toward the job price.$pf$, $pf$You get the whole fee back if the vendor does not show up or cancels.$pf$, $pf$If you view and decide not to go ahead, the fee is not returned.$pf$]),
-  ('part', '537', 'public.health_part(text)', '11220ae5b9', array[$pf$s.pending_payment_minutes || ' minutes'$pf$, $pf$s.payout_unpaid_days || ' days, '$pf$, $pf$s.payout_settlement_days || ' days'$pf$]),
+  ('part', '537', 'public.health_part(text)', '11220ae5b9', array[$pf$s.pending_payment_minutes || ' minutes'$pf$, $pf$s.payout_unpaid_days || ' days, '$pf$, $pf$s.payout_settlement_days || ' days'$pf$, $pf$    select count(*) into n_b from public.payments p
+     where p.status not in ('paid', 'refunded', 'partially_refunded', 'fee_shortfall')
+       and (exists (select 1 from public.ops_payment_mismatches m where m.payment_id = p.id)
+            or exists (select 1 from public.webhook_events w
+                        where w.source = 'flutterwave' and w.received_at < v_now - interval '10 minutes'
+                          and w.received_at > v_now - interval '14 days'
+                          and w.payload->>'event' = 'charge.completed' and lower(w.payload->'data'->>'status') = 'successful'
+                          and (w.payload->'data'->>'tx_ref' = p.tx_ref
+                               or exists (select 1 from public.payment_attempts a where a.payment_id = p.id and a.tx_ref = w.payload->'data'->>'tx_ref'))));$pf$]),
   ('part', '548', 'public.my_club(text)', '1c784762a0', array[$pf$'level', m.level,$pf$, $pf$'business_name', business_name))$pf$]),
   ('part', '546', 'public.my_plan_quote(text,integer)', '21e12d85ab', array[$pf$  return public.plan_quote(auth.uid(), p_plan_id, p_months) - 'rates_id';$pf$]),
+  ('whole', '538', 'public.my_plug_banner(text)', 'a3653aa3cd', null::text[]),
   ('part', '539', 'public.my_plug_track(text)', '637bc747ba', array[$pf$'budget_used', coalesce(v_budget, false),$pf$]),
   ('part', '539', 'public.my_prize(text)', '0e020c503a', array[$pf$    'can_enter', public.prize_eligible(v_uid, c),$pf$]),
   ('part', '538', 'public.my_prize_free_entry(uuid,boolean,integer)', '1be626a6ec', array[$pf$  if not public.prize_eligible(v_uid, c) then$pf$]),
@@ -104,6 +114,7 @@ begin$pf$, $pf$  return jsonb_build_object(
        and v_r.category_slug$pf$]),
   ('part', '537', 'public.request_run_nudge(uuid)', '37cf9002f2', array[$pf$No quotes yet. You can edit your request or widen the area.$pf$]),
   ('part', '538', 'public.request_second_step()', '7246e0b52b', array[$pf$'/rpc/admin_accept_invitation') then$pf$]),
+  ('whole', '553', 'public.run_history_cleanup(integer)', 'a57303f430', null::text[]),
   ('part', '537', 'public.schedule_runs_note()', '74f4891e83', array[$pf$(select max(runid) + 1 from fresh), 0))$q$;$pf$]),
   ('part', '538', 'public.second_step_state(uuid,uuid,text,boolean)', '6aea16a421', array[$pf$as frozen)$pf$, $pf$'ok', not frozen and ($pf$, $pf$when frozen then 'frozen'$pf$, $pf$(not enrolled and not p_password)$pf$, $pf$when p_password then 'code'$pf$]),
   ('whole', '545', 'public.service_refund_checked(uuid,boolean)', 'a8f309d839', null::text[]),
@@ -117,6 +128,10 @@ begin$pf$, $pf$  return jsonb_build_object(
   ('part', '542', 'public.staff_set_role(uuid,uuid,text)', '9eee6861c3', array[$pf$'admin_support', 'admin_readonly')$pf$, $pf$'admin_support', 'admin_readonly'],$pf$]),
   ('part', '538', 'public.supply_hard_stops(uuid,uuid)', 'cfb04a6d07', array[$pf$case when vp.status = 'suspended' then$pf$]),
   ('part', '546', 'public.visit_case_recommendation_pre39(uuid)', 'ed4adfda07', array[$pf$    'fee_minor', v_fee, 'refunded_minor', v_done,$pf$]),
+  ('part', '553', 'public.watchdog_run_detectors()', 'bc73dd58d3', array[$pf$          perform public.watchdog_audit(
+            'watchdog_second_wave', 'requests', r.id::text,
+            'auto_remedy_lifecycle_sla', jsonb_build_object('lifecycle', r.lifecycle)
+          );$pf$]),
   ('part', '538', 'public.whatsapp_relay_inbound(uuid,text,text,uuid)', '3d321fa3d2', array[$pf$'chat_sender_paused') then sqlerrm$pf$])
 ), fresh (first_migration, fns) as (values
   ('537', 'admin_save_platform_area(text,text) count_words(bigint,text,text) platform_area_name() plug_share_words()'),
@@ -133,7 +148,9 @@ begin$pf$, $pf$  return jsonb_build_object(
   ('549', 'admin_export_interest(integer,boolean) admin_export_interest_access() admin_export_open_notice(integer) admin_set_export_interest_access(uuid,boolean,text) club_export_to_tell() staff_has_permission(text)'),
   ('550', 'admin_export_interest(integer,boolean,boolean) club_export_needs_plan() export_allowed(uuid) export_plan_active(uuid) export_plan_words(uuid,boolean) export_rule_on()'),
   ('551', 'club_export_showcase(integer) club_export_watch(boolean) club_item_caller(text) club_public(text) club_public_file(text) club_public_on(text) club_public_pictures(uuid,uuid) club_public_shows(club_products,club_batches) club_showcase_on()'),
-  ('552', 'admin_export_open_buyer_notice(integer) admin_review_vendor_change(uuid,timestamptz) admin_vendor_changes(uuid) club_export_buyers_to_tell() vendor_area_limit() vendor_profile_change_note()')
+  ('552', 'admin_export_open_buyer_notice(integer) admin_review_vendor_change(uuid,timestamptz) admin_vendor_changes(uuid) club_export_buyers_to_tell() vendor_area_limit() vendor_profile_change_note()'),
+  ('553', 'admin_audit_noise() admin_audit_noise_clean(uuid,text) admin_reset_load_settings(text) audit_noise_delete(integer) audit_noise_ids(integer) watchdog_wave_note(uuid,text)'),
+  ('554', 'admin_audit_page(jsonb)')
 ), live as (
   select e.*, p.oid, replace(p.prosrc, chr(13), '') as src,
          case when p.oid is not null and e.kind = 'part' then pg_get_functiondef(p.oid) end as def

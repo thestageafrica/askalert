@@ -350,3 +350,22 @@ Write down the step number, the time, the account type (not the name), and what 
 | T03 | The same | Operations | Press Reviewed | "Reviewed by" with your name and the time. The vendor leaves the list | Page |
 | T04 | Admin, Usage costs and limits | Super admin | Find "Service areas one vendor can have" | 15, with Reset to default | Row |
 | T05 | Admin, Ivy Club, Export, Interest | Super admin | Look at "Tell buyers Export is open" with the switch off | The number of buyers waiting, and a button that cannot be pressed | Panel |
+
+## Background jobs and load (after 553)
+
+| Step | Page | Who | Do | You should see | Screenshot |
+|---|---|---|---|---|---|
+| U01 | Admin, Health, "Background jobs and load" | Super admin, on a phone | Open it | The days and seconds as settings, each with "Back to normal", and "Reset everything to normal" | Panel |
+| U02 | The same | Super admin | Under "Repeated rows in the audit log", press "Count the rows" | How many rows would go and how many stay. Nothing is removed yet | Panel |
+| U03 | The same | Super admin | Write a reason, press "Remove", confirm, and keep the page open | The number goes up in steps, then "removed". The rows by people stay the same | Panel |
+| U04 | Admin, any page | Any staff | Leave the tab for 2 minutes and come back | The bell is up to date at once | None |
+
+## Audit log page (after 554)
+
+| Step | Page | Who | Do | You should see | Screenshot |
+|---|---|---|---|---|---|
+| V01 | Admin, Audit log | Super admin, on a phone | Open it | Staff and Today are chosen, plain sentences, and one dashed line "System activity" with a number. The page does not move sideways | Page |
+| V02 | The same | Super admin | Open your own newest entry | Before, After, Where, Who and When. Codes only under "Technical details" | Row |
+| V03 | The same | Super admin | Press Show on the system line | One line for each quiet hour, and a card for each check with something new | Page |
+| V04 | The same | Operations | Search a vendor by name with 30 days | Only entries about that vendor | Page |
+| V05 | The same | Finance | Open the page | Still refused | None |

@@ -43,13 +43,13 @@ export const tests = [
     name: 'every database function that reads staff roles for the caller goes through the gate',
     async run(ctx) {
       // These helpers refuse the caller through the gate, so a function that calls one of them is covered too.
-      const helpers = ['supply_staff', 'support_staff_check'];
+      const helpers = ['club_staff', 'supply_staff', 'support_staff_check'];
       const gated = await ctx.admin.query("select proname from pg_proc where pronamespace = 'public'::regnamespace and proname = any($1) and prosrc ~ 'if [^;]*not public.has_admin_role\\(p_roles\\)' order by 1", [helpers]);
       assert.deepEqual(gated.rows.map((r) => r.proname), helpers);
       const { rows } = await ctx.admin.query(`
         select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
          where n.nspname = 'public' and p.prosrc ~ 'user_roles' and p.prosrc ~ 'auth\\.uid'
-           and p.prosrc !~ '(is_admin|has_admin_role|staff_session_ok|supply_staff|support_staff_check)\\s*\\('
+           and p.prosrc !~ '(is_admin|has_admin_role|staff_session_ok|club_staff|supply_staff|support_staff_check)\\s*\\('
            and p.proname <> 'admin_list_my_roles' and p.proname <> 'admin_accept_invitation'
          order by 1`);
       assert.deepEqual(rows.map((r) => r.proname), []);

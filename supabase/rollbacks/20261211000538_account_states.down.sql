@@ -14,6 +14,8 @@ select public.migration_patch('538', 'public.plug_attach(uuid, plug_codes, text,
 select public.migration_patch('538', 'public.plug_caller(text)', array[
   $o$  perform public.account_guard(v_uid, 'plug');
   return v_uid;$o$, $n$  return v_uid;$n$]);
+alter function public.plug_caller(text) stable;
+alter function public.my_plug_banner(text) stable;
 select public.migration_patch('538', 'public.supply_hard_stops(uuid, uuid)', array[
   $o$case when vp.status = 'suspended' or not public.account_vendor_open(vp.user_id) then$o$, $n$case when vp.status = 'suspended' then$n$]);
 select public.migration_patch('538', 'public.create_vendor_lead(uuid, uuid, text, jsonb, uuid, uuid, timestamp with time zone)', array[
