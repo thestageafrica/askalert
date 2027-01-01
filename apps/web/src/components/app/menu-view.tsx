@@ -55,7 +55,7 @@ export function MenuView() {
       items: [
         { href: '/app/plan/', label: 'Plans and credits', icon: 'plan', note: 'Your plan and what is left' },
         ...(switches?.usage_history ? [{ href: '/app/usage/', label: 'Usage', icon: 'usage' as const, note: 'What your credit was spent on' }] : []),
-        { href: '/app/account/', label: 'Settings', icon: 'settings', note: 'Profile, sign-in and alerts' },
+        { href: '/app/account/?tab=settings', label: 'Settings', icon: 'settings', note: 'Appearance, security and your account' },
         { href: '/app/help/', label: 'Help and support', icon: 'help', note: 'Answers and our team' },
         { href: '/terms/', label: 'Legal', icon: 'legal', note: 'Terms and privacy' },
       ],

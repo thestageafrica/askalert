@@ -13,7 +13,8 @@ import { ProtectionSummary } from './protection-summary';
 import { TwoFactorSection } from './two-factor-section';
 import { WhatsAppNumberSection } from './whatsapp-number-section';
 
-export function SecurityView() {
+/** `home` is the account page it came from, so a vendor stays in the vendor app. */
+export function SecurityView({ home = '/app/account/' }: { home?: '/app/account/' | '/vendor/account/' }) {
   const { profile } = useAuth();
   const [twoFactor, setTwoFactor] = useState<boolean | null>(null);
   const [hasPassword, setHasPassword] = useState<boolean | null>(null);
@@ -25,7 +26,7 @@ export function SecurityView() {
   }, []);
 
   return (
-    <div className="pb-8">
+    <div className={home === '/vendor/account/' ? '-mt-6 pb-8 lg:mt-0' : 'pb-8'}>
       <div className="lg:hidden">
         <AppHeader title="Security" subtitle="How you sign in, and who can." />
       </div>
@@ -34,13 +35,13 @@ export function SecurityView() {
         <p className="mt-1 text-sm text-muted-foreground">How you sign in, and who can.</p>
       </div>
       <div className="space-y-4 pt-4">
-        <Link href="/app/account/" className="inline-flex min-h-11 items-center text-sm font-semibold text-foreground underline underline-offset-2">
+        <Link href={`${home}?tab=settings`} className="inline-flex min-h-11 items-center text-sm font-semibold text-foreground underline underline-offset-2">
           Back to account
         </Link>
         <ProtectionSummary checks={protectionChecks({ password: hasPassword, twoFactor, whatsapp: Boolean(profile?.phoneVerifiedAt), unsavedCodes })} />
         <TwoFactorSection on={twoFactor} onChange={setTwoFactor} onUnsavedCodes={setUnsavedCodes} />
         <ChangePasswordSection hasPassword={hasPassword} />
-        <WhatsAppNumberSection changeHref="/app/account/" />
+        <WhatsAppNumberSection changeHref={home} />
         <DevicesSection />
       </div>
     </div>

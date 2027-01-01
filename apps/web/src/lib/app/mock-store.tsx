@@ -109,10 +109,6 @@ const MockStoreContext = createContext<MockStore | null>(null);
 
 const defaultAccount: AccountSettings = {
   phone: '',
-  notifyQuotes: true,
-  notifyChat: true,
-  notifyMarketing: false,
-  language: 'en',
   savedReplies: [
     'Is Wi‑Fi included?',
     'Can you do a better rate?',

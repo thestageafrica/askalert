@@ -52,7 +52,7 @@ export function PaymentPullUp({
   /** The button waits, for example until the figures for the buyer's choice have arrived. */
   disabled?: boolean;
   /** The lines behind the total, when the invoice does not exist yet. */
-  check?: Pick<PaymentCheck, 'price_minor' | 'vat_minor' | 'processing_fee_minor' | 'split'> | null;
+  check?: Pick<PaymentCheck, 'price_minor' | 'vat_minor' | 'processing_fee_minor' | 'split' | 'processing_refund_line'> | null;
   onConfirm: () => void;
   children?: ReactNode;
 }) {

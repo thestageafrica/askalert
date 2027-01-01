@@ -1251,7 +1251,7 @@ function PayoutStep() {
       <PayoutAccountView />
       <p className="rounded-2xl border border-border/60 bg-background/80 px-3 py-3 text-sm text-muted-foreground">
         You can skip this step and continue. Your account is checked against your verified name, and you can add it later
-        from Account, then Payout account.
+        from Earnings.
       </p>
     </div>
   );

@@ -66,6 +66,8 @@ export async function loadLeaving(id: string): Promise<Leaving> {
 
 const offersSchema = z.object({ email: z.boolean(), whatsapp: z.boolean() });
 export type Offers = z.infer<typeof offersSchema>;
+/** How often we may write, from the setting the sender obeys. Empty until it is read, so no wrong number is shown. */
+export const offersCap = (days: number | null): string => (days === null ? '' : days === 1 ? 'At most one a day.' : `At most one every ${days} days.`);
 export async function loadOffers(): Promise<Offers | null> {
   const reply = await remote()?.rpc('my_offers').then((r) => r, () => null);
   const parsed = offersSchema.safeParse(reply?.data);

@@ -197,11 +197,5 @@ export type ChatThread = {
 
 export type AccountSettings = {
   phone: string;
-  notifyQuotes: boolean;
-  notifyChat: boolean;
-  notifyMarketing: boolean;
-  language: 'en' | 'pidgin';
   savedReplies: string[];
-  quietHoursStart?: string;
-  quietHoursEnd?: string;
 };

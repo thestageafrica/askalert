@@ -1,12 +1,14 @@
 'use client';
 
 import { useEffect, useState, type ReactNode } from 'react';
-import { loadOffers, saveOffers, type Offers } from '../../lib/app/announcements';
+import { loadOffers, offersCap, saveOffers, type Offers } from '../../lib/app/announcements';
+import { useAppLimit } from '../../lib/app/app-limits';
 
 /** Offers and news: off until the person turns it on, and the same for buyer and vendor mode. Hidden when the server cannot answer. */
 export function OffersSection({ data, renderSwitch }: { data?: Offers; renderSwitch: (props: { checked: boolean; label: string; onChange: (next: boolean) => void }) => ReactNode }) {
   const [offers, setOffers] = useState<Offers | null>(data ?? null);
   const [failed, setFailed] = useState(false);
+  const cap = offersCap(useAppLimit('announcement_whatsapp_days'));
   useEffect(() => { if (!data) void loadOffers().then(setOffers); }, [data]);
   if (!offers) return null;
   const change = async (channel: keyof Offers, on: boolean) => {
@@ -25,7 +27,7 @@ export function OffersSection({ data, renderSwitch }: { data?: Offers; renderSwi
           <li key={channel} className="flex min-h-12 items-center justify-between gap-3 py-1">
             <div className="min-w-0">
               <p className="text-sm font-medium text-foreground">{channel === 'whatsapp' ? 'WhatsApp' : 'Email'}</p>
-              <p className="text-xs text-muted-foreground">{channel === 'whatsapp' ? 'At most one a day. Reply STOP any time.' : 'Every email has a link to stop them.'}</p>
+              <p className="text-xs text-muted-foreground">{channel === 'whatsapp' ? `${cap} Reply STOP any time.`.trim() : 'Every email has a link to stop them.'}</p>
             </div>
             {renderSwitch({ checked: offers[channel], label: `Offers and news: ${channel === 'whatsapp' ? 'WhatsApp' : 'Email'}`, onChange: (next) => void change(channel, next) })}
           </li>

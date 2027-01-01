@@ -4,26 +4,15 @@ import { AccountView } from '../app/account-view';
 import { useVendorStore } from '../../lib/vendor/vendor-store';
 import { useVendorNotificationsStore } from '../../lib/vendor/vendor-notifications-store';
 
-/** Vendor-mode account/settings — name + deep links stay on vendor paths. */
+/** The account page in vendor mode: the name, the photo and every link stay on the vendor side. */
 export function VendorAccountView() {
-  const { draft, updateDraft, requestSave } = useVendorStore();
+  const { draft, saveNow } = useVendorStore();
   const { unreadCount } = useVendorNotificationsStore();
-  const vendorName =
-    draft.displayName.trim() ||
-    draft.businessName.trim() ||
-    '';
-
   return (
     <AccountView
       audience="vendor"
-      profileName={vendorName || null}
-      onSaveProfileName={async (name) => {
-        updateDraft({ displayName: name });
-        requestSave();
-        return {};
-      }}
-      notificationsHref="/vendor/notifications/"
-      planHref="/vendor/plan/"
+      profileName={draft.displayName.trim() || draft.businessName.trim() || null}
+      onSaveProfileName={async (name) => ((await saveNow({ displayName: name })) ? {} : { error: 'Could not save your name. Try again.' })}
       unreadCount={unreadCount}
     />
   );

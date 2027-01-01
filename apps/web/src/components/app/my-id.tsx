@@ -54,6 +54,23 @@ export function MyId({ kind = 'user', look }: { kind?: keyof Ids; look?: 'card' 
   return mine?.code && mine.userId === userId ? <MyIdView code={mine.code} kind={kind} look={look} /> : null;
 }
 
+/** "ID AK-XXX-XXX" with a copy icon, for the profile card. The line keeps its height while the ID loads. */
+export function MyIdChip({ dark = false }: { dark?: boolean }) {
+  const { user } = useAuth();
+  const userId = user?.id ?? null;
+  const [code, setCode] = useState<string | null | 'loading'>('loading');
+  useEffect(() => {
+    if (!userId) return setCode(null);
+    let live = true;
+    void loadMyIds(userId, 'user').then((ids) => live && setCode(ids?.user ?? null));
+    return () => {
+      live = false;
+    };
+  }, [userId]);
+  if (code === null) return null;
+  return <div className="min-h-7">{code === 'loading' ? null : <IdChip dark={dark} label="ID" code={code} />}</div>;
+}
+
 /** Both IDs as small chips on the dark menu header. The line keeps its height while they load, so nothing below moves. */
 export function MyIdChipsView({ ids }: { ids: Ids | null }) {
   return (

@@ -1,3 +1,10 @@
+# Account deletion sheet (H13)
+
+Nothing on the published pages was changed. The "Delete your account?" sheet now says, before anything is sent: "This sends a deletion request. Nothing is deleted at once, and you can still sign in until it is done. Kept: what open disputes and the law need, such as payment and booking records. Removed: the rest of your account, after we have checked the request."
+
+- Is "payment and booking records" a full enough list of what is kept, and must the sheet say for how long?
+- Must it give a time by which the request is done? It gives none today.
+
 # Refunds and the payment processing fee (migration 546)
 
 **First question for the lawyer: may AskAlert keep the processing fee when the cancellation is the vendor's fault or AskAlert's decision?**

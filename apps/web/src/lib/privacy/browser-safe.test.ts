@@ -18,7 +18,7 @@ describe('what may be written to browser storage', () => {
   });
 
   it('account settings drop the phone number', () => {
-    const account = { phone: '+2348031234567', notifyQuotes: true, notifyChat: true, notifyMarketing: false, language: 'en' as const, savedReplies: [] };
+    const account = { phone: '+2348031234567', savedReplies: [] };
     expect(browserSafeAccount(account)).toEqual({ ...account, phone: '' });
   });
 });

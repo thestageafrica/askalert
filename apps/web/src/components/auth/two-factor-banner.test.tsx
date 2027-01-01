@@ -38,6 +38,13 @@ describe('two-factor notice', () => {
     expect(twoFactorBannerShows([{ status: 'unverified' }], true, '/vendor/earnings/')).toBe(true);
   });
 
+  it('is not on the account pages, and opens the security page of the side the person is on', () => {
+    expect(twoFactorBannerShows([], true, '/app/account/')).toBe(false);
+    expect(twoFactorBannerShows([], true, '/vendor/account/security/')).toBe(false);
+    account.path = '/vendor/earnings/';
+    expect(render()).toMatch(/href="\/vendor\/account\/security\/?#two-factor"/);
+  });
+
   it('is in both signed-in shells, with no dismiss control', () => {
     expect(read('../app/buyer-app-shell.tsx')).toContain('<TwoFactorBanner />');
     expect(read('../vendor/vendor-app-shell.tsx')).toContain('<TwoFactorBanner />');

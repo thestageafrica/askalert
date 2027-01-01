@@ -328,7 +328,7 @@ function DesktopBuyerHeader() {
                 <MenuLink href="/app/account/" onClick={() => setMenuOpen(false)}>
                   Account
                 </MenuLink>
-                <MenuLink href="/app/account/#settings" onClick={() => setMenuOpen(false)}>
+                <MenuLink href="/app/account/?tab=settings" onClick={() => setMenuOpen(false)}>
                   Settings
                 </MenuLink>
                 <MenuLink href="/app/disputes/" onClick={() => setMenuOpen(false)}>

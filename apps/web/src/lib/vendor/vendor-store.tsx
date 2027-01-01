@@ -105,6 +105,8 @@ type VendorStore = {
   setStep: (step: OnboardingStepId) => void;
   /** Save now instead of waiting for the short delay. Call when the vendor taps Next. */
   requestSave: () => void;
+  /** Change something and save it at once. True only when it was saved. */
+  saveNow: (patch: Partial<VendorProfileDraft>) => Promise<boolean>;
   retrySave: () => void;
   /** Check, shrink and upload one file. The file goes to the private bucket when signed in. */
   addDocument: (
@@ -625,6 +627,17 @@ export function VendorStoreProvider({ children }: { children: ReactNode }) {
     setSaveTick((tick) => tick + 1);
   }, []);
 
+  const saveNow = useCallback(
+    (patch: Partial<VendorProfileDraft>): Promise<boolean> => {
+      const next = { ...draftRef.current, ...patch, updatedAt: new Date().toISOString() };
+      // The save reads this copy, which a render would only bring up to date later.
+      draftRef.current = next;
+      setDraft(next);
+      return runSave();
+    },
+    [runSave],
+  );
+
   const retrySave = useCallback(() => {
     void runSave();
   }, [runSave]);
@@ -871,6 +884,7 @@ export function VendorStoreProvider({ children }: { children: ReactNode }) {
       updateDraft,
       setStep,
       requestSave,
+      saveNow,
       retrySave,
       addDocument,
       removeDocument,
@@ -903,6 +917,7 @@ export function VendorStoreProvider({ children }: { children: ReactNode }) {
       updateDraft,
       setStep,
       requestSave,
+      saveNow,
       retrySave,
       addDocument,
       removeDocument,

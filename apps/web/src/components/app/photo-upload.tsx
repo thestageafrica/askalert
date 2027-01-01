@@ -7,7 +7,7 @@
  * No PII is logged. File names are never stored or transmitted.
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@askalert/ui';
 import {
   avatarRejectionReason,
@@ -21,6 +21,7 @@ import {
 } from '../../lib/app/avatar-remote';
 import { webSupabaseEnabled } from '../../lib/supabase-browser';
 import { appLimit, useAppLimit } from '../../lib/app/app-limits';
+import { MenuIcon } from './menu-parts';
 
 const OUTPUT_SIZE = 512;       // square output px
 const POLL_MS = 2500;
@@ -42,6 +43,9 @@ export interface PhotoUploadProps {
   currentUrl?: string | null;
   onApproved?: (url: string) => void;
   className?: string;
+  /** 'badge': a small photo with a camera badge, and `children` beside it. */
+  look?: 'stacked' | 'badge';
+  children?: ReactNode;
 }
 
 /** Crop an image file to a square and re-encode as WebP at OUTPUT_SIZE px.
@@ -78,7 +82,7 @@ async function encodeSquareWebP(file: File): Promise<Blob | null> {
   });
 }
 
-export function PhotoUpload({ mode, currentUrl, onApproved, className }: PhotoUploadProps) {
+export function PhotoUpload({ mode, currentUrl, onApproved, className, look = 'stacked', children }: PhotoUploadProps) {
   const maxKb = useAppLimit('profile_photo_kb');
   const fileRef = useRef<HTMLInputElement>(null);
   const pollRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -228,7 +232,7 @@ export function PhotoUpload({ mode, currentUrl, onApproved, className }: PhotoUp
   };
 
   if (!webSupabaseEnabled()) {
-    return null;
+    return look === 'badge' ? <div className="space-y-1">{children}</div> : null;
   }
 
   const displayUrl = previewUrl ?? currentUrl;
@@ -244,6 +248,19 @@ export function PhotoUpload({ mode, currentUrl, onApproved, className }: PhotoUp
         onChange={(e) => void onFileChange(e.target.files?.[0])}
       />
 
+      {look === 'badge' ? (
+        <div className="flex items-start gap-3">
+          <button type="button" disabled={busy} onClick={() => fileRef.current?.click()} aria-label={displayUrl ? 'Change photo' : 'Add photo'} aria-busy={busy}
+            className="relative size-[60px] shrink-0 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 disabled:opacity-70">
+            {displayUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={displayUrl} alt="Profile photo" className="size-[60px] rounded-2xl object-cover" />
+            ) : <span className="flex size-[60px] items-center justify-center rounded-2xl bg-navy-950 text-orange-400"><MenuIcon name="person" size={28} /></span>}
+            <span aria-hidden className="absolute -bottom-1 -right-1 flex size-6 items-center justify-center rounded-full border-2 border-card bg-orange-500 text-navy-900"><MenuIcon name="camera" size={13} /></span>
+          </button>
+          <div className="min-w-0 flex-1 space-y-1">{children}</div>
+        </div>
+      ) : (
       <div className="flex flex-col items-center gap-3">
         {/* Avatar preview */}
         <button
@@ -282,6 +299,7 @@ export function PhotoUpload({ mode, currentUrl, onApproved, className }: PhotoUp
           {busy ? 'Processing…' : displayUrl ? 'Change photo' : 'Add photo'}
         </Button>
       </div>
+      )}
 
       {notice ? (
         <p

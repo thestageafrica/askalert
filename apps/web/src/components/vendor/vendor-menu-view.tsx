@@ -56,7 +56,7 @@ export function VendorMenuView() {
         ...(switches?.usage_history ? [{ href: '/vendor/usage/', label: 'Usage', icon: 'usage' as const, note: 'What your credit was spent on' }] : []),
         { href: '/vendor/invoices/', label: 'Invoices and receipts', icon: 'receipt', note: 'What you paid and when' },
         { href: '/vendor/notifications/', label: 'Notifications', icon: 'bell', note: 'Leads, bookings and payments' },
-        { href: '/vendor/account/', label: 'Settings', icon: 'settings', note: 'Bank account, sign-in and alerts' },
+        { href: '/vendor/account/', label: 'Settings', icon: 'settings', note: 'Name, photo, alerts and sign-in' },
         { href: '/app/help/', label: 'Help', icon: 'help', note: 'Answers and our team' },
         { href: '/terms/', label: 'Legal', icon: 'legal', note: 'Terms and privacy' },
       ],
