@@ -851,6 +851,7 @@ Nothing here is pushed, applied or deployed. Nothing here changes a price, a fee
   git log -1 --no-renames --diff-filter=A --format=%H -- docs/PREFLIGHT_537_TO_554.sql
   ```
 
+- **Processing fee.** After this deploy, new payments keep the rule that is set when they are made. The owner's rule is that the processing fee is never refunded, so "Refund includes the processing fee" stays unticked. Never leave it ticked.
 - **Production database before this round:** at migration 536.
 - **Not done yet:** the full database check on this commit.
 
@@ -860,7 +861,7 @@ Nothing here is pushed, applied or deployed. Nothing here changes a price, a fee
 |---|---|---|
 | 0 | In a clean copy of the commit: `pnpm verify:db`, `node scripts/mock-guard.mjs --force`, `node scripts/check-bundles.mjs`, `pnpm build`. There is no automatic backup on the Free plan: export payments, refunds, vendor_profiles and profiles to CSV files from the Table Editor first | All pass |
 | 1 | `select max(version) from supabase_migrations.schema_migrations;` | `20261211000536` |
-| 2 | `docs/PREFLIGHT_537_TO_554.sql` in the SQL editor. It only reads | First line `TOTAL: 290 yes, 0 no`. Any "no": do not push |
+| 2 | `docs/PREFLIGHT_537_TO_554.sql` in the SQL editor. It only reads | First line `TOTAL: 291 yes, 0 no`. Any "no": do not push |
 | 3 | Dry run: `pnpm exec supabase db push --remote --dry-run` | Exactly eighteen files, 537 to 554 |
 | 4 | The migrations: `pnpm exec supabase db push --remote` | Applied, no error |
 | 5 | The functions, below | All deployed, and Health shows no new problem |
@@ -900,7 +901,7 @@ npx supabase functions deploy check-payment-link initiate-payment refund-payment
 | 550 | Once Export is open, joining it and showing products there needs an active, paid vendor plan. Two switches, both off | Which vendor owns which Export product |
 | 551 | The public read behind /export and /import, Export for buyers in the app, the state a product comes from. Four switches, all off | Who asked to be told when Export opens |
 | 552 | What an approved vendor changes (legal name, business name, address, RC number) is listed for staff to review. A server limit on service areas, a setting. The in-app notice that tells buyers Export is open, switch off. The Export card no longer says "Verified" | The list of changes and who reviewed them, and which buyers were told. Do not send the notice again after a second apply |
-| 553 | Background jobs and load: the health check reads each waiting payment's messages once, the watchdog writes one row for one second group, the nightly cleanup works in small steps, and its days and the Admin refresh time are settings. Admin, Health has a tool that removes repeated system rows after a preview. No money, no detection and no notification time changes | The changed values of the settings. Rows that staff removed with the tool do not come back |
+| 553 | Background jobs and load: the health check reads each waiting payment's messages once, the watchdog writes one row for one second group, the nightly cleanup works in small steps, and its days (repeated system rows: 7, from 3 to 90) and the Admin refresh time are settings. The old test notice function no longer names a schema that does not exist. Admin, Health has a tool that removes repeated system rows after a preview. No money, no detection and no notification time changes | The changed values of the settings. Rows that staff removed with the tool do not come back |
 | 554 | The Audit log page reads 50 entries at a time with filters on the server. One small index. It writes, changes and deletes nothing | Nothing. Put the older admin app back first |
 
 - New scheduled jobs, all light: account cleanup (Sunday), trust run (every 10 minutes), trust, mail and blog cleanup (nightly), announcements (every 2 minutes), blog publish (every 5 minutes). Each ends at once when its switch is off or there is nothing to do.

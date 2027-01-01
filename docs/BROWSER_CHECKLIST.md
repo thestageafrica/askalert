@@ -356,9 +356,8 @@ Write down the step number, the time, the account type (not the name), and what 
 | Step | Page | Who | Do | You should see | Screenshot |
 |---|---|---|---|---|---|
 | U01 | Admin, Health, "Background jobs and load" | Super admin, on a phone | Open it | The days and seconds as settings, each with "Back to normal", and "Reset everything to normal" | Panel |
-| U02 | The same | Super admin | Under "Repeated rows in the audit log", press "Count the rows" | How many rows would go and how many stay. Nothing is removed yet | Panel |
-| U03 | The same | Super admin | Write a reason, press "Remove", confirm, and keep the page open | The number goes up in steps, then "removed". The rows by people stay the same | Panel |
-| U04 | Admin, any page | Any staff | Leave the tab for 2 minutes and come back | The bell is up to date at once | None |
+| U02 | The same | Super admin | Under "Repeated rows in the audit log", press "Count the rows". Do not remove anything | How many rows would go and how many stay | Panel |
+| U03 | Admin, any page | Any staff | Leave the tab for 2 minutes and come back | The bell is up to date at once | None |
 
 ## Audit log page (after 554)
 

@@ -39,6 +39,7 @@ const SETTINGS: Words = {
   moderator_eval_passed: 'Confirmed that the **message checker** passed its test',
   health_thresholds_changed: 'Changed when **Health** gives a warning',
   audit_noise_removed: 'Removed **repeated system rows** from the audit log',
+  test_noise_cleared: 'The owner cleared test data from the audit log',
   catalog_draft_saved: 'Saved a draft of the **service catalogue**',
   catalog_drafts_imported: 'Brought in drafts of the **service catalogue**',
   catalog_published: 'Published the **service catalogue**',

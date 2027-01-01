@@ -20,7 +20,6 @@ const PROVISIONS = /(set_config\(\s*'app\.|alter\s+(database|role)[^;]*\bset\s+a
  * (remove it then), and fails for anything not listed.
  */
 const KNOWN_FUNCTIONS = {
-  notification_send_test: 'the old test push; the browser can no longer call it (migration 130) and the settings page uses send-test-push.',
 };
 const KNOWN_JOBS = {
   'askalert-process-refunds': 'has never run; refunds stay a manual admin review for the pilot, so it is not scheduled.',
@@ -171,12 +170,12 @@ export const tests = [
       try {
         await admin.query(down);
         // refund_status_check_kick was written later (295) on the shared helper, so this rollback rewrites it as well.
-        assert.deepEqual(await readers(), ['notification_send_test', 'refund_status_check_kick', 'request_avatar_upload']);
+        assert.deepEqual(await readers(), ['refund_status_check_kick', 'request_avatar_upload']);
         assert.equal((await admin.query("select to_regproc('public.call_edge_function') as f")).rows[0].f, null);
       } finally {
         await admin.query(up);
       }
-      assert.deepEqual(await readers(), ['notification_send_test'], 'only the one known function reads an app setting');
+      assert.deepEqual(await readers(), [], 'no function reads an app setting');
     },
   },
 ];

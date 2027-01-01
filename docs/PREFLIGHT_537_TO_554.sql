@@ -87,6 +87,7 @@ begin$pf$, $pf$  return jsonb_build_object(
   ('part', '539', 'public.my_prize(text)', '0e020c503a', array[$pf$    'can_enter', public.prize_eligible(v_uid, c),$pf$]),
   ('part', '538', 'public.my_prize_free_entry(uuid,boolean,integer)', '1be626a6ec', array[$pf$  if not public.prize_eligible(v_uid, c) then$pf$]),
   ('whole', '547', 'public.notification_person_quiet_hours(uuid)', '5463eec6da', null::text[]),
+  ('whole', '553', 'public.notification_send_test(text)', 'ea796ea10f', null::text[]),
   ('part', '546', 'public.payment_receipt_fee_line()', 'b6d0ed6e49', array[$pf$|| ' payment processing fee.';$pf$]),
   ('part', '546', 'public.payments_take_processing_snapshot()', '3baa19315b', array[$pf$  return new;$pf$]),
   ('part', '538', 'public.plan_claim_emails(integer)', 'ac95878843', array[$pf$kind = 'receipt' or$pf$]),

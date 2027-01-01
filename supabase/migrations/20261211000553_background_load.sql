@@ -61,7 +61,7 @@ insert into public.price_settings (key, value_minor, min_minor, max_minor, grp, 
   ('admin_poll_seconds', 45, 30, 600, 'load', 'seconds', 'Admin looks for new notices every', false, 45, 120, 'Also the numbers in the menu. Nothing is read while the tab is hidden, and coming back reads at once. Live WhatsApp and the review lists keep their own faster check.'),
   ('job_history_days', 2, 2, 30, 'load', 'days', 'Runs of scheduled jobs are kept for', false, 2, 2, 'Health keeps its own note of the last run of each job. The cleanup runs every night.'),
   ('watchdog_runs_days', 14, 3, 90, 'load', 'days', 'Watchdog results are kept for', false, 14, 3, 'Health shows the newest one. Alerts already sent stay.'),
-  ('audit_system_noise_days', 7, 7, 3650, 'load', 'days', 'The watchdog’s “I ran” rows stay in the audit log for', false, 7, 7, 'One row a minute, about 1,450 a day. Watchdog results hold the same facts. Nothing a person did is ever removed. 3,650 days is ten years.');
+  ('audit_system_noise_days', 7, 3, 90, 'load', 'days', 'Repeated system rows stay in the audit log for', false, 7, 7, 'Only the watchdog’s “I ran” rows and repeats of its second-group row, which the system writes about itself. Nothing a person did is ever removed.');
 
 select public.migration_patch('553', 'public.admin_get_usage_settings()', array[
   $o$'default', s.default_minor,$o$, $n$'default', s.default_minor, 'low', s.low_minor,$n$]);
@@ -86,7 +86,7 @@ select public.migration_patch('553', 'public.admin_list_notifications(integer,in
 -- ── The repeated rows ────────────────────────────────────────────────────────
 
 -- Which rows are noise. Both conditions name the action and the system, so a row of any other action or of a person is never in the list:
---   a second row for the same request, over 7 days old. The first one of each request stays.
+--   a second row for the same request, older than the setting. The first one of each request stays.
 --   the watchdog's own "I ran" row, older than the setting.
 create function public.audit_noise_ids(p_limit integer) returns table (id uuid, kind text)
 language plpgsql stable security definer set search_path = public as $$
@@ -94,7 +94,7 @@ declare v_found integer;
 begin
   return query
     select l.id, 'waves'::text from public.audit_log l
-     where l.action = 'watchdog_second_wave' and l.actor = 'system' and l.payload ->> 'source' = 'watchdog' and l.created_at < now() - interval '7 days'
+     where l.action = 'watchdog_second_wave' and l.actor = 'system' and l.payload ->> 'source' = 'watchdog' and l.created_at < now() - make_interval(days => public.usage_setting('audit_system_noise_days', 7))
        and exists (select 1 from public.audit_log f where f.record_id = l.record_id and f.action = 'watchdog_second_wave' and f.actor = 'system' and (f.created_at, f.id) < (l.created_at, l.id))
      order by l.created_at limit p_limit;
   get diagnostics v_found = row_count;
@@ -126,7 +126,7 @@ begin
   if auth.uid() is null or not public.has_admin_role(array['admin_super']) then raise exception 'permission_denied' using errcode = '42501'; end if;
   -- Each request with an old row also has an old first row, and that one stays.
   select count(*) - count(distinct l.record_id), count(distinct l.record_id) into v_waves, v_kept from public.audit_log l
-   where l.action = 'watchdog_second_wave' and l.actor = 'system' and l.payload ->> 'source' = 'watchdog' and l.created_at < now() - interval '7 days' and l.record_id is not null;
+   where l.action = 'watchdog_second_wave' and l.actor = 'system' and l.payload ->> 'source' = 'watchdog' and l.created_at < now() - make_interval(days => public.usage_setting('audit_system_noise_days', 7)) and l.record_id is not null;
   select count(*) into v_runs from public.audit_log l
    where l.action = 'watchdog_run' and l.actor = 'system' and l.payload ->> 'source' = 'watchdog' and l.created_at < now() - make_interval(days => public.usage_setting('audit_system_noise_days', 7));
   select count(*) into v_rows from public.audit_log;
@@ -178,7 +178,7 @@ begin
   end if;
   delete from public.watchdog_runs w using (select id from public.watchdog_runs where started_at < now() - make_interval(days => public.usage_setting('watchdog_runs_days', 14)) order by started_at limit v_n) o where w.id = o.id;
   get diagnostics v_watch = row_count;
-  -- The same rows as the button in Admin, and the two other things the watchdog notes about itself after 7 days, as before.
+  -- The same rows as the button in Admin, and the two other things the watchdog notes about itself, which stay 7 days as before.
   v_noise := public.audit_noise_delete(v_n);
   delete from public.audit_log a where a.id = any (array(select l.id from public.audit_log l where l.action in ('watchdog_mark_shortlist', 'watchdog_requeue_outbox') and l.created_at < now() - interval '7 days'
     and l.actor = 'system' and l.payload ->> 'source' = 'watchdog' limit v_n));
@@ -197,6 +197,36 @@ begin
     execute 'revoke all on function public.' || f || ' from public, anon';
     execute 'grant execute on function public.' || f || ' to authenticated, service_role';
   end loop;
+end;
+$$;
+
+-- ── 6. The old test notice ───────────────────────────────────────────────────
+
+-- It named a schema that does not exist, so it never sent. It now uses the one shared caller.
+-- The whole function is written again, so that this file holds none of the old text. Who may call it does not change.
+create or replace function public.notification_send_test(p_mode text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_id uuid;
+begin
+  if auth.uid() is null then
+    raise exception 'not_signed_in' using errcode = '42501';
+  end if;
+  if p_mode not in ('buyer', 'vendor') then
+    raise exception 'invalid_mode' using errcode = '22023';
+  end if;
+  insert into public.notifications (user_id, event_type, title, body, url, mode)
+  values (auth.uid()::text, 'push_test', 'Test notification', 'Push notifications are working on this device.',
+          case when p_mode = 'vendor' then '/vendor/notifications/' else '/app/notifications/' end, p_mode)
+  returning id into v_id;
+  if public.call_edge_function('send-push', jsonb_build_object('notificationId', v_id)) is null then
+    perform public.ops_alert('notification_send_test', 'not_sent');
+  end if;
+  return jsonb_build_object('ok', true);
 end;
 $$;
 

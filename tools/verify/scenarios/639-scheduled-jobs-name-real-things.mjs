@@ -1,8 +1,8 @@
-/** Scenario 639: a scheduled job that names a schema or a function that does not exist fails here, and the refund timer reaches its function when it is on. */
+/** Scenario 639: a call to a schema that does not exist, from any function or scheduled job, fails here; so does a job that names a missing function. */
 import assert from 'node:assert/strict';
 import { row } from '../p44-fixtures.mjs';
 
-export const title = 'Scheduled jobs: each one names a schema and a function that exist, also inside the function it calls; the refund timer is off and reaches the refund function when on';
+export const title = 'No function and no scheduled job calls a schema that does not exist, and each job names a function that exists; the refund timer is off and reaches the refund function when on';
 export const ownDatabase = true;
 
 /** Names like net.http_post( in a text, without comments and quoted words. */
@@ -21,7 +21,30 @@ async function missing(ctx) {
   return bad;
 }
 
+/** Every function body outside the database's own schemas, and every job: a call like name.fn( whose schema is not there. */
+async function unknownSchemas(ctx) {
+  const schemas = new Set((await ctx.admin.query('select nspname from pg_namespace')).rows.map((r) => r.nspname));
+  const { rows } = await ctx.admin.query(`select n.nspname || '.' || p.proname as name, p.prosrc as body from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+      join pg_language l on l.oid = p.prolang where l.lanname in ('plpgsql', 'sql') and n.nspname not in ('pg_catalog', 'information_schema')
+     union all select jobname, command from cron.job`);
+  const bad = new Set();
+  for (const r of rows) {
+    const code = r.body.replace(/\/\*[\s\S]*?\*\//g, '').replace(/--.*$/gm, '').replace(/'(?:[^']|'')*'/g, "''");
+    for (const [schema, fn] of named(code)) if (!schemas.has(schema)) bad.add(`${r.name}: ${schema}.${fn}`);
+  }
+  return [...bad].sort();
+}
+
 export const tests = [
+  {
+    name: 'no function body and no job calls a schema that does not exist',
+    async run(ctx) {
+      assert.deepEqual(await unknownSchemas(ctx), []);
+      await ctx.admin.query("create function public.t639_bad() returns void language plpgsql as $f$ begin perform pg_net.http_post(url := 'x'); end $f$");
+      assert.deepEqual(await unknownSchemas(ctx), ['public.t639_bad: pg_net.http_post']);
+      await ctx.admin.query('drop function public.t639_bad()');
+    },
+  },
   {
     name: 'every job names things that exist, and the old refund job would have been caught',
     async run(ctx) {

@@ -108,12 +108,17 @@ export const tests = [
       for (const other of ['staff_read', 'feature_switch_changed', 'watchdog_settings_changed', 'watchdog_requeue_outbox', 'payment_refunded']) await add(other, 'system', 'watchdog', 400, 5, one);
       const first = (await row(ctx, "select id from public.audit_log where action = 'watchdog_second_wave' and actor = 'system' and record_id = $1 order by created_at limit 1", [one])).id;
       const rest = () => admin.query("select id from public.audit_log where not (actor = 'system' and action in ('watchdog_second_wave', 'watchdog_run')) and action <> 'audit_noise_removed' order by id").then((r) => r.rows.map((x) => x.id));
-      const untouched = await rest();
 
       const seen = await rpc(ctx, boss, 'select public.admin_audit_noise() as r');
       assert.deepEqual([seen.waves, seen.waves_kept, seen.runs, seen.days], [2499, 2, 40, 7]);
       assert.ok(seen.frees > 0 && seen.frees < seen.bytes);
-      assert.equal((await rest()).length, untouched.length, 'counting removes nothing');
+
+      await save(ctx, boss, 'audit_system_noise_days', 10);
+      const longer = await rpc(ctx, boss, 'select public.admin_audit_noise() as r');
+      assert.deepEqual([longer.waves, longer.runs, longer.days], [0, 40, 10], 'the setting covers both kinds');
+      await save(ctx, boss, 'audit_system_noise_days', 7);
+      // Taken after the setting was changed: each change writes a row of its own.
+      const untouched = await rest();
 
       const go = (run) => rpc(ctx, boss, "select public.admin_audit_noise_clean($1, 'Clearing repeated rows') as r", [run]);
       const a = await go(null);
@@ -157,7 +162,8 @@ export const tests = [
       await save(ctx, boss, 'admin_poll_seconds', 120);
       await save(ctx, boss, 'watchdog_runs_days', 3);
       assert.equal(await bell(), 120);
-      await assert.rejects(save(ctx, boss, 'audit_system_noise_days', 1), /out_of_bounds/);
+      for (const bad of [2, 91]) await assert.rejects(save(ctx, boss, 'audit_system_noise_days', bad), /out_of_bounds/);
+      for (const days of [3, 90, 7]) await save(ctx, boss, 'audit_system_noise_days', days);
       assert.equal((await rpc(ctx, boss, "select public.admin_reset_load_settings('Back to the usual') as r")).changed, 2);
       assert.deepEqual([await bell(), await value(ctx, 'watchdog_runs_days')], [45, 14]);
       assert.equal((await row(ctx, "select count(*)::int n from public.price_changes where key in ('admin_poll_seconds', 'watchdog_runs_days')")).n, 4);

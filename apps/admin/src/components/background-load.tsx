@@ -16,7 +16,7 @@ const rowsOf = (n: number, word = 'row') => `${n.toLocaleString('en-NG')} ${word
 export function NoiseNumbers({ noise }: { noise: AuditNoise }) {
   return (
     <ul className="space-y-1 text-sm">
-      <li>{rowsOf(noise.waves, 'repeated row')} about a second group of vendors, over 7 days old. The first row of each request stays ({noise.waves_kept.toLocaleString('en-NG')}).</li>
+      <li>{rowsOf(noise.waves, 'repeated row')} about a second group of vendors, over {countOf(noise.days, 'day')} old. The first row of each request stays ({noise.waves_kept.toLocaleString('en-NG')}).</li>
       <li>{rowsOf(noise.runs)} that only {noise.runs === 1 ? 'says' : 'say'} the watchdog ran, over {countOf(noise.days, 'day')} old.</li>
       <li>This frees about {fileSizeText(noise.frees)}. The whole audit log is {fileSizeText(noise.bytes)} and has {rowsOf(noise.rows)}.</li>
     </ul>

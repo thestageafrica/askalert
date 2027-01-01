@@ -26,6 +26,24 @@ begin
 end;
 $$;
 
+select public.migration_patch('553', 'public.notification_send_test(text)', array[
+  $o$  v_id uuid;
+begin$o$, $n$  v_id uuid;
+  v_secret text;
+begin$n$,
+  $o$  if public.call_edge_function('send-push', jsonb_build_object('notificationId', v_id)) is null then
+    perform public.ops_alert('notification_send_test', 'not_sent');
+  end if;
+$o$, $n$  begin
+    v_secret := current_setting('app.cron_secret', true);
+    perform pg_net.http_post(
+      url     := rtrim(current_setting('app.supabase_url', true), '/') || '/functions/v1/send-push',
+      headers := jsonb_build_object('content-type', 'application/json', 'x-askalert-cron-secret', coalesce(v_secret, '')),
+      body    := jsonb_build_object('notificationId', v_id));
+  exception when others then
+    perform public.ops_alert('notification_send_test', sqlstate);
+  end;
+$n$]);
 select public.migration_patch('553', 'public.admin_list_notifications(integer,integer,boolean,text,text)', array[
   $n$jsonb_build_object('ok', true, 'check_seconds', public.usage_setting('admin_poll_seconds', 45), 'unread',$n$,
   $o$jsonb_build_object('ok', true, 'unread',$o$]);
