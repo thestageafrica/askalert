@@ -848,7 +848,7 @@ Nothing here is pushed, applied or deployed. Nothing here changes a price, a fee
 - **Commit to deploy.** This prints it:
 
   ```powershell
-  git log -1 --no-renames --diff-filter=A --format=%H -- docs/PREFLIGHT_537_TO_554.sql
+  git rev-parse main
   ```
 
 - **Processing fee.** After this deploy, new payments keep the rule that is set when they are made. The owner's rule is that the processing fee is never refunded, so "Refund includes the processing fee" stays unticked. Never leave it ticked.
