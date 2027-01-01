@@ -324,6 +324,19 @@ On an Android phone in Chrome, after the web and admin apps are live. Close ever
 | P06 | Admin, Ivy Club, Export, Interest | Super admin, then support | Open the list | The super admin sees it. Support does not, until you give the permission | Page |
 | P07 | A payment page and its receipt | Test buyer | Read the line about the processing fee | It says what really happens to the fee on a refund | Receipt |
 
+## Public Export and Import pages (after 551)
+
+Turn a switch on for these, and off again after. A change can take 5 minutes to show.
+
+| Step | Page | Who | Do | You should see | Screenshot |
+|---|---|---|---|---|---|
+| R01 | askalert.com/export/ and /import/ | Signed out | Open both with the switches off | "This page is not here" on both | None |
+| R02 | /export/ | Signed out | Turn on `public_export_page`, wait 5 minutes, open it, tap a product | The products with pictures, no price, no demonstration item, no vendor name | Page |
+| R03 | /import/ | Signed out | The same with `public_import_page` | The open shipments with a price, the progress and the closing time | Page |
+| R04 | askalert.com | Signed out | Turn on `public_home_export_import_sections`, scroll past "How it works" | Both parts, and one orange button | Page |
+| R05 | Buyer home | Test buyer | Turn on `buyer_home_export_section`, tap "Tell me when Export opens", reload | "We will tell you in the app when Export opens." | Page |
+| R06 | The four pages above | Signed out and test buyer | Turn all four off, wait 5 minutes | Everything is hidden again | None |
+
 ## If a step fails
 
 Write down the step number, the time, the account type (not the name), and what you saw. Take the screenshot. Do not retry a payment.

@@ -4888,7 +4888,7 @@ function secondaryLabel(action) {
 }
 var VENDOR_NAME = "The vendor";
 var DISPUTE_DECIDED = {
-  refund_full: "AskAlert decided: full refund to the buyer",
+  refund_full: "AskAlert decided: refund to the buyer, and the booking is cancelled",
   refund_partial: "AskAlert decided: part of the money goes back to the buyer",
   split: "AskAlert decided: the money is shared and the job ends",
   release_to_vendor: "AskAlert decided: the vendor is paid",
@@ -4902,6 +4902,7 @@ function eventLine(event, viewer, vendorName) {
   const meta = event.meta ?? {};
   const paid = viewer === "buyer" && typeof meta.paid_total_minor === "number" ? ` ${money(meta.paid_total_minor)}` : amount;
   const feeNote = viewer === "buyer" && typeof meta.processing_fee_minor === "number" && meta.processing_fee_minor > 0 ? ` (includes a ${money(meta.processing_fee_minor)} payment processing fee)` : "";
+  const refunded = viewer === "buyer" && typeof meta.refund_words === "string" ? meta.refund_words : null;
   switch (event.event_key) {
     case "booking_initialized":
       return "Booking created";
@@ -4950,7 +4951,7 @@ function eventLine(event, viewer, vendorName) {
     case "vendor_code_added":
       return `${v} added the buyer's code and it matched`;
     case "visit_case_resolved":
-      return meta.outcome === "refund_full" ? "AskAlert reviewed the visit and refunded the fee" : meta.outcome === "refund_partial" ? "AskAlert reviewed the visit and refunded part of the fee" : meta.outcome === "pay_vendor" ? "AskAlert reviewed the visit and decided it counts as booked" : "AskAlert reviewed the visit and kept it open as booked";
+      return meta.outcome === "refund_full" ? `AskAlert reviewed the visit and approved a refund of ${refunded ?? "the inspection fee"}` : meta.outcome === "refund_partial" ? `AskAlert reviewed the visit and approved a refund of ${refunded ?? "part of the inspection fee"}` : meta.outcome === "pay_vendor" ? "AskAlert reviewed the visit and decided it counts as booked" : "AskAlert reviewed the visit and kept it open as booked";
     case "visit_case_opened":
       if (meta.reason === "viewing_disputed")
         return `${viewer === "buyer" ? "You" : "The buyer"} said the viewing did not happen. AskAlert is checking`;
@@ -4971,7 +4972,7 @@ function eventLine(event, viewer, vendorName) {
     case "job_price_case_opened":
       return "AskAlert is checking this booking";
     case "job_price_case_refunded":
-      return `AskAlert approved a refund${amount}`;
+      return `AskAlert approved a refund${refunded ? ` of ${refunded}` : amount}`;
     case "job_quote_changes_requested":
       return `${viewer === "buyer" ? "You" : "The buyer"} asked for price changes`;
     case "job_price_sent":
@@ -5048,7 +5049,7 @@ function eventLine(event, viewer, vendorName) {
     case "change_order_applied":
       return `Extra work paid${paid}${feeNote}`;
     case "payment_refunded":
-      return `Refund${amount}`;
+      return `Refund${refunded ? ` of ${refunded}` : amount}`;
     case "payout_released":
       return `Payout released${amount}`;
     case "booking_cancelled":

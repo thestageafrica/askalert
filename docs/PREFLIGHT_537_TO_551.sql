@@ -1,4 +1,4 @@
--- PREFLIGHT for the pending migrations 537 to 549. READ-ONLY: one SELECT, it changes nothing.
+-- PREFLIGHT for the pending migrations 537 to 551. READ-ONLY: one SELECT, it changes nothing.
 -- Paste all of it in the Supabase SQL editor of the production project and run it BEFORE the push. Set the row limit to "No limit".
 -- The result holds function names and yes or no. No function text and no personal data.
 --
@@ -9,7 +9,7 @@
 --   same_as_test_copy  no, with matches yes: something else in the function differs, but not the part that changes. Good to know.
 --
 -- The editor may warn about words such as update or delete: they are in the quoted search text, which is only compared.
--- Made from the migrations by comparing a test database at 536 with one at 549. Valid only while production is at migration 536.
+-- Made from the migrations by comparing a test database at 536 with one at 551. Valid only while production is at migration 536.
 with expected (kind, first_migration, fn, src_md5, needles) as (values
   ('whole', '546', 'public.add_processing_fee_refund(uuid,integer,text,uuid)', 'b4681d4bc1', null::text[]),
   ('whole', '546', 'public.add_two_part_fee_refund(uuid)', '81a1717680', null::text[]),
@@ -36,12 +36,21 @@ end;$pf$]),
       'next_action_kind', 'widen'$pf$]),
   ('part', '537', 'public.buyer_milestone_copy_base_pre132(text)', '1b0fca46da', array[$pf$No quotes yet. You can widen the search, wait a bit longer, or edit your ask.$pf$]),
   ('part', '546', 'public.buyer_payment_check(uuid,uuid,integer)', '4d3bba2b0c', array[$pf$'processing_fee_minor', v_snap->'fee_minor',$pf$]),
+  ('part', '550', 'public.club_can_see(club_products,club_batches,uuid)', 'adfc22e1bf', array[$pf$select p.published and ($pf$]),
+  ('part', '551', 'public.club_clean_details(jsonb)', '13fc994aa7', array[$pf$('supplier_country', 60), $pf$]),
+  ('part', '551', 'public.club_item(uuid)', '74cb64eed7', array[$pf$public.club_caller(coalesce($pf$]),
   ('part', '546', 'public.club_item_json(club_products,club_batches,uuid)', '11a12b0e33', array[$pf$'pickup_info', (select$pf$]),
+  ('part', '550', 'public.club_join(text)', '79fd4530f3', array[$pf$select join_fee_minor into v_fee$pf$]),
+  ('part', '550', 'public.club_join_code_start(text,text,text)', '4969ebf924', array[$pf$raise exception 'already_joined' using errcode = '22023';
+  end if;$pf$]),
+  ('part', '550', 'public.club_join_from_whatsapp(text,text,text,uuid)', 'fb60e220df', array[$pf$(c.side = 'export' and not exists (select 1 from public.vendor_profiles where user_id = c.user_id))$pf$]),
+  ('part', '551', 'public.club_leave(text)', '023e9fbbde', array[$pf$delete from public.club_watchers where user_id = v_uid;$pf$]),
   ('part', '546', 'public.club_my_orders()', 'a612fad0e1', array[$pf$'payment_id', o.payment_id, 'batch_state'$pf$]),
   ('part', '546', 'public.club_queue_refund(uuid,text,integer)', '3ee56bdbcc', array[$pf$declare o public.club_orders;
 begin$pf$, $pf$ 'processing', left(p_reason, 200));$pf$, $pf$'We are returning your payment the way you paid.'$pf$]),
   ('part', '546', 'public.club_refund_settled()', '3f8d1d5fde', array[$pf$      perform public.club_tell(o.user_id, 'import', 'Refund completed', 'Your payment has been returned.', 'club.refunded:' || new.id::text);$pf$]),
   ('part', '546', 'public.club_status_notice()', 'ebbd1da38e', array[$pf$ was cancelled. If you paid, your payment is being returned.$pf$, $pf$' arrived at the Lagos hub.'$pf$]),
+  ('part', '551', 'public.club_wish(uuid,boolean)', 'ccc8ac9b8f', array[$pf$public.club_caller(coalesce($pf$]),
   ('part', '538', 'public.create_vendor_lead(uuid,uuid,text,jsonb,uuid,uuid,timestamp with time zone)', '2173188047', array[$pf$vp.status::text = 'approved'$pf$]),
   ('part', '537', 'public.desk_check_sla()', 'e2371d8ed5', array[$pf$'A human request has waited about ' || floor(v_wait_min)::text || ' minutes.'$pf$, $pf$'A human request has waited about ' || floor(v_wait_min)::text || ' minutes. Please reply.'$pf$]),
   ('part', '538', 'public.direct_vendor_open(uuid,uuid)', 'e59900ee45', array[$pf$v.status = 'approved'$pf$]),
@@ -73,6 +82,7 @@ begin$pf$, $pf$  return jsonb_build_object(
   ('part', '546', 'public.plan_refund_approve(uuid,text)', '8e881fb675', array[$pf$  v_amount := public.format_naira_minor(q.amount_minor);$pf$]),
   ('part', '546', 'public.plan_refund_facts(uuid)', 'f99aa08be0', array[$pf$  v_return boolean := coalesce(public.plan_setting('refund_return_fee'), 0) = 1;$pf$, $pf$  select * into s from public.subscriptions where payment_id = p.id;$pf$]),
   ('part', '546', 'public.plan_refund_note(uuid)', '50a667fd85', array[$pf$jsonb_build_object('amount_minor', sum(r.amount_minor),$pf$]),
+  ('part', '550', 'public.plan_run_reminders(timestamp with time zone,integer)', 'f0260096a1', array[$pf$'reminder', v_key, v_title, v_body, true)$pf$]),
   ('part', '538', 'public.plug_attach(uuid,plug_codes,text,text,uuid)', 'f290b74e57', array[$pf$p_code.user_id = p_user then return 'invalid'$pf$]),
   ('part', '538', 'public.plug_caller(text)', 'ba89599eda', array[$pf$  return v_uid;$pf$]),
   ('part', '537', 'public.plug_reward_open(uuid,text,integer,text,integer,integer,uuid,timestamp with time zone)', '9d2fddf301', array[$pf$update public.plug_budget set short_since = v_now;$pf$]),
@@ -118,7 +128,9 @@ begin$pf$, $pf$  return jsonb_build_object(
   ('546', 'booking_cancel_preview(uuid) booking_refund_words(uuid,timestamptz,text,timestamptz) fee_back_now(text) fee_refund_line(jsonb,text,integer,boolean) fee_shortfall_refund_minor(payments) late_cancel_refund_minor(payments) payment_fee_rule(jsonb,text,text) plan_refund_rules(boolean) processing_fee_refund_part(payments,integer) refund_figures(payments,integer,text) refund_request_figures(refund_requests) refund_words(integer,integer,integer) two_part_fee_refund_part(payments,integer)'),
   ('547', 'quiet_hours_for(uuid)'),
   ('548', 'admin_save_club_hub(text,text) club_hub_name()'),
-  ('549', 'admin_export_interest(integer,boolean) admin_export_interest_access() admin_export_open_notice(integer) admin_set_export_interest_access(uuid,boolean,text) club_export_to_tell() staff_has_permission(text)')
+  ('549', 'admin_export_interest(integer,boolean) admin_export_interest_access() admin_export_open_notice(integer) admin_set_export_interest_access(uuid,boolean,text) club_export_to_tell() staff_has_permission(text)'),
+  ('550', 'admin_export_interest(integer,boolean,boolean) club_export_needs_plan() export_allowed(uuid) export_plan_active(uuid) export_plan_words(uuid,boolean) export_rule_on()'),
+  ('551', 'club_export_showcase(integer) club_export_watch(boolean) club_item_caller(text) club_public(text) club_public_file(text) club_public_on(text) club_public_pictures(uuid,uuid) club_public_shows(club_products,club_batches) club_showcase_on()')
 ), live as (
   select e.*, p.oid, replace(p.prosrc, chr(13), '') as src,
          case when p.oid is not null and e.kind = 'part' then pg_get_functiondef(p.oid) end as def
