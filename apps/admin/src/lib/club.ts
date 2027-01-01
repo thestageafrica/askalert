@@ -145,6 +145,7 @@ const ERRORS: [RegExp, string][] = [
   [/days_invalid/, 'Use between 1 and 90 days.'],
   [/export_notice_off/, 'The switch for this message is off.'],
   [/count_changed/, 'The number changed since you opened this. Look at it again, then send.'],
+  [/plan_required/, 'This vendor has no paid plan running now, so their Export product cannot be shown.'],
   [/not_staff/, 'That person is not active staff.'],
   [/hub_invalid/, 'Use the name of a city: letters, spaces and dashes only, 2 to 40.'],
   [/reason_required/, 'Write a reason of at least 5 characters.'],

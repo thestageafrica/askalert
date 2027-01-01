@@ -8,11 +8,11 @@ import { Button, Input } from '@askalert/ui';
 import { clubError } from '../lib/club';
 import { csvCell } from '../lib/payout-handling';
 import { clubAdminCall } from './club-admin-shared';
-import { ConfirmDialog, DataTable, EmptyState, ErrorState, LoadingRows, Notice, Pagination, Panel, StatusBadge, type Column } from './admin-ui';
+import { ConfirmDialog, DataTable, EmptyState, ErrorState, FilterChips, LoadingRows, Notice, Pagination, Panel, StatusBadge, type Column } from './admin-ui';
 
 const rowSchema = z.object({
   user_id: z.string(), role: z.enum(['producer', 'exporter']), categories: z.array(z.string()), volume_band: z.string(), state: z.string(), business_name: z.string().nullable(),
-  consented_at: z.string(), vendor_id: z.string().nullable(), name: z.string().nullable(), phone: z.string().nullable(), email: z.string().nullable(), told_at: z.string().nullable(),
+  consented_at: z.string(), vendor_id: z.string().nullable(), name: z.string().nullable(), phone: z.string().nullable(), email: z.string().nullable(), told_at: z.string().nullable(), plan_active: z.boolean(),
 });
 export type ExportInterest = z.infer<typeof rowSchema>;
 export const exportInterestSchema = z.object({ total: z.number(), page_size: z.number(), rows: z.array(rowSchema) });
@@ -26,10 +26,13 @@ const STAFF: Record<string, string> = { admin_operations: 'Operations', admin_fi
 const day = (iso: string) => new Date(iso).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Africa/Lagos' });
 
 export function exportInterestCsv(rows: readonly ExportInterest[]): string {
-  const head = ['Vendor', 'Phone', 'Email', 'Role', 'What they offer', 'Volume', 'State', 'Business name', 'Agreed to be contacted', 'Told that Export is open'];
-  const lines = rows.map((r) => [r.name ?? '', r.phone ?? '', r.email ?? '', ROLE[r.role], r.categories.join(', '), VOLUME[r.volume_band] ?? r.volume_band, r.state, r.business_name ?? '', r.consented_at.slice(0, 10), r.told_at?.slice(0, 10) ?? '']);
+  const head = ['Vendor', 'Phone', 'Email', 'Role', 'What they offer', 'Volume', 'State', 'Business name', 'Agreed to be contacted', 'Told that Export is open', 'Plan active now'];
+  const lines = rows.map((r) => [r.name ?? '', r.phone ?? '', r.email ?? '', ROLE[r.role], r.categories.join(', '), VOLUME[r.volume_band] ?? r.volume_band, r.state, r.business_name ?? '', r.consented_at.slice(0, 10), r.told_at?.slice(0, 10) ?? '', r.plan_active ? 'Yes' : 'No']);
   return [head, ...lines].map((line) => line.map(csvCell).join(',')).join('\r\n');
 }
+
+type PlanFilter = 'all' | 'yes' | 'no';
+const PLAN_FILTERS = [{ value: 'all', label: 'Everyone' }, { value: 'yes', label: 'Plan active now' }, { value: 'no', label: 'No active plan' }] as const;
 
 const COLUMNS: Column<ExportInterest>[] = [
   { key: 'name', header: 'Vendor', primary: true, cell: (r) => (r.vendor_id ? <Link className="inline-flex min-h-11 items-center underline" href={`/vendors/detail/?id=${r.vendor_id}`}>{r.name ?? 'No name'}</Link> : r.name ?? 'No name') },
@@ -39,26 +42,29 @@ const COLUMNS: Column<ExportInterest>[] = [
   { key: 'volume', header: 'Volume', cell: (r) => VOLUME[r.volume_band] ?? r.volume_band },
   { key: 'state', header: 'State', cell: (r) => r.state },
   { key: 'business', header: 'Business name', cell: (r) => r.business_name ?? '' },
+  { key: 'plan', header: 'Plan active now', cell: (r) => <StatusBadge tone={r.plan_active ? 'success' : 'neutral'}>{r.plan_active ? 'Yes' : 'No'}</StatusBadge> },
   { key: 'at', header: 'Agreed on', cell: (r) => <>{day(r.consented_at)}{r.told_at ? <span className="block"><StatusBadge tone="success">Told</StatusBadge></span> : null}</> },
 ];
 
 /** People who asked about Export. It is loaded only when somebody opens it: it has phone numbers and emails, and each look is recorded. */
 export function ExportInterestList() {
   const [page, setPage] = useState<number | null>(null);
+  const [plan, setPlan] = useState<PlanFilter>('all');
   const [state, setState] = useState<{ data: z.infer<typeof exportInterestSchema> | null; error: string | null } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const ask = useCallback(async (at: number, all: boolean) => {
-    const res = await clubAdminCall('admin_export_interest', { p_page: at + 1, p_export: all });
+  const ask = useCallback(async (at: number, all: boolean, which: PlanFilter) => {
+    const res = await clubAdminCall('admin_export_interest', { p_page: at + 1, p_export: all, p_plan: which === 'all' ? null : which === 'yes' });
     const parsed = exportInterestSchema.safeParse(res.data);
     return parsed.success ? { data: parsed.data, error: null } : { data: null, error: clubError(res.error ?? '') };
   }, []);
-  const show = async (at: number) => {
+  const show = async (at: number, which = plan) => {
+    setPlan(which);
     setPage(at);
     setState(null);
-    setState(await ask(at, false));
+    setState(await ask(at, false, which));
   };
   const download = async () => {
-    const { data, error } = await ask(0, true);
+    const { data, error } = await ask(0, true, plan);
     if (!data) return setNotice(error);
     const url = URL.createObjectURL(new Blob(['\uFEFF', exportInterestCsv(data.rows)], { type: 'text/csv;charset=utf-8' }));
     const link = document.createElement('a');
@@ -73,7 +79,8 @@ export function ExportInterestList() {
     <Panel title="Who asked about Export" description="Names, phone numbers and emails. Each time you open a page or download the file, it is recorded."
       actions={page === null ? <Button type="button" variant="secondary" onClick={() => void show(0)}>Open the list</Button> : <Button type="button" variant="secondary" disabled={!data?.total} onClick={() => void download()}>Download CSV</Button>}>
       {notice ? <Notice className="mb-3">{notice}</Notice> : null}
-      {page === null ? null : !state ? <LoadingRows /> : !data ? <ErrorState message={state.error ?? ''} onRetry={() => void show(page)} /> : data.total === 0 ? <EmptyState title="No interest yet" /> : (
+      {page === null ? null : <div className="mb-3"><FilterChips label="Plan active now" value={plan} options={PLAN_FILTERS} onChange={(which) => void show(0, which)} /></div>}
+      {page === null ? null : !state ? <LoadingRows /> : !data ? <ErrorState message={state.error ?? ''} onRetry={() => void show(page)} /> : data.total === 0 ? <EmptyState title={plan === 'all' ? 'No interest yet' : 'Nobody here with this filter'} /> : (
         <div className="space-y-3">
           <DataTable caption="Who asked about Export" columns={COLUMNS} rows={data.rows} rowKey={(r) => `${r.user_id}:${r.role}`} />
           {data.total > data.page_size ? <Pagination page={page} lastPage={Math.ceil(data.total / data.page_size) - 1} onPrev={() => void show(page - 1)} onNext={() => void show(page + 1)} /> : null}

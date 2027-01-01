@@ -98,6 +98,20 @@ export function YourProducts({ saved, onSaved }: { saved: Club['interest']; onSa
   );
 }
 
+/** Export needs a paid vendor plan. The name comes from the plan itself. */
+export function PlanRow({ plan }: { plan: Club['plan'] }) {
+  if (!plan?.needed) return null;
+  const text = plan.active ? `Your ${plan.name ?? 'vendor'} plan is active` : plan.name ? `AskAlert gave you the ${plan.name} plan. Export needs a plan that was paid for.` : 'You do not have an active plan';
+  return (
+    <section className={card} aria-labelledby="export-plan">
+      <h2 id="export-plan" className="text-base font-extrabold text-foreground">Export needs an active vendor plan</h2>
+      <p className="flex items-center gap-3 text-sm font-semibold text-foreground"><span aria-hidden className={cn('flex size-7 shrink-0 items-center justify-center rounded-full border text-sm font-extrabold', plan.active ? 'border-success/40 bg-success/15 text-success-foreground' : 'border-warning/40 bg-warning/15 text-warning-foreground')}>{plan.active ? '✓' : '!'}</span>{text}</p>
+      {plan.hidden > 0 ? <p className="text-sm text-foreground">Renew to show your Export products again.</p> : null}
+      {plan.active ? null : <Button href="/vendor/plan/" variant="secondary" className="min-h-11 w-full">See plans</Button>}
+    </section>
+  );
+}
+
 const STEPS = ['Tell us what you produce or sell.', 'We check it and contact you.', 'Terms are shown before anyone pays.'];
 function Steps() {
   return (
@@ -130,7 +144,7 @@ function Showcase({ items }: { items: ExportItem[] }) {
 const QUESTIONS: [string, string][] = [
   ['Can I list goods now?', 'No. Export is not open. Nothing is listed or sold yet.'],
   ['What happens to my details?', 'We keep them to plan Export and to tell you when it opens.'],
-  ['Does this cost anything?', 'Sending your details is free.'],
+  ['Does this cost anything?', 'Sending your details is free. When Export opens, joining it will need an active vendor plan.'],
 ];
 
 export function ClubExportView() {
@@ -154,6 +168,7 @@ export function ClubExportView() {
         {state?.error ? <Problem text={state.error} onRetry={() => void load()} /> : null}
         {club ? (
           <>
+            <PlanRow plan={club.plan} />
             {club.joined ? null : <JoinCard club={club} onChange={() => void load()}>{club.intro}</JoinCard>}
             <Steps />
             <YourProducts saved={club.interest} onSaved={() => void load()} />

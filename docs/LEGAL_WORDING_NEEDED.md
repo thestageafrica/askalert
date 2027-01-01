@@ -623,3 +623,11 @@ The switch `blog_enabled` is off. Posts are on the public site and in both apps.
 - [Whether a post about prices, savings or the Prize Draw needs the same check as an advert]
 
 Posts pass the same wording check as other text: words about escrow, holding or protecting money are refused when saving for publication.
+
+# Ivy Club Export needs a vendor plan (H16b)
+
+Nothing applies while Export is closed. The published Terms and Privacy pages were not changed.
+
+- The vendor page says: "Export needs an active vendor plan" and "Sending your details is free. When Export opens, joining it will need an active vendor plan." May we say this before Export has terms?
+- When a plan ends, the vendor's Export products are hidden and come back on renewal. The notice says: "Your Export products are hidden when it ends." and "Renew to show your Export products again." Must the plan terms say this?
+- A plan that staff gave without payment does not count today. The page says: "AskAlert gave you the ... plan. Export needs a plan that was paid for."

@@ -4,6 +4,8 @@ export const featureSwitchesSchema = z.array(z.object({ key: z.string(), enabled
 export type FeatureSwitch = z.infer<typeof featureSwitchesSchema>[number];
 
 const SWITCH_NAMES: Record<string, string> = {
+  export_requires_plan: 'Export: joining and showing products needs a paid vendor plan (works only once Export is open; turn it on before you open Export)',
+  export_open: 'Export is open. Leave it off: the pages where vendors list products are not built yet, and the vendor page says “Coming soon”',
   export_open_notice: 'Export: tell interested vendors that Ivy Club Export is open (in-app notice, sent by a button under Ivy Club, Export, Interest)',
   vendor_rate_cards_page: 'Old “Rate cards” page for vendors: it does not save, so it is hidden (prices are on the Services page)',
   blog_enabled: 'Blog: the public blog, the homepage section and “From AskAlert” in the apps',

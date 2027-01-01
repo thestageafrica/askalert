@@ -20,6 +20,8 @@ export const clubSchema = z.object({
   code_minutes: z.number().default(15),
   /** The city of the pickup hub, a staff setting. */
   hub: z.string().default('Lagos'),
+  /** Export only: the vendor plan that is running now, and whether it counts for Export (it was paid for). */
+  plan: z.object({ name: z.string().nullable(), active: z.boolean(), needed: z.boolean(), hidden: z.number().default(0) }).nullish(),
   interest: z.array(z.object({
     role: z.enum(['producer', 'exporter']),
     categories: z.array(z.string()),
@@ -241,6 +243,7 @@ const MESSAGES: Record<string, string> = {
   units_invalid: 'That number of units is not allowed.',
   interest_closed: 'Interest is closed for this shipment.',
   rate_limited: 'Too many tries. Please try again later.',
+  plan_required: 'Export needs an active vendor plan. Open your plans to choose one.',
   not_a_vendor: 'This page is for vendors. Set up your vendor profile first.',
   consent_required: 'Tick the box so we may contact you.',
   interest_invalid: 'Check the form and try again.',
