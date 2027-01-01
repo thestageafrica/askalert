@@ -18,7 +18,7 @@ describe('Mail', () => {
     expect(renderToStaticMarkup(<MailComposer home={{ ...home, can_offer: false }} startPeople={[ada]} onDone={() => undefined} />)).not.toContain('Offers and news');
   });
   it('fills the fields and shows hostile text as text', () => {
-    const html = renderToStaticMarkup(<MailPreview wide={false} address="" person={ada} draft={{ category: 'account', subject: 'Hi {first_name}', body: '**{user_id}** <script>alert(1)</script> [x](javascript:alert(1))' }} />);
+    const html = renderToStaticMarkup(<MailPreview wide={false} address="" sample={{ first_name: 'Ada', user_id: ada.code }} draft={{ category: 'account', subject: 'Hi {first_name}', body: '**{user_id}** <script>alert(1)</script> [x](javascript:alert(1))' }} />);
     expect(html).toContain('Hi Ada');
     expect(html).toContain('<strong>AK-AWM-XVC</strong>');
     expect(html).not.toMatch(/<script|href="javascript/);

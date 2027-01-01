@@ -259,4 +259,4 @@ export { isUsernameAccountKey, isWhatsAppUserId, replaceWhatsAppUserIds, usernam
 export { isHeldByQuietHours, DEFAULT_QUIET_SWITCHES, type QuietChannel, type QuietSwitches } from './quiet-hours-gate';
 export { WINDOW_COPY, detectWindowCode, type WindowSide, type WindowState } from './window-copy';
 export { findAmounts, readMoney, replaceAmounts, type MoneyReading, type MoneySpan } from './money-read';
-export { MERGE_FIELDS, RICH_IMAGE, escapeRich, mergeFields, plainRich, readingMinutes, renderRich, richLink, richProblems, type RichOptions } from './rich-text';
+export { MERGE_FIELDS, RICH_IMAGE, escapeRich, mailLeftovers, mergeFields, plainFields, plainRich, readingMinutes, renderRich, richLink, richProblems, type MergeField, type MergeValues, type RichOptions } from './rich-text';

@@ -1,8 +1,8 @@
 'use client';
 
 import { cn } from '@askalert/ui';
-import { richProblems } from '@askalert/core';
-import { useRef, useState, type ReactNode } from 'react';
+import { plainFields, richProblems } from '@askalert/core';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { uploadContent, type ContentKind } from '../lib/content-media';
 import { adminBrowserClient } from '../lib/supabase-browser';
 
@@ -10,7 +10,7 @@ const svg = (d: string) => <svg width="20" height="20" viewBox="0 0 24 24" fill=
 type Tool = { label: string; icon: ReactNode; run: () => void };
 
 /** A plain text box with buttons that write the formatting marks. What comes out is always made safe by one renderer. */
-export function RichEditor({ label, value, onChange, kind, maxBytes, rows = 8, maxLength, mergeFields = false }: { label: string; value: string; onChange: (next: string) => void; kind: ContentKind; maxBytes: number; rows?: number; maxLength: number; mergeFields?: boolean }) {
+export function RichEditor({ label, value, onChange, kind, maxBytes, rows = 8, maxLength, mergeFields = false, insert }: { label: string; value: string; onChange: (next: string) => void; kind: ContentKind; maxBytes: number; rows?: number; maxLength: number; mergeFields?: boolean; /** Filled with a function that writes text at the cursor. */ insert?: RefObject<((text: string) => void) | null> }) {
   const box = useRef<HTMLTextAreaElement>(null);
   const file = useRef<HTMLInputElement>(null);
   const [said, setSaid] = useState<string | null>(null);
@@ -26,6 +26,7 @@ export function RichEditor({ label, value, onChange, kind, maxBytes, rows = 8, m
     onChange(value.slice(0, from) + text + value.slice(to));
     window.requestAnimationFrame(() => { el?.focus(); el?.setSelectionRange(from + text.length, from + text.length); });
   };
+  useEffect(() => { if (insert) insert.current = (text) => put(() => text); });
   /** A mark at the start of every chosen line. */
   const lines = (mark: string) => {
     const el = box.current;
@@ -45,7 +46,7 @@ export function RichEditor({ label, value, onChange, kind, maxBytes, rows = 8, m
     { label: 'Button', icon: svg('M4 8h16a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Zm4 4h8'), run: () => { setForm({ words: '', url: '' }); setAsking('button'); } },
     { label: 'Picture', icon: svg('M4 4h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Zm-1 12 5-5 4 4 3-3 6 6M15 8.5h.01'), run: () => file.current?.click() },
   ];
-  const problems = richProblems(value).filter((p) => mergeFields || !p.includes('is not a field'));
+  const problems = richProblems(mergeFields ? plainFields(value) : value).filter((p) => mergeFields || !p.includes('is not a field'));
   const upload = async () => {
     const client = adminBrowserClient();
     if (!client || !picture) return;

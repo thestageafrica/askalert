@@ -6,7 +6,7 @@ import { resolveNotificationSender } from '../_shared/auth-email/senders.ts';
 import { unsubscribeFor } from '../_shared/notification-prefs.ts';
 
 type JobClient = { rpc: (fn: string, args?: Record<string, unknown>) => PromiseLike<{ data: unknown; error: unknown }> };
-type Row = { id: string; user_id: string; email: string; first_name: string; code: string; subject: string; body: string; category: 'account' | 'offer'; address: string };
+type Row = { id: string; user_id: string; email: string; first_name: string; code: string; subject: string; body: string; category: 'account' | 'offer'; address: string; fields?: Record<string, string> };
 
 function isRow(value: unknown): value is Row {
   const r = value as Partial<Row> | null;
@@ -33,7 +33,7 @@ export async function drainStaffMail(client: JobClient, siteUrl: string): Promis
     try {
       const unsub = row.category === 'offer' ? await unsubscribeFor({ allowed: true, group: 'offers', locked: false }, { userId: row.user_id, mode: 'buyer', siteUrl }, Deno.env) : null;
       if (unsub === 'not_configured') throw new Error('unsubscribe_not_set_up');
-      const mail = renderStaffMail({ subject: row.subject, body: row.body, category: row.category, firstName: row.first_name, code: row.code, address: row.address }, {
+      const mail = renderStaffMail({ subject: row.subject, body: row.body, category: row.category, fields: { first_name: row.first_name, user_id: row.code, platform_name: 'AskAlert', ...(row.fields ?? {}) }, address: row.address }, {
         logoUrl: Deno.env.get('EMAIL_LOGO_URL') ?? 'https://www.askalert.com/brand/askalert-logo-email.png', siteUrl, supportEmail: sender.supportEmail, imageUrl: (path) => `${files}${path}`, unsubscribeUrl: unsub?.pageUrl,
       });
       const done = await sendEmail(provider, { to: row.email, subject: mail.subject, html: mail.html, text: mail.text, idempotencyKey: `staff_mail:${row.id}`, from: sender.from, replyTo: sender.replyTo, ...(unsub ? { headers: unsub.headers } : {}) });

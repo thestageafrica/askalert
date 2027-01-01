@@ -4,9 +4,16 @@ import { renderStaffMail } from './mail';
 import { signUnsubscribeToken, verifyUnsubscribeToken } from './unsubscribe';
 
 const options = { logoUrl: 'https://www.askalert.com/logo.png', siteUrl: 'https://www.askalert.com', supportEmail: 'support@askalert.com', imageUrl: (p: string) => `https://files.example/${p}` };
-const mail = { subject: 'About your review, {first_name}', body: 'Hi {first_name},\n\nYour ID is **{user_id}**.\n\n<script>alert(1)</script> [x](javascript:alert(1))\n\n[[Open]](/app/)', category: 'account' as const, firstName: '<img src=x onerror=1>', code: 'AK-AWM-XVC' };
+const mail = { subject: 'About your review, {first_name}', body: 'Hi {first_name},\n\nYour ID is **{user_id}**.\n\n<script>alert(1)</script> [x](javascript:alert(1))\n\n[[Open]](/app/)', category: 'account' as const, fields: { first_name: '<img src=x onerror=1>', user_id: 'AK-AWM-XVC' } };
 
 describe('staff mail', () => {
+  it('fills every form of a field, and refuses to make an email with one left open', () => {
+    const out = renderStaffMail({ ...mail, subject: 'Welcome to [Platform Name]', body: 'Hi [First Name] of {{business_name}}, **{plan}**', fields: { first_name: 'Ada', business_name: 'A & B', plan: 'Pro', platform_name: 'AskAlert' } }, options);
+    expect(out.subject).toBe('Welcome to AskAlert');
+    expect(out.html).toContain('Hi Ada of A &amp; B, <strong>Pro</strong>');
+    expect(renderStaffMail({ ...mail, subject: '[Test] Hello' }, options).subject).toBe('[Test] Hello');
+    for (const body of ['Hi [Name]', 'Hi {{nick}}', 'This is **bold']) expect(() => renderStaffMail({ ...mail, body }, options)).toThrow('placeholder_left');
+  });
   it('puts the fields in, keeps hostile text as text, and passes the brand check', () => {
     const out = renderStaffMail(mail, options);
     expect(isBrandedBody(out)).toBe(true);

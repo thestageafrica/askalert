@@ -13,7 +13,10 @@ export type RichOptions = { mode: 'web' | 'email'; siteUrl: string; imageUrl: (p
 export const RICH_IMAGE = /^(mail|blog)\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(webp|jpg|png)$/;
 const HTTPS = /^https:\/\/([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}([/?#][^\s<>"'\\]*)?$/i;
 const PATH = /^\/(?![/\\])[A-Za-z0-9\-._~/?=&#%]*$/;
-export const MERGE_FIELDS = ['first_name', 'user_id'] as const;
+/** Filled in for each reader. [First Name], {{first_name}} and {first_name} all mean the same. The database knows the same list (mail_field_names). */
+export const MERGE_FIELDS = ['first_name', 'full_name', 'business_name', 'email', 'user_id', 'membership_id', 'plan', 'city', 'platform_name'] as const;
+export type MergeField = (typeof MERGE_FIELDS)[number];
+export type MergeValues = Partial<Record<MergeField, string>>;
 
 export function escapeRich(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -120,15 +123,41 @@ export function plainRich(source: string, siteUrl: string): string {
   }).filter(Boolean).join('\n\n');
 }
 
-/** Puts a person's own values in. For HTML the value is escaped, so a name can never add a tag. */
-export function mergeFields(text: string, values: Record<(typeof MERGE_FIELDS)[number], string>, html: boolean): string {
-  return text.replace(/\{(first_name|user_id)\}/g, (_all, key: (typeof MERGE_FIELDS)[number]) => (html ? escapeRich(values[key]) : values[key]));
+const fieldOf = (raw: string): MergeField | null => MERGE_FIELDS.find((field) => field === raw.trim().toLowerCase().replace(/[\s_]+/g, '_')) ?? null;
+
+/** Writes every accepted form of a field as {first_name}. The words of a link or a button are left alone. */
+export function plainFields(text: string): string {
+  return text.replace(/\{\{([^{}\n]{1,40})\}\}|\{([^{}\n]{1,40})\}|\[([^\][\n]{1,40})\]/g, (all: string, a: string | undefined, b: string | undefined, c: string | undefined, at: number) => {
+    if (c !== undefined && (text[at + all.length] === '(' || text[at - 1] === '[' || text[at - 1] === '!')) return all;
+    const field = fieldOf(a ?? b ?? c ?? '');
+    return field ? `{${field}}` : all;
+  });
+}
+
+/** Puts a person's own values in, after plainFields. For HTML the value is escaped, so a name can never add a tag. */
+export function mergeFields(text: string, values: MergeValues, html: boolean): string {
+  return text.replace(/\{([a-z_]{2,30})\}/g, (all: string, key: string) => {
+    const field = fieldOf(key);
+    if (!field) return all;
+    const value = values[field] ?? '';
+    return html ? escapeRich(value) : value;
+  });
+}
+
+/** What a reader would see as written: unknown or broken fields, and formatting marks that did nothing. An email with any of these is not sent. */
+export function mailLeftovers(subject: string, body: string): string[] {
+  const filled = (text: string) => mergeFields(text, {}, false);
+  const marks = /\{[^{}\n]{1,60}\}|\[[^\][\n]{1,60}\](?!\()|\*\*[^*\n]{0,40}|__[^_\n]+__/g;
+  return [...new Set([
+    ...[...filled(plainFields(subject)).matchAll(/\{[^{}\n]{1,60}\}|\[[^\][\n]{1,60}\](?!\()|\*{1,2}[^*\n]+\*{1,2}|\*\*|__[^_\n]+__/g)].map((m) => m[0]),
+    ...[...filled(plainRich(plainFields(body), 'https://x.example')).matchAll(marks)].map((m) => m[0].trim()),
+  ])];
 }
 
 /** What a writer should mend before saving. The server checks the same things. */
 export function richProblems(source: string): string[] {
   const problems = new Set<string>();
-  for (const match of source.matchAll(/\{([a-z_]{2,30})\}/g)) if (!(MERGE_FIELDS as readonly string[]).includes(match[1]!)) problems.add(`{${match[1]}} is not a field we know. Use {first_name} or {user_id}.`);
+  for (const match of source.matchAll(/\{([a-z_]{2,30})\}/g)) if (!(MERGE_FIELDS as readonly string[]).includes(match[1]!)) problems.add(`{${match[1]}} is not a field we know. Choose one from Merge fields.`);
   for (const match of source.matchAll(/(!?)\[[^\n]*?\]\(([^()\s]*)\)/g)) {
     if (match[1] ? !RICH_IMAGE.test(match[2]!) : richLink(match[2]!, 'https://x.example') === null) problems.add(match[1] ? 'A picture must be added with the picture button.' : `This link is not allowed: ${match[2]!.slice(0, 80)}`);
   }

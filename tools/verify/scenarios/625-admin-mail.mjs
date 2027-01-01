@@ -83,6 +83,29 @@ export const tests = [
     },
   },
   {
+    name: 'fields: every form is accepted, each person gets their own values or the words staff chose, and an open one stops the email',
+    async run(ctx) {
+      const [a, b] = [await person(ctx), await person(ctx)];
+      await ctx.admin.query("update public.profiles set display_name = 'Ada Obi' where id = $1", [a.userId]);
+      await ctx.admin.query("update public.profiles set display_name = '' where id = $1", [b.userId]);
+      for (const more of [{ body: 'Hi [Name]' }, { body: 'Hi {{nick}}' }, { body: 'This is **bold' }, { subject: 'Your **plan**' }, { subject: 'Hi [Company]' }]) await assert.rejects(send(ctx, ctx.boss, [a], more), /placeholder_left|field_unknown/, JSON.stringify(more));
+      for (const fallbacks of [{ nick: 'x' }, { first_name: '[x]' }, { first_name: '' }, { first_name: 'x'.repeat(61) }]) await assert.rejects(send(ctx, ctx.boss, [a], { fallbacks }), /fallback_invalid/, JSON.stringify(fallbacks));
+      const id = (await send(ctx, ctx.help, [a, b], { subject: 'Welcome to [Platform Name]', body: 'Hi [First Name], {{full_name}}, { Plan }, **{city}** [Open](/app/)', fallbacks: { first_name: 'friend' } })).id;
+      const got = Object.fromEntries((await claim(ctx)).map((r) => [r.user_id, r.fields]));
+      assert.deepEqual([got[a.userId].first_name, got[a.userId].full_name, got[a.userId].plan, got[a.userId].platform_name], ['Ada', 'Ada Obi', 'Free', 'AskAlert']);
+      assert.deepEqual([got[b.userId].first_name, got[b.userId].full_name], ['friend', 'there']);
+      const sample = (who, audience) => rpc(ctx, who, 'select public.admin_mail_sample($1) as r', [JSON.stringify(audience)]);
+      const one = (await sample(ctx.help, { who: 'people', people: [a.userId] })).fields;
+      assert.equal(one.first_name, 'Ada');
+      assert.match(one.email, /•••@/, 'masked in the preview');
+      await assert.rejects(sample(ctx.help, { who: 'everyone' }), /super_admin_required/);
+      await assert.rejects(sample(a, { who: 'people', people: [b.userId] }), /not_authorised/);
+      assert.ok((await sample(ctx.boss, { who: 'everyone' })).fields.user_id);
+      assert.equal((await row(ctx, 'select fallbacks from public.mails where id = $1', [id])).fallbacks.first_name, 'friend');
+      await clear(ctx);
+    },
+  },
+  {
     name: 'the daily cap, retries, a failure and a bounce',
     async run(ctx) {
       const list = [];

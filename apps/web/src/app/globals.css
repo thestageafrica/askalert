@@ -32,6 +32,15 @@
   to { stroke-dashoffset: 0; }
 }
 
+/* The support button while a reply waits: one soft ring every four seconds. */
+@keyframes support-pulse {
+  0%, 60% { transform: scale(1); opacity: 0; }
+  64% { opacity: 0.7; }
+  100% { transform: scale(1.55); opacity: 0; }
+}
+.support-pulse { animation: support-pulse 4s ease-out infinite; }
+@media (prefers-reduced-motion: reduce) { .support-pulse { animation: none; opacity: 0; } }
+
 @keyframes bob {
   0%,
   100% {

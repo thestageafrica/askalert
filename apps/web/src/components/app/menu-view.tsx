@@ -92,7 +92,7 @@ export function MenuView() {
 
       <MenuGroups sections={sections} />
       <MenuSignOut onClick={() => void signOut(false)} />
-      <SupportFab href="/app/disputes/?new=1" />
+      <SupportFab mode="buyer" />
     </div>
   );
 }

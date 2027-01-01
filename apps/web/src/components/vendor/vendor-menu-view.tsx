@@ -102,7 +102,7 @@ export function VendorMenuView() {
 
       <MenuGroups sections={sections} />
       <MenuSignOut onClick={() => void signOut(false)} />
-      <SupportFab href="/vendor/disputes/?new=1" />
+      <SupportFab mode="vendor" />
     </div>
   );
 }

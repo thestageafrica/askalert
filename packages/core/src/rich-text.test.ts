@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mergeFields, plainRich, readingMinutes, renderRich, richProblems, type RichOptions } from './rich-text';
+import { mailLeftovers, mergeFields, plainFields, plainRich, readingMinutes, renderRich, richProblems, type RichOptions } from './rich-text';
 
 const web: RichOptions = { mode: 'web', siteUrl: 'https://www.askalert.com', imageUrl: (p) => `https://files.example/${p}` };
 const PIC = 'blog/11111111-1111-4111-8111-111111111111.webp';
@@ -50,5 +50,15 @@ describe('rich text', () => {
     expect(richProblems('Hi {name} [x](http://a.com) <b>x</b>')).toHaveLength(3);
     expect(richProblems('Hi {first_name} [x](https://a.com)')).toEqual([]);
     expect(readingMinutes('word '.repeat(620))).toBe(3);
+  });
+});
+
+describe('fields in emails', () => {
+  it('reads the three ways to write a field, and leaves links and buttons alone', () => {
+    expect(plainFields('[First Name] {{ first_name }} {Full Name} [Plan](/app/plan/) [[City]](/app/)')).toBe('{first_name} {first_name} {full_name} [Plan](/app/plan/) [[City]](/app/)');
+  });
+  it('lists what would show as written', () => {
+    expect(mailLeftovers('Hi [First Name]', 'Your **plan** is {plan}. [Open](/app/)\n\n[[Go]](/app/)')).toEqual([]);
+    expect(mailLeftovers('**Big** [Name]', 'Hi {{nick}}, [Company], **open')).toEqual(['**Big**', '[Name]', '{nick}', '[Company]', '**open']);
   });
 });
