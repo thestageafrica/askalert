@@ -9,6 +9,7 @@ import { can } from '../lib/permissions';
 import { useAdminStore } from '../lib/admin-store';
 import { clubAdminCall } from './club-admin-shared';
 import { ClubBatchPanel } from './club-batch-panel';
+import { ExportInterestAccess, ExportInterestList, ExportOpenNotice } from './club-export-interest';
 import { ClubGroupsPanel } from './club-groups';
 import { ClubLists } from './club-lists';
 import { ClubProducts } from './club-products';
@@ -94,7 +95,8 @@ export function ClubAdminView() {
     void load();
   }, [load]);
 
-  const parts = clubParts(role, side);
+  const base = clubParts(role, side);
+  const parts: Part[] = overview?.export_list && !base.includes('interest') ? ['interest', ...base] : base;
   const now = parts.includes(part) ? part : parts[0];
   const boss = can(role, 'admin_save_club_settings');
 
@@ -119,9 +121,13 @@ export function ClubAdminView() {
           {now === 'requests' ? <><ClubRequestsPanel />{can(role, 'admin_verify_club_business') ? <ClubBusinessesPanel /> : null}</> : null}
           {now === 'reviews' ? <><ClubClaimsPanel /><ClubReviewsPanel /></> : null}
           {now === 'interest' ? (
+            <>
             <Panel title="Export interest" description="Counts only. No names are shown.">
-              {overview.export_interest.length ? <ul className="divide-y divide-border text-sm">{overview.export_interest.map((r) => <li key={`${r.role}:${r.category}:${r.state}`} className="flex justify-between gap-3 py-2"><span>{r.category}, {r.state} ({r.role})</span><span className="font-bold tabular-nums">{r.people}</span></li>)}</ul> : <EmptyState title="No interest yet" />}
+              {overview.export_interest.length ? <ul className="divide-y divide-border text-sm">{overview.export_interest.map((r) => <li key={`${r.role}:${r.category}:${r.state}`} className="flex justify-between gap-3 py-2"><span>{r.category}, {r.state} ({r.role === 'exporter' ? 'Exporter' : 'Producer'})</span><span className="font-bold tabular-nums">{r.people}</span></li>)}</ul> : <EmptyState title="No interest yet" />}
             </Panel>
+            {overview.export_list ? <ExportInterestList /> : null}
+            {can(role, 'admin_export_open_notice') ? <><ExportOpenNotice /><ExportInterestAccess /></> : null}
+            </>
           ) : null}
           {now === 'settings' ? <>{boss ? <ClubSettings side={side} overview={overview} onSaved={load} /> : null}{boss && side === 'import' ? <ClubHub hub={overview.hub} onSaved={load} /> : null}{side === 'import' ? <ClubRate edits={boss} onSaved={load} /> : null}{boss ? <ClubTesters count={overview.testers} onSaved={load} /> : null}</> : null}
         </div>

@@ -193,6 +193,11 @@ export const ACTIONS = {
   admin_save_club_product: OPS,
   admin_save_club_settings: SUPER,
   admin_save_club_hub: SUPER,
+  /** A super admin can give this one to single members of staff as well. The overview says if the caller has it. */
+  admin_export_interest: SUPER,
+  admin_export_interest_access: SUPER,
+  admin_set_export_interest_access: SUPER,
+  admin_export_open_notice: SUPER,
   admin_save_club_supplier: SUPER,
   admin_set_club_rate: SUPER,
   admin_set_club_tester: SUPER,

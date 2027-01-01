@@ -13,6 +13,8 @@ export const overviewSchema = z.object({
   pickup_info: z.string().nullish(),
   /** The city of the pickup hub, in the texts members read. */
   hub: z.string().default('Lagos'),
+  /** True when the caller may open the list of people who asked about Export. */
+  export_list: z.boolean().default(false),
   refund_reserve_pct: z.coerce.number().nullish(),
   export_interest: z.array(z.object({ role: z.string(), category: z.string(), state: z.string(), people: z.number().int() })),
 });
@@ -141,6 +143,9 @@ const ERRORS: [RegExp, string][] = [
   [/case_not_open/, 'This case is already settled. Refresh the list.'],
   [/policy_off/, 'The uncollected goods switch is off.'],
   [/days_invalid/, 'Use between 1 and 90 days.'],
+  [/export_notice_off/, 'The switch for this message is off.'],
+  [/count_changed/, 'The number changed since you opened this. Look at it again, then send.'],
+  [/not_staff/, 'That person is not active staff.'],
   [/hub_invalid/, 'Use the name of a city: letters, spaces and dashes only, 2 to 40.'],
   [/reason_required/, 'Write a reason of at least 5 characters.'],
   [/group_link_invalid/, 'Use a WhatsApp group invite link that starts with https://chat.whatsapp.com/.'],

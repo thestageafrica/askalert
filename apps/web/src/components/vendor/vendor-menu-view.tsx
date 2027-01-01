@@ -43,7 +43,7 @@ export function VendorMenuView() {
         { href: '/vendor/services/', label: 'Services', icon: 'tools', note: 'What you offer, and your prices' },
         ...(switches?.vendor_rate_cards_page ? [{ href: '/vendor/rate-cards/', label: 'Rate cards', icon: 'tag' as const, note: 'Your usual prices' }] : []),
         { href: '/vendor/disputes/', label: 'Dispute/Support', icon: 'support', note: 'Report a problem with a job' },
-        ...(exporter ? [{ href: '/vendor/club/', label: 'Ivy Club', icon: 'club' as const, note: 'Your shipments' }] : []),
+        ...(exporter ? [{ href: '/vendor/club/', label: 'Ivy Club', icon: 'club' as const, note: 'Export, coming soon' }] : []),
         ...(switches?.plug_enabled ? [{ href: '/vendor/plug/', label: 'Plug Track', icon: 'plug' as const, note: 'Invite people and earn' }] : []),
         ...(blog?.on ? [{ href: '/vendor/blog/', label: 'Blog and updates', icon: 'news' as const, note: 'News, tips and vendor stories', dot: blog.unread }] : []),
       ],

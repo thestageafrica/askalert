@@ -8,12 +8,27 @@ vi.stubGlobal('React', React);
 vi.mock('../lib/admin-store', () => ({ useAdminStore: () => ({ role: 'operations' }) }));
 const { clubParts } = await import('./club-admin-view');
 const { ImageManager } = await import('./club-images');
+const { NoticeWords, exportInterestCsv } = await import('./club-export-interest');
 const { productErrors } = await import('./club-products');
 const { shipmentErrors } = await import('./club-shipment-form');
 
 const image = (id: string, cover = false, status = 'clean') => ({ id, path: `product/${id}.jpg`, thumb: `product/${id}_small.jpg`, alt: cover ? 'Front' : '', cover, status, reason: null });
 const product = { name: 'Fan', description: '', category: 'Home', unit_label: 'unit', carton: '1', min: '1', max: '5', supplier: '', published: false, side: 'import' as const, about: '', country: '', hub: '', hours: '', unfilled: '', damaged: '', specs: [], checks: [], faq: [], variants: [] as { size: string; colour: string; max: string }[] };
 const shipment = { product: 'p', target: '100', gate: '2.5', closes: '', window: '72', priority: '12', confirmed: false, count: false, from: '', to: '', goods: '10.50', shipping: '1', duty: '0', handling: '0', local: '500', fee: '1000', rate: '1600', source: 'CBN', buffer: '5', hub: '', hours: '', unfilled: '', damaged: '', faq: [], expected: {} };
+
+describe('people who asked about Export', () => {
+  it('writes a file with the contact, and keeps a formula from running', () => {
+    const csv = exportInterestCsv([{ user_id: 'u', role: 'producer', categories: ['Cocoa', 'Cashew'], volume_band: 'unsure', state: 'Ogun', business_name: '=HYPERLINK("x")', consented_at: '2026-12-28T10:00:00Z', vendor_id: 'v', name: 'Ada Farms', phone: '+2348000000000', email: 'a@b.test', told_at: null }]);
+    const [head, line] = csv.split('\r\n');
+    expect(head).toContain('"Agreed to be contacted"');
+    for (const text of ['"Ada Farms"', '"Producer"', '"Cocoa, Cashew"', '"Not sure"', '"2026-12-28"', '"a@b.test"', `"'=HYPERLINK`]) expect(line).toContain(text);
+  });
+  it('says how many are waiting in plain words', () => {
+    const words = (waiting: number, told: number) => renderToStaticMarkup(createElement(NoticeWords, { state: { on: false, waiting, told, sent: 0, failed: 0 } }));
+    expect(words(1, 0)).toContain('1 vendor agreed to be contacted and has not been told.');
+    expect(words(0, 4)).toContain('Nobody is waiting to be told. 4 told already.');
+  });
+});
 
 describe('club admin screens', () => {
   it('gives each role its own parts', () => {

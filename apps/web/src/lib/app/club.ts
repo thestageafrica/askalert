@@ -241,6 +241,7 @@ const MESSAGES: Record<string, string> = {
   units_invalid: 'That number of units is not allowed.',
   interest_closed: 'Interest is closed for this shipment.',
   rate_limited: 'Too many tries. Please try again later.',
+  not_a_vendor: 'This page is for vendors. Set up your vendor profile first.',
   consent_required: 'Tick the box so we may contact you.',
   interest_invalid: 'Check the form and try again.',
   claim_closed: 'Claims close 48 hours after pickup.',
