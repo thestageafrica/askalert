@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { cn } from '@askalert/ui';
 import { mediaStatusLine, shouldRefreshSignedUrl, signMessageMedia, type DeskMediaItem } from '../lib/whatsapp-media';
+import { whileVisible } from '../lib/while-visible';
 
 export function MessageMediaBlock({
   items,
@@ -64,13 +65,13 @@ function MediaItem({ item, onDark }: { item: DeskMediaItem; onDark: boolean }) {
     };
 
     load();
-    const timer = window.setInterval(() => {
+    const stop = whileVisible(() => {
       if (shouldRefreshSignedUrl(issuedAtRef.current, Date.now())) load();
     }, 60_000);
 
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
+      stop();
     };
   }, [path, unavailable]);
 

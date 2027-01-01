@@ -21,12 +21,13 @@ export function UsageSettingRow({ setting: s, editable, ready, onSave, onUndo, o
   const [text, setText] = useState(inputValue(s.unit, s.value));
   const value = readSetting(s.unit, text);
   const start = s.default ?? null;
+  const low = s.low ?? null;
   return (
     <div className="space-y-2 rounded-xl border border-border p-3">
       <p className="text-sm font-semibold">{s.label}: {showSetting(s.unit, s.value, s.key)}</p>
       {s.help ? <p className="text-sm text-muted-foreground">{s.help}</p> : null}
       <p className="text-xs text-muted-foreground">
-        {start === null ? '' : `Default ${showSetting(s.unit, start, s.key)}. `}{s.changed_at ? `Last changed by ${s.changed_by ?? 'staff'} on ${settingDay(s.changed_at)}` : 'Not changed yet'}
+        {start === null ? '' : `${low === null ? 'Default' : 'Normal'} ${showSetting(s.unit, start, s.key)}. `}{s.changed_at ? `Last changed by ${s.changed_by ?? 'staff'} on ${settingDay(s.changed_at)}` : 'Not changed yet'}
       </p>
       {editable ? (
         <div className="flex flex-wrap items-end gap-2">
@@ -47,7 +48,10 @@ export function UsageSettingRow({ setting: s, editable, ready, onSave, onUndo, o
             <Button type="button" variant="ghost" className="min-h-11" disabled={!ready} onClick={onUndo}>Undo to {showSetting(s.unit, Number(s.previous), s.key)}</Button>
           ) : null}
           {start !== null && start !== s.value ? (
-            <Button type="button" variant="ghost" className="min-h-11" disabled={!ready} onClick={onReset}>Reset to default</Button>
+            <Button type="button" variant="ghost" className="min-h-11" disabled={!ready} onClick={onReset}>{low === null ? 'Reset to default' : 'Back to normal'}</Button>
+          ) : null}
+          {low !== null && low !== start && low !== s.value ? (
+            <Button type="button" variant="ghost" className="min-h-11" disabled={!ready} onClick={() => onSave(low)}>Use low-load: {showSetting(s.unit, low, s.key)}</Button>
           ) : null}
         </div>
       ) : null}

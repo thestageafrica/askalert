@@ -127,7 +127,8 @@ begin
     from (select 1) one left join lateral (select * from public.trust_events where user_id = p_user and last_at > now() - interval '30 days' order by last_at desc limit 1) l on true
   on conflict do nothing;
 exception when others then
-  -- A signal must never stop a payment, a check or a reward.
+  -- A signal must never stop a payment, a check or a reward. Staff hear about it once.
+  perform public.ops_alert('trust_note', sqlstate);
   return;
 end;
 $$;
@@ -140,6 +141,7 @@ begin
   perform public.trust_note_own(tg_argv[0], v);
   return null;
 exception when others then
+  perform public.ops_alert('trust_note', sqlstate);
   return null;
 end;
 $$;

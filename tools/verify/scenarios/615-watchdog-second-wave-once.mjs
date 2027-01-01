@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { createAdmin, createVendor, signedIn } from '../helpers.mjs';
 import { newBuyer } from '../p13x-fixtures.mjs';
 import { row } from '../p44-fixtures.mjs';
+import { laterOff, laterOn } from '../p47-fixtures.mjs';
 
 export const title = 'Watchdog: a stuck request is not tried and logged every minute, a waiting second group is still asked, rollback';
 export const ownDatabase = true;
@@ -76,10 +77,12 @@ export const tests = [
     name: 'the rollback and the migration both run again',
     async run(ctx) {
       const id = await stuck(ctx, 0);
+      await laterOff(ctx);
       await ctx.admin.query(file('rollbacks', '.down.sql'));
       await run(ctx, 2);
       assert.equal(await logged(ctx, id), 2, 'the old way: a row for each run');
       await ctx.admin.query(file('migrations', '.sql'));
+      await laterOn(ctx);
       await run(ctx, 2);
       assert.equal(await logged(ctx, id), 2);
     },

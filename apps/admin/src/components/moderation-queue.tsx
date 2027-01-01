@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Button } from '@askalert/ui';
 import { z } from 'zod';
 import { adminBrowserClient } from '../lib/supabase-browser';
+import { whileVisible } from '../lib/while-visible';
 import { adminRpc } from '../lib/admin-rpc';
 import { viewerErrorText } from '../lib/chat-viewer';
 import { useAdminStore } from '../lib/admin-store';
@@ -84,8 +85,7 @@ export function ModerationQueue() {
 
   useEffect(() => {
     void load();
-    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void load(); }, 30_000);
-    return () => window.clearInterval(timer);
+    return whileVisible(() => void load(), 30_000);
   }, [load]);
 
   async function openMessage(id: string, reason: string, note: string) {

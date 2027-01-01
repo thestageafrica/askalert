@@ -5,6 +5,7 @@ import { Gate } from './gate';
 import { useCallback, useEffect, useState } from 'react';
 import { Button } from '@askalert/ui';
 import { adminBrowserClient } from '../lib/supabase-browser';
+import { whileVisible } from '../lib/while-visible';
 import { adminRpc } from '../lib/admin-rpc';
 import { formatNairaFromKobo } from '../lib/format-naira';
 import {
@@ -53,8 +54,7 @@ export function ModeratorCard() {
 
   useEffect(() => {
     void load();
-    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void load(); }, 30_000);
-    return () => window.clearInterval(timer);
+    return whileVisible(() => void load(), 30_000);
   }, [load]);
 
   async function saveMode() {

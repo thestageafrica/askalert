@@ -33,10 +33,8 @@ import {
   type SoundPrefs,
 } from '../lib/admin-sounds';
 import { combinedTitleCount, notificationDays, notificationHref, notificationTime } from '../lib/notification-logic';
+import { setPollSeconds, usePollSeconds, whileVisible } from '../lib/while-visible';
 import { NotificationTypeIcon } from './notification-type-icon';
-
-/** How often the bell looks for new notices while the tab is in view. */
-export const BELL_EVERY_MS = 45_000;
 
 type NotificationContextValue = {
   unread: number;
@@ -65,10 +63,12 @@ export function AdminNotificationProvider({ children }: { children: ReactNode })
   const [items, setItems] = useState<AdminNotificationItem[]>([]);
   const [showPrompt, setShowPrompt] = useState(false);
   const seenRef = useRef<Set<string> | null>(null);
+  const every = usePollSeconds();
 
   const refresh = useCallback(async () => {
     const list = await listAdminNotifications({ limit: 20 });
     if (list.error) return;
+    setPollSeconds(list.checkSeconds);
     setUnread(list.unread);
     setAttention(list.attention);
     setItems(list.items);
@@ -96,19 +96,9 @@ export function AdminNotificationProvider({ children }: { children: ReactNode })
   }, []);
 
   useEffect(() => {
-    if (!user) return;
-    void refresh();
-    // Nothing is read while the tab is hidden. Coming back reads at once.
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') void refresh();
-    };
-    const id = window.setInterval(onVisible, BELL_EVERY_MS);
-    document.addEventListener('visibilitychange', onVisible);
-    return () => {
-      window.clearInterval(id);
-      document.removeEventListener('visibilitychange', onVisible);
-    };
+    if (user) void refresh();
   }, [user, refresh]);
+  useEffect(() => (user ? whileVisible(() => void refresh(), every * 1000) : undefined), [user, refresh, every]);
 
   useEffect(() => {
     const count = combinedTitleCount(groups.length, attention);

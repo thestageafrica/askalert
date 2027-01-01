@@ -26,6 +26,8 @@ export type NotificationList = {
   attention: number;
   items: AdminNotificationItem[];
   groups: NoticeGroup[];
+  /** Seconds until the bell looks again, as the setting says. */
+  checkSeconds?: unknown;
   error: string | null;
 };
 
@@ -95,6 +97,7 @@ export async function listAdminNotifications(input?: {
   return {
     unread: Number(payload?.unread ?? 0) || 0,
     attention: Number(payload?.attention ?? 0) || 0,
+    checkSeconds: payload?.check_seconds,
     items: itemsRaw.flatMap((item) => {
       const parsed = parseItem(item);
       return parsed ? [parsed] : [];

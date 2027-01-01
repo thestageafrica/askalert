@@ -16,6 +16,7 @@ import { getActiveGeoVersion, subscribeActiveGeo } from '@askalert/geo';
 import { usePathname } from 'next/navigation';
 import { useEffect, useSyncExternalStore, type ReactNode } from 'react';
 import { webBrowserClient } from '../supabase-browser';
+import { whileVisible } from '../while-visible';
 import { surfaceForPath } from './catalog-surface';
 
 /** How often a screen that stays open checks for a new catalog version. */
@@ -74,16 +75,11 @@ export function CatalogSyncProvider({ children }: { children: ReactNode }) {
     };
     check();
 
-    const timer = window.setInterval(check, CHECK_EVERY_MS);
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') check();
-    };
+    const stop = whileVisible(check, CHECK_EVERY_MS);
     window.addEventListener('focus', check);
-    document.addEventListener('visibilitychange', onVisible);
     return () => {
-      window.clearInterval(timer);
+      stop();
       window.removeEventListener('focus', check);
-      document.removeEventListener('visibilitychange', onVisible);
     };
   }, [surface]);
 

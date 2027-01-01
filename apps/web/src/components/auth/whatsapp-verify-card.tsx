@@ -11,6 +11,7 @@ import {
   phoneHintError,
   toE164Phone,
 } from '../../lib/auth/phone';
+import { whileVisible } from '../../lib/while-visible';
 
 type PendingState = {
   id: string;
@@ -116,7 +117,7 @@ export function WhatsAppVerifyCard({
     return () => window.clearInterval(timer);
   }, [pending]);
 
-  // Poll phone_verification_status() every 3 seconds while pending.
+  // Poll phone_verification_status() every 3 seconds while pending and in view.
   useEffect(() => {
     if (!client || !pending || verifiedDone) return;
     const poll = async () => {
@@ -160,10 +161,7 @@ export function WhatsAppVerifyCard({
       }
     };
 
-    const timer = window.setInterval(() => {
-      void poll();
-    }, 3000);
-    return () => window.clearInterval(timer);
+    return whileVisible(() => void poll(), 3000);
   }, [client, isChangeFlow, onVerified, pending, verifiedDone]);
 
   const cancelPending = async () => {

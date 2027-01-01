@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@askalert/ui';
 import { askAlertWhatsAppDigits } from '../../lib/auth/phone';
 import { countdown, countdownAnnouncement, secondsUntil, WHATSAPP_CODE_SECONDS } from '../../lib/auth/second-step-ui';
+import { whileVisible } from '../../lib/while-visible';
 import { CopyButton } from './copy-button';
 import { Spinner, WhatsAppGlyph } from './security-icons';
 
@@ -100,7 +101,8 @@ export function WhatsAppLogin({ start, check, onDone }: { start: () => Promise<W
     if (!attempt || !open) return;
     let busy = false;
     const clock = window.setInterval(() => setNow(Date.now()), 1000);
-    const timer = window.setInterval(() => {
+    // People leave for WhatsApp and come back: the answer is read at once then.
+    const stop = whileVisible(() => {
       if (busy) return;
       busy = true;
       void calls.current.check(attempt).then((reply) => {
@@ -112,7 +114,7 @@ export function WhatsAppLogin({ start, check, onDone }: { start: () => Promise<W
     }, 3000);
     return () => {
       window.clearInterval(clock);
-      window.clearInterval(timer);
+      stop();
     };
   }, [sent, open]);
 

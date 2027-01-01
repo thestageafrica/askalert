@@ -11,6 +11,8 @@ export const usageSettingsSchema = z.object({
     min: z.number().int(),
     max: z.number().int(),
     default: z.number().int().nullish(),
+    /** A lighter value for a small database. Only under Background jobs and load. */
+    low: z.number().int().nullish(),
     help: z.string().nullish(),
     previous: z.string().nullable(),
     changed_by: z.string().nullable(),
@@ -24,6 +26,7 @@ export type UsageSettings = z.infer<typeof usageSettingsSchema>;
 export type UsageSetting = UsageSettings['settings'][number];
 
 export const USAGE_GROUPS: readonly [string, string][] = [
+  ['load', 'Background jobs and load'],
   ['chat', 'Chat'], ['leads', 'Requests and leads'], ['credit', 'Credit and plans'], ['media', 'Media'], ['retention', 'Retention'], ['safety', 'Safety limits'],
   ['club', 'Ivy Club'], ['disputes', 'Disputes'], ['support', 'Support'], ['ratings', 'Ratings'], ['portfolio', 'Work photos'], ['staged', 'Paying in two parts'], ['plug', 'Plug Track'], ['window', 'WhatsApp window'], ['supply', 'Finding vendors'], ['places', 'Google Places'], ['recruiter', 'Recruiter rewards'], ['mail', 'Admin mail'], ['announcements', 'Announcements'], ['accounts', 'Restrictions and appeals'], ['trust', 'Trust signals'], ['blog', 'Posts'], ['lists', 'Home pages and lists'], ['refunds', 'Refunds'],
 ];

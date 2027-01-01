@@ -8,6 +8,7 @@ import { useAdminStore } from '../lib/admin-store';
 import { REFUSE_REASONS, WAITING_FOR, mediaProblem, mediaQueueSchema, openOriginal, waitingAge, type MediaCheck } from '../lib/chat-photos';
 import { can } from '../lib/permissions';
 import { adminBrowserClient } from '../lib/supabase-browser';
+import { whileVisible } from '../lib/while-visible';
 import { LoadingRows, Notice, PageHeader, Panel } from './admin-ui';
 import { MediaThumb, OpenOriginal } from './support/admin-chat-photos';
 import { WorkPhotoPreview } from './work-photo-preview';
@@ -112,8 +113,7 @@ export function MediaChecksView() {
   useEffect(() => {
     void load();
     // Photos added while this page is open appear by themselves.
-    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void load(); }, 20_000);
-    return () => window.clearInterval(timer);
+    return whileVisible(() => void load(), 20_000);
   }, [load]);
 
   const decide: Decide = (item, decision, extra = {}) => {

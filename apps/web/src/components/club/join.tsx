@@ -7,6 +7,7 @@ import { WhatsAppGlyph } from '../auth/security-icons';
 import { clubCall, clubLoad, clubRead, clubSchema, countdownText, groupSchema, joinCodeSchema, type Club, type ClubGroup, type ClubSide, type JoinCode } from '../../lib/app/club';
 import { deviceId } from '../../lib/auth/account-security';
 import { getWhatsAppUrl } from '../../lib/site';
+import { whileVisible } from '../../lib/while-visible';
 
 /** The tick box. Its version is kept with the membership; new words need a new version, here and in the database. */
 export const GROUP_CONSENT = {
@@ -59,8 +60,8 @@ export function JoinByCode({ club, onChange }: { club: Club; onChange: () => voi
     if (!waiting) return;
     let busyNow = false;
     const clock = window.setInterval(() => setNow(Date.now()), 1000);
-    const look = window.setInterval(() => {
-      if (busyNow || document.hidden) return;
+    const stop = whileVisible(() => {
+      if (busyNow) return;
       busyNow = true;
       void clubRead(clubSchema, 'my_club', { p_side: club.side }).then((found) => {
         busyNow = false;
@@ -69,7 +70,7 @@ export function JoinByCode({ club, onChange }: { club: Club; onChange: () => voi
     }, 4000);
     return () => {
       window.clearInterval(clock);
-      window.clearInterval(look);
+      stop();
     };
   }, [waiting, club.side]);
 

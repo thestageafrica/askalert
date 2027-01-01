@@ -142,6 +142,8 @@ export function PhotoUpload({ mode, currentUrl, onApproved, className, look = 's
       return;
     }
     pollRef.current = setTimeout(async () => {
+      // A hidden tab waits without asking, and without using up its tries.
+      if (document.visibilityState === 'hidden') return startPolling(id, count);
       const result = await getAvatarStatus(id);
       if (!result.ok) {
         setPhase('error');

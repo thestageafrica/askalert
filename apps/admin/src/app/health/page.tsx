@@ -1,5 +1,6 @@
 'use client';
 
+import { BackgroundLoad } from '../../components/background-load';
 import { HealthAreas } from '../../components/ops/health-areas';
 import { PartGuard } from '../../components/ops/health-part';
 import { HealthView } from '../../components/ops/health-view';
@@ -15,6 +16,7 @@ export default function HealthPage() {
         { id: 'areas', label: 'Areas', content: <PartGuard><HealthAreas /></PartGuard> },
         { id: 'whatsapp', label: 'WhatsApp not delivered', content: <PartGuard><UndeliveredWhatsApp /></PartGuard> },
         { id: 'places', label: 'Google Places', content: <PartGuard><PlacesUsagePanel /></PartGuard> },
+        { id: 'load', label: 'Background jobs and load', content: <PartGuard><BackgroundLoad /></PartGuard> },
         { id: 'watchdogs', label: 'Watchdogs and runbooks', content: <PartGuard><HealthView /></PartGuard> },
       ]}
     />
