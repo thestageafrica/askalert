@@ -23,10 +23,12 @@ const apply = async (admin, down) => {
     waiting = (await admin.query("select tgname, tgrelid::regclass::text as rel, pg_get_triggerdef(oid) as def from pg_trigger where tgname like 'media_waiting_%'")).rows;
     for (const t of waiting) await admin.query(`drop trigger ${t.tgname} on ${t.rel}`);
   }
-  if (down) await admin.query("create temp table staged_aside as select * from public.price_settings where grp = 'staged' or unit = 'choice'; delete from public.price_settings where grp = 'staged' or unit = 'choice'");
+  if (down) await admin.query("create temp table staged_aside as select * from public.price_settings where grp = 'staged' or unit in ('choice', 'months'); delete from public.price_settings where grp = 'staged' or unit in ('choice', 'months')");
   for (const name of down ? [...CHAIN].reverse() : CHAIN) {
     await admin.query(readFileSync(new URL(`../../../supabase/${down ? 'rollbacks' : 'migrations'}/20261211000${name}${down ? '.down' : ''}.sql`, import.meta.url), 'utf8'));
   }
+  // Migration 544 allows months too.
+  if (!down) await admin.query("alter table public.price_settings drop constraint price_settings_unit_check, add constraint price_settings_unit_check check (unit in ('naira', 'count', 'percent', 'mb', 'kb', 'seconds', 'minutes', 'hours', 'days', 'months', 'choice'))");
   if (!down) await admin.query('insert into public.price_settings select * from staged_aside on conflict (key) do nothing; drop table staged_aside');
   if (!down) for (const t of waiting) await admin.query(t.def);
   if (!down) await photoRule(admin);

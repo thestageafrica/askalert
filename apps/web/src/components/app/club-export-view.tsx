@@ -79,7 +79,7 @@ export function InterestForm({ saved, onSaved }: { saved: Club['interest']; onSa
   );
 }
 
-/** "Cocoa from Ogun · Sent 28 Dec · Under review", and the form behind Update. Before anything is sent, only the form. */
+/** "Cocoa from Ogun · Sent 28 Dec · Received", and the form behind Update. Before anything is sent, only the form. */
 export function YourProducts({ saved, onSaved }: { saved: Club['interest']; onSaved: () => void }) {
   const [editing, setEditing] = useState(false);
   const open = saved.length === 0 || editing;
@@ -88,7 +88,7 @@ export function YourProducts({ saved, onSaved }: { saved: Club['interest']; onSa
       <h2 id="export-products" className="text-base font-extrabold text-foreground">Your products</h2>
       {saved.map((s) => (
         <div key={s.role} className="rounded-2xl bg-card-muted p-3">
-          <p className="flex flex-wrap items-center justify-between gap-2"><span className="min-w-0 break-words text-sm font-bold text-foreground">{s.categories.join(', ')} from {s.state}</span><StatusChip>Under review</StatusChip></p>
+          <p className="flex flex-wrap items-center justify-between gap-2"><span className="min-w-0 break-words text-sm font-bold text-foreground">{s.categories.join(', ')} from {s.state}</span><StatusChip>Received</StatusChip></p>
           <p className="mt-1 text-xs text-muted-foreground">{[s.sent_at ? `Sent ${clubDay(s.sent_at)}` : null, ROLE_WORDS[s.role], VOLUME_WORDS[s.volume_band], s.business_name].filter(Boolean).join(' · ')}</p>
         </div>
       ))}

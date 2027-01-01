@@ -29,11 +29,11 @@ describe('the Ivy Club Export page', () => {
   });
   it('shows what was sent in plain words, with Update, and the form only when nothing was sent', () => {
     const html = renderToStaticMarkup(<YourProducts saved={saved} onSaved={none} />);
-    expect(html).toMatch(/Cocoa, Cashew from Ogun.*Under review.*Sent 28 Dec · Exporter · Medium volume · Ada Farms/);
+    expect(html).toMatch(/Cocoa, Cashew from Ogun.*Received.*Sent 28 Dec · Exporter · Medium volume · Ada Farms/);
     expect(html).toContain('>Update<');
     expect(html).not.toContain('Volume you can supply');
     const empty = renderToStaticMarkup(<YourProducts saved={[]} onSaved={none} />);
     expect(empty).toContain('Send my details');
-    expect(empty).not.toContain('Under review');
+    expect(empty).not.toContain('Received');
   });
 });

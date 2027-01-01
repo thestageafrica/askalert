@@ -41,7 +41,7 @@ const columns: ReadonlyArray<Column<VendorLine>> = [
     key: 'status', header: 'Status',
     cell: (v) => {
       const waited = waitedText(v.waiting_since);
-      return <span className="block space-y-1"><StatusBadge status={v.status} tone={v.status === 'pending_review' ? 'accent' : v.status === 'suspended' ? 'danger' : undefined}>{vendorStatusLabel(v.status)}</StatusBadge>{waited ? <span className="block text-xs font-semibold text-muted-foreground">Waiting {waited}</span> : null}</span>;
+      return <span className="block space-y-1"><StatusBadge status={v.status} tone={v.status === 'pending_review' ? 'accent' : v.status === 'suspended' ? 'danger' : undefined}>{vendorStatusLabel(v.status)}</StatusBadge>{waited ? <span className="block text-xs font-semibold text-muted-foreground">Waiting {waited}</span> : null}{v.changes_open ? <span className="block"><StatusBadge tone="warning">Changed after approval</StatusBadge></span> : null}</span>;
     },
   },
   { key: 'offer', header: 'Offers and areas', cell: (v) => <span className="block"><span className="block">{some(v.categories, 'No categories')}</span><span className="block text-xs text-muted-foreground">{some(v.areas, 'No areas')}</span></span> },
@@ -110,7 +110,7 @@ function Queue() {
       {!sensitive ? <Notice>Your role sees the list and each profile. It does not see files, notes or the identity check.</Notice> : null}
 
       <FilterChips label="Status" value={status} onChange={(next) => setStatus(next === 'all' ? '' : next)}
-        options={DESK_STATUSES.map((value) => ({ value, label: value === 'all' ? 'All' : vendorStatusLabel(value), count: data?.counts[value] ?? 0 }))} />
+        options={DESK_STATUSES.filter((value) => value !== 'changed' || sensitive).map((value) => ({ value, label: value === 'all' ? 'All' : value === 'changed' ? 'Changed after approval' : vendorStatusLabel(value), count: data?.counts[value] ?? 0 }))} />
 
       <div className="grid grid-cols-[1fr_auto] items-end gap-2">
         <SearchField label="Search" value={search} onChange={setSearch} placeholder="Name, VN number or user ID" />

@@ -198,6 +198,8 @@ export const ACTIONS = {
   admin_export_interest_access: SUPER,
   admin_set_export_interest_access: SUPER,
   admin_export_open_notice: SUPER,
+  admin_export_open_buyer_notice: SUPER,
+  admin_review_vendor_change: OPS,
   admin_save_club_supplier: SUPER,
   admin_set_club_rate: SUPER,
   admin_set_club_tester: SUPER,

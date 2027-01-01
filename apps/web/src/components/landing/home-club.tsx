@@ -57,7 +57,7 @@ export function HomeClubView({ data }: { data: HomeClub }) {
           ) : null}
           {products.length ? (
             <section aria-labelledby="home-export">
-              <Head id="home-export" title="Ivy Club Export" line={`Nigerian products for buyers abroad.${data.export.open ? '' : ' Coming soon.'}`} href={data.export.page ? '/export/' : null} link="See products" />
+              <Head id="home-export" title="Ivy Club Export" line={`Nigerian products in bulk.${data.export.open ? '' : ' Coming soon.'}`} href={data.export.page ? '/export/' : null} link="See products" />
               <ul className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
                 {products.map((item) => (
                   <li key={item.href + item.name} className="min-w-0"><a href={item.href} className={`block rounded-2xl ${FOCUS}`}>

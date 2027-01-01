@@ -42,7 +42,7 @@ export function AboutSheet({ text, onSave, onClose }: { text: string; onSave: Sa
 }
 
 /** Starts from the saved areas, and saves the whole list. */
-export function AreasSheet({ saved, caps, onSave, onClose }: { saved: readonly string[]; caps: CoveragePlanCaps; onSave: Save; onClose: () => void }) {
+export function AreasSheet({ saved, caps, problem, onSave, onClose }: { saved: readonly string[]; caps: CoveragePlanCaps; problem: string | null; onSave: Save; onClose: () => void }) {
   const catalogVersion = useCatalogVersion();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const nodes = useMemo(() => listGeoSeedNodes(), [catalogVersion]);
@@ -75,7 +75,7 @@ export function AreasSheet({ saved, caps, onSave, onClose }: { saved: readonly s
   return (
     <Sheet open onOpenChange={(open) => { if (!open) onClose(); }} title="Service areas">
       <div className="space-y-4">
-        <p className="text-sm text-muted-foreground">Buyers in these areas can find you. Tap to add or remove. {list.length} of {caps.maxCoverageLocations} on your plan.</p>
+        <p className="text-sm text-muted-foreground">Buyers in these areas can find you. Tap to add or remove. You have {list.length} of {caps.maxCoverageLocations}.</p>
         {list.length === 0 ? <p className="text-sm font-semibold text-foreground">No areas yet. Add at least one.</p> : (
           <ul aria-label="Your areas" className="flex flex-wrap gap-2">
             {list.map((slug) => (
@@ -102,7 +102,7 @@ export function AreasSheet({ saved, caps, onSave, onClose }: { saved: readonly s
             {offered.map((node) => <li key={node.id}><button type="button" onClick={() => add(node.slug)} className={`${pill} border-border bg-card text-foreground hover:border-orange-500/50`}>+ {node.name}</button></li>)}
           </ul>
         ) : typed.trim() ? <p className="text-sm text-muted-foreground">No area with that name.</p> : null}
-        {note ? <p role="alert" className="text-sm font-semibold text-danger">{note}</p> : null}
+        {note ? <p role="alert" className="text-sm font-semibold text-danger">{note === NOT_SAVED && problem ? problem : note}</p> : null}
         <Button type="button" className="min-h-12 w-full" loading={busy} disabled={!changed || list.length === 0} onClick={() => void save()}>Save {countOf(list.length, 'area')}</Button>
       </div>
     </Sheet>

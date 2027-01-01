@@ -43,7 +43,8 @@ export const tests = [
       const { staff, made } = world(ctx);
       const all = await desk(ctx, staff.operations);
       assert.deepEqual(all.rows.map((r) => r.name).slice(0, 4), ['Oldest Waiting', 'Newer Waiting', 'Asked Back', 'Good 100% Works']);
-      assert.deepEqual(all.counts, { all: 4, pending_review: 2, needs_info: 1, approved: 1, rejected: 0, suspended: 0 });
+      // The setup renames all four while they are approved, so each one waits for a look.
+      assert.deepEqual(all.counts, { all: 4, changed: 4, pending_review: 2, needs_info: 1, approved: 1, rejected: 0, suspended: 0 });
       assert.equal((await desk(ctx, staff.operations, { status: 'approved' })).rows.length, 1);
       const code = (await row(ctx, 'select public_code c, (select user_code from public.profiles p where p.id = v.user_id) u from public.vendor_profiles v where id = $1', [made[1].profileId]));
       for (const search of ['newer', code.c, code.u, code.u.toLowerCase().replaceAll('-', '')]) {

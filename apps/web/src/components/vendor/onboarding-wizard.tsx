@@ -63,6 +63,7 @@ import { FaceCheckCard } from './face-check-card';
 import { LiveFaceCapture } from './live-face-capture';
 import { ReviewStep } from './review-step';
 import { ServiceAreasStep } from './service-areas-step';
+import { underAreaLimit } from '../../lib/vendor/service-areas';
 import { ServiceRateCardEditor } from './service-rate-card-editor';
 import { ServicesStep } from './services-step';
 import { TypesStep } from './types-step';
@@ -117,10 +118,11 @@ export function OnboardingWizard() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const catalogCategories = useMemo(() => catalogSeedsLive(), [catalogVersion]);
 
+  const areaLimit = useAppLimit('vendor_max_service_areas');
   const coverageCaps = useMemo(() => {
     const plan = getActivePlan(planState) ?? getPlanById(planState.planId);
-    return resolveCoveragePlanCaps(plan?.limits);
-  }, [planState]);
+    return underAreaLimit(resolveCoveragePlanCaps(plan?.limits), areaLimit);
+  }, [planState, areaLimit]);
 
   const visitBadges = useMemo(
     () => categoryVendorRequirementLabels(draft.categorySlugs),

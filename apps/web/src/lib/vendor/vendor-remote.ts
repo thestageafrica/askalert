@@ -7,6 +7,7 @@ import {
   type AskAlertSupabase,
   type PresenceRules,
 } from '@askalert/db';
+import { countOf } from '@askalert/core';
 import { z } from 'zod';
 import {
   dayHoursSchema,
@@ -339,6 +340,12 @@ export function guarantorFingerprint(draft: VendorProfileDraft): string | null {
   return `${name}|${relationship}|${normalizePhoneE164(draft.guarantorPhone) ?? ''}`;
 }
 
+/** The one refusal a vendor can fix. Everything else is a failed save. */
+export function saveProblem(message: string): string {
+  const most = /too_many_service_areas: (\d+)/.exec(message)?.[1];
+  return most ? `You can have up to ${countOf(Number(most), 'service area')}. Remove some, then save again.` : 'Could not save. Check your connection and retry.';
+}
+
 export async function saveRemoteVendor(
   client: AskAlertSupabase,
   userId: string,
@@ -353,7 +360,7 @@ export async function saveRemoteVendor(
     .select('id')
     .single();
   if (error) {
-    return { ok: false, error: 'Could not save. Check your connection and retry.' };
+    return { ok: false, error: saveProblem(error.message) };
   }
   const profileId = z.object({ id: z.string() }).safeParse(data);
   if (!profileId.success) {

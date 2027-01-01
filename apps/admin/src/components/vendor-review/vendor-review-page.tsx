@@ -14,6 +14,7 @@ import { Gate } from '../gate';
 import { Avatar } from '../person-cards';
 import { SectionTabs, type PageSection } from '../section-tabs';
 import { useUrlFilter } from '../url-filters';
+import { ChangesSection } from './changes-section';
 import { ChecklistSection } from './checklist-section';
 import { DecisionSection } from './decision-section';
 import { FilesSection } from './files-section';
@@ -104,7 +105,7 @@ function Page({ vendorId }: { vendorId: string }) {
   const withDetail = (render: (detail: VendorDetail, changed: () => Promise<void>) => ReactNode) => <Detail vendorId={vendorId} onChanged={loadSummary}>{render}</Detail>;
   const sections: PageSection[] = [
     { id: 'overview', label: 'Overview', content: <Overview v={v} /> },
-    { id: 'profile', label: 'Profile', content: withDetail((d) => <><ProfileSection detail={d} /><Gate rpc="admin_save_found_place"><ListingCheck vendorId={vendorId} /></Gate></>) },
+    { id: 'profile', label: 'Profile', content: withDetail((d) => <>{files ? <ChangesSection vendorId={vendorId} onReviewed={() => void loadSummary()} /> : null}<ProfileSection detail={d} /><Gate rpc="admin_save_found_place"><ListingCheck vendorId={vendorId} /></Gate></>) },
     ...(files ? [
       { id: 'identity', label: 'Identity', content: withDetail((d, changed) => <IdentitySection detail={d} role={role} onChanged={() => void changed()} />) },
       { id: 'files', label: 'Files and photos', total: v.counts.files ?? 0, content: <Files vendorId={vendorId} /> },

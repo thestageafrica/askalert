@@ -125,8 +125,8 @@ export function ClubAdminView() {
             <Panel title="Export interest" description="Counts only. No names are shown.">
               {overview.export_interest.length ? <ul className="divide-y divide-border text-sm">{overview.export_interest.map((r) => <li key={`${r.role}:${r.category}:${r.state}`} className="flex justify-between gap-3 py-2"><span>{r.category}, {r.state} ({r.role === 'exporter' ? 'Exporter' : 'Producer'})</span><span className="font-bold tabular-nums">{r.people}</span></li>)}</ul> : <EmptyState title="No interest yet" />}
             </Panel>
-            {overview.export_list ? <ExportInterestList /> : null}
-            {can(role, 'admin_export_open_notice') ? <><ExportOpenNotice /><ExportInterestAccess /></> : null}
+            {overview.export_list ? <><ExportInterestList /><ExportOpenNotice who="buyer" /></> : null}
+            {can(role, 'admin_export_open_notice') ? <><ExportOpenNotice who="vendor" /><ExportInterestAccess /></> : null}
             </>
           ) : null}
           {now === 'settings' ? <>{boss ? <ClubSettings side={side} overview={overview} onSaved={load} /> : null}{boss && side === 'import' ? <ClubHub hub={overview.hub} onSaved={load} /> : null}{side === 'import' ? <ClubRate edits={boss} onSaved={load} /> : null}{boss ? <ClubTesters count={overview.testers} onSaved={load} /> : null}</> : null}

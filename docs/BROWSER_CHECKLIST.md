@@ -320,7 +320,7 @@ On an Android phone in Chrome, after the web and admin apps are live. Close ever
 | P02 | Vendor profile | Approved test vendor | Open Service areas and close it without saving, then open it again | Every saved area is still there | Sheet |
 | P03 | Vendor profile | The same | Change About, save, reload | The new words | None |
 | P04 | Ivy Club | Test member | Open the four tabs, tap Club group | Your Ivy ID, no raw link on the page, WhatsApp opens | Page |
-| P05 | Ivy Club, vendor side | Test vendor | Send the form, then tap Update | "Under review" with the day, and every answer filled in | Page |
+| P05 | Ivy Club, vendor side | Test vendor | Send the form, then tap Update | "Received" with the day, and every answer filled in | Page |
 | P06 | Admin, Ivy Club, Export, Interest | Super admin, then support | Open the list | The super admin sees it. Support does not, until you give the permission | Page |
 | P07 | A payment page and its receipt | Test buyer | Read the line about the processing fee | It says what really happens to the fee on a refund | Receipt |
 
@@ -340,3 +340,13 @@ Turn a switch on for these, and off again after. A change can take 5 minutes to 
 ## If a step fails
 
 Write down the step number, the time, the account type (not the name), and what you saw. Take the screenshot. Do not retry a payment.
+
+## Changes after approval and the buyer notice (after 552)
+
+| Step | Page | Who | Do | You should see | Screenshot |
+|---|---|---|---|---|---|
+| T01 | Vendor app, details | Approved test vendor | Change the business address and save | It saves and shows at once | Page |
+| T02 | Admin, Vendors, "Changed after approval" | Operations | Open the vendor, tab Profile | Before, Now and the time. One bell notice, with no name or address in it | Page |
+| T03 | The same | Operations | Press Reviewed | "Reviewed by" with your name and the time. The vendor leaves the list | Page |
+| T04 | Admin, Usage costs and limits | Super admin | Find "Service areas one vendor can have" | 15, with Reset to default | Row |
+| T05 | Admin, Ivy Club, Export, Interest | Super admin | Look at "Tell buyers Export is open" with the switch off | The number of buyers waiting, and a button that cannot be pressed | Panel |

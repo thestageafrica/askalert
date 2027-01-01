@@ -128,22 +128,29 @@ export function ExportInterestAccess() {
   );
 }
 
-export function NoticeWords({ state }: { state: ExportNotice }) {
-  return <p className="text-sm">{state.waiting === 0 ? 'Nobody is waiting to be told.' : `${countOf(state.waiting, 'vendor')} agreed to be contacted and ${state.waiting === 1 ? 'has' : 'have'} not been told.`} {state.told ? `${state.told} told already.` : ''}</p>;
+type Who = 'vendor' | 'buyer';
+const TELL = {
+  vendor: { rpc: 'admin_export_open_notice', title: 'Tell them Export is open', button: 'Tell interested vendors Export is open', asked: 'agreed to be contacted', page: 'the vendor page still says “Coming soon”', body: 'Open Ivy Club to see the next step and the terms.' },
+  buyer: { rpc: 'admin_export_open_buyer_notice', title: 'Tell buyers Export is open', button: 'Tell interested buyers Export is open', asked: 'tapped “Tell me when Export opens”', page: 'there must be products buyers can really order', body: 'Open Ivy Club to see the products.' },
+} as const;
+
+export function NoticeWords({ state, who }: { state: ExportNotice; who: Who }) {
+  return <p className="text-sm">{state.waiting === 0 ? 'Nobody is waiting to be told.' : `${countOf(state.waiting, who)} ${TELL[who].asked} and ${state.waiting === 1 ? 'has' : 'have'} not been told.`} {state.told ? `${state.told} told already.` : ''}</p>;
 }
 
-/** Super admin only. It counts first; sending needs the switch, and a yes to that exact number. */
-export function ExportOpenNotice() {
+/** Vendors: super admin only. Buyers: everyone who may open the list. It counts first; sending needs the switch, and a yes to that exact number. */
+export function ExportOpenNotice({ who }: { who: Who }) {
+  const words = TELL[who];
   const [state, setState] = useState<ExportNotice | null>(null);
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const call = useCallback(async (expected: number | null) => {
-    const res = await clubAdminCall('admin_export_open_notice', { p_expected: expected });
+    const res = await clubAdminCall(words.rpc, { p_expected: expected });
     const parsed = exportNoticeSchema.safeParse(res.data);
     if (parsed.success) setState(parsed.data);
     return { data: parsed.success ? parsed.data : null, error: res.error };
-  }, []);
+  }, [words]);
   useEffect(() => { void call(null); }, [call]);
   const send = async () => {
     setBusy(true);
@@ -154,15 +161,15 @@ export function ExportOpenNotice() {
     if (!data) await call(null);
   };
   return (
-    <Panel title="Tell them Export is open" description="One notice inside the app, once for each person. No WhatsApp, email or push. It is off until you turn on “Export: tell interested vendors” under Settings, Features.">
+    <Panel title={words.title} description={`One notice inside the app, once for each person. No WhatsApp, email or push. It is off until a super admin turns on “Export: tell interested ${who}s” under Settings, Features.`}>
       <div className="space-y-3">
-        {state ? <NoticeWords state={state} /> : <LoadingRows rows={1} />}
-        <Button type="button" disabled={!state?.on || state.waiting === 0} onClick={() => setAsking(true)}>Tell interested vendors Export is open</Button>
-        {state && !state.on ? <p className="text-sm text-muted-foreground">The switch is off, so nothing can be sent. Before you turn it on, make sure Export really is open: the vendor page still says “Coming soon”.</p> : null}
+        {state ? <NoticeWords state={state} who={who} /> : <LoadingRows rows={1} />}
+        <Button type="button" disabled={!state?.on || state.waiting === 0} onClick={() => setAsking(true)}>{words.button}</Button>
+        {state && !state.on ? <p className="text-sm text-muted-foreground">The switch is off, so nothing can be sent. Before you turn it on, make sure Export really is open: {words.page}.</p> : null}
         {notice ? <Notice>{notice}</Notice> : null}
       </div>
-      <ConfirmDialog open={asking} busy={busy} title={`Tell ${countOf(state?.waiting ?? 0, 'vendor')}?`} confirmLabel="Yes, send it" onConfirm={() => void send()} onCancel={() => setAsking(false)}
-        description="They get “Ivy Club Export is open. You asked us to tell you when Export opens. Open Ivy Club to see the next step and the terms.” It cannot be taken back." />
+      <ConfirmDialog open={asking} busy={busy} title={`Tell ${countOf(state?.waiting ?? 0, who)}?`} confirmLabel="Yes, send it" onConfirm={() => void send()} onCancel={() => setAsking(false)}
+        description={`They get “Ivy Club Export is open. You asked us to tell you when Export opens. ${words.body}” It cannot be taken back.`} />
     </Panel>
   );
 }

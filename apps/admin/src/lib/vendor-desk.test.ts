@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { actionWords, recordsHref, vendorAlerts, waitedText } from './vendor-desk';
 
-const v = { status: 'pending_review', identity: 'matched', documents: 'valid' as const, documents_missing: 0, checks_done: 3, checks_needed: 3 };
+const v = { status: 'pending_review', changes_open: 0, identity: 'matched', documents: 'valid' as const, documents_missing: 0, checks_done: 3, checks_needed: 3 };
 describe('the vendor pages', () => {
   it('says what to do next, the most pressing first', () => {
     expect(vendorAlerts({ ...v, identity: 'manual', documents: 'expired' }).map((a) => a.tab)).toEqual(['identity', 'files']);
@@ -9,6 +9,9 @@ describe('the vendor pages', () => {
     expect(vendorAlerts(v)[0]!.tab).toBe('decision');
     expect(vendorAlerts({ ...v, documents_missing: 1 })[0]!.text).toBe('One document is missing.');
     expect(vendorAlerts({ ...v, status: 'approved', identity: 'manual' })).toEqual([]);
+  });
+  it('asks staff to look at what an approved vendor changed', () => {
+    expect(vendorAlerts({ ...v, status: 'approved', changes_open: 1 })).toMatchObject([{ text: 'Changed after approval: 1 detail to look at.', tab: 'profile' }]);
   });
   it('gives a role without access no hint about what it cannot see', () => {
     expect(vendorAlerts({ ...v, identity: null, documents: null as never, documents_missing: null, checks_done: null, checks_needed: null })).toEqual([]);

@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { countOf, getActivePlan, getPlanById, resolveCoveragePlanCaps } from '@askalert/core';
 import { listGeoSeedNodes } from '@askalert/geo';
 import { Button } from '@askalert/ui';
+import { useAppLimit } from '../../../lib/app/app-limits';
 import { usePlanStore } from '../../../lib/app/plan-store';
 import { useModeAvatar } from '../../../lib/app/use-mode-avatar';
 import { loadMyCard, ratingText, replyText, type VendorPage } from '../../../lib/app/vendor-cards';
@@ -13,7 +14,7 @@ import { useAuth } from '../../../lib/auth/auth-provider';
 import { useCatalogVersion } from '../../../lib/catalog/catalog-sync';
 import { useCategories } from '../../../lib/use-categories';
 import { STATUS_WORDS, filesOpen, profileSteps, shownName, verificationChecks, type Check, type ProfileStep } from '../../../lib/vendor/profile-view';
-import { areaName, vendorState } from '../../../lib/vendor/service-areas';
+import { areaName, underAreaLimit, vendorState } from '../../../lib/vendor/service-areas';
 import { flattenSelectedServices } from '../../../lib/vendor/vendor-catalog';
 import { useVendorStore } from '../../../lib/vendor/vendor-store';
 import type { VendorProfileDraft } from '../../../lib/vendor/types';
@@ -102,7 +103,7 @@ export function VerificationCard({ draft, checks }: { draft: Pick<VendorProfileD
 }
 
 export function VendorProfileView() {
-  const { draft, ready, presenceRules, saveNow } = useVendorStore();
+  const { draft, ready, presenceRules, saveNow, saveError } = useVendorStore();
   const { profile } = useAuth();
   const { categories } = useCategories();
   const { state: planState } = usePlanStore();
@@ -112,7 +113,8 @@ export function VendorProfileView() {
   const [pageError, setPageError] = useState<string | null>(null);
   const [photos, setPhotos] = useState<number | null>(null);
   const nodes = useMemo(() => listGeoSeedNodes(), []);
-  const caps = useMemo(() => resolveCoveragePlanCaps((getActivePlan(planState) ?? getPlanById(planState.planId))?.limits), [planState]);
+  const areaLimit = useAppLimit('vendor_max_service_areas');
+  const caps = useMemo(() => underAreaLimit(resolveCoveragePlanCaps((getActivePlan(planState) ?? getPlanById(planState.planId))?.limits), areaLimit), [planState, areaLimit]);
   const catalogVersion = useCatalogVersion();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const services = useMemo(() => flattenSelectedServices(draft), [draft, catalogVersion]);
@@ -161,7 +163,7 @@ export function VendorProfileView() {
       <div id="work-photos" className="scroll-mt-20"><PortfolioManager categoryName={categoryName} onCount={setPhotos} /></div>
       <VendorRatings />
       {sheet === 'about' ? <AboutSheet text={draft.businessDescription} onSave={save} onClose={() => setSheet(null)} /> : null}
-      {sheet === 'areas' ? <AreasSheet saved={draft.areaSlugs} caps={caps} onSave={save} onClose={() => setSheet(null)} /> : null}
+      {sheet === 'areas' ? <AreasSheet saved={draft.areaSlugs} caps={caps} problem={saveError} onSave={save} onClose={() => setSheet(null)} /> : null}
     </div>
   );
 }

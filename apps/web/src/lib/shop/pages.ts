@@ -19,8 +19,8 @@ const CARD = 'rounded-3xl border border-border bg-card';
 const BUTTON = `inline-flex min-h-11 items-center justify-center rounded-full bg-orange-500 px-6 text-sm font-bold text-navy-900 hover:bg-orange-400 ${FOCUS}`;
 const NOTE = 'Prices, orders and payment happen inside the AskAlert app, never on this page.';
 const TEXT = {
-  export: { label: 'Ivy Club · Export', title: 'Nigerian products, ready for the world', line: 'Bulk goods from producers you can trust.', none: 'No products are on show yet.', back: 'All products' },
-  import: { label: 'Ivy Club · Import', title: 'Buy together. Pay less per unit.', line: 'Group shipments at one price for every member.', none: 'No shipment is open now. Please look again soon.', back: 'All shipments' },
+  export: { label: 'Ivy Club · Export', title: 'Nigerian products in bulk', line: 'Bulk goods from Nigerian producers.', none: 'No products are on show yet.', back: 'All products' },
+  import: { label: 'Ivy Club · Import', title: 'Buy together at one price per unit.', line: 'Group shipments at one price for every member.', none: 'No shipment is open now. Please look again soon.', back: 'All shipments' },
 } as const;
 const ABOUT = {
   export: 'Look at Nigerian products in bulk, with where they come from and the smallest order. Orders happen in the AskAlert app.',
@@ -58,7 +58,7 @@ const asks = (rows: readonly (readonly [string, string])[]) => `<div class="mt-8
 
 const hero = (side: Side, open: boolean) => `<section class="bg-navy-950 text-surface"><div class="mx-auto w-full max-w-6xl px-4 py-10 lg:py-16"><p class="text-xs font-bold uppercase tracking-widest text-orange-400">${TEXT[side].label}</p>`
   + `<h1 class="mt-2 max-w-2xl text-balance text-3xl font-extrabold tracking-tight lg:text-5xl">${TEXT[side].title}</h1><p class="mt-3 max-w-xl text-surface/85">${TEXT[side].line}${side === 'export' && !open ? ' Coming soon.' : ''}</p>`
-  + `${side === 'export' ? `<p class="mt-5"><a href="/app/club/export/" class="${BUTTON}">${open ? 'Open the app' : 'Tell me when it opens'}</a></p>` : ''}</div></section>`;
+  + `${side === 'export' ? `<p class="mt-5"><a href="/app/club/export/" class="${BUTTON}">${open ? 'Open the app' : 'Tell me when Export opens'}</a></p>` : ''}</div></section>`;
 
 const pills = (names: string[], chosen: string | null) => `<nav aria-label="Categories"><ul class="-mx-4 mt-8 flex gap-2 overflow-x-auto px-4 pb-1">${[null, ...names].map((name) => `<li class="shrink-0"><a href="/export/${name ? `?category=${encodeURIComponent(name)}` : ''}"${name === chosen ? ' aria-current="page"' : ''} class="inline-flex min-h-11 items-center rounded-full border px-4 text-sm font-bold ${FOCUS} ${name === chosen ? 'border-orange-500 bg-orange-500 text-navy-900' : 'border-border text-foreground hover:border-orange-500'}">${name ? esc(name) : 'All'}</a></li>`).join('')}</ul></nav>`;
 

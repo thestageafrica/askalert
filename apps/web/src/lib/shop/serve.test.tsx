@@ -76,7 +76,7 @@ describe('the public Export and Import pages', () => {
     expect(text).toContain('Dried &lt;b&gt;cocoa&lt;/b&gt; beans');
     expect(text).toContain('Ogun · Min. 500 kg');
     expect(text).toContain('Min. 50 yards');
-    expect(text).toMatch(/Tell me when it opens.*Can I buy now\?.*No, Export is not open yet.*needs an active vendor plan/s);
+    expect(text).toMatch(/Tell me when Export opens.*Can I buy now\?.*No, Export is not open yet.*needs an active vendor plan/s);
     expect(text).not.toMatch(/₦|<script(?! ?>try)/);
     const food = await (await get('/export/?category=Food')).text();
     expect([food.includes('Adire cloth'), food.includes('cocoa'), food.includes('noindex')]).toEqual([false, true, true]);

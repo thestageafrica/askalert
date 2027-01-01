@@ -638,8 +638,8 @@ All four switches are off. The published Terms and Privacy pages were not change
 
 Wording on the pages that a lawyer should read first:
 
-- "Nigerian products, ready for the world" and "Bulk goods from producers you can trust." Nobody has checked a producer yet, and "trust" may be read as a promise.
-- "Buy together. Pay less per unit." and "Group shipments at one price for every member." The first is a price claim with no comparison behind it. The app itself shows a saving only with recent evidence.
+- "Group shipments at one price for every member." and "Buy together at one price per unit." Is "one price" right when a shipment has sizes with their own prices?
+- The claims that were here ("ready for the world", "producers you can trust", "Pay less per unit") were taken out. See the next part.
 - "When it fills, you pay in the app". In the app, payment opens when enough units are wanted, and some shipments can still be cancelled after that.
 - "Track it and collect with your pickup code".
 - "Prices, orders and payment happen inside the AskAlert app, never on this page."
@@ -653,3 +653,24 @@ Left out on purpose, because nothing public supports them yet:
 - quality, grading, certification, origin certificates or any guarantee
 - any price for an Export product, and any saving or price comparison for an Import shipment
 - who the producer or supplier is
+
+## Claims found in Ivy Club, Export and Import texts (H18)
+
+Searched for: trust, safe, best, cheaper, saving, guaranteed, verified, fast, quality, lowest, genuine, insider, discount.
+
+| Where | Text | What was done |
+|---|---|---|
+| Export page, first line | "Nigerian products, ready for the world" | Now "Nigerian products in bulk" |
+| Export page, second line | "Bulk goods from producers you can trust." | Now "Bulk goods from Nigerian producers." |
+| Import page, first line | "Buy together. Pay less per unit." | Now "Buy together at one price per unit." |
+| Homepage, Export card | "Nigerian products for buyers abroad." It suggests that we deliver abroad | Now "Nigerian products in bulk." |
+| Export card and joining page in the app | "Verified Nigerian suppliers and producers will list goods in bulk" | Now "Nigerian suppliers and producers will list goods in bulk" (migration 552), unless staff had changed the text |
+| A shipment or product | "₦X less than (a shop), checked on (a date)" | Kept. It shows only with the switch club_savings_claims on and a recent price comparison on file |
+| Order limits for a business | "Checked" and "Waiting to be checked" | Kept. It is the state of a real check by staff, shown to that member only |
+| Words that staff type for a product | Anything | The server already refuses shop-price and percent-off claims. It does not refuse "trusted", "best" or "guaranteed": staff must watch for these |
+
+The general homepage says "Verified vendors". That is about vendors on AskAlert, not Ivy Club, and was not changed.
+
+## Changes after approval (H18)
+
+- We now keep the old and the new legal name, business name, address and RC number when an approved vendor changes them, with who looked at it. They go when the vendor profile is deleted. Should the Privacy page say so?

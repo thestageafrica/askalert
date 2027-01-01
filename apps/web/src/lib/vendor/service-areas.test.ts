@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { listGeoSeedNodes, listLocationsForState } from '@askalert/geo';
-import { addArea, removeArea, suggestAreas, vendorState } from './service-areas';
+import { addArea, removeArea, suggestAreas, underAreaLimit, vendorState } from './service-areas';
+import { saveProblem } from './vendor-remote';
 
 const nodes = listGeoSeedNodes();
 const lagos = listLocationsForState('lagos', nodes, { includeStatewide: false });
@@ -49,5 +50,17 @@ describe('the service areas editor', () => {
   it('reads the state from the saved areas, and has none without them', () => {
     expect(vendorState([a], nodes)).toBe('Lagos');
     expect(vendorState([], nodes)).toBeNull();
+  });
+});
+
+describe("the server's limit", () => {
+  it('lowers the plan number, never raises it, and waits until it is known', () => {
+    expect(underAreaLimit({ ...caps, maxCoverageLocations: 15 }, 5).maxCoverageLocations).toBe(5);
+    expect(underAreaLimit(caps, 15)).toBe(caps);
+    expect(underAreaLimit(caps, null)).toBe(caps);
+  });
+  it('says how many are allowed when the server refuses', () => {
+    expect(saveProblem('too_many_service_areas: 5')).toBe('You can have up to 5 service areas. Remove some, then save again.');
+    expect(saveProblem('fetch failed')).toContain('Check your connection');
   });
 });

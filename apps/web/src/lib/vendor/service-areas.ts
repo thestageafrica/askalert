@@ -2,6 +2,9 @@
 import { areaDisplayName } from '@askalert/db';
 import { buildGeoLookup, findNode, listLocationsForState, listStates, stateForNode, type CoveragePlanCaps, type GeoNode } from '@askalert/geo';
 
+/** The plan's limits, never above what the server accepts. Null while the server's number is not known. */
+export const underAreaLimit = (caps: CoveragePlanCaps, most: number | null): CoveragePlanCaps => (most === null || caps.maxCoverageLocations <= most ? caps : { ...caps, maxCoverageLocations: most });
+
 export type AreaChange = { ok: true; slugs: string[] } | { ok: false; error: string } | { ok: false; coversAll: string; slugs: string[] };
 
 /** The same place under its id and its slug is one place. A saved area the list no longer knows is kept as it is. */
@@ -26,7 +29,7 @@ export function addArea(saved: readonly string[], slug: string, nodes: readonly 
   } else if (inState.some((s) => findNode(lookup, s)?.isStatewide)) {
     return { ok: false, error: `You already cover all of ${state?.name ?? 'this state'}.` };
   }
-  if (saved.length >= caps.maxCoverageLocations) return { ok: false, error: `Your plan allows up to ${caps.maxCoverageLocations} ${caps.maxCoverageLocations === 1 ? 'area' : 'areas'}. Remove one to add another.` };
+  if (saved.length >= caps.maxCoverageLocations) return { ok: false, error: `You can have up to ${caps.maxCoverageLocations} ${caps.maxCoverageLocations === 1 ? 'area' : 'areas'}. Remove one to add another.` };
   const states = new Set(saved.map((s) => stateOf(s)?.id).filter(Boolean));
   if (state && !states.has(state.id) && states.size >= caps.maxStates) return { ok: false, error: `Your plan allows up to ${caps.maxStates} ${caps.maxStates === 1 ? 'state' : 'states'}.` };
   return { ok: true, slugs: [...saved, node.slug] };

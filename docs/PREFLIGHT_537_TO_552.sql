@@ -1,4 +1,4 @@
--- PREFLIGHT for the pending migrations 537 to 551. READ-ONLY: one SELECT, it changes nothing.
+-- PREFLIGHT for the pending migrations 537 to 552. READ-ONLY: one SELECT, it changes nothing.
 -- Paste all of it in the Supabase SQL editor of the production project and run it BEFORE the push. Set the row limit to "No limit".
 -- The result holds function names and yes or no. No function text and no personal data.
 --
@@ -9,7 +9,7 @@
 --   same_as_test_copy  no, with matches yes: something else in the function differs, but not the part that changes. Good to know.
 --
 -- The editor may warn about words such as update or delete: they are in the quoted search text, which is only compared.
--- Made from the migrations by comparing a test database at 536 with one at 551. Valid only while production is at migration 536.
+-- Made from the migrations by comparing a test database at 536 with one at 552. Valid only while production is at migration 536.
 with expected (kind, first_migration, fn, src_md5, needles) as (values
   ('whole', '546', 'public.add_processing_fee_refund(uuid,integer,text,uuid)', 'b4681d4bc1', null::text[]),
   ('whole', '546', 'public.add_two_part_fee_refund(uuid)', '81a1717680', null::text[]),
@@ -26,6 +26,8 @@ with expected (kind, first_migration, fn, src_md5, needles) as (values
     if v_value <> ''$pf$, $pf$invite_text = case when p_key = 'invite_text' then v_value else invite_text end, updated_at = now();$pf$]),
   ('part', '537', 'public.admin_save_price(text,integer,text)', 'c570d0911b', array[$pf$'\d+ requests', p_value || ' requests')$pf$]),
   ('part', '544', 'public.admin_save_usage_setting(text,integer,text)', '7af7ff0df7', array[$pf$  if s.buckets is not null then$pf$]),
+  ('part', '552', 'public.admin_vendor_desk(jsonb)', '998f2569fd', array[$pf$select v.id, v.status::text as status,$pf$, $pf$from kept where v_status = 'all' or status = v_status$pf$, $pf$jsonb_build_object('all', count(*),$pf$]),
+  ('part', '552', 'public.admin_vendor_line(vendor_profiles,boolean)', 'c9e29dc3f5', array[$pf$'submitted_at', v.submitted_at,$pf$]),
   ('whole', '547', 'public.app_limits()', 'f751171169', null::text[]),
   ('part', '538', 'public.ask_vendor_open(uuid,uuid)', 'bfc20bf68a', array[$pf$v.status = 'approved'$pf$]),
   ('part', '546', 'public.booking_closure_summary(uuid)', '7a235b6a6a', array[$pf$  return v;
@@ -130,7 +132,8 @@ begin$pf$, $pf$  return jsonb_build_object(
   ('548', 'admin_save_club_hub(text,text) club_hub_name()'),
   ('549', 'admin_export_interest(integer,boolean) admin_export_interest_access() admin_export_open_notice(integer) admin_set_export_interest_access(uuid,boolean,text) club_export_to_tell() staff_has_permission(text)'),
   ('550', 'admin_export_interest(integer,boolean,boolean) club_export_needs_plan() export_allowed(uuid) export_plan_active(uuid) export_plan_words(uuid,boolean) export_rule_on()'),
-  ('551', 'club_export_showcase(integer) club_export_watch(boolean) club_item_caller(text) club_public(text) club_public_file(text) club_public_on(text) club_public_pictures(uuid,uuid) club_public_shows(club_products,club_batches) club_showcase_on()')
+  ('551', 'club_export_showcase(integer) club_export_watch(boolean) club_item_caller(text) club_public(text) club_public_file(text) club_public_on(text) club_public_pictures(uuid,uuid) club_public_shows(club_products,club_batches) club_showcase_on()'),
+  ('552', 'admin_export_open_buyer_notice(integer) admin_review_vendor_change(uuid,timestamptz) admin_vendor_changes(uuid) club_export_buyers_to_tell() vendor_area_limit() vendor_profile_change_note()')
 ), live as (
   select e.*, p.oid, replace(p.prosrc, chr(13), '') as src,
          case when p.oid is not null and e.kind = 'part' then pg_get_functiondef(p.oid) end as def

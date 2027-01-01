@@ -24,8 +24,9 @@ describe('people who asked about Export', () => {
     for (const text of ['"Ada Farms"', '"Producer"', '"Cocoa, Cashew"', '"Not sure"', '"Yes"', '"2026-12-28"', '"a@b.test"', `"'=HYPERLINK`]) expect(line).toContain(text);
   });
   it('says how many are waiting in plain words', () => {
-    const words = (waiting: number, told: number) => renderToStaticMarkup(createElement(NoticeWords, { state: { on: false, waiting, told, sent: 0, failed: 0 } }));
+    const words = (waiting: number, told: number, who: 'vendor' | 'buyer' = 'vendor') => renderToStaticMarkup(createElement(NoticeWords, { who, state: { on: false, waiting, told, sent: 0, failed: 0 } }));
     expect(words(1, 0)).toContain('1 vendor agreed to be contacted and has not been told.');
+    expect(words(2, 0, 'buyer')).toContain('2 buyers tapped “Tell me when Export opens” and have not been told.');
     expect(words(0, 4)).toContain('Nobody is waiting to be told. 4 told already.');
   });
 });

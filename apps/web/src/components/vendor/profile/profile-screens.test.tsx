@@ -13,11 +13,11 @@ const noop = async () => true;
 
 describe('the vendor profile editors', () => {
   it('the areas sheet opens with every saved area', () => {
-    const html = renderToStaticMarkup(<AreasSheet saved={[a!.slug, b!.slug]} caps={caps} onSave={noop} onClose={() => undefined} />);
+    const html = renderToStaticMarkup(<AreasSheet saved={[a!.slug, b!.slug]} caps={caps} problem={null} onSave={noop} onClose={() => undefined} />);
     expect(html).toContain(`Remove ${a!.name}`);
     expect(html).toContain(`Remove ${b!.name}`);
     expect(html).toContain('Save 2 areas');
-    expect(html).toContain('2 of 5 on your plan');
+    expect(html).toContain('You have 2 of 5');
   });
 
   it('the sign-up step shows every saved area too', () => {
