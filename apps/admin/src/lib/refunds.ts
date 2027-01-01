@@ -72,6 +72,13 @@ export function failureWords(reason: string): string {
 
 /** Why Flutterwave could not be asked, or what it answered. */
 export function checkProblem(reason: string): string {
+  // One answer for each way we asked: "number=http_400: Not Found | list=not_in_list".
+  const asked = reason.split(' | ').map((part) => /^(number|payment|list)=(.+)$/.exec(part));
+  if (asked.every((part) => part !== null)) {
+    const how = { number: 'By the refund number', payment: 'By the payment', list: 'In the list of refunds' } as Record<string, string>;
+    return asked.map((part) => `${how[part[1]!]}: ${checkProblem(part[2]!)}`).join(' ');
+  }
+  if (reason === 'not_in_list') return 'not there. Flutterwave gave us a refund number when it was sent, so look in the Flutterwave dashboard before doing anything else.';
   if (reason === 'timeout') return 'Flutterwave did not answer in time.';
   if (reason === 'unreachable') return 'Flutterwave could not be reached.';
   if (reason === 'answer_not_understood') return 'Flutterwave answered in a form we do not know. The answer is in the refund-payment log.';
@@ -79,7 +86,7 @@ export function checkProblem(reason: string): string {
   const [, status = '', said = ''] = /^http_(\d+)(?:: (.*))?$/.exec(reason) ?? [];
   if (!status) return reason;
   const words = status === '401' || status === '403' ? 'Flutterwave refused our key. Check that the key and the mode (test or live) belong together.'
-    : status === '404' ? 'Flutterwave does not find this refund.' : status === '429' ? 'Flutterwave is limiting us. Wait a minute.'
+    : status === '404' || /not found/i.test(said) ? 'Flutterwave does not find this refund.' : status === '429' ? 'Flutterwave is limiting us. Wait a minute.'
     : Number(status) >= 500 ? 'Flutterwave has a problem on its side.' : 'Flutterwave refused the question.';
   return `${words} (${status}${said ? `: ${said}` : ''})`;
 }
@@ -104,7 +111,7 @@ export function resultWords(result: RefundResult): string {
   if (result.code === 'not_recorded') return `Our own database did not record the answer (${result.reason ?? 'unknown'}). Use Check status again.`;
   if (result.code === 'no_clear_answer') return `No clear answer. ${checkProblem(result.reason ?? 'unreachable')} It stays Sending. Use Check status; do not send it another way yet.`;
   if (result.code === 'send_failed') return `Failed: ${failureWords(result.reason ?? '')} It is Approved again.`;
-  if (result.code === 'not_found_at_provider') return 'Flutterwave shows no refund for this. Check the dashboard too.';
+  if (result.code === 'not_found_at_provider') return 'Flutterwave has no record of this refund. It may never have been sent. Check the dashboard too.';
   if (result.code === 'provider_not_ready') return 'The Flutterwave key is not set for this mode. Nothing was asked.';
   if (result.code === 'could_not_check') return `Not checked. ${checkProblem(result.reason ?? '')}`.trim();
   if (result.ok === false || (result.code && !result.state)) return `That did not work (${result.code ?? 'no reason given'}).`;

@@ -31,6 +31,7 @@ function provider(layout = 'wrapped') {
       return reply(200, { status: 'success', data: { id: f.rows.at(-1).id, status: 'processing' } });
     }
     const by = u.pathname.match(/\/refunds\/(\d+)$/)?.[1];
+    if (!by && f.hidden) return reply(200, { status: 'success', data: [], meta: { page_info: { current_page: 1, total_pages: 1 } } });
     if (!by) return reply(200, { status: 'success', data: f.rows, meta: { page_info: { current_page: 1, total_pages: 1 } } });
     const found = f.byId && f.rows.find((r) => String(r.id) === by);
     if (!found) return reply(400, { status: 'error', message: 'Refund Id Not Found', data: null });
@@ -138,6 +139,45 @@ export const tests = [
     },
   },
   {
+    name: 'the real case of RCP-2026-000007: found by its number in the list without our words; or by the message Flutterwave sent, only when a person asks and everything agrees',
+    async run(ctx) {
+      const flw = provider();
+      const c = await sending(ctx, ctx.boss, flw);
+      await live(ctx, true);
+      flw.byId = false;
+      const words = c.refund.comment;
+      // The list may leave the comment out: its number is enough, and it is one question to the payment's own list.
+      Object.assign(c.refund, { comment: '', status: 'pending-bank-transfer' });
+      assert.equal((await checkRefund(deps(ctx, flw), await c.attempt())).provider_status, 'pending-bank-transfer');
+
+      flw.hidden = true;
+      const lost = await checkRefund(deps(ctx, flw), await c.attempt(), true);
+      assert.deepEqual([lost.code, lost.reason], ['could_not_check', 'number=http_400: Refund Id Not Found | list=not_in_list']);
+      assert.equal((await queued(ctx, ctx.boss, c.id)).can_release, false, 'a refund with a number is never offered for sending again');
+
+      const message = (over) => ctx.admin.query("insert into public.webhook_events (id, source, payload, received_at) values ($1, 'flutterwave', $2, clock_timestamp())",
+        [`flutterwave:refund:${Math.random()}`, { id: c.refund.id, status: 'completed-bank-transfer', comments: words, AmountRefunded: c.claim.amount_minor / 100, ...over }]);
+      await message({ id: 1 });
+      await message({ comments: 'another reference' });
+      await message({ AmountRefunded: 1 });
+      assert.equal((await checkRefund(deps(ctx, flw), await c.attempt(), true)).code, 'could_not_check', 'each thing that differs is enough to leave it out');
+      await message({});
+      await message({ status: 'processing' });
+      assert.equal((await checkRefund(deps(ctx, flw), await c.attempt())).code, 'could_not_check', 'timers and messages do not use it');
+      flw.down = 'network';
+      assert.equal((await checkRefund(deps(ctx, flw), await c.attempt(), true)).reason, 'unreachable', 'only after Flutterwave has answered');
+      flw.down = null;
+      const before = flw.calls.length;
+      const result = await checkRefund(deps(ctx, flw), await c.attempt(), true);
+      assert.deepEqual([result.state, result.provider_status, result.from_message], ['sent', 'completed-bank-transfer', true]);
+      assert.ok(flw.calls.slice(before).every((l) => l.startsWith('GET')), 'nothing is sent');
+      const now = await picture(ctx, c);
+      assert.ok(now.refunds.every((r) => r.status === 'succeeded'));
+      assert.equal(now.told, 1);
+      await assert.rejects(call(ctx.as, ctx.boss, 'select public.service_refund_saved_message(gen_random_uuid())', []), /permission denied/);
+    },
+  },
+  {
     name: 'a plain "completed" is Done in test mode only',
     async run(ctx) {
       const flw = provider('bare');
@@ -156,8 +196,8 @@ export const tests = [
       const c = await sending(ctx, ctx.boss, flw);
       await live(ctx, true);
       for (const [down, reason, retry] of [
-        [[401, { status: 'error', message: 'Invalid authorization key' }], 'http_401: Invalid authorization key', false],
-        [[502, '<html>Bad gateway</html>'], 'http_502', true], ['network', 'unreachable', true], [[200, 'hello'], 'answer_not_understood', false],
+        [[401, { status: 'error', message: 'Invalid authorization key' }], 'number=http_401: Invalid authorization key', false],
+        [[502, '<html>Bad gateway</html>'], 'http_502', true], ['network', 'unreachable', true], [[200, 'hello'], 'number=answer_not_understood | payment=answer_not_understood | list=answer_not_understood', false],
       ]) {
         flw.down = down;
         const result = await checkRefund(deps(ctx, flw), await c.attempt());
@@ -169,7 +209,7 @@ export const tests = [
       }
       // Asked by a number, Flutterwave answers with somebody else's refund.
       flw.down = [200, { id: 1, status: 'completed-mpgs', comment: 'another one' }];
-      assert.equal((await checkRefund(deps(ctx, flw), await c.attempt())).reason, 'answer_not_understood');
+      assert.match((await checkRefund(deps(ctx, flw), await c.attempt())).reason, /^number=answer_not_understood/);
       flw.down = null;
       assert.equal((await checkRefund(deps(ctx, flw), await c.attempt())).state, 'sending');
       assert.equal((await queued(ctx, ctx.boss, c.id)).last_error, null);

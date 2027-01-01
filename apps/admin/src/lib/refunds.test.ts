@@ -15,6 +15,9 @@ describe('refund words', () => {
   });
   it('says the real reason of a failed check', async () => {
     expect(resultWords({ ok: false, code: 'could_not_check', reason: 'http_401: Invalid authorization key', state: 'sending' })).toBe('Not checked. Flutterwave refused our key. Check that the key and the mode (test or live) belong together. (401: Invalid authorization key)');
+    expect(checkProblem('number=http_400: Not Found | list=not_in_list')).toBe('By the refund number: Flutterwave does not find this refund. (400: Not Found) In the list of refunds: not there. Flutterwave gave us a refund number when it was sent, so look in the Flutterwave dashboard before doing anything else.');
+    expect(checkProblem('number=http_401: Invalid key')).toContain('refused our key');
+    expect(resultWords({ ok: true, code: 'not_found_at_provider', state: 'sending' })).toContain('It may never have been sent.');
     expect(checkProblem('timeout')).toContain('in time');
     expect(checkProblem('http_502')).toContain('(502)');
     expect(resultWords({ ok: true, state: 'sending', provider_status: 'processing' })).toContain('“processing”');

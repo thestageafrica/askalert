@@ -115,7 +115,7 @@ Deno.serve(async (request: Request) => {
   if (body.action === 'check') {
     const { data, error } = await userClient.rpc('admin_refund_attempt', { p_attempt_id: String(body.attempt_id ?? '') });
     if (error) return refused(error);
-    return answer(() => checkRefund(deps, data as RefundAttempt));
+    return answer(() => checkRefund(deps, data as RefundAttempt, true));
   }
 
   const paymentId  = typeof body.payment_id === 'string' ? body.payment_id.trim() : '';

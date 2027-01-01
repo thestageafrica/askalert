@@ -124,8 +124,24 @@ function day(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
-/** Look through every refund since a date for one of our references. `complete` is false unless every page was read. */
-export async function findByReference(deps: RefundDeps, references: string[], since: string): Promise<Lookup> {
+/** Is this row the refund we mean: by Flutterwave's own refund number, or by our reference in its comment? */
+function isOurs(row: Json, references: string[], refundId: string | null): boolean {
+  return (refundId !== null && field(row, 'id', 'ID', 'Id') === refundId) || references.some((r) => commentOf(row).includes(r));
+}
+
+/** The refunds of one payment: the list's documented `id` filter is the payment's transaction number. */
+async function findByTransaction(deps: RefundDeps, attempt: RefundAttempt): Promise<{ found: Found | null; problem: string | null }> {
+  const { body, problem } = await call(deps, 'GET /refunds?id={transaction id}', `${BASE}/refunds?id=${encodeURIComponent(attempt.flw_tx_id ?? '')}`);
+  if (problem) return { found: null, problem };
+  const row = refundsIn(body).find((one) => isOurs(one, [attempt.reference], attempt.provider_refund_id) && field(one, 'status', 'Status'));
+  return { found: row ? { id: field(row, 'id', 'ID', 'Id'), status: field(row, 'status', 'Status') } : null, problem: null };
+}
+
+/**
+ * Look through every refund since a date for one of our references, or for the refund number Flutterwave gave us.
+ * `complete` is false unless every page was read. A failed refund counts only when it is asked for by its number.
+ */
+export async function findByReference(deps: RefundDeps, references: string[], since: string, refundId: string | null = null): Promise<Lookup> {
   const from = day(new Date(new Date(since).getTime() - 86_400_000));
   const to = day(new Date((deps.now?.() ?? new Date()).getTime() + 86_400_000));
   let problem: string | null = null;
@@ -139,9 +155,8 @@ export async function findByReference(deps: RefundDeps, references: string[], si
       break;
     }
     for (const row of rows as Json[]) {
-      const comment = commentOf(row);
       const status = field(row, 'status', 'Status');
-      if (status !== 'failed' && references.some((r) => comment.includes(r))) {
+      if (status && (status !== 'failed' || refundId !== null) && isOurs(row, references, refundId)) {
         return { complete: true, found: { id: field(row, 'id', 'ID', 'Id'), status }, problem: null };
       }
     }
@@ -208,36 +223,52 @@ export async function sendRefund(deps: RefundDeps, attempt: RefundAttempt): Prom
   return { ok: false, state: 'sending', code: 'no_clear_answer', reason: problem ?? 'answer_not_understood' };
 }
 
-/** Ask the provider what became of one attempt. Never sends. */
-export async function checkRefund(deps: RefundDeps, attempt: RefundAttempt): Promise<Record<string, unknown>> {
+/**
+ * Ask the provider what became of one attempt. Never sends.
+ * `readMessages`: when Flutterwave answers but does not find the refund, read the message it sent us about it (number, our
+ * reference and the amount must all agree). Only for a member of staff who presses the button, not for timers or messages.
+ */
+export async function checkRefund(deps: RefundDeps, attempt: RefundAttempt, readMessages = false): Promise<Record<string, unknown>> {
   if (attempt.state === 'sent') return { ok: true, state: 'sent' };
   if (!deps.key) return { ok: false, state: attempt.state, code: 'provider_not_ready' };
   const done = async (found: Found) => {
     const result = await record(deps, attempt.attempt_id, found);
     return { ok: true, state: result.state, provider_status: found.status };
   };
+  // Every answer that did not help, so the screen shows what Flutterwave really said to each question.
+  const said: string[] = [];
+  const note = (where: string, problem: string | null) => {
+    if (problem) said.push(`${where}=${problem}`);
+  };
   let first: string | null = null;
   if (attempt.provider_refund_id) {
     const byId = await readRefund(deps, 'GET /refunds/{refund id}', attempt.provider_refund_id, attempt);
     if (byId.found) return done(byId.found);
     first = byId.problem;
-    // Flutterwave's pages do not agree on which number this address takes, so the payment's own number is tried too.
-    if (!askNoMore(first) && attempt.flw_tx_id) {
-      const byPayment = await readRefund(deps, 'GET /refunds/{transaction id}', attempt.flw_tx_id, attempt);
-      if (byPayment.found) return done(byPayment.found);
-    }
+    note('number', first);
+  }
+  if (!askNoMore(first) && attempt.flw_tx_id) {
+    const byPayment = await findByTransaction(deps, attempt);
+    if (byPayment.found) return done(byPayment.found);
+    note('payment', byPayment.problem);
+    if (retryLater(byPayment.problem)) first = byPayment.problem;
   }
   if (!askNoMore(first)) {
-    const seen = await findByReference(deps, [attempt.reference], attempt.created_at);
+    const seen = await findByReference(deps, [attempt.reference], attempt.created_at, attempt.provider_refund_id);
     if (seen.found) return done(seen.found);
     // With a refund number from Flutterwave the refund exists, whatever the list says.
     if (seen.complete && !attempt.provider_refund_id) {
       await deps.rpc('service_refund_checked', { p_attempt_id: attempt.attempt_id, p_not_found: true, p_error: null });
       return { ok: true, state: attempt.state, code: 'not_found_at_provider' };
     }
-    first ??= seen.problem;
+    note('list', seen.problem ?? (seen.complete ? 'not_in_list' : 'list_not_complete'));
+    if (retryLater(seen.problem)) first = seen.problem;
   }
-  const reason = first ?? 'answer_not_understood';
+  if (readMessages && attempt.provider_refund_id && !askNoMore(first)) {
+    const status = (await deps.rpc('service_refund_saved_message', { p_attempt_id: attempt.attempt_id })) as string | null;
+    if (status) return { ...(await done({ id: attempt.provider_refund_id, status })), from_message: true };
+  }
+  const reason = (retryLater(first) ? first : said.join(' | ')) || 'answer_not_understood';
   await deps.rpc('service_refund_checked', { p_attempt_id: attempt.attempt_id, p_not_found: false, p_error: reason });
   return { ok: false, state: attempt.state, code: 'could_not_check', reason, retry: retryLater(reason) };
 }
