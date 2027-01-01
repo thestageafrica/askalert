@@ -139,7 +139,7 @@ export const tests = [
       const w = await pair(ctx, '30 hours');
       const listed = (await rpc(ctx, await staff(ctx, 'admin_super'), 'select public.admin_get_usage_settings() as r')).settings.filter((s) => s.group === 'window');
       assert.deepEqual(Object.fromEntries(listed.map((s) => [s.key, s.value])), {
-        window_gap_1_hours: 12, window_dismiss_steps: 3, window_gap_2_days: 3, window_gap_3_days: 7, window_stop_days: 14, window_ending_hours: 3,
+        window_gap_1_hours: 12, window_dismiss_steps: 3, window_gap_2_days: 3, window_gap_3_days: 7, window_reminder_max: 3, window_stop_days: 14, window_ending_hours: 3,
       });
       await tap(ctx, w.buyer, 'buyer', 'dismissed');
       await later(ctx, w.buyer, '2 hours');

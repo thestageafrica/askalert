@@ -84,3 +84,5 @@ export {
 } from './captcha-gate';
 export type { CaptchaGate } from './captcha-gate';
 export { TurnstileWidget, useTurnstile } from './turnstile';
+export { ANNOUNCEMENT_TYPES, AnnouncementPopup } from './announcement-popup';
+export type { AnnouncementType } from './announcement-popup';

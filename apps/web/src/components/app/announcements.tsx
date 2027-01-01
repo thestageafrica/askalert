@@ -1,44 +1,32 @@
 'use client';
 
+import { AnnouncementPopup } from '@askalert/ui';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../lib/auth/auth-provider';
-import { contentImage, keep, loadAnnouncements, mayInterrupt, takePopupTurn, tapAnnouncement, type AnnouncementCard, type Announcements as Answer } from '../../lib/app/announcements';
+import { contentImage, isHome, keep, loadAnnouncements, mayInterrupt, takePopupTurn, tapAnnouncement, type AnnouncementCard, type Announcements as Answer } from '../../lib/app/announcements';
 
 const ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
-
-function Gift() {
-  return (
-    <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d="M3 8h18v4H3zM5 12v9h14v-9M12 8v13M12 8S10.5 3 7.8 3A2.5 2.5 0 0 0 7.5 8H12Zm0 0s1.5-5 4.2-5A2.5 2.5 0 0 1 16.5 8H12Z" />
-    </svg>
-  );
-}
-function News() {
-  return (
-    <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d="M3 10v4a1 1 0 0 0 1 1h3l9 5V4L7 9H4a1 1 0 0 0-1 1Zm16-1.5a5 5 0 0 1 0 7" />
-    </svg>
-  );
-}
 
 /** The card itself, also used by the preview in tests. */
 export function PopupCard({ card, onOpen, onClose }: { card: AnnouncementCard; onOpen: () => void; onClose: () => void }) {
   return (
-    <div className="overflow-hidden rounded-[1.5rem] bg-card text-foreground">
-      <div className="relative flex min-h-36 items-center justify-center bg-navy-950 text-orange-500">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        {card.image ? <img src={contentImage(card.image)} alt={card.alt} className="max-h-52 w-full object-cover" /> : card.offer ? <Gift /> : <News />}
-        <button type="button" aria-label="Close" onClick={onClose} className="absolute right-2 top-2 flex size-11 items-center justify-center rounded-full bg-navy-950/70 text-xl text-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500">×</button>
-      </div>
-      <div className="space-y-2 p-5">
-        <h2 id="announcement-title" className="text-lg font-extrabold">{card.title}</h2>
-        <p className="whitespace-pre-line text-sm text-muted-foreground">{card.body}</p>
-        {card.url ? <Link href={card.url} onClick={onOpen} className="mt-3 flex min-h-12 w-full items-center justify-center rounded-2xl bg-orange-500 px-5 text-base font-bold text-navy-900">{card.button || 'Open'}</Link> : null}
-        <button type="button" onClick={onClose} className="flex min-h-11 w-full items-center justify-center text-sm font-semibold text-muted-foreground">{card.url ? 'Not now' : 'Close'}</button>
-      </div>
-    </div>
+    <AnnouncementPopup
+      type={card.type}
+      image={card.image ? contentImage(card.image) : null}
+      alt={card.alt}
+      title={card.title}
+      body={card.body}
+      titleId="announcement-title"
+      close={<button type="button" aria-label="Close" onClick={onClose} className="flex size-11 items-center justify-center rounded-full bg-navy-950/80 text-xl text-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500">×</button>}
+      actions={
+        <>
+          {card.url ? <Link href={card.url} onClick={onOpen} className="flex min-h-12 w-full items-center justify-center rounded-full bg-orange-500 px-5 text-base font-bold text-navy-900">{card.button || 'Open'}</Link> : null}
+          <button type="button" onClick={onClose} className="mt-1 flex min-h-11 w-full items-center justify-center text-sm font-semibold text-foreground">{card.url ? 'Not now' : 'Close'}</button>
+        </>
+      }
+    />
   );
 }
 
@@ -76,8 +64,9 @@ export function Announcements({ mode }: { mode: 'buyer' | 'vendor' }) {
   const [data, setData] = useState<Answer | null>(null);
   const [popup, setPopup] = useState<AnnouncementCard | null>(null);
   const free = mayInterrupt(path);
-  const here = useRef(free);
-  here.current = free;
+  const home = isHome(path);
+  const here = useRef({ free, home });
+  here.current = { free, home };
 
   useEffect(() => {
     if (!user) return;
@@ -87,33 +76,35 @@ export function Announcements({ mode }: { mode: 'buyer' | 'vendor' }) {
     if (from && ID.test(from)) void tapAnnouncement(from, 'clicked');
     void loadAnnouncements(mode).then((next) => { if (live) setData(next); });
     return () => { live = false; };
-  }, [user, mode]);
+  }, [user, mode, path]);
 
   // A popup waits for a quiet page and for any other window to be closed.
   const waiting = data?.popup ?? null;
   useEffect(() => {
-    if (!waiting || !free) return;
+    if (!waiting || !free || (waiting.home && !home)) return;
     const timer = window.setTimeout(() => {
-      if (!here.current || document.querySelector('[aria-modal="true"], dialog[open]') || !takePopupTurn()) return;
+      if (!here.current.free || (waiting.home && !here.current.home) || document.querySelector('[aria-modal="true"], dialog[open]') || !takePopupTurn(waiting.gap)) return;
       setPopup(waiting);
       void tapAnnouncement(waiting.id, 'popup');
+      // One that may come back is asked for again, so the server decides each time.
+      if (waiting.gap !== null) keep(mode, { banner: data?.banner ?? null, popup: null }, waiting);
     }, 2500);
     return () => window.clearTimeout(timer);
-  }, [waiting, free]);
+  }, [waiting, free, home, mode, data]);
 
   const banner = data?.banner ?? null;
   const shown = free && banner ? banner.id : null;
   useEffect(() => { if (shown) void tapAnnouncement(shown, 'seen'); }, [shown]);
 
-  const drop = (which: keyof Answer) => {
+  const drop = (which: keyof Answer, card: AnnouncementCard) => {
     const next = { banner: null, popup: null, ...data, [which]: null };
     setData(next);
-    keep(mode, next);
+    keep(mode, next, which === 'popup' ? card : null);
   };
   const end = (which: keyof Answer, card: AnnouncementCard, what: 'clicked' | 'closed') => {
-    void tapAnnouncement(card.id, what);
+    void tapAnnouncement(card.id, which === 'popup' && what === 'closed' ? 'popup_closed' : what);
     if (which === 'popup') setPopup(null);
-    drop(which);
+    drop(which, card);
   };
   return (
     <>

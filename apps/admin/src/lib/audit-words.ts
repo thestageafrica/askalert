@@ -234,6 +234,7 @@ const ACCOUNTS: Words = {
   'staff.role_changed': 'Changed the **role of a staff member**',
   'staff.deactivated': 'Turned off the access of a **staff member**',
   'staff.reactivated': 'Turned on the access of a **staff member** again',
+  window_reminders_changed: 'Changed when the **WhatsApp window reminder** goes out',
   staff_profile_changed: 'Changed their own **staff profile**: {changed|nothing new}',
   staff_photo_changed: 'Changed their own **staff photo**',
   security_block_added: 'Blocked {type|something} under **Security**',

@@ -1,34 +1,52 @@
-import { contentUrl } from '../lib/content-media';
-import type { Draft, Kind } from '../lib/announcements';
+'use client';
 
-function Glyph({ offer }: { offer: boolean }) {
-  return (
-    <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d={offer ? 'M3 8h18v4H3zM5 12v9h14v-9M12 8v13M12 8S10.5 3 7.8 3A2.5 2.5 0 0 0 7.5 8H12Zm0 0s1.5-5 4.2-5A2.5 2.5 0 0 1 16.5 8H12Z' : 'M3 10v4a1 1 0 0 0 1 1h3l9 5V4L7 9H4a1 1 0 0 0-1 1Zm16-1.5a5 5 0 0 1 0 7'} />
-    </svg>
-  );
+import { AnnouncementPopup } from '@askalert/ui';
+import { useEffect, useState } from 'react';
+import { z } from 'zod';
+import { adminRpc } from '../lib/admin-rpc';
+import { popupType, type Draft, type Kind } from '../lib/announcements';
+import { contentUrl } from '../lib/content-media';
+import { adminBrowserClient } from '../lib/supabase-browser';
+
+const coverSchema = z.object({ cover: z.string(), cover_alt: z.string() });
+
+/** The cover of the post a link opens, so the preview shows what people will see. */
+function usePostCover(link: string, wanted: boolean): { image: string; alt: string } | null {
+  const slug = wanted && link.startsWith('blog:') ? link.slice(5) : '';
+  const [found, setFound] = useState<{ slug: string; image: string; alt: string } | null>(null);
+  useEffect(() => {
+    const client = adminBrowserClient();
+    if (!slug || !client) return;
+    let live = true;
+    void adminRpc(client, 'blog_post', { p_slug: slug }).then(({ data }) => {
+      const post = coverSchema.safeParse(data);
+      if (live && post.success && post.data.cover) setFound({ slug, image: post.data.cover, alt: post.data.cover_alt });
+    });
+    return () => { live = false; };
+  }, [slug]);
+  return found && found.slug === slug ? found : null;
 }
 
 /** How each kind looks to the person. Nothing here can be tapped. */
 export function AnnouncementPreview({ draft, kind }: { draft: Draft; kind: Kind }) {
+  const cover = usePostCover(draft.link, kind === 'popup' && !draft.image_path);
+  const picture = draft.image_path ?? cover?.image ?? null;
   const title = draft.title || 'Your title';
   const body = draft.body || 'Your message';
   const button = draft.link ? draft.button || 'Open' : '';
   if (kind === 'popup') {
     return (
       <div className="rounded-3xl bg-navy-950/40 p-4 dark:bg-navy-950">
-        <div className="mx-auto max-w-sm overflow-hidden rounded-[1.5rem] bg-card">
-          <div className="relative flex min-h-36 items-center justify-center bg-navy-950 text-orange-500">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            {draft.image_path ? <img src={contentUrl(draft.image_path)} alt={draft.image_alt} className="max-h-52 w-full object-cover" /> : <Glyph offer={draft.category === 'offer'} />}
-            <span aria-hidden className="absolute right-2 top-2 flex size-11 items-center justify-center rounded-full bg-navy-950/70 text-xl text-white">×</span>
-          </div>
-          <div className="space-y-2 p-5">
-            <p className="break-words text-lg font-extrabold text-foreground">{title}</p>
-            <p className="whitespace-pre-line break-words text-sm text-muted-foreground">{body}</p>
-            {button ? <span className="flex min-h-12 items-center justify-center rounded-2xl bg-orange-500 text-base font-bold text-navy-900">{button}</span> : null}
-            <span className="flex min-h-11 items-center justify-center text-sm font-semibold text-muted-foreground">{button ? 'Not now' : 'Close'}</span>
-          </div>
+        <div className="mx-auto max-w-sm">
+          <AnnouncementPopup
+            type={popupType(draft)}
+            image={picture ? contentUrl(picture) : null}
+            alt={draft.image_path ? draft.image_alt : (cover?.alt ?? '')}
+            title={title}
+            body={body}
+            close={<span aria-hidden className="flex size-11 items-center justify-center rounded-full bg-navy-950/80 text-xl text-surface">×</span>}
+            actions={<>{button ? <span className="flex min-h-12 items-center justify-center rounded-full bg-orange-500 text-base font-bold text-navy-900">{button}</span> : null}<span className="mt-1 flex min-h-11 items-center justify-center text-sm font-semibold text-foreground">{button ? 'Not now' : 'Close'}</span></>}
+          />
         </div>
       </div>
     );

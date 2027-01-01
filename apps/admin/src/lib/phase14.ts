@@ -4,6 +4,7 @@ export const featureSwitchesSchema = z.array(z.object({ key: z.string(), enabled
 export type FeatureSwitch = z.infer<typeof featureSwitchesSchema>[number];
 
 const SWITCH_NAMES: Record<string, string> = {
+  whatsapp_window_reminder_enabled: 'WhatsApp: a short reminder before the 24-hour window closes, with a “Keep chat open” button (each one can cost a WhatsApp message; see Health, WhatsApp window)',
   security_monitor_enabled: 'Security: watch for attacks and write them in the security log',
   security_auto_block_enabled: 'Security: block by itself, only for detectors set to “Block by itself” (needs the security log on)',
   admin_push_enabled: 'Push notices for staff: bell notices and security alerts on their own devices (needs the two ADMIN_VAPID keys on the server)',

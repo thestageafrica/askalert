@@ -1,7 +1,7 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { EMPTY, linkOk, reachLine, type AnnouncementList } from '../lib/announcements';
+import { EMPTY, linkOk, popupLine, popupType, reachLine, type AnnouncementList } from '../lib/announcements';
 import { audienceLine, fromLagos, toLagos } from '../lib/audience';
 import { AnnouncementComposer } from './announcement-composer';
 import { AnnouncementPreview } from './announcement-preview';
@@ -35,6 +35,19 @@ describe('Announcements', () => {
     expect(html).toContain('800');
     expect(html).not.toContain('Pause</button>');
     expect(html).not.toContain('New announcement');
+  });
+  it('says what the popup will do, in one line', () => {
+    const d = { ...EMPTY, link: 'blog:a', button: 'Read it' };
+    expect(popupLine(d)).toBe('Shows up to 3 times, at least 1 day apart, until they tap “Read it”.');
+    expect(popupLine({ ...d, pop_times: 0, pop_gap_minutes: 360 })).toBe('Shows again and again, at least 6 hours apart, until they close it or they tap “Read it”.');
+    expect(popupLine({ ...d, pop_times: 2, pop_gap_minutes: 15, pop_stop: false })).toBe('Shows up to 2 times, at least 15 minutes apart.');
+    expect(popupLine({ ...d, pop_times: null, pop_gap_minutes: null })).toContain('earlier rule');
+    expect([popupType(d), popupType({ ...d, link: '' }), popupType({ ...d, link: '', category: 'service' }), popupType({ ...d, pop_type: 'event' })]).toEqual(['post', 'promo', 'update', 'event']);
+  });
+  it('shows the behaviour of the popup only for a popup', () => {
+    const make = (kinds: ('popup' | 'bell')[]) => renderToStaticMarkup(<AnnouncementComposer id={null} start={{ ...EMPTY, kinds }} options={{ categories: [], areas: [], plans: [] }} onDone={() => undefined} />);
+    expect(make(['popup'])).toContain('Show at most');
+    expect(make(['bell'])).not.toContain('Show at most');
   });
   it('shows the composer and every kind of preview', () => {
     const start = { ...EMPTY, title: 'Invite friends, earn credit', body: 'Share your code.', link: 'plug', button: 'See my code' };

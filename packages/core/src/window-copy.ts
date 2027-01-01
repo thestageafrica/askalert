@@ -15,7 +15,7 @@ export const WINDOW_COPY = {
   hiReply: "You're set. We'll message you here.",
   card: {
     open: { title: 'WhatsApp is on', button: 'Top up to 24 hours' },
-    ending: { title: 'WhatsApp is about to switch off', button: 'Keep it on' },
+    ending: { title: 'WhatsApp is about to switch off', button: 'Keep chat open' },
     closed: { title: 'WhatsApp alerts are off', button: 'Turn on WhatsApp alerts' },
   },
   cardText: {
@@ -31,7 +31,7 @@ export const WINDOW_COPY = {
     },
   },
   strip: { vendor: 'Updates on leads and jobs', buyer: 'Updates on your request' },
-  line: { open: (time: string) => `WhatsApp is on until ${time}`, closed: 'WhatsApp alerts are off', button: { open: 'Top up', ending: 'Keep it on', closed: 'Turn on' } },
+  line: { open: (time: string) => `WhatsApp is on until ${time}`, closed: 'WhatsApp alerts are off', button: { open: 'Top up', ending: 'Keep chat open', closed: 'Turn on' } },
   left: (text: string) => `${text} left`,
   notNow: 'Not now',
   sheet: {

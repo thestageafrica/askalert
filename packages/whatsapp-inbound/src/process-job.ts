@@ -204,6 +204,8 @@ export type WhatsAppStore = {
   /** The one invitation to the WhatsApp Channel for this person, or null when there is none to send. Asking counts as sending it. */
   channelInvite?: (identityId: string) => Promise<string | null>;
   useWindowCode?: (input: { identityId: string; code: string; wamid: string }) => Promise<{ outcome: 'opened' | 'expired' | 'again'; body?: string }>;
+  /** A tap on the reminder before the window closes. The answer to send, or null. */
+  windowReminder?: (identityId: string, action: 'keep' | 'stop') => Promise<string | null>;
   /** True when "Hi" from this account only opens the 24-hour window (switch window_prompt_enabled). */
   hiOpensWindow?: (identityId: string) => Promise<boolean>;
   /** Staff suspended or closed the account behind this number. The notice comes once for each decision, then nothing. */
@@ -1200,6 +1202,14 @@ async function processInboundEventInner(
       const reply = used.outcome === 'opened' && 'body' in used && used.body ? used.body : WINDOW_COPY.codeExpired;
       if (await writeOutbox(store, config, identity, thread.id, `window-set:${event.wamid}`, reply, { serviceWindowOnly: true })) outbox += 1;
       return { outbox, clearPayload: true };
+    }
+
+    // A tap on the reminder before the window closes. It is for AskAlert alone, never for another person's chat.
+    const reminder = /^window:(keep|stop)$/.exec(event.replyId ?? '')?.[1] as 'keep' | 'stop' | undefined;
+    if (reminder && !identity.blocked && store.windowReminder) {
+      const reply = await store.windowReminder(identity.id, reminder);
+      if (reply && (await writeOutbox(store, config, identity, thread.id, `window-${reminder}:${event.wamid}`, reply, { serviceWindowOnly: true }))) outbox += 1;
+      return { outbox };
     }
 
     // The answer to "I heard: ...". Yes makes it the typed request; no throws it away.

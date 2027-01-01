@@ -9,6 +9,7 @@ import { uploadContent } from '../lib/content-media';
 import { adminBrowserClient } from '../lib/supabase-browser';
 import { AnnouncementPreview } from './announcement-preview';
 import { AudiencePicker } from './audience-picker';
+import { PopupBehaviour } from './popup-behaviour';
 import { ConfirmDialog, Notice, StatusBadge } from './admin-ui';
 
 const box = 'w-full rounded-xl border border-border bg-surface p-3 text-base text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 dark:bg-navy-900';
@@ -43,7 +44,8 @@ export function AnnouncementComposer({ id: given, start, status = 'draft', optio
   }, [draft.audience, draft.category]);
   useEffect(() => setReach(null), [draft.audience, draft.category]);
 
-  const ready = draft.kinds.length > 0 && draft.title.trim() !== '' && draft.body.trim() !== '' && linkOk(draft.link) && (!draft.image_path || draft.image_alt.trim().length >= 3) && (draft.audience.who !== 'people' || (draft.audience.people?.length ?? 0) > 0);
+  const gapOk = !draft.kinds.includes('popup') || draft.pop_times === null || (Number.isInteger(draft.pop_gap_minutes) && (draft.pop_gap_minutes ?? 0) >= 15 && (draft.pop_gap_minutes ?? 0) <= 43200);
+  const ready = gapOk && draft.kinds.length > 0 && draft.title.trim() !== '' && draft.body.trim() !== '' && linkOk(draft.link) && (!draft.image_path || draft.image_alt.trim().length >= 3) && (draft.audience.who !== 'people' || (draft.audience.people?.length ?? 0) > 0);
   const save = async (): Promise<string | null> => {
     const reply = await ask(adminBrowserClient(), 'admin_save_announcement', { p_id: id, p: draft }, z.string());
     if ('problem' in reply) { setSaid({ ok: false, text: reply.problem }); return null; }
@@ -115,9 +117,10 @@ export function AnnouncementComposer({ id: given, start, status = 'draft', optio
           {draft.link ? <Input label="Words on the button" maxLength={24} placeholder="Open" value={draft.button} onChange={(event) => set({ button: event.target.value })} /> : null}
         </div>
       ) : null}
+      {draft.kinds.includes('popup') ? <PopupBehaviour draft={draft} earlier={start.pop_times === null} gapOk={gapOk} onChange={set} onDates={() => setOpen('when')} /> : null}
       <div className="space-y-2">
         <input ref={file} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" aria-label="Choose a picture" tabIndex={-1} onChange={(event) => { void addPicture(event.target.files?.[0]); event.target.value = ''; }} />
-        <Button variant="ghost" disabled={busy} onClick={() => (draft.image_path ? set({ image_path: null, image_alt: '' }) : file.current?.click())}>{draft.image_path ? 'Remove the picture' : 'Add a picture (shown in the popup)'}</Button>
+        <Button variant="ghost" disabled={busy} onClick={() => (draft.image_path ? set({ image_path: null, image_alt: '' }) : file.current?.click())}>{draft.image_path ? 'Remove the picture' : draft.link.startsWith('blog:') ? 'Use another picture than the post’s cover' : 'Add a picture (shown in the popup)'}</Button>
         {draft.image_path ? <Input label="What the picture shows" hint="Read out to people who cannot see it." maxLength={200} value={draft.image_alt} onChange={(event) => set({ image_alt: event.target.value })} /> : null}
       </div>
       <p className="text-sm text-muted-foreground" aria-live="polite">{reach ? reachLine(reach, draft) : <button type="button" onClick={() => void count()} className="min-h-11 font-semibold text-info underline-offset-2 hover:underline">Count how many people it reaches</button>}</p>

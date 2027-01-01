@@ -970,3 +970,63 @@ Import, Export and Blog join the public menu and footer only while `public_impor
 - `pnpm audit:site` needs Lighthouse, which is not installed.
 
 **To undo it:** switch the new switches off, put the older web and admin apps and functions back, then run the rollback file of 555. That deletes the subscriber list, so save it first.
+
+# ROUND 8, second part: H23 to H26, migrations 556 to 563
+
+It goes out together with the first part: one `pnpm db:push` takes 555 to 563. Nothing here changes a price, a fee, a payment or a payment state. The refund part only reads what Flutterwave already told us.
+
+| Migration | What it adds |
+|---|---|
+| 556 | The words and the saved facts for a refund check |
+| 557 | Account notices on both bells, the Appeals number |
+| 558 | Fields for Admin mail, the number on the Support button |
+| 559 | Blog trash, categories, search, SEO |
+| 560 | Security log, detectors, blocks |
+| 561 | Staff profile, photos, signed-in devices, admin push |
+| 562 | The reminder before the WhatsApp window closes |
+| 563 | How a popup behaves, and its type |
+
+## The order, second part
+
+1. Apply 555 to 563.
+2. Deploy the functions: `refund-payment`, `process-jobs`, `auth-sign-in`, `auth-recovery`, `account-security`, `ingest-webhook`, and `admin-push` (new, `verify_jwt = false`).
+3. Deploy the Worker `apps/edge-webhooks`.
+4. Deploy the web and admin apps. Commit `apps/admin/public/sound/security-alert.mp3` first, or the security bell makes no sound.
+5. Supabase dashboard, Authentication, Hooks, "Before user created": choose the Postgres function `hook_before_user_created`. Without it a blocked address can still make an account.
+6. Sign in to Admin once on each device you use, then add your own address and device under Security, Staff allowlist, before `security_auto_block_enabled` goes on.
+7. Cloudflare: the steps in [CLOUDFLARE_SECURITY_STEPS.md](CLOUDFLARE_SECURITY_STEPS.md).
+
+Staff sign-in now goes through `auth-sign-in`. The admin app and that function must go out together, and `TURNSTILE_SECRET_KEY` must belong to the same Turnstile widget as the admin app. Each staff member gets one "new device" email at the next sign-in.
+
+## Secrets, second part
+
+Only for push notices to staff. Make one pair of keys with this. It prints a public and a private key, in your own terminal only:
+
+```powershell
+npx web-push generate-vapid-keys
+```
+
+```powershell
+$s = Read-Host "Paste ADMIN_VAPID_PUBLIC" -AsSecureString; $p = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($s); npx supabase secrets set "ADMIN_VAPID_PUBLIC=$([Runtime.InteropServices.Marshal]::PtrToStringBSTR($p))" --project-ref krrvatcjgytdbsiyvqyh; [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($p); Remove-Variable s, p
+```
+
+```powershell
+$s = Read-Host "Paste ADMIN_VAPID_PRIVATE" -AsSecureString; $p = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($s); npx supabase secrets set "ADMIN_VAPID_PRIVATE=$([Runtime.InteropServices.Marshal]::PtrToStringBSTR($p))" --project-ref krrvatcjgytdbsiyvqyh; [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($p); Remove-Variable s, p
+```
+
+`CRON_SHARED_SECRET` must be set as well. It is the one the jobs use today.
+
+## Switches, second part
+
+| Switch | At deploy | Before it goes on |
+|---|---|---|
+| `site_seo_enabled` | off | The titles and descriptions in Admin, Website, SEO |
+| `site_analytics_enabled` | off | The Google Analytics id, and the Privacy question in LEGAL_WORDING_NEEDED.md |
+| `security_monitor_enabled` | off | The retention line in the Privacy page (90 days). It only watches |
+| `security_auto_block_enabled` | off | A few weeks of watching, the staff allowlist, and a detector set to auto-block. All start at "alert only" |
+| `admin_push_enabled` | off | The two keys above |
+| `whatsapp_window_reminder_enabled` | off | The cost below |
+
+**What a WhatsApp reminder costs.** Since 1 October 2026 Meta charges for messages inside the 24-hour window, after 1,000 free delivered ones a month for each business number. This counts every free-form message the app sends, not only reminders. Without a payment method in WhatsApp Manager, only the free ones are delivered. Read the price for Nigeria in Meta's own rate card before the switch goes on. Admin, Health, WhatsApp window shows how many free-form messages went out this month.
+
+**To undo it:** switch the new switches off, put the older web and admin apps, functions and Worker back, then run the rollback files from 563 down to 556. That deletes the security log, the blocks, the staff push devices and the blog's trash and SEO fields.

@@ -3,7 +3,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { authClient } from '../auth/supabase-auth';
 
-const card = z.object({ id: z.string(), title: z.string(), body: z.string(), image: z.string().nullable(), alt: z.string(), button: z.string(), url: z.string().nullable(), offer: z.boolean() });
+const card = z.object({ id: z.string(), title: z.string(), body: z.string(), image: z.string().nullable(), alt: z.string(), button: z.string(), url: z.string().nullable(), offer: z.boolean(),
+  type: z.enum(['post', 'promo', 'update', 'event', 'security']).catch('update'), home: z.boolean().catch(false), gap: z.number().nullable().catch(null) });
 const answer = z.object({ banner: card.nullable(), popup: card.nullable() });
 export type AnnouncementCard = z.infer<typeof card>;
 export type Announcements = z.infer<typeof answer>;
@@ -14,6 +15,9 @@ const POPUP_KEY = 'askalert.announcements.popup';
 
 /** Paying, chatting, writing a request or settling an account: nothing may get in the way. */
 export const mayInterrupt = (path: string): boolean => !['/checkout', '/app/payment', '/app/book', '/app/chat', '/vendor/chat', '/app/ask', '/app/new', '/app/request/', '/app/disputes', '/vendor/disputes', '/vendor/onboarding', '/app/become-a-vendor', '/app/account', '/vendor/account', '/app/credits', '/app/plan', '/vendor/credits', '/vendor/plan', '/vendor/quotes', '/auth', '/leaving'].some((start) => path.startsWith(start));
+
+/** The first page of either side, for a popup that staff want on Home only. */
+export const isHome = (path: string): boolean => /^\/(app|vendor)\/?$/.test(path);
 
 const remote = () => authClient() as unknown as SupabaseClient | null;
 
@@ -33,26 +37,29 @@ export async function loadAnnouncements(mode: 'buyer' | 'vendor'): Promise<Annou
   return parsed.data;
 }
 
-export function keep(mode: 'buyer' | 'vendor', data: Announcements): void {
+/** After a popup that may come back, the next question to the server comes no later than it does. */
+export function keep(mode: 'buyer' | 'vendor', data: Announcements, after: AnnouncementCard | null = null): void {
+  const fresh = Math.min(FRESH_MS, (after?.gap ?? Infinity) * 60_000);
   try {
-    window.sessionStorage.setItem(`${KEY}.${mode}`, JSON.stringify({ at: Date.now(), data }));
+    window.sessionStorage.setItem(`${KEY}.${mode}`, JSON.stringify({ at: Date.now() - FRESH_MS + fresh, data }));
   } catch {
     // Only a convenience.
   }
 }
 
-/** One popup at most for each visit, whatever the server says. */
-export function takePopupTurn(): boolean {
+/** One popup at most for each visit, whatever the server says. One with its own rule may come again after 15 minutes. */
+export function takePopupTurn(gap: number | null = null): boolean {
   try {
-    if (window.sessionStorage.getItem(POPUP_KEY)) return false;
-    window.sessionStorage.setItem(POPUP_KEY, '1');
+    const last = window.sessionStorage.getItem(POPUP_KEY);
+    if (last && (gap === null || Date.now() - Number(last) < 15 * 60_000)) return false;
+    window.sessionStorage.setItem(POPUP_KEY, String(Date.now()));
     return true;
   } catch {
     return false;
   }
 }
 
-export async function tapAnnouncement(id: string, what: 'popup' | 'seen' | 'clicked' | 'closed'): Promise<void> {
+export async function tapAnnouncement(id: string, what: 'popup' | 'seen' | 'clicked' | 'closed' | 'popup_closed'): Promise<void> {
   await remote()?.rpc('announcement_tap', { p_id: id, p_what: what }).then(() => undefined, () => undefined);
 }
 

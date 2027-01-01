@@ -145,6 +145,12 @@ export function createSupabaseWhatsAppStore(
       return !error && data === true;
     },
 
+    async windowReminder(identityId: string, action: 'keep' | 'stop') {
+      const { data, error } = await client.rpc('whatsapp_window_reminder_tap', { p_identity_id: identityId, p_action: action });
+      if (error) log({ event: 'window_reminder_error', code: error.code ?? 'unknown' });
+      return typeof data?.body === 'string' ? data.body : null;
+    },
+
     async channelInvite(identityId: string) {
       const { data, error } = await client.rpc('channel_whatsapp_invite', { p_identity_id: identityId });
       // An invitation is never a reason to fail somebody's request.

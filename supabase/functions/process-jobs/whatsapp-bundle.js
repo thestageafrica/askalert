@@ -4585,7 +4585,7 @@ var WINDOW_COPY = {
   hiReply: "You're set. We'll message you here.",
   card: {
     open: { title: "WhatsApp is on", button: "Top up to 24 hours" },
-    ending: { title: "WhatsApp is about to switch off", button: "Keep it on" },
+    ending: { title: "WhatsApp is about to switch off", button: "Keep chat open" },
     closed: { title: "WhatsApp alerts are off", button: "Turn on WhatsApp alerts" }
   },
   cardText: {
@@ -4601,7 +4601,7 @@ var WINDOW_COPY = {
     }
   },
   strip: { vendor: "Updates on leads and jobs", buyer: "Updates on your request" },
-  line: { open: (time) => `WhatsApp is on until ${time}`, closed: "WhatsApp alerts are off", button: { open: "Top up", ending: "Keep it on", closed: "Turn on" } },
+  line: { open: (time) => `WhatsApp is on until ${time}`, closed: "WhatsApp alerts are off", button: { open: "Top up", ending: "Keep chat open", closed: "Turn on" } },
   left: (text3) => `${text3} left`,
   notNow: "Not now",
   sheet: {
@@ -13902,6 +13902,12 @@ async function processInboundEventInner(event, config, baseStore, ctx, claude, m
       const reply = used.outcome === "opened" && "body" in used && used.body ? used.body : WINDOW_COPY.codeExpired;
       if (await writeOutbox(store, config, identity, thread.id, `window-set:${event.wamid}`, reply, { serviceWindowOnly: true })) outbox += 1;
       return { outbox, clearPayload: true };
+    }
+    const reminder = /^window:(keep|stop)$/.exec(event.replyId ?? "")?.[1];
+    if (reminder && !identity.blocked && store.windowReminder) {
+      const reply = await store.windowReminder(identity.id, reminder);
+      if (reply && await writeOutbox(store, config, identity, thread.id, `window-${reminder}:${event.wamid}`, reply, { serviceWindowOnly: true })) outbox += 1;
+      return { outbox };
     }
     const heard = /^voice:(yes|no)$/.exec(event.replyId ?? "")?.[1];
     let fromVoice = false;
