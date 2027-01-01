@@ -1,5 +1,6 @@
 /** Invite links for vendors: the first link a browser opens is kept until an account is set up with it. The code says nothing about anyone. */
 import { z } from 'zod';
+import { getSiteUrl } from '../site';
 
 export const INVITE_KEY = 'askalert.vendor_invite';
 const DAY = 86_400_000;
@@ -48,7 +49,7 @@ export async function claimInvite(client: Rpc, store = browserStore()): Promise<
   store?.removeItem(INVITE_KEY);
 }
 
-export const joinLink = (code: string): string => `https://www.askalert.com/join/?i=${code}`;
+export const joinLink = (code: string): string => `${getSiteUrl()}/join/?i=${code}`;
 export const inviteWords = (code: string): string => `I get jobs from AskAlert in Lagos. Set up as a vendor here: ${joinLink(code)}`;
 
 export const myInvitesSchema = z.object({

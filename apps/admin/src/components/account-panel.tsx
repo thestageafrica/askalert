@@ -66,7 +66,7 @@ function ActionForm({ action, canBan, longest, onDone, onCancel, send }: { actio
 }
 
 /** Status, the four actions, what is paused and what was done before. The server checks the role again on every one. */
-export function AccountPanel({ userId, data }: { userId: string; data?: AccountView }) {
+export function AccountPanel({ userId, data, onView }: { userId: string; data?: AccountView; onView?: (view: AccountView) => void }) {
   const [view, setView] = useState<AccountView | null | undefined>(data);
   const [action, setAction] = useState<AccountAction | null>(null);
   const [lifting, setLifting] = useState<string | null>(null);
@@ -77,7 +77,9 @@ export function AccountPanel({ userId, data }: { userId: string; data?: AccountV
     if (!client) return setView(null);
     const parsed = accountSchema.safeParse((await adminRpc(client, 'admin_account_view', { p_user_id: userId })).data);
     setView(parsed.success ? parsed.data : null);
-  }, [userId]);
+    // The page's own status chip follows what was just read, also right after an action.
+    if (parsed.success) onView?.(parsed.data);
+  }, [userId, onView]);
   useEffect(() => { if (!data) void load(); }, [data, load]);
   const send = async (fn: string, args: Record<string, unknown>, done: string) => {
     const client = adminBrowserClient();

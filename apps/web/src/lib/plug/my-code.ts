@@ -2,6 +2,7 @@
 import { z } from 'zod';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { authClient } from '../auth/supabase-auth';
+import { getSiteUrl } from '../site';
 import type { SignUpSide } from './referral-code';
 
 const codeSchema = z.object({ code: z.string().length(8).nullable(), need: z.string().optional() });
@@ -17,8 +18,7 @@ async function ask(name: 'my_plug_code' | 'plug_regenerate_code', mode: SignUpSi
 export const loadMyCode = (mode: SignUpSide) => ask('my_plug_code', mode);
 export const newCode = (mode: SignUpSide) => ask('plug_regenerate_code', mode);
 
-const SITE = 'https://www.askalert.com';
-export const inviteUrl = (code: string): string => `${SITE}/p/${code}`;
+export const inviteUrl = (code: string): string => `${getSiteUrl()}/p/${code}`;
 /** The words come from the server, where staff can change them. The code and the link go in here. */
 export const inviteMessage = (words: string, code: string): string => words.replaceAll('{code}', code).replaceAll('{link}', inviteUrl(code));
 export const nudgeMessage = 'Hi! Have you tried AskAlert yet? Send your first request and see the prices vendors give you.';

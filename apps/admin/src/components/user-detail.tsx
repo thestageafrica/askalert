@@ -16,6 +16,7 @@ import { statusLabel } from '../lib/status-tone';
 import { onceMore } from '../lib/once-more';
 import { offeredPlansSchema } from '../lib/plan-catalog';
 import { AccountPanel } from './account-panel';
+import { accountChips, type AccountView } from '../lib/account-actions';
 import { MailPerson } from './mail-person';
 import { UserPlanPanel } from './user-plan-panel';
 import { Avatar, PersonCards, type PersonCardsData } from './person-cards';
@@ -205,6 +206,8 @@ export function UserDetailPage({ userId }: { userId: string }) {
 
   const [targetRole, setTargetRole] = useState('buyer');
   const [roleStatus, setRoleStatus] = useState('suspended');
+  const [account, setAccount] = useState<AccountView | null>(null);
+  useEffect(() => setAccount(null), [id]);
   const [roleReason, setRoleReason] = useState('');
   const [roleNotice, setRoleNotice] = useState<string | null>(null);
 
@@ -465,7 +468,7 @@ export function UserDetailPage({ userId }: { userId: string }) {
       }
       badges={
         <>
-          {person ? <StatusBadge tone={person.buyer.deleted || person.buyer.suspended ? 'danger' : 'success'} className="!bg-surface/15 !text-surface">{person.buyer.deleted ? 'Account deleted' : person.buyer.suspended ? 'Suspended' : 'Active'}</StatusBadge> : null}
+          {person && (account || person.buyer.deleted || !UUID_RE.test(id)) ? accountChips(account, { deleted: person.buyer.deleted, roleStopped: person.buyer.suspended }).map((chip) => <StatusBadge key={chip.text} tone={chip.tone} className={chip.tone === 'success' ? '!bg-surface/15 !text-surface' : undefined}>{chip.text}</StatusBadge>) : null}
           {user && user.roles.length > 0 ? (
             user.roles.map((r) => (
               <StatusBadge key={r} tone="info" className="!bg-surface/15 !text-surface">
@@ -598,7 +601,7 @@ export function UserDetailPage({ userId }: { userId: string }) {
 
   const aside = (
     <>
-      {UUID_RE.test(id) ? <AccountPanel userId={id} /> : null}
+      {UUID_RE.test(id) ? <AccountPanel userId={id} onView={setAccount} /> : null}
       {UUID_RE.test(id) ? <MailPerson userId={id} /> : null}
       {UUID_RE.test(id) ? availableModes.map((m) => <UserPlanPanel key={m} userId={id} mode={m} onChanged={() => void loadPlans()} />) : null}
       {canManagePlans ? (

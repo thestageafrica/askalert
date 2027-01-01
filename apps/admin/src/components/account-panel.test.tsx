@@ -50,3 +50,16 @@ describe('an appeal', () => {
     expect(shown(true)).toContain('1 earlier action');
   });
 });
+
+describe('the chips at the top of the page', () => {
+  it('follow the account record, and an appeal shows beside them', async () => {
+    const { accountChips } = await import('../lib/account-actions');
+    const words = (over: Partial<AccountView>, other = { deleted: false, roleStopped: false }) => accountChips(view(over), other).map((c) => c.text);
+    expect(words({})).toEqual(['Active']);
+    expect(words({ state: 'suspended', appeal: { id: 'a', at: '2027-01-01T00:00:00Z' } })).toEqual(['Suspended', 'Appeal waiting']);
+    expect(words({ state: 'banned' })).toEqual(['Banned']);
+    expect(words({ restrictions: [{ id: 'r', feature: 'chat', until: '2027-01-14T09:00:00Z', reason: 'abuse', by: 'Support' }] })).toEqual(['Restricted']);
+    expect(words({}, { deleted: true, roleStopped: false })).toEqual(['Account deleted']);
+    expect(words({}, { deleted: false, roleStopped: true })).toEqual(['Suspended']);
+  });
+});

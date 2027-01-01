@@ -2,6 +2,7 @@
 import { z } from 'zod';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { authClient } from '../auth/supabase-auth';
+import { getSiteUrl } from '../site';
 
 const vendorSchema = z.object({ open: z.boolean(), name: z.string().default('This vendor'), categories: z.array(z.string()).default([]) });
 export type DirectVendor = { id: string; open: boolean; name: string; categories: string[] };
@@ -24,7 +25,7 @@ export async function loadMyBookMe(): Promise<string | null> {
   return error || !parsed.success ? null : parsed.data.vendor_id;
 }
 
-export const bookMeUrl = (vendorId: string): string => `https://www.askalert.com/app/book/?v=${vendorId}`;
+export const bookMeUrl = (vendorId: string): string => `${getSiteUrl()}/app/book/?v=${vendorId}`;
 export const bookMeMessage = (vendorId: string): string =>
   `You can now book me on AskAlert. Tell me what you need here and I will send you a price: ${bookMeUrl(vendorId)}`;
 export const requestFor = (category: string, vendorId: string): string => `/app/new/${category}/?for=${vendorId}`;

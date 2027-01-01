@@ -33,6 +33,16 @@ export const accountSchema = z.object({
 });
 export type AccountView = z.infer<typeof accountSchema>;
 
+/** The chips at the top of a person's page, from the same account record that blocks them. */
+export function accountChips(view: Pick<AccountView, 'state' | 'restrictions' | 'appeal'> | null, other: { deleted: boolean; roleStopped: boolean }): Array<{ text: string; tone: 'success' | 'warning' | 'danger' | 'info' }> {
+  if (other.deleted) return [{ text: 'Account deleted', tone: 'danger' }];
+  const main = view?.state === 'banned' ? { text: 'Banned', tone: 'danger' as const }
+    : view?.state === 'suspended' || other.roleStopped ? { text: 'Suspended', tone: 'danger' as const }
+    : view && view.restrictions.length > 0 ? { text: 'Restricted', tone: 'warning' as const }
+    : { text: 'Active', tone: 'success' as const };
+  return view?.appeal ? [main, { text: 'Appeal waiting', tone: 'info' }] : [main];
+}
+
 export const appealsSchema = z.object({
   open: n, can_decide: z.boolean(), can_overturn_ban: z.boolean(),
   rows: z.array(z.object({

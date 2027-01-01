@@ -1,5 +1,6 @@
 /** Admin, Posts: what the server answers and the words staff read. */
 import { z } from 'zod';
+import { publicSite } from '@askalert/core';
 import type { AskAlertSupabase } from '@askalert/db';
 import { adminRpc } from './admin-rpc';
 
@@ -11,7 +12,7 @@ export const POST_STATUS: Record<PostStatus, { label: string; tone: 'neutral' | 
   draft: { label: 'Draft', tone: 'neutral' }, review: { label: 'In review', tone: 'warning' }, scheduled: { label: 'Scheduled', tone: 'info' }, published: { label: 'Published', tone: 'success' }, archived: { label: 'Archived', tone: 'neutral' },
 };
 /** The public address. The preview link opens there too. */
-export const BLOG_SITE = 'https://www.askalert.com/blog/';
+export const BLOG_SITE = `${publicSite(process.env.NEXT_PUBLIC_SITE_URL)}/blog/`;
 
 export const deskSchema = z.object({
   on: z.boolean(), plug_on: z.boolean(), super: z.boolean(), writers_publish: z.boolean(), limits: z.object({ autosave_seconds: z.number(), preview_days: z.number(), revisions: z.number() }), counts: z.record(z.coerce.number()),

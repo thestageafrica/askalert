@@ -6,7 +6,7 @@ export type MenuCounts = z.infer<typeof menuCountsSchema>;
 
 export const NO_COUNTS: MenuCounts = { waiting: {}, fresh: {}, disputes: {} };
 /** Pages whose number means "new since you last opened it". Opening one clears its number for this person only. */
-export const FRESH_PAGES: readonly string[] = ['/requests', '/bookings', '/users'];
+export const FRESH_PAGES: readonly string[] = ['/requests', '/bookings', '/users', '/appeals'];
 
 const matchesWaiting = (counts: MenuCounts, href: string): number => (href === '/requests' ? (counts.disputes.match ?? 0) : 0);
 

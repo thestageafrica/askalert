@@ -5,6 +5,7 @@ import { countOf } from '@askalert/core';
 import { Button, cn } from '@askalert/ui';
 import { STAGES, clubCall, clubDay, countdownText, itemHref, milestoneName, type ClubDeadline, type ClubItem, type ClubProgress, type ClubSaving, type ClubSide, type ClubStep } from '../../lib/app/club';
 import { money } from '../../lib/app/usage';
+import { getSiteUrl } from '../../lib/site';
 
 export const panel = 'rounded-3xl border border-border/60 bg-card p-5 shadow-sm';
 
@@ -107,7 +108,7 @@ export function ShareButtons({ id, side, name }: { id: string; side: ClubSide; n
   const [said, setSaid] = useState('');
   const [canShare, setCanShare] = useState(false);
   useEffect(() => setCanShare(typeof navigator.share === 'function'), []);
-  const url = () => `${window.location.origin}${itemHref(id, side)}`;
+  const url = () => `${getSiteUrl()}${itemHref(id, side)}`;
   return (
     <div className="flex flex-wrap items-center gap-2">
       {canShare ? <Button type="button" variant="secondary" onClick={() => void navigator.share({ title: name, url: url() }).catch(() => undefined)}>Share</Button> : null}

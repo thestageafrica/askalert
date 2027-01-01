@@ -1,5 +1,6 @@
 /** Finding vendors: prospects, invite links and the numbers. The server decides who may read what. */
 import { z } from 'zod';
+import { publicSite } from '@askalert/core';
 
 export const STAGES = ['found', 'contacted', 'replied', 'invited', 'signed_up', 'approved', 'first_quote', 'first_booking'] as const;
 export type Stage = (typeof STAGES)[number];
@@ -39,7 +40,7 @@ export const supplyReportSchema = z.object({
 export type SupplyReportRow = z.infer<typeof supplyReportSchema>['rows'][number];
 
 /** The link a person shares from their own phone. It carries a tracking code and nothing about anyone. */
-export const inviteLink = (code: string): string => `https://www.askalert.com/join/?i=${code}`;
+export const inviteLink = (code: string): string => `${publicSite(process.env.NEXT_PUBLIC_SITE_URL)}/join/?i=${code}`;
 
 /** Of those who reached one stage, how many reached the next. */
 export const conversion = (from: number, to: number): string => (from === 0 ? '' : `${Math.round((to / from) * 100)}%`);

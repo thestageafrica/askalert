@@ -1,3 +1,5 @@
+import { publicSite } from '@askalert/core';
+
 export const SITE_NAME = 'AskAlert';
 export const SITE_TAGLINE = 'Ask. Alert. Delivered.';
 export const SITE_DESCRIPTION =
@@ -6,11 +8,9 @@ export const SITE_DESCRIPTION =
 /** Digits-only placeholder that must never ship in production. */
 export const WHATSAPP_PLACEHOLDER = '2348000000000';
 
+/** The one address in every link we hand out. See publicSite: a pages.dev or other address never gets in. */
 export function getSiteUrl(): string {
-  const raw = process.env.NEXT_PUBLIC_SITE_URL?.trim();
-  const fallback = 'http://localhost:3000';
-  const value = raw && raw.length > 0 ? raw : fallback;
-  return value.replace(/\/$/, '');
+  return publicSite(process.env.NEXT_PUBLIC_SITE_URL);
 }
 
 export function getWhatsAppNumber(): string {
@@ -52,15 +52,16 @@ export function assertProductionSiteUrlConfigured(): void {
   if (process.env.NODE_ENV !== 'production') {
     return;
   }
-  const siteUrl = getSiteUrl().toLowerCase();
+  // The setting itself, not the address we fall back to.
+  const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL ?? '').trim().toLowerCase();
   if (siteUrl.includes('vercel.app')) {
     throw new Error(
-      `NEXT_PUBLIC_SITE_URL must be the public domain (e.g. https://www.askalert.com), not a vercel.app address. Got: ${getSiteUrl()}`,
+      `NEXT_PUBLIC_SITE_URL must be the public domain (e.g. https://www.askalert.com), not a vercel.app address. Got: ${siteUrl}`,
     );
   }
   if (!/^https:\/\//i.test(siteUrl)) {
     throw new Error(
-      `NEXT_PUBLIC_SITE_URL must be an https URL in production. Got: ${getSiteUrl()}`,
+      `NEXT_PUBLIC_SITE_URL must be an https URL in production. Got: ${siteUrl}`,
     );
   }
 }

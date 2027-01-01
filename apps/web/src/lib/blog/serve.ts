@@ -8,6 +8,7 @@
  *   POST /blog/seen/?post=      adds one to the day's number
  * Nothing here is logged, and no cookie is set or read.
  */
+import { publicSite } from '@askalert/core';
 import { listPage, messagePage, postPage, sitemapXml, type Category, type PostCard, type PostFull } from './pages';
 
 export type BlogEnv = { NEXT_PUBLIC_SUPABASE_URL?: string; NEXT_PUBLIC_SUPABASE_ANON_KEY?: string; NEXT_PUBLIC_SITE_URL?: string; ASSETS?: { fetch: (url: string) => Promise<Response> } };
@@ -46,7 +47,7 @@ export async function styles(env: BlogEnv, origin: string): Promise<{ links: str
 
 export async function handleBlog(request: Request, env: BlogEnv, waitUntil: (work: Promise<unknown>) => void): Promise<Response> {
   const url = new URL(request.url);
-  const site = (env.NEXT_PUBLIC_SITE_URL ?? url.origin).replace(/\/$/, '');
+  const site = publicSite(env.NEXT_PUBLIC_SITE_URL);
   const part = url.pathname.replace(/^\/blog\/?/, '').replace(/\/$/, '');
   const images = `${env.NEXT_PUBLIC_SUPABASE_URL ?? ''}/storage/v1/object/public/content-media/`;
 

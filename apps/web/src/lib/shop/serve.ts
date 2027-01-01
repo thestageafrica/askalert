@@ -7,6 +7,7 @@
  *   GET /export/home.json   a few items of both sides for the homepage
  * Nothing here is logged, no cookie is set or read, and no secret key is used.
  */
+import { publicSite } from '@askalert/core';
 import { messagePage, type Shell } from '../blog/pages';
 import { SAFE, answer, ask, html, styles, type BlogEnv } from '../blog/serve';
 import { closes, detailPath, itemPage, percent, picturePath, price, shopPage, shopSitemap, unitsLine, type Shop, type ShopItem, type Side } from './pages';
@@ -87,7 +88,7 @@ export async function handleShop(side: Side, request: Request, env: BlogEnv, wai
   // One address for each page.
   if (!url.pathname.endsWith('/') && part !== 'sitemap.xml') return new Response(null, { status: 301, headers: { location: `${url.pathname}/${url.search}` } });
 
-  const site = (env.NEXT_PUBLIC_SITE_URL ?? url.origin).replace(/\/$/, '');
+  const site = publicSite(env.NEXT_PUBLIC_SITE_URL);
   let shop: Shop;
   try {
     shop = await shopOf(side, env, url.origin, waitUntil);
