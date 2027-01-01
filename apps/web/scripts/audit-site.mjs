@@ -1,13 +1,13 @@
 /**
  * `pnpm audit:site`: Lighthouse on the local build for Home, Plans, How it works and Contact, as a phone, and prints the four
- * scores for each. Targets: Performance 85+, Accessibility 95+, SEO 95+. Needs `pnpm --filter @askalert/web build` first, and
- * the Lighthouse package (not installed: the owner decides whether to add it). Never run against the live site.
+ * scores for each. Targets: Performance 85+, Accessibility 95+, SEO 95+. Needs `pnpm --filter @askalert/web build` first.
+ * Text files are sent compressed, as Cloudflare does. Never run against the live site.
  */
 import { createServer } from 'node:http';
 import { createReadStream, existsSync, statSync } from 'node:fs';
-import { extname, join, normalize } from 'node:path';
-import { dirname } from 'node:path';
+import { dirname, extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createGzip } from 'node:zlib';
 
 const out = join(dirname(fileURLToPath(import.meta.url)), '..', 'out');
 if (!existsSync(out)) throw new Error('No apps/web/out: run `pnpm --filter @askalert/web build` first.');
@@ -18,7 +18,7 @@ try {
   ({ default: lighthouse } = await import('lighthouse'));
   ({ launch } = await import('chrome-launcher'));
 } catch {
-  console.error('Lighthouse is not installed. Ask the owner before adding it: pnpm --filter @askalert/web add -D lighthouse chrome-launcher');
+  console.error('Lighthouse is missing. Run: pnpm install');
   process.exit(2);
 }
 
@@ -29,8 +29,10 @@ const server = createServer((req, res) => {
   if (!file.startsWith(out)) return res.writeHead(403).end();
   if (existsSync(file) && statSync(file).isDirectory()) file = join(file, 'index.html');
   if (!existsSync(file)) file = join(out, '404.html');
-  res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': 'public, max-age=3600' });
-  createReadStream(file).pipe(res);
+  const text = /^\.(html|js|css|svg|json|txt|xml)$/.test(extname(file));
+  res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': 'public, max-age=3600', ...(text ? { 'content-encoding': 'gzip' } : {}) });
+  if (text) createReadStream(file).pipe(createGzip()).pipe(res);
+  else createReadStream(file).pipe(res);
 });
 await new Promise((resolve) => server.listen(4173, resolve));
 

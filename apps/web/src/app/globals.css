@@ -173,8 +173,16 @@ html:has([data-site-root]) {
   0%, 100% { transform: translate3d(0, 0, 0) scale(1.05); }
   50% { transform: translate3d(-5%, -6%, 0) scale(0.95); }
 }
-.site-drift-a { animation: site-drift-a 22s ease-in-out infinite; }
-.site-drift-b { animation: site-drift-b 28s ease-in-out infinite; }
+@media (min-width: 1024px) {
+  .site-drift-a { animation: site-drift-a 22s ease-in-out infinite; }
+  .site-drift-b { animation: site-drift-b 28s ease-in-out infinite; }
+}
+
+/* Parts far below the first screen are laid out and painted only when they come near. */
+[data-site-root] main > section:nth-of-type(n + 3) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 46rem;
+}
 
 @keyframes site-marquee {
   from { transform: translate3d(0, 0, 0); }

@@ -21,6 +21,14 @@ const WORD_GAP_MS = 90;
 /** When the last word has risen: the underline starts, then the trust card items appear. */
 export const HEADLINE_DONE_MS = (LINE_ONE.length + LINE_TWO.length) * WORD_GAP_MS + 450;
 
+const STAGED_SUBLINE = stagedCopy(true).heroSubline;
+/** The words both sub lines start with, up to the last whole word. */
+const SHARED_SUBLINE = (() => {
+  let i = 0;
+  while (i < STAGED_SUBLINE.length && STAGED_SUBLINE[i] === NEUTRAL_COPY.heroSubline[i]) i += 1;
+  return STAGED_SUBLINE.slice(0, STAGED_SUBLINE.lastIndexOf(' ', i) + 1);
+})();
+
 /** `last`: this group ends the line, so its last word takes no space after it. */
 function Words({ words, start, className, last = true }: { words: string[]; start: number; className?: string; last?: boolean }) {
   return (
@@ -68,8 +76,9 @@ function HeroVideo({ still }: { still: boolean }) {
         ) : null}
       </div>
       <div className="absolute inset-0 bg-[linear-gradient(180deg,color-mix(in_srgb,var(--navy-950)_62%,transparent)_0%,color-mix(in_srgb,var(--navy-950)_70%,transparent)_45%,var(--navy-950)_100%)] lg:bg-[linear-gradient(100deg,color-mix(in_srgb,var(--navy-950)_88%,transparent)_0%,color-mix(in_srgb,var(--navy-950)_62%,transparent)_55%,color-mix(in_srgb,var(--navy-950)_80%,transparent)_100%)]" />
-      <div className="site-drift-a absolute -left-[12%] top-[8%] size-[34rem] rounded-full bg-orange-500/20 blur-[110px]" />
-      <div className="site-drift-b absolute -right-[10%] bottom-[2%] size-[30rem] rounded-full bg-chart-2/25 blur-[120px]" />
+      {/* Two soft glows, as plain gradients: a blur filter this large is slow to draw on a phone. They drift on wide screens only. */}
+      <div className="site-drift-a absolute inset-0 bg-[radial-gradient(28rem_28rem_at_8%_32%,color-mix(in_srgb,var(--color-orange-500)_26%,transparent),transparent_70%)]" />
+      <div className="site-drift-b absolute inset-0 bg-[radial-gradient(26rem_26rem_at_94%_78%,color-mix(in_srgb,var(--chart-2)_30%,transparent),transparent_70%)]" />
       <div className="absolute inset-0 opacity-[0.07] [background-image:radial-gradient(var(--surface)_1px,transparent_1px)] [background-size:22px_22px] [mask-image:linear-gradient(180deg,black,transparent_75%)]" />
     </div>
   );
@@ -102,8 +111,10 @@ export function SiteHero({ site, children }: { site: Website | null | undefined;
     };
   }, [reduce]);
 
-  // The sub line ends differently when the staged wording is on. Until the flag is known the neutral line keeps its place unseen.
+  // The sub line ends differently when the staged wording is on. The shared words show at once (they are the largest text a visitor
+  // waits for); only the ending waits, unseen and keeping its place, until the flag is known.
   const subline = stagedCopy(flag === true).heroSubline;
+  const ending = subline.slice(SHARED_SUBLINE.length);
 
   return (
     <section ref={root} aria-labelledby="hero-title" className="relative isolate overflow-hidden bg-navy-950 pb-36 pt-28 text-surface sm:pb-40 sm:pt-32 lg:min-h-[52rem] lg:pb-48 lg:pt-36">
@@ -126,8 +137,9 @@ export function SiteHero({ site, children }: { site: Website | null | undefined;
               </span>
             </span>
           </h1>
-          <p className={`site-fade-up mt-7 max-w-xl text-pretty text-lg leading-relaxed text-surface/80 sm:text-xl ${flag === null ? 'invisible' : ''}`} style={{ animationDelay: `${HEADLINE_DONE_MS - 350}ms` }}>
-            {flag === null ? NEUTRAL_COPY.heroSubline : subline}
+          <p className="mt-7 max-w-xl text-lg leading-relaxed text-surface/80 sm:text-xl">
+            {SHARED_SUBLINE}
+            <span className={`transition-opacity duration-500 ${flag === null ? 'opacity-0' : ''}`}>{ending}</span>
           </p>
           <div className="site-fade-up mt-8" style={{ animationDelay: `${HEADLINE_DONE_MS - 150}ms` }}>
             <AskBox site={site} />

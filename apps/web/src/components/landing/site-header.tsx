@@ -77,6 +77,7 @@ export function SiteHeader({ overHero = false }: { overHero?: boolean }) {
   const signedIn = ready && Boolean(user);
 
   return (
+    <>
     <header
       data-solid={solid || open ? 'true' : 'false'}
       className={cn(
@@ -128,6 +129,8 @@ export function SiteHeader({ overHero = false }: { overHero?: boolean }) {
         </div>
       </div>
 
+    </header>
+      {/* Outside the header: its blur would make the header the box that `fixed` fills, and squash the menu into that strip. */}
       {open ? (
         <div id="site-menu" ref={panel} role="dialog" aria-modal="true" aria-label="Menu" className="fixed inset-0 z-[70] flex flex-col overflow-y-auto bg-navy-950 text-surface lg:hidden">
           <div aria-hidden className="pointer-events-none absolute -right-24 -top-24 size-80 rounded-full bg-orange-500/15 blur-3xl" />
@@ -159,6 +162,6 @@ export function SiteHeader({ overHero = false }: { overHero?: boolean }) {
           </nav>
         </div>
       ) : null}
-    </header>
+    </>
   );
 }

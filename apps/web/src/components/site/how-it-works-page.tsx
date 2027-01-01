@@ -54,8 +54,8 @@ export function HowItWorksPage() {
   return (
     <>
       <section className="relative overflow-hidden bg-navy-950 pb-20 pt-16 text-surface sm:pb-24 sm:pt-20">
-        <div aria-hidden className="site-drift-a pointer-events-none absolute -left-24 top-0 size-[28rem] rounded-full bg-orange-500/20 blur-[110px]" />
-        <div aria-hidden className="site-drift-b pointer-events-none absolute -right-24 bottom-0 size-[24rem] rounded-full bg-chart-2/25 blur-[110px]" />
+        <div aria-hidden className="site-drift-a pointer-events-none absolute inset-0 bg-[radial-gradient(26rem_26rem_at_6%_28%,color-mix(in_srgb,var(--color-orange-500)_24%,transparent),transparent_70%)]" />
+        <div aria-hidden className="site-drift-b pointer-events-none absolute inset-0 bg-[radial-gradient(24rem_24rem_at_96%_84%,color-mix(in_srgb,var(--chart-2)_28%,transparent),transparent_70%)]" />
         <div className={`relative ${WRAP}`}>
           <p className="site-fade-up text-xs font-extrabold uppercase tracking-[0.2em] text-orange-400">How it works</p>
           <h1 className="site-fade-up mt-3 max-w-3xl text-balance text-4xl font-extrabold tracking-tight sm:text-6xl" style={{ animationDelay: '80ms' }}>Ask once. Compare offers. Choose who to hire.</h1>
