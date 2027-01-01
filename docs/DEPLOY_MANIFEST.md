@@ -841,14 +841,14 @@ npx supabase functions deploy check-payment-link initiate-payment --project-ref 
 
 **To undo it:** put the older web app and `initiate-payment` back first, then run the rollback file. The list of late payments and of bookings paid twice is lost, so it must be empty first.
 
-# ROUND 7: test fixes, account states, trust, announcements, Admin mail, the blog, new home screens, editable limits and refund status, migrations 537 to 545
+# ROUND 7: test fixes, account states, trust, announcements, Admin mail, the blog, new home screens, editable limits, refund status, refund words and the new Account, vendor profile and Ivy Club screens, migrations 537 to 549
 
 Nothing here is pushed, applied or deployed. Nothing here changes a price, a fee, a payout or a refund amount. With `trust_enforce` on, a reward or a payout of a flagged account can wait for a person to look; that switch is off.
 
 - **Commit to deploy.** This prints it:
 
   ```powershell
-  git log -1 --diff-filter=A --format=%H -- docs/PREFLIGHT_537_TO_545.sql
+  git log -1 --diff-filter=A --format=%H -- docs/PREFLIGHT_537_TO_549.sql
   ```
 
 - **Production database before this round:** at migration 536.
@@ -860,12 +860,12 @@ Nothing here is pushed, applied or deployed. Nothing here changes a price, a fee
 |---|---|---|
 | 0 | In a clean copy of the commit: `pnpm verify:db`, `node scripts/mock-guard.mjs --force`, `node scripts/check-bundles.mjs`, `pnpm build`. Take a database backup | All pass |
 | 1 | `select max(version) from supabase_migrations.schema_migrations;` | `20261211000536` |
-| 2 | `docs/PREFLIGHT_537_TO_545.sql` in the SQL editor. It only reads | First line `TOTAL: 188 yes, 0 no`. Any "no": do not push |
-| 3 | Dry run: `pnpm exec supabase db push --remote --dry-run` | Exactly nine files, 537 to 545 |
+| 2 | `docs/PREFLIGHT_537_TO_549.sql` in the SQL editor. It only reads | First line `TOTAL: 247 yes, 0 no`. Any "no": do not push |
+| 3 | Dry run: `pnpm exec supabase db push --remote --dry-run` | Exactly thirteen files, 537 to 549 |
 | 4 | The migrations: `pnpm exec supabase db push --remote` | Applied, no error |
 | 5 | The functions, below | All deployed, and Health shows no new problem |
 | 6 | In Cloudflare, check that the web app has `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `NEXT_PUBLIC_SITE_URL` as variables of the running site too, not only of the build. The blog pages read them on each visit | The three names are there for Production |
-| 7 | Push the commit to main. Cloudflare builds admin and web | The checks "after 537", "after 543" and "after 545" in [BROWSER_CHECKLIST.md](BROWSER_CHECKLIST.md) |
+| 7 | Push the commit to main. Cloudflare builds admin and web | The checks "after 537", "after 543", "after 545" and "after 549" in [BROWSER_CHECKLIST.md](BROWSER_CHECKLIST.md) |
 
 ```powershell
 npx supabase functions deploy process-jobs refund-payment account-security auth-sign-in vendor-bank unsubscribe admin-staff --project-ref krrvatcjgytdbsiyvqyh
@@ -879,7 +879,7 @@ npx supabase functions deploy process-jobs refund-payment account-security auth-
 | `unsubscribe` | Knows the new "Offers and news" group |
 | `admin-staff` | Knows the new role, content writer |
 
-## Migrations, round 7 (9)
+## Migrations, round 7 (13)
 
 | Number | What | Rollback loses |
 |---|---|---|
@@ -892,11 +892,16 @@ npx supabase functions deploy process-jobs refund-payment account-security auth-
 | 543 | A date or a time in a message is no longer hidden as "[number hidden]" | Nothing |
 | 544 | The limits of 537 to 543 become settings, each with help, a default and Reset to default | The changed values of the settings that were not in Admin before. The mail, announcement and trust numbers are put back in their old place |
 | 545 | Refund status: the last error, late refunds marked, a refund message found by our reference. Status only, no amount | The last error text |
+| 546 | The refund rule is saved on each payment, and every text about refunds and the processing fee follows it | The saved rule of each payment; the texts read the live setting again |
+| 547 | The app can read the real quiet hours and offers limit; a switch for the old Rate cards page | Nothing |
+| 548 | The city of the Ivy Club hub is a setting | The saved name |
+| 549 | The staff list of Export interest, its permission, and the one in-app notice | Who has the permission, and who was told. Do not send the notice again after a second apply |
 
 - New scheduled jobs, all light: account cleanup (Sunday), trust run (every 10 minutes), trust, mail and blog cleanup (nightly), announcements (every 2 minutes), blog publish (every 5 minutes). Each ends at once when its switch is off or there is nothing to do.
 - Running 537 back leaves four functions with the corrected `where`, on purpose: production refuses an update without one.
 
 - **544 and the apps belong together.** Between the migrations and the new admin app, the old Save buttons of the Mail, Announcements and Trust settings give an error. Nothing else is affected.
+- **546 to 549 before the web and admin apps.** The new screens read fields that these files make.
 - **545 before `refund-payment` and `process-jobs`.** The new functions send the reason of a failed check to a database function that 545 makes. The old functions keep working after 545.
 - **In Flutterwave test mode** a refund with the plain status "completed" is now Done. In live mode it still is not: there it means accepted, not paid out.
 
@@ -909,8 +914,10 @@ npx supabase functions deploy process-jobs refund-payment account-security auth-
 | `trust_enforce` | off | Two weeks or more of watching first |
 | `announcements_enabled` | off | Nothing for a bell notice or a banner |
 | `admin_mail_enabled` | off | The company address in Admin mail, settings. Mail with offers also needs the `UNSUBSCRIBE_SECRET` secret |
+| `vendor_rate_cards_page` | off | Leave it off: that page never saved anything |
+| `export_open_notice` | off | Export must really be open, and the vendor page must no longer say "Coming soon" |
 | `blog_enabled` | off | A first post, and step 6 above |
 
 - No new library. The legal items are in [LEGAL_WORDING_NEEDED.md](LEGAL_WORDING_NEEDED.md), "Round 7".
 
-**To undo it:** switch the new switches off first. Then put the older web and admin apps and the seven functions back, then run the rollback files from 545 down to 537.
+**To undo it:** switch the new switches off first. Then put the older web and admin apps and the seven functions back, then run the rollback files from 549 down to 537.

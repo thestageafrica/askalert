@@ -312,6 +312,18 @@ On an Android phone in Chrome, after the web and admin apps are live. Close ever
 | O03 | The same | Operations | Open the page | The numbers are not editable | None |
 | O04 | Admin, Payments, Refunds to send | Super admin | Press Check status on the refund that says Sending | It leaves the list and is under Recently sent, or a message says exactly what Flutterwave answered, with "Last checked" | Row |
 
+## Account, vendor profile and Ivy Club (after 549)
+
+| Step | Page | Who | Do | You should see | Screenshot |
+|---|---|---|---|---|---|
+| P01 | Account | Test buyer | Open each of the four tabs, turn one switch off, reload | The switch is still off | Page |
+| P02 | Vendor profile | Approved test vendor | Open Service areas and close it without saving, then open it again | Every saved area is still there | Sheet |
+| P03 | Vendor profile | The same | Change About, save, reload | The new words | None |
+| P04 | Ivy Club | Test member | Open the four tabs, tap Club group | Your Ivy ID, no raw link on the page, WhatsApp opens | Page |
+| P05 | Ivy Club, vendor side | Test vendor | Send the form, then tap Update | "Under review" with the day, and every answer filled in | Page |
+| P06 | Admin, Ivy Club, Export, Interest | Super admin, then support | Open the list | The super admin sees it. Support does not, until you give the permission | Page |
+| P07 | A payment page and its receipt | Test buyer | Read the line about the processing fee | It says what really happens to the fee on a refund | Receipt |
+
 ## If a step fails
 
 Write down the step number, the time, the account type (not the name), and what you saw. Take the screenshot. Do not retry a payment.
