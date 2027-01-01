@@ -1,4 +1,5 @@
 /** Ivy Club: Import is read in buyer mode and Export in vendor mode. Every figure comes from the server. */
+import { countOf } from '@askalert/core';
 import { z } from 'zod';
 import { authClient } from '../auth/supabase-auth';
 import { linkProblem, rpcAfterLinkCheck } from './link-check';
@@ -17,12 +18,15 @@ export const clubSchema = z.object({
   /** Joining takes a one-time code sent on WhatsApp. */
   by_code: z.boolean().default(false),
   code_minutes: z.number().default(15),
+  /** The city of the pickup hub, a staff setting. */
+  hub: z.string().default('Lagos'),
   interest: z.array(z.object({
     role: z.enum(['producer', 'exporter']),
     categories: z.array(z.string()),
     volume_band: z.string(),
     state: z.string(),
     business_name: z.string().nullable(),
+    sent_at: z.string().nullish(),
   })),
 });
 export type Club = z.infer<typeof clubSchema>;
@@ -119,6 +123,7 @@ export const itemSchema = z.object({
   pickup_info: z.string().nullish(),
   /** Whether a refund of an order made now includes the payment processing fee. */
   fee_back: z.boolean().optional(),
+  hub: z.string().default('Lagos'),
   state: z.string().optional(),
   stage: z.string().optional(),
   price: z.object({
@@ -191,14 +196,17 @@ export const MILESTONES: Record<string, string> = {
   consolidated: 'Packed with the shipment',
   shipped: 'Shipped',
   customs: 'In customs',
-  arrived_hub: 'Arrived at the Lagos hub',
+  arrived_hub: 'Arrived at the {hub} hub',
   ready_for_pickup: 'Ready for pickup',
 };
 
 /** What a member sees for each stage of a shipment. */
 export const STAGES: Record<string, string> = {
-  open: 'Open', filled: 'Full and ordered', in_transit: 'On the way', arrived: 'At the Lagos hub', ready: 'Ready for pickup', closed: 'Finished', cancelled: 'Cancelled',
+  open: 'Open', filled: 'Full and ordered', in_transit: 'On the way', arrived: 'At the pickup hub', ready: 'Ready for pickup', closed: 'Finished', cancelled: 'Cancelled',
 };
+export const milestoneName = (step: string, hub: string): string => (MILESTONES[step] ?? step).replace('{hub}', hub);
+/** Orders that still need something: to be paid, to arrive or to be collected. */
+export const activeOrders = (orders: readonly { status: string }[]): number => orders.filter((o) => o.status === 'reserved' || o.status === 'paid').length;
 export const ORDER_STATUS: Record<string, string> = {
   reserved: 'Waiting for payment', paid: 'Paid', released: 'Not paid', refund_due: 'Refund on its way', refunded: 'Refunded', collected: 'Collected',
 };
@@ -216,9 +224,8 @@ export const itemHref = (id: string, side: ClubSide = 'import'): string => `/${s
 export function countdownText(seconds: number): string {
   if (seconds <= 0) return '';
   const [d, h, m, s] = [Math.floor(seconds / 86400), Math.floor(seconds / 3600) % 24, Math.floor(seconds / 60) % 60, Math.floor(seconds) % 60];
-  const unit = (n: number, name: string) => `${n} ${name}${n === 1 ? '' : 's'}`;
-  if (d > 0) return `${unit(d, 'day')} ${unit(h, 'hour')}`;
-  return h > 0 ? `${unit(h, 'hour')} ${unit(m, 'minute')}` : `${unit(m, 'minute')} ${unit(s, 'second')}`;
+  if (d > 0) return `${countOf(d, 'day')} ${countOf(h, 'hour')}`;
+  return h > 0 ? `${countOf(h, 'hour')} ${countOf(m, 'minute')}` : `${countOf(m, 'minute')} ${countOf(s, 'second')}`;
 }
 
 const MESSAGES: Record<string, string> = {

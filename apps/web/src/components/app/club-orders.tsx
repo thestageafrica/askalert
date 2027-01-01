@@ -4,14 +4,14 @@ import { countOf } from '@askalert/core';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { Button } from '@askalert/ui';
-import { CLAIM_KIND, CLAIM_STATUS, ORDER_STATUS, clubCall, clubDay, clubLoad, clubRead, itemHref, ordersSchema, trackingSchema, type ClubOrder, type Tracking } from '../../lib/app/club';
+import { CLAIM_KIND, CLAIM_STATUS, ORDER_STATUS, clubCall, clubDay, clubRead, itemHref, trackingSchema, type ClubOrder, type Tracking } from '../../lib/app/club';
 import { addClubImages } from '../../lib/app/club-media';
 import { useAppLimit } from '../../lib/app/app-limits';
 import { money } from '../../lib/app/usage';
 import { ThumbRow } from '../club/carousel';
 import { ClubPicture } from '../club/club-picture';
 import { DollarChoice } from '../club/dollar';
-import { Problem, Timeline, panel } from '../club/parts';
+import { Timeline } from '../club/parts';
 import { PhotoPicker } from '../club/photo-picker';
 import { ReviewForm, area } from '../club/reviews';
 
@@ -51,7 +51,7 @@ function ClaimForm({ orderId, onSent }: { orderId: string; onSent: () => void })
   );
 }
 
-function Order({ order, onChange }: { order: ClubOrder; onChange: () => void }) {
+function Order({ order, hub, onChange }: { order: ClubOrder; hub: string; onChange: () => void }) {
   const [tracking, setTracking] = useState<Tracking | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
@@ -74,15 +74,14 @@ function Order({ order, onChange }: { order: ClubOrder; onChange: () => void }) 
   const pickup = tracking?.pickup;
 
   return (
-    <li className="space-y-3 rounded-2xl border border-border/60 p-4">
+    <li className="space-y-3 rounded-[1.25rem] border border-border/60 bg-card p-4 shadow-sm">
       <div className="flex gap-3">
         <ClubPicture image={order.cover} alt="" className="size-16 shrink-0 rounded-xl" />
         <div className="min-w-0 flex-1">
           <Link href={itemHref(order.batch_id)} className="block truncate text-sm font-extrabold text-foreground underline-offset-2 hover:underline">{order.name}</Link>
           <p className="text-xs text-muted-foreground">{countOf(order.units, 'unit')}{order.option ? `, ${order.option}` : ''} · {clubDay(order.ordered_at)}</p>
-          <p className="mt-0.5 text-sm font-bold tabular-nums text-foreground">{money(order.total_minor)}</p>
+          <p className="mt-1 flex flex-wrap items-center justify-between gap-2"><span className="text-sm font-bold tabular-nums text-foreground">{money(order.total_minor)}</span><span className="shrink-0 rounded-full bg-card-muted px-3 py-1 text-xs font-bold text-foreground">{ORDER_STATUS[order.status] ?? 'In progress'}</span></p>
         </div>
-        <span className="h-fit shrink-0 rounded-full bg-card-muted px-3 py-1 text-xs font-bold text-foreground">{ORDER_STATUS[order.status] ?? 'In progress'}</span>
       </div>
       {order.status === 'reserved' && order.payment_id ? (
         <>
@@ -98,7 +97,7 @@ function Order({ order, onChange }: { order: ClubOrder; onChange: () => void }) 
         </div>
       ) : null}
       {pickup?.collected_at && !pickup.confirmed_at ? <Button type="button" variant="secondary" className="w-full" onClick={() => void send('club_confirm_received')}>I received it</Button> : null}
-      {live && order.timeline ? <details><summary className="flex min-h-11 cursor-pointer items-center text-sm font-bold text-orange-text">Track this shipment</summary><div className="pt-2"><Timeline steps={order.timeline} /></div></details> : null}
+      {live && order.timeline ? <details><summary className="flex min-h-11 cursor-pointer items-center text-sm font-bold text-orange-text">Track this shipment</summary><div className="pt-2"><Timeline steps={order.timeline} hub={hub} /></div></details> : null}
       {order.batch_state === 'PAYMENT_OPEN' && (order.status === 'paid' || order.status === 'reserved') ? (
         asking ? (
           <div className="space-y-2 rounded-2xl bg-card-muted/60 p-4" role="group" aria-label="Cancel this order">
@@ -119,18 +118,6 @@ function Order({ order, onChange }: { order: ClubOrder; onChange: () => void }) 
   );
 }
 
-export function ClubOrders() {
-  const [state, setState] = useState<{ data: ClubOrder[] | null; error: string | null }>({ data: null, error: null });
-  const load = useCallback(async () => setState(await clubLoad(ordersSchema, 'club_my_orders')), []);
-  useEffect(() => {
-    void load();
-  }, [load]);
-  if (state.error) return <Problem text="Your orders could not load." onRetry={() => void load()} />;
-  if (!state.data?.length) return null;
-  return (
-    <section id="orders" className={panel} aria-labelledby="club-orders">
-      <h2 id="club-orders" className="mb-3 text-base font-extrabold text-foreground">Your orders</h2>
-      <ul className="grid grid-cols-1 gap-3 xl:grid-cols-2">{state.data.map((o) => <Order key={o.id} order={o} onChange={() => void load()} />)}</ul>
-    </section>
-  );
+export function ClubOrders({ orders, hub, onChange }: { orders: readonly ClubOrder[]; hub: string; onChange: () => void }) {
+  return <ul aria-label="Your orders" className="grid grid-cols-1 gap-3 xl:grid-cols-2">{orders.map((o) => <Order key={o.id} order={o} hub={hub} onChange={onChange} />)}</ul>;
 }

@@ -1,8 +1,9 @@
 'use client';
 
 import { countOf } from '@askalert/core';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button, Sheet } from '@askalert/ui';
+import { WhatsAppGlyph } from '../auth/security-icons';
 import { clubCall, clubLoad, clubRead, clubSchema, countdownText, groupSchema, joinCodeSchema, type Club, type ClubGroup, type ClubSide, type JoinCode } from '../../lib/app/club';
 import { deviceId } from '../../lib/auth/account-security';
 import { getWhatsAppUrl } from '../../lib/site';
@@ -97,22 +98,35 @@ export function JoinByCode({ club, onChange }: { club: Club; onChange: () => voi
   );
 }
 
-export function GroupStep({ group }: { group: ClubGroup }) {
-  if (group.status === 'off') return null;
-  if (!group.link) return <p role="status" className="text-sm font-semibold text-foreground">Your group link will arrive soon. It will show here.</p>;
+/** The way into the WhatsApp group. The link itself is never written on the page. */
+export function GroupButton({ group }: { group: ClubGroup | null }) {
+  if (!group || group.status === 'off') return null;
+  if (!group.link) return <p role="status" className="w-full text-sm font-semibold">Your group link will arrive soon.</p>;
   return (
-    <div className="space-y-2">
-      <a href={group.link} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" className="inline-flex min-h-11 items-center justify-center rounded-full bg-orange-500 px-5 text-sm font-bold text-navy-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Join WhatsApp group</a>
-      <p className="select-all break-all text-sm text-muted-foreground">{group.link}</p>
-      <p className="text-sm text-muted-foreground">{GROUP_RULE}</p>
-    </div>
+    <a href={group.link} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-full bg-orange-500 px-4 text-sm font-bold text-navy-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-surface"><WhatsAppGlyph className="size-4" />Club group</a>
   );
+}
+
+/** The member's group, asked for once. Null while loading, and for a club without WhatsApp joining. */
+export function useClubGroup(club: Club | null | undefined): ClubGroup | null {
+  const [group, setGroup] = useState<ClubGroup | null>(null);
+  const side = club?.joined && club.by_code ? club.side : null;
+  useEffect(() => {
+    if (!side) return setGroup(null);
+    let live = true;
+    void clubRead(groupSchema, 'my_club_group', { p_side: side }).then((found) => live && setGroup(found));
+    return () => {
+      live = false;
+    };
+  }, [side]);
+  return group;
 }
 
 export function LeaveText({ side }: { side: ClubSide }) {
   return (
     <ul className="list-disc space-y-1 pl-5 text-sm text-foreground">
       <li>Your {side === 'export' ? 'saved products' : 'wishlist'} and club alerts stop.</li>
+      {side === 'import' ? <li>Your interest in shipments you have not ordered from is withdrawn.</li> : null}
       <li>Orders you already paid for continue until they are complete.</li>
       <li>You can join again later with a new code.</li>
       <li>You must leave the WhatsApp group yourself. We cannot do that for you.</li>
@@ -120,17 +134,10 @@ export function LeaveText({ side }: { side: ClubSide }) {
   );
 }
 
-export function ClubMember({ club, onChange }: { club: Club; onChange: () => void }) {
-  const [group, setGroup] = useState<ClubGroup | null>(null);
+export function LeaveClub({ club, onChange }: { club: Club; onChange: () => void }) {
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const load = useCallback(async () => {
-    if (club.by_code) setGroup(await clubRead(groupSchema, 'my_club_group', { p_side: club.side }));
-  }, [club.by_code, club.side]);
-  useEffect(() => {
-    void load();
-  }, [load]);
   const leave = async () => {
     setBusy(true);
     const res = await clubCall('club_leave', { p_side: club.side });
@@ -142,9 +149,7 @@ export function ClubMember({ club, onChange }: { club: Club; onChange: () => voi
   };
   return (
     <>
-      <p className="text-sm font-extrabold text-foreground">You have joined{club.level === 'ivy' ? '. You are an Ivy Club Member.' : ''}</p>
-      {group ? <GroupStep group={group} /> : null}
-      <Button type="button" variant="ghost" className="-ml-5" onClick={() => setAsking(true)}>Leave the club</Button>
+      <Button type="button" variant="secondary" className="min-h-11 w-full" onClick={() => setAsking(true)}>Leave the club</Button>
       <Sheet open={asking} onOpenChange={setAsking} title="Leave the club?">
         <div className="space-y-4">
           <LeaveText side={club.side} />

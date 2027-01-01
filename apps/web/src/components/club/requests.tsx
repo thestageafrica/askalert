@@ -98,12 +98,14 @@ export function ProductRequests() {
     void load();
   }, [load]);
   return (
-    <section id="request" className={panel} aria-labelledby="club-request">
-      <h2 id="club-request" className="text-base font-extrabold text-foreground">Ask for a product</h2>
-      <p className="mb-4 mt-1 text-sm text-muted-foreground">Tell us what to look for. When enough members want it, we plan a shipment.</p>
-      <Form onSent={() => void load()} />
-      {state?.error ? <div className="mt-4"><Problem text={state.error} onRetry={() => void load()} /></div> : null}
-      {state?.data?.length ? <div className="mt-6 space-y-2"><h3 className="text-sm font-bold text-foreground">Your requests</h3>{state.data.map((r) => <RequestItem key={r.id} request={r} />)}</div> : null}
+    <section id="request" aria-labelledby="club-request" className="space-y-4">
+      <div className="rounded-[1.25rem] border-2 border-dashed border-border p-4">
+        <h2 id="club-request" className="text-base font-extrabold text-foreground">Looking for something else?</h2>
+        <p className="mt-1 text-sm text-muted-foreground">Tell us the product. When enough members want it, we plan a shipment.</p>
+      </div>
+      <div className={panel}><Form onSent={() => void load()} /></div>
+      {state?.error ? <Problem text={state.error} onRetry={() => void load()} /> : null}
+      {state?.data?.length ? <div className="space-y-2"><h3 className="text-sm font-bold text-foreground">Your requests</h3>{state.data.map((r) => <RequestItem key={r.id} request={r} />)}</div> : null}
     </section>
   );
 }

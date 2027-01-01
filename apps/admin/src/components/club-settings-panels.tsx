@@ -40,7 +40,7 @@ export function ClubSettings({ side, overview, onSaved }: { side: 'import' | 'ex
   return (
     <Panel title="Page text, fee and pickup">
       <form className="space-y-6" noValidate onSubmit={(event) => { event.preventDefault(); void save(); }}>
-        <FormSection title="Members’ page">
+        <FormSection title="Home card and joining card">
           <Input label="Headline" value={form.headline} maxLength={120} onChange={(event) => setForm({ ...form, headline: event.target.value })} />
           <Input label="Joining fee, naira" inputMode="numeric" hint="Taken once from credit. 0 is free." value={form.fee} onChange={(event) => setForm({ ...form, fee: event.target.value })} />
           <LongText label="Introduction" value={form.intro} max={600} rows={3} onChange={(intro) => setForm({ ...form, intro })} />
@@ -53,6 +53,33 @@ export function ClubSettings({ side, overview, onSaved }: { side: 'import' | 'ex
           </FormSection>
         ) : null}
         <SaveBar dirty={dirty} busy={busy} errors={errors} />
+      </form>
+    </Panel>
+  );
+}
+
+/** The city in "Arrived at the … hub" and "collect in …". Super admin only, and each change is recorded. */
+export function ClubHub({ hub, onSaved }: { hub: string; onSaved: () => Promise<void> }) {
+  const [name, setName] = useState(hub);
+  const [reason, setReason] = useState('');
+  const [notice, setNotice] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    setBusy(true);
+    const res = await clubAdminCall('admin_save_club_hub', { p_name: name, p_reason: reason });
+    setBusy(false);
+    setNotice(res.error ? clubError(res.error) : 'Saved. New messages and the members’ pages use it now. Messages already sent keep the old name.');
+    if (res.error) return;
+    setReason('');
+    await onSaved();
+  };
+  return (
+    <Panel title="Pickup hub" description="The city members read, for example “Arrived at the Lagos hub”. The address is under Pickup and refunds.">
+      <form className="grid gap-3 sm:grid-cols-2" onSubmit={(event) => { event.preventDefault(); void save(); }}>
+        <Input label="City of the hub" value={name} maxLength={40} onChange={(event) => setName(event.target.value)} />
+        <Input label="Reason" value={reason} maxLength={200} onChange={(event) => setReason(event.target.value)} />
+        <div className="sm:col-span-2"><Button type="submit" loading={busy} disabled={name.trim() === hub || name.trim().length < 2 || reason.trim().length < 5}>Save hub</Button></div>
+        {notice ? <Notice className="sm:col-span-2">{notice}</Notice> : null}
       </form>
     </Panel>
   );

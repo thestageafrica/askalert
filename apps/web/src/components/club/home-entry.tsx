@@ -6,12 +6,12 @@ import { accessSchema, clubRead, clubSchema, openSchema, type Club, type ClubBat
 import { ShipmentSlider } from './shipment-slider';
 
 const STEPS: Record<ClubSide, string[]> = {
-  import: ['Show interest in a product. It costs nothing.', 'Pay only when the shipment opens.', 'Follow it here and collect in Lagos.'],
+  import: ['Show interest in a product. It costs nothing.', 'Pay only when the shipment opens.', 'Follow it here and collect in {hub}.'],
   export: ['Tell us what you produce or sell.', 'We contact you when buyers ask for it.'],
 };
 
 /** Ivy Club on a home screen. The words are the ones staff wrote for this side of the club. */
-export function ClubHomePanel({ side, club, batches }: { side: ClubSide; club: Pick<Club, 'headline' | 'intro' | 'joined'>; batches: ClubBatch[] }) {
+export function ClubHomePanel({ side, club, batches }: { side: ClubSide; club: Pick<Club, 'headline' | 'intro' | 'joined' | 'hub'>; batches: ClubBatch[] }) {
   const home = side === 'export' ? '/vendor/club/' : '/app/club/';
   const id = `club-home-${side}`;
   return (
@@ -31,7 +31,7 @@ export function ClubHomePanel({ side, club, batches }: { side: ClubSide; club: P
           <ol className={cn('grid gap-3', side === 'import' && 'sm:grid-cols-3')}>
             {STEPS[side].map((step, i) => (
               <li key={step} className="flex items-start gap-3 rounded-2xl border border-surface/15 bg-surface/5 p-4 text-sm font-semibold leading-snug">
-                <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-orange-500 text-xs font-extrabold text-navy-900">{i + 1}</span>{step}
+                <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-orange-500 text-xs font-extrabold text-navy-900">{i + 1}</span>{step.replace('{hub}', club.hub)}
               </li>
             ))}
           </ol>

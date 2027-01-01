@@ -192,6 +192,7 @@ export const ACTIONS = {
   admin_save_club_pickup: SUPER,
   admin_save_club_product: OPS,
   admin_save_club_settings: SUPER,
+  admin_save_club_hub: SUPER,
   admin_save_club_supplier: SUPER,
   admin_set_club_rate: SUPER,
   admin_set_club_tester: SUPER,

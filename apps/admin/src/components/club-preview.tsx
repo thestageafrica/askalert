@@ -32,7 +32,7 @@ export function ClubPreview({ id, onClose }: { id: string; onClose: () => void }
     });
   }, [id]);
   const p = state?.data;
-  const lines: [string, number][] = p?.price ? [['Goods and AskAlert’s service', p.price.unit_minor], ['Share of shipping', p.price.shipping_minor], ['Duties', p.price.duties_minor], ['Handling in Lagos', p.price.handling_minor], ['VAT on AskAlert’s fee only', p.price.vat_minor], ['Total', p.price.total_minor]] : [];
+  const lines: [string, number][] = p?.price ? [['Goods and AskAlert’s service', p.price.unit_minor], ['Share of shipping', p.price.shipping_minor], ['Duties', p.price.duties_minor], ['Handling at the hub', p.price.handling_minor], ['VAT on AskAlert’s fee only', p.price.vat_minor], ['Total', p.price.total_minor]] : [];
   return (
     <Panel title="Preview as a member" description="What the member’s page shows. Buttons are left out." actions={<Button type="button" variant="secondary" onClick={onClose}>Close preview</Button>}>
       {!state ? <LoadingRows rows={3} /> : null}

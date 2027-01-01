@@ -11,6 +11,8 @@ export const overviewSchema = z.object({
   /** Import only, and only for the roles that may change them. */
   waiting_for_link: z.number().default(0),
   pickup_info: z.string().nullish(),
+  /** The city of the pickup hub, in the texts members read. */
+  hub: z.string().default('Lagos'),
   refund_reserve_pct: z.coerce.number().nullish(),
   export_interest: z.array(z.object({ role: z.string(), category: z.string(), state: z.string(), people: z.number().int() })),
 });
@@ -114,7 +116,7 @@ export function dollarsToCents(text: string): number | null {
 }
 
 export const STEP_NAMES: Record<string, string> = {
-  ordered: 'Ordered from the supplier', warehouse: 'At the supplier warehouse', consolidated: 'Packed with the shipment', shipped: 'Shipped', customs: 'In customs', arrived_hub: 'Arrived at the Lagos hub', ready_for_pickup: 'Ready for pickup',
+  ordered: 'Ordered from the supplier', warehouse: 'At the supplier warehouse', consolidated: 'Packed with the shipment', shipped: 'Shipped', customs: 'In customs', arrived_hub: 'Arrived at the pickup hub', ready_for_pickup: 'Ready for pickup',
 };
 export const STATE_NAMES: Record<string, string> = {
   DRAFT: 'Draft', INTEREST: 'Open for interest', GATE_READY: 'Enough interest', PAYMENT_OPEN: 'Payment open', UNDER_TARGET: 'Below target', LOCKED: 'Filled', ORDERED: 'Ordered', IN_TRANSIT: 'In transit', ARRIVED_HUB: 'Arrived',
@@ -139,6 +141,7 @@ const ERRORS: [RegExp, string][] = [
   [/case_not_open/, 'This case is already settled. Refresh the list.'],
   [/policy_off/, 'The uncollected goods switch is off.'],
   [/days_invalid/, 'Use between 1 and 90 days.'],
+  [/hub_invalid/, 'Use the name of a city: letters, spaces and dashes only, 2 to 40.'],
   [/reason_required/, 'Write a reason of at least 5 characters.'],
   [/group_link_invalid/, 'Use a WhatsApp group invite link that starts with https://chat.whatsapp.com/.'],
   [/group_invalid/, 'Check the name and notes. The link itself must not be in them.'],

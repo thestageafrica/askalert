@@ -12,7 +12,7 @@ import { ClubBatchPanel } from './club-batch-panel';
 import { ClubGroupsPanel } from './club-groups';
 import { ClubLists } from './club-lists';
 import { ClubProducts } from './club-products';
-import { ClubFigures, ClubRate, ClubSettings, ClubTesters } from './club-settings-panels';
+import { ClubFigures, ClubHub, ClubRate, ClubSettings, ClubTesters } from './club-settings-panels';
 import { ShipmentEditor } from './club-shipment-form';
 import { ClubBusinessesPanel, ClubClaimsPanel, ClubRequestsPanel, ClubReviewsPanel } from './club-words';
 import { EmptyState, ErrorState, FilterChips, LoadingRows, Notice, PageHeader, Panel, StatusBadge } from './admin-ui';
@@ -123,7 +123,7 @@ export function ClubAdminView() {
               {overview.export_interest.length ? <ul className="divide-y divide-border text-sm">{overview.export_interest.map((r) => <li key={`${r.role}:${r.category}:${r.state}`} className="flex justify-between gap-3 py-2"><span>{r.category}, {r.state} ({r.role})</span><span className="font-bold tabular-nums">{r.people}</span></li>)}</ul> : <EmptyState title="No interest yet" />}
             </Panel>
           ) : null}
-          {now === 'settings' ? <>{boss ? <ClubSettings side={side} overview={overview} onSaved={load} /> : null}{side === 'import' ? <ClubRate edits={boss} onSaved={load} /> : null}{boss ? <ClubTesters count={overview.testers} onSaved={load} /> : null}</> : null}
+          {now === 'settings' ? <>{boss ? <ClubSettings side={side} overview={overview} onSaved={load} /> : null}{boss && side === 'import' ? <ClubHub hub={overview.hub} onSaved={load} /> : null}{side === 'import' ? <ClubRate edits={boss} onSaved={load} /> : null}{boss ? <ClubTesters count={overview.testers} onSaved={load} /> : null}</> : null}
         </div>
       )}
     </div>

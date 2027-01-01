@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { countOf } from '@askalert/core';
 import { Button, cn } from '@askalert/ui';
-import { MILESTONES, STAGES, clubCall, clubDay, countdownText, itemHref, type ClubDeadline, type ClubItem, type ClubProgress, type ClubSaving, type ClubSide, type ClubStep } from '../../lib/app/club';
+import { STAGES, clubCall, clubDay, countdownText, itemHref, milestoneName, type ClubDeadline, type ClubItem, type ClubProgress, type ClubSaving, type ClubSide, type ClubStep } from '../../lib/app/club';
 import { money } from '../../lib/app/usage';
 
 export const panel = 'rounded-3xl border border-border/60 bg-card p-5 shadow-sm';
@@ -48,10 +48,10 @@ export function SavingNote({ saving }: { saving: ClubSaving }) {
   return <p className="text-xs text-muted-foreground"><span className="font-bold text-foreground">{money(saving.saving_minor)} less</span> than {saving.compared_with}, checked on {clubDay(saving.checked_on)}</p>;
 }
 
-export function CostLines({ price, unit }: { price: NonNullable<ClubItem['price']>; unit: string }) {
+export function CostLines({ price, unit, hub }: { price: NonNullable<ClubItem['price']>; unit: string; hub: string }) {
   const lines: [string, number][] = [
     ['Goods and AskAlert’s service', price.unit_minor], ['Share of shipping', price.shipping_minor], ['Duties', price.duties_minor],
-    ['Handling in Lagos', price.handling_minor], ['VAT on AskAlert’s fee only', price.vat_minor],
+    [`Handling in ${hub}`, price.handling_minor], ['VAT on AskAlert’s fee only', price.vat_minor],
   ];
   return (
     <section className={panel} aria-labelledby="club-cost">
@@ -67,7 +67,7 @@ export function CostLines({ price, unit }: { price: NonNullable<ClubItem['price'
   );
 }
 
-export function Timeline({ steps }: { steps: readonly ClubStep[] }) {
+export function Timeline({ steps, hub }: { steps: readonly ClubStep[]; hub: string }) {
   return (
     <ol className="space-y-0">
       {steps.map((s, i) => (
@@ -77,7 +77,7 @@ export function Timeline({ steps }: { steps: readonly ClubStep[] }) {
             {i < steps.length - 1 ? <span className={cn('w-0.5 flex-1', s.state === 'done' ? 'bg-orange-500' : 'bg-border')} /> : null}
           </span>
           <div className="pb-4">
-            <p className={cn('text-sm font-semibold', s.state === 'later' ? 'text-muted-foreground' : 'text-foreground')}>{MILESTONES[s.step] ?? s.step}<span className="sr-only">{s.state === 'done' ? ', done' : s.state === 'next' ? ', next' : ', not yet'}</span></p>
+            <p className={cn('text-sm font-semibold', s.state === 'later' ? 'text-muted-foreground' : 'text-foreground')}>{milestoneName(s.step, hub)}<span className="sr-only">{s.state === 'done' ? ', done' : s.state === 'next' ? ', next' : ', not yet'}</span></p>
             <p className="text-xs text-muted-foreground">{s.at ? clubDay(s.at) : s.expected ? `Expected ${clubDay(s.expected)}` : 'Date to follow'}{s.note ? `. ${s.note}` : ''}</p>
           </div>
         </li>

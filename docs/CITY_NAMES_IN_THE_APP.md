@@ -11,7 +11,7 @@ There is one setting today: **Admin, Usage costs and limits, Plug Track, Area na
 | `plug_share_text` | "trusted vendors in Lekki" | **Done.** No city; `{area}` is optional |
 | `buyer_list_request_timeline_pre97` | "Usually 1 to 2 hours in Lekki." | **Done.** "Usually 1 to 2 hours." |
 | `admin_prize_fulfil` | "Your prize is ready for pickup in Lekki" | The pickup place, from a setting |
-| `club_status_notice`, `admin_add_club_milestone` | "arrived at the Lagos hub" | The hub's name, from Ivy Club settings |
+| `club_status_notice`, `admin_add_club_milestone` | "arrived at the Lagos hub" | **Done** (migration 548). The hub name in Ivy Club, Settings |
 | `request_build_summary` | ", Lagos" after the area | The state of the area, from the areas table |
 
 ## In the app people use
@@ -24,7 +24,7 @@ There is one setting today: **Admin, Usage costs and limits, Plug Track, Area na
 | `components/auth/auth-shell.tsx`, `app/vendor/profile/page.tsx` | "Ask. Alert. Delivered. · Lagos Nigeria" |
 | `components/app/help-view.tsx` | **Done.** "A person on our team reads it" |
 | `components/app/prize-claim.tsx`, `lib/plug/prize.ts` | "pick it up in Lekki" |
-| `components/club/home-entry.tsx`, `components/club/parts.tsx` | Lagos hub |
+| `components/club/home-entry.tsx`, `components/club/parts.tsx` | Lagos hub. **Done** (migration 548) |
 | `components/auth/consent-fields.tsx` | "product tips and Lagos launch updates" (consent wording: needs the lawyer) |
 | `components/app/become-vendor-view.tsx`, `app/app/become-a-vendor/page.tsx` | "Lekki and Victoria Island" |
 | `lib/auth/story-slides.ts` | The sign-in story |

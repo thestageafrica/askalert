@@ -2,8 +2,7 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Button, Input, Skeleton } from '@askalert/ui';
-import { AppHeader } from './app-header';
-import { ClubIntro, Faq, card } from './club-shared';
+import { ClubControls, ClubHeader, Faq, JoinCard, card } from './club-shared';
 import Link from 'next/link';
 import { ClubPicture } from '../club/club-picture';
 import { Problem, WishButton } from '../club/parts';
@@ -111,14 +110,14 @@ export function ClubExportView() {
 
   return (
     <div>
-      <AppHeader title="Ivy Club: Export" subtitle="Nigerian goods to buyers abroad. Coming soon." />
+      <ClubHeader side="export" club={club} eyebrow="Ivy Club · Export" title="Sell Nigerian products in bulk" line="Coming soon. Nothing is sold here yet." />
       <div className="space-y-5 py-5">
         {!state ? <Skeleton className="h-40 w-full rounded-3xl" /> : null}
         {state?.error ? <Problem text={state.error} onRetry={() => void load()} /> : null}
         {club ? (
           <>
             <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 lg:items-start">
-              <ClubIntro club={club} onChange={() => void load()} />
+              {club.joined ? <ClubControls club={club} onChange={() => void load()} /> : <JoinCard club={club} onChange={() => void load()}>{club.intro}</JoinCard>}
               <InterestForm saved={club.interest} onSaved={() => void load()} />
             </div>
             <Showcase items={items} />

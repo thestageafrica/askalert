@@ -71,6 +71,22 @@ export function MyIdChip({ dark = false }: { dark?: boolean }) {
   return <div className="min-h-7">{code === 'loading' ? null : <IdChip dark={dark} label="ID" code={code} />}</div>;
 }
 
+/** "Your Ivy ID IVY-XXXXX" with a copy icon, on the navy top of the club pages. The line keeps its height while the ID loads. */
+export function MyClubId() {
+  const { user } = useAuth();
+  const userId = user?.id ?? null;
+  const [code, setCode] = useState<string | null>(null);
+  useEffect(() => {
+    if (!userId) return undefined;
+    let live = true;
+    void loadMyIds(userId, 'club').then((ids) => live && setCode(ids?.club ?? null));
+    return () => {
+      live = false;
+    };
+  }, [userId]);
+  return <div className="min-h-12"><p className="mb-1 text-xs text-surface/75">Your Ivy ID</p>{code ? <IdChip dark label="" code={code} /> : null}</div>;
+}
+
 /** Both IDs as small chips on the dark menu header. The line keeps its height while they load, so nothing below moves. */
 export function MyIdChipsView({ ids }: { ids: Ids | null }) {
   return (

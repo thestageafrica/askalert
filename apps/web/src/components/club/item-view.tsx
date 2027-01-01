@@ -1,5 +1,6 @@
 'use client';
 
+import { countOf } from '@askalert/core';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
@@ -80,7 +81,7 @@ function Order({ item, onChange }: { item: ClubItem; onChange: () => void }) {
         <>
           <Button type="button" size="lg" className="w-full" loading={busy} disabled={!allowed} onClick={() => void interest(units)}>{item.mine ? 'Update my interest' : 'I am interested'}</Button>
           {item.mine ? <Button type="button" variant="ghost" className="w-full" disabled={busy} onClick={() => void interest(0)}>Withdraw my interest</Button> : null}
-          <p className="text-xs text-muted-foreground">About {money(total)} for {units}. Showing interest costs nothing and is not an order.</p>
+          <p className="text-xs text-muted-foreground">About {money(total)} for {countOf(units, item.unit_label)}. Showing interest costs nothing and is not an order.</p>
         </>
       )}
       {notice ? <p role="status" className="text-sm font-semibold text-foreground">{notice}</p> : null}
@@ -117,11 +118,11 @@ export function ItemBody({ item, onChange, preview = false }: { item: ClubItem; 
           {!item.batch_id ? <p className="text-sm font-semibold text-foreground">{item.side === 'export' ? 'Export is not open. Nothing is sold here yet.' : 'No shipment of this is open. Save it and we will tell you when one opens.'}</p> : null}
           {preview ? null : <ShareButtons id={item.batch_id ?? item.product_id} side={item.side} name={item.name} />}
         </section>
-        {item.price ? <CostLines price={item.price} unit={item.unit_label} /> : null}
+        {item.price ? <CostLines price={item.price} unit={item.unit_label} hub={item.hub} /> : null}
         {item.timeline ? (
           <section className={panel}>
             <h2 className="mb-3 text-base font-extrabold text-foreground">Where the shipment is</h2>
-            <Timeline steps={item.timeline} />
+            <Timeline steps={item.timeline} hub={item.hub} />
             {item.delivery_from && item.delivery_to ? <p className="text-xs text-muted-foreground">Expected between {clubDay(item.delivery_from)} and {clubDay(item.delivery_to)}. Dates can move.</p> : null}
           </section>
         ) : null}
