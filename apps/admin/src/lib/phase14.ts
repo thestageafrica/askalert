@@ -4,6 +4,7 @@ export const featureSwitchesSchema = z.array(z.object({ key: z.string(), enabled
 export type FeatureSwitch = z.infer<typeof featureSwitchesSchema>[number];
 
 const SWITCH_NAMES: Record<string, string> = {
+  vendor_rate_cards_page: 'Old “Rate cards” page for vendors: it does not save, so it is hidden (prices are on the Services page)',
   blog_enabled: 'Blog: the public blog, the homepage section and “From AskAlert” in the apps',
   admin_mail_enabled: 'Admin mail: staff can write an email to one person, a few people or an audience',
   announcements_enabled: 'Announcements: bell notices, banners, popups and WhatsApp to people whose 24-hour window is open',
