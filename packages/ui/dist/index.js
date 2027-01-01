@@ -25,4 +25,5 @@ export { Skeleton } from './skeleton';
 export { ScrollArea } from './scroll-area';
 export { CAPTCHA_AGAIN_MESSAGE, CAPTCHA_CHECKING_MESSAGE, CAPTCHA_COMPLETE_MESSAGE, CAPTCHA_FAILED_MESSAGE, CAPTCHA_SLOW_MESSAGE, CAPTCHA_WAITING_MESSAGE, createCaptchaGate, } from './captcha-gate';
 export { TurnstileWidget, useTurnstile } from './turnstile';
+export { ANNOUNCEMENT_TYPES, AnnouncementPopup } from './announcement-popup';
 //# sourceMappingURL=index.js.map
