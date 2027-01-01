@@ -27,6 +27,8 @@ function database(answers: Partial<Record<Side, object | null>>) {
       files += 1;
       return new Response('bytes');
     }
+    // The menu and the footer have their own copy, kept for 5 minutes too.
+    if (url.endsWith('/public_site_frame')) return new Response('', { status: 500 });
     asked += 1;
     const found = answers[(JSON.parse(String(init?.body)) as { p_side: Side }).p_side];
     return found ? new Response(JSON.stringify(found)) : new Response('', { status: 500 });
@@ -78,7 +80,7 @@ describe('the public Export and Import pages', () => {
     expect(text).toContain('Ogun · Min. 500 kg');
     expect(text).toContain('Min. 50 yards');
     expect(text).toMatch(/Tell me when Export opens.*Can I buy now\?.*No, Export is not open yet.*needs an active vendor plan/s);
-    expect(text).not.toMatch(/₦|<script(?! ?>try)/);
+    expect(text).not.toMatch(/₦|<script(?!>try|>\(function\(\)\{var d=)/);
     const food = await (await get('/export/?category=Food')).text();
     expect([food.includes('Adire cloth'), food.includes('cocoa'), food.includes('noindex')]).toEqual([false, true, true]);
     expect(await (await get('/export/?category=%3Cscript%3E')).text()).toContain('Adire cloth');

@@ -28,6 +28,7 @@ const marketplace: NavItem[] = [
   { href: '/areas', label: 'Geography', icon: <MapIcon /> },
   { href: '/vendors', label: 'Vendors', icon: <UsersIcon /> },
   { href: '/public-pages', label: 'Public pages', icon: <PagesIcon /> },
+  { href: '/seo', label: 'SEO', icon: <PagesIcon /> },
 ];
 
 const whatsapp: NavItem[] = [

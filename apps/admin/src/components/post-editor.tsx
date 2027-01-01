@@ -5,7 +5,7 @@ import { Button, Input, Select, cn } from '@askalert/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { lagosTime } from '../lib/audience';
 import { contentUrl, uploadContent } from '../lib/content-media';
-import { BLOG_SITE, CATEGORY, POST_STATUS, askPosts, copySchema, linkSchema, postProblem, savedSchema, slugOf, stepsFor, type Post, type PostDesk } from '../lib/posts';
+import { BLOG_SITE, POST_STATUS, askPosts, copySchema, linkSchema, postProblem, savedSchema, slugOf, stepsFor, type Post, type PostDesk } from '../lib/posts';
 import { adminBrowserClient } from '../lib/supabase-browser';
 import { ConfirmDialog, Notice, PageHeader, Panel, StatusBadge } from './admin-ui';
 import { RichEditor } from './rich-editor';
@@ -43,7 +43,15 @@ function PictureField({ label, path, hint, jpeg = false, onChange }: { label: st
 
 const Check = ({ label, on, set }: { label: string; on: boolean; set: (on: boolean) => void }) => <label className="flex min-h-11 items-center gap-3 text-sm font-semibold text-foreground"><input type="checkbox" className="size-5 accent-orange-500" checked={on} onChange={(event) => set(event.target.checked)} />{label}</label>;
 
-export function PostEditor({ start, isSuper, writersPublish, limits, onBack }: { start: Post; isSuper: boolean; writersPublish: boolean; limits: PostDesk['limits']; onBack: () => void }) {
+export const searchLook = (title: string, description: string, path: string) => (
+  <div aria-label="How it may look on Google" className="rounded-2xl border border-border/60 bg-card p-4">
+    <p className="truncate text-xs text-muted-foreground">{BLOG_SITE.replace(/^https:\/\/|\/blog\/$/g, '')} › {path}</p>
+    <p className="mt-1 line-clamp-1 break-words text-lg font-semibold text-foreground">{title.length > 60 ? `${title.slice(0, 58)}…` : title}</p>
+    <p className="mt-0.5 line-clamp-2 break-words text-sm text-muted-foreground">{description.length > 158 ? `${description.slice(0, 156)}…` : description}</p>
+  </div>
+);
+
+export function PostEditor({ start, categories, isSuper, writersPublish, limits, onBack }: { start: Post; categories: PostDesk['categories']; isSuper: boolean; writersPublish: boolean; limits: PostDesk['limits']; onBack: () => void }) {
   const [post, setPost] = useState(start);
   const [tags, setTags] = useState(start.tags.join(', '));
   const [dirty, setDirty] = useState(false);
@@ -53,6 +61,7 @@ export function PostEditor({ start, isSuper, writersPublish, limits, onBack }: {
   const [step, setStep] = useState<string | null>(null);
   const [reason, setReason] = useState('');
   const [time, setTime] = useState('');
+  const [moveOk, setMoveOk] = useState(false);
   const [link, setLink] = useState<string | null>(null);
   const saving = useRef<Promise<Post | null> | null>(null);
   const latest = useRef({ post, tags });
@@ -129,9 +138,14 @@ export function PostEditor({ start, isSuper, writersPublish, limits, onBack }: {
           </Panel>
           <Panel title="Search and sharing" description="Leave these empty to use the title and the summary.">
             <div className="space-y-4">
-              <Input label="Search title" value={post.seo_title} maxLength={70} hint={`${post.seo_title.length} of 70`} onChange={(event) => change({ seo_title: event.target.value })} />
-              <Input label="Search description" value={post.seo_description} maxLength={170} hint={`${post.seo_description.length} of 170`} onChange={(event) => change({ seo_description: event.target.value })} />
-              <Input label="Address" value={post.slug} maxLength={80} disabled={post.published_at !== null} placeholder={slugOf(post.title)} hint={post.published_at ? 'The address of a post that was out does not change.' : `askalert.com/blog/${post.slug || slugOf(post.title)}/`} onChange={(event) => change({ slug: event.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-') })} />
+              {searchLook(`${post.seo_title || post.title || 'The title'} | AskAlert`, post.seo_description || post.excerpt || 'The summary shows here.', `blog › ${post.slug || slugOf(post.title) || 'address'}`)}
+              <Input label="Search title" value={post.seo_title} maxLength={70} hint={`${post.seo_title.length} of 70. Google shows about 60, with “| AskAlert” at the end.`} onChange={(event) => change({ seo_title: event.target.value })} />
+              <Input label="Search description" value={post.seo_description} maxLength={170} hint={`${post.seo_description.length} of 170. 70 to 155 reads best.`} onChange={(event) => change({ seo_description: event.target.value })} />
+              <Input label="Address" value={post.slug} maxLength={80} disabled={post.published_at !== null && !moveOk} placeholder={slugOf(post.title)} hint={post.published_at && !moveOk ? 'People may have shared this address.' : `askalert.com/blog/${post.slug || slugOf(post.title)}/`} onChange={(event) => change({ slug: event.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-') })} />
+              {post.published_at && isSuper && !moveOk ? <Button variant="ghost" onClick={() => setMoveOk(true)}>Change the address</Button> : null}
+              {moveOk && post.slug !== start.slug ? <Notice tone="warning">The post moves to the new address when you save. Old links still open it, and search engines take some days to follow.</Notice> : null}
+              <Input label="Canonical address" value={post.canonical} maxLength={250} placeholder="https://" hint="Only when this post was first published on another site. Otherwise leave it empty." onChange={(event) => change({ canonical: event.target.value.trim() })} />
+              <Check label="Keep this post out of Google and Bing" on={post.noindex} set={(noindex) => change({ noindex })} />
               <PictureField label="Share picture" path={post.share_image} jpeg hint="For WhatsApp and Facebook. Empty uses the cover." onChange={(share_image) => change({ share_image })} />
             </div>
           </Panel>
@@ -141,7 +155,7 @@ export function PostEditor({ start, isSuper, writersPublish, limits, onBack }: {
             <div className="space-y-4">
               <PictureField label="Cover picture" path={post.cover} hint="A wide picture, 16 by 9. It is made small for you." onChange={(cover) => change({ cover })} />
               <Input label="What the cover shows" value={post.cover_alt} maxLength={200} onChange={(event) => change({ cover_alt: event.target.value })} />
-              <Select label="Category" value={post.category} options={Object.entries(CATEGORY).map(([value, label]) => ({ value, label }))} onChange={(event) => change({ category: event.target.value as Post['category'] })} />
+              <Select label="Category" value={post.category} options={categories.map((c) => ({ value: c.slug, label: c.name }))} onChange={(event) => change({ category: event.target.value })} />
               <Input label="Tags" value={tags} hint="With commas, up to 8." maxLength={260} onChange={(event) => { edits.current += 1; setTags(event.target.value); setDirty(true); }} />
               <Input label="By" value={post.byline} maxLength={60} onChange={(event) => change({ byline: event.target.value })} />
               {isSuper ? <><Check label="Pin to the top of the blog" on={post.pinned} set={(pinned) => change({ pinned })} /><Check label="Show first on the homepage" on={post.featured} set={(featured) => change({ featured })} /></> : null}

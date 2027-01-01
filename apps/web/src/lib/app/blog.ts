@@ -3,13 +3,16 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { authClient } from '../auth/supabase-auth';
 
-const card = z.object({ slug: z.string(), title: z.string(), excerpt: z.string(), category: z.enum(['news', 'tips', 'vendor_stories', 'plug']), cover: z.string(), cover_alt: z.string(), minutes: z.number(), published_at: z.string().nullable() });
+const card = z.object({ slug: z.string(), title: z.string(), excerpt: z.string(), category: z.string(), category_name: z.string().optional(), cover: z.string(), cover_alt: z.string(), minutes: z.number(), published_at: z.string().nullable() });
 export type BlogCard = z.infer<typeof card>;
 const mine = z.object({ on: z.boolean(), posts: z.array(card.extend({ new: z.boolean() })), unread: z.boolean(), plug: card.nullable() });
 export type MyBlog = z.infer<typeof mine>;
 const full = card.extend({ body: z.string(), byline: z.string(), related: z.array(card) });
 export type BlogPost = z.infer<typeof full>;
-const list = z.object({ on: z.boolean(), posts: z.array(card) });
+const kinds = z.array(z.object({ slug: z.string(), name: z.string() }));
+export type BlogKind = z.infer<typeof kinds>[number];
+const list = z.object({ on: z.boolean(), posts: z.array(card), total: z.number(), categories: kinds });
+export type PostList = { on: boolean; posts: BlogCard[]; more: boolean; total: number; categories: BlogKind[] };
 
 const FRESH_MS = 15 * 60 * 1000;
 const NONE: MyBlog = { on: false, posts: [], unread: false, plug: null };
@@ -38,9 +41,9 @@ export async function blogOpened(): Promise<void> {
 }
 
 /** Up to 12 posts, and whether there are more. */
-export async function loadPosts(page: number): Promise<{ on: boolean; posts: BlogCard[]; more: boolean } | null> {
-  const found = await ask('blog_list', { p_category: null, p_page: page }, list);
-  return found && { on: found.on, posts: found.posts.slice(0, 12), more: found.posts.length > 12 };
+export async function loadPosts(page: number, category: string | null = null, query = ''): Promise<PostList | null> {
+  const found = await ask('blog_list', { p_category: category, p_page: page, p_query: query.trim() || null }, list);
+  return found && { ...found, posts: found.posts.slice(0, 12), more: found.posts.length > 12 };
 }
 
 export async function loadPost(slug: string): Promise<BlogPost | 'missing' | null> {

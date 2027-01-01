@@ -699,3 +699,8 @@ The newsletter (switch `newsletter_enabled`, off):
 - We keep the email address, where on the site it was typed, and the dates of joining, confirming and leaving. Should the Privacy page say so before the switch goes on?
 - The consent line is "We email rarely. Unsubscribe in one tap." A person is added only after pressing the button behind the link in the first email.
 - Each email must carry the company name and a postal address. The switch refuses to go on without an address.
+
+## Google Analytics on the public pages (H24, switch `site_analytics_enabled`, OFF)
+
+- The code refuses every kind of browser storage before Google's script starts, so no analytics cookie is set. Google still receives the page address, the browser type and, for a moment, the visitor's IP address.
+- Before it is turned on, the lawyer should say whether the Privacy Policy must name Google as a service that receives this, and whether visitors must be asked first under the Nigeria Data Protection Act.

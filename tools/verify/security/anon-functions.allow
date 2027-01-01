@@ -18,6 +18,8 @@ channel_public - the public /channel/ and /community/ pages open the WhatsApp Ch
 channel_click - counts one visit to those pages per day and place, up to 5,000 a day; keeps nothing about the visitor
 blog_list - the public /blog/ page and the homepage section list published posts, 12 to a page; empty while the switch is off, and without Plug Track posts while that is off
 blog_post - the public page of one published post and three related ones; nothing while the switch is off
+blog_moved - the new address of a published post that had another one before; nothing while the switch is off
+public_site_frame - the pages made by Cloudflare need the menu, the contact column staff typed, and the SEO words, verification tags and analytics id while their switches are on; the IndexNow key is public by design
 public_website - the public pages show the company contact details staff typed in Admin (empty ones left out), the floating WhatsApp button words while it is on, and four on/off flags; nothing about a person
 blog_sitemap - addresses and dates of published posts for search engines
 blog_preview - a post that is not out yet, only with the 64-character key from a link that a writer made; it ends after 7 days

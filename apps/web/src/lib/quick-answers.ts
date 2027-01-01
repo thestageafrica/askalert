@@ -1,0 +1,10 @@
+/** The questions on the homepage, also given to search engines as FAQ data. `staged` is on while bookings may be paid in parts. */
+export const quickAnswers = (staged: boolean): { id: string; q: string; a: string }[] => [
+  { id: 'checks', q: 'How do you check vendors?', a: 'Before a vendor is approved, our team checks a government photo ID, a selfie holding that ID, a passport photo and a home address. Registered businesses also show their CAC registration and proof of business address, and services that need a licence must show it.' },
+  { id: 'money', q: 'What happens to my money?', a: `You pay AskAlert once, through our payment partner Flutterwave. Your invoice shows the job price, the processing fee and VAT before you pay. AskAlert then pays the vendor. AskAlert is not a bank.${staged ? ' Where a booking offers it, you can choose how much the vendor gets when the job starts and how much after you confirm it is done.' : ''}` },
+  { id: 'cost', q: 'What does it cost me?', a: 'Asking is free, and there is a free plan. Paid plans give you more requests each month. When you book, the invoice shows the job price, a processing fee and VAT before you pay.' },
+  { id: 'whatsapp', q: 'Can I use WhatsApp?', a: 'Yes. Message AskAlert on WhatsApp to start, and we send you a link to continue in the app. Chat with vendors in the app is on every plan; chat with vendors on WhatsApp is on some plans.' },
+  { id: 'areas', q: 'Which areas do you cover?', a: 'We are starting in Lagos, Nigeria. The categories open now are listed above. More areas will follow as we grow carefully.' },
+  { id: 'wrong', q: 'What if something goes wrong?', a: 'Use Report a problem on the booking in the app, or message us. A person on our team looks at what both sides say and the evidence, and decides in line with our Terms and the booking terms.' },
+  { id: 'phone', q: 'Is my phone number shared?', a: 'Not by default. Phone numbers, emails and exact addresses are normally shared only once a booking is confirmed. Before that, we may hide them in messages.' },
+];

@@ -51,6 +51,7 @@ import { phoneHashSecret, pilotAllowlist } from './pilot-allowlist.ts';
 import { HANDLED_JOB_TYPES } from './job-types.ts';
 import { drainBookingWhatsApp } from './booking-deliveries.ts';
 import { drainPlanEmails } from './plan-emails.ts';
+import { pingIndex } from './index-ping.ts';
 import { drainStaffMail } from './staff-mail.ts';
 import { drainVendorAlerts } from './vendor-alert-deliveries.ts';
 import { runPayoutStatusChecks, runPayoutTransfers } from './payout-transfers.ts';
@@ -1481,6 +1482,9 @@ Deno.serve(async (request) => {
     await raiseJobAlert(client, 'staff_mail', 'drain_error');
     staffMail = { ok: false, error: code.slice(0, 120) };
   }
+
+  // New, moved and removed posts, told to Bing while staff saved a key. Never in the way of anything else.
+  await pingIndex(client, SITE_URL).catch(() => safeLog({ event: 'index_ping_error', code: 'not_sent' }));
 
   // Safety alerts to vendors (payout account changed).
   let vendorAlerts: unknown = null;

@@ -16,7 +16,7 @@ export const homeClubSchema = z.object({
 });
 export type HomeClub = z.infer<typeof homeClubSchema>;
 
-const postSchema = z.object({ slug: z.string().regex(/^[a-z0-9-]+$/), title: z.string(), category: z.enum(['news', 'tips', 'vendor_stories', 'plug']), minutes: z.number(), cover: z.string().url(), alt: z.string() });
+const postSchema = z.object({ slug: z.string().regex(/^[a-z0-9-]+$/), title: z.string(), category: z.string(), category_name: z.string().optional(), minutes: z.number(), cover: z.string().url(), alt: z.string() });
 export type Post = z.infer<typeof postSchema>;
 // An older blog function sends no `on`: then the blog counts as on when it has posts.
 const latestSchema = z.object({ on: z.boolean().optional(), posts: z.array(postSchema) });

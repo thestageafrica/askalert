@@ -5,7 +5,7 @@
  * function and cached there. Nothing shows while the blog is off or has no posts. On wide screens the first post is large.
  */
 import { cn } from '@askalert/ui';
-import { CATEGORY_LOOK, CATEGORY_NAME } from '../../lib/blog/pages';
+import { categoryLook, categoryName } from '../../lib/blog/pages';
 import { useSiteExtras, type Post } from '../../lib/site-extras';
 import { ArrowRightIcon, ClockIcon } from '../site/icons';
 
@@ -19,7 +19,7 @@ function Card({ post, big }: { post: Post; big: boolean }) {
         <img src={post.cover} alt={post.alt} width={1280} height={720} loading="lazy" decoding="async" className={cn('w-full bg-card-muted object-cover transition duration-500 group-hover:scale-[1.03]', big ? 'aspect-video lg:absolute lg:inset-0 lg:aspect-auto lg:h-full' : 'aspect-video')} />
       </span>
       <span className={cn('flex flex-1 flex-col p-5 sm:p-6', big && 'lg:flex-none')}>
-        <span className={`inline-flex w-fit rounded-full px-3 py-1 text-xs font-bold ${CATEGORY_LOOK[post.category]}`}>{CATEGORY_NAME[post.category]}</span>
+        <span className={`inline-flex w-fit rounded-full px-3 py-1 text-xs font-bold ${categoryLook(post.category)}`}>{categoryName(post)}</span>
         <h3 className={cn('mt-3 break-words font-extrabold leading-snug tracking-tight text-foreground group-hover:underline group-hover:decoration-orange-500 group-hover:underline-offset-4', big ? 'text-xl sm:text-2xl' : 'text-lg')}>{post.title}</h3>
         <span className="mt-auto flex items-center gap-1.5 pt-4 text-sm text-muted-foreground">
           <ClockIcon size={16} aria-hidden /> {post.minutes} min read

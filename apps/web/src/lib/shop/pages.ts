@@ -2,7 +2,7 @@
 import { formatNaira } from '../../../../../packages/payments/src/money';
 import { countOf } from '../../../../../packages/core/src/plural';
 import { escapeRich as esc } from '../../../../../packages/core/src/rich-text';
-import { page, type Shell } from '../blog/pages';
+import { band, page, type Shell } from '../blog/pages';
 
 export type Side = 'export' | 'import';
 export type Picture = { path: string; small: string };
@@ -56,9 +56,9 @@ const minimum = (item: ShopItem) => countOf(item.min_order, item.unit);
 const note = `<p class="mt-6 flex items-start gap-3 rounded-2xl border border-chart-2/40 bg-chart-2/10 p-4 text-sm text-foreground"><span class="shrink-0">${icon(INFO, 'size-5')}</span>${NOTE}</p>`;
 const asks = (rows: readonly (readonly [string, string])[]) => `<div class="mt-8 divide-y divide-border ${CARD} px-4">${rows.map(([ask, reply]) => `<details class="group"><summary class="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 text-sm font-bold text-foreground ${FOCUS} [&::-webkit-details-marker]:hidden">${ask}<span class="shrink-0 group-open:rotate-180">${icon(DOWN, 'size-5')}</span></summary><p class="pb-4 text-sm text-muted-foreground">${reply}</p></details>`).join('')}</div>`;
 
-const hero = (side: Side, open: boolean) => `<section class="bg-navy-950 text-surface"><div class="mx-auto w-full max-w-6xl px-4 py-10 lg:py-16"><p class="text-xs font-bold uppercase tracking-widest text-orange-400">${TEXT[side].label}</p>`
-  + `<h1 class="mt-2 max-w-2xl text-balance text-3xl font-extrabold tracking-tight lg:text-5xl">${TEXT[side].title}</h1><p class="mt-3 max-w-xl text-surface/85">${TEXT[side].line}${side === 'export' && !open ? ' Coming soon.' : ''}</p>`
-  + `${side === 'export' ? `<p class="mt-5"><a href="/app/club/export/" class="${BUTTON}">${open ? 'Open the app' : 'Tell me when Export opens'}</a></p>` : ''}</div></section>`;
+const hero = (side: Side, open: boolean) => band(`<p class="text-xs font-extrabold uppercase tracking-[0.2em] text-orange-400">${TEXT[side].label}</p>`
+  + `<h1 class="mt-3 max-w-3xl text-balance text-4xl font-extrabold tracking-tight sm:text-5xl">${TEXT[side].title}</h1><p class="mt-4 max-w-xl text-lg text-surface/80">${TEXT[side].line}${side === 'export' && !open ? ' Coming soon.' : ''}</p>`
+  + `${side === 'export' ? `<p class="mt-5"><a href="/app/club/export/" class="${BUTTON}">${open ? 'Open the app' : 'Tell me when Export opens'}</a></p>` : ''}`);
 
 const pills = (names: string[], chosen: string | null) => `<nav aria-label="Categories"><ul class="-mx-4 mt-8 flex gap-2 overflow-x-auto px-4 pb-1">${[null, ...names].map((name) => `<li class="shrink-0"><a href="/export/${name ? `?category=${encodeURIComponent(name)}` : ''}"${name === chosen ? ' aria-current="page"' : ''} class="inline-flex min-h-11 items-center rounded-full border px-4 text-sm font-bold ${FOCUS} ${name === chosen ? 'border-orange-500 bg-orange-500 text-navy-900' : 'border-border text-foreground hover:border-orange-500'}">${name ? esc(name) : 'All'}</a></li>`).join('')}</ul></nav>`;
 

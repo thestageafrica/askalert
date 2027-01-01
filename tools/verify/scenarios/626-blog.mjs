@@ -66,7 +66,7 @@ export const tests = [
     async run(ctx) {
       const { rows } = await ctx.admin.query(`select p.oid::regprocedure::text as sig, p.proname, (select coalesce(string_agg('null::' || format_type(t, null), ', ' order by o), '') from unnest(p.proargtypes) with ordinality u(t, o)) as args
         from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname like 'admin\\_%' and p.prokind = 'f' and p.prorettype <> 'trigger'::regtype and has_function_privilege('authenticated', p.oid, 'execute')`);
-      const theirs = new Set(['admin_posts', 'admin_post_open', 'admin_post_save', 'admin_post_revision', 'admin_post_status', 'admin_post_preview', 'admin_save_blog_settings', 'admin_list_my_roles']);
+      const theirs = new Set(['admin_posts', 'admin_post_open', 'admin_post_save', 'admin_post_revision', 'admin_post_status', 'admin_post_preview', 'admin_save_blog_settings', 'admin_list_my_roles', 'admin_posts_trash', 'admin_posts_untrash']);
       const got = [];
       for (const f of rows) {
         if (theirs.has(f.proname)) continue;
@@ -104,7 +104,7 @@ export const tests = [
       const ok = await save(ctx, ctx.boss, made.id, post({ version, title: 'A good title now', slug: 'my-own-words' }));
       await step(ctx, ctx.boss, made.id, 'publish');
       const later = await save(ctx, ctx.boss, made.id, post({ version: ok.version + 1, title: 'Another title', slug: 'other' }));
-      assert.equal(later.slug, 'my-own-words', 'the address of a post that was out never changes');
+      assert.equal(later.slug, 'other', 'a super admin may move a post that was out; the old address leads to it (scenario 644)');
       await assert.rejects(save(ctx, ctx.boss, made.id, post({ version: later.version, cover: '' })), /cover_needed/);
       await assert.rejects(save(ctx, ctx.boss, made.id, post({ version: later.version }), true), /post_locked/);
       await step(ctx, ctx.boss, made.id, 'archive');

@@ -8,8 +8,8 @@
  * Nothing here is logged, no cookie is set or read, and no secret key is used.
  */
 import { publicSite } from '@askalert/core';
-import { messagePage, type Shell } from '../blog/pages';
-import { SAFE, answer, ask, html, styles, type BlogEnv } from '../blog/serve';
+import { messagePage } from '../blog/pages';
+import { SAFE, answer, ask, html, ruled, shellOf, type BlogEnv } from '../blog/serve';
 import { closes, detailPath, itemPage, percent, picturePath, price, shopPage, shopSitemap, unitsLine, type Shop, type ShopItem, type Side } from './pages';
 
 const FRESH_SECONDS = 300;
@@ -94,16 +94,14 @@ export async function handleShop(side: Side, request: Request, env: BlogEnv, wai
     shop = await shopOf(side, env, url.origin, waitUntil);
   } catch {
     if (part === 'sitemap.xml') return answer(shopSitemap(site, side, OFF), 'application/xml', 200, 'no-store');
-    return html(messagePage(await shell(env, url.origin, site), 'This page did not load', 'Please try again in a minute.'), 503, 'no-store');
+    return html(messagePage(await shellOf(env, url.origin, waitUntil), 'This page did not load', 'Please try again in a minute.'), 503, 'no-store');
   }
   if (part === 'sitemap.xml') return answer(shopSitemap(site, side, shop), 'application/xml');
-  const look = await shell(env, url.origin, site);
+  const look = await shellOf(env, url.origin, waitUntil);
   if (shop.page && part === '') {
     const asked = url.searchParams.get('category');
-    return html(shopPage(look, side, shop, side === 'export' && shop.items.some((item) => item.category === asked) ? asked : null));
+    return ruled(html(shopPage(look, side, shop, side === 'export' && shop.items.some((item) => item.category === asked) ? asked : null)), look.frame);
   }
   const item = shop.page && part === 'detail' ? shop.items.find((one) => one.ref === url.searchParams.get('id')) : undefined;
-  return item ? html(itemPage(look, side, shop, item)) : html(messagePage(look, 'This page is not here', 'It may have closed, or the address may have a mistake in it.'), 404);
+  return item ? ruled(html(itemPage(look, side, shop, item)), look.frame) : html(messagePage(look, 'This page is not here', 'It may have closed, or the address may have a mistake in it.'), 404);
 }
-
-const shell = async (env: BlogEnv, origin: string, site: string): Promise<Shell> => ({ site, images: '', ...(await styles(env, origin)) });
