@@ -22,7 +22,6 @@ import { PayoutFeeSettings } from '../../components/payout-fee-settings';
 import { BookingPolicyPanel } from '../../components/booking-policy-panel';
 import { FeeLimitsPanel } from '../../components/fee-limits-panel';
 import { VisitPhotoSettingsPanel } from '../../components/visit-photo-panels';
-import { StaffPhotoPanel } from '../../components/staff-photo-panel';
 import { ReminderWhatsAppPanel } from '../../components/reminder-whatsapp-panel';
 import { AccountSecurityPanel } from '../../components/account-security-panel';
 import { TwoFactorResetPanel } from '../../components/two-factor-reset-panel';
@@ -41,8 +40,8 @@ export default function SettingsPage() {
       content: role === 'super_admin' ? <FeatureSwitchesPanel /> : <Notice tone="warning">Only a super admin can see and change these.</Notice>,
     },
     {
-      id: 'desk', label: 'Desk and sounds', finds: ['Desk hours and escalation', 'Notification sounds', 'Your staff photo'],
-      content: <><StaffPhotoPanel /><DeskSettingsPanel locked={deskLocked} /><SoundSettingsPanel /></>,
+      id: 'desk', label: 'Desk and sounds', finds: ['Desk hours and escalation', 'Notification sounds'],
+      content: <><DeskSettingsPanel locked={deskLocked} /><SoundSettingsPanel /></>,
     },
     {
       id: 'whatsapp', label: 'WhatsApp', finds: ['WhatsApp first-contact & free allowance', 'Vendor lead WhatsApp live', 'Visit reminders on WhatsApp', 'WhatsApp media', 'Unlink a test number'],

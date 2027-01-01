@@ -704,3 +704,11 @@ The newsletter (switch `newsletter_enabled`, off):
 
 - The code refuses every kind of browser storage before Google's script starts, so no analytics cookie is set. Google still receives the page address, the browser type and, for a moment, the visitor's IP address.
 - Before it is turned on, the lawyer should say whether the Privacy Policy must name Google as a service that receives this, and whether visitors must be asked first under the Nigeria Data Protection Act.
+
+## The security log and staff profiles (H25, switches `security_monitor_enabled` and `security_auto_block_enabled`, both OFF)
+
+- While the log is on, we keep internet (IP) addresses, a scrambled device number, the time and what was tried, for 90 days (`security_keep_days`). Then they are deleted. Short counting marks go sooner. An IP address is personal data.
+- A block by staff keeps the blocked address, device, account or scrambled phone number, with the reason, for as long as the block is in the list.
+- Should the Privacy page say that we keep IP addresses and device details for 90 days to protect accounts, and that we may block an address or account for safety? Please approve the words before the switch goes on.
+- A blocked person reads: "We cannot sign you in right now. If this looks wrong, write to us on the Contact page." Is that enough notice, and is a way to ask for a review needed?
+- Staff photos are public files: anyone with the address of the picture can open it. Buyers and vendors see them beside replies.

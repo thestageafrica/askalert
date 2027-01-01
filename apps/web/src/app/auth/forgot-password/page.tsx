@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { Button, Input, useTurnstile } from '@askalert/ui';
 import { AuthShell } from '../../../components/auth/auth-shell';
-import { FORGOT_ANSWER, SIGN_IN_LOCKED, recovery } from '../../../lib/auth/account-security';
+import { FORGOT_ANSWER, SIGN_IN_LOCKED, recovery, securityMessage } from '../../../lib/auth/account-security';
 import { WhatsAppReset } from '../../../components/auth/whatsapp-reset';
 import { clearHandedOffEmail, handedOffEmail } from '../../../lib/auth/email-handoff';
 
@@ -31,7 +31,7 @@ export default function ForgotPasswordPage() {
     );
     setLoading(false);
     if (!reply) return;
-    setNotice(!reply.error ? FORGOT_ANSWER : reply.error === 'locked' ? SIGN_IN_LOCKED : 'That did not work. Try again.');
+    setNotice(!reply.error ? FORGOT_ANSWER : reply.error === 'locked' ? SIGN_IN_LOCKED : reply.error === 'blocked' ? securityMessage('blocked') : 'That did not work. Try again.');
   };
 
   return (

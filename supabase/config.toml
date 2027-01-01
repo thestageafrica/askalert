@@ -137,6 +137,10 @@ verify_jwt = false
 [functions.plug-code]
 verify_jwt = false
 
+# Staff only: the session, its second step and the staff role are checked inside; "drain" needs the cron secret.
+[functions.admin-push]
+verify_jwt = false
+
 # Public by design: the newsletter box has no session. Turnstile first; the check action reads the session and needs a super admin.
 [functions.newsletter]
 verify_jwt = false

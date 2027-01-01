@@ -52,6 +52,7 @@ export async function handleIngest(request: Request, deps: IngestDeps): Promise<
   if (!(await secretsMatch(request.headers.get('x-askalert-webhook-secret'), deps.sharedSecret))) {
     const address = (request.headers.get('x-forwarded-for') ?? '').split(',')[0]!.trim() || 'unknown';
     if (!deps.limits.badSecret.take(address)) return json({ error: 'rate_limited' }, 429);
+    if (deps.client) await deps.client.rpc('security_note', { p_kind: 'bad_webhook', p_ip: address === 'unknown' ? '' : address, p_details: { from: 'ingest' } });
     return json({ error: 'invalid_shared_secret' }, 401);
   }
   if (!deps.limits.accepted.take('all')) return json({ error: 'rate_limited' }, 429);
@@ -71,6 +72,11 @@ export async function handleIngest(request: Request, deps: IngestDeps): Promise<
   }
 
   const source = String(body.source ?? '');
+  // The Worker tells us about calls with a wrong signature. Only who and which provider, never what was sent.
+  if (source === 'security') {
+    if (deps.client) await deps.client.rpc('security_note', { p_kind: 'bad_webhook', p_ip: String(body.ip ?? '').slice(0, 64), p_details: { from: String(body.from ?? '').slice(0, 20) } });
+    return json({ ok: true });
+  }
   if (source !== 'whatsapp' && source !== 'paystack' && source !== 'flutterwave') {
     return json({ error: 'invalid_source' }, 400);
   }

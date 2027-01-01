@@ -12,6 +12,8 @@ import { AdminNotificationProvider, NotificationBell, useAdminNotifications } fr
 import { FRESH_PAGES, menuCount, menuCountWords } from '../lib/menu-counts';
 import { MenuCountsProvider, useMenuCounts } from './menu-counts';
 import { RetiredSecretsNotice } from './retired-secrets-notice';
+import { SecurityBell, SecurityProvider, useSecurity } from './security-bell';
+import { StaffAvatar, StaffFacesProvider, useStaffFaces } from './staff-avatar';
 
 type NavItem = {
   href: string;
@@ -49,6 +51,7 @@ const operations: { title: string; items: NavItem[] }[] = [
     { href: '/avatars', label: 'Profile photos', icon: <PersonIcon /> },
   ] },
   { title: 'Safety checks', items: [
+    { href: '/security', label: 'Security', icon: <ShieldIcon /> },
     { href: '/trust', label: 'Trust center', icon: <AlertIcon /> },
     { href: '/messages-review', label: 'Messages under review', icon: <AlertIcon /> },
     { href: '/media-checks', label: 'Media being checked', icon: <AlertIcon /> },
@@ -106,7 +109,11 @@ export function AdminShell({ children }: { children: ReactNode }) {
   return (
     <AdminNotificationProvider>
       <MenuCountsProvider>
-        <AdminShellFrame>{children}</AdminShellFrame>
+        <StaffFacesProvider>
+          <SecurityProvider>
+            <AdminShellFrame>{children}</AdminShellFrame>
+          </SecurityProvider>
+        </StaffFacesProvider>
       </MenuCountsProvider>
     </AdminNotificationProvider>
   );
@@ -119,7 +126,9 @@ function AdminShellFrame({ children }: { children: ReactNode }) {
   const writer = role === 'content_writer';
   const { user, signOut, supabaseConfigured } = useAdminAuth();
   const emailLabel = user?.email?.split('@')[0] ?? 'Admin';
-  const initials = emailLabel.slice(0, 2).toUpperCase();
+  const face = useStaffFaces().find(user?.id);
+  const { bell } = useSecurity();
+  const myName = face?.name || emailLabel;
   const [menuOpen, setMenuOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const { counts, opened } = useMenuCounts();
@@ -128,8 +137,8 @@ function AdminShellFrame({ children }: { children: ReactNode }) {
   const whatsappNav = whatsapp.map((item) =>
     item.href === '/whatsapp' ? { ...item, badge: attention, badgeWords: `${attention} waiting` } : item,
   );
-  const allowed = (item: NavItem) => mayOpenPage(role, item.href);
-  const counted = (item: NavItem): NavItem => ({ ...item, badge: menuCount(counts, item.href), badgeWords: menuCountWords(counts, item.href) });
+  const allowed = (item: NavItem) => mayOpenPage(role, item.href) && (item.href !== '/security' || bell.allowed);
+  const counted = (item: NavItem): NavItem => item.href === '/security' && bell.allowed ? { ...item, badge: bell.unread, badgeWords: `${bell.unread} new` } : ({ ...item, badge: menuCount(counts, item.href), badgeWords: menuCountWords(counts, item.href) });
   const operationsNav = operations
     .map((group) => ({ ...group, items: group.items.filter((item) => allowed(item) && (item.href !== '/staff' || role === 'super_admin')).map(counted) }))
     .filter((group) => group.items.length > 0);
@@ -274,6 +283,7 @@ function AdminShellFrame({ children }: { children: ReactNode }) {
 
           <div className="flex shrink-0 items-center gap-2">
             {writer ? null : <><div className="hidden md:block"><FindById /></div><NotificationBell tone="header" /></>}
+            <SecurityBell />
             <div className="relative" ref={profileRef}>
               <button
                 type="button"
@@ -282,12 +292,10 @@ function AdminShellFrame({ children }: { children: ReactNode }) {
                 aria-expanded={profileOpen}
                 onClick={() => setProfileOpen((value) => !value)}
               >
-                <span className="flex size-8 items-center justify-center rounded-full bg-navy-900 text-[11px] font-extrabold text-orange-400 lg:bg-navy-950">
-                  {initials}
-                </span>
+                <StaffAvatar name={myName} seed={user?.id} photo={face?.photo} />
                 <span className="hidden min-w-0 text-left sm:block">
-                  <span className="block truncate text-xs font-bold text-surface lg:text-foreground">
-                    {user?.email ?? 'Local admin'}
+                  <span className="block max-w-40 truncate text-xs font-bold text-surface lg:text-foreground">
+                    {myName}
                   </span>
                   <span className="block text-[10px] font-semibold uppercase tracking-wide text-orange-400 lg:text-orange-text">
                     {roleLabels[role]}
@@ -298,16 +306,24 @@ function AdminShellFrame({ children }: { children: ReactNode }) {
 
               {profileOpen ? (
                 <div className="absolute right-0 z-50 mt-2 w-[min(18rem,calc(100vw-1.5rem))] overflow-hidden rounded-2xl border border-border bg-card shadow-lg">
-                  <div className="border-b border-border px-4 py-3">
-                    <p className="truncate text-sm font-extrabold text-foreground">
-                      {user?.email ?? 'Local admin'}
-                    </p>
-                    <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-wide text-orange-text">
-                      {roleLabels[role]}
-                    </p>
+                  <div className="flex items-center gap-3 border-b border-border px-4 py-3">
+                    <StaffAvatar name={myName} seed={user?.id} photo={face?.photo} size="lg" />
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-extrabold text-foreground">{myName}</p>
+                      <p className="truncate text-xs text-muted-foreground">{user?.email ?? 'Local admin'}</p>
+                      <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-wide text-orange-text">{face?.title || roleLabels[role]}</p>
+                    </div>
                   </div>
-                  <div className={cn('p-1.5', writer && 'hidden')}>
-                    <Link
+                  <div className="p-1.5">
+                    <Link href="/profile/" className="flex min-h-11 items-center gap-2.5 rounded-xl px-3 text-sm font-semibold text-foreground hover:bg-surface-subtle" onClick={() => setProfileOpen(false)}>
+                      <PersonIcon />
+                      My profile
+                    </Link>
+                    <Link href="/profile/?tab=alerts" className="flex min-h-11 items-center gap-2.5 rounded-xl px-3 text-sm font-semibold text-foreground hover:bg-surface-subtle" onClick={() => setProfileOpen(false)}>
+                      <GearIcon />
+                      Settings
+                    </Link>
+                    {writer ? null : <Link
                       href="/notifications"
                       className="flex min-h-11 items-center justify-between gap-3 rounded-xl px-3 text-sm font-semibold text-foreground hover:bg-surface-subtle"
                       onClick={() => setProfileOpen(false)}
@@ -321,15 +337,7 @@ function AdminShellFrame({ children }: { children: ReactNode }) {
                           {groups.length > 99 ? '99+' : groups.length}
                         </span>
                       ) : null}
-                    </Link>
-                    <Link
-                      href="/settings"
-                      className="flex min-h-11 items-center gap-2.5 rounded-xl px-3 text-sm font-semibold text-foreground hover:bg-surface-subtle"
-                      onClick={() => setProfileOpen(false)}
-                    >
-                      <GearIcon />
-                      Settings
-                    </Link>
+                    </Link>}
                   </div>
                   {supabaseConfigured ? (
                     <div className="border-t border-border p-1.5">
@@ -525,6 +533,14 @@ function BellIcon() {
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden>
       <path d="M6 9a6 6 0 1 1 12 0c0 3.5 1.5 5 2 6H4c.5-1 2-2.5 2-6Z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
       <path d="M10 19a2 2 0 0 0 4 0" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function ShieldIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden>
+      <path d="M12 3 5 6v5c0 4.6 3 8 7 10 4-2 7-5.4 7-10V6l-7-3Z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
     </svg>
   );
 }

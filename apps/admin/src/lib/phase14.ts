@@ -4,6 +4,9 @@ export const featureSwitchesSchema = z.array(z.object({ key: z.string(), enabled
 export type FeatureSwitch = z.infer<typeof featureSwitchesSchema>[number];
 
 const SWITCH_NAMES: Record<string, string> = {
+  security_monitor_enabled: 'Security: watch for attacks and write them in the security log',
+  security_auto_block_enabled: 'Security: block by itself, only for detectors set to “Block by itself” (needs the security log on)',
+  admin_push_enabled: 'Push notices for staff: bell notices and security alerts on their own devices (needs the two ADMIN_VAPID keys on the server)',
   buyer_home_export_section: 'Ivy Club Export on the buyer home screen: “Made in Nigeria” with pictures, and the full list in the app',
   public_export_page: 'Public page askalert.com/export: anyone can look at Export products without signing in (needs Ivy Club on)',
   public_import_page: 'Public page askalert.com/import: anyone can look at open shipments without signing in (needs Ivy Club on)',

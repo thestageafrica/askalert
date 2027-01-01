@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@askalert/ui';
+import { securityMessage } from '../../lib/auth/account-security';
 import { askAlertWhatsAppDigits } from '../../lib/auth/phone';
 import { countdown, countdownAnnouncement, secondsUntil, WHATSAPP_CODE_SECONDS } from '../../lib/auth/second-step-ui';
 import { whileVisible } from '../../lib/while-visible';
@@ -122,7 +123,7 @@ export function WhatsAppLogin({ start, check, onDone }: { start: () => Promise<W
     return (
       <div className="space-y-3">
         <p role="alert" className="text-sm font-semibold text-notice-danger-text">
-          {sent.code === 'locked' ? 'Too many tries. Wait and try again later.' : 'WhatsApp sign-in could not start. Try again.'}
+          {sent.code === 'locked' ? 'Too many tries. Wait and try again later.' : sent.code === 'blocked' ? securityMessage('blocked') : 'WhatsApp sign-in could not start. Try again.'}
         </p>
         <Button type="button" variant="ghost" className="min-h-11 w-full" onClick={() => void begin()}>
           Get a new code

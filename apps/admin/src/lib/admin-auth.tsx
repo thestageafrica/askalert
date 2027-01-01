@@ -19,6 +19,7 @@ import { adminRpc } from './admin-rpc';
 import { adminBrowserClient } from './supabase-browser';
 import {
   ADMIN_IDLE_MS,
+  adminDeviceId,
   isAdminIdle,
   touchAdminActivity,
 } from './admin-session';
@@ -74,11 +75,29 @@ type SecurityReply = {
   need?: string | null;
   session?: { access_token: string; refresh_token: string };
   recovery_codes?: string[];
+  devices?: unknown;
 };
 
-async function accountSecurity(client: NonNullable<ReturnType<typeof adminBrowserClient>>, body: Record<string, string>): Promise<SecurityReply> {
-  const { data, error } = await client.functions.invoke('account-security', { body });
+export async function accountSecurity(client: NonNullable<ReturnType<typeof adminBrowserClient>>, body: Record<string, string>): Promise<SecurityReply> {
+  const { data, error } = await client.functions.invoke('account-security', { body: { device: adminDeviceId(), ...body } });
   return error || !data ? { ok: false } : (data as SecurityReply);
+}
+
+const BLOCKED = 'We cannot sign you in right now. Ask another super admin, or write to support@askalert.com.';
+type SignedIn = { user: AdminUser | null; error: string | null };
+/** Through the sign-in function, which counts wrong tries and knows who is blocked. Straight to Supabase only when that function cannot be reached. */
+async function passwordSignIn(client: NonNullable<ReturnType<typeof adminBrowserClient>>, email: string, password: string, captchaToken?: string): Promise<SignedIn> {
+  const { data, error } = await client.functions.invoke('auth-sign-in', { body: { identifier: email, password, captcha_token: captchaToken ?? '', device: adminDeviceId() } });
+  const reply = data as SecurityReply | null;
+  if (error || !reply) {
+    const direct = await client.auth.signInWithPassword({ email, password, options: { captchaToken } });
+    return { user: direct.data.user, error: direct.error?.message ?? null };
+  }
+  if (!reply.ok || !reply.session) {
+    return { user: null, error: reply.code === 'blocked' ? BLOCKED : reply.code === 'locked' ? 'Too many tries. Wait a while, then try again.' : reply.code === 'captcha_required' ? 'Complete the check, then try again.' : 'Email or password is not right.' };
+  }
+  const set = await client.auth.setSession(reply.session);
+  return { user: set.data.user, error: set.error?.message ?? null };
 }
 
 const AdminAuthContext = createContext<AdminAuthContextValue | null>(null);
@@ -279,23 +298,21 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
       }
       try {
         setMfaChecked(false);
-        const { data, error } = await client.auth.signInWithPassword({
-          email: email.trim(),
-          password,
-          options: { captchaToken },
-        });
-        if (error || !data.user) {
-          return { error: error?.message ?? 'Sign in failed.' };
+        const signed = await passwordSignIn(client, email.trim(), password, captchaToken);
+        if (signed.error || !signed.user) {
+          return { error: signed.error ?? 'Sign in failed.' };
         }
-        setUser({ id: data.user.id, email: data.user.email });
+        setUser({ id: signed.user.id, email: signed.user.email });
         touchAdminActivity();
         const nextRole = await refreshRoles();
         if (!nextRole) {
+          const status = await accountSecurity(client, { action: 'status' });
+          if (status.code !== 'blocked') await adminRpc(client, 'security_admin_refused');
           // This browser only: a non-admin who tried the admin site keeps their other devices signed in.
           await client.auth.signOut({ scope: 'local' });
           setUser(null);
           return {
-            error:
+            error: status.code === 'blocked' ? BLOCKED :
               'This account is not an AskAlert admin. Ask a super admin to invite you, then try again.',
           };
         }

@@ -40,6 +40,7 @@ const MESSAGES: Record<string, string> = {
   too_many_sends: 'You have had three codes. Wait 10 minutes, then try again.',
   wrong_recovery_code: 'That recovery code is not right, or it has been used.',
   locked: 'Too many tries. Wait a while, then try again.',
+  blocked: 'We cannot do this right now. If this looks wrong, write to us on the Contact page.',
   active_booking: 'You have a paid booking that is not finished. You can remove the number after it is done.',
   no_number: 'There is no WhatsApp number on this account.',
   wait: 'We just sent a code. Wait a minute before asking for another.',
@@ -58,6 +59,8 @@ export function securityMessage(code: string | undefined): string {
 
 export const SIGN_IN_FAILED = 'That did not work. Check your details and try again.';
 export const SIGN_IN_LOCKED = 'Too many tries. Wait a while, then try again. On a shared network it can take up to an hour.';
+
+export const SIGN_IN_BLOCKED = 'We cannot sign you in right now. If this looks wrong, write to us on the Contact page.';
 
 const DEVICE_KEY = 'askalert.auth.device';
 
@@ -96,7 +99,7 @@ export async function signInByIdentifier(identifier: string, password: string, c
     body: { identifier, password, captcha_token: captchaToken ?? '', device: deviceId() },
   });
   const reply = data as { ok?: boolean; code?: string; session?: { access_token: string; refresh_token: string } } | null;
-  if (error || !reply?.ok || !reply.session) return { error: reply?.code === 'locked' ? SIGN_IN_LOCKED : SIGN_IN_FAILED };
+  if (error || !reply?.ok || !reply.session) return { error: reply?.code === 'locked' ? SIGN_IN_LOCKED : reply?.code === 'blocked' ? SIGN_IN_BLOCKED : SIGN_IN_FAILED };
   const set = await client.auth.setSession(reply.session);
   return { error: set.error ? SIGN_IN_FAILED : null };
 }

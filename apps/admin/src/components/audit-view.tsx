@@ -13,6 +13,7 @@ import { EmptyState, ErrorState, FILTER_FIELD_CLASS, FilterChips, LoadingRows, N
 import { FOCUS } from './on-this-page';
 import { RecordPayments } from './payments/payment-links';
 import { RecordCode, RecordPeople } from './record-code';
+import { StaffFaceOf } from './staff-avatar';
 import { useUrlFilter } from './url-filters';
 
 const DAY_MS = 86_400_000;
@@ -97,7 +98,7 @@ export function AuditRow({ entry, startOpen = false }: { entry: AuditEntry; star
         <KindIcon kind={entryKind(entry)} />
         <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
           <span className="block text-sm"><Sentence text={entryText(entry)} /></span>
-          <span className="block text-xs text-muted-foreground">{whoText(entry)} · {entry.n > 1 ? `${timeOf(entry.since)} to ${timeOf(entry.at)}` : timeOf(entry.at)}</span>
+          <span className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground"><StaffFaceOf who={entry.actor} /><span>{whoText(entry)} · {entry.n > 1 ? `${timeOf(entry.since)} to ${timeOf(entry.at)}` : timeOf(entry.at)}</span></span>
         </span>
         <svg aria-hidden viewBox="0 0 24 24" className={cn('mt-1 size-5 shrink-0 text-muted-foreground transition-transform', open && 'rotate-180')} fill="none" stroke="currentColor" strokeWidth="2"><path d="m6 9 6 6 6-6" /></svg>
       </button>

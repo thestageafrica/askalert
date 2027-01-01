@@ -13,6 +13,7 @@ const OWN_ACTIONS_KEY = 'askalert.admin.ownActions';
 const SOURCES = {
   general: '/sound/general-notification.mp3',
   chat: '/sound/chat-notification.mp3',
+  security: '/sound/security-alert.mp3',
 } as const;
 
 export type SoundKind = keyof typeof SOURCES;
@@ -221,6 +222,7 @@ const heard = new Set<string>();
 let channel: BroadcastChannel | null = null;
 let generalAudio: HTMLAudioElement | null = null;
 let chatAudio: HTMLAudioElement | null = null;
+let securityAudio: HTMLAudioElement | null = null;
 
 function browserLock(): SoundLockStore {
   return {
@@ -253,6 +255,10 @@ function audioFor(kind: SoundKind): HTMLAudioElement | null {
     if (!generalAudio) generalAudio = new Audio(SOURCES.general);
     return generalAudio;
   }
+  if (kind === 'security') {
+    if (!securityAudio) securityAudio = new Audio(SOURCES.security);
+    return securityAudio;
+  }
   if (!chatAudio) chatAudio = new Audio(SOURCES.chat);
   return chatAudio;
 }
@@ -274,6 +280,19 @@ export function unlockAdminSounds(): void {
     .catch(() => {
       // The click still records the choice. The next gesture can retry playback.
     });
+}
+
+/** The security alert has its own on/off and volume (kept on the account), plays over other sounds, and in one tab only. */
+export function playSecuritySound(eventId: string, volume: number): void {
+  if (!soundUnlocked() || heard.has(eventId)) return;
+  heard.add(eventId);
+  if (!tryClaimSoundEvent(browserLock(), eventId, Date.now())) return;
+  bus()?.postMessage({ eventId });
+  const audio = audioFor('security');
+  if (!audio) return;
+  audio.volume = clampVolume(volume);
+  audio.currentTime = 0;
+  void audio.play().catch(() => undefined);
 }
 
 function showDesktopNotification(title: string, body: string): void {

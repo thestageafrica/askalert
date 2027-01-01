@@ -66,7 +66,8 @@ describe('handleRequest', () => {
   });
 
   const fetchImpl: typeof fetch = vi.fn(async (input, init) => {
-    forwarded.push({ url: String(input), init });
+    // A report to the security log is not the message going through.
+    if (!String(init?.body).startsWith('{"source":"security"')) forwarded.push({ url: String(input), init });
     return new Response('{}', { status: 200 });
   }) as unknown as typeof fetch;
 
@@ -250,7 +251,8 @@ describe('handleRequest', () => {
 describe('webhook hardening', () => {
   let forwarded: Array<{ body: string }>;
   const fetchImpl = (async (_input: unknown, init?: RequestInit) => {
-    forwarded.push({ body: String(init?.body) });
+    // A report to the security log is not the message going through.
+    if (!String(init?.body).startsWith('{"source":"security"')) forwarded.push({ body: String(init?.body) });
     return new Response('{}', { status: 200 });
   }) as typeof fetch;
   beforeEach(() => {
@@ -279,6 +281,17 @@ describe('webhook hardening', () => {
     );
     expect(meta.status).toBe(413);
     expect(forwarded).toHaveLength(0);
+  });
+
+  it('tells the security log about a wrong signature, with the address and never the message', async () => {
+    const sent: { url: string; body: string }[] = [];
+    const fetchImpl = (async (url: string, init: RequestInit) => { sent.push({ url, body: String(init.body) }); return new Response('{}'); }) as unknown as typeof fetch;
+    const late: Promise<unknown>[] = [];
+    const call = (later?: (work: Promise<unknown>) => void) => handleRequest(new Request('https://hooks.test/flutterwave', { method: 'POST', headers: { 'content-type': 'application/json', 'verif-hash': 'wrong', 'cf-connecting-ip': '102.89.0.9' }, body: '{"secret":"text"}' }), env, { fetchImpl, limits: workerLimits(), later });
+    expect((await call()).status).toBe(401);
+    expect(sent).toEqual([{ url: env.SUPABASE_FUNCTION_URL, body: JSON.stringify({ source: 'security', from: 'flutterwave', ip: '102.89.0.9' }) }]);
+    expect((await call((work) => late.push(work))).status).toBe(401);
+    expect(late).toHaveLength(1);
   });
 
   it('cuts off an address that keeps sending bad signatures', async () => {

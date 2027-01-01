@@ -19,6 +19,8 @@ export type WorkerDeps = {
   dedupe?: DedupeStore;
   fetchImpl?: typeof fetch;
   limits?: WorkerLimits;
+  /** Keeps a report going after the answer. */
+  later?: (work: Promise<unknown>) => void;
 };
 
 /** Per address, per minute, in this isolate: a flood is slowed, and repeated bad signatures are cut off sooner. */
@@ -34,6 +36,20 @@ function json(data: unknown, status = 200): Response {
     status,
     headers: { 'content-type': 'application/json' },
   });
+}
+
+/** Tells the security log that somebody sent a call with a wrong signature: the address and the provider, never the message. */
+async function reportBadSignature(env: EdgeWebhookEnv, address: string, from: string, fetchImpl: typeof fetch = fetch): Promise<void> {
+  if (!env.SUPABASE_FUNCTION_URL || !env.WEBHOOK_SHARED_SECRET) return;
+  await fetchImpl(env.SUPABASE_FUNCTION_URL, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'x-askalert-webhook-secret': env.WEBHOOK_SHARED_SECRET,
+      ...(env.SUPABASE_ANON_KEY ? { apikey: env.SUPABASE_ANON_KEY, Authorization: `Bearer ${env.SUPABASE_ANON_KEY}` } : {}),
+    },
+    body: JSON.stringify({ source: 'security', from, ip: address }),
+  }).catch(() => undefined);
 }
 
 export async function handleRequest(
@@ -67,7 +83,12 @@ export async function handleRequest(
   const rawBody = new TextDecoder().decode(bytes);
   const counted = async (answer: Promise<Response>): Promise<Response> => {
     const response = await answer;
-    if (response.status === 401) limits.badSignature.take(address);
+    if (response.status === 401) {
+      limits.badSignature.take(address);
+      const report = reportBadSignature(env, address, path.slice(1), deps.fetchImpl);
+      if (deps.later) deps.later(report);
+      else await report;
+    }
     return response;
   };
 
@@ -135,7 +156,7 @@ export async function handleRequest(
 }
 
 export default {
-  async fetch(request: Request, env: EdgeWebhookEnv): Promise<Response> {
-    return handleRequest(request, env);
+  async fetch(request: Request, env: EdgeWebhookEnv, ctx?: { waitUntil: (work: Promise<unknown>) => void }): Promise<Response> {
+    return handleRequest(request, env, ctx ? { later: (work) => ctx.waitUntil(work) } : {});
   },
 };

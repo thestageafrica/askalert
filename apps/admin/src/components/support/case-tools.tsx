@@ -10,6 +10,7 @@ import { can } from '../../lib/permissions';
 import { adminBrowserClient } from '../../lib/supabase-browser';
 import { dueLabel, fetchRelated, supportAction, type AdminSupportCase, type SupportQueue, type SupportRelated } from '../../lib/support-admin';
 import { FILTER_FIELD_CLASS, Notice, StatusBadge } from '../admin-ui';
+import { StaffFaceOf } from '../staff-avatar';
 
 const when = (iso: string) => new Date(iso).toLocaleString('en-NG', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Lagos' });
 const textLink = 'inline-flex min-h-11 items-center text-sm font-bold text-orange-text underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500';
@@ -54,6 +55,7 @@ export function CaseTools({ item, staff, onChanged, onOpen }: { item: AdminSuppo
           <label htmlFor={`assignee-${item.id}`} className="mb-1 block text-xs font-semibold text-muted-foreground">
             Who has it
           </label>
+          <div className="flex items-center gap-2"><StaffFaceOf who={item.assignee?.id} size="md" />
           <select id={`assignee-${item.id}`} value={item.assignee?.id ?? ''} disabled={busy || !mayAssign} onChange={(e) => assign(e.target.value)} className={cn(FILTER_FIELD_CLASS, 'w-full text-sm')}>
             <option value="">Nobody</option>
             {item.assignee && !staff.some((s) => s.id === item.assignee?.id) ? <option value={item.assignee.id}>{item.assignee.name}</option> : null}
@@ -62,7 +64,7 @@ export function CaseTools({ item, staff, onChanged, onOpen }: { item: AdminSuppo
                 {s.name}
               </option>
             ))}
-          </select>
+          </select></div>
         </div>
         {mayAssign && user && item.assignee?.id !== user.id && staff.some((s) => s.id === user.id) ? (
           <Button type="button" variant="secondary" className="min-h-11" disabled={busy} onClick={() => assign(user.id)}>
@@ -94,8 +96,8 @@ export function CaseTools({ item, staff, onChanged, onOpen }: { item: AdminSuppo
           {item.notes.map((n) => (
             <li key={n.id} className="rounded-xl border border-border/60 bg-card p-3 text-sm">
               <p className="whitespace-pre-line break-words">{n.body}</p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                {n.by} · {when(n.at)}
+              <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
+                <StaffFaceOf who={n.by} /> {n.by} · {when(n.at)}
               </p>
             </li>
           ))}

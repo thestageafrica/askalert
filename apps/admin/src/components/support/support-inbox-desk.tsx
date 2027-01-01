@@ -32,6 +32,7 @@ import type { Tone } from '../../lib/status-tone';
 import { CaseTools } from './case-tools';
 import { ReadyReplies } from './ready-replies';
 import { useAdminStore } from '../../lib/admin-store';
+import { StaffAvatar } from '../staff-avatar';
 import { BookingIssueResolution, ClaimResolution, DecidedCase } from './case-resolution';
 
 const EVERYTHING: QueueFilters = { status: 'waiting', kind: '', category: '', assignee: '', side: '', older: '', search: '' };
@@ -277,11 +278,11 @@ function Bubble({ name, role, text, at, photo }: { name: string; role: string; t
   return (
     <li className={cn('flex min-w-0 gap-2', role === 'admin' ? 'flex-row-reverse' : 'flex-row')}>
       <span className="mt-5 shrink-0">
-        {photo ? (
+        {photo && role === 'admin' ? <StaffAvatar name={name} photo={photo} /> : photo ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={photo} alt={name} className="size-8 rounded-full object-cover" />
-        ) : (
-          <span aria-hidden className={cn('flex size-8 items-center justify-center rounded-full text-[11px] font-extrabold', role === 'admin' ? 'bg-navy-950 text-orange-400' : 'bg-card-muted text-foreground')}>
+        ) : role === 'admin' ? <StaffAvatar name={name} /> : (
+          <span aria-hidden className={cn('flex size-8 items-center justify-center rounded-full bg-card-muted text-[11px] font-extrabold text-foreground')}>
             {name.slice(0, 1).toUpperCase()}
           </span>
         )}

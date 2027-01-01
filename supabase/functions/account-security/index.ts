@@ -12,7 +12,7 @@
  *   { action: "code_send" | "code_verify" } → the emailed second-step code, for an account with no authenticator
  *   { action: "wa_start" | "wa_check" } → WhatsApp as the second step
  *   { action: "number_change", … } → asked before a verified WhatsApp number is replaced
- *   { action: "devices" | "forget_device" } → remembered devices
+ *   { action: "devices" | "forget_device" } → remembered devices; "staff_devices" → every browser of the last 90 days
  * Before the second step is passed only status and the actions that pass it are allowed.
  * The account comes from the token, never from the body. Logs hold the function name, outcome and duration only.
  */
@@ -30,6 +30,7 @@ import { emailCode, removeNumber, type RemoveNumberDeps, type Reply } from '../_
 import { changePassword } from '../_shared/account-password.ts';
 import { passwordDeps } from '../_shared/account-password-env.ts';
 import { noteTrust, readSignals } from '../_shared/trust.ts';
+import { noteSecurity, securityBlocked } from '../_shared/security.ts';
 import { hashValue, logOutcome, rpc, serviceClient } from '../_shared/account-env.ts';
 
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
@@ -44,8 +45,8 @@ Deno.serve(async (req: Request) => {
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
   const action = text(body.action);
 
+  const admin = serviceClient();
   try {
-    const admin = serviceClient();
     const deps: RemoveNumberDeps = {
       hasPassword: (id) => rpc<boolean>(admin, 'account_has_password', { p_user_id: id }),
       issueCode: async (id, code) => rpc<boolean>(admin, 'account_code_issue', { p_user_id: id, p_code_hash: await hashValue(`${id}:${code}`) }),
@@ -72,6 +73,7 @@ Deno.serve(async (req: Request) => {
         p_user_id: user.id, p_hash: await hashValue(`device:${device}`), p_browser: labels.browser, p_os: labels.os,
         p_session_id: auth.sessionId, p_remember: remember,
       });
+      if (seen.is_new) await noteSecurity(admin, req, 'staff_device', { device, user: user.id, details: { device: `${labels.browser} on ${labels.os}` } });
       await tellOfNewDevice(codes, user, seen, `${labels.browser} on ${labels.os}`, secondStep);
       return seen;
     };
@@ -103,16 +105,24 @@ Deno.serve(async (req: Request) => {
       reply = { ok: true, status: claim.status };
     }
     else if (action === 'devices') reply = { ok: true, devices: await rpc(admin, 'device_list', { p_user_id: user.id }) };
+    else if (action === 'staff_devices') reply = { ok: true, devices: await rpc(admin, 'staff_devices', { p_user_id: user.id, p_session_id: auth.sessionId }) };
     else if (action === 'forget_device') {
       await rpc(admin, 'device_remove', { p_user_id: user.id, p_device_id: text(body.id) || null });
       reply = { ok: true };
+    } else if (action === 'status' && (await securityBlocked(admin, null, { user: user.id }))) {
+      // A stopped person: this session ends here, whichever way they signed in.
+      await admin.auth.admin.signOut(auth.token, 'local');
+      reply = { ok: false, code: 'blocked' };
     } else if (action === 'status') {
       // A reset whose day has passed takes effect now, as the person signs in.
       const reset = factor ? await applyDueReset(resetDeps(admin, mfa()), user.id) : false;
       // A remembered device lets the session through here.
       await visit(false, false);
       // The page sends its signals once a day for a sign-in, not on every page.
-      if (device && body.signals === true) await noteTrust(admin, req, 'sign_in', user.id, readSignals(body));
+      if (device && body.signals === true) {
+        await noteTrust(admin, req, 'sign_in', user.id, readSignals(body));
+        await noteSecurity(admin, req, 'sign_up_device', { device, user: user.id });
+      }
       const after = await sessionState(auth.user, auth.token);
       const ok = reset || after.ok;
       if (ok) {
@@ -143,6 +153,7 @@ Deno.serve(async (req: Request) => {
     logOutcome('account-security', reply.ok ? 'ok' : (reply.code ?? 'refused'), started);
     return jsonCors(reply, 200, req);
   } catch {
+    await noteSecurity(admin, null, 'error', { key: 'account-security' });
     logOutcome('account-security', 'error', started);
     return jsonCors({ ok: false, code: 'failed' }, 500, req);
   }

@@ -20,8 +20,10 @@ export const roleLabels: Record<AdminUiRole, string> = {
 };
 
 /** Finance is given the money screens and nothing else. The server refuses the rest whatever is shown. */
-const FINANCE_PAGES = ['/', '/payments', '/payouts', '/staged-payout', '/reports/fees', '/reports/request-cost', '/reports/wallets', '/notifications', '/club', '/pricing', '/usage-costs', '/disputes', '/plug', '/prize-draw', '/supply'];
+const FINANCE_PAGES = ['/', '/payments', '/payouts', '/staged-payout', '/reports/fees', '/reports/request-cost', '/reports/wallets', '/notifications', '/club', '/pricing', '/usage-costs', '/disputes', '/plug', '/prize-draw', '/supply', '/security'];
 export function mayOpenPage(role: AdminUiRole, path: string): boolean {
+  // Everybody has their own profile. Who may see Security is a permission, checked by the server.
+  if (path === '/profile' || path.startsWith('/profile/')) return true;
   // A writer has the Posts area and nothing else.
   if (role === 'content_writer') return path === '/posts' || path.startsWith('/posts/');
   if (path === '/posts' || path.startsWith('/posts/')) return role === 'super_admin';

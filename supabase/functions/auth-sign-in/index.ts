@@ -6,7 +6,8 @@
 import { preflight, jsonCors } from '../_shared/cors.ts';
 import { FAILURE_FLOOR_MS, signIn } from '../_shared/account-signin.ts';
 import { addressBlocked, noteTrust, readSignals } from '../_shared/trust.ts';
-import { clientIp, logOutcome, rpc, serviceClient, sleep, throttleBegin, throttleSuccess, verifyTurnstile } from '../_shared/account-env.ts';
+import { noteSecurity, securityBlocked, sessionUser } from '../_shared/security.ts';
+import { clientIp, hashValue, logOutcome, rpc, serviceClient, sleep, throttleBegin, throttleSuccess, verifyTurnstile } from '../_shared/account-env.ts';
 
 const text = (value: unknown, max: number) => (typeof value === 'string' ? value.slice(0, max) : '');
 
@@ -16,8 +17,15 @@ Deno.serve(async (req: Request) => {
   const started = Date.now();
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
   const ip = clientIp(req);
+  const device = text(body.device, 64);
+  const admin = serviceClient();
+  const blocked = async () => {
+    await sleep(FAILURE_FLOOR_MS);
+    logOutcome('auth-sign-in', 'blocked', started);
+    return jsonCors({ ok: false, code: 'blocked' }, 200, req);
+  };
   try {
-    const admin = serviceClient();
+    if (await securityBlocked(admin, req, { device })) return await blocked();
     if (await addressBlocked(admin, req)) {
       await sleep(FAILURE_FLOOR_MS);
       logOutcome('auth-sign-in', 'address_blocked', started);
@@ -42,14 +50,23 @@ Deno.serve(async (req: Request) => {
         identifier: text(body.identifier, 320),
         password: text(body.password, 200),
         captchaToken: text(body.captcha_token, 4096),
-        device: text(body.device, 64),
+        device,
         ip,
       },
     );
-    if (!reply.ok && reply.code !== 'captcha_required') await noteTrust(admin, req, 'failed_sign_in', null, readSignals(body));
+    if (!reply.ok && reply.code !== 'captcha_required') {
+      await noteTrust(admin, req, 'failed_sign_in', null, readSignals(body));
+      await noteSecurity(admin, req, 'failed_sign_in', { device, key: await hashValue(`id:${text(body.identifier, 320).trim().toLowerCase()}`) });
+    }
+    const person = reply.ok ? sessionUser(reply.session.access_token) : null;
+    if (reply.ok && person && (await securityBlocked(admin, null, { user: person }))) {
+      await admin.auth.admin.signOut(reply.session.access_token, 'local');
+      return await blocked();
+    }
     logOutcome('auth-sign-in', reply.ok ? 'ok' : reply.code, started);
     return jsonCors(reply, 200, req);
   } catch {
+    await noteSecurity(admin, null, 'error', { key: 'auth-sign-in' });
     logOutcome('auth-sign-in', 'error', started);
     return jsonCors({ ok: false, code: 'failed' }, 500, req);
   }

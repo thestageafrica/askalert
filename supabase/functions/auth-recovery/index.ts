@@ -12,6 +12,7 @@ import { useRecovery } from '../_shared/account-mfa.ts';
 import { codeDeps, mfaDeps } from '../_shared/account-mfa-env.ts';
 import { checkWaLogin, resetByWhatsApp, roughPlace, startWaLogin, type WaResetDeps } from '../_shared/wa-login.ts';
 import { sessionFor, waDeps } from '../_shared/wa-login-env.ts';
+import { noteSecurity, securityBlocked } from '../_shared/security.ts';
 import { clientIp, hashValue, logOutcome, rpc, serviceClient, throttleBegin, verifyTurnstile } from '../_shared/account-env.ts';
 
 declare const EdgeRuntime: { waitUntil: (work: Promise<unknown>) => void };
@@ -24,8 +25,8 @@ Deno.serve(async (req: Request) => {
   const started = Date.now();
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
   const ip = clientIp(req);
+  const admin = serviceClient();
   try {
-    const admin = serviceClient();
     const shared = passwordDeps(admin);
     const deps: RecoveryDeps = {
       verifyCaptcha: (token) => verifyTurnstile(token, ip),
@@ -43,6 +44,12 @@ Deno.serve(async (req: Request) => {
       later: (work) => EdgeRuntime.waitUntil(work),
     };
     const action = text(body.action, 16);
+    const from = text(body.device, 64);
+    if (action !== 'wa_check' && action !== 'cancel_reset' && (await securityBlocked(admin, req, { device: from }))) {
+      logOutcome('auth-recovery', 'blocked', started);
+      return jsonCors({ ok: false, code: 'blocked' }, 200, req);
+    }
+    if (action === 'forgot' || action === 'wa_start') await noteSecurity(admin, req, action === 'forgot' || text(body.purpose, 16) === 'recovery' ? 'reset' : 'code', { device: from });
     const labels = deviceLabels(req.headers.get('user-agent') ?? '');
     const emailOf = async (id: string) => (await admin.auth.admin.getUserById(id)).data.user?.email ?? null;
     const resetDeps: WaResetDeps = {
@@ -83,6 +90,7 @@ Deno.serve(async (req: Request) => {
       }
       const claim = await checkWaLogin(waDeps(admin), text(body.attempt, 64), (seen) => seen.purpose === 'signin');
       if (claim.status !== 'allowed' || !claim.user_id) return { ok: true, status: claim.status };
+      if (await securityBlocked(admin, req, { device: from, user: claim.user_id })) return { ok: false, code: 'blocked' };
       const session = await sessionFor(admin, claim.user_id);
       if (!session) return { ok: false, code: 'failed' };
       const device = text(body.device, 64);
@@ -115,6 +123,7 @@ Deno.serve(async (req: Request) => {
     logOutcome('auth-recovery', reply.ok ? 'ok' : (reply.code ?? 'refused'), started);
     return jsonCors(reply, 200, req);
   } catch {
+    await noteSecurity(admin, null, 'error', { key: 'auth-recovery' });
     logOutcome('auth-recovery', 'error', started);
     return jsonCors({ ok: false, code: 'failed' }, 500, req);
   }

@@ -558,6 +558,9 @@ export async function createRemoteBuyerRequest(
     if (error.message.includes('vendor_other_area')) {
       return { ok: false, error: 'This vendor does not work in that area. Choose another area, or tap Change to ask other vendors.' };
     }
+    if (error.message.includes('blocked_for_now')) {
+      return { ok: false, error: 'We cannot take a new request right now. If this looks wrong, contact support from your account menu.' };
+    }
     if (error.message.includes('mode_not_available')) {
       return { ok: false, error: 'That option is not available right now. Choose Match or Relay.' };
     }
