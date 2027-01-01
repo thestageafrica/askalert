@@ -18,16 +18,16 @@ const KEPT_SECONDS = 86_400;
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const CATEGORIES: readonly Category[] = ['news', 'tips', 'vendor_stories', 'plug'];
 // Files made by a function do not get the rules in public/_headers.
-const SAFE = {
+export const SAFE = {
   'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin', 'x-frame-options': 'DENY',
   'content-security-policy': "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self' data: https:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; connect-src 'self' https://cloudflareinsights.com; upgrade-insecure-requests",
 };
 
-const answer = (body: string, type: string, status = 200, cache = 'public, max-age=60') => new Response(body, { status, headers: { ...SAFE, 'content-type': type, 'cache-control': cache } });
-const html = (body: string, status = 200, cache?: string) => answer(body, 'text/html; charset=utf-8', status, cache);
+export const answer = (body: string, type: string, status = 200, cache = 'public, max-age=60') => new Response(body, { status, headers: { ...SAFE, 'content-type': type, 'cache-control': cache } });
+export const html = (body: string, status = 200, cache?: string) => answer(body, 'text/html; charset=utf-8', status, cache);
 
-/** Asks the database. Throws when it does not answer, so that the last good copy is used. */
-async function ask<T>(env: BlogEnv, fn: string, args: Record<string, unknown> = {}): Promise<T> {
+/** Asks the database with the public key. Throws when it does not answer, so that the last good copy is used. */
+export async function ask<T>(env: BlogEnv, fn: string, args: Record<string, unknown> = {}): Promise<T> {
   const key = env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? '';
   const res = await fetch(`${env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/rpc/${fn}`, { method: 'POST', headers: { 'content-type': 'application/json', apikey: key, authorization: `Bearer ${key}` }, body: JSON.stringify(args), signal: AbortSignal.timeout(6000) });
   if (!res.ok) throw new Error('blog_read_failed');
@@ -35,7 +35,7 @@ async function ask<T>(env: BlogEnv, fn: string, args: Record<string, unknown> = 
 }
 
 /** The site's own styles, read from one of its small pages, so the names always match this deploy. */
-async function styles(env: BlogEnv, origin: string): Promise<{ links: string; htmlClass: string }> {
+export async function styles(env: BlogEnv, origin: string): Promise<{ links: string; htmlClass: string }> {
   try {
     const page = await (await env.ASSETS!.fetch(`${origin}/offline/`)).text();
     return { links: [...page.matchAll(/<link\b[^>]*rel="stylesheet"[^>]*>/g)].map((m) => m[0]).join(''), htmlClass: /<html\b[^>]*class="([\w\s-]*)"/.exec(page)?.[1] ?? '' };

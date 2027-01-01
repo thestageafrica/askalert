@@ -19,8 +19,8 @@ const address = (category: Category | null, page = 1) => {
   return `/blog/${category === 'plug' ? 'plug/' : ''}${query ? `?${query}` : ''}`;
 };
 
-type Head = { title: string; description: string; path: string; image?: string; type?: 'website' | 'article'; index?: boolean; data?: object };
-function page(shell: Shell, head: Head, main: string): string {
+export type Head = { title: string; description: string; path: string; image?: string; type?: 'website' | 'article'; index?: boolean; data?: object; /** A band across the whole width, above the text. */ hero?: string };
+export function page(shell: Shell, head: Head, main: string): string {
   const url = `${shell.site}${head.path}`;
   const image = head.image || `${shell.site}/og.png`;
   const og = { 'og:type': head.type ?? 'website', 'og:site_name': 'AskAlert', 'og:locale': 'en_NG', 'og:title': head.title, 'og:description': head.description, 'og:url': url, 'og:image': image };
@@ -33,7 +33,7 @@ function page(shell: Shell, head: Head, main: string): string {
     + `<body class="min-h-screen bg-background font-sans text-foreground antialiased"><a href="#main" class="sr-only focus:not-sr-only">Skip to the text</a>`
     + `<header class="sticky top-0 z-40 border-b border-surface/10 bg-navy-950"><div class="mx-auto flex min-h-[4.25rem] w-full max-w-6xl items-center justify-between gap-3 px-4 py-3"><a href="/" class="shrink-0 rounded-full ${FOCUS}"><img src="/brand/askalert-logo-reversed.png" alt="AskAlert" class="h-8 w-auto"></a>`
     + `<nav aria-label="Primary" class="flex items-center gap-4"><a href="/blog/" class="${QUIET}">Blog</a><a href="/plans/" class="hidden sm:inline-flex ${QUIET}">Plans</a><a href="/app/" class="inline-flex min-h-11 items-center rounded-full bg-orange-500 px-5 text-sm font-bold text-navy-900 ${FOCUS}">Open AskAlert</a></nav></div></header>`
-    + `<main id="main" class="mx-auto w-full max-w-6xl px-4 pb-16 pt-8 lg:pt-12">${main}</main>`
+    + `<main id="main">${head.hero ?? ''}<div class="mx-auto w-full max-w-6xl px-4 pb-16 pt-8 lg:pt-12">${main}</div></main>`
     + `<footer class="border-t border-border bg-navy-950 text-surface"><div class="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-x-5 px-4 py-8">${[['/', 'Home'], ['/plans/', 'Plans'], ['/terms/', 'Terms'], ['/privacy/', 'Privacy'], ['/contact/', 'Contact']].map(([href, label]) => `<a href="${href}" class="${QUIET}">${label}</a>`).join('')}<p class="w-full pt-4 text-sm text-surface/60">© 2026 AskAlert Technologies Limited</p></div></footer></body></html>`;
 }
 

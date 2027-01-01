@@ -20,7 +20,7 @@ const start = (editor: ClubEditor | null, side: Side) => {
   return {
     name: p?.name ?? '', description: p?.description ?? '', category: p?.category ?? '', unit_label: p?.unit_label ?? 'unit', carton: String(p?.units_per_carton ?? 1), min: String(p?.min_units ?? 1), max: String(p?.max_units ?? 10),
     supplier: p?.supplier_id ?? '', published: p?.published ?? false, side: p?.side ?? side,
-    about: p?.details.about ?? '', country: p?.details.supplier_country ?? '', hub: p?.details.hub_address ?? '', hours: p?.details.pickup_hours ?? '', unfilled: p?.details.if_not_filled ?? '', damaged: p?.details.if_damaged ?? '',
+    about: p?.details.about ?? '', country: p?.details.supplier_country ?? '', origin: p?.details.origin_state ?? '', hub: p?.details.hub_address ?? '', hours: p?.details.pickup_hours ?? '', unfilled: p?.details.if_not_filled ?? '', damaged: p?.details.if_damaged ?? '',
     specs: p?.details.specs ?? [], checks: (p?.details.checks ?? []).map((text) => ({ text })), faq: p?.details.faq ?? [],
     variants: (editor?.variants ?? []).map((v) => ({ size: v.size, colour: v.colour, max: v.max_per_member === null ? '' : String(v.max_per_member) })),
   };
@@ -102,7 +102,7 @@ function ProductEditor({ id, side, suppliers, onClose, onSaved }: { id: string |
   if (failed) return <ErrorState message={failed} onRetry={() => void load()} />;
   if (!form) return <LoadingRows rows={5} />;
   const set = <K extends keyof ProductForm>(key: K) => (value: ProductForm[K]) => setForm({ ...form, [key]: value });
-  const box = (key: 'name' | 'category' | 'unit_label' | 'carton' | 'min' | 'max' | 'country' | 'hours') => ({ value: form[key], onChange: (event: { target: { value: string } }) => set(key)(event.target.value) });
+  const box = (key: 'name' | 'category' | 'unit_label' | 'carton' | 'min' | 'max' | 'country' | 'origin' | 'hours') => ({ value: form[key], onChange: (event: { target: { value: string } }) => set(key)(event.target.value) });
 
   const save = async (event: FormEvent) => {
     event.preventDefault();
@@ -113,7 +113,7 @@ function ProductEditor({ id, side, suppliers, onClose, onSaved }: { id: string |
     const res = await clubAdminCall('admin_save_club_product', { p_id: id, p_data: {
       name: form.name, description: form.description, category: form.category, unit_label: form.unit_label, units_per_carton: whole(form.carton), min_units: whole(form.min), max_units: whole(form.max), published: form.published, side: form.side,
       ...(boss ? { supplier_id: form.supplier || null } : {}),
-      details: { about: form.about, supplier_country: form.country, hub_address: form.hub, pickup_hours: form.hours, if_not_filled: form.unfilled, if_damaged: form.damaged, specs: form.specs, checks: form.checks.map((c) => c.text), faq: form.faq },
+      details: { about: form.about, supplier_country: form.country, ...(form.side === 'export' ? { origin_state: form.origin } : {}), hub_address: form.hub, pickup_hours: form.hours, if_not_filled: form.unfilled, if_damaged: form.damaged, specs: form.specs, checks: form.checks.map((c) => c.text), faq: form.faq },
       variants: form.variants.map((v) => ({ size: v.size, colour: v.colour, max_per_member: v.max.trim() ? whole(v.max) : null })),
     } });
     setBusy(false);
@@ -134,6 +134,7 @@ function ProductEditor({ id, side, suppliers, onClose, onSaved }: { id: string |
               <LongText label="Full description" value={form.about} max={6000} rows={8} onChange={set('about')} />
               {boss ? <Select label="Supplier (staff only)" value={form.supplier} onChange={(event) => set('supplier')(event.target.value)} options={[{ value: '', label: 'None chosen' }, ...suppliers.map((s) => ({ value: s.id, label: s.name }))]} /> : null}
               <Input label="Country it comes from" maxLength={60} {...box('country')} />
+              {form.side === 'export' ? <Input label="State it comes from" hint="For example Ogun. Shown on the card and on the public page." maxLength={40} {...box('origin')} /> : null}
             </FormSection>
             <FormSection title="Units and options" hint="A checked business may get a higher limit.">
               <Input label="What one is called" hint="For example unit, pair or carton" maxLength={30} {...box('unit_label')} />

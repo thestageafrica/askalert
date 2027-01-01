@@ -13,7 +13,7 @@ const { productErrors } = await import('./club-products');
 const { shipmentErrors } = await import('./club-shipment-form');
 
 const image = (id: string, cover = false, status = 'clean') => ({ id, path: `product/${id}.jpg`, thumb: `product/${id}_small.jpg`, alt: cover ? 'Front' : '', cover, status, reason: null });
-const product = { name: 'Fan', description: '', category: 'Home', unit_label: 'unit', carton: '1', min: '1', max: '5', supplier: '', published: false, side: 'import' as const, about: '', country: '', hub: '', hours: '', unfilled: '', damaged: '', specs: [], checks: [], faq: [], variants: [] as { size: string; colour: string; max: string }[] };
+const product = { name: 'Fan', description: '', category: 'Home', unit_label: 'unit', carton: '1', min: '1', max: '5', supplier: '', published: false, side: 'import' as const, about: '', country: '', origin: '', hub: '', hours: '', unfilled: '', damaged: '', specs: [], checks: [], faq: [], variants: [] as { size: string; colour: string; max: string }[] };
 const shipment = { product: 'p', target: '100', gate: '2.5', closes: '', window: '72', priority: '12', confirmed: false, count: false, from: '', to: '', goods: '10.50', shipping: '1', duty: '0', handling: '0', local: '500', fee: '1000', rate: '1600', source: 'CBN', buffer: '5', hub: '', hours: '', unfilled: '', damaged: '', faq: [], expected: {} };
 
 describe('people who asked about Export', () => {

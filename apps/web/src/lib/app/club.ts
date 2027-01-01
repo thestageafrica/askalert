@@ -95,6 +95,13 @@ export const exportListSchema = z.array(z.object({
 }));
 export type ExportItem = z.infer<typeof exportListSchema>[number];
 
+/** What a buyer sees of Export, on the home screen and in the full list. */
+export const showcaseSchema = z.object({
+  on: z.boolean(), home: z.boolean(), open: z.boolean(), watching: z.boolean(), total: z.number(), categories: z.array(z.string()),
+  items: z.array(z.object({ product_id: z.string(), name: z.string(), category: z.string(), origin_state: z.string().nullable(), min_units: z.number(), unit_label: z.string(), demo: z.boolean(), cover })),
+});
+export type Showcase = z.infer<typeof showcaseSchema>;
+
 const text = z.string().default('');
 export const itemSchema = z.object({
   product_id: z.string(),
@@ -112,6 +119,7 @@ export const itemSchema = z.object({
     about: text,
     specs: z.array(z.object({ label: z.string(), value: z.string() })).default([]),
     supplier_country: text,
+    origin_state: text,
     hub_address: text,
     pickup_hours: text,
     checks: z.array(z.string()).default([]),

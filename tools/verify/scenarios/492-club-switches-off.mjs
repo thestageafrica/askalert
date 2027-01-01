@@ -40,11 +40,13 @@ export const tests = [
     },
   },
   {
-    name: 'nobody signed out can run any club function',
+    name: 'signed out, only the two public reads can be run, and they give nothing while the switches are off',
     async run(ctx) {
       const open = await ctx.admin.query(`select p.oid::regprocedure::text as f from pg_proc p where p.pronamespace = 'public'::regnamespace
         and p.proname ~ 'club' and has_function_privilege('anon', p.oid, 'execute')`);
-      assert.deepEqual(open.rows, []);
+      assert.deepEqual(open.rows.map((r) => r.f).sort(), ['club_public(text)', 'club_public_file(text)']);
+      const { rows } = await ctx.as({ role: 'anon' }, (c) => c.query("select public.club_public('import') as i, public.club_public('export') as e, public.club_public_file('product/x.jpg') as f"));
+      assert.deepEqual([rows[0].i.items, rows[0].i.page, rows[0].e.items, rows[0].e.page, rows[0].f], [[], false, [], false, false]);
     },
   },
   cleanup,

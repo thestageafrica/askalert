@@ -631,3 +631,25 @@ Nothing applies while Export is closed. The published Terms and Privacy pages we
 - The vendor page says: "Export needs an active vendor plan" and "Sending your details is free. When Export opens, joining it will need an active vendor plan." May we say this before Export has terms?
 - When a plan ends, the vendor's Export products are hidden and come back on renewal. The notice says: "Your Export products are hidden when it ends." and "Renew to show your Export products again." Must the plan terms say this?
 - A plan that staff gave without payment does not count today. The page says: "AskAlert gave you the ... plan. Export needs a plan that was paid for."
+
+# Public Export and Import pages, and Export on the buyer home screen (H17)
+
+All four switches are off. The published Terms and Privacy pages were not changed.
+
+Wording on the pages that a lawyer should read first:
+
+- "Nigerian products, ready for the world" and "Bulk goods from producers you can trust." Nobody has checked a producer yet, and "trust" may be read as a promise.
+- "Buy together. Pay less per unit." and "Group shipments at one price for every member." The first is a price claim with no comparison behind it. The app itself shows a saving only with recent evidence.
+- "When it fills, you pay in the app". In the app, payment opens when enough units are wanted, and some shipments can still be cancelled after that.
+- "Track it and collect with your pickup code".
+- "Prices, orders and payment happen inside the AskAlert app, never on this page."
+- "Registering is free. Joining Export when it opens needs an active vendor plan."
+- "We will tell you in the app when Export opens." We keep the account and the date of that wish. Should the Privacy page say so?
+
+Left out on purpose, because nothing public supports them yet:
+
+- what happens to the money when a shipment does not fill, is late or is cancelled (said only inside the app, before paying)
+- customs, duties, shipping to any country, and delivery times to buyers abroad
+- quality, grading, certification, origin certificates or any guarantee
+- any price for an Export product, and any saving or price comparison for an Import shipment
+- who the producer or supplier is

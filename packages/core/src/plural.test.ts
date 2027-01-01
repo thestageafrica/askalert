@@ -7,5 +7,5 @@ it('says one of a thing without an s', () => {
 });
 
 it('makes the plural of a unit name', () => {
-  expect(['unit', 'box', 'box of 12', 'pieces', 'dress', 'battery', 'tray', 'bunch'].map(pluralOf)).toEqual(['units', 'boxes', 'boxes of 12', 'pieces', 'dresses', 'batteries', 'trays', 'bunches']);
+  expect(['unit', 'box', 'box of 12', 'pieces', 'dress', 'battery', 'tray', 'bunch', 'kg', 'kg in bags'].map(pluralOf)).toEqual(['units', 'boxes', 'boxes of 12', 'pieces', 'dresses', 'batteries', 'trays', 'bunches', 'kg', 'kg in bags']);
 });

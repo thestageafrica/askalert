@@ -16,6 +16,7 @@ vi.mock('./whatsapp-window', () => ({ WhatsAppWindowCard: () => null }));
 vi.mock('./plug-parts', () => ({ PlugBanner: () => null }));
 vi.mock('./blog-parts', () => ({ FromAskAlert: () => null }));
 vi.mock('../club/home-entry', () => ({ ClubHomeEntry: () => null }));
+vi.mock('../club/export-showcase', () => ({ ExportHomeEntry: () => null }));
 vi.mock('../../lib/app/vendor-cards', async (original) => ({ ...(await original<object>()), loadBoard: async () => ({ ok: false }), checkedLabel: () => null }));
 
 import { HomeView } from './home-view';

@@ -30,6 +30,7 @@ export const detailsSchema = z.object({
   about: text,
   specs: z.array(z.object({ label: z.string(), value: z.string() })).default([]),
   supplier_country: text,
+  origin_state: text,
   hub_address: text,
   pickup_hours: text,
   checks: z.array(z.string()).default([]),

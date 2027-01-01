@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import * as club from '../p38-fixtures.mjs';
 import { cleanup } from '../p35-fixtures.mjs';
+import { laterOff, laterOn } from '../p47-fixtures.mjs';
 export const title = 'Ivy Club shipments, pickup, claims, rate, metrics, and every rollback';
 
 const CHAIN = ['20261211000360_club_shell', '20261211000361_club_products', '20261211000362_club_interest', '20261211000363_club_orders',
@@ -12,7 +13,7 @@ const CHAIN = ['20261211000360_club_shell', '20261211000361_club_products', '202
   '20261211000431_club_group_links', '20261211000432_club_leave', '20261211000437_club_uncollected_goods',
   // Later migrations that use the club tables: they come off first and go back last.
   '20261211000493_prize_campaigns', '20261211000494_prize_admin', '20261211000495_prize_entries', '20261211000496_prize_draw',
-  '20261211000502_plug_card_privacy', '20261211000503_prize_details_key', '20261211000514_recruiter_rewards'];
+  '20261211000502_plug_card_privacy', '20261211000503_prize_details_key', '20261211000514_recruiter_rewards', '20261211000536_late_payments'];
 
 export const tests = [
   {
@@ -65,10 +66,12 @@ export const tests = [
   {
     name: 'each club migration rolls back, newest first, and goes on again',
     async run(ctx) {
+      await laterOff(ctx);
       for (const name of [...CHAIN].reverse()) await ctx.admin.query(club.migration(name, true));
       assert.equal((await ctx.admin.query("select to_regclass('public.club_settings') as t")).rows[0].t, null);
       // Club payments stay on record, so the demo batch is the only club row that comes back.
       for (const name of CHAIN) await ctx.admin.query(club.migration(name, false));
+      await laterOn(ctx);
       assert.equal((await ctx.admin.query('select count(*)::int as n from public.club_batches')).rows[0].n, 1);
     },
   },

@@ -11,7 +11,7 @@ export default function robots(): MetadataRoute.Robots {
       allow: '/',
       disallow: ['/app/', '/offline', '/design-system', '/blog/preview/'],
     },
-    // The second one is made by the blog's function, so a new post needs no new build.
-    sitemap: [`${site}/sitemap.xml`, `${site}/blog/sitemap.xml`],
+    // The others are made by functions, so a new post or product needs no new build. Each is empty while its switch is off.
+    sitemap: [`${site}/sitemap.xml`, `${site}/blog/sitemap.xml`, `${site}/export/sitemap.xml`, `${site}/import/sitemap.xml`],
   };
 }

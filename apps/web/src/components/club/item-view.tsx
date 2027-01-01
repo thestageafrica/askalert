@@ -94,7 +94,7 @@ function Facts({ title, children }: { title: string; children: React.ReactNode }
 }
 
 /** Everything a shop page says about one product, for a shipment or for a saved product with none open. */
-export function ItemBody({ item, onChange, preview = false }: { item: ClubItem; onChange: () => void; preview?: boolean }) {
+export function ItemBody({ item, onChange, preview = false, side = item.side }: { item: ClubItem; onChange: () => void; preview?: boolean; /** Where the reader is: a buyer can open an Export product too. */ side?: ClubSide }) {
   const d = item.details;
   const buying = item.stage === 'open' && item.side === 'import' && (item.state === 'PAYMENT_OPEN' || item.state === 'INTEREST' || item.state === 'GATE_READY') && item.deadline?.seconds_left !== 0;
   return (
@@ -116,7 +116,7 @@ export function ItemBody({ item, onChange, preview = false }: { item: ClubItem; 
           {item.deadline ? <Countdown deadline={item.deadline} /> : null}
           {buying && !preview ? <Order item={item} onChange={onChange} /> : null}
           {!item.batch_id ? <p className="text-sm font-semibold text-foreground">{item.side === 'export' ? 'Export is not open. Nothing is sold here yet.' : 'No shipment of this is open. Save it and we will tell you when one opens.'}</p> : null}
-          {preview ? null : <ShareButtons id={item.batch_id ?? item.product_id} side={item.side} name={item.name} />}
+          {preview ? null : <ShareButtons id={item.batch_id ?? item.product_id} side={side} name={item.name} />}
         </section>
         {item.price ? <CostLines price={item.price} unit={item.unit_label} hub={item.hub} /> : null}
         {item.timeline ? (
@@ -127,11 +127,11 @@ export function ItemBody({ item, onChange, preview = false }: { item: ClubItem; 
           </section>
         ) : null}
         {d.about ? <Facts title="About this product"><p className="whitespace-pre-line">{d.about}</p></Facts> : null}
-        {d.specs.length || d.supplier_country ? (
+        {d.specs.length || d.supplier_country || d.origin_state || item.side === 'export' ? (
           <section className={panel}>
             <h2 className="text-base font-extrabold text-foreground">Specifications</h2>
             <dl className="mt-2 divide-y divide-border/50 text-sm">
-              {[...d.specs, ...(d.supplier_country ? [{ label: 'Comes from', value: d.supplier_country }] : [])].map((s) => <div key={s.label} className="flex justify-between gap-4 py-2"><dt className="text-muted-foreground">{s.label}</dt><dd className="text-right font-semibold text-foreground">{s.value}</dd></div>)}
+              {[...(item.side === 'export' ? [{ label: 'Smallest order', value: countOf(item.min_units, item.unit_label) }] : []), ...d.specs, ...(d.supplier_country || d.origin_state ? [{ label: 'Comes from', value: [d.origin_state, d.supplier_country].filter(Boolean).join(', ') }] : [])].map((s) => <div key={s.label} className="flex justify-between gap-4 py-2"><dt className="text-muted-foreground">{s.label}</dt><dd className="text-right font-semibold text-foreground">{s.value}</dd></div>)}
             </dl>
           </section>
         ) : null}
@@ -163,7 +163,7 @@ export function ClubItemView({ side }: { side: ClubSide }) {
       <Link href={side === 'export' ? '/vendor/club/' : '/app/club/'} className="inline-flex min-h-11 items-center gap-1 text-sm font-bold text-orange-text"><span aria-hidden>‹</span> Ivy Club</Link>
       {!state ? <div className="grid grid-cols-1 gap-5 lg:grid-cols-2" aria-busy="true"><Skeleton className="aspect-square w-full rounded-3xl" /><Skeleton className="h-80 w-full rounded-3xl" /></div> : null}
       {state?.error ? <Problem text={state.error} onRetry={() => { setState(null); void load(); }} /> : null}
-      {state?.data ? <ItemBody item={state.data} onChange={() => void load()} /> : null}
+      {state?.data ? <ItemBody item={state.data} side={side} onChange={() => void load()} /> : null}
     </div>
   );
 }

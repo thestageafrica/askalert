@@ -4,9 +4,10 @@ import Link from 'next/link';
 import { CATEGORY_AVAILABILITY_MESSAGE, TRAVEL_TOUR, travelLinks } from '@askalert/catalog';
 import { countOf } from '@askalert/core';
 import { useCatalogVersion } from '../../lib/catalog/catalog-sync';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Button, Input, cn, useKeptText } from '@askalert/ui';
 import { ChannelCard } from './channel-card';
+import { ExportHomeEntry } from '../club/export-showcase';
 import { ClubHomeEntry } from '../club/home-entry';
 import { PlugBanner } from './plug-parts';
 import { FromAskAlert } from './blog-parts';
@@ -129,6 +130,8 @@ export function HomeView() {
   const travel = travelLinks();
 
   const tiles = searching ? live : live.slice(0, CATEGORY_TILES);
+  // Under the vendors a buyer has used. A new buyer has none, so there it sits above "Why ask here".
+  const exportSection = <HomeSlot id="buyer-export"><ExportHomeEntry /></HomeSlot>;
   const categorySection = (
     <section aria-labelledby="categories-heading">
       <HomeHeading id="categories-heading" title={searching ? 'Search results' : 'Categories'} href="/app/services/" link="All services" />
@@ -204,7 +207,7 @@ export function HomeView() {
 
       {searching ? categorySection : (
         <>
-          {isNewUser ? <FirstAsk /> : null}
+          {isNewUser ? <FirstAsk>{exportSection}</FirstAsk> : null}
 
           {waiting.length > 0 ? (
             <section aria-labelledby="attention-heading" className="overflow-hidden rounded-3xl border-2 border-orange-500 bg-card shadow-sm">
@@ -307,6 +310,7 @@ export function HomeView() {
           ) : null}
 
           <HomeSlot id="buyer-vendors"><UsedVendors requests={requests} /></HomeSlot>
+          {isNewUser ? null : exportSection}
           <HomeSlot id="buyer-blog"><FromAskAlert mode="buyer" /></HomeSlot>
           {channel ? <ChannelCard place="home" /> : null}
 
@@ -326,7 +330,7 @@ export function HomeView() {
 /** What was booked, short: the first service, else the category. */
 const serviceName = (request: AppRequest): string => request.payload?.items?.[0]?.serviceName || request.categoryName;
 
-function FirstAsk() {
+function FirstAsk({ children }: { children: ReactNode }) {
   return (
     <section aria-labelledby="start-heading" className="space-y-3">
       <HomeHeading id="start-heading" title="Your first ask takes a minute" />
@@ -337,6 +341,7 @@ function FirstAsk() {
           </li>
         ))}
       </ol>
+      {children}
       <h3 className="pt-2 text-base font-extrabold tracking-tight text-foreground">Why ask here</h3>
       <dl className={cn(homeCard, 'divide-y divide-border/60 px-4')}>
         {WHY.map(([title, text]) => <div key={title} className="py-3"><dt className="text-sm font-extrabold text-foreground">{title}</dt><dd className="mt-0.5 text-sm text-muted-foreground">{text}</dd></div>)}

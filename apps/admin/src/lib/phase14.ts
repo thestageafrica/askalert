@@ -4,6 +4,10 @@ export const featureSwitchesSchema = z.array(z.object({ key: z.string(), enabled
 export type FeatureSwitch = z.infer<typeof featureSwitchesSchema>[number];
 
 const SWITCH_NAMES: Record<string, string> = {
+  buyer_home_export_section: 'Ivy Club Export on the buyer home screen: “Made in Nigeria” with pictures, and the full list in the app',
+  public_export_page: 'Public page askalert.com/export: anyone can look at Export products without signing in (needs Ivy Club on)',
+  public_import_page: 'Public page askalert.com/import: anyone can look at open shipments without signing in (needs Ivy Club on)',
+  public_home_export_import_sections: 'askalert.com homepage: the “Ivy Club Import” and “Ivy Club Export” parts (needs Ivy Club on; the links show only while each page is on)',
   export_requires_plan: 'Export: joining and showing products needs a paid vendor plan (works only once Export is open; turn it on before you open Export)',
   export_open: 'Export is open. Leave it off: the pages where vendors list products are not built yet, and the vendor page says “Coming soon”',
   export_open_notice: 'Export: tell interested vendors that Ivy Club Export is open (in-app notice, sent by a button under Ivy Club, Export, Interest)',

@@ -3,6 +3,7 @@ import dynamic from 'next/dynamic';
 import { Container } from '@askalert/ui';
 import { Categories } from '../components/landing/categories';
 import { Hero } from '../components/landing/hero';
+import { HomeClub } from '../components/landing/home-club';
 import { HowItWorks } from '../components/landing/how-it-works';
 import { SiteFooter } from '../components/landing/site-footer';
 import { SiteHeader } from '../components/landing/site-header';
@@ -112,6 +113,8 @@ export default function HomePage() {
               <HowItWorks />
             </Container>
           </div>
+
+          <HomeClub />
 
           <div className="bg-background [content-visibility:auto] [contain-intrinsic-size:800px]">
             <Container width="xl">
