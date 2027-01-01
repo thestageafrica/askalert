@@ -4434,71 +4434,6 @@ function estimateCost(event, settings = DEFAULT_UNIT_COSTS) {
   return unit * event.units;
 }
 
-// packages/core/dist/notification-types.js
-var notificationEventTypeSchema = external_exports.enum([
-  "quotes_ready",
-  "vendor_replied",
-  "lead_alert",
-  "booking_confirmed",
-  "payment_issue",
-  "reminder",
-  "tip",
-  "vendor_status",
-  "vendor_event"
-]);
-var notificationPrioritySchema = external_exports.enum(["critical", "high", "normal", "low"]);
-var notificationChannelSchema = external_exports.enum([
-  "in_app",
-  "push",
-  "email",
-  "whatsapp",
-  "sms"
-]);
-
-// packages/core/dist/notification-router.js
-var ESCALATION_DELAY_MINUTES = {
-  critical: 5,
-  high: 30,
-  normal: 120,
-  low: 24 * 60
-};
-
-// packages/core/dist/vendor-status-delivery.js
-var preferencesRowSchema = external_exports.object({
-  channels_by_event: external_exports.record(external_exports.string(), external_exports.array(notificationChannelSchema)).nullish(),
-  quiet_hours: external_exports.object({
-    startHour: external_exports.number().int().min(0).max(23),
-    endHour: external_exports.number().int().min(0).max(23)
-  }).nullish()
-}).nullish();
-var claimedVendorStatusEmailSchema = external_exports.object({
-  outbox_id: external_exports.string().uuid(),
-  user_id: external_exports.string().uuid(),
-  // A status kind (submitted, needs_info, approved, reinstated, rejected, suspended) or a vendor event kind (new_lead, ...).
-  kind: external_exports.string().regex(/^[a-z_]{1,40}$/),
-  title: external_exports.string().min(1).max(200),
-  body: external_exports.string().min(1).max(500),
-  url: external_exports.string().max(300),
-  email: external_exports.string().nullable(),
-  email_verified: external_exports.boolean(),
-  preferences: external_exports.unknown(),
-  email_enabled: external_exports.boolean()
-});
-
-// packages/core/dist/mission-state.js
-var missionStatusSchema = external_exports.enum([
-  "DRAFT",
-  "CLARIFYING",
-  "SEARCHING",
-  "OUTREACH",
-  "COLLECTING",
-  "RANKING",
-  "AWAITING_USER",
-  "BOOKED",
-  "EXPIRED",
-  "CANCELLED"
-]);
-
 // packages/core/dist/buyer-milestones.js
 var MILESTONE_NUDGE_INTERVAL_MS = {
   shortlist_reminder: 24 * 60 * 60 * 1e3,
@@ -4537,54 +4472,6 @@ function parseAssistSuggestionButtonReply(replyId) {
     suggestionId: match[2]
   };
 }
-
-// packages/core/dist/matching.js
-var rankingWeightsSchema = external_exports.object({
-  price: external_exports.number().min(0).max(1),
-  rating: external_exports.number().min(0).max(1),
-  response_speed: external_exports.number().min(0).max(1),
-  proximity: external_exports.number().min(0).max(1),
-  fit: external_exports.number().min(0).max(1)
-}).strict();
-var vendorVerificationTierSchema = external_exports.enum(["phone", "id", "business", "trusted"]);
-var vendorProfileStatusSchema = external_exports.enum([
-  "draft",
-  "pending_review",
-  "approved",
-  "rejected",
-  "suspended"
-]);
-
-// packages/core/dist/outreach-limits.js
-var missionCandidateStatusSchema = external_exports.enum([
-  "selected",
-  "contacted",
-  "nudged",
-  "responded",
-  "ignored",
-  "declined"
-]);
-
-// packages/core/dist/quote-rank.js
-var offerStatusSchema = external_exports.enum(["pending", "accepted", "declined", "expired"]);
-var bookingStatusSchema = external_exports.enum([
-  "awaiting_payment",
-  "paid",
-  "cancelled",
-  "completed"
-]);
-
-// packages/core/dist/simulated-vendors.js
-var simulatedVendorsInputSchema = external_exports.object({
-  useSimulatedVendors: external_exports.literal(true),
-  missionId: external_exports.string().min(1),
-  vendorProfileId: external_exports.string().uuid(),
-  vendorUserId: external_exports.string().uuid(),
-  budgetMinMinor: external_exports.number().int().nonnegative().optional(),
-  budgetMaxMinor: external_exports.number().int().nonnegative().optional(),
-  seed: external_exports.string().optional(),
-  now: external_exports.date().optional()
-}).strict();
 
 // packages/core/dist/booking-copy.js
 var money = (minor) => {
@@ -9739,62 +9626,6 @@ async function syncPublishedCatalog(client, options = {}) {
   };
 }
 
-// packages/catalog/dist/admin-remote.js
-var versionRowSchema = external_exports.object({
-  version: external_exports.number().int(),
-  published_at: external_exports.string().nullable(),
-  published_by: external_exports.string().nullable(),
-  change_note: external_exports.string().default("")
-});
-var catalogStateSchema = external_exports.object({
-  published_version: external_exports.number().int(),
-  drafts: external_exports.array(external_exports.unknown()),
-  versions: external_exports.array(versionRowSchema.extend({ category_count: external_exports.number().int().default(0) })),
-  gaps: external_exports.array(external_exports.object({
-    id: external_exports.string(),
-    term: external_exports.string(),
-    hit_count: external_exports.number().int(),
-    last_seen_at: external_exports.string(),
-    suggestions: external_exports.unknown().optional()
-  }))
-});
-var publishResultSchema = external_exports.object({ version: external_exports.number().int() }).passthrough();
-var geoDraftSchema = external_exports.object({
-  nodes: external_exports.array(geoNodeSchema),
-  redirects: external_exports.array(external_exports.object({
-    fromSlug: external_exports.string(),
-    toSlug: external_exports.string(),
-    fromId: external_exports.string(),
-    toId: external_exports.string()
-  })).default([]),
-  category_activation: external_exports.record(external_exports.array(external_exports.string())).default({})
-});
-var geoStateSchema = external_exports.object({
-  published_version: external_exports.number().int(),
-  draft: external_exports.unknown().nullable(),
-  versions: external_exports.array(versionRowSchema.extend({ node_count: external_exports.number().int().default(0) }))
-});
-var healthSchema = external_exports.object({
-  catalog_version: external_exports.number().int(),
-  geo_version: external_exports.number().int(),
-  readiness_gate: external_exports.number().int(),
-  gap_count: external_exports.number().int(),
-  surfaces: external_exports.array(external_exports.object({
-    surface: external_exports.string(),
-    catalog_version: external_exports.number().int(),
-    geo_version: external_exports.number().int(),
-    reported_at: external_exports.string(),
-    catalog_match: external_exports.boolean(),
-    geo_match: external_exports.boolean()
-  })),
-  live_categories: external_exports.array(external_exports.object({
-    slug: external_exports.string(),
-    name: external_exports.string(),
-    approved_vendors: external_exports.number().int(),
-    ready: external_exports.boolean()
-  }))
-});
-
 // packages/catalog/dist/restructure.js
 var CATALOG_SERVICE_REMAP = [
   {
@@ -11539,40 +11370,6 @@ function isAllowlisted(allowlist, phone) {
   return false;
 }
 
-// packages/channels/dist/whatsapp/templates/types.js
-var templateStatusSchema = external_exports.enum([
-  "draft",
-  "submitted",
-  "approved",
-  "rejected",
-  "paused",
-  "disabled"
-]);
-var templateButtonSchema = external_exports.discriminatedUnion("type", [
-  external_exports.object({ type: external_exports.literal("url"), text: external_exports.string().min(1).max(25), url: external_exports.string().url() }),
-  external_exports.object({ type: external_exports.literal("quick_reply"), text: external_exports.string().min(1).max(25) })
-]);
-var whatsappTemplateSchema = external_exports.object({
-  id: external_exports.string().optional(),
-  name: external_exports.string().regex(/^[a-z0-9_]+$/),
-  languageCode: external_exports.string().min(2).max(10),
-  category: external_exports.enum(["UTILITY", "MARKETING"]),
-  body: external_exports.string().min(1).max(1024),
-  variableNames: external_exports.array(external_exports.string().min(1)),
-  buttons: external_exports.array(templateButtonSchema).default([]),
-  exampleValues: external_exports.record(external_exports.string()).default({}),
-  audience: external_exports.enum(["buyer", "vendor", "both"]),
-  notificationEvent: external_exports.string().nullable().optional(),
-  planRequirement: external_exports.string().nullable().optional(),
-  status: templateStatusSchema,
-  metaTemplateId: external_exports.string().nullable().optional(),
-  rejectionReason: external_exports.string().nullable().optional(),
-  lastSyncedAt: external_exports.string().nullable().optional(),
-  sendCount: external_exports.number().int().nonnegative().optional(),
-  failureCount: external_exports.number().int().nonnegative().optional(),
-  consecutiveTemplateErrors: external_exports.number().int().nonnegative().optional()
-});
-
 // packages/channels/dist/whatsapp/ask-relay.js
 function parseLeadAskButtonReply(replyId) {
   const trimmed = replyId.trim();
@@ -12644,35 +12441,6 @@ var BOOKING_PROMPT = {
   issue: "Tell us briefly what is wrong with the job.",
   visit_code: "Reply with the buyer's 4-digit arrival code."
 };
-
-// packages/channels/dist/push-types.js
-var notificationEventTypeSchema2 = external_exports.enum([
-  "quotes_ready",
-  "vendor_replied",
-  "booking_confirmed",
-  "payment_issue",
-  "reminder",
-  "tip"
-]);
-var notificationChannelSchema2 = external_exports.enum(["in_app", "push", "email", "whatsapp", "sms"]);
-
-// packages/channels/dist/types.js
-var senderRoleSchema = external_exports.enum(["buyer", "vendor", "agent", "system", "admin"]);
-var messageChannelSchema = external_exports.enum(["app", "whatsapp", "web_link"]);
-var outboundMessageSchema = external_exports.object({
-  id: external_exports.string().min(1),
-  threadId: external_exports.string().min(1),
-  requestId: external_exports.string().min(1).optional(),
-  senderRole: senderRoleSchema,
-  body: external_exports.string(),
-  media: external_exports.array(external_exports.object({
-    kind: external_exports.enum(["image"]),
-    mime: external_exports.enum(["image/jpeg", "image/png", "image/webp"]),
-    url: external_exports.string().min(1),
-    bytes: external_exports.number().int().positive()
-  })).max(5).optional(),
-  filtered: external_exports.boolean().default(false)
-});
 
 // packages/whatsapp-inbound/src/first-contact.ts
 var DEFAULT_FIRST_CONTACT_TEXTS = {
