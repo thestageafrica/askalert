@@ -315,6 +315,12 @@ export function QuoteBreakdown({ quote }: { quote: PlanQuote }) {
         {quote.kind === 'upgrade' || quote.kind === 'new' ? 'Starts now' : `Starts ${lagosDate(quote.starts_at)}`} and ends {lagosDate(quote.ends_at)}.
         {quote.payable_minor > 0 ? ' A payment processing fee is shown on the next screen before you pay.' : ' Nothing to pay: your unused days cover it.'}
       </p>
+      {quote.payable_minor > 0 && quote.refund_rules.length > 0 ? (
+        <section aria-label="Refunds" className="mt-3 rounded-xl border border-border p-3 text-sm text-muted-foreground">
+          <p className="font-bold text-foreground">Refunds</p>
+          <ul className="mt-1 list-disc space-y-1 pl-4">{quote.refund_rules.map((rule) => <li key={rule}>{rule}</li>)}</ul>
+        </section>
+      ) : null}
     </>
   );
 }

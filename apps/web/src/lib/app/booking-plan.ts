@@ -126,6 +126,10 @@ export const bookingPlanSchema = z.object({
   job_quote: jobQuoteSchema.nullable().optional(),
   price_case: z.object({ reason: z.string(), due_at: z.string() }).nullable().optional(),
   refund_awaiting_minor: intOrNull,
+  /** Buyer only: the amount that will be sent, and whether the processing fee is in it. */
+  refund_awaiting_words: z.string().nullish(),
+  /** Buyer only: what a full refund of everything paid would send. */
+  full_refund_words: z.string().nullish(),
   caller_role: z.enum(['buyer', 'vendor', 'admin']),
   stages: z.array(stageSchema),
   next_action: actionSchema.nullable(),

@@ -66,7 +66,7 @@ export function askedAgo(iso: string, now: Date = new Date()): string {
 /** The one thing to do next on a request, as the card says it. */
 export function requestAction(r: Pick<AppRequest, 'status' | 'ended' | 'underReview' | 'quotes'>, awaitingPayment: boolean): { text: string; yours: boolean } {
   if (r.underReview) return { text: 'AskAlert is looking into it', yours: false };
-  if (r.ended) return { text: { refunded: 'Cancelled, with a full refund', cancelled: 'This request was cancelled', expired: 'It ran out of time' }[r.ended], yours: false };
+  if (r.ended) return { text: { refunded: 'Cancelled and refunded', cancelled: 'This request was cancelled', expired: 'It ran out of time' }[r.ended], yours: false };
   if (awaitingPayment) return { text: 'Pay to confirm your booking', yours: true };
   if (r.status === 'quotes_ready') return { text: r.quotes.length > 0 ? `Compare ${r.quotes.length} quote${r.quotes.length === 1 ? '' : 's'}` : 'See your quotes', yours: true };
   return { text: { searching: 'We are finding vendors', asking: 'Waiting for quotes', booked: 'Follow the job', completed: 'Job completed' }[r.status], yours: false };

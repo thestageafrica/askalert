@@ -74,7 +74,7 @@ export type BookingInboundDeps = {
   clearPending: (identityId: string) => Promise<void>;
   nowMs?: () => number;
   /** What this payment costs with the processing fee, by method. Null or absent: no fee line is shown. */
-  fees?: (paymentId: string) => Promise<{ localTotalMinor: number; internationalTotalMinor: number | null } | null>;
+  fees?: (paymentId: string) => Promise<{ localTotalMinor: number; internationalTotalMinor: number | null; refundLine?: string | null } | null>;
   /** Vendor quoting. Absent means the quote buttons are left to the old path. */
   quote?: {
     options: (userId: string, leadId: string) => Promise<QuoteOptions>;
@@ -120,7 +120,7 @@ async function outcomeReplies(result: BookingApplyResult, deps: BookingInboundDe
       const url = paymentCheckoutUrl(deps.siteUrl, result.payment.payment_id);
       const fees = (await deps.fees?.(result.payment.payment_id)) ?? null;
       const feeLine = fees
-        ? `\nWith the payment processing fee, the total is ${money(fees.localTotalMinor)} for a local payment${fees.internationalTotalMinor === null ? '' : ` or ${money(fees.internationalTotalMinor)} with an international card`}.`
+        ? `\nWith the payment processing fee, the total is ${money(fees.localTotalMinor)} for a local payment${fees.internationalTotalMinor === null ? '' : ` or ${money(fees.internationalTotalMinor)} with an international card`}.${fees.refundLine ? ` ${fees.refundLine}` : ''}`
         : '';
       return [
         {

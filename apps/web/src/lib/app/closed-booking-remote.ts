@@ -41,6 +41,8 @@ const buyerMoneySchema = z.object({
   state: z.enum(['no_payment', 'under_review', 'refund_on_its_way', 'refunded_full', 'refunded_part', 'no_refund_due']),
   paid_minor: z.number().int(),
   refunded_minor: z.number().int(),
+  /** The refund in words, with the processing fee rule. */
+  refund_words: z.string().nullish(),
 });
 
 const vendorMoneySchema = z.object({
@@ -140,13 +142,13 @@ export function buyerMoneyLine(money: z.infer<typeof buyerMoneySchema>, format: 
     case 'no_payment':
       return 'No payment was taken.';
     case 'under_review':
-      return 'Refund under review.';
+      return money.refund_words ? `Refund of ${money.refund_words} under review.` : 'Refund under review.';
     case 'refund_on_its_way':
-      return 'Approved. Your refund is being processed.';
+      return money.refund_words ? `Approved. Your refund of ${money.refund_words} is being processed.` : 'Approved. Your refund is being processed.';
     case 'refunded_full':
-      return 'Refunded in full.';
+      return money.refund_words ? `Refunded ${money.refund_words}.` : `Refunded ${format(money.refunded_minor)}.`;
     case 'refunded_part':
-      return `Refunded ${format(money.refunded_minor)} of ${format(money.paid_minor)}.`;
+      return `Refunded ${money.refund_words ?? format(money.refunded_minor)}. You paid ${format(money.paid_minor)}.`;
     case 'no_refund_due':
       return 'No refund is due for this booking.';
   }

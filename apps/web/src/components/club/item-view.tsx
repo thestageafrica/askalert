@@ -71,7 +71,7 @@ function Order({ item, onChange }: { item: ClubItem; onChange: () => void }) {
         <>
           <label className="flex min-h-11 items-start gap-3 text-sm text-foreground">
             <input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-orange-500" checked={agreed} onChange={(event) => setAgreed(event.target.checked)} />
-            <span>I am pre-ordering from AskAlert, delivery dates are estimates, and if the shipment is cancelled my payment is returned.</span>
+            <span>I am pre-ordering from AskAlert, delivery dates are estimates, and if the shipment is cancelled the price of my order is returned{item.fee_back === undefined ? '' : item.fee_back ? ', with the payment processing fee' : '. The payment processing fee is not returned'}.</span>
           </label>
           <Button type="button" size="lg" className="w-full" loading={busy} disabled={!agreed || !allowed || (item.variants.length > 0 && !chosen)} onClick={() => void pay()}>Order for {money(total)}</Button>
           <p className="text-xs text-muted-foreground">The processing fee is shown before you pay.</p>

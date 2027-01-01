@@ -55,7 +55,7 @@ function NextSteps({ batch, act }: { batch: ClubBatch; act: Act }) {
         </Step>
       ) : null}
       {batch.window_ended ? (
-        <Step title="The payment window has ended and the target was not met" rpc="admin_close_club_window" button="Do this" ready={reason.trim().length >= 5} onSend={() => (rule !== 'cancel' || window.confirm('Cancel this shipment? Every payment is returned.') ? act('admin_close_club_window', { p_batch: batch.id, p_rule: rule, p_reason: reason }) : Promise.resolve(false))}>
+        <Step title="The payment window has ended and the target was not met" rpc="admin_close_club_window" button="Do this" ready={reason.trim().length >= 5} onSend={() => (rule !== 'cancel' || window.confirm('Cancel this shipment? The price of every order is refunded. The processing fee follows the rule saved on each payment.') ? act('admin_close_club_window', { p_batch: batch.id, p_rule: rule, p_reason: reason }) : Promise.resolve(false))}>
           <Select label="What to do" value={rule} onChange={(event) => setRule(event.target.value)} options={[{ value: 'extend', label: 'Give members more time' }, { value: 'top_up', label: 'AskAlert buys the rest' }, { value: 'reduce', label: 'Order fewer units' }, { value: 'cancel', label: 'Cancel and return payments' }]} />
           <Input label="Reason" value={reason} maxLength={300} onChange={(event) => setReason(event.target.value)} />
         </Step>
@@ -152,7 +152,7 @@ export function ClubBatchPanel({ batch, data, onClose, onChange }: { batch: Club
             {batch.state === 'READY' ? <Gate rpc="admin_move_club_batch"><Button type="button" variant="secondary" onClick={() => move('COMPLETED', 'Close this shipment? Do this once every order is collected.')}>Close the shipment</Button></Gate> : null}
             <Gate rpc="admin_save_club_batch"><Button type="button" variant="secondary" onClick={() => setPart(part === 'edit' ? 'none' : 'edit')}>Edit</Button></Gate>
             {role !== 'finance' ? <Button type="button" variant="secondary" onClick={() => setPart(part === 'preview' ? 'none' : 'preview')}>Preview</Button> : null}
-            {['DRAFT', 'INTEREST', 'GATE_READY', 'PAYMENT_OPEN', 'LOCKED', 'ORDERED', 'UNDER_TARGET'].includes(batch.state) ? <Gate rpc="admin_close_club_window"><Button type="button" variant="ghost" onClick={() => move('CANCELLED', 'Cancel this shipment? Members are told and every payment is returned.')}>Cancel the shipment</Button></Gate> : null}
+            {['DRAFT', 'INTEREST', 'GATE_READY', 'PAYMENT_OPEN', 'LOCKED', 'ORDERED', 'UNDER_TARGET'].includes(batch.state) ? <Gate rpc="admin_close_club_window"><Button type="button" variant="ghost" onClick={() => move('CANCELLED', 'Cancel this shipment? Members are told and the price of every order is refunded. The processing fee follows the rule saved on each payment.')}>Cancel the shipment</Button></Gate> : null}
           </div>
           {role === 'finance' ? null : <NextSteps batch={batch} act={act} />}
         </div>

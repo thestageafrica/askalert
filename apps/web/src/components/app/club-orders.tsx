@@ -102,7 +102,7 @@ function Order({ order, onChange }: { order: ClubOrder; onChange: () => void }) 
       {order.batch_state === 'PAYMENT_OPEN' && (order.status === 'paid' || order.status === 'reserved') ? (
         asking ? (
           <div className="space-y-2 rounded-2xl bg-card-muted/60 p-4" role="group" aria-label="Cancel this order">
-            <p className="text-sm font-semibold text-foreground">Cancel this order?{order.status === 'paid' ? ' Your payment is returned.' : ''}</p>
+            <p className="text-sm font-semibold text-foreground">Cancel this order?{order.status === 'paid' ? ` You get ${order.refund_words ?? 'the price of your order'} back.` : ''}</p>
             <div className="flex flex-wrap gap-2"><Button type="button" onClick={() => void send('club_cancel_order')}>Yes, cancel it</Button><Button type="button" variant="ghost" onClick={() => setAsking(false)}>Keep it</Button></div>
           </div>
         ) : <Button type="button" variant="ghost" onClick={() => setAsking(true)}>Cancel this order</Button>

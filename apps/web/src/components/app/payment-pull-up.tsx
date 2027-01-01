@@ -111,6 +111,7 @@ export function PaymentPullUp({
               <dd className="font-semibold">{amountMinor != null ? formatNaira(createMoney(amountMinor)) : '…'}</dd>
             </div>
           </dl>}
+          {!lines && check?.processing_refund_line ? <p className="text-sm font-semibold text-foreground">{check.processing_refund_line}</p> : null}
           {/* Next to the button, so the reason is on the screen when a tap did not work. */}
           {error ? (
             <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-foreground">

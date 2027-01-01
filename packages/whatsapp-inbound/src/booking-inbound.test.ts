@@ -83,10 +83,10 @@ describe('a button tap', () => {
 
   it('the pay link message gives the totals with the processing fee', async () => {
     const { deps } = makeDeps({ status: 'payment', payment: { payment_id: 'pay-1', amount_minor: 4000000, label: 'Job balance' } });
-    deps.fees = async () => ({ localTotalMinor: 4087890, internationalTotalMinor: 4217630 });
+    deps.fees = async () => ({ localTotalMinor: 4087890, internationalTotalMinor: 4217630, refundLine: 'If you are refunded, the ₦878.90 payment processing fee is not returned.' });
     const replies = (await handleBookingButton(deps, { userId: BUYER, identityId: 'i1', replyId: await token(BUYER, 'accept_job_price') })) ?? [];
     const body = replies[0]?.kind === 'cta_url' ? replies[0].body : '';
-    expect(body).toContain('With the payment processing fee, the total is ₦40,878.90 for a local payment or ₦42,176.30 with an international card.');
+    expect(body).toContain('With the payment processing fee, the total is ₦40,878.90 for a local payment or ₦42,176.30 with an international card. If you are refunded, the ₦878.90 payment processing fee is not returned.');
   });
 
   it('a payment becomes a pay link for that one payment, with the amount and no phone number', async () => {

@@ -492,7 +492,7 @@ export function secondaryLabel(action: BookingAction): string {
 const VENDOR_NAME = 'The vendor';
 
 const DISPUTE_DECIDED: Record<string, string> = {
-  refund_full: 'AskAlert decided: full refund to the buyer',
+  refund_full: 'AskAlert decided: refund to the buyer, and the booking is cancelled',
   refund_partial: 'AskAlert decided: part of the money goes back to the buyer',
   split: 'AskAlert decided: the money is shared and the job ends',
   release_to_vendor: 'AskAlert decided: the vendor is paid',
@@ -511,6 +511,8 @@ export function eventLine(event: BookingEvent, viewer: BookingPlan['caller_role'
   const feeNote = viewer === 'buyer' && typeof meta.processing_fee_minor === 'number' && meta.processing_fee_minor > 0
     ? ` (includes a ${money(meta.processing_fee_minor)} payment processing fee)`
     : '';
+  // What was sent to the buyer, with the processing fee rule in words. Only the buyer's plan carries it.
+  const refunded = viewer === 'buyer' && typeof meta.refund_words === 'string' ? meta.refund_words : null;
   switch (event.event_key) {
     case 'booking_initialized':
       return 'Booking created';
@@ -561,8 +563,8 @@ export function eventLine(event: BookingEvent, viewer: BookingPlan['caller_role'
     case 'vendor_code_added':
       return `${v} added the buyer's code and it matched`;
     case 'visit_case_resolved':
-      return meta.outcome === 'refund_full' ? 'AskAlert reviewed the visit and refunded the fee'
-        : meta.outcome === 'refund_partial' ? 'AskAlert reviewed the visit and refunded part of the fee'
+      return meta.outcome === 'refund_full' ? `AskAlert reviewed the visit and approved a refund of ${refunded ?? 'the inspection fee'}`
+        : meta.outcome === 'refund_partial' ? `AskAlert reviewed the visit and approved a refund of ${refunded ?? 'part of the inspection fee'}`
         : meta.outcome === 'pay_vendor' ? 'AskAlert reviewed the visit and decided it counts as booked'
         : 'AskAlert reviewed the visit and kept it open as booked';
     case 'visit_case_opened':
@@ -584,7 +586,7 @@ export function eventLine(event: BookingEvent, viewer: BookingPlan['caller_role'
     case 'job_price_case_opened':
       return 'AskAlert is checking this booking';
     case 'job_price_case_refunded':
-      return `AskAlert approved a refund${amount}`;
+      return `AskAlert approved a refund${refunded ? ` of ${refunded}` : amount}`;
     case 'job_quote_changes_requested':
       return `${viewer === 'buyer' ? 'You' : 'The buyer'} asked for price changes`;
     case 'job_price_sent':
@@ -661,7 +663,7 @@ export function eventLine(event: BookingEvent, viewer: BookingPlan['caller_role'
     case 'change_order_applied':
       return `Extra work paid${paid}${feeNote}`;
     case 'payment_refunded':
-      return `Refund${amount}`;
+      return `Refund${refunded ? ` of ${refunded}` : amount}`;
     case 'payout_released':
       return `Payout released${amount}`;
     case 'booking_cancelled':

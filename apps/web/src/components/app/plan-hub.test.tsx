@@ -67,12 +67,17 @@ describe('what an upgrade costs', () => {
   const quote: PlanQuote = {
     kind: 'upgrade', months: 1, list_minor: 400_000, discount_minor: 0, credit_minor: 400_000, reward_discount_minor: 0, extra_days: 46, vat_minor: 0, vat_inclusive: false,
     total_minor: 0, payable_minor: 0, starts_at: '2026-12-10T12:00:00Z', ends_at: '2027-02-25T12:00:00Z',
+    refund_rules: ['You can ask for a refund within 48 hours of paying, if you have not used the plan.', 'The payment processing fee is not returned.'],
   };
   it('shows the extra days and the later end date when the old plan was worth more', () => {
     const html = renderToStaticMarkup(<QuoteBreakdown quote={quote} />);
     expect(html).toMatch(/Extra days from your old plan<\/dt><dd[^>]*>46</);
     expect(html).toContain('25 Feb 2027');
     expect(html).toContain('Nothing to pay');
+  });
+  it('shows the refund rules before paying, and none when there is nothing to pay', () => {
+    expect(renderToStaticMarkup(<QuoteBreakdown quote={{ ...quote, payable_minor: 5000 }} />)).toMatch(/Refunds.*within 48 hours.*processing fee is not returned/);
+    expect(renderToStaticMarkup(<QuoteBreakdown quote={quote} />)).not.toContain('Refunds');
   });
   it('says nothing about extra days when there are none', () => {
     expect(renderToStaticMarkup(<QuoteBreakdown quote={{ ...quote, extra_days: 0, payable_minor: 5000 }} />)).not.toContain('Extra days');

@@ -285,7 +285,7 @@ export function BookingPanel({ requestId, vendorName, reference, onBooking, turn
             {plan.refund_awaiting_minor
               ? plan.caller_role === 'vendor'
                 ? 'AskAlert is checking a refund on this booking. Your earnings on it are paused until it is decided.'
-                : `Your refund of ${money(plan.refund_awaiting_minor)} is being checked by our team. It goes back to the way you paid.`
+                : `Your refund of ${plan.refund_awaiting_words ?? money(plan.refund_awaiting_minor)} is being checked by our team. It goes back to the way you paid.`
               : 'AskAlert is checking this booking. Our team will contact you. Nothing has been refunded yet.'}
           </p>
         ) : null}

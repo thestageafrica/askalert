@@ -117,6 +117,8 @@ export const itemSchema = z.object({
   variants: z.array(z.object({ id: z.string(), size: z.string(), colour: z.string(), max_per_member: z.number().nullable() })),
   wished: z.boolean(),
   pickup_info: z.string().nullish(),
+  /** Whether a refund of an order made now includes the payment processing fee. */
+  fee_back: z.boolean().optional(),
   state: z.string().optional(),
   stage: z.string().optional(),
   price: z.object({
@@ -150,6 +152,8 @@ export const ordersSchema = z.array(z.object({
   total_minor: z.number().int(),
   status: z.string(),
   payment_id: z.string().nullable(),
+  /** What a cancellation returns now, and whether the processing fee is in it. */
+  refund_words: z.string().nullish(),
   batch_state: z.string(),
   timeline: timelineSchema.nullish(),
   ordered_at: z.string(),

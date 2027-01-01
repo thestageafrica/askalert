@@ -15,6 +15,7 @@ import {
   type BookingAction,
   type BookingPlan,
 } from '../../lib/app/booking-plan';
+import { CancelCost } from './cancel-cost';
 import { QuoteComposer } from './quote-composer';
 import { RatingForm } from '../vendor-card/rating-form';
 
@@ -198,7 +199,7 @@ export function NextActionCard({ plan, busy, error, notice, onRun }: Props) {
         {kind === 'reason_optional' ? (
           <>
             <Input label="Reason (optional)" value={text} onChange={(e) => setText(e.target.value)} />
-            <p className="text-xs text-muted-foreground">Refunds follow the cancellation rules for how close the visit is.</p>
+            {a.key === 'cancel_visit' ? <CancelCost bookingId={plan.booking_id} /> : null}
           </>
         ) : null}
         {kind !== 'text' && kind !== 'datetime' && kind !== 'datetime_reason' && kind !== 'code' && kind !== 'reason_optional' ? (

@@ -26,7 +26,7 @@ import { RefundRules } from '../../components/app/refund-rules';
 import { PAYOUT_PARTS_COPY, TWO_PART_COPY } from '@askalert/core';
 import { PlanSteps } from '../../components/booking/payout-parts';
 import { ProcessingFee } from '../../components/app/processing-fee';
-import { cancelHeldPayment, fetchDifferencePayment, useProcessing, type MethodGroup } from '../../lib/app/processing-fee';
+import { cancelHeldPayment, fetchFeeHold, useProcessing, type FeeHold, type MethodGroup } from '../../lib/app/processing-fee';
 import { legacyBreakdown } from '../../lib/app/invoice-fallback';
 import { pollRemotePaymentStatus } from '../../lib/app/buyer-remote';
 import { PlanRefundNote } from '../../components/app/plan-refund-note';
@@ -43,22 +43,33 @@ type StatusVariant = 'unpaid' | 'processing' | 'paid' | 'failed' | 'expired' | '
 
 /** The card cost more to process than the fee shown: pay the difference, or cancel for a refund. */
 function FeeShortfall({ paymentId }: { paymentId: string }) {
-  const [difference, setDifference] = useState<string | null>(null);
+  const [hold, setHold] = useState<FeeHold | null>(null);
+  const difference = hold?.difference_payment_id ?? null;
   const [cancelled, setCancelled] = useState(false);
   useEffect(() => {
     const client = authClient();
-    if (client) void fetchDifferencePayment(client, paymentId).then(setDifference);
+    if (client) void fetchFeeHold(client, paymentId).then(setHold);
   }, [paymentId]);
   return (
     <div className="space-y-3 rounded-xl border border-warning/40 p-4 text-sm">
       {cancelled ? (
-        <p>Cancelled. Your refund, less the provider&apos;s fee, is waiting for our team to approve it.</p>
+        <p>
+          Cancelled. Your refund{hold?.refund_minor !== undefined ? ` of ${naira(hold.refund_minor)}` : ', less what the payment provider charged,'} is waiting for our team to approve it.
+        </p>
       ) : (
         <>
           <p>
             Your payment arrived, but your card cost more to process than the fee shown. Nothing starts until the
             difference is paid.
           </p>
+          {hold?.refund_minor !== undefined && hold.paid_minor !== undefined && hold.provider_cost_minor !== undefined ? (
+            <p>
+              If you cancel, you get <strong>{naira(hold.refund_minor)}</strong> back. You paid {naira(hold.paid_minor)}. We take
+              off {naira(hold.provider_cost_minor)}, which the payment provider charged for your card and does not return.
+            </p>
+          ) : (
+            <p>If you cancel, you get back what you paid, less what the payment provider charged for your card.</p>
+          )}
           {difference && (
             <Button size="lg" variant="primary" className="w-full" onClick={() => window.location.assign(`/checkout/?id=${difference}`)}>
               Pay the difference
@@ -181,7 +192,9 @@ function PaidState({
         <p className="text-2xl font-extrabold text-foreground tabular-nums">{naira(invoiceTotals(invoice).totalMinor)}</p>
       )}
       {invoiceTotals(invoice).feeMinor > 0 && (
-        <p className="text-xs text-muted-foreground">Includes a {naira(invoiceTotals(invoice).feeMinor)} payment processing fee</p>
+        <p className="text-xs text-muted-foreground">
+          Includes a {naira(invoiceTotals(invoice).feeMinor)} payment processing fee.{invoice.processing_refund_line ? ` ${invoice.processing_refund_line}` : ''}
+        </p>
       )}
       <div className="flex w-full max-w-sm flex-col gap-2">
         <Button size="lg" variant="primary" onClick={onViewInvoice}>
@@ -642,7 +655,7 @@ function CheckoutBody() {
                 <p className="mt-2 rounded-xl border border-border bg-muted/30 p-3 text-sm text-foreground" role="status">
                   {invoice.lock_reason === 'booking_closed'
                     ? 'This booking was cancelled, so this invoice can no longer be paid.'
-                    : 'This payment was returned to you, so there is nothing more to pay on this invoice.'}
+                    : 'This payment was refunded, so there is nothing more to pay on this invoice.'}
                 </p>
               ) : null}
             </div>
@@ -789,7 +802,7 @@ function CheckoutBody() {
 
             {isPaid && invoiceTotals(invoice).feeMinor > 0 && (
               <p className="text-center text-xs text-muted-foreground">
-                Includes a {naira(invoiceTotals(invoice).feeMinor)} payment processing fee
+                Includes a {naira(invoiceTotals(invoice).feeMinor)} payment processing fee.{invoice.processing_refund_line ? ` ${invoice.processing_refund_line}` : ''}
               </p>
             )}
 

@@ -90,7 +90,7 @@ export function ClubImportView() {
                 <Faq items={[
                   ['How it works', 'You show interest. When enough members have, payment opens for a short window. When the shipment is full it is locked and ordered.'],
                   ['When do I pay?', 'Only when payment opens, and only if you choose to.'],
-                  ['What if the shipment does not fill?', 'AskAlert extends the window, takes the rest, makes the shipment smaller, or cancels it and returns your payment.'],
+                  ['What if the shipment does not fill?', 'AskAlert extends the window, takes the rest, makes the shipment smaller, or cancels it and returns the price of your order. The rule for the payment processing fee is shown before you pay.'],
                   ['When will it arrive?', 'Each shipment shows an estimate. Dates can move.'],
                   ['Something is damaged or missing', 'Report it from your order within 48 hours of pickup.'],
                 ]} />

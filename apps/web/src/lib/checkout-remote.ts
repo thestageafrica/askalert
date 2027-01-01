@@ -85,11 +85,13 @@ const invoiceSchema = z.object({
   /** Why the invoice can no longer be paid: refunded, partly_refunded or booking_closed. */
   lock_reason:          z.string().nullable().optional(),
   /** A plan that was refunded: how much, and whether the money has gone back yet. */
-  plan_refund:          z.object({ amount_minor: z.number().int(), sent: z.boolean(), at: z.string() }).optional(),
+  plan_refund:          z.object({ amount_minor: z.number().int(), words: z.string().optional(), sent: z.boolean(), at: z.string() }).optional(),
   job_quote:            jobQuoteSchema.nullable().optional(),
   /** Set once paid, for the payer: the processing fee and what was actually charged. */
   processing_fee_minor: z.number().int().nonnegative().optional(),
   paid_total_minor:     z.number().int().nonnegative().optional(),
+  /** What happens to that fee on a refund, by the rule saved on this payment. */
+  processing_refund_line: z.string().nullish(),
   /** An Ivy Club order that is, or was, charged in dollars. The invoice itself stays in naira. */
   dollar:               z.object({ usd_cents: z.number().int(), naira_minor: z.number().int(), rate_minor: z.number().int(), rate_date: z.string() }).optional(),
   job_price_minor:      z.number().int().nullable().optional(),

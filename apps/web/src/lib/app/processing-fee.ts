@@ -12,6 +12,8 @@ const option = z.object({
   total_minor: z.number().int(),
   methods: z.array(z.string()),
   transfer_unavailable: z.boolean(),
+  /** What happens to this fee on a refund, by the rule saved on the payment. */
+  refund_line: z.string().nullish(),
 });
 
 const schema = z.object({
@@ -21,12 +23,21 @@ const schema = z.object({
   fee_minor: z.number().int().nullable(),
   total_minor: z.number().int().nullable(),
   options: z.array(option),
+  refund_line: z.string().nullish(),
 });
 
 export type Processing = z.infer<typeof schema>;
 export type ProcessingOption = z.infer<typeof option>;
 
-const holdSchema = z.object({ ok: z.literal(true), difference_payment_id: z.string().nullable() });
+const holdSchema = z.object({
+  ok: z.literal(true),
+  difference_payment_id: z.string().nullable(),
+  /** What a cancellation returns, and what is taken off. An older database does not send these. */
+  refund_minor: z.number().int().optional(),
+  paid_minor: z.number().int().optional(),
+  provider_cost_minor: z.number().int().optional(),
+});
+export type FeeHold = z.infer<typeof holdSchema>;
 
 type Rpc = { rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }> };
 
@@ -53,11 +64,11 @@ export function useProcessing(paymentId: string | null, status?: string): Proces
   return state;
 }
 
-/** The invoice for the difference of a held payment, when there is one to pay. */
-export async function fetchDifferencePayment(client: unknown, paymentId: string): Promise<string | null> {
+/** The invoice for the difference, when there is one to pay, and what the buyer gets back if they cancel instead. */
+export async function fetchFeeHold(client: unknown, paymentId: string): Promise<FeeHold | null> {
   const { data, error } = await (client as Rpc).rpc('get_payment_fee_hold', { p_payment_id: paymentId });
   const parsed = error ? null : holdSchema.safeParse(data);
-  return parsed?.success ? parsed.data.difference_payment_id : null;
+  return parsed?.success ? parsed.data : null;
 }
 
 export async function cancelHeldPayment(client: unknown, paymentId: string): Promise<boolean> {

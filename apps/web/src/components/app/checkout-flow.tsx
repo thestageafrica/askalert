@@ -140,6 +140,7 @@ export function CheckoutFlow({ target, onClose, heading = 'Payment', subheading 
       >
         {chooser}
         <p className="text-xs text-muted-foreground">
+          {check?.processing_refund_line ? <strong className="text-foreground">{check.processing_refund_line} </strong> : null}
           {check
             ? 'The processing fee is for a Nigerian card or a transfer. Another way of paying can cost a little more, and you see it on the invoice before you pay.'
             : 'A payment processing fee, charged by our payment provider, is added at checkout and shown before you pay.'}

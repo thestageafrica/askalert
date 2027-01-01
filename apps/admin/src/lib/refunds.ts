@@ -3,6 +3,8 @@ import { z } from 'zod';
 /** What `admin_refund_queue` returns. */
 export const refundQueueSchema = z.object({
   include_processing_fee: z.boolean(),
+  /** The last payment that carried a processing fee, for the example next to the setting. */
+  example: z.object({ price_minor: z.number(), fee_minor: z.number(), provider_cost_minor: z.number().nullable() }).nullish(),
   check_after_minutes: z.number(),
   // Older databases do not send this, or the three fields of a row that go with it.
   stale_hours: z.number().optional(),
@@ -16,6 +18,7 @@ export const refundQueueSchema = z.object({
       fee_minor: z.number(),
       // Older databases do not send it.
       two_part_minor: z.number().optional(),
+      fee_left_out_minor: z.number().optional(),
       approved_at: z.string(),
       state: z.enum(['approved', 'sending']),
       attempt_id: z.string().nullable(),
@@ -43,6 +46,12 @@ export const refundQueueSchema = z.object({
 });
 
 export type RefundQueue = z.infer<typeof refundQueueSchema>;
+
+/** The help under "Refund includes the processing fee", with real figures when there is a payment to show. */
+export function feeBoxHelp(example: RefundQueue['example'], money: (minor: number) => string): string {
+  const about = example ? ` (about ${money(example.provider_cost_minor ?? example.fee_minor)} on a ${money(example.price_minor)} payment)` : '';
+  return `When ticked, the buyer also gets the processing fee back and AskAlert absorbs what the payment provider keeps${about}. When not ticked, refunds return the price only. Applies to new payments.`;
+}
 
 export function ageWords(since: string, now: Date = new Date()): string {
   const minutes = Math.max(0, Math.floor((now.getTime() - new Date(since).getTime()) / 60_000));

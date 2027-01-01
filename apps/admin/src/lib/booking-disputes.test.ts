@@ -28,6 +28,11 @@ describe('dispute decision form', () => {
     expect(buildDecisionArgs('c1', 'redo', '', 'The leak came back', row)).toMatchObject({ ok: false });
     expect(buildDecisionArgs('c1', 'redo', '', 'The leak came back', row, '2027-01-05T09:00')).toMatchObject({ args: { p_redo_at: '2027-01-05T08:00:00.000Z' } });
   });
+  it('says what happens to the processing fee, by the rule saved on the payments', () => {
+    expect(decisionExplainer('refund_full', { ...row, processing_fee_minor: 20_000, processing_fee_back_minor: 0 })).toMatch(/200\.00 processing fee is not included/);
+    expect(decisionExplainer('refund_partial', { ...row, processing_fee_minor: 20_000, processing_fee_back_minor: 20_000 })).toMatch(/same share \(.*200\.00 on a full refund\)/);
+    expect(decisionExplainer('refund_full', row)).not.toMatch(/processing fee/);
+  });
   it('explains each decision without the banned words', () => {
     for (const d of DISPUTE_OUTCOMES) {
       expect(decisionExplainer(d, row)).not.toMatch(/escrow|\bheld\b|\bhold\b|protected funds|release funds|safekeeping/i);

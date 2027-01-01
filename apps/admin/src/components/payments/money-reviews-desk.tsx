@@ -156,13 +156,13 @@ export function MoneyReviewsDesk() {
             {reviews.refunds.map((q) => (
               <ReviewItem
                 key={q.id}
-                title={`${formatNairaFromKobo(q.amount_minor)} · ${q.reason_code.replaceAll('_', ' ')}`}
+                title={`${q.words ?? formatNairaFromKobo(q.amount_minor)} · ${q.reason_code.replaceAll('_', ' ')}`}
                 due={q.due_at}
                 bookingId={q.booking_id}
                 flags={q.flags}
                 onDone={() => void reload()}
                 choices={q.reason_code === 'plan_refund' ? [] : [
-                  { label: 'Approve refund', primary: true, fn: 'admin_decide_refund_request', args: { p_request_id: q.id, p_outcome: 'approve' }, confirm: `Refund ${formatNairaFromKobo(q.amount_minor)} to the buyer's original payment?` },
+                  { label: 'Approve refund', primary: true, fn: 'admin_decide_refund_request', args: { p_request_id: q.id, p_outcome: 'approve' }, confirm: `Refund ${q.words ?? formatNairaFromKobo(q.amount_minor)} to the buyer's original payment?` },
                   { label: 'Reject', fn: 'admin_decide_refund_request', args: { p_request_id: q.id, p_outcome: 'reject' }, confirm: 'Reject this refund?' },
                 ]}
               >

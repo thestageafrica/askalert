@@ -27,6 +27,8 @@ const refundRequestSchema = z.object({
   payment_id: z.string().optional(),
   booking_id: z.string().nullable(),
   amount_minor: z.number().int(),
+  /** The amount that would be sent, and whether the processing fee is in it. */
+  words: z.string().nullish(),
   reason_code: z.string(),
   due_at: z.string(),
   vendor_name: z.string().nullable().optional(),

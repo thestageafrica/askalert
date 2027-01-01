@@ -222,7 +222,7 @@ function BuyerSide({ plan, state, onChanged }: SideProps) {
           confirming === 'not_person' ? (
             <div className="mt-3 space-y-2">
               <p className="text-sm font-semibold text-foreground">
-                This cancels the booking, asks for a full refund and reports the vendor. Do not let this person in.
+                This cancels the booking, asks for a full refund{plan.full_refund_words ? ` of ${plan.full_refund_words}` : ''} and reports the vendor. Do not let this person in.
               </p>
               <div className="flex flex-wrap gap-2">
                 <Button type="button" className="min-h-11" disabled={busy} onClick={() => void act((c) => answerVisitPhoto(c, check.id, false))}>
@@ -271,6 +271,7 @@ function BuyerSide({ plan, state, onChanged }: SideProps) {
       {state.late ? (
         confirming === 'cancel' ? (
           <div className="mt-3 flex flex-wrap gap-2">
+            {plan.full_refund_words ? <p className="w-full text-sm text-foreground">You get {plan.full_refund_words} back. Our team checks the refund before it is sent.</p> : null}
             <Button type="button" className="min-h-11" disabled={busy} onClick={() => void act((c) => decideWithoutPhoto(c, plan.booking_id, 'cancel'))}>
               Yes, cancel the booking
             </Button>

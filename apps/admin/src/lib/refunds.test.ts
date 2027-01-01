@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ageWords, checkProblem, failedResult, refundQueueSchema, resultWords } from './refunds';
+import { ageWords, checkProblem, failedResult, feeBoxHelp, refundQueueSchema, resultWords } from './refunds';
 
 describe('refund words', () => {
   const now = new Date('2026-12-26T12:00:00Z');
@@ -22,6 +22,11 @@ describe('refund words', () => {
     expect((await failedResult(reply({ ok: false, code: 'could_not_check', reason: 'unreachable', state: 'sending' })))?.reason).toBe('unreachable');
     expect(await failedResult(reply('gateway'))).toBeNull();
     expect(await failedResult(new Error('lost'))).toBeNull();
+  });
+  it('explains the processing fee box with real figures when there are some', () => {
+    const money = (n: number) => `₦${n / 100}`;
+    expect(feeBoxHelp({ price_minor: 1000000, fee_minor: 22000, provider_cost_minor: 21500 }, money)).toContain('(about ₦215 on a ₦10000 payment). When not ticked, refunds return the price only. Applies to new payments.');
+    expect(feeBoxHelp(null, money)).toContain('what the payment provider keeps. When not ticked');
   });
   it('reads a queue from a database before and after the change', () => {
     const row = { payment_id: 'p', payment_ref: 'R', amount_minor: 1, fee_minor: 0, approved_at: 'x', state: 'sending', attempt_id: 'a', sending_since: 'x', provider_status: null, can_release: false, last_failure: null };

@@ -1,3 +1,45 @@
+# Refunds and the payment processing fee (migration 546)
+
+**First question for the lawyer: may AskAlert keep the processing fee when the cancellation is the vendor's fault or AskAlert's decision?**
+
+The owner's rule is that AskAlert must not lose money on a refund. Admin has one box, "Refund includes the processing fee". Each payment keeps the rule that was in force when it was made. Nothing on the published Terms or Privacy pages has been changed.
+
+Other questions:
+
+- Terms 6.2 says commission and processing fees are "deducted from each payment". In fact the buyer pays the processing fee on top of the price. Which is right, and must the Terms say whether it is refunded?
+- May AskAlert keep its commission as the late cancellation charge? The amount is now shown before the buyer confirms.
+- May the buyer bear the provider's whole charge when their card costs more than the fee shown, and they cancel? The amount is now shown before they choose.
+- Must the plan refund rule (48 hours, unused, not an upgrade, fee not returned) be in the Terms too? It is now shown before payment.
+- May a refund decided in a dispute leave out a part the vendor was already paid?
+- Should we say how long a refund takes? No screen does.
+
+| Where | Before | Now, box ON | Now, box OFF |
+|---|---|---|---|
+| Next to the fee, before paying (checkout page and sheet, pay sheet, two parts, plan, Ivy Club, WhatsApp pay message) | Nothing | The ₦F payment processing fee is refunded. | If you are refunded, the ₦F payment processing fee is not returned. |
+| Invoice, receipt, receipt notice and email, after paying | Includes a ₦F payment processing fee | ...fee. If you are refunded, the ₦F payment processing fee is refunded too. | ...fee. If you are refunded, the ₦F payment processing fee is not returned. |
+| List of refund rules | The payment processing fee is refunded. / is not refunded. / refunded only if the payment provider returns it. | The payment processing fee is refunded. A part refund returns the same share of it. | The payment processing fee is not returned. |
+| Any amount refunded | ₦X | ₦X (including the ₦F processing fee) | ₦X (the ₦F processing fee is not included) |
+| Dispute result to the vendor | The buyer gets a full refund. | The buyer gets a full refund. [A part already paid to you is handled separately.] | The same, and: The processing fee is not part of any refund. |
+| Ivy Club agreement box | if the shipment is cancelled my payment is returned | the price of my order is returned, with the payment processing fee | the price of my order is returned. The payment processing fee is not returned |
+
+The same in both states:
+
+| Where | Before | Now |
+|---|---|---|
+| Inspection rules | You get the whole fee back if the vendor does not show up, cancels, or sends no job price within 3 days of the visit. | You get the whole inspection fee back if... |
+| | Cancel at least 24 hours before the visit and you get the whole fee back. | ...you get the whole inspection fee back. |
+| | Cancel later than that and you get the fee back less a late cancellation charge. | ...you get the inspection fee back less a late cancellation charge. We show you the charge before you cancel. |
+| | If you decline the job after the visit, the fee is not returned. | ...the inspection fee is not returned. |
+| | If you hire this vendor, the whole fee counts toward the job price. | ...the whole inspection fee counts toward the job price. The payment processing fee does not. |
+| Viewing rules | You get the whole fee back... / the fee is not returned | You get the whole viewing fee back... / the viewing fee is not returned |
+| Cancelling a visit | Refunds follow the cancellation rules for how close the visit is. | Early: "You are cancelling in good time. You get ₦X (...) back." Late: "The visit is less than 24 hours away, so a late cancellation charge of ₦C applies. You get ₦X (...) back." Then: "Our team checks the refund before it is sent." |
+| Card cost more than the fee shown | ...or cancel for a refund | If you cancel, you get ₦X back. You paid ₦P. We take off ₦C, which the payment provider charged for your card and does not return. |
+| Plan, before paying | Nothing | You can ask for a refund within 48 hours of paying, if you have not used the plan. An upgrade to a bigger plan is not refunded. The payment processing fee is not returned. If the payment provider charged more than that fee, the difference is taken off too. |
+| Ivy Club, cancelled shipment | We are returning your payment the way you paid. / Your payment has been returned. | We are returning ₦X (...) the way you paid. / ₦X (...) has been returned to you. |
+| Request and booking lists | Cancelled, with a full refund | Cancelled and refunded |
+
+"You can ask for a refund" of a plan is a new sentence. There is no button for it: the person writes to support, and staff start it.
+
 # Legal wording needed: WhatsApp numbers with no account
 
 Nothing on the published privacy or terms pages has been changed. The text below is a draft for review.

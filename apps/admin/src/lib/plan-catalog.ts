@@ -31,7 +31,7 @@ export const PLAN_SETTINGS: Record<string, { name: string; help: string }> = {
   refund_window_hours: { name: 'Plan refund: hours after purchase', help: 'Outside this window only a goodwill refund is possible.' },
   refund_only_unused: { name: 'Plan refund: only while nothing was used', help: '1 is on, 0 is off. A request, lead or chat message counts as used.' },
   refund_not_upgrades: { name: 'Plan refund: not for an upgrade', help: '1 is on, 0 is off.' },
-  refund_return_fee: { name: 'Return processing fee on refunds', help: '1 is on, 0 is off. When on, AskAlert pays the provider’s charge.' },
+  refund_return_fee: { name: 'Return processing fee on refunds', help: '1 is on, 0 is off. When on, AskAlert pays the provider’s charge. Applies to new payments.' },
 };
 
 type LimitField = { key: string; label: string; type: 'number' | 'switch' };

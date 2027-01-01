@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import * as club from '../p38-fixtures.mjs';
 import { cleanup } from '../p35-fixtures.mjs';
+import { laterOff, laterOn } from '../p47-fixtures.mjs';
 
 export const title = 'Plan refunds: started by super admin or finance, inside the policy or as goodwill, through the refund queue';
 
@@ -211,10 +212,12 @@ export const tests = [
   {
     name: 'the migration rolls back and goes on again',
     async run(ctx) {
+      await laterOff(ctx);
       await ctx.admin.query(club.migration(NAME, true));
       assert.equal((await db(ctx, "select 1 from pg_proc where proname in ('admin_refund_plan', 'plan_refund_facts', 'service_complete_plan_refund')")).length, 0);
       assert.equal((await db(ctx, "select 1 from public.subscriptions where status = 'refunded'")).length, 0);
       await ctx.admin.query(club.migration(NAME, false));
+      await laterOn(ctx);
       const x = await bought(ctx);
       assert.equal((await refund(ctx, await club.staff(ctx, 'admin_super'), x)).status, 'approved');
     },

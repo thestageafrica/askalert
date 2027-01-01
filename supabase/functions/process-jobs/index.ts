@@ -1170,10 +1170,10 @@ Deno.serve(async (request) => {
         siteUrl: config.siteUrl,
         fees: async (paymentId: string) => {
           const { data } = await client.rpc('get_payment_processing', { p_payment_id: paymentId });
-          const options = (data as { options?: { group: string; total_minor: number }[] } | null)?.options ?? [];
+          const options = (data as { options?: { group: string; total_minor: number; refund_line?: string | null }[] } | null)?.options ?? [];
           const local = options.find((o) => o.group === 'local');
           if (!local) return null;
-          return { localTotalMinor: local.total_minor, internationalTotalMinor: options.find((o) => o.group === 'international')?.total_minor ?? null };
+          return { localTotalMinor: local.total_minor, internationalTotalMinor: options.find((o) => o.group === 'international')?.total_minor ?? null, refundLine: local.refund_line ?? null };
         },
         apply: async (input: {
           userId: string; bookingId: string; action: string; stateVersion: number; tokenHash: string;

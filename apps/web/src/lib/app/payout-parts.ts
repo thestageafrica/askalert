@@ -14,6 +14,8 @@ const checkSchema = z.object({
   price_minor: z.number().int(),
   vat_minor: z.number().int(),
   processing_fee_minor: z.number().int(),
+  /** What happens to that fee on a refund, by the rule a payment made now would save. */
+  processing_refund_line: z.string().nullish(),
   total_minor: z.number().int(),
   /** Null when paying in two parts is not offered for this payment. */
   split: z.object({ max_pct: z.number().int(), start_pct: z.number().int(), fee_minor: z.number().int(), fee_vat_minor: z.number().int() }).nullish(),

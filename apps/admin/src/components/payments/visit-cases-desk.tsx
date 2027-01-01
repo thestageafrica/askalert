@@ -110,7 +110,7 @@ function DecisionPanel({ c, onDone }: { c: VisitCase; onDone: (message: string) 
           {error ? <Notice tone="danger">{error}</Notice> : null}
           <div className="flex flex-wrap gap-2">
             <Button type="button" onClick={() => review(true)}>
-              {rec.outcome === 'pay_vendor' ? 'Accept: pay the vendor' : `Accept: refund ${formatNairaFromKobo(rec.left_minor)}`}
+              {rec.outcome === 'pay_vendor' ? 'Accept: pay the vendor' : `Accept: refund ${rec.left_words ?? formatNairaFromKobo(rec.left_minor)}`}
             </Button>
             <Button type="button" variant="ghost" onClick={() => setManual(true)}>Decide another way</Button>
           </div>

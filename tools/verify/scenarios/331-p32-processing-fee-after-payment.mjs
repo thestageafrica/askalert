@@ -185,7 +185,7 @@ export const tests = [
           await apply(ctx, recorded(attempt.tx_ref, attempt.charge_minor));
           const fee = attempt.charge_minor - c.price;
           const rules = (await one(ctx, c.world.buyer, 'select public.get_refund_rules($1) as r', [c.id])).rules.join(' ');
-          assert.match(rules, policy === 'never' ? /processing fee is not refunded\./ : policy === 'always' ? /after a dispute, refunded\./ : /only if the payment provider returns it/);
+          assert.match(rules, policy === 'always' ? /after a dispute, refunded\./ : /processing fee is not returned\./);
           await call(ctx.as, sup, "select public.refund_booking_payment($1, 'dispute_resolution', 'agreed by ops') as r", [c.id]);
           const price = { covers: 'price', amount_minor: c.price };
           if (policy === 'always') assert.deepEqual(await fees(c.id), [price, { covers: 'processing_fee', amount_minor: fee }]);

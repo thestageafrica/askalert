@@ -7,6 +7,7 @@ export const caseRecommendationSchema = z.object({
   fee_minor: z.number().int(),
   refunded_minor: z.number().int(),
   left_minor: z.number().int(),
+  left_words: z.string().nullish(),
   checks: z.array(z.object({ key: z.string(), label: z.string(), ok: z.boolean() })),
 });
 export type CaseRecommendation = z.infer<typeof caseRecommendationSchema>;

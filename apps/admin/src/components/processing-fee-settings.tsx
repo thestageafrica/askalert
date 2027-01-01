@@ -241,14 +241,14 @@ export function ProcessingFeeSettings({ locked }: { locked: boolean }) {
 
       <fieldset className="grid gap-3 text-xs sm:grid-cols-2">
         <legend className="font-semibold">Is the processing fee refunded?</legend>
+        <p className="text-muted-foreground sm:col-span-2">Used only for payments made while &quot;Refund includes the processing fee&quot; is not ticked. The payment provider does not return its fee.</p>
         {REASONS.map(([key, label]) => (
           <label key={key}>
             {label}
-            <select className={SELECT} disabled={locked} value={v.proc_fee_refund_policy[key] ?? 'never'}
+            <select className={SELECT} disabled={locked} value={v.proc_fee_refund_policy[key] === 'always' ? 'always' : 'never'}
               onChange={(e) => change('proc_fee_refund_policy', { ...v.proc_fee_refund_policy, [key]: e.target.value })}>
               <option value="never">Never</option>
               <option value="always">Always</option>
-              <option value="provider_returns">Only when the provider returns its fee</option>
             </select>
           </label>
         ))}

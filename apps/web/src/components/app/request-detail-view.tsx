@@ -462,7 +462,7 @@ function EndedCard({ request }: { request: AppRequest }) {
   const words = request.ended === 'expired'
     ? { title: 'This request has ended', body: 'It ran out of time, so its quotes can no longer be chosen.' }
     : request.ended
-      ? { title: request.ended === 'refunded' ? 'Cancelled, with a full refund' : 'This request was cancelled', body: 'Its quotes can no longer be chosen.' }
+      ? { title: request.ended === 'refunded' ? 'Cancelled and refunded' : 'This request was cancelled', body: 'Its quotes can no longer be chosen.' }
       : { title: 'Need this again?', body: 'We kept the details. You only pick a new date.' };
   return (
     <section aria-label={words.title} className="rounded-[1.5rem] border border-border/70 bg-card p-4 shadow-sm">

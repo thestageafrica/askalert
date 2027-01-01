@@ -26,6 +26,8 @@ export const disputeRowSchema = z.object({
   left_minor: kobo0,
   payout_waiting_minor: kobo0,
   payout_sent_minor: kobo0,
+  processing_fee_minor: z.number().int().optional(),
+  processing_fee_back_minor: z.number().int().optional(),
   frozen_payout_minor: z.number().int(),
   respond_by: moment,
   responded_at: moment,
@@ -68,14 +70,18 @@ export const DECISION_LABELS: Record<DisputeDecision, string> = {
 export const needsAmount = (d: DisputeDecision): boolean => d === 'refund_partial' || d === 'split';
 
 /** What the decision will do, in plain words, shown before the admin confirms. */
-export function decisionExplainer(decision: DisputeDecision, row: Pick<DisputeRow, 'left_minor' | 'payout_waiting_minor'>): string {
+export function decisionExplainer(decision: DisputeDecision, row: Pick<DisputeRow, 'left_minor' | 'payout_waiting_minor' | 'processing_fee_minor' | 'processing_fee_back_minor'>): string {
+  const fee = row.processing_fee_minor ?? 0;
+  const back = row.processing_fee_back_minor ?? 0;
+  // By the rule saved on each payment: a part refund returns the same share of the fee.
+  const feeLine = fee === 0 ? '' : back === 0 ? ` The ${kobo(fee)} processing fee is not included.` : ` The processing fee goes back in the same share (${kobo(back)} on a full refund).`;
   switch (decision) {
     case 'refund_full':
-      return `The buyer gets back everything still unrefunded (${kobo(row.left_minor)}). The vendor is not paid. The booking and the request are cancelled.`;
+      return `The buyer gets back everything still unrefunded (${kobo(row.left_minor)}). The vendor is not paid. The booking and the request are cancelled.${feeLine}`;
     case 'refund_partial':
-      return 'The buyer gets the amount you enter. The vendor is paid the rest after the refund has reached the buyer. The job carries on, or is completed if the work was done.';
+      return `The buyer gets the amount you enter.${feeLine} The vendor is paid the rest after the refund has reached the buyer. The job carries on, or is completed if the work was done.`;
     case 'split':
-      return 'The job ends here. The buyer gets the amount you enter, and the vendor is paid the rest after the refund has reached the buyer.';
+      return `The job ends here. The buyer gets the amount you enter.${feeLine} The vendor is paid the rest after the refund has reached the buyer.`;
     case 'release_to_vendor':
       return `Nothing is refunded. The booking and the request are completed, and the vendor payout (${kobo(row.payout_waiting_minor)}) can be released.`;
     case 'redo':

@@ -28,6 +28,13 @@ describe('payment processing fee', () => {
     expect(html).not.toMatch(/commission|escrow/i);
   });
 
+  it('shows what a refund does with the chosen fee, as the payment says it, both ways', () => {
+    const say = (line: string | null) => renderToStaticMarkup(<ProcessingFee processing={{ ...before, options: [{ ...before.options[0]!, refund_line: line }] }} onChange={() => undefined} />);
+    expect(say('If you are refunded, the ₦334.86 payment processing fee is not returned.')).toContain('fee is not returned.');
+    expect(say('The ₦334.86 payment processing fee is refunded.')).toContain('fee is refunded.');
+    expect(say(null)).not.toMatch(/refunded|returned/);
+  });
+
   it('warns when the amount is too large for bank transfer', () => {
     const big = { ...before, options: [{ ...before.options[0]!, transfer_unavailable: true }] };
     expect(renderToStaticMarkup(<ProcessingFee processing={big} />)).toContain('Bank transfer is not offered');

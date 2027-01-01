@@ -73,6 +73,8 @@ const quoteSchema = z.object({
   payable_minor: z.number().int(),
   starts_at: z.string(),
   ends_at: z.string(),
+  /** When a plan is refunded, from the same settings the refund check reads. */
+  refund_rules: z.array(z.string()).default([]),
 });
 export type PlanQuote = z.infer<typeof quoteSchema>;
 

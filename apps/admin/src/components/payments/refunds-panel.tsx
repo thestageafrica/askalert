@@ -12,7 +12,7 @@ import { adminRpc } from '../../lib/admin-rpc';
 import { formatNairaFromKobo } from '../../lib/format-naira';
 import { useAdminStore } from '../../lib/admin-store';
 import { canMoveMoney } from '../../lib/roles';
-import { ageWords, checkProblem, failedResult, failureWords, refundErrorText, refundQueueSchema, resultWords, type RefundQueue } from '../../lib/refunds';
+import { ageWords, checkProblem, failedResult, feeBoxHelp, failureWords, refundErrorText, refundQueueSchema, resultWords, type RefundQueue } from '../../lib/refunds';
 import { ConfirmDialog, EmptyState, ErrorState, LoadingRows, Notice, Panel, StatGrid, StatTile, StatusBadge } from '../admin-ui';
 import { SettingsGroup } from '../usage-settings-panel';
 
@@ -97,6 +97,7 @@ export function RefundsPanel() {
                     <p className="text-sm font-extrabold tabular-nums">
                       <Link href={paymentHref(row.payment_id)} className="inline-flex min-h-11 items-center underline">{formatNairaFromKobo(row.amount_minor)}</Link>
                       {row.fee_minor > 0 ? <span className="font-normal text-muted-foreground"> (includes {formatNairaFromKobo(row.fee_minor)} processing fee)</span> : null}
+                      {row.fee_left_out_minor ? <span className="font-normal text-muted-foreground"> (the {formatNairaFromKobo(row.fee_left_out_minor)} processing fee is not included)</span> : null}
                       {row.two_part_minor ? <span className="font-normal text-muted-foreground"> (includes {formatNairaFromKobo(row.two_part_minor)} two-part payment fee)</span> : null}
                     </p>
                     <StatusBadge tone={row.state === 'sending' ? 'accent' : 'warning'}>{row.state === 'sending' ? 'Sending' : 'Approved'}</StatusBadge>
@@ -169,7 +170,8 @@ export function RefundsPanel() {
                 <span>
                   <span className="block font-semibold">Refund includes the processing fee</span>
                   <span className="block text-muted-foreground">
-                    Confirm with Flutterwave whether their fees come back to AskAlert. Until then the figures assume they do not.
+                    {feeBoxHelp(queue.example, formatNairaFromKobo)}{' '}
+                    {queue.example ? `Last payment with a fee: price ${formatNairaFromKobo(queue.example.price_minor)}, processing fee ${formatNairaFromKobo(queue.example.fee_minor)}. Ticked, a full refund sends ${formatNairaFromKobo(queue.example.price_minor + queue.example.fee_minor)}. Not ticked, it sends ${formatNairaFromKobo(queue.example.price_minor)}.` : ''}
                   </span>
                 </span>
               </label>
@@ -187,7 +189,7 @@ export function RefundsPanel() {
         busy={busy}
         danger
         title="Send this refund?"
-        description={asking ? `${formatNairaFromKobo(asking.amount_minor)} goes back to the way the buyer paid. It cannot be undone.` : ''}
+        description={asking ? `${formatNairaFromKobo(asking.amount_minor)}${asking.fee_minor > 0 ? `, including the ${formatNairaFromKobo(asking.fee_minor)} processing fee,` : ''} goes back to the way the buyer paid.${asking.fee_left_out_minor ? ` The ${formatNairaFromKobo(asking.fee_left_out_minor)} processing fee is not included.` : ''} It cannot be undone.` : ''}
         confirmLabel="Send refund"
         onCancel={() => setAsking(null)}
         onConfirm={() => {

@@ -70,7 +70,7 @@ export const tests = [
         assert.match((await rules(ctx, c.buyer, fee)).rules.join(' '), /5 days.*48 hours.*50% of what is left/);
         assert.match((await rules(ctx, c.buyer, job)).rules.join(' '), /72 hours/);
         await update({ late_cancel_refund_pct: 0 });
-        assert.match((await rules(ctx, c.buyer, fee)).rules.join(' '), /the fee is not returned\. If you decline/);
+        assert.match((await rules(ctx, c.buyer, fee)).rules.join(' '), /the inspection fee is not returned\. If you decline/);
       } finally {
         await update({ cancel_free_hours: 24, no_job_price_days: 3, late_cancel_refund_pct: 100, job_auto_confirm_hours: 48 });
       }

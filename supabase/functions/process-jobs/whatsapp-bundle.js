@@ -13116,7 +13116,7 @@ async function outcomeReplies(result, deps) {
       const url = paymentCheckoutUrl(deps.siteUrl, result.payment.payment_id);
       const fees = await deps.fees?.(result.payment.payment_id) ?? null;
       const feeLine = fees ? `
-With the payment processing fee, the total is ${money(fees.localTotalMinor)} for a local payment${fees.internationalTotalMinor === null ? "" : ` or ${money(fees.internationalTotalMinor)} with an international card`}.` : "";
+With the payment processing fee, the total is ${money(fees.localTotalMinor)} for a local payment${fees.internationalTotalMinor === null ? "" : ` or ${money(fees.internationalTotalMinor)} with an international card`}.${fees.refundLine ? ` ${fees.refundLine}` : ""}` : "";
       return [
         {
           kind: "cta_url",

@@ -43,7 +43,7 @@ export function ProcessingFee({
             <span className="shrink-0 tabular-nums">{naira(total)}</span>
           </div>
         )}
-        <p className="text-xs text-muted-foreground">{NOTE}</p>
+        <p className="text-xs text-muted-foreground">{NOTE}{processing.refund_line ? ` ${processing.refund_line}` : ''}</p>
       </div>
     );
   }
@@ -68,6 +68,7 @@ export function ProcessingFee({
         {NOTE}
         {options.length > 1 && ' International cards cost more to process, so that choice has the higher fee.'}
       </p>
+      {chosen?.refund_line ? <p className="text-sm font-semibold text-foreground">{chosen.refund_line}</p> : null}
       {chosen?.transfer_unavailable && (
         <p className="text-xs text-warning">Bank transfer is not offered for an amount this large. Use a card or USSD.</p>
       )}
