@@ -12,7 +12,7 @@
 | Round 5 | 531 to 535 | See "DEPLOY DAY" | **Live**, together with round 4 |
 | Round 6 | 536 | `0eeb7c9` | **Live.** Production is at 536 |
 | Round 7 | 537 to 554 | `a24a420c` | **Live.** Production is at 554 |
-| Round 8 | 555 to 563 | `076208b554ecfe76d99c1f71217a2b8e0a9fd565` | **Next.** Follow "ROUND 8, THE ONE LIST" at the end. Not pushed, applied or deployed |
+| Round 8 | 555 to 563 | `ROUND_8_HASH` | **Next.** Follow "ROUND 8, THE ONE LIST" at the end. Not pushed, applied or deployed |
 
 **GitHub main now:** `a24a420c`, the round 7 commit. Round 8 comes after it, as one normal push: never force one.
 
@@ -946,27 +946,27 @@ Nothing here changes a price, a fee, a payment or a payment state.
 
 **Use this list.** The sections after it explain each part. Where they differ, this list counts. Nothing is pushed, applied or deployed yet.
 
-**Commit to deploy:** `076208b554ecfe76d99c1f71217a2b8e0a9fd565`. Commits after it change documents only. It comes after GitHub main, `a24a420c9a35269a241411bbf09c66e7420d4878`: a normal push, never a forced one.
+**Commit to deploy:** `ROUND_8_HASH`. Push it, and make the deploy folder from it. If you read `ROUND_8_HASH` here, you are in the deploy folder: a commit cannot hold its own hash, so the hash is in this file in the main folder. The app is the same as in `076208b554ecfe76d99c1f71217a2b8e0a9fd565`: the commits between them change documents and tests only, and the one commit after it changes only this file. It comes after GitHub main, `a24a420c9a35269a241411bbf09c66e7420d4878`: a normal push, never a forced one.
 
-**Checked on exactly this commit, in a new clean copy, on 2 January 2027:**
+**Checked in a new clean copy of `076208b554ecfe76d99c1f71217a2b8e0a9fd565`, on 2 January 2027. Every app, package, migration and function file is the same in the commit to deploy:**
 
 - `pnpm build --force`: the website, the admin app and all packages built, 19 of 19, nothing taken from an earlier build. With test addresses (`https://demo.supabase.test`), not the real ones.
 - `node scripts/mock-guard.mjs --force`: no offenders. `node scripts/check-bundles.mjs`: up to date.
 - `pnpm verify:db`: all 413 scenario files ran, in two parts (140, then the other 273), because the first run stopped at file 351. 8 tests failed and 2 files could not load. All of them are tests that older changes left behind, and none is a fault in the app.
-- Eight test files and one list were corrected in the clean copy only, with one new test for two-factor on the security page. The ten files this touches then ran again and all 60 tests passed. **They are not in this commit**, so `pnpm verify:db` on exactly `076208b` still stops at file 351. Nothing in `apps`, `packages` or `supabase` was changed for it.
+- Eight test files and one list were corrected, with one new test for two-factor on the security page. The ten files this touches then ran again and all 60 tests passed. **They are in the commit to deploy.** The full check was not run again from the start after that. Nothing in `apps`, `packages` or `supabase` was changed for it.
 - Not done: production itself (the two SQL files below are for that), the phone checks, and a build with the real addresses, which Cloudflare does.
 
-Do the steps in one quiet hour. If a step does not show what it must, stop there. The two SQL files are in the newest commit on main, not in `076208b`: open them from your main folder.
+Do the steps in one quiet hour. If a step does not show what it must, stop there. The two SQL files are in the commit to deploy: open them from the deploy folder.
 
 | Step | Do | You must see |
 |---|---|---|
 | 1 | Save CSV copies of payments, refunds, vendor_profiles, profiles and posts from the Table Editor. The Free plan has no backup | The files open |
-| 2 | In a clean copy: command A, then `git rev-parse HEAD` | `076208b554ecfe76d99c1f71217a2b8e0a9fd565` |
+| 2 | The commands under A: make the deploy folder | `git rev-parse HEAD` shows `ROUND_8_HASH` |
 | 3 | [PREFLIGHT_555_TO_563.sql](PREFLIGHT_555_TO_563.sql) in the SQL editor. It only reads | First line `TOTAL: 236 yes, 0 no`. Any "no": stop |
 | 4 | Command B, the dry run | Exactly the nine files below, and nothing else |
 | 5 | Command C, the migrations | Nine applied, no error |
 | 6 | [PREFLIGHT_555_TO_563_AFTER.sql](PREFLIGHT_555_TO_563_AFTER.sql). It only reads. Run it before any switch goes on | First line `TOTAL: 244 yes, 0 no` |
-| 7 | Commands D, E and F, the functions | 14 deployed. Admin, Health shows `076208b` for `process-jobs` |
+| 7 | Commands D, E and F, the functions | 14 deployed. Admin, Health shows `HASH_SHORT` for `process-jobs` |
 | 8 | Command G, the Worker | Deployed. Then one Flutterwave test message and one WhatsApp message still come in |
 | 9 | Check the Cloudflare variables under "Secrets and variables" | The values there |
 | 10 | Command H, the push. Cloudflare builds admin and web | Both builds are green |
@@ -974,10 +974,28 @@ Do the steps in one quiet hour. If a step does not show what it must, stop there
 | 12 | The switches: the query under "All new switches" | Ten off, one on |
 | 13 | "Phone checks, round 8" | As written there |
 
-A. Go to the commit:
+A. Make the deploy folder. The first command runs from the main folder, all the others in this list from `C:\deploy8`:
 
 ```powershell
-git checkout --detach 076208b554ecfe76d99c1f71217a2b8e0a9fd565
+git worktree add --detach C:\deploy8 ROUND_8_HASH
+```
+
+```powershell
+Set-Location C:\deploy8
+```
+
+```powershell
+pnpm install --frozen-lockfile
+```
+
+```powershell
+git rev-parse HEAD
+```
+
+A new folder is not connected to Supabase yet. Connect it once. If it asks for the database password, type it yourself:
+
+```powershell
+pnpm exec supabase link --project-ref krrvatcjgytdbsiyvqyh
 ```
 
 B. The dry run:
@@ -1029,7 +1047,7 @@ pnpm --filter @askalert/edge-webhooks run deploy
 H. The push. It sends exactly this commit, not the newest one on main:
 
 ```powershell
-git push origin 076208b554ecfe76d99c1f71217a2b8e0a9fd565:refs/heads/main
+git push origin ROUND_8_HASH:refs/heads/main
 ```
 
 `admin-push` and `newsletter` are new. Which functions need no sign-in check is set in `supabase/config.toml`, so the command needs no extra word. Ten are in the list because their own code or the code they share changed; `admin-staff`, `send-auth-email`, `send-vendor-status-email` and `vendor-bank` only get the new email footer.
@@ -1159,7 +1177,7 @@ The steps to follow are in "THE ONE LIST" above.
 1. Apply 555. It needs 554 first. It adds the five switches, the website settings, the subscriber list and their functions.
 2. Deploy the functions `newsletter` (new, no sign-in check: `verify_jwt = false`) and `unsubscribe`. Deploy `process-jobs`, `send-auth-email` and the other functions that send email as well: the email footer now says "Lagos, Nigeria".
 3. In Cloudflare Pages, set `NEXT_PUBLIC_SITE_URL` of the web app to the public domain. It is `askalert.pages.dev` today, and that address is in the live share links, the canonical links and the sitemap.
-4. Deploy the web and admin apps by pushing `076208b554ecfe76d99c1f71217a2b8e0a9fd565`, as above. The blog file `/blog/latest.json` now also says whether the blog is on; the menu reads it.
+4. Deploy the web and admin apps by pushing `ROUND_8_HASH`, as above. The blog file `/blog/latest.json` now also says whether the blog is on; the menu reads it.
 5. Choose one address, with or without `www`, and redirect the other to it in Cloudflare. Both answer today.
 6. Admin, Settings, Website: type the contact details. An empty field is not shown.
 7. Paste the four files of `supabase/templates` into the Supabase dashboard (the footer has the comma now).
@@ -1196,7 +1214,7 @@ The steps to follow are in "THE ONE LIST" above.
 1. Apply 555 to 563.
 2. Deploy the functions: `refund-payment`, `process-jobs`, `auth-sign-in`, `auth-recovery`, `account-security`, `ingest-webhook`, and `admin-push` (new, `verify_jwt = false`).
 3. Deploy the Worker `apps/edge-webhooks`.
-4. Deploy the web and admin apps by pushing `076208b554ecfe76d99c1f71217a2b8e0a9fd565`, as above. The security sound, `apps/admin/public/sound/security-alert.mp3`, is in it.
+4. Deploy the web and admin apps by pushing `ROUND_8_HASH`, as above. The security sound, `apps/admin/public/sound/security-alert.mp3`, is in it.
 5. Supabase dashboard, Authentication, Hooks, "Before user created": choose the Postgres function `hook_before_user_created`. Without it a blocked address can still make an account.
 6. Sign in to Admin once on each device you use, then add your own address and device under Security, Staff allowlist, before `security_auto_block_enabled` goes on.
 7. Cloudflare: the steps in [CLOUDFLARE_SECURITY_STEPS.md](CLOUDFLARE_SECURITY_STEPS.md).
