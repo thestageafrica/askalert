@@ -941,12 +941,42 @@ npx supabase functions deploy check-payment-link initiate-payment refund-payment
 
 Nothing here changes a price, a fee, a payment or a payment state.
 
+## The commit, the preflight and the push, round 8
+
+Both parts of Round 8 go out together, migrations 555 to 563, from **one commit**:
+
+`076208b554ecfe76d99c1f71217a2b8e0a9fd565`
+
+Commits after it change documents only. Nothing is pushed, applied or deployed yet.
+
+**1. Preflight.** In a clean copy of the repository, go to this commit and check that you are on it:
+
+```powershell
+git checkout --detach 076208b554ecfe76d99c1f71217a2b8e0a9fd565
+```
+
+```powershell
+git rev-parse HEAD
+```
+
+It must print `076208b554ecfe76d99c1f71217a2b8e0a9fd565`. In that copy run `pnpm verify:db`, `node scripts/mock-guard.mjs --force`, `node scripts/check-bundles.mjs` and `pnpm build`. **Not done yet on this commit.** Save the CSV exports first: the Free plan has no backup.
+
+**2. Production must be at 554.** In the Supabase SQL editor, `select max(version) from supabase_migrations.schema_migrations;` must say `20261211000554`. There is no `PREFLIGHT_555_TO_563.sql` yet, the read-only check of production's functions that the earlier rounds had.
+
+**3. Migrations and functions**, from the same clean copy on `076208b554ecfe76d99c1f71217a2b8e0a9fd565`. The dry run `pnpm exec supabase db push --remote --dry-run` must list exactly nine files, 555 to 563. Then follow "The order, round 8" and "The order, second part" below. For `process-jobs`, run `node scripts/stamp-process-jobs.mjs` first: Admin, Health must then show `076208b`.
+
+**4. The push**, after the migrations and functions. It sends exactly this commit, not the newest one on main. Never force it:
+
+```powershell
+git push origin 076208b554ecfe76d99c1f71217a2b8e0a9fd565:refs/heads/main
+```
+
 ## The order, round 8
 
 1. Apply 555. It needs 554 first. It adds the five switches, the website settings, the subscriber list and their functions.
 2. Deploy the functions `newsletter` (new, no sign-in check: `verify_jwt = false`) and `unsubscribe`. Deploy `process-jobs`, `send-auth-email` and the other functions that send email as well: the email footer now says "Lagos, Nigeria".
 3. In Cloudflare Pages, set `NEXT_PUBLIC_SITE_URL` of the web app to the public domain. It is `askalert.pages.dev` today, and that address is in the live share links, the canonical links and the sitemap.
-4. Deploy the web and admin apps. The blog file `/blog/latest.json` now also says whether the blog is on; the menu reads it.
+4. Deploy the web and admin apps by pushing `076208b554ecfe76d99c1f71217a2b8e0a9fd565`, as above. The blog file `/blog/latest.json` now also says whether the blog is on; the menu reads it.
 5. Choose one address, with or without `www`, and redirect the other to it in Cloudflare. Both answer today.
 6. Admin, Settings, Website: type the contact details. An empty field is not shown.
 7. Paste the four files of `supabase/templates` into the Supabase dashboard (the footer has the comma now).
@@ -991,7 +1021,7 @@ It goes out together with the first part: one `pnpm db:push` takes 555 to 563. N
 1. Apply 555 to 563.
 2. Deploy the functions: `refund-payment`, `process-jobs`, `auth-sign-in`, `auth-recovery`, `account-security`, `ingest-webhook`, and `admin-push` (new, `verify_jwt = false`).
 3. Deploy the Worker `apps/edge-webhooks`.
-4. Deploy the web and admin apps. Commit `apps/admin/public/sound/security-alert.mp3` first, or the security bell makes no sound.
+4. Deploy the web and admin apps by pushing `076208b554ecfe76d99c1f71217a2b8e0a9fd565`, as above. The security sound, `apps/admin/public/sound/security-alert.mp3`, is in it.
 5. Supabase dashboard, Authentication, Hooks, "Before user created": choose the Postgres function `hook_before_user_created`. Without it a blocked address can still make an account.
 6. Sign in to Admin once on each device you use, then add your own address and device under Security, Staff allowlist, before `security_auto_block_enabled` goes on.
 7. Cloudflare: the steps in [CLOUDFLARE_SECURITY_STEPS.md](CLOUDFLARE_SECURITY_STEPS.md).
