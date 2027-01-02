@@ -1,6 +1,6 @@
-# Deploy manifest: seven rounds
+# Deploy manifest: eight rounds
 
-**Where it stands on 31 December 2026**
+**Where it stands on 2 January 2027**
 
 | Round | Migrations | Commit | State |
 |---|---|---|---|
@@ -11,9 +11,10 @@
 | Round 4 | 520 to 530 | See "DEPLOY DAY" | **Live**, together with round 5 |
 | Round 5 | 531 to 535 | See "DEPLOY DAY" | **Live**, together with round 4 |
 | Round 6 | 536 | `0eeb7c9` | **Live.** Production is at 536 |
-| Round 7 | 537 to 554 | See "ROUND 7" at the end | **Next.** Not pushed, applied or deployed. Everything new starts off |
+| Round 7 | 537 to 554 | `a24a420c` | **Live.** Production is at 554 |
+| Round 8 | 555 to 563 | `076208b554ecfe76d99c1f71217a2b8e0a9fd565` | **Next.** Follow "ROUND 8, THE ONE LIST" at the end. Not pushed, applied or deployed |
 
-**GitHub main now:** `0eeb7c9`, the round 6 commit. Round 7 comes after it, as one normal push: never force one.
+**GitHub main now:** `a24a420c`, the round 7 commit. Round 8 comes after it, as one normal push: never force one.
 
 The local branches `deploy/round-2` and `deploy/round-3` name the two commits. `deploy/round-4-5` names the Deploy Day commit, `1c826e035effe9266fd04bcf7873931d3bbbbe5b`: push that one, not the newest one on main.
 
@@ -941,37 +942,219 @@ npx supabase functions deploy check-payment-link initiate-payment refund-payment
 
 Nothing here changes a price, a fee, a payment or a payment state.
 
-## The commit, the preflight and the push, round 8
+## ROUND 8, THE ONE LIST: both parts together, migrations 555 to 563
 
-Both parts of Round 8 go out together, migrations 555 to 563, from **one commit**:
+**Use this list.** The sections after it explain each part. Where they differ, this list counts. Nothing is pushed, applied or deployed yet.
 
-`076208b554ecfe76d99c1f71217a2b8e0a9fd565`
+**Commit to deploy:** `076208b554ecfe76d99c1f71217a2b8e0a9fd565`. Commits after it change documents only. It comes after GitHub main, `a24a420c9a35269a241411bbf09c66e7420d4878`: a normal push, never a forced one.
 
-Commits after it change documents only. Nothing is pushed, applied or deployed yet.
+**Checked on exactly this commit, in a new clean copy, on 2 January 2027:**
 
-**1. Preflight.** In a clean copy of the repository, go to this commit and check that you are on it:
+- `pnpm build --force`: the website, the admin app and all packages built, 19 of 19, nothing taken from an earlier build. With test addresses (`https://demo.supabase.test`), not the real ones.
+- `node scripts/mock-guard.mjs --force`: no offenders. `node scripts/check-bundles.mjs`: up to date.
+- `pnpm verify:db`: all 413 scenario files ran, in two parts (140, then the other 273), because the first run stopped at file 351. 8 tests failed and 2 files could not load. All of them are tests that older changes left behind, and none is a fault in the app.
+- Eight test files and one list were corrected in the clean copy only, with one new test for two-factor on the security page. The ten files this touches then ran again and all 60 tests passed. **They are not in this commit**, so `pnpm verify:db` on exactly `076208b` still stops at file 351. Nothing in `apps`, `packages` or `supabase` was changed for it.
+- Not done: production itself (the two SQL files below are for that), the phone checks, and a build with the real addresses, which Cloudflare does.
+
+Do the steps in one quiet hour. If a step does not show what it must, stop there. The two SQL files are in the newest commit on main, not in `076208b`: open them from your main folder.
+
+| Step | Do | You must see |
+|---|---|---|
+| 1 | Save CSV copies of payments, refunds, vendor_profiles, profiles and posts from the Table Editor. The Free plan has no backup | The files open |
+| 2 | In a clean copy: command A, then `git rev-parse HEAD` | `076208b554ecfe76d99c1f71217a2b8e0a9fd565` |
+| 3 | [PREFLIGHT_555_TO_563.sql](PREFLIGHT_555_TO_563.sql) in the SQL editor. It only reads | First line `TOTAL: 236 yes, 0 no`. Any "no": stop |
+| 4 | Command B, the dry run | Exactly the nine files below, and nothing else |
+| 5 | Command C, the migrations | Nine applied, no error |
+| 6 | [PREFLIGHT_555_TO_563_AFTER.sql](PREFLIGHT_555_TO_563_AFTER.sql). It only reads. Run it before any switch goes on | First line `TOTAL: 244 yes, 0 no` |
+| 7 | Commands D, E and F, the functions | 14 deployed. Admin, Health shows `076208b` for `process-jobs` |
+| 8 | Command G, the Worker | Deployed. Then one Flutterwave test message and one WhatsApp message still come in |
+| 9 | Check the Cloudflare variables under "Secrets and variables" | The values there |
+| 10 | Command H, the push. Cloudflare builds admin and web | Both builds are green |
+| 11 | Supabase, Authentication, Hooks, "Before user created": choose the Postgres function `hook_before_user_created`. Then make one new test account | The account is made. If not, take the hook off again |
+| 12 | The switches: the query under "All new switches" | Ten off, one on |
+| 13 | "Phone checks, round 8" | As written there |
+
+A. Go to the commit:
 
 ```powershell
 git checkout --detach 076208b554ecfe76d99c1f71217a2b8e0a9fd565
 ```
 
+B. The dry run:
+
 ```powershell
-git rev-parse HEAD
+pnpm exec supabase db push --remote --dry-run
 ```
 
-It must print `076208b554ecfe76d99c1f71217a2b8e0a9fd565`. In that copy run `pnpm verify:db`, `node scripts/mock-guard.mjs --force`, `node scripts/check-bundles.mjs` and `pnpm build`. **Not done yet on this commit.** Save the CSV exports first: the Free plan has no backup.
+1. `20261211000555_public_website.sql`
+2. `20261211000556_refund_status_words.sql`
+3. `20261211000557_account_notices.sql`
+4. `20261211000558_mail_fields_support_badge.sql`
+5. `20261211000559_blog_manager_and_seo.sql`
+6. `20261211000560_security_monitoring.sql`
+7. `20261211000561_staff_profile_and_push.sql`
+8. `20261211000562_window_reminder.sql`
+9. `20261211000563_popup_behaviour.sql`
 
-**2. Production must be at 554.** In the Supabase SQL editor, `select max(version) from supabase_migrations.schema_migrations;` must say `20261211000554`. There is no `PREFLIGHT_555_TO_563.sql` yet, the read-only check of production's functions that the earlier rounds had.
+C. The migrations:
 
-**3. Migrations and functions**, from the same clean copy on `076208b554ecfe76d99c1f71217a2b8e0a9fd565`. The dry run `pnpm exec supabase db push --remote --dry-run` must list exactly nine files, 555 to 563. Then follow "The order, round 8" and "The order, second part" below. For `process-jobs`, run `node scripts/stamp-process-jobs.mjs` first: Admin, Health must then show `076208b`.
+```powershell
+pnpm exec supabase db push --remote
+```
 
-**4. The push**, after the migrations and functions. It sends exactly this commit, not the newest one on main. Never force it:
+D. The stamp, so that Health can say which commit is live:
+
+```powershell
+node scripts/stamp-process-jobs.mjs
+```
+
+E. All 14 functions, in one command:
+
+```powershell
+npx supabase functions deploy account-security admin-push admin-staff auth-recovery auth-sign-in ingest-webhook newsletter process-jobs refund-payment send-auth-email send-push send-vendor-status-email unsubscribe vendor-bank --project-ref krrvatcjgytdbsiyvqyh
+```
+
+F. Take the stamp out of the folder again:
+
+```powershell
+git checkout -- supabase/functions/process-jobs/build-info.ts
+```
+
+G. The Worker:
+
+```powershell
+pnpm --filter @askalert/edge-webhooks run deploy
+```
+
+H. The push. It sends exactly this commit, not the newest one on main:
 
 ```powershell
 git push origin 076208b554ecfe76d99c1f71217a2b8e0a9fd565:refs/heads/main
 ```
 
-## The order, round 8
+`admin-push` and `newsletter` are new. Which functions need no sign-in check is set in `supabase/config.toml`, so the command needs no extra word. Ten are in the list because their own code or the code they share changed; `admin-staff`, `send-auth-email`, `send-vendor-status-email` and `vendor-bank` only get the new email footer.
+
+## Secrets and variables, round 8
+
+Names only. Never paste a value in a chat. This shows which names are set, not their values:
+
+```powershell
+npx supabase secrets list --project-ref krrvatcjgytdbsiyvqyh
+```
+
+| Name | Where | Needed before | Note |
+|---|---|---|---|
+| `ADMIN_VAPID_PUBLIC`, `ADMIN_VAPID_PRIVATE` | Supabase | `admin_push_enabled` | New. Commands below. Set both from the same pair, once: new keys cut off every device that is already on |
+| `CRON_SHARED_SECRET` | Supabase | `admin_push_enabled` | Set already, the jobs use it. Do not change it |
+| `UNSUBSCRIBE_SECRET` | Supabase | `newsletter_enabled` | Only if the list does not show it. Do not change one that is set: links in sent emails would stop working |
+| `RESEND_API_KEY` or `BREVO_API_KEY` | Supabase | `newsletter_enabled` | One is enough. Login emails use them today |
+| `PUBLIC_SITE_URL` | Supabase | `newsletter_enabled` | Not a secret. The public address with https. Without it the newsletter links go to `https://www.askalert.com` |
+| `TURNSTILE_SECRET_KEY` | Supabase | The push (step 10) | Must belong to the same Turnstile widget as the next row, or staff may not get past the robot check |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Cloudflare Pages, admin and web | The push | Staff sign-in and the newsletter box use it |
+| `NEXT_PUBLIC_SITE_URL` | Cloudflare Pages, web, for the build and the running site | The push | The public domain, with https. It was `askalert.pages.dev` |
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Cloudflare Pages, web, for the running site too | `site_seo_enabled`, `newsletter_enabled` | The same as in round 7 |
+
+The other new switches need no secret. The Worker needs no new one.
+
+Make the pair of keys for push notices. It prints them in your own terminal only:
+
+```powershell
+npx web-push generate-vapid-keys
+```
+
+Then set each one. What you paste is not shown:
+
+```powershell
+$s = Read-Host "Paste ADMIN_VAPID_PUBLIC" -AsSecureString; $p = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($s); npx supabase secrets set "ADMIN_VAPID_PUBLIC=$([Runtime.InteropServices.Marshal]::PtrToStringBSTR($p))" --project-ref krrvatcjgytdbsiyvqyh; [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($p); Remove-Variable s, p
+```
+
+```powershell
+$s = Read-Host "Paste ADMIN_VAPID_PRIVATE" -AsSecureString; $p = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($s); npx supabase secrets set "ADMIN_VAPID_PRIVATE=$([Runtime.InteropServices.Marshal]::PtrToStringBSTR($p))" --project-ref krrvatcjgytdbsiyvqyh; [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($p); Remove-Variable s, p
+```
+
+The same way for the unsubscribe secret, **only if it is not in the list**. Use a long random value:
+
+```powershell
+$s = Read-Host "Paste UNSUBSCRIBE_SECRET" -AsSecureString; $p = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($s); npx supabase secrets set "UNSUBSCRIBE_SECRET=$([Runtime.InteropServices.Marshal]::PtrToStringBSTR($p))" --project-ref krrvatcjgytdbsiyvqyh; [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($p); Remove-Variable s, p
+```
+
+Close the terminal afterwards.
+
+## All new switches, round 8
+
+Eleven. Ten are off. **`contact_draft_banner` is on, on purpose:** it keeps the DRAFT notice that is on the Contact page today. This only reads:
+
+```sql
+select key, enabled from public.feature_switches
+ where key in ('floating_whatsapp_enabled', 'install_prompt_enabled', 'newsletter_enabled', 'buyer_banner_art', 'contact_draft_banner', 'site_seo_enabled',
+   'site_analytics_enabled', 'security_monitor_enabled', 'security_auto_block_enabled', 'admin_push_enabled', 'whatsapp_window_reminder_enabled') order by key;
+```
+
+| Name to check | After the deploy | Before it goes on |
+|---|---|---|
+| `floating_whatsapp_enabled` | off | The WhatsApp number in Admin, Settings, Website |
+| `install_prompt_enabled` | off | Nothing |
+| `newsletter_enabled` | off | The secrets above, the company address, and the Privacy question in LEGAL_WORDING_NEEDED.md. Use "Check and turn on" |
+| `buyer_banner_art` | off | Nothing |
+| `contact_draft_banner` | **on** | Turn it off when the contact details are final |
+| `site_seo_enabled` | off | The titles and descriptions in Admin, SEO |
+| `site_analytics_enabled` | off | The Google Analytics id, and the Privacy question in LEGAL_WORDING_NEEDED.md |
+| `security_monitor_enabled` | off | The retention line in the Privacy page (90 days). It only watches |
+| `security_auto_block_enabled` | off | A few weeks of watching, your own address and device under Security, Staff allowlist, and a detector set to "Block by itself" |
+| `admin_push_enabled` | off | The two `ADMIN_VAPID` keys |
+| `whatsapp_window_reminder_enabled` | off | The cost, see "What a WhatsApp reminder costs" |
+
+These have **no switch** and work at once after the deploy: account notices, the Appeals number, the refund words, merge fields in Mail, Trash and categories for posts, the staff profile, and the popup settings.
+
+## Phone checks, round 8
+
+On a real phone, in light and in dark. Sideways scrolling is a fault on every page.
+
+| Step | What | Who | Do | You should see |
+|---|---|---|---|---|
+| W01 | Popup | Super admin, then a test buyer | Admin, Announcements, New announcement, shown as a popup, with a picture. Press "Send test to me" first, then publish it to the test buyer only | The popup fits the screen, the whole picture shows, and Close works. After closing, it comes back only as often as you set |
+| W02 | Security bell | Super admin | Turn `security_monitor_enabled` on. Open the shield at the top and press "Enable alert sound". On another device, type a wrong password several times | The button goes away. Within a minute the number on the shield goes up and your sound plays once |
+| W03 | The same | Operations, without the security permission | Look at the top of Admin | No shield, and no Security in the menu |
+| W04 | Staff profile | Any member of staff | My profile: add a photo, change the name, press "Enable alert sound and listen" | The photo and name show in the top bar, and you hear the security sound. The list of signed-in devices names this phone |
+| W05 | Push to staff | The same | After the keys: turn `admin_push_enabled` on, then My profile, Alerts, "Turn on for this device", "Send test push" | The notice arrives with the screen locked. On an iPhone, first add Admin to the Home Screen |
+| W06 | WhatsApp window reminder | Test buyer, a number on the allowlist | Turn `whatsapp_window_reminder_enabled` on. Send the bot one message, then nothing for 22 hours | About two hours before the window closes, one message with "Keep chat open" and "Stop reminders". A tap on the first answers "Done" with a time tomorrow. Turn the switch off again if the cost is not decided |
+| W07 | Refund words | Finance or super admin | Admin, Payments, the refund list: open refund 128358 and press "Check status" **once**. Do not retry or send a refund | Plain words on what Flutterwave said, and the saved messages from Flutterwave when it does not find the refund. No amount and no state changes by itself |
+| W08 | Account notices | A test account | In Admin, suspend the test account with a reason, then restore it | Each step gives one notice on the person's bell, and one on your Admin bell |
+| W09 | Appeals number | The test account, then staff | Suspend it again and send an appeal from the phone. Open the Admin menu | A number beside Appeals. It goes after you open the page. Decide the appeal: the person gets the answer |
+| W10 | Merge fields in Mail | Staff who may send mail | Admin, Mail, New email: tap a field under "Merge fields", fill "If we do not have it, write", press "Preview", then "Send test to me" | The name, not the code in brackets, in the preview and in the email |
+| W11 | Blog, delete | Super admin | Move a test post to Trash, put it back, move it again, then "Delete for good" | It leaves the public blog at the first step, and comes back at the second. The last step asks first |
+| W12 | Blog, categories | Super admin | Make a category, give it to the test post, then delete it and choose where its posts go | The filter on /blog/ has the new name; then the post is in the other category |
+| W13 | SEO page | Super admin | Admin, SEO: read "SEO health", change one title, save. Then turn `site_seo_enabled` on and open that page | The public page has the new title. With the switch off, the old one |
+| W14 | Staff sign-in | Each member of staff | Sign out and in again | It works, and one "new device" email comes |
+
+## Undo, round 8
+
+1. Turn the new switches off. Take the hook of step 11 off.
+2. Put the older web and admin apps, the functions and the Worker back.
+3. Save the subscriber list and the posts as CSV. The rollbacks delete the subscriber list, the website settings, the security log and blocks, the staff push devices, and the blog's trash, categories and SEO fields.
+4. Run in the SQL editor, in this order:
+
+   1. `supabase/rollbacks/20261211000563_popup_behaviour.down.sql`
+   2. `supabase/rollbacks/20261211000562_window_reminder.down.sql`
+   3. `supabase/rollbacks/20261211000561_staff_profile_and_push.down.sql`
+   4. `supabase/rollbacks/20261211000560_security_monitoring.down.sql`
+   5. `supabase/rollbacks/20261211000559_blog_manager_and_seo.down.sql`
+   6. `supabase/rollbacks/20261211000558_mail_fields_support_badge.down.sql`
+   7. `supabase/rollbacks/20261211000557_account_notices.down.sql`
+   8. `supabase/rollbacks/20261211000556_refund_status_words.down.sql`
+   9. `supabase/rollbacks/20261211000555_public_website.down.sql`
+
+5. Tell Supabase that they are gone:
+
+   ```powershell
+   pnpm exec supabase migration repair --status reverted 20261211000555 20261211000556 20261211000557 20261211000558 20261211000559 20261211000560 20261211000561 20261211000562 20261211000563
+   ```
+
+6. Run PREFLIGHT_555_TO_563.sql again. It must say `TOTAL: 235 yes, 1 no`. The one "no" is the picture folder `staff-photos`, which stays so that no photo is lost. That is harmless, and 555 to 563 can be applied again. Without step 5 it says `233 yes, 3 no`.
+
+## Notes on the order, first part
+
+The steps to follow are in "THE ONE LIST" above.
 
 1. Apply 555. It needs 554 first. It adds the five switches, the website settings, the subscriber list and their functions.
 2. Deploy the functions `newsletter` (new, no sign-in check: `verify_jwt = false`) and `unsubscribe`. Deploy `process-jobs`, `send-auth-email` and the other functions that send email as well: the email footer now says "Lagos, Nigeria".
@@ -980,16 +1163,6 @@ git push origin 076208b554ecfe76d99c1f71217a2b8e0a9fd565:refs/heads/main
 5. Choose one address, with or without `www`, and redirect the other to it in Cloudflare. Both answer today.
 6. Admin, Settings, Website: type the contact details. An empty field is not shown.
 7. Paste the four files of `supabase/templates` into the Supabase dashboard (the footer has the comma now).
-
-## Switches, round 8
-
-| Switch | At deploy | Before it goes on |
-|---|---|---|
-| `floating_whatsapp_enabled` | off | The WhatsApp number in Admin, Settings, Website |
-| `install_prompt_enabled` | off | Nothing |
-| `newsletter_enabled` | off | The company address, `UNSUBSCRIBE_SECRET`, an email provider key, and the Privacy question in LEGAL_WORDING_NEEDED.md. "Check and turn on" tests these |
-| `buyer_banner_art` | off | Nothing |
-| `contact_draft_banner` | on | Turn it off when the contact details are final |
 
 Import, Export and Blog join the public menu and footer only while `public_import_page`, `public_export_page` and `blog_enabled` are on.
 
@@ -1016,7 +1189,9 @@ It goes out together with the first part: one `pnpm db:push` takes 555 to 563. N
 | 562 | The reminder before the WhatsApp window closes |
 | 563 | How a popup behaves, and its type |
 
-## The order, second part
+## Notes on the order, second part
+
+The steps to follow are in "THE ONE LIST" above.
 
 1. Apply 555 to 563.
 2. Deploy the functions: `refund-payment`, `process-jobs`, `auth-sign-in`, `auth-recovery`, `account-security`, `ingest-webhook`, and `admin-push` (new, `verify_jwt = false`).
@@ -1027,35 +1202,6 @@ It goes out together with the first part: one `pnpm db:push` takes 555 to 563. N
 7. Cloudflare: the steps in [CLOUDFLARE_SECURITY_STEPS.md](CLOUDFLARE_SECURITY_STEPS.md).
 
 Staff sign-in now goes through `auth-sign-in`. The admin app and that function must go out together, and `TURNSTILE_SECRET_KEY` must belong to the same Turnstile widget as the admin app. Each staff member gets one "new device" email at the next sign-in.
-
-## Secrets, second part
-
-Only for push notices to staff. Make one pair of keys with this. It prints a public and a private key, in your own terminal only:
-
-```powershell
-npx web-push generate-vapid-keys
-```
-
-```powershell
-$s = Read-Host "Paste ADMIN_VAPID_PUBLIC" -AsSecureString; $p = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($s); npx supabase secrets set "ADMIN_VAPID_PUBLIC=$([Runtime.InteropServices.Marshal]::PtrToStringBSTR($p))" --project-ref krrvatcjgytdbsiyvqyh; [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($p); Remove-Variable s, p
-```
-
-```powershell
-$s = Read-Host "Paste ADMIN_VAPID_PRIVATE" -AsSecureString; $p = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($s); npx supabase secrets set "ADMIN_VAPID_PRIVATE=$([Runtime.InteropServices.Marshal]::PtrToStringBSTR($p))" --project-ref krrvatcjgytdbsiyvqyh; [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($p); Remove-Variable s, p
-```
-
-`CRON_SHARED_SECRET` must be set as well. It is the one the jobs use today.
-
-## Switches, second part
-
-| Switch | At deploy | Before it goes on |
-|---|---|---|
-| `site_seo_enabled` | off | The titles and descriptions in Admin, Website, SEO |
-| `site_analytics_enabled` | off | The Google Analytics id, and the Privacy question in LEGAL_WORDING_NEEDED.md |
-| `security_monitor_enabled` | off | The retention line in the Privacy page (90 days). It only watches |
-| `security_auto_block_enabled` | off | A few weeks of watching, the staff allowlist, and a detector set to auto-block. All start at "alert only" |
-| `admin_push_enabled` | off | The two keys above |
-| `whatsapp_window_reminder_enabled` | off | The cost below |
 
 **What a WhatsApp reminder costs.** Since 1 October 2026 Meta charges for messages inside the 24-hour window, after 1,000 free delivered ones a month for each business number. This counts every free-form message the app sends, not only reminders. Without a payment method in WhatsApp Manager, only the free ones are delivered. Read the price for Nigeria in Meta's own rate card before the switch goes on. Admin, Health, WhatsApp window shows how many free-form messages went out this month.
 
