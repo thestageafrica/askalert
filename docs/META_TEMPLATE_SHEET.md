@@ -6,8 +6,8 @@ What is in production: 53 templates. 32 approved, 20 not in Meta yet, and `askal
 
 ## Read this first
 
-1. **Two live buttons that the app uses open a page that does not exist.** `askalert_booking_confirmed` and `askalert_quotes_ready` go to `https://www.askalert.com/app/request`, which answers "404". A third, `askalert_payment_update`, has it too, but nothing sends that one. `askalert_quotes_ready_v2` and `askalert_booking_paid_buyer` cure the first two once approved.
-2. **`askalert_visit_late_buyer` sends the buyer to the vendor's booking page.** Edit its button in WhatsApp Manager to `https://www.askalert.com/app/requests/`, static.
+1. **Two live buttons that the app uses open a page that does not exist.** `askalert_booking_confirmed` and `askalert_quotes_ready` go to `https://www.askalert.com/app/request`, which answers "404". A third, `askalert_payment_update`, has it too, but nothing sends that one. **Round 8 has a redirect that cures all three, once it is deployed.** The two new versions, `askalert_quotes_ready_v2` and `askalert_booking_paid_buyer`, open the exact request.
+2. **`askalert_visit_late_buyer` sends the buyer to the vendor's booking page.** An approved template is never edited in Meta: a version 2 with a buyer link is planned in [NEXT_BATCH.md](NEXT_BATCH.md).
 3. **The Yes and No buttons on `askalert_waiting_confirm` are not understood by the app.** Typing "yes" or "no" works. Tapping does not.
 4. **The picture switch is ON in production, not off.** `chat_media_into_whatsapp` was turned on on 1 January 2027, with the reason "For testing". Its own label says it needs approved privacy wording.
 5. **The four plan templates are likely to become Marketing** with the words they have now. Choose the words before you submit.
@@ -764,7 +764,7 @@ The one that needs a value has never been sent. The same code path did work for 
 | `askalert_balance_due` | Nothing sends it yet | "Pay balance" `https://www.askalert.com/app` | No | No: never sent | Opens the app home, not the exact item |
 | `askalert_bank_changed` | `vendor-alert-wa.ts` | "Review account" `https://www.askalert.com/vendor/account/payout` | No | No: never sent | None: only the last `/` differs |
 | `askalert_bank_review_result` | Nothing sends it yet | "Finish setup" `https://www.askalert.com/vendor/account/payout` | No | No: never sent | None: only the last `/` differs |
-| `askalert_booking_confirmed` | `booking-wa.ts` | "View booking" `https://www.askalert.com/app/request` | No | Yes for "Meta accepts it": 5 accepted. It says nothing about where the button leads | **The page does not exist (404)** |
+| `askalert_booking_confirmed` | `booking-wa.ts` | "View booking" `https://www.askalert.com/app/request` | No | Yes for "Meta accepts it": 5 accepted. It says nothing about where the button leads | **The page does not exist (404)** until Round 8 is live |
 | `askalert_change_request` | `booking-wa.ts` | "Review request" `https://askalert.com/app/requests/` | No | Yes for "Meta accepts it": 1 accepted. It says nothing about where the button leads | Opens the request list, on the address without `www` |
 | `askalert_claim_update` | Nothing sends it yet | "View claim" `https://www.askalert.com/app` | No | No: never sent | Opens the app home, not the exact item |
 | `askalert_inspection_choice` | `booking-wa.ts` | "Open request" `https://askalert.com/app/requests/` | No | No: never sent | Opens the request list, on the address without `www` |
@@ -777,8 +777,8 @@ The one that needs a value has never been sent. The same code path did work for 
 | `askalert_job_price_ready` | `booking-wa.ts` | "See job price" `https://askalert.com/app/requests/` | No | No: never sent | Opens the request list, on the address without `www` |
 | `askalert_payment_due` | `booking-wa.ts` | "Pay now" `https://askalert.com/app/requests/` | No | Yes for "Meta accepts it": 4 accepted. It says nothing about where the button leads | Opens the request list, on the address without `www` |
 | `askalert_payment_received_vendor` | `booking-wa.ts` | "View booking" `https://www.askalert.com/vendor` | No | Yes for "Meta accepts it": 8 accepted. It says nothing about where the button leads | Opens the vendor home, not the exact item |
-| `askalert_payment_update` | Nothing sends it yet | "View booking" `https://www.askalert.com/app/request` | No | No: never sent | **The page does not exist (404)** |
-| `askalert_quotes_ready` | `buyer-quote-delivery.ts` | "Review quotes" `https://www.askalert.com/app/request` | No | Yes for "Meta accepts it": 1 accepted. It says nothing about where the button leads | **The page does not exist (404)** |
+| `askalert_payment_update` | Nothing sends it yet | "View booking" `https://www.askalert.com/app/request` | No | No: never sent | **The page does not exist (404)** until Round 8 is live |
+| `askalert_quotes_ready` | `buyer-quote-delivery.ts` | "Review quotes" `https://www.askalert.com/app/request` | No | Yes for "Meta accepts it": 1 accepted. It says nothing about where the button leads | **The page does not exist (404)** until Round 8 is live |
 | `askalert_request_expired` | Nothing sends it yet | "Update request" `https://www.askalert.com/app` | No | No: never sent | Opens the app home, not the exact item |
 | `askalert_request_received` | Nothing sends it yet | "View request" `https://www.askalert.com/app` | No | Partly: 1 accepted, and nothing in the app sends it, so those were test sends | Opens the app home, not the exact item |
 | `askalert_review_request` | Nothing sends it yet | "Rate job" `https://www.askalert.com/app` | No | No: never sent | Opens the app home, not the exact item |
@@ -792,7 +792,7 @@ The one that needs a value has never been sent. The same code path did work for 
 
 **About `askalert_waiting_confirm`:** Meta sends back the word "Yes" as the button's own code. The app looks for that word only in typed messages (`packages/whatsapp-inbound/src/process-job.ts`, `waitTap` and `waitWord`), so the tap falls through. It has never been sent, so no one has met this yet.
 
-**How to cure them:** edit the button in WhatsApp Manager to the address in our registry (Meta reviews the edit again), or wait for the version 2. For the missing page there is also a one-line redirect from `/app/request` to `/app/requests/` in the web app, which would cure all three at once without Meta. That is a code change, so it is not made.
+**How to cure them:** never by editing an approved template. The missing page is cured by the redirect in `apps/web/functions/app/request.ts` (Round 8, not live until deployed). The wrong page needs a version 2, and so does any button that should open the exact item. The other fixes are in [NEXT_BATCH.md](NEXT_BATCH.md).
 
 ## Every other template the app has, already approved
 
