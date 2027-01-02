@@ -4,7 +4,7 @@
  * /newsletter/?i=<id>&t=<token>: the link in the confirmation email. The page asks before confirming (a button, not the page
  * load), so a mail scanner that opens links cannot confirm an address for someone.
  */
-import Link from 'next/link';
+import Link from './site-link';
 import { useEffect, useState } from 'react';
 import { webBrowserClient } from '../../lib/supabase-browser';
 

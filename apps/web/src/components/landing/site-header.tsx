@@ -5,7 +5,7 @@
  * page it is solid from the start. Section links are /#section everywhere, so they also work from another page. On a phone the
  * menu opens over the whole screen, keeps focus inside, and closes on Esc, on a link, or on the close button.
  */
-import Link from 'next/link';
+import Link from '../site/site-link';
 import { useEffect, useRef, useState } from 'react';
 import { Logo, cn } from '@askalert/ui';
 import { useAuth } from '../../lib/auth/auth-provider';

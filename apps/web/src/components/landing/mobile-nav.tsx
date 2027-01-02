@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import Link from '../site/site-link';
 import { useState } from 'react';
 import { Button, Container, cn } from '@askalert/ui';
 import { useAuth } from '../../lib/auth/auth-provider';

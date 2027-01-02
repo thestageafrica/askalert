@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import Link from '../site/site-link';
 import { useState } from 'react';
 import { Section, cn } from '@askalert/ui';
 import { chatExplainer } from '../../lib/plan-marketing';

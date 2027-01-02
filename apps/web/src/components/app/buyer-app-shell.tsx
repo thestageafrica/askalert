@@ -185,7 +185,7 @@ function DesktopBuyerHeader() {
           href="/app/"
           className="shrink-0 rounded-lg transition hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
         >
-          <Logo className="h-8 w-auto" />
+          <Logo className="h-8 w-auto dark:hidden" /><Logo variant="reversed" className="hidden h-8 w-auto dark:block" />
         </Link>
 
         <nav aria-label="Primary" className="hidden items-center gap-1 lg:flex">
@@ -397,7 +397,7 @@ function DesktopBuyerFooter() {
     <footer className="mt-auto hidden border-t border-border/70 bg-card lg:block">
       <div className="mx-auto flex max-w-[1280px] flex-wrap items-center justify-between gap-4 px-8 py-8">
         <div>
-          <Logo className="h-7 w-auto" />
+          <Logo className="h-7 w-auto dark:hidden" /><Logo variant="reversed" className="hidden h-7 w-auto dark:block" />
           <p className="mt-2 text-sm text-muted-foreground">Ask. Alert. Delivered.</p>
         </div>
         <div className="flex flex-wrap gap-4 text-sm font-semibold text-muted-foreground">

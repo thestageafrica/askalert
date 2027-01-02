@@ -4,7 +4,7 @@
  * The public footer (H22 section 8): AskAlert, Product, Trust and Contact. The contact column shows only what staff typed in Admin,
  * Settings, Website, and is left out when every field is empty. The newsletter box shows only while newsletter_enabled is on.
  */
-import Link from 'next/link';
+import Link from '../site/site-link';
 import { Logo } from '@askalert/ui';
 import { formatPhone, useWebsite, whatsappDigits, whatsappLink, type WebsiteContact } from '../../lib/website';
 import { ChannelLink } from '../public/channel-link';

@@ -5,7 +5,7 @@
  * category availability, plan names, prices and allowances from the live plan catalogue, vendor checks from the checks the vendor
  * sign-up really asks for (packages/db/src/vendor-verification.ts). Nothing here says AskAlert keeps money or names a time limit.
  */
-import Link from 'next/link';
+import Link from './site-link';
 import { useState } from 'react';
 import { formatNaira } from '@askalert/payments/browser';
 import { cn } from '@askalert/ui';

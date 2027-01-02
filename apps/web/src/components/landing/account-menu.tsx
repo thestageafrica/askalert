@@ -6,7 +6,7 @@
  * Identity photos are never used.
  */
 import { MyId } from '../app/my-id';
-import Link from 'next/link';
+import Link from '../site/site-link';
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { canEnterVendorMode } from '@askalert/db';
 import { getMyProfileAvatar } from '../../lib/app/avatar-remote';

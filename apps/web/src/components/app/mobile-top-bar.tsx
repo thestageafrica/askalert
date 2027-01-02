@@ -49,7 +49,7 @@ export function MobileTopBar() {
               href="/app/"
               className="inline-flex rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
             >
-              <Logo className="h-7 w-auto" />
+              <Logo className="h-7 w-auto dark:hidden" /><Logo variant="reversed" className="hidden h-7 w-auto dark:block" />
             </Link>
           )}
         </div>

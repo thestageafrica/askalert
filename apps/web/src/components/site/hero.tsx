@@ -6,7 +6,7 @@
  * an orange line drawn under "the chasing.", the ask box, and the phone. Scrolling moves the words, the phone and the video at
  * different speeds. The trust card overlaps the bottom edge; the category strip follows it.
  */
-import Link from 'next/link';
+import Link from './site-link';
 import { useEffect, useRef, useState } from 'react';
 import { NEUTRAL_COPY, stagedCopy } from '@askalert/core';
 import { useStagedFlag } from '../../lib/staged-wording';
@@ -48,12 +48,16 @@ function HeroVideo({ still }: { still: boolean }) {
   const [src, setSrc] = useState<string | null>(null);
   useEffect(() => {
     if (still) return undefined;
-    // After the first paint and once the page is idle, so the video never competes with the words.
-    const pick = () => setSrc(window.matchMedia('(max-width: 767px)').matches ? '/brand/askalert-header-banner-mobile.webm' : '/brand/askalert-header-banner.mp4');
-    const idle = (window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
-    const handle = idle ? idle(pick, { timeout: 2500 }) : window.setTimeout(pick, 1200);
+    const phone = window.matchMedia('(max-width: 767px)').matches;
+    const pick = () => setSrc(phone ? '/brand/askalert-header-banner-mobile.webm' : '/brand/askalert-header-banner.mp4');
+    // The still picture is there from the start. Playing a video is heavy work for a phone, so there it waits until the page has settled.
+    let timer = 0;
+    const settle = () => { timer = window.setTimeout(pick, phone ? 5000 : 1200); };
+    if (document.readyState === 'complete') settle();
+    else window.addEventListener('load', settle, { once: true });
     return () => {
-      if (!idle) window.clearTimeout(handle);
+      window.removeEventListener('load', settle);
+      window.clearTimeout(timer);
     };
   }, [still]);
   useEffect(() => {

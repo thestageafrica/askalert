@@ -4,7 +4,7 @@
  * /how-it-works (H22 section 9). The three steps in detail, then payment, vendor checks, privacy and problems. Only what the app
  * does today: no wording about AskAlert keeping money, and no time limits. Differences with the Terms are in LEGAL_WORDING_NEEDED.
  */
-import Link from 'next/link';
+import Link from './site-link';
 import { useStagedFlag } from '../../lib/staged-wording';
 import { useWebsite, whatsappDigits, whatsappLink } from '../../lib/website';
 import { ArrowRightIcon, BadgeCheckIcon, CheckIcon, LifebuoyIcon, LockIcon, ReceiptIcon, WhatsAppIcon } from './icons';

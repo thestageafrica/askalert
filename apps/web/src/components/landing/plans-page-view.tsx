@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import Link from '../site/site-link';
 import { useEffect, useState } from 'react';
 import { getSeedSitePage, type PublicPageHeader } from '@askalert/db';
 import { Accordion, Button, Container, Section } from '@askalert/ui';
