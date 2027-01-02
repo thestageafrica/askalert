@@ -49,10 +49,27 @@ export const tests = [
       const { rows } = await ctx.admin.query(`
         select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
          where n.nspname = 'public' and p.prosrc ~ 'user_roles' and p.prosrc ~ 'auth\\.uid'
-           and p.prosrc !~ '(is_admin|has_admin_role|staff_session_ok|club_staff|supply_staff|support_staff_check)\\s*\\('
+           and p.prosrc !~ '(is_admin|has_admin_role|staff_session_ok|club_staff|supply_staff|support_staff_check|security_staff)\\s*\\('
            and p.proname <> 'admin_list_my_roles' and p.proname <> 'admin_accept_invitation'
          order by 1`);
       assert.deepEqual(rows.map((r) => r.proname), []);
+    },
+  },
+  {
+    name: 'the security page and its permission are closed without the second step (security_staff goes through the gate)',
+    async run(ctx) {
+      const boss = await staff(ctx);
+      const helper = await staff(ctx, 'admin_support');
+      const give = (who) => ctx.as(who, (c) => c.query("select public.admin_set_security_access($1, true, 'Needs to see it')", [helper]));
+      const look = (who) => ctx.as(who, (c) => c.query('select public.admin_security_events()'));
+      await assert.rejects(give(asUser(boss, 'aal1')), /permission_denied/);
+      await assert.rejects(give(asUser(helper)), /permission_denied/);
+      assert.equal((await ctx.admin.query("select 1 from public.staff_permissions where user_id = $1 and permission = 'security'", [helper])).rowCount, 0);
+      await ctx.admin.query("insert into public.staff_permissions (user_id, permission, given_by) values ($1, 'security', $2)", [helper, boss]);
+      await look(asUser(helper));
+      await assert.rejects(look(asUser(helper, 'aal1')), /permission_denied/);
+      await assert.rejects(look(asUser(boss, 'aal1')), /permission_denied/);
+      await ctx.admin.query("delete from public.staff_permissions where user_id = $1 and permission = 'security'", [helper]);
     },
   },
   {

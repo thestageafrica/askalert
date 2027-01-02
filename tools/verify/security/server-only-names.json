@@ -1,4 +1,5 @@
 {
+  "staff_devices": "an action of account-security in the staff profile; only the Edge Function calls the database function",
   "visit_photo_required": "an error code the apps match on, not a call",
   "plan_setting": "kind of a price history row in the admin pricing screen; not a call"
 }

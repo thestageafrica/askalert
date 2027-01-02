@@ -66,7 +66,9 @@ export const tests = [
     async run(ctx) {
       const { rows } = await ctx.admin.query(`select p.oid::regprocedure::text as sig, p.proname, (select coalesce(string_agg('null::' || format_type(t, null), ', ' order by o), '') from unnest(p.proargtypes) with ordinality u(t, o)) as args
         from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname like 'admin\\_%' and p.prokind = 'f' and p.prorettype <> 'trigger'::regtype and has_function_privilege('authenticated', p.oid, 'execute')`);
-      const theirs = new Set(['admin_posts', 'admin_post_open', 'admin_post_save', 'admin_post_revision', 'admin_post_status', 'admin_post_preview', 'admin_save_blog_settings', 'admin_list_my_roles', 'admin_posts_trash', 'admin_posts_untrash']);
+      const theirs = new Set(['admin_posts', 'admin_post_open', 'admin_post_save', 'admin_post_revision', 'admin_post_status', 'admin_post_preview', 'admin_save_blog_settings', 'admin_list_my_roles', 'admin_posts_trash', 'admin_posts_untrash',
+        // Every member of staff: push notices on their own devices, and a bell that answers "not allowed" without the permission.
+        'admin_push_save', 'admin_push_remove', 'admin_security_bell']);
       const got = [];
       for (const f of rows) {
         if (theirs.has(f.proname)) continue;
@@ -76,6 +78,7 @@ export const tests = [
         try { const r = await rpc(ctx, ctx.writer, `select to_jsonb(x) as r from public.${f.proname}(${f.args}) x limit 1`); if (r !== null && r !== undefined && JSON.stringify(r) !== '[]' && r !== false) got.push(`${f.sig}: ${JSON.stringify(r).slice(0, 80)}`); } catch (error) { if (!/not_authorised|not_authorized|permission.denied|not authori[sz]ed|forbidden|not_admin|admin_required|admin only|_required/i.test(error.message)) got.push(`${f.sig}: ${error.message}`); }
       }
       assert.deepEqual(got, []);
+      assert.deepEqual(await rpc(ctx, ctx.writer, 'select public.admin_security_bell() as r'), { allowed: false });
       await assert.rejects(rpc(ctx, ctx.writer, `select public.admin_mail_reach('{"who":"people","people":["${ctx.boss.userId}"]}', 'account') as r`), /not_authorised/);
       await assert.rejects(rpc(ctx, ctx.writer, "select public.admin_club_list('members', '{}', 10, false) as r"), /not_authorised|permission/);
       for (const action of ['approve', 'reject', 'suspend', 'request_info']) await assert.rejects(rpc(ctx, ctx.writer, 'select to_jsonb(public.admin_review_vendor($1, $2, $3)) as r', [ctx.boss.userId, action, 'A reason']), /not_authorised|not_admin|permission/);

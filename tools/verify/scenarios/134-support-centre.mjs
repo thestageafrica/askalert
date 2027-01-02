@@ -151,15 +151,15 @@ export const tests = [
       await ctx.admin.query(
         `insert into public.profile_avatars (user_id, mode, storage_path, status, approved_url)
          values ($1, 'buyer', 'buyer/x.webp', 'approved', 'https://cdn.example/avatars/buyer/x.webp')`, [buyerId]);
-      await rpc(ctx, x.w.ops, 'select public.set_my_staff_avatar($1) as r', ['https://cdn.example/avatars/admin/' + opsId + '/a.webp']);
-      await assert.rejects(rpc(ctx, x.w.ops, 'select public.set_my_staff_avatar($1) as r', ['https://cdn.example/avatars/admin/someone-else/a.webp']), /invalid_avatar_url/);
-      await assert.rejects(rpc(ctx, x.w.buyer, 'select public.set_my_staff_avatar($1) as r', ['https://cdn.example/avatars/admin/' + buyerId + '/a.webp']), /permission_denied/);
+      await rpc(ctx, x.w.ops, 'select public.set_my_staff_avatar($1) as r', ['https://cdn.example/staff-photos/' + opsId + '/a.webp']);
+      await assert.rejects(rpc(ctx, x.w.ops, 'select public.set_my_staff_avatar($1) as r', ['https://cdn.example/staff-photos/someone-else/a.webp']), /invalid_avatar_url/);
+      await assert.rejects(rpc(ctx, x.w.buyer, 'select public.set_my_staff_avatar($1) as r', ['https://cdn.example/staff-photos/' + buyerId + '/a.webp']), /permission_denied/);
       await reply(ctx, x.w.buyer, 'claim', made.id, 'Here is more detail on the problem');
       await reply(ctx, x.w.ops, 'claim', made.id, 'We are on it.');
       const seen = (await mine(ctx, x.w.buyer, 'buyer'))[0];
       const byRole = Object.fromEntries(seen.messages.map((m) => [m.role, m.avatar_url]));
       assert.equal(byRole.buyer, 'https://cdn.example/avatars/buyer/x.webp');
-      assert.equal(byRole.admin, 'https://cdn.example/avatars/admin/' + opsId + '/a.webp');
+      assert.equal(byRole.admin, 'https://cdn.example/staff-photos/' + opsId + '/a.webp');
     },
   },
   {

@@ -81,8 +81,8 @@ export const tests = [
     async run(c) {
       await c.admin.query('begin');
       try {
-        // The settings of 444, Plug Track and match by hand use a unit that 407 brought; they come off first.
-        await c.admin.query("delete from public.price_settings where unit = 'choice' or grp = 'staged'");
+        // Later settings use units that came with or after 407; they come off first.
+        await c.admin.query("delete from public.price_settings where unit not in ('naira', 'count', 'percent', 'mb', 'kb', 'seconds', 'minutes', 'hours', 'days') or grp = 'staged'");
         await c.admin.query(source('supabase/rollbacks/20261211000407_photos_before_payment.down.sql'));
         assert.equal((await c.admin.query("select to_regprocedure('public.photo_review_reason(boolean, boolean, boolean)') as f")).rows[0].f, null);
         await c.admin.query(source('supabase/migrations/20261211000407_photos_before_payment.sql'));

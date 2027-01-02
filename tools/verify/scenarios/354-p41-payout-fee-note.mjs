@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 import { createAdmin } from '../helpers.mjs';
 import { call } from '../p13x-fixtures.mjs';
 import { cleanup, dbRow, job, one, setSwitch } from '../p35-fixtures.mjs';
-import { feeChangeText, handlingMapSchema, payoutAuditText } from '../../../apps/admin/src/lib/payout-handling.ts';
+import { feeChangeText, handlingMapSchema } from '../../../apps/admin/src/lib/payout-handling.ts';
+import { AUDIT_WORDS } from '../../../apps/admin/src/lib/audit-words.ts';
 import { parseVendorFacts, renderVendorEventEmail } from '../../../supabase/functions/_shared/auth-email/vendor-events.ts';
 
 export const title = 'A changed payout fee: fixed wording and amounts for the vendor, the reason for staff only';
@@ -63,7 +64,8 @@ export const tests = [
       const handling = handlingMapSchema.parse(await one(ctx, sup, 'select public.admin_payout_handling($1::uuid[]) as r', [[x.payoutId]]));
       assert.match(feeChangeText(handling[x.payoutId]), /Internal reason: INTERNAL goodwill after the complaint\. Vendor was told: We waived/);
       const log = await dbRow(ctx, "select actor, action, payload from public.audit_log where record_id = $1 and action = 'payout_fee_overridden'", [x.payoutId]);
-      assert.match(payoutAuditText({ ...log, tableName: 'payouts' }, () => 'Ada'), /Internal reason: INTERNAL goodwill/);
+      assert.ok(AUDIT_WORDS.has(log.action));
+      assert.match(log.payload.reason, /^INTERNAL goodwill/);
     },
   },
   {

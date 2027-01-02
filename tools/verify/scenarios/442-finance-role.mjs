@@ -14,6 +14,8 @@ const audited = async (ctx, who) =>
   (await ctx.admin.query('select distinct action from public.audit_log where actor = $1 order by action', [who.userId])).rows.map((r) => r.action);
 
 /** Every function finance may call. Anything else must answer it exactly as it answers a buyer. */
+/** For every member of staff, not about money: the names and photos beside what colleagues did. */
+const OWN = ['staff_faces'];
 const MONEY = [
   'admin_mark_payment_settled', 'admin_record_chargeback', 'admin_record_provider_fee_returned', 'admin_release_payout',
   'admin_retry_payout', 'admin_request_payout_status_check', 'admin_mark_payout_paid_manually', 'admin_claim_refund_send',
@@ -98,7 +100,7 @@ export const tests = [
            from pg_proc p where p.pronamespace = 'public'::regnamespace and has_function_privilege('authenticated', p.oid, 'execute')
             and p.prosrc ~* 'admin_super|admin_readonly|is_admin|has_admin_role' order by 1`);
       const more = [];
-      for (const f of rows.filter((r) => !MONEY.includes(r.proname))) {
+      for (const f of rows.filter((r) => !MONEY.includes(r.proname) && !OWN.includes(r.proname))) {
         const sql = `select public.${f.proname}(${f.types.slice(0, f.needed).map((t) => `null::${t}`).join(', ')})`;
         const [mine, theirs] = [await answer(ctx, finance, sql), await answer(ctx, buyer, sql)];
         if (mine !== theirs) more.push(`${f.proname}: finance ${mine} / buyer ${theirs}`);

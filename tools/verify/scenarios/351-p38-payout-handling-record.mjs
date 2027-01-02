@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 import { createAdmin } from '../helpers.mjs';
 import { call } from '../p13x-fixtures.mjs';
 import { cleanup, dbRow, job, one, payoutRow, setSwitch } from '../p35-fixtures.mjs';
-import { csvCell, handlerLabel, handlingSchema, handlingText, methodLabel, payoutAuditText } from '../../../apps/admin/src/lib/payout-handling.ts';
+import { csvCell, handlerLabel, handlingSchema, handlingText, methodLabel } from '../../../apps/admin/src/lib/payout-handling.ts';
+import { AUDIT_WORDS } from '../../../apps/admin/src/lib/audit-words.ts';
 import { SETTLEMENT_LABELS, settlementSentence, settlementsSchema } from '../../../apps/admin/src/lib/payout-reconciliation.ts';
 import { earningStatus } from '../../../apps/web/src/lib/vendor/earnings-remote.ts';
 
@@ -33,6 +34,9 @@ const defaultRoute = (ctx, method, release = 'manual') =>
 const clearQueue = (ctx) => ctx.admin.query("update public.payouts set status = 'cancelled' where status in ('pending', 'processing', 'failed')");
 const transferPaid = async (ctx, x) => ctx.admin.query("select public.service_payout_transfer_result($1, 'paid', '951', null)", [x.payoutId]);
 
+/** What the Audit log page needs for its sentence: known words for the action, how, which step, and who. */
+const auditFacts = (row) => [AUDIT_WORDS.has(row.action), row.payload.method, row.payload.step, row.actor];
+
 export const tests = [
   {
     name: 'manual: method, staff, date and reference for admins; the vendor gets no staff name',
@@ -54,9 +58,8 @@ export const tests = [
       await assert.rejects(() => call(ctx.as, x.vendor, 'select public.admin_payout_handling($1::uuid[])', [[x.payoutId]]), /permission_denied/);
 
       const [released, paid] = await audit(ctx, x);
-      const names = { [releaser.userId]: 'Ngozi Releaser', [payer.userId]: 'Tunde Payer' };
-      assert.equal(payoutAuditText(released, (id) => names[id]), 'Manual payout released by Ngozi Releaser');
-      assert.equal(payoutAuditText(paid, (id) => names[id]), 'Manual payout marked paid by Tunde Payer');
+      assert.deepEqual(auditFacts(released), [true, 'manual', 'released', releaser.userId]);
+      assert.deepEqual(auditFacts(paid), [true, 'manual', 'marked_paid', payer.userId]);
     },
   },
   {
@@ -74,7 +77,7 @@ export const tests = [
         await defaultRoute(ctx, 'automatic', 'automatic');
         await ctx.admin.query('select public.release_due_payouts()');
         assert.match(handlingText(await handlingOf(ctx, b)), /^Automatic payout \(bank transfer\), released by scheduled run, /);
-        assert.equal(payoutAuditText((await audit(ctx, b))[0], () => undefined), 'Automatic payout (bank transfer) released by scheduled run');
+        assert.deepEqual(auditFacts((await audit(ctx, b))[0]), [true, 'automatic', 'released', 'scheduled run']);
         // Refused: it waits again, so nothing is shown as handled.
         await ctx.admin.query("select public.service_payout_transfer_result($1, 'definite', null, 'provider_400')", [b.payoutId]);
         assert.equal(await handlingOf(ctx, b), undefined);
